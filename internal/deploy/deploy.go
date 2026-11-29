@@ -207,11 +207,13 @@ type Deployer struct {
 
 	// mu serializes deploy runs (Invariant 7); the fields below it are only
 	// touched while it is held.
-	mu           sync.Mutex
-	plan         []string        // stacks planned to deploy this run, in order
-	bootstrapRun bool            // nothing was recorded yet: converge without force-refreshing images (ADR-0051)
-	systemDrv    systemDrvCache  // last evaluated system derivation and its commit (ADR-0065)
-	configErrors *configErrorLog // entry-level config errors already reported, so an unchanged one stays quiet (ADR-0055)
+	mu             sync.Mutex
+	plan           []string        // stacks planned to deploy this run, in order
+	bootstrapRun   bool            // nothing was recorded yet: converge without force-refreshing images (ADR-0051)
+	systemDrv      systemDrvCache  // last evaluated system derivation and its commit (ADR-0065)
+	unpinnedImages *configErrorLog // unpinned image references already warned about, per stack
+	shortTimeouts  *configErrorLog // timeouts below the healthcheck budget already warned about, per stack
+	configErrors   *configErrorLog // entry-level config errors already reported, so an unchanged one stays quiet (ADR-0055)
 	// projectDirErrors remembers the project_directory fast-forward's standing
 	// condition under the same report-once rule. Deliberately its own log:
 	// configErrors is cleared against each run's stack-error set, and this
@@ -278,6 +280,8 @@ func New(cfg Config) *Deployer {
 		rolloutDrainOverride:   cfg.RolloutDrainOverride,
 		syncRetryDelay:         cfg.SyncRetryDelay,
 		configErrors:           newConfigErrorLog(),
+		unpinnedImages:         newConfigErrorLog(),
+		shortTimeouts:          newConfigErrorLog(),
 		projectDirErrors:       newConfigErrorLog(),
 	}
 	d.nextEventID.Store(cfg.StartEventID)
@@ -659,15 +663,16 @@ func (d *Deployer) deployStacksGated(ctx context.Context, cfg *config.Config, ba
 	// so each carries its change context; we only track the outcome here.
 	gate := newDepGate()
 	d.reportConfigErrors(stackErrs)
+	d.warnUnpinnedImages(cfg.Stacks, cfg.StacksBaseDir)
+	d.warnShortTimeouts(cfg.Stacks, cfg.StacksBaseDir)
 	for _, se := range stackErrs {
 		gate.record(se.Stack, depBlocked)
 	}
 	checkpoint := newStateCheckpoint(d.stateDir, state)
 	for _, stack := range orderStacks(cfg.Stacks) {
 		// Resolve the effective rollback policy here, where the global default is
-		// in scope, so the deploy path (rollBackFailedDeploy) can honor an opt-out
-		// without carrying the global config down (ADR-0050).
-		rollback := cfg.RollbackEnabled(stack.Name)
+		// in scope, so rollBackFailedDeploy needs no global config (ADR-0050).
+		rollback := cfg.RollbackPolicyFor(stack.Name)
 		stack.Rollback = &rollback
 		outcome := d.deployStackGated(ctx, stack, cfg.StacksBaseDir, cfg.VarsFile, baseEnv, state, gate.decide(stack.DependsOn))
 		gate.record(stack.Name, outcome)

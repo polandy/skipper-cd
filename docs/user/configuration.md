@@ -121,7 +121,7 @@ nixos_rebuild:
 | `self_heal_min_unhealthy_polls` | int | no | `3` | Consecutive degraded health polls a stack must show before self-heal acts (debounce), and consecutive healthy polls that end an outage. Must be ≥ 1. |
 | `self_heal_max_attempts` | int | no | `3` | Corrective redeploys per outage before self-heal gives up and reports `heal_exhausted`. Must be ≥ 1. |
 | `self_heal_cooldown_seconds` | int | no | `60` | Minimum gap between corrective redeploys of the same stack. Must be ≥ 0; an explicit `0` disables the cooldown. |
-| `rollback` | bool | no | `true` | Global default for whether a failed deploy is rolled back to the previous compose version. A per-stack `rollback` overrides it. Set `false` to make failures fail loud instead (see [Disabling rollback](#disabling-rollback)). |
+| `rollback` | bool or `patch_only` | no | `true` | Global default for whether a failed deploy is rolled back to the previous compose version. A per-stack `rollback` overrides it. Set `false` to make failures fail loud instead, or `patch_only` to roll back only patch-level image updates (see [Disabling rollback](#disabling-rollback)). |
 | `health_watch` | object | no | — | Own-stack health watchdog: detects per-service health transitions on the health poller's feed and alerts on failures/recoveries (see [Health watch](#health-watch)). Omit the section to disable. Requires `runtime_health_poll_interval_seconds` > 0. |
 | `host_name` | string | no | OS hostname | This instance's own label in the merged [multi-host](#multi-host) view. Only meaningful when other instances fan this one in, or when this one lists `peers`. |
 | `peers` | list | no | — | Other skipper instances whose read data this one fans into a single merged UI (see [Multi-host](#multi-host)). Each entry is `{ name, url }`. Omit for a single-host instance. |
@@ -191,7 +191,7 @@ Each entry under `stacks` configures one Docker Compose stack.
 | `autosync` | bool | no | *inherit* | Overrides the global `autosync` for this stack (in both directions). When unset, the stack follows the global setting. See [Autosync](autosync.md). |
 | `deploy_health_check` | section or bool | no | automatic if the compose file has a `healthcheck:` (except on-demand stacks) | Post-deploy health gate: when the stack does not become healthy after a deploy, it is rolled back to the previous version. Applied automatically at the default timeout when the compose file declares a `healthcheck:` — set this as a section to change the timeout or add an HTTP probe. A stack with `on_demand_containers` is never auto-gated. The scalar `false` explicitly disables the gate (keep a compose `healthcheck:` without gating on it); `true` enables it at the defaults. See [Health-check-gated rollback](#health-check-gated-rollback). |
 | `self_heal` | bool | no | *inherit* | Overrides the global `self_heal` for this stack (in both directions). When unset, the stack follows the global setting. See [Self-heal](#self-heal). |
-| `rollback` | bool | no | *inherit* | Overrides the global `rollback` for this stack (in both directions). When unset, the stack follows the global setting (on). Set `false` for a stateful stack that must not be reverted over forward-migrated data. See [Disabling rollback](#disabling-rollback). |
+| `rollback` | bool or `patch_only` | no | *inherit* | Overrides the global `rollback` for this stack (in every direction). When unset, the stack follows the global setting (on). Set `false` for a stateful stack that must not be reverted over forward-migrated data, or `patch_only` to still roll back patch-level image updates. See [Disabling rollback](#disabling-rollback). |
 | `update_check` | bool | no | `true` | Set `false` to exclude this stack from the registry [update check](#update-check) — for a stack meant to lag behind upstream, or whose registry is unreachable. Never hash-tracked. |
 | `depends_on` | list of strings | no | — | Names of other stacks that must deploy before this one. Entries must name defined stacks and the graph must be acyclic. See [Deploy ordering](#deploy-ordering). |
 | `hooks` | section | no | — | Shell commands run before (`pre_deploy`) and after (`post_deploy`) this stack's deploy — e.g. a database backup before it updates. Never hash-tracked. See [Deploy hooks](#deploy-hooks). |
@@ -304,6 +304,8 @@ The wait ends in one of three ways:
 
 **The wait budget** is derived from the slowest healthcheck in the compose file: `start_period + (retries + 1) × interval + timeout`, using Docker's defaults for omitted fields (`interval: 30s`, `timeout: 30s`, `retries: 3`, no `start_period`), and never less than 60 seconds. An explicit `timeout_seconds` replaces the derived budget.
 
+An explicit `timeout_seconds` below the derived budget is kept, but a slow start then ends as *still starting* — a held failure — before the healthcheck could decide. skipper logs a warning naming the stack, the key, the value and the budget (once per change of the finding), and the held deploy's error names the same shortfall. Remove the key to wait the budget, or set it at least as high.
+
 Add an explicit `deploy_health_check` section only to set a fixed budget, or to add the stage 2 HTTP probe below — it always wins over the automatic gate. A stack with no compose `healthcheck:` anywhere stays ungated unless it sets `deploy_health_check` itself.
 
 !!! tip "Keep startup fast to probe"
@@ -365,6 +367,23 @@ When rollback is off and a deploy fails (`up`, health gate, or a `post_deploy` h
 
 This only disables the compose-file restore. Keep `deploy_health_check` alongside it if you still want failures **detected** and reported (just not reverted).
 
+### Rolling back patch updates only
+
+A patch bump rarely migrates data; a minor or major bump often does. `rollback: patch_only` keeps the rollback for the small steps and fails loud on the big ones:
+
+```yaml
+stacks:
+  - name: nextcloud
+    rollback: patch_only     # revert 1.2.3 -> 1.2.4, keep 1.2 -> 1.3 failed
+```
+
+skipper compares each service's image with the one the stack last deployed. The largest step across services decides:
+
+- **Rolled back:** no image changed (a config-only change), the same version tag with a different pinned digest (`app:1.2.3@sha256:…`), or a bump of the third or a later number (`1.2.3` → `1.2.4`).
+- **Left running and held, as with `false`:** a bump of the second number (`1.2` → `1.3`, minor) or the first (`15` → `16`, major), and anything that cannot be classified — a tag that is not a version (`latest`, a git SHA), a tag of another shape (`1.2` → `1.2.3`, `-alpine` → `-bookworm`), a new digest under a non-version tag, another image, an added or removed service, and any service with `build:`.
+
+The `failed` event says why the rollback was skipped, e.g. `rollback skipped: postgres 15 -> 16 is a major update`.
+
 ## Held changes
 
 A change whose new version **failed after it started** — `up` failed, a [health gate](#health-check-gated-rollback) or a `post_deploy` hook failed, or a [zero-downtime rollout](#zero-downtime-rollout) cutover failed — is **held**. The same inputs fail the same way, so skipper does not redeploy them on every [reconcile](#periodic-reconcile) tick. The stack stays on the version the rollback restored (or, with [rollback disabled](#disabling-rollback), on the failed one), and the failure is reported once.
@@ -417,7 +436,7 @@ stacks:
   - name: dashboard
     rollout:
       services: [web]              # only these roll; every other service recreates in place
-      health_timeout_seconds: 60   # optional; default = the health gate's budget, else 60
+      health_timeout_seconds: 60   # optional; default = the health gate's budget
       drain_seconds: 5             # optional; hold the old container this long after the new one is healthy
 ```
 
@@ -429,7 +448,9 @@ stacks:
 - Each rolled service must **name a service defined in the stack's `docker-compose.yml`**, **publish no host `ports:`** (two replicas would collide on the port — route it through the proxy), set no fixed **`container_name:`** (compose cannot scale a named container), and define a compose **`healthcheck:`** (the readiness signal). These are checked at deploy time, and in **stack-discovery mode** also at discovery — every sync, before any deploy — so a mistake surfaces in the Stacks view immediately (since `rollout` is not hash-tracked, an edit alone would otherwise not redeploy to reveal it).
 - **`drain_seconds`** waits that many seconds after the new container is healthy before removing the old one, so the proxy can start routing to the new container while the old is still up (the equivalent of `docker-rollout`'s `--wait-after-healthy`). With Traefik, adding a **retry** middleware to the service as well makes a cutover drop from seconds of `502`s (in-place recreate) to at most a single sub-second blip.
 - Only listed services roll. Everything else — databases, anything with a volume lock or a published port — recreates in place as usual.
-- **Failure is zero-downtime too:** if the new container never turns healthy, skipper removes it and leaves the old one serving. The deploy is reported as `rolled_back`.
+- **Failure is zero-downtime too:** if the new container turns `unhealthy` (or exits non-zero), skipper removes it at once and leaves the old one serving. The deploy is reported as `rolled_back`.
+- **A canary still starting when the timeout runs out** is not removed: it may only be slow. The deploy is marked `failed` and [held](#held-changes), the old container keeps serving, and the canary keeps running beside it — once healthy, the proxy serves both. Retry with `POST /api/stacks/<stack>/retry` to finish the cutover (it drains the old container and the earlier canary), or push a fix.
+- **`health_timeout_seconds`** defaults to the stack's health-gate timeout, else the [wait budget](#health-check-gated-rollback) derived from the compose healthchecks (at least 60 seconds). A value below that budget logs the same warning as a short `deploy_health_check.timeout_seconds`.
 - `rollout` is **not** hash-tracked: switching a service to/from rollout does not itself redeploy.
 - On a service's first-ever deploy (nothing running yet) there is no gap to avoid, so it comes up with a plain `up`.
 - While a service cuts over, the web UI shows it under the stack's `deploying` badge, e.g. `rolling web (1/2)`.
@@ -850,6 +871,7 @@ A minimal `renovate.json` for the deploy repo:
 ```
 
 - `docker:pinDigests` makes Renovate pin (and keep current) a `@sha256:…` digest on every image reference — the key that closes the mutable-tag gap.
+- skipper logs a warning for each stack whose registry `image:` references carry no `@sha256:` digest, naming the services and references — once, and again only when that set changes. Built services (`build:`), images they produce and references built from a variable are exempt. The warning is advisory: unpinned references still deploy.
 - The `docker-compose` manager covers `docker-compose.yml` / `compose.yaml` `image:` fields out of the box.
 - `automerge: true` lets low-risk updates merge without review, so the deploy is hands-off end to end. Drop it to keep every bump behind a reviewed PR — the merge still triggers the deploy either way.
 

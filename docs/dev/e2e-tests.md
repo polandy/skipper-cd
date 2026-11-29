@@ -176,7 +176,7 @@ binary):
     captured child-process output reaches the log ring (drives the `cmd-prefix`).
   - `STUB_DOCKER_ROLLOUT_FILE=<path>` → a rollout service's container table,
     answered to `compose ps --format json`: the first plain `up` starts `old`, a
-    `--scale` up adds a `canary` (healthy, or `STUB_DOCKER_CANARY_HEALTH`), `rm -- <id>` drops one (P24, P25).
+    `--scale` up adds a `canary` (healthy, or `STUB_DOCKER_CANARY_HEALTH`), `rm -- <id>` drops one (P24, P25, P36).
   - `STUB_DOCKER_READINESS_FILE=<path>` → once the file exists, answers the
     readiness wait's `compose ps --all` with its JSON lines; absent, the read is
     empty and counts as ready (P26).
@@ -399,6 +399,18 @@ UI suite reuses.
   a `generic` target and stacks `api` and `web`, the startup run POSTs one
   `"kind": "run_digest"` payload listing `[api web]` with both events, and no
   single `success` payload.
+- **P35 — `rollback: patch_only` gates by the update level** (ADR-0074,
+  `STUB_DOCKER_FAIL_NTH_UP=2`): with that key on a stack, a failed patch bump
+  (`1.25.1 -> 1.25.2`) is `rolled_back` with three `up -d`, while a failed minor
+  bump (`1.25 -> 1.26`) emits `failed` naming `app 1.25 -> 1.26 is a minor
+  update`, runs exactly two `up -d`, and `skipper_stack_held{stack}` = 1.
+- **P36 — A still-starting canary is kept and held** (ADR-0072 amendment,
+  `STUB_DOCKER_CANARY_HEALTH=starting`): the P25 stack with
+  `health_timeout_seconds: 1` emits `failed` (never `rolled_back`) whose error
+  says `still starting`, that the canary keeps running, `not rolled back`, the
+  retry endpoint and the timeout's shortfall against the healthcheck budget; no
+  `stop`/`rm` runs, the container table holds `old` and `canary`, and
+  `skipper_stack_held{web}` = 1.
 - **P10 — Health watch journey** (ADR-0031, `STUB_DOCKER_HEALTH_FILE`): with a
   `health_watch` block and a local generic target, the baseline observation
   never alerts; flipping the stub's health table to `unhealthy` POSTs a
@@ -500,7 +512,7 @@ UI suite reuses.
   indicator, so a fatal error must recover silently. A `page.route` fulfils
   `/api/logs` with a 503 so the reconnect closes `EventSource` for good; after a
   kill/relaunch the pane resumes only if the page's own capped-backoff retry
-  re-opens the stream. Proven by the WARN-line count *growing* past the pre-drop
+  re-opens the stream. Proven by the rejected-webhook WARN-line count *growing* past the pre-drop
   line (the persisted old line alone would pass a mere presence check). Fails
   without the manual retry — the browser never comes back from CLOSED. The events
   twin is UD10.
@@ -1141,6 +1153,13 @@ so no baseline shifts and no new snapshot is added.
   no hooks control; once its detail panel opens, the panel's `hooks-badge`
   action carries the pulse (`data-hook-active`) at once — a panel opened
   mid-hook must not wait for the next hookrun frame.
+- **UU5 — Hooks ↔ Rollout pseudo-tabs.** `web` declares hooks and a
+  `rollout` (its compose is rollout-eligible), so its head carries both
+  actions. From the Triggers tab, `hooks-badge` opens the `hooks-panel`;
+  `rollout-badge` then swaps it for the `rollout-panel` (`aria-pressed` moves
+  with it, the hash reads `?tab=rollout`); a second `rollout-badge` click
+  returns to Triggers, not to Hooks. Loading `#stacks/web?tab=rollout` opens
+  the rollout pane directly.
 
 ### 4.23 UI — Maske V: Multi-host federated UI (ADR-0048)
 
@@ -2432,6 +2451,8 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P32** | `TestE2E_AllowedHostsGuardUIButNotWebhookOrHealthz` | `config_test.go` |
 | **P33** | `TestE2E_UnknownConfigKeyFailsStartup` | `config_test.go` |
 | **P34** | `TestE2E_NotifiesRunSuccessesAsOneDigest` | `notifications_test.go` |
+| **P35** | `TestE2E_RollbackPatchOnlyGatesByUpdateLevel` | `pipeline_test.go` |
+| **P36** | `TestE2E_RolloutStillStartingCanaryIsKeptAndHeld` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 
@@ -2548,6 +2569,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UU2** | hook output attributed in the log | `uu-hooks.spec.ts` |
 | **UU3** | running-hook phase + inline log | `uu-hooks.spec.ts` |
 | **UU4** | running phase in the Stacks roster | `uu-hooks.spec.ts` |
+| **UU5** | hooks and rollout head actions switch panes; `?tab=rollout` deep link | `uu-hooks.spec.ts` |
 | **UV1** | merged deploy feed shows peer rows with host dots | `uv-multi-host.spec.ts` |
 | **UV2** | clicking a host dot filters to that host and toggles back | `uv-multi-host.spec.ts` |
 | **UV3** | the Hosts drawer multi-select filters the feed | `uv-multi-host.spec.ts` |

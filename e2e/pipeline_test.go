@@ -194,6 +194,53 @@ func TestE2E_RollbackDisabledLeavesFailureHeld(t *testing.T) {
 	}
 }
 
+// TestE2E_RollbackPatchOnlyGatesByUpdateLevel (P35): with `rollback: patch_only`
+// a failed patch bump is restored, while a failed minor bump stays running and
+// held with the step named in the event error (ADR-0074).
+func TestE2E_RollbackPatchOnlyGatesByUpdateLevel(t *testing.T) {
+	tests := []struct {
+		name, from, to string
+		wantStatus     string
+		wantUps        int
+		wantReason     string
+	}{
+		{name: "patch bump rolls back", from: "1.25.1", to: "1.25.2", wantStatus: "rolled_back", wantUps: 3},
+		{name: "minor bump stays held", from: "1.25", to: "1.26", wantStatus: "failed", wantUps: 2,
+			wantReason: "rollback skipped: app 1.25 -> 1.26 is a minor update"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newSkipper(t, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2"}, "", []string{"web"})
+			s.stackCfg = map[string]string{"web": "    rollback: patch_only\n"}
+			s.seedFiles = map[string]string{"web/docker-compose.yml": "services:\n  app:\n    image: nginx:" + tt.from + "\n"}
+			s.bootstrap(t)
+
+			es := s.openEvents()
+			es.awaitStreamReady("web")
+
+			s.setStackImage("web", tt.to)
+			if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+				t.Fatalf("webhook status = %d, want 202", code)
+			}
+			es.waitEvent("web", tt.wantStatus)
+
+			if got := s.dockerUps("web"); got != tt.wantUps {
+				t.Errorf("ups = %d, want %d", got, tt.wantUps)
+			}
+			if tt.wantReason == "" {
+				return
+			}
+			s.waitFor("the change to be held", func() bool {
+				v, ok := metricValue(s.metricsBody(), `skipper_stack_held{stack="web"}`)
+				return ok && v == 1
+			})
+			if errs := es.errors("web", "failed"); len(errs) != 1 || !strings.Contains(errs[0], tt.wantReason) {
+				t.Errorf("failed event errors = %q, want one naming %q", errs, tt.wantReason)
+			}
+		})
+	}
+}
+
 // TestE2E_HealthProbeFailureRollsBackUnhealthy (P16): a stack whose
 // deploy_health_check URL stops answering 2xx fails the gate, is rolled back,
 // the rollback's rerun of the same gate fails too, and so does the one
@@ -249,9 +296,8 @@ func TestE2E_InferredHealthGateWaitsForReadiness(t *testing.T) {
 	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
 		t.Fatalf("webhook status = %d, want 202", code)
 	}
-	s.waitFor("both stacks redeployed", func() bool {
-		return s.dockerUps("web") >= 2 && s.dockerUps("api") >= 2
-	})
+	es.waitEventCount("web", "success", 2)
+	es.waitEventCount("api", "success", 2)
 
 	if got := s.readinessReads("web"); got != 1 {
 		t.Errorf("web readiness reads = %d, want 1 (the deploy, not the startup)", got)
@@ -792,6 +838,57 @@ func TestE2E_RolloutUnhealthyCanaryKeepsOldContainer(t *testing.T) {
 	if b, err := os.ReadFile(table); err != nil || !strings.Contains(string(b), `"ID":"old"`) || strings.Contains(string(b), `"ID":"canary"`) {
 		t.Errorf("container table = %q (err=%v), want only the old container", b, err)
 	}
+}
+
+// TestE2E_RolloutStillStartingCanaryIsKeptAndHeld (P36): a canary still
+// starting when health_timeout_seconds runs out is undecided (ADR-0072
+// amendment): it is neither stopped nor removed, the old container keeps
+// serving, and the deploy is `failed` and held — never `rolled_back` — with
+// the timeout's shortfall against the healthcheck budget named.
+func TestE2E_RolloutStillStartingCanaryIsKeptAndHeld(t *testing.T) {
+	s := newSkipper(t, nil, "", []string{"web"})
+	table := filepath.Join(s.base, "containers.jsonl")
+	s.stubEnv = map[string]string{"STUB_DOCKER_ROLLOUT_FILE": table, "STUB_DOCKER_CANARY_HEALTH": "starting"}
+	s.stackCfg = map[string]string{"web": "    rollout:\n      services: [app]\n      health_timeout_seconds: 1\n"}
+	s.seedFiles = map[string]string{"web/docker-compose.yml": traefikCompose("1.25")}
+	s.bootstrap(t)
+
+	es := s.openEvents()
+	es.awaitStreamReady("web")
+	startupCalls := len(s.dockerLogLines())
+
+	writeFile(t, filepath.Join(s.origin, "web", "docker-compose.yml"), traefikCompose("1.26"))
+	git(t, s.origin, "commit", "-am", "bump web to 1.26")
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	es.waitEvent("web", "failed")
+
+	if es.has("web", "rolled_back") || es.has("web", "rolled_back_unhealthy") {
+		t.Fatal("an undecided canary must never report a rollback")
+	}
+	msg := strings.Join(es.errors("web", "failed"), "\n")
+	for _, want := range []string{
+		"still starting", "the canary keeps running beside the old version", "not rolled back",
+		"POST /api/stacks/web/retry", "rollout.health_timeout_seconds: 1 is below the compose healthcheck budget",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("failed event error %q lacks %q", msg, want)
+		}
+	}
+	for _, line := range s.dockerLogLines()[startupCalls:] {
+		_, args, _ := strings.Cut(line, "\t")
+		if strings.HasPrefix(args, "stop ") || strings.HasPrefix(args, "rm ") {
+			t.Errorf("no container may be stopped or removed, got %q", args)
+		}
+	}
+	if b, err := os.ReadFile(table); err != nil || !strings.Contains(string(b), `"ID":"old"`) || !strings.Contains(string(b), `"ID":"canary"`) {
+		t.Errorf("container table = %q (err=%v), want old and canary both kept", b, err)
+	}
+	s.waitFor("the change to be held", func() bool {
+		v, ok := metricValue(s.metricsBody(), `skipper_stack_held{stack="web"}`)
+		return ok && v == 1
+	})
 }
 
 // traefikCompose is a rollout-eligible compose file: routed by Traefik labels,
