@@ -73,7 +73,7 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 		"--unit=" + rebuildUnit,
 		// Without it the unit starts in / and a relative --flake cannot find flake.nix.
 		"--same-dir",
-		// Transient units start with a minimal environment.
+		// Transient units start with a minimal environment; nixos-rebuild needs git, nix and systemd tooling on PATH.
 		"--setenv=PATH=" + os.Getenv("PATH"),
 		// Enforced by systemd, so the bound holds while skipper restarts mid-switch.
 		fmt.Sprintf("--property=RuntimeMaxSec=%d", wholeSeconds(timeout)),

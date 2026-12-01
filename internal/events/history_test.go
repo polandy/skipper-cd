@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// captureLogs routes slog output into a buffer for the test's duration.
+// captureLogs routes slog into a buffer so a warning is an assertable signal.
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -187,6 +187,7 @@ func TestHistory_AddWarnsWhenSaveFails(t *testing.T) {
 	}
 }
 
+// A corrupt file warns (positive control); a missing first-run file stays silent.
 func TestNewHistory_WarnsOnUnreadableFileButNotOnMissingFile(t *testing.T) {
 	dir := t.TempDir()
 	// A directory at the file path makes the read fail deterministically.

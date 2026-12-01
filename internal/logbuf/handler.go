@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Handler tees every record into a Log before delegating; it must never log via slog (it would recurse).
+// Handler tees every record into a Log (attrs flattened to dotted string keys) before delegating; it must never log via slog (it would recurse).
 type Handler struct {
 	next   slog.Handler
 	log    *Log
