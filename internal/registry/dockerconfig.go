@@ -8,12 +8,10 @@ import (
 	"strings"
 )
 
-// dockerHubIndexKey is where docker login stores Docker Hub credentials —
-// the legacy index URL, not the API host the client talks to.
+// dockerHubIndexKey is where docker login stores Hub credentials, not the API host.
 const dockerHubIndexKey = "https://index.docker.io/v1/"
 
-// DockerConfigPath returns the docker config.json path the docker CLI would
-// use: $DOCKER_CONFIG/config.json when set, else ~/.docker/config.json.
+// DockerConfigPath returns $DOCKER_CONFIG/config.json, else ~/.docker/config.json.
 func DockerConfigPath() string {
 	if dir := os.Getenv("DOCKER_CONFIG"); dir != "" {
 		return filepath.Join(dir, "config.json")
@@ -25,20 +23,14 @@ func DockerConfigPath() string {
 	return filepath.Join(home, ".docker", "config.json")
 }
 
-// dockerAuth is one auths entry: either a base64 "user:pass" blob or explicit
-// username/password fields.
+// dockerAuth is a base64 "user:pass" blob or explicit fields.
 type dockerAuth struct {
 	Auth     string `json:"auth"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
-// DockerConfigCredentials resolves registry credentials from the docker
-// config at path — the same credentials the host's pulls use, so a registry
-// skipper can deploy from it can also ask about updates. The file is re-read
-// per lookup (a docker login between checks takes effect without a restart);
-// a missing or unparsable file means anonymous. Credential helpers
-// (credsStore/credHelpers) are not consulted.
+// DockerConfigCredentials reads the docker config per lookup; missing means anonymous, credential helpers are not consulted.
 func DockerConfigCredentials(path string) Credentials {
 	return func(host string) (string, string, bool) {
 		data, err := os.ReadFile(path)
@@ -60,9 +52,7 @@ func DockerConfigCredentials(path string) Credentials {
 	}
 }
 
-// credentialKeys lists the auths keys that may hold a host's credentials, in
-// precedence order: the host itself, its https:// form, and — for the Docker
-// Hub API host — the legacy index key docker login writes.
+// credentialKeys lists auths keys in precedence: host, https:// form, and Hub's legacy index key.
 func credentialKeys(host string) []string {
 	keys := []string{host, "https://" + host}
 	if host == dockerHubAPIHost {

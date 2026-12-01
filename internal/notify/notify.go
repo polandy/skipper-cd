@@ -1,7 +1,4 @@
-// Package notify delivers a message to configured outbound targets on every
-// terminal deploy outcome. Delivery is fire-and-forget over HTTP and never
-// blocks the deploy path. A run's successes go out as one digest at the end of
-// the run (docs/dev/notification-digest-spec.md). See ADR-0020.
+// Package notify delivers terminal deploy outcomes to outbound targets, fire-and-forget (ADR-0020).
 package notify
 
 import (
@@ -15,12 +12,10 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// notifyBufferSize bounds the number of pending events; a full buffer drops
-// new events rather than blocking the deploy path (same stance as the log ring).
+// notifyBufferSize bounds pending events; a full buffer drops rather than blocking the deploy path.
 const notifyBufferSize = 64
 
-// defaultRequestTimeout is the per-request HTTP timeout applied when a
-// Notifier/HealthAlerter is built with timeout <= 0.
+// defaultRequestTimeout applies when built with timeout <= 0.
 const defaultRequestTimeout = 10 * time.Second
 
 // Doer sends an HTTP request. *http.Client satisfies it; tests inject a fake.
@@ -28,9 +23,7 @@ type Doer interface {
 	Do(*http.Request) (*http.Response, error)
 }
 
-// Formatter builds the provider-specific HTTP request for a deploy event, and
-// for a run's digest of successes. A new provider is a new Formatter — the
-// dispatch machinery is unchanged.
+// Formatter builds the provider request for a deploy event and for a run's digest.
 type Formatter interface {
 	Format(ctx context.Context, ev events.DeployEvent) (*http.Request, error)
 	FormatDigest(ctx context.Context, d runDigest) (*http.Request, error)
@@ -43,13 +36,10 @@ type target struct {
 	digest    bool // successes wait for the run's digest
 }
 
-// digestsSuccesses reports whether this target receives successes as the
-// run's digest.
+// digestsSuccesses reports whether this target receives successes as a digest.
 func (t target) digestsSuccesses() bool { return t.digest && t.on[events.StatusSuccess] }
 
-// queueItem is one entry of the notifier's queue: a deploy event, or the
-// end-of-run marker that flushes the digest. The marker rides the same queue so
-// it can never overtake a success still queued ahead of it.
+// queueItem is an event or the end-of-run marker, which rides the same queue so it never overtakes a success.
 type queueItem struct {
 	ev     events.DeployEvent
 	runEnd bool
@@ -64,9 +54,7 @@ type Notifier struct {
 	pending digestBuffer // the current run's successes; owned by the worker
 }
 
-// New builds a Notifier from the config targets. A nil doer uses
-// http.DefaultClient. Returns a Notifier with no targets when the list is empty
-// (Enabled reports false); Notify on it is a no-op.
+// New builds a Notifier; with no targets Enabled is false and Notify a no-op.
 func New(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duration) (*Notifier, error) {
 	targets := make([]target, 0, len(cfgTargets))
 	for i, ct := range cfgTargets {
@@ -89,8 +77,7 @@ func New(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duratio
 // Enabled reports whether any target is configured.
 func (n *Notifier) Enabled() bool { return n != nil && len(n.targets) > 0 }
 
-// Notify enqueues a terminal deploy event for asynchronous delivery. It never
-// blocks: non-terminal statuses are ignored, and a full buffer drops the event.
+// Notify enqueues a terminal event without blocking; a full buffer drops it.
 func (n *Notifier) Notify(ev events.DeployEvent) {
 	if !n.Enabled() || !notifiable(ev.Status) {
 		return
@@ -98,8 +85,7 @@ func (n *Notifier) Notify(ev events.DeployEvent) {
 	n.push(queueItem{ev: ev}, "stack", ev.Stack, "status", ev.Status)
 }
 
-// EndRun marks the end of a deploy run: the successes queued before it are
-// sent as that run's digest. Wire it to the deployer's RunEndHook.
+// EndRun sends the successes queued before it as the run's digest.
 func (n *Notifier) EndRun() {
 	if !n.Enabled() {
 		return
@@ -107,8 +93,7 @@ func (n *Notifier) EndRun() {
 	n.push(queueItem{runEnd: true, at: n.now()}, "item", "run end")
 }
 
-// Run delivers queued events until ctx is cancelled, then drains what is left
-// and sends the partial digest of the run in flight.
+// Run delivers until ctx is cancelled, then drains and sends the partial digest.
 func (n *Notifier) Run(ctx context.Context) {
 	n.runThen(ctx, n.handleItem, func(ctx context.Context) { n.flushDigest(ctx, n.now()) })
 }
@@ -121,9 +106,7 @@ func (n *Notifier) handleItem(ctx context.Context, it queueItem) {
 	n.handle(ctx, it.ev)
 }
 
-// handle delivers one event to every target subscribed to its status, or holds
-// a success back for the run's digest. A failing target is logged and skipped;
-// it never aborts the others.
+// handle delivers to subscribed targets or holds a success for the digest; a failing target never aborts the others.
 func (n *Notifier) handle(ctx context.Context, ev events.DeployEvent) {
 	buffered := false
 	for _, t := range n.targets {
@@ -140,9 +123,7 @@ func (n *Notifier) handle(ctx context.Context, ev events.DeployEvent) {
 	}
 }
 
-// flushDigest sends the buffered successes to every digesting target and
-// empties the buffer, so the next run starts clean. A single success goes out
-// as its ordinary message.
+// flushDigest sends and empties the buffered successes; a single success goes out as its ordinary message.
 func (n *Notifier) flushDigest(ctx context.Context, end time.Time) {
 	d, ok := n.pending.take(end)
 	if !ok {
@@ -176,10 +157,7 @@ func statusSet(on []string) map[events.Status]bool {
 	return m
 }
 
-// notifiable reports whether a status ends a stack's deploy attempt and is
-// therefore deliverable. It must stay in sync with the NotifyOn* vocabulary in
-// internal/config — a status accepted in a target's `on` list but missing here
-// is silently undeliverable.
+// notifiable must stay in sync with config's NotifyOn* values, or an accepted status is silently undeliverable.
 func notifiable(s events.Status) bool {
 	return s == events.StatusSuccess || s == events.StatusFailed ||
 		s == events.StatusRolledBack || s == events.StatusRolledBackUnhealthy ||
