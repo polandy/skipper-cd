@@ -2,16 +2,13 @@ package imageref
 
 import "strings"
 
-// DigestPrefix marks a value after "@" as a content digest, as opposed to the
-// short image id running_images appends to floating tags (ADR-0053).
+// DigestPrefix tells a digest after "@" from the short image id running_images appends (ADR-0053).
 const DigestPrefix = "sha256:"
 
 // DefaultTag is the tag docker assumes when a reference names none.
 const DefaultTag = "latest"
 
-// Split cuts an image reference into its name (registry host and repository,
-// as written), its tag ("" when it names none) and its digest ("" unless the
-// reference pins a sha256 digest).
+// Split cuts an image reference into name, tag and sha256 digest; absent parts are "".
 func Split(ref string) (name, tag, digest string) {
 	if n, after, ok := strings.Cut(ref, "@"); ok {
 		if strings.HasPrefix(after, DigestPrefix) {
@@ -26,8 +23,7 @@ func Split(ref string) (name, tag, digest string) {
 	return ref, "", digest
 }
 
-// Level is how far apart two image references are, ordered from no change to
-// a change nothing can be said about.
+// Level is how far apart two image references are, from no change to unknown.
 type Level int
 
 const (
@@ -41,8 +37,7 @@ const (
 	LevelMinor
 	// LevelMajor is a bump of the first numeric component (15 → 16).
 	LevelMajor
-	// LevelUnknown is a change that cannot be classified: a non-version tag, a
-	// shape change, another repository, or a service added or removed.
+	// LevelUnknown is an unclassifiable change: non-version tag, shape change, other repository, added or removed service.
 	LevelUnknown
 )
 
@@ -64,11 +59,7 @@ func (l Level) String() string {
 	}
 }
 
-// Compare classifies the step from oldRef to newRef. Tags are compared only
-// when they have the same shape (see Shape) and the size of the step is the
-// first numeric component that differs; a moved digest counts only under a
-// version-shaped tag, since a floating tag says nothing about what moved.
-// Either reference empty (a service added or removed) is LevelUnknown.
+// Compare classifies oldRef → newRef by the first differing tag component; a digest move counts only under a version tag.
 func Compare(oldRef, newRef string) Level {
 	if oldRef == newRef {
 		return LevelNone

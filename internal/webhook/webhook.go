@@ -1,5 +1,4 @@
-// Package webhook provides an HTTP handler that receives push events,
-// validates their HMAC-SHA256 signature, and triggers a deployment.
+// Package webhook receives HMAC-signed push events and triggers a deployment.
 package webhook
 
 import (
@@ -20,8 +19,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/safego"
 )
 
-// MaxBodyBytes caps the webhook request body size. Push payloads are small,
-// so anything larger is rejected with 413.
+// MaxBodyBytes caps the webhook request body; larger ones get 413.
 const MaxBodyBytes = 1 << 20 // 1 MiB
 
 // Reasons a webhook is rejected, reported on metrics.WebhooksRejected.
@@ -31,25 +29,15 @@ const (
 	rejectReasonDisabled  = "disabled"
 )
 
-// deployTrigger starts a full sync+deploy run. It is implemented by
-// *deploy.Deployer and faked in tests.
+// deployTrigger starts a full sync+deploy run.
 type deployTrigger interface {
 	SyncAndDeployAll(ctx context.Context, cfg *config.Config)
 }
 
-// Handler returns an http.HandlerFunc that processes incoming webhooks.
-// It supports signature validation for Gitea (X-Gitea-Signature) and
-// GitHub/Forgejo (X-Hub-Signature-256). Pushes to branches other than the
-// configured one are acknowledged but ignored. The response is sent
-// immediately with HTTP 202 Accepted; the deploy runs in a goroutine so the
-// caller does not time out waiting for it to complete.
-// Method enforcement is left to the mux route pattern ("POST /webhook").
+// Handler verifies Gitea/GitHub signatures, ignores other branches and answers 202 before the deploy runs; the mux route enforces POST.
 func Handler(cfg *config.Config, deployer deployTrigger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// webhook_secret is optional (reconcile is the convergence baseline), so an
-		// empty one disables the endpoint here rather than at config load: reject
-		// with 403, since verifying against an empty secret would accept a
-		// trivially forgeable signature.
+		// An empty secret would accept a trivially forged signature, so the endpoint is disabled.
 		if cfg.WebhookSecret == "" {
 			metrics.WebhooksRejected.WithLabelValues(rejectReasonDisabled).Inc()
 			http.Error(w, "webhook disabled: set webhook_secret to enable push-triggered deploys", http.StatusForbidden)
@@ -87,8 +75,7 @@ func Handler(cfg *config.Config, deployer deployTrigger) http.HandlerFunc {
 
 		slog.Info("webhook accepted, starting deploy in background")
 
-		// No run-wide deadline: each shell command is bounded individually
-		// by the deployer's per-command timeout.
+		// No run-wide deadline: each command has its own timeout.
 		safego.Go("webhook-deploy", func() { deployer.SyncAndDeployAll(context.Background(), cfg) })
 
 		w.WriteHeader(http.StatusAccepted)
@@ -96,9 +83,7 @@ func Handler(cfg *config.Config, deployer deployTrigger) http.HandlerFunc {
 	}
 }
 
-// pushRef extracts the git ref (e.g. "refs/heads/main") from a push payload.
-// Returns ok=false when the body is not JSON or carries no ref — such
-// requests (manual curl, other event types) trigger a deploy to be safe.
+// pushRef extracts the ref from a push payload; ok=false (no JSON or no ref) deploys to be safe.
 func pushRef(body []byte) (string, bool) {
 	var payload struct {
 		Ref string `json:"ref"`
@@ -109,15 +94,12 @@ func pushRef(body []byte) (string, bool) {
 	return payload.Ref, true
 }
 
-// refMatchesBranch reports whether ref points at the configured branch.
-// An empty configured branch disables filtering.
+// refMatchesBranch reports whether ref points at branch; an empty branch matches all.
 func refMatchesBranch(ref, branch string) bool {
 	return branch == "" || ref == "refs/heads/"+branch
 }
 
-// extractSignature returns the HMAC-SHA256 hex signature from the request.
-// It checks X-Gitea-Signature first (plain hex), then X-Hub-Signature-256
-// (GitHub/Forgejo format: "sha256=<hex>").
+// extractSignature returns the hex HMAC from X-Gitea-Signature or X-Hub-Signature-256.
 func extractSignature(r *http.Request) string {
 	if sig := r.Header.Get("X-Gitea-Signature"); sig != "" {
 		return sig
@@ -133,7 +115,7 @@ func verifyHMACSignature(body []byte, signature, secret string) error {
 	signer.Write(body)
 	expected := hex.EncodeToString(signer.Sum(nil))
 
-	// hmac.Equal uses constant-time comparison to prevent timing attacks.
+	// hmac.Equal compares in constant time to prevent timing attacks.
 	if !hmac.Equal([]byte(expected), []byte(signature)) {
 		return fmt.Errorf("signature mismatch")
 	}

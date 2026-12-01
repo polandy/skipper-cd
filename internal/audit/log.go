@@ -1,7 +1,4 @@
-// Package audit keeps a durable, per-stack log of terminal deploy outcomes —
-// the "what happened to this stack, and when" trail that the bounded, global
-// live-event ring (internal/events.History) cannot answer once records roll off
-// its 100-event window. Records are compact metadata (no diffs); see ADR-0033.
+// Package audit keeps a durable per-stack log of terminal deploy outcomes beyond the event ring (ADR-0033).
 package audit
 
 import (
@@ -18,19 +15,14 @@ import (
 )
 
 const (
-	// DefaultPerStackCap bounds how many recent records are kept per stack, so a
-	// busy stack can never evict a quiet one's history (the flaw of a global cap).
+	// DefaultPerStackCap is per stack so a busy stack cannot evict a quiet one's history.
 	DefaultPerStackCap = 200
 	auditFileName      = "deploy-audit.jsonl"
-	// compactionSlack lets the on-disk log grow a little past the live record
-	// count before it is rewritten, so compaction is amortised rather than run
-	// on every append.
+	// compactionSlack amortises compaction instead of rewriting on every append.
 	compactionSlack = 8
 )
 
-// auditableStatuses are the terminal deploy outcomes worth an audit record.
-// In-progress (deploying), no-op (skipped) and deferral (queued, blocked)
-// statuses are excluded: they are live-feed concerns, not outcomes.
+// auditableStatuses are the terminal outcomes worth an audit record.
 var auditableStatuses = map[events.Status]bool{
 	events.StatusSuccess:             true,
 	events.StatusFailed:              true,
@@ -38,46 +30,33 @@ var auditableStatuses = map[events.Status]bool{
 	events.StatusRolledBackUnhealthy: true,
 	events.StatusHealed:              true,
 	events.StatusHealExhausted:       true,
-	// A stack leaving the deploy set is not a deploy, but it is the durable
-	// answer to "when did this stop being managed" — and the one record that
-	// survives the bounded event ring if the stack ever comes back.
+	// Not a deploy, but the durable answer to when a stack stopped being managed.
 	events.StatusRemoved: true,
 }
 
 // Record is one terminal deploy outcome for one stack: metadata only, no diffs.
-// The commit SHA lets the change be reconstructed from git if ever needed.
 type Record struct {
 	Stack     string        `json:"stack"`
 	Timestamp time.Time     `json:"timestamp"`
 	Status    events.Status `json:"status"`
-	// ID is the originating deploy event's id, carried so a consumer can fetch
-	// that deploy's diff via /api/events/{id}/diffs — notably the multi-host
-	// fan-in, where the primary proxies a peer's diff on demand (ADR-0048). The
-	// event history is persisted and bounded, so the id stays valid across
-	// restarts until the event is evicted.
+	// ID is the deploy event's id, so a consumer (the peer fan-in) can fetch its diff.
 	ID           int64  `json:"id,omitempty"`
 	DurationMs   int64  `json:"duration_ms,omitempty"`
 	CommitSHA    string `json:"commit_sha,omitempty"`
 	ChangedFiles int    `json:"changed_files,omitempty"`
 	Error        string `json:"error,omitempty"`
-	// RepeatCount is how many identical occurrences this record stands for when
-	// a standing failure repeated every reconcile and the repeats collapsed into
-	// it (ADR-0056): >= 2 when collapsed, 0 for a single occurrence. Timestamp is
-	// then the newest occurrence and FirstSeen the oldest.
+	// RepeatCount is >= 2 for a collapsed standing failure (ADR-0056); FirstSeen is then the oldest occurrence.
 	RepeatCount int `json:"repeat_count,omitempty"`
 	// FirstSeen is when the collapsed run started; zero unless RepeatCount is set.
 	FirstSeen time.Time `json:"first_seen,omitzero"`
 }
 
-// repeatsOf reports whether r merely repeats prev — the same standing outcome
-// with the same error — and so should collapse into it (ADR-0056). Callers
-// compare within one stack's records, so the stack matches by construction.
+// repeatsOf reports whether r merely repeats prev and so collapses into it (ADR-0056).
 func (r Record) repeatsOf(prev Record) bool {
 	return events.Repeatable(r.Status) && r.Status == prev.Status && r.Error == prev.Error
 }
 
-// absorb returns r carrying prev's run, through the same collapse rule the
-// event history applies (ADR-0056).
+// absorb returns r carrying prev's run (ADR-0056).
 func (r Record) absorb(prev Record) Record {
 	s := r.span().AbsorbInto(prev.span())
 	r.RepeatCount, r.FirstSeen, r.Timestamp = s.Count, s.FirstSeen, s.Latest
@@ -89,9 +68,7 @@ func (r Record) span() events.Span {
 	return events.Span{Count: r.RepeatCount, FirstSeen: r.FirstSeen, Latest: r.Timestamp}
 }
 
-// collapseRuns folds each run of identical repeated outcomes in a
-// chronological slice into its newest record. Idempotent: a slice the collapse
-// already produced holds no adjacent repeats and passes through unchanged.
+// collapseRuns folds each run of repeats into its newest record; idempotent.
 func collapseRuns(recs []Record) []Record {
 	out := make([]Record, 0, len(recs))
 	for _, r := range recs {
@@ -104,11 +81,7 @@ func collapseRuns(recs []Record) []Record {
 	return out
 }
 
-// Log is a thread-safe, per-stack bounded audit trail with NDJSON persistence.
-// Records are held in memory indexed by stack; the file is the durable backing
-// store, kept bounded by periodic compaction. Appends are the normal path — a
-// record that collapses a repeat (ADR-0056) rewrites the file instead, since it
-// supersedes a line already written.
+// Log is a thread-safe, per-stack bounded audit trail persisted as NDJSON.
 type Log struct {
 	mu          sync.RWMutex
 	byStack     map[string][]Record // per stack, chronological (oldest first)
@@ -117,8 +90,7 @@ type Log struct {
 	diskLines   int // approximate line count of the backing file
 }
 
-// NewLog loads any existing audit log from stateDir and returns a ready Log.
-// An empty stateDir disables persistence (in-memory only).
+// NewLog loads the audit log from stateDir; an empty stateDir keeps it in memory only.
 func NewLog(stateDir string) *Log { return newLog(stateDir, DefaultPerStackCap) }
 
 func newLog(stateDir string, perStackCap int) *Log {
@@ -130,9 +102,7 @@ func newLog(stateDir string, perStackCap int) *Log {
 	return l
 }
 
-// Record appends the event as an audit record when its status is a terminal
-// outcome; other statuses are ignored. Best-effort persistence: a failed write
-// never blocks or fails a deploy.
+// Record stores a terminal outcome; persistence is best-effort and never fails a deploy.
 func (l *Log) Record(e events.DeployEvent) {
 	if !auditableStatuses[e.Status] {
 		return
@@ -142,9 +112,7 @@ func (l *Log) Record(e events.DeployEvent) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	// A record that only repeats this stack's last outcome replaces it instead
-	// of taking a slot, so a standing failure cannot evict the stack's real
-	// deploy history (ADR-0056).
+	// A repeat replaces the last record so a standing failure cannot evict real history (ADR-0056).
 	recs := l.byStack[rec.Stack]
 	collapsed := false
 	if n := len(recs); n > 0 && rec.repeatsOf(recs[n-1]) {
@@ -159,8 +127,7 @@ func (l *Log) Record(e events.DeployEvent) {
 	l.byStack[rec.Stack] = recs
 
 	if collapsed {
-		// The superseded line is still on disk; only a rewrite can drop it, and
-		// without one the file would grow per repeat exactly as before.
+		// Only a rewrite drops the superseded line from disk.
 		l.compact()
 		return
 	}
@@ -222,8 +189,7 @@ func newestFirst(recs []Record, limit int) []Record {
 
 // --- persistence (caller holds l.mu) ---
 
-// appendLine writes one record to the backing file and compacts when the file
-// has grown too far past the live record count.
+// appendLine writes one record and compacts once the file outgrows the live records.
 func (l *Log) appendLine(rec Record) {
 	if l.filePath == "" {
 		return
@@ -246,8 +212,7 @@ func (l *Log) appendLine(rec Record) {
 	}
 }
 
-// compact rewrites the file from the (already capped) in-memory state, globally
-// time-sorted, so the log stays bounded and chronological. Atomic via rename.
+// compact atomically rewrites the file from the capped in-memory state, time-sorted.
 func (l *Log) compact() {
 	if l.filePath == "" {
 		return
@@ -273,9 +238,7 @@ func (l *Log) compact() {
 	l.diskLines = len(all)
 }
 
-// load reads the backing file, skipping any torn line (e.g. a partial trailing
-// record from a crash mid-append), trims each stack to cap, then compacts so the
-// on-disk log reflects the capped state.
+// load skips torn lines from a crash mid-append, trims each stack to cap and compacts.
 func (l *Log) load() {
 	data, err := os.ReadFile(l.filePath)
 	if err != nil {
@@ -293,8 +256,7 @@ func (l *Log) load() {
 		l.byStack[r.Stack] = append(l.byStack[r.Stack], r)
 	}
 	for s, recs := range l.byStack {
-		// Fold runs first: a log written before the collapse existed holds a past
-		// flood as separate lines, and folding it frees the cap for real deploys.
+		// Fold first: an older log holds a past flood as separate lines.
 		recs = collapseRuns(recs)
 		if over := len(recs) - l.perStackCap; over > 0 {
 			recs = recs[over:]

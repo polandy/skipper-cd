@@ -49,9 +49,7 @@ func TestStackViews_EffectiveUsesHostListWithoutDiscovery(t *testing.T) {
 }
 
 func TestStackViews_EffectiveReadsDiscoveredSetUnderDiscovery(t *testing.T) {
-	// In discovery mode cfg.Stacks holds raw overrides, not the effective set;
-	// a fresh deployer has discovered nothing yet, so an empty result proves
-	// the view read through to the deployer instead of the config.
+	// In discovery mode an empty result proves the view read the deployer, not cfg.Stacks.
 	cfg := &config.Config{StackDiscovery: true, Stacks: []config.Stack{{Name: "override-only"}}}
 	ref := &deployerRef{}
 	ref.set(deploy.New(deploy.Config{}))
@@ -79,9 +77,6 @@ func TestStackViews_ManagedMarksActiveProjectDirs(t *testing.T) {
 	if m.BaseDir != "/srv/stacks" {
 		t.Errorf("BaseDir = %q, want %q", m.BaseDir, "/srv/stacks")
 	}
-	// The default project dir is stacks_base_dir/<name>; an explicit
-	// project_directory wins (matching the working_dir label a running
-	// project carries).
 	for _, dir := range []string{"/srv/stacks/gitea", "/opt/web"} {
 		if !m.ActiveDirs[dir] {
 			t.Errorf("ActiveDirs missing %q: %v", dir, m.ActiveDirs)
@@ -163,8 +158,6 @@ func TestSetupLogging_UIDisabledYieldsNoRingAndNilSink(t *testing.T) {
 	if ring != nil {
 		t.Error("expected no log ring with the UI disabled")
 	}
-	// A typed-nil *logbuf.Log in the interface would defeat the runner's
-	// sink != nil check — the interface itself must be nil.
 	if sink != nil {
 		t.Errorf("expected a nil sink interface, got %T", sink)
 	}
@@ -244,9 +237,7 @@ func TestSelfHealResetSink_NilWhenSelfHealIsOff(t *testing.T) {
 	}
 }
 
-// Only a real git deploy starting (deploying) grants an exhausted stack a
-// fresh self-heal attempt budget — the ADR-0029 reset rule; terminal statuses
-// must not, or every failed heal outcome would immediately re-arm the breaker.
+// A terminal status must not re-arm the breaker, only a deploy starting.
 func TestSelfHealResetSink_DeployingGrantsFreshHealBudget(t *testing.T) {
 	healer := &countingHealer{}
 	engine := selfheal.New(selfheal.Config{

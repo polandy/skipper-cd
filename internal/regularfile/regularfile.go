@@ -1,7 +1,4 @@
-// Package regularfile opens files a Git push controls. A pushed path can name
-// a FIFO (open blocks forever), a device like /dev/zero (reads never end) or a
-// symlink to anything the daemon can read, so every read of a repo path goes
-// through here: only a regular file is opened, and reads are capped.
+// Package regularfile opens only regular files with capped reads, since a pushed path may be a FIFO, device or symlink.
 package regularfile
 
 import (
@@ -12,8 +9,7 @@ import (
 	"syscall"
 )
 
-// ErrNotRegular means the path is not a regular file (or, under RejectLinks,
-// is a symlink).
+// ErrNotRegular means the path is not a regular file (or, under RejectLinks, is a symlink).
 var ErrNotRegular = errors.New("not a regular file")
 
 // ErrTooLarge means the file exceeds the caller's read limit.
@@ -29,9 +25,7 @@ const (
 	RejectLinks Links = false
 )
 
-// Open opens path read-only if it is a regular file. O_NONBLOCK keeps open(2)
-// from waiting on a FIFO's writer; the type is then checked on the opened
-// descriptor, so the path cannot be swapped between check and read.
+// Open opens a regular file with O_NONBLOCK (no FIFO wait) and checks the type on the descriptor, not the path.
 func Open(path string, links Links) (*os.File, error) {
 	flags := os.O_RDONLY | syscall.O_NONBLOCK
 	if links == RejectLinks {
@@ -73,8 +67,7 @@ func ReadFile(path string, limit int64, links Links) ([]byte, error) {
 	return data, nil
 }
 
-// TooLarge returns the ErrTooLarge error for path, naming the limit — for a
-// caller that streams the file itself rather than reading it whole.
+// TooLarge returns the ErrTooLarge error for a caller that streams the file itself.
 func TooLarge(path string, limit int64) error {
 	return fmt.Errorf("%s: %w: exceeds the %d-byte limit", path, ErrTooLarge, limit)
 }

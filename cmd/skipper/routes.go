@@ -1,7 +1,3 @@
-// Route surface: the muxes served on the webhook and metrics ports — the
-// registrars that build the route table, the handler-adapter types they wire,
-// and the initial state snapshot a newly connected UI client receives.
-
 package main
 
 import (
@@ -35,9 +31,7 @@ func metricsMux() *http.ServeMux {
 	return mux
 }
 
-// webhookDeps bundles everything the webhook + UI mux wires together, so the
-// route table is built from one cohesive value instead of a long positional
-// argument list.
+// webhookDeps bundles everything the webhook + UI mux wires together.
 type webhookDeps struct {
 	cfg             *config.Config
 	stacks          func() []config.Stack
@@ -57,10 +51,7 @@ type webhookDeps struct {
 	updates         func() *updatecheck.Snapshot
 }
 
-// deployReconciler adapts the deployer to reconcile.Reconciler, binding the
-// process config so each reconcile pass runs the same skip-if-busy sync +
-// deploy a webhook does. It keeps the reconcile package free of any deploy or
-// config dependency.
+// deployReconciler adapts the deployer to reconcile.Reconciler, keeping that package free of deploy/config.
 type deployReconciler struct {
 	deployer *deploy.Deployer
 	cfg      *config.Config
@@ -70,10 +61,7 @@ func (r deployReconciler) Reconcile(ctx context.Context) bool {
 	return r.deployer.TrySyncAndDeployAll(ctx, r.cfg)
 }
 
-// containerLogResolver adapts the deployer + health poller to
-// containerlogs.Resolver: the deployer supplies the compose invocation (reusing
-// the deploy path so a logs read targets the same project), the poller supplies
-// the current service names for validation.
+// containerLogResolver adapts the deployer (compose invocation) and health poller (service names) to containerlogs.Resolver.
 type containerLogResolver struct {
 	cfg      *config.Config
 	deployer *deploy.Deployer
@@ -88,8 +76,7 @@ func (r containerLogResolver) Resolve(stack string) (containerlogs.Invocation, [
 	return containerlogs.Invocation{Dir: dir, Env: env, Args: args}, servicesOf(r.health.Current(), stack), true, nil
 }
 
-// servicesOf returns the service names the health snapshot currently reports
-// for a stack, or nil if the stack is not (yet) in the snapshot.
+// servicesOf returns the services the health snapshot reports for a stack, or nil.
 func servicesOf(snap health.Snapshot, stack string) []string {
 	sh, ok := snap.Stacks[stack]
 	if !ok {
@@ -102,19 +89,14 @@ func servicesOf(snap health.Snapshot, stack string) []string {
 	return names
 }
 
-// healerFunc adapts a plain function to selfheal.Healer, so main can wire the
-// deployer's HealStack (with the process config bound) without the selfheal
-// package knowing about deploy or config.
+// healerFunc adapts a plain function to selfheal.Healer.
 type healerFunc func(ctx context.Context, stack string, drift []events.DriftedService) (bool, error)
 
 func (f healerFunc) Heal(ctx context.Context, stack string, drift []events.DriftedService) (bool, error) {
 	return f(ctx, stack, drift)
 }
 
-// webhookHandler builds the handler served on the main port: the headless core
-// endpoints always, and — when a broadcaster is present (UI enabled) — the app
-// shell, live data surface, icons and autosync controls. Each concern is wired
-// by its own registrar, so this function only distributes dependencies.
+// webhookHandler builds the main-port handler: the core endpoints always, the UI routes when enabled.
 func webhookHandler(d webhookDeps) http.Handler {
 	core := http.NewServeMux()
 	registerCoreRoutes(core, d.cfg, d.deployer)
@@ -145,10 +127,7 @@ func webhookHandler(d webhookDeps) http.Handler {
 	return mainHandler(core, mux, d.cfg.AllowedHosts)
 }
 
-// mainHandler assembles the main port: core (/webhook, /healthz) answers any
-// Host — a forge or a probe reaches skipper by whatever name it has — while
-// app, the UI and its API (nil when headless), answers only an allowed one
-// (ADR-0067). Every response carries the security headers.
+// mainHandler serves core on any Host and app only on an allowed one (ADR-0067), all with security headers.
 func mainHandler(core, app *http.ServeMux, allowedHosts []string) http.Handler {
 	if app != nil {
 		core.Handle("/", ui.RequireAllowedHost(allowedHosts, app))
@@ -156,16 +135,13 @@ func mainHandler(core, app *http.ServeMux, allowedHosts []string) http.Handler {
 	return ui.SecurityHeaders(core)
 }
 
-// registerCoreRoutes wires the headless endpoints that exist regardless of the
-// UI: the push webhook and the health probe.
+// registerCoreRoutes wires the push webhook and the health probe.
 func registerCoreRoutes(mux *http.ServeMux, cfg *config.Config, deployer *deploy.Deployer) {
 	mux.HandleFunc("POST /webhook", webhook.Handler(cfg, deployer))
 	mux.HandleFunc("GET /healthz", healthzHandler(deployer))
 }
 
-// registerAppRoutes wires the static app shell: the PWA document, service
-// worker, manifest, fonts, static icons, app + render + helper scripts and version
-// endpoint.
+// registerAppRoutes wires the static app shell and the version endpoint.
 func registerAppRoutes(mux *http.ServeMux, cfg *config.Config, build ui.BuildInfo) {
 	mux.Handle("GET /{$}", ui.IndexHandler(cfg.UITheme, cfg.UIThemeSwitcher))
 	mux.Handle("GET /manifest.webmanifest", ui.ManifestHandler(cfg.UITheme))
@@ -179,18 +155,15 @@ func registerAppRoutes(mux *http.ServeMux, cfg *config.Config, build ui.BuildInf
 	mux.Handle("GET /api/version", ui.VersionHandler(build))
 }
 
-// maxSSEStreams caps open /api/events and /api/logs streams each; a UI tab
-// holds one of each.
+// maxSSEStreams caps open /api/events and /api/logs streams each.
 const maxSSEStreams = 64
 
-// registerEventRoutes wires the live data surface: the SSE stream (seeded with
-// snap's initial state burst) plus the diff, audit and log endpoints.
+// registerEventRoutes wires the SSE stream plus the diff, audit and log endpoints.
 func registerEventRoutes(mux *http.ServeMux, broadcaster *events.Broadcaster[events.DeployEvent], history *events.History, auditLog *audit.Log, logRing *logbuf.Log, snap stateSnapshot) {
 	mux.Handle("GET /api/events", ui.LimitConcurrent(maxSSEStreams, ui.SSEHandler(broadcaster, snap.autosync.stateB, history, snap.collect)))
 	mux.Handle("GET /api/v1/snapshot", ui.SnapshotHandler(snap.collect))
 	mux.Handle("GET /api/events/{id}/diffs", ui.DiffHandler(history))
-	// One handler on both routes: the legacy path serves the UI, the /v1 alias
-	// is the versioned contract the multi-host fan-in polls (ADR-0039).
+	// The /v1 alias is the versioned contract the multi-host fan-in polls (ADR-0039).
 	auditH := ui.AuditHandler(auditLog)
 	mux.Handle("GET /api/audit", auditH)
 	mux.Handle("GET /api/v1/audit", auditH)
@@ -198,9 +171,7 @@ func registerEventRoutes(mux *http.ServeMux, broadcaster *events.Broadcaster[eve
 	registerPeerRoutes(mux, snap.peers)
 }
 
-// registerPeerRoutes wires the multi-host fan-in proxies (ADR-0048): the merged
-// peer list, the per-peer diff fetch and the per-peer container-logs SSE follow.
-// A no-op when no peers are configured (reg is nil).
+// registerPeerRoutes wires the multi-host fan-in proxies (ADR-0048); a no-op when reg is nil.
 func registerPeerRoutes(mux *http.ServeMux, reg *peers.Registry) {
 	if reg == nil {
 		return
@@ -208,9 +179,7 @@ func registerPeerRoutes(mux *http.ServeMux, reg *peers.Registry) {
 	mux.Handle("GET /api/peers", ui.PeersHandler(func() any { return reg.Hosts() }))
 	mux.Handle("GET /api/peers/{name}/events/{id}/diffs",
 		ui.PeerDiffsHandler(reg.PeerDiffsURL, &http.Client{Timeout: peerPollTimeout}))
-	// The container-logs proxy streams an open-ended SSE follow, so its client
-	// carries no timeout (unlike the bounded diff fetch); the client's
-	// disconnect cancels the request context and tears the stream down.
+	// No timeout: the SSE follow is open-ended and ends with the client's request context.
 	logsProxyClient := &http.Client{}
 	mux.Handle("GET /api/peers/{name}/container-logs/{stack}",
 		ui.PeerContainerLogsHandler(reg.PeerContainerLogsURL, logsProxyClient))
@@ -238,10 +207,7 @@ func registerRetryRoute(mux *http.ServeMux, deployer *deploy.Deployer, trigger f
 	mux.Handle("POST /api/stacks/{stack}/retry", ui.RequireSameOrigin(ui.RetryHandler(deployer.RequestRetry, trigger)))
 }
 
-// registerContainerLogRoutes wires the live container-log stream for a stack,
-// narrowable to a subset of its services via a comma-separated ?services= list
-// (ADR-0037). UI-only; skipped without a health poller, whose snapshot the
-// resolver needs to validate the selected services.
+// registerContainerLogRoutes wires the live container-log stream (ADR-0037); skipped without a health poller.
 func registerContainerLogRoutes(mux *http.ServeMux, cfg *config.Config, deployer *deploy.Deployer, hp *health.Poller) {
 	if hp == nil {
 		return
@@ -250,8 +216,7 @@ func registerContainerLogRoutes(mux *http.ServeMux, cfg *config.Config, deployer
 	mux.Handle("GET /api/container-logs/{stack}", h)
 }
 
-// stateSnapshot gathers the current state of every subsystem the UI mirrors,
-// producing the initial SSE state burst a newly connected client receives.
+// stateSnapshot gathers the initial SSE state burst a newly connected client receives.
 type stateSnapshot struct {
 	stacks          func() []config.Stack
 	deployer        *deploy.Deployer
@@ -263,14 +228,11 @@ type stateSnapshot struct {
 	auditLog        *audit.Log
 	autosync        *autosyncDeps
 	repo            roster.RepoRef // clone dir for repo-relative paths, forge URL for commit links
-	// updates returns the latest registry update check (ADR-0054); nil-safe —
-	// nil (or a nil return) means no check has run or the check is disabled.
+	// updates returns the latest update check (ADR-0054); nil means none ran or it is disabled.
 	updates func() *updatecheck.Snapshot
 }
 
-// currentUpdates resolves the latest update-check snapshot, tolerating both a
-// missing accessor (UI wiring without a checker) and a checker with no
-// completed run yet.
+// currentUpdates tolerates a missing accessor and a checker with no completed run.
 func (s stateSnapshot) currentUpdates() *updatecheck.Snapshot {
 	if s.updates == nil {
 		return nil
@@ -278,10 +240,7 @@ func (s stateSnapshot) currentUpdates() *updatecheck.Snapshot {
 	return s.updates()
 }
 
-// collect returns the current state events. As a side effect it asks the
-// health poller for a refresh unless its data is fresh, so a just-connected
-// client sees current data (which also refreshes orphans and app links). Optional subsystems are skipped when
-// their component is absent.
+// collect returns the current state events, refreshing stale health data first.
 func (s stateSnapshot) collect() []events.StateEvent {
 	as := s.autosync
 	state := []events.StateEvent{
@@ -311,8 +270,7 @@ func (s stateSnapshot) collect() []events.StateEvent {
 	return state
 }
 
-// healthzHandler reports 200 while the last repository sync succeeded (or
-// none ran yet) and 503 with the sync error otherwise.
+// healthzHandler reports 200 while the last repository sync succeeded (or none ran) and 503 otherwise.
 func healthzHandler(deployer *deploy.Deployer) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		if err := deployer.Health(); err != nil {

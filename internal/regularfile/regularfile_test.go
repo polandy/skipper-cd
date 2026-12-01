@@ -56,8 +56,7 @@ func TestReadFile_RejectsCharDeviceBehindSymlink(t *testing.T) {
 	}
 }
 
-// A FIFO must be refused without blocking in open(2) waiting for a writer:
-// a hang here is the bug.
+// A hang in open(2) here is the bug.
 func TestOpen_RejectsFIFOWithoutBlocking(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fifo")
 	if err := syscall.Mkfifo(path, 0o600); err != nil {

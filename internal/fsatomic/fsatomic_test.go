@@ -53,9 +53,7 @@ func TestWriteFile_MissingDirReturnsError(t *testing.T) {
 	if err := fsatomic.WriteFile(path, []byte("x"), 0o644); err == nil {
 		t.Fatal("expected an error for a missing parent directory")
 	}
-	// WriteFile does not create the tree — callers own that decision, so a
-	// typo'd path must surface as an error rather than a directory nobody asked
-	// for.
+	// WriteFile must not create the tree: a typo'd path has to surface as an error.
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
 		t.Errorf("parent directory should not have been created, stat err = %v", err)
 	}
@@ -63,8 +61,7 @@ func TestWriteFile_MissingDirReturnsError(t *testing.T) {
 
 func TestWriteFile_RenameFailureLeavesNoTempFileBehind(t *testing.T) {
 	dir := t.TempDir()
-	// path names an existing non-empty directory, so the final os.Rename onto
-	// it fails (a directory can only be replaced by another empty directory).
+	// A non-empty directory at path makes the final rename fail.
 	path := filepath.Join(dir, "state.yaml")
 	if err := os.MkdirAll(filepath.Join(path, "occupied"), 0o755); err != nil {
 		t.Fatal(err)
@@ -100,10 +97,6 @@ func TestWriteFile_LeavesNoTempFileBehind(t *testing.T) {
 	}
 }
 
-// The package's whole promise is that a failed write cannot damage what is
-// already on disk — a truncated state file is worse than a stale one. The
-// existing failure test only checks that no temp file is left behind, so the
-// promise itself is asserted here.
 func TestWriteFile_FailedWriteLeavesTheExistingFileIntact(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.yaml")
@@ -115,9 +108,7 @@ func TestWriteFile_FailedWriteLeavesTheExistingFileIntact(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: the directory mode below would not deny the write")
 	}
-	// A non-writable parent makes CreateTemp fail before anything touches path.
-	// Restored on the way out so t.TempDir can clean up even if an assertion
-	// below fails first.
+	// A non-writable parent makes CreateTemp fail; restored so t.TempDir can clean up.
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
@@ -144,8 +135,7 @@ func TestWriteFile_FailedWriteLeavesTheExistingFileIntact(t *testing.T) {
 }
 
 func TestWriteFile_ReplacingAnExistingFileAppliesTheRequestedMode(t *testing.T) {
-	// The mode is applied to the temp file before the rename, so a replace must
-	// end up with the requested mode and not inherit the old file's.
+	// A replace must get the requested mode, not inherit the old file's.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.yaml")
 	if err := os.WriteFile(path, []byte("old"), 0o666); err != nil {
@@ -172,9 +162,7 @@ func TestWriteFile_ReplacingAnExistingFileAppliesTheRequestedMode(t *testing.T) 
 	}
 }
 
-// A directory whose entries can be created and renamed but which cannot be
-// opened (write+exec, no read) makes the directory fsync fail after the rename:
-// the error must surface, since the new content may not be durable yet.
+// A write+exec, no-read directory makes the directory fsync fail after the rename.
 func TestWriteFile_DirectorySyncFailureIsReported(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: the directory mode below would not deny the open")

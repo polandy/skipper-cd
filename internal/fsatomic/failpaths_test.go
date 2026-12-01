@@ -69,8 +69,7 @@ func (d *failingDir) Close() error {
 	return err
 }
 
-// recordingFS is the real filesystem with one injected failure, keeping the
-// handles it handed out so a test can check each was closed exactly once.
+// recordingFS injects one failure and keeps its handles to check each was closed exactly once.
 type recordingFS struct {
 	failOn string
 	tmp    *failingTemp

@@ -15,9 +15,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/selfheal"
 )
 
-// uiConfig returns a minimal config with the UI toggled and every pointer
-// field the layer builders dereference populated (config.Load applies these
-// defaults in production).
+// uiConfig returns a minimal config with the pointer defaults config.Load would apply.
 func uiConfig(ui bool) *config.Config {
 	return &config.Config{
 		UIEnabled:                        ptr(ui),
@@ -42,8 +40,6 @@ func TestBuildUILayer_DisabledLeavesEveryFieldNil(t *testing.T) {
 
 func TestBuildUILayer_EnabledWiresHistoryBroadcastersAndStartID(t *testing.T) {
 	stateDir := t.TempDir()
-	// Pre-seed the persisted history so the layer must resume event IDs after
-	// the highest recorded one instead of restarting at zero.
 	events.NewHistory(stateDir).Add(events.DeployEvent{ID: 41, Stack: "gitea"})
 
 	l := buildUILayer(uiConfig(true), stateDir)
@@ -90,8 +86,6 @@ func TestUILayer_DeploySinkRecordsAndBroadcastsButSkipsSkippedFromHistory(t *tes
 	if len(got) != 1 || got[0].ID != 2 {
 		t.Errorf("history = %v, want only the non-skipped event", got)
 	}
-	// Publish delivers into the subscriber's buffer before returning, so both
-	// events are receivable deterministically.
 	for _, wantID := range []int64{1, 2} {
 		select {
 		case e := <-ch:
@@ -222,8 +216,7 @@ func TestBuildHealthLayer_HeadlessSelfHealGetsPollerWithoutDetectors(t *testing.
 	}
 }
 
-// newAutosyncPublisher wires a publisher over a fresh controller/queue and the
-// given deployer ref, against the given state broadcaster (nil = UI off).
+// newAutosyncPublisher wires a publisher over a fresh controller/queue; a nil stateB means UI off.
 func newAutosyncPublisher(t *testing.T, cfg *config.Config, stateB *events.Broadcaster[events.StateEvent], ref *deployerRef) autosyncPublisher {
 	t.Helper()
 	return autosyncPublisher{
@@ -260,9 +253,7 @@ func TestAutosyncPublisher_PublishesAutosyncQueueAndStacksOverSSE(t *testing.T) 
 }
 
 func TestAutosyncPublisher_HeadlessStillRefreshesGauges(t *testing.T) {
-	// The ref is deliberately left unset: with the UI off the publisher must
-	// refresh the gauges without ever resolving the deployer, and get() panics
-	// if a regression pulls that resolution out of the stateB != nil branch.
+	// Unset ref: get() panics if the UI-off path ever resolves the deployer.
 	p := newAutosyncPublisher(t, uiConfig(false), nil, &deployerRef{})
 	p.queue.Mark("gitea", nil, "autosync paused")
 
@@ -277,9 +268,6 @@ func TestAutosyncPublisher_HeadlessStillRefreshesGauges(t *testing.T) {
 	}
 }
 
-// The roster is what every stack-derived UI affordance reads, and stack
-// discovery only learns the set when a run starts — so it must be publishable
-// on its own, without waiting for the end-of-run autosync/queue publish.
 func TestAutosyncPublisher_PublishesStacksAlone(t *testing.T) {
 	stateB := events.NewStateBroadcaster()
 	ref := &deployerRef{}
@@ -305,8 +293,6 @@ func TestAutosyncPublisher_PublishesStacksAlone(t *testing.T) {
 	}
 }
 
-// With the UI off there is no broadcaster, and the deployer ref may not even be
-// resolvable yet — the stack-set sink still runs on every discovery.
 func TestAutosyncPublisher_PublishStacksHeadlessIsNoOp(t *testing.T) {
 	p := newAutosyncPublisher(t, uiConfig(false), nil, &deployerRef{})
 	p.publishStacks() // must not panic resolving the deployer
@@ -331,8 +317,6 @@ func TestBuildProjectDirSyncer_WiresTheConfiguredCheckout(t *testing.T) {
 }
 
 func TestBuildProjectDirSyncer_NilWhenTheBaseIsInsideTheClone(t *testing.T) {
-	// The clone is reset to origin on every sync, so its content is already
-	// current — a second pull would only cost a round trip per reconcile tick.
 	cfg := &config.Config{ProjectDirectoryBase: "/var/lib/skipper/repo/modules", ProjectDirectorySync: true}
 	if s := buildProjectDirSyncer(cfg, "/var/lib/skipper/repo", 0, nil); s != nil {
 		t.Fatalf("expected no syncer for a base inside the clone, got %s", s.Dir())

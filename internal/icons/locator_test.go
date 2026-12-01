@@ -6,8 +6,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// staticStacks adapts a fixed stack list to the stack-source func the locator
-// takes (main wires stackViews.effective here).
+// staticStacks adapts a fixed stack list to the locator's stack source.
 func staticStacks(stacks []config.Stack) func() []config.Stack {
 	return func() []config.Stack { return stacks }
 }

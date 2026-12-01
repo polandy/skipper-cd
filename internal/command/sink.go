@@ -2,23 +2,15 @@ package command
 
 import "bytes"
 
-// LineSink receives one line of child-process output. Implementations must be
-// safe for concurrent use: a command's stdout and stderr are written
-// concurrently. stack is set when the caller used WithStack (deploy hooks;
-// ADR-0038), empty for unattributed docker/git output.
+// LineSink receives child output lines; must be concurrency-safe since stdout and stderr write concurrently.
 type LineSink interface {
 	ChildLine(cmd, stream, line, stack string)
 }
 
-// maxLineLength caps how many bytes accumulate without a newline before
-// the buffered chunk is emitted as a line anyway, bounding memory against
-// binary or progress-bar output.
+// maxLineLength bounds memory against binary or progress-bar output.
 const maxLineLength = 8 * 1024
 
-// lineWriter buffers written bytes and emits complete lines to a LineSink.
-// Write never returns an error: io.MultiWriter aborts the whole write on
-// the first error, and a sink problem must not fail the child command.
-// It is not safe for concurrent use; each stream gets its own writer.
+// lineWriter is one per stream, not safe for concurrent use, and never returns an error: io.MultiWriter would abort the child's writes on one.
 type lineWriter struct {
 	sink   LineSink
 	cmd    string
@@ -45,8 +37,7 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Close flushes a trailing unterminated line. Run calls it after the child
-// exits.
+// Close flushes a trailing unterminated line.
 func (w *lineWriter) Close() error {
 	if w.buf.Len() > 0 {
 		w.emit(w.buf.Bytes())

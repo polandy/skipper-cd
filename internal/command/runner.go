@@ -1,5 +1,4 @@
-// Package command provides a Runner abstraction over os/exec so that
-// callers can inject fake implementations in tests.
+// Package command abstracts os/exec so tests can inject fakes.
 package command
 
 import (
@@ -10,16 +9,14 @@ import (
 	"time"
 )
 
-// Runner executes shell commands. It is an interface so that tests can inject
-// a fake implementation instead of running real docker/git commands.
+// Runner executes shell commands.
 type Runner interface {
 	Run(ctx context.Context, dir string, env []string, name string, args ...string) error
 }
 
 type stackContextKey struct{}
 
-// WithStack attributes a command's child-process output to the given deploy
-// stack in the log sink (deploy hooks; ADR-0038). docker/git leave it unset.
+// WithStack attributes a command's output to a stack in the log sink (ADR-0038).
 func WithStack(ctx context.Context, stack string) context.Context {
 	return context.WithValue(ctx, stackContextKey{}, stack)
 }
@@ -30,45 +27,27 @@ func stackFromContext(ctx context.Context) string {
 	return s
 }
 
-// defaultWaitDelay bounds how long cmd.Wait keeps blocking on a command's I/O
-// pipes after the process itself has exited or been killed. A grandchild that
-// inherits and holds the stdout pipe open (e.g. a backgrounded process a
-// command spawns) would otherwise keep the pipe from reaching EOF, so cmd.Wait
-// could block long after the command itself is gone. WaitDelay force-closes the
-// pipes once it elapses so Run returns promptly. It only starts counting after
-// exit or context cancellation, so a healthy long-running command is
-// unaffected. (The nixos-rebuild self-update no longer relies on this: it runs
-// fire-and-forget without --pipe, fully detached from this process — see
-// internal/nixos.Rebuild and ADR-0014.)
+// defaultWaitDelay force-closes pipes a grandchild holds open after the command exits.
 const defaultWaitDelay = 10 * time.Second
 
-// ShellRunner is the real Runner that executes commands via os/exec.
-// A non-zero timeout limits each individual command; a command exceeding
-// it is killed and its call returns an error. An optional LineSink
-// additionally receives the child's output line by line; the output still
-// reaches the process stdout/stderr either way.
+// ShellRunner runs commands via os/exec with an optional per-command timeout and line sink.
 type ShellRunner struct {
 	timeout   time.Duration
 	sink      LineSink
 	waitDelay time.Duration // bounds Wait's post-exit I/O drain; see defaultWaitDelay
 }
 
-// NewShellRunner returns a ShellRunner that kills any single command running
-// longer than timeout. A zero timeout disables the limit.
+// NewShellRunner returns a ShellRunner with a per-command timeout; zero disables it.
 func NewShellRunner(timeout time.Duration) ShellRunner {
 	return ShellRunner{timeout: timeout, waitDelay: defaultWaitDelay}
 }
 
-// NewShellRunnerWithSink is NewShellRunner with child output additionally
-// tee'd line by line into sink. A nil sink behaves like NewShellRunner.
+// NewShellRunnerWithSink also tees child output into sink; a nil sink behaves like NewShellRunner.
 func NewShellRunnerWithSink(timeout time.Duration, sink LineSink) ShellRunner {
 	return ShellRunner{timeout: timeout, sink: sink, waitDelay: defaultWaitDelay}
 }
 
-// Run executes name with args in dir, with env layered onto the process
-// environment, bounded by the runner's timeout. Child output is tee'd into the
-// runner's sink when it has one. A failed command's error is an *ExitError
-// carrying the last lines it wrote to stderr.
+// Run executes name in dir with env layered on the process environment; a failure is an *ExitError.
 func (r ShellRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
 	ctx, cancel := r.commandContext(ctx)
 	defer cancel()
@@ -100,12 +79,7 @@ func (r ShellRunner) Run(ctx context.Context, dir string, env []string, name str
 	return &ExitError{Err: err, Tail: tail.snapshot()}
 }
 
-// Output executes a command in the process environment and returns its
-// captured stdout. Stderr passes
-// through to the process stderr so failures remain visible in logs; with a
-// sink it is additionally captured line by line (stdout is not — it is
-// data for the caller, not log output). Like Run, a failed command's error is
-// an *ExitError carrying the last lines it wrote to stderr.
+// Output returns a command's stdout; stderr goes to the log (and sink), and a failure is an *ExitError.
 func (r ShellRunner) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
 	ctx, cancel := r.commandContext(ctx)
 	defer cancel()

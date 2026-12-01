@@ -1,6 +1,4 @@
-// skipper-cd is a lightweight Docker Compose CD tool.
-// It listens for push webhooks, pulls the repository, and deploys
-// changed Docker Compose stacks. Unchanged stacks are skipped via hash tracking.
+// skipper-cd deploys changed Docker Compose stacks on a Git push.
 package main
 
 import (
@@ -39,48 +37,29 @@ import (
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 )
 
-// readHeaderTimeout bounds how long a client may take to send request
-// headers, protecting the servers against slowloris-style connections.
+// readHeaderTimeout guards against slowloris-style connections.
 const readHeaderTimeout = 10 * time.Second
 
-// readTimeout bounds reading a whole request, body included (a slow webhook
-// body before HMAC verification); SSE handlers only write, so it does not cut
-// them. No WriteTimeout, which would.
+// readTimeout covers a whole request body; no WriteTimeout, which would cut SSE streams.
 const readTimeout = 30 * time.Second
 
-// idleTimeout closes keep-alive connections that sit unused.
 const idleTimeout = 2 * time.Minute
 
-// shutdownTimeout bounds how long in-flight HTTP requests (e.g. open SSE
-// streams) may delay shutdown after a termination signal.
 const shutdownTimeout = 10 * time.Second
 
-// peerPollTimeout bounds a single peer read (its snapshot + audit fetch) in
-// the multi-host fan-in (ADR-0048), so one slow or hung peer cannot stall
-// the poll loop.
+// peerPollTimeout keeps one hung peer from stalling the fan-in poll loop.
 const peerPollTimeout = 10 * time.Second
 
-// Build identity surfaced in the UI header (GET /api/version), injected via
-// -ldflags at build time:
-//   - version: semver from .release-please-manifest.json ("dev" for local builds).
-//   - commit:  short git SHA. The Nix flake and Docker inject it; a local
-//     `go build` leaves it empty and it is recovered from the Go build info.
-//   - branch:  git branch name. Only CI/Docker builds know it — the Nix flake
-//     and plain local builds leave it empty.
+// Build identity for GET /api/version, injected via -ldflags; empty commit falls back to Go build info.
 var (
 	version = "dev"
 	commit  = ""
 	branch  = ""
 )
 
-// commitLen bounds the short commit rendered in the header.
 const commitLen = 12
 
-// resolveCommit returns the short commit identity for the running build. A
-// commit injected via -ldflags (Nix/Docker) always wins; otherwise it falls
-// back to the VCS revision Go stamps into the build info for a local `go build`
-// in a git tree, suffixed "-dirty" for an uncommitted tree. Returns "" when
-// neither source is available.
+// resolveCommit prefers the -ldflags commit, else the VCS revision from build info ("-dirty" if uncommitted).
 func resolveCommit(injected string, info *debug.BuildInfo, ok bool) string {
 	if injected != "" {
 		return short(injected)
@@ -108,10 +87,7 @@ func resolveCommit(injected string, info *debug.BuildInfo, ok bool) string {
 	return rev
 }
 
-// short truncates the hex part of a commit SHA to commitLen characters while
-// preserving a trailing marker such as "-dirty" (as produced by the Nix flake's
-// dirtyShortRev). A full 40-char SHA from Docker/CI is shortened; an already
-// short revision is left intact.
+// short truncates a SHA to commitLen, keeping a trailing marker such as "-dirty".
 func short(sha string) string {
 	hexPart, rest, hasRest := strings.Cut(sha, "-")
 	if len(hexPart) > commitLen {
@@ -152,12 +128,7 @@ func main() {
 		"command_timeout", timeout,
 	)
 
-	// Log the effective stack set (name, hooks, watch dirs) once so an
-	// operator can see what skipper is watching without waiting for a deploy
-	// event. A static host `stacks:` list is known now; stack-discovery mode
-	// (ADR-0034) only learns it once the first sync resolves it, so the
-	// PostRunHook wiring below calls this again on every run — sync.Once makes
-	// every call after the first a no-op.
+	// Discovery mode only learns the stack set after the first sync, so PostRunHook calls this again.
 	var rosterOnce sync.Once
 	logRosterOnce := func(stacks []config.Stack, disabled []string) {
 		rosterOnce.Do(func() { logStackRoster(stacks, disabled) })
@@ -166,8 +137,6 @@ func main() {
 		logRosterOnce(cfg.Stacks, nil)
 	}
 
-	// Cancels on SIGINT/SIGTERM. The deployer abandons a pending
-	// nixos-rebuild wait when it fires (ADR-0014).
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var loops bgLoops // the signalCtx-bound loops, joined at shutdown
@@ -175,28 +144,19 @@ func main() {
 	repoSync := git.NewRepoSync(cfg.RepoURL, cfg.RepoDir, cfg.Branch, timeout, sink)
 	repoReader := git.NewRepoReader(repoSync.RepoDir(), timeout, sink)
 	stateDir := filepath.Dir(repoSync.RepoDir())
-	// Deriving from repo_url strips any credentials, so a repo_url holding a
-	// token stays out of the UI (the browse URL only ever reaches the browser as
-	// a link target).
+	// Derived from repo_url so credentials in it never reach the UI.
 	repo := roster.RepoRef{Dir: repoSync.RepoDir(), WebURL: cfg.EffectiveRepoWebURL()}
 
-	// The deployer is constructed below via deploy.New once all its
-	// collaborators are built — deploy.Config wires everything at construction.
-	// Collaborators that call back into it resolve it through ref at call time
-	// (see deployerRef); main completes the wiring right after deploy.New.
+	// Collaborators built before deploy.New resolve the deployer through ref at call time.
 	ref := &deployerRef{}
 	views := stackViews{cfg: cfg, deployer: ref}
 
 	uiw := buildUILayer(cfg, stateDir)
 
-	// Durable per-stack deploy audit trail (ADR-0033). Recorded unconditionally
-	// so the history is complete even with the UI off; only the query API below
-	// is UI-gated. Empty stateDir disables persistence (in-memory only).
+	// Recorded even with the UI off so the audit trail stays complete (ADR-0033).
 	auditLog := audit.NewLog(stateDir)
 
-	// Outbound notifications. Config is already validated in Load; New only
-	// re-derives formatters, so an error here is a programming bug, not user
-	// input. Timeout 0 uses notify's built-in per-request default.
+	// Config is validated in Load, so an error here is a programming bug.
 	notifier, err := notify.New(cfg.Notifications, nil, 0)
 	if err != nil {
 		slog.Error("failed to build notifier", "err", err)
@@ -219,8 +179,6 @@ func main() {
 
 	hl := buildHealthLayer(cfg, views, uiw.stateB, selfHealEngine, healthWatcher)
 
-	// Tallies every run's per-stack outcomes for the "run complete" summary
-	// PostRunHook logs below; independent of the UI so it works headless too.
 	tally := newRunTally()
 	eventSink := buildEventFanout(
 		tally.observe,
@@ -234,10 +192,7 @@ func main() {
 	// Autosync is active regardless of the UI so config-as-code pauses apply.
 	autosyncCtrl := autosync.NewController(cfg.Autosync, stackAutosyncConfig(cfg))
 	autosyncQueue := autosync.NewQueue()
-	// The update checker (ADR-0054) and the publisher reference each other —
-	// the checker republishes the stacks snapshot after every run, the snapshot
-	// carries the checker's result — so the snapshot accessor closes over a
-	// variable assigned right below, before anything runs.
+	// The checker and publisher reference each other, so the accessor closes over a variable set below.
 	var updChecker *updatecheck.Checker
 	asPublisher := autosyncPublisher{
 		ctrl:     autosyncCtrl,
@@ -260,16 +215,11 @@ func main() {
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
 	}
 	deployer := deploy.New(deploy.Config{
-		Runner:  command.NewShellRunnerWithSink(timeout, sink),
-		Secrets: secrets,
-		// Rollout reads container state via `docker compose ps`; a plain
-		// (non-sink) runner captures its stdout (ADR-0040).
-		Outputter:    command.NewShellRunner(timeout),
-		CommitReader: repoReader,
-		Syncer:       repoSync,
-		// Fast-forwards the project_directory checkout before each run's stack
-		// phase, so a stack's relative bind mounts serve current content
-		// (ADR-0060); nil unless project_directory_sync opts in.
+		Runner:           command.NewShellRunnerWithSink(timeout, sink),
+		Secrets:          secrets,
+		Outputter:        command.NewShellRunner(timeout),
+		CommitReader:     repoReader,
+		Syncer:           repoSync,
 		ProjectDirSyncer: buildProjectDirSyncer(cfg, repoSync.RepoDir(), timeout, sink),
 		RepoDir:          repoSync.RepoDir(),
 		StateDir:         stateDir,
@@ -278,17 +228,14 @@ func main() {
 		StartEventID:     uiw.startEventID,
 		Autosync:         autosyncCtrl,
 		Queue:            autosyncQueue,
-		// A success event marks itself as the retry of a rollback from the
-		// stack's newest audit record — read before the fanout records the
-		// success itself, so it names the outcome the retry supersedes.
+		// Read before the fanout records this success, so it names the outcome the retry supersedes.
 		LastOutcome: func(stack string) (events.Status, int64, bool) {
 			recs := auditLog.Stack(stack, 1)
 			if len(recs) == 0 {
 				return "", 0, false
 			}
 			id := recs[0].ID
-			// Only carry the event ID while the event is still in the bounded
-			// history — a jump target that has been evicted is no target.
+			// An evicted event is no jump target.
 			if uiw.history == nil {
 				id = 0
 			} else if _, ok := uiw.history.EventByID(id); !ok {
@@ -298,17 +245,12 @@ func main() {
 		},
 		PostRunHook: func() {
 			logRunSummary(tally.flush())
-			// In stack-discovery mode the set is only known once the first run
-			// resolves it; a static host list already logged this at startup, so
-			// every call after the first is a no-op (sync.Once).
 			logRosterOnce(views.effective(), ref.get().CurrentDisabledStacks())
 			asPublisher.publish()
 			if hl.poller != nil {
 				hl.poller.Poll() // refresh health right after a deploy run
 			}
-			// Re-check updates when the run changed what runs, so an applied
-			// update's marker clears now, not at the next 6h tick (ADR-0054).
-			// No-op runs (the 5-minute reconcile) skip without registry traffic.
+			// Re-check after a run that changed what runs, so an applied update's marker clears now (ADR-0054).
 			if updChecker != nil {
 				loops.Go("update-check-nudge", func() { updChecker.RunOnceIfChanged(signalCtx) })
 			}
@@ -322,33 +264,25 @@ func main() {
 	})
 	ref.set(deployer)
 
-	// Start the health poller only now that the deployer exists: its snapshot
-	// feed may drive a self-heal, which redeploys through the deployer.
+	// Started only now: a snapshot may trigger a self-heal through the deployer.
 	if hl.poller != nil {
 		loops.Go("health-poller", func() { hl.poller.Run(signalCtx) })
 	}
-	// Same for the update checker: it reads the deployer's running images.
 	if updChecker != nil {
 		loops.Go("update-check", func() { updChecker.Run(signalCtx) })
 	}
 	asPublisher.publish() // initialize the gauges
 
-	// Sync repo and deploy on startup to catch changes that occurred while skipper-cd was not running.
+	// Catch changes made while skipper-cd was not running.
 	safego.Go("startup-sync", func() { deployer.SyncAndDeployAll(context.Background(), cfg) })
 
-	// Periodic reconcile: re-run sync + deploy on a timer so a missed or lost
-	// webhook cannot leave the host drifted from the deploy repo indefinitely
-	// (ADR-0028). Not UI-gated — it is a correctness feature that must run
-	// headless. A tick is skipped while a deploy is already in flight.
+	// Reconcile covers missed webhooks and must run headless (ADR-0028).
 	if interval := *cfg.ReconcileIntervalSeconds; interval > 0 {
 		loop := reconcile.New(time.Duration(interval)*time.Second, deployReconciler{deployer, cfg})
 		loops.Go("reconcile", func() { loop.Run(signalCtx) })
 		slog.Info("periodic reconcile enabled", "interval_seconds", interval)
 	}
 
-	// Multi-host fan-in poll loop (ADR-0048): refresh every peer's read data on
-	// the health-poll cadence and republish the merged `peers` state over SSE.
-	// UI-only — it exists only when the UI is on and peers are configured.
 	if uiw.peerRegistry != nil {
 		stateB := uiw.stateB
 		loop := peers.NewLoop(uiw.peerRegistry,
@@ -374,9 +308,7 @@ func main() {
 		Commit:  resolveCommit(commit, bi, ok),
 	}
 
-	// Buffered for both servers: a failing server must be able to report and
-	// return even if the other one reported first and main is already shutting
-	// down.
+	// Buffered for both servers so a late failure never blocks during shutdown.
 	serverFail := make(chan error, 2)
 	metricsServer := startServer("metrics", fmt.Sprintf(":%d", cfg.MetricsPort), metricsMux(), serverFail)
 	webhookServer := startServer("webhook", cfg.ListenAddr(), webhookHandler(webhookDeps{
@@ -398,11 +330,7 @@ func main() {
 		updates:         asPublisher.updates,
 	}), serverFail)
 
-	// Block until SIGINT/SIGTERM or a server giving up, then shut down
-	// gracefully: stop accepting requests, then let an in-flight deploy finish
-	// so docker compose is not interrupted mid-run. Both exits take the same
-	// path — a server that cannot listen is a reason to stop, not a reason to
-	// abandon a deploy that is already running.
+	// On a signal or a server failure, stop serving, then let an in-flight deploy finish.
 	failed := false
 	select {
 	case <-signalCtx.Done():
@@ -421,17 +349,14 @@ func main() {
 	slog.Info("waiting for in-flight deploy to finish")
 	deployer.WaitIdle()
 
-	// Metrics go last, on their own deadline: the drain above is exactly when a
-	// scrape is still worth answering, and by now shutdownCtx may well have
-	// expired waiting for it.
+	// Metrics shut down last, on their own deadline, so scrapes during the drain still answer.
 	metricsCtx, cancelMetrics := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancelMetrics()
 	if err := metricsServer.Shutdown(metricsCtx); err != nil {
 		slog.Warn("metrics server shutdown", "err", err)
 	}
 
-	// The ctx-bound loops are already cancelled by signalCtx; joining them reaps
-	// their in-flight commands so no `docker` child outlives skipper.
+	// Joining the loops reaps their in-flight commands so no `docker` child outlives skipper.
 	loopsCtx, cancelLoops := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancelLoops()
 	if err := loops.Wait(loopsCtx); err != nil {
@@ -443,14 +368,7 @@ func main() {
 	}
 }
 
-// newLogHandler returns the slog handler for the configured log_format: a
-// JSON handler for "json", a logfmt text handler for "text", and prettylog's
-// colored console handler otherwise (the default, "pretty").
-//
-// All three log at Info and there is no key to change that: the level is a
-// property of what skipper has to say, not an operator setting. Narrowing
-// further is the web UI's job — its log view filters what it already has,
-// without a restart (ADR-0042 amendment).
+// newLogHandler returns the handler for log_format; the level is fixed at Info (ADR-0042 amendment).
 func newLogHandler(format string, w io.Writer) slog.Handler {
 	switch format {
 	case config.LogFormatJSON:
@@ -472,8 +390,7 @@ type autosyncDeps struct {
 	trigger func() // start a deploy run (drains the queue)
 }
 
-// stackAutosyncConfig maps each configured stack to its config-as-code autosync
-// value (nil = inherit global).
+// stackAutosyncConfig maps each configured stack to its autosync value (nil = inherit global).
 func stackAutosyncConfig(cfg *config.Config) map[string]*bool {
 	m := make(map[string]*bool, len(cfg.Stacks))
 	for _, s := range cfg.Stacks {
@@ -482,9 +399,7 @@ func stackAutosyncConfig(cfg *config.Config) map[string]*bool {
 	return m
 }
 
-// stackProjectDir returns the compose project directory of a stack — its
-// project_directory when set, else stacks_base_dir/<name> — matching the
-// working_dir label a running project carries, for orphan detection (ADR-0036).
+// stackProjectDir returns the compose project directory matching a running project's working_dir label.
 func stackProjectDir(cfg *config.Config, s config.Stack) string {
 	if s.ProjectDirectory != "" {
 		return s.ProjectDirectory
@@ -499,13 +414,7 @@ func boolToFloat(b bool) float64 {
 	return 0
 }
 
-// startServer binds addr, then serves it in a goroutine, and returns the server
-// so the caller can shut it down. The bind is synchronous, so the "listening"
-// line is only logged once the port is ours. A listen failure (a port already
-// in use, most often) is reported on fail rather than exiting here: an os.Exit
-// would skip main's shutdown, and the startup sync may already be running
-// `docker compose up` by the time a port turns out to be taken. fail must be
-// buffered so a second server's failure cannot block on an unread channel.
+// startServer binds synchronously and reports a listen failure on the buffered fail, never via os.Exit.
 func startServer(name, addr string, h http.Handler, fail chan<- error) *http.Server {
 	srv := &http.Server{
 		Addr:              addr,

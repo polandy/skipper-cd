@@ -7,9 +7,7 @@ import (
 	"testing"
 )
 
-// fakeOutputter answers the two docker reads Detect makes — `ps` and
-// `inspect` — distinguished by the leading arg, and records the inspect argv
-// so tests can assert which container IDs were inspected.
+// fakeOutputter answers `ps` and `inspect` and records the inspect argv.
 type fakeOutputter struct {
 	psOut       []byte
 	psErr       error

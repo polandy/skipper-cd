@@ -29,11 +29,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 )
 
-// uiLayer bundles the subsystems that exist only while the web UI is enabled:
-// the persisted event history, the two SSE broadcasters, the look-ahead sinks
-// and — with peers configured — the multi-host fan-in registry (ADR-0048).
-// The zero value (UI disabled) leaves every field nil; consumers gate on that,
-// exactly as they would on the individual nil subsystems.
+// uiLayer bundles the UI-only subsystems; the zero value (UI disabled) leaves every field nil.
 type uiLayer struct {
 	history        *events.History
 	broadcaster    *events.Broadcaster[events.DeployEvent]
@@ -45,9 +41,7 @@ type uiLayer struct {
 	peerRegistry   *peers.Registry
 }
 
-// buildUILayer constructs the UI-only subsystems, resuming event IDs after the
-// highest one the persisted history carries. Returns the zero layer when the
-// UI is disabled.
+// buildUILayer constructs the UI-only subsystems, resuming event IDs after the highest persisted one.
 func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 	if !*cfg.UIEnabled {
 		return uiLayer{}
@@ -58,8 +52,7 @@ func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 		stateB:      events.NewStateBroadcaster(),
 	}
 	l.startEventID = l.history.MaxEventID()
-	// Look-ahead: publish the run plan (what deploys next) over the same SSE
-	// stream. Installing the sink is what enables the upfront planning pass.
+	// Installing the plan sink is what enables the upfront planning pass.
 	stateB := l.stateB
 	l.runPlanSink = func(p deploy.RunPlan) {
 		stateB.Publish(events.StateEvent{Name: events.StateUpcoming, Data: p})
@@ -70,9 +63,6 @@ func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 	l.rolloutRunSink = func(r deploy.RolloutRun) {
 		stateB.Publish(events.StateEvent{Name: events.StateRolloutRun, Data: r})
 	}
-	// Multi-host fan-in (ADR-0048): when peers are configured, the primary
-	// reads each peer's `/api/v1` surface and merges it into one UI. The poll
-	// loop that refreshes it starts alongside the other loops in main.
 	if len(cfg.Peers) > 0 {
 		l.peerRegistry = peers.New(cfg.HostName, cfg.Peers, peers.NewHTTPClient(&http.Client{Timeout: peerPollTimeout}), peerPollTimeout)
 	}
@@ -80,32 +70,23 @@ func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 	return l
 }
 
-// enabled reports whether the UI layer is live.
 func (l uiLayer) enabled() bool { return l.broadcaster != nil }
 
-// deploySink returns the UI's deploy-event consumer: record into the history
-// (skipped and held events excluded — they carry no outcome worth persisting,
-// and a held one recurs every tick, ADR-0062) and
-// broadcast to connected SSE clients. Nil when the UI is disabled.
+// deploySink records into the history (minus skipped and held events) and broadcasts; nil when the UI is disabled.
 func (l uiLayer) deploySink() func(events.DeployEvent) {
 	if !l.enabled() {
 		return nil
 	}
 	return func(e events.DeployEvent) {
 		if e.Status != events.StatusSkipped && e.Status != events.StatusHeld {
-			// Broadcast what the history stored: a repeat collapses into the
-			// event it absorbed, and clients need that form to replace their row
-			// rather than append a duplicate (ADR-0056).
+			// Broadcast the stored form: a collapsed repeat must replace its row, not append (ADR-0056).
 			e = l.history.Add(e)
 		}
 		l.broadcaster.Publish(e)
 	}
 }
 
-// buildProjectDirSyncer wires the project_directory fast-forward phase
-// (ADR-0060), or nil when it has nothing to do: the key is off, or the base is
-// inside the deploy clone — which skipper already resets on every sync, so a
-// second pull there would only cost a network round trip per reconcile tick.
+// buildProjectDirSyncer wires the project_directory fast-forward (ADR-0060); nil when off or the base is inside the clone.
 func buildProjectDirSyncer(cfg *config.Config, repoDir string, timeout time.Duration, sink command.LineSink) deploy.ProjectDirSyncer {
 	if !cfg.ProjectDirectorySync {
 		return nil
@@ -120,11 +101,7 @@ func buildProjectDirSyncer(cfg *config.Config, repoDir string, timeout time.Dura
 	return git.NewCheckout(cfg.ProjectDirectoryBase, timeout, sink)
 }
 
-// buildSelfHeal constructs the engine that automatically restores a stack the
-// health poller finds degraded (ADR-0029). The engine owns the policy; the
-// deployer performs the corrective redeploy — both closures resolve it through
-// ref and only run from the health poller, which starts after the deployer is
-// constructed. Returns nil when self-heal is effective for no stack.
+// buildSelfHeal constructs the self-heal engine (ADR-0029); nil when self-heal is effective for no stack.
 func buildSelfHeal(cfg *config.Config, views stackViews, ref *deployerRef) *selfheal.Engine {
 	if !cfg.SelfHealActive() {
 		return nil
@@ -146,12 +123,7 @@ func buildSelfHeal(cfg *config.Config, views stackViews, ref *deployerRef) *self
 	return engine
 }
 
-// buildHealthWatch constructs the own-stack health watchdog (ADR-0031): it
-// detects per-service health transitions and alerts on newly-failed and
-// recovered services. It owns no poll loop — it consumes the shared health
-// poller's snapshot feed (the ADR-0029 seam) and observes deploy events only
-// for commit context; the deploy path is untouched. Its alert delivery loop
-// runs until ctx is done. Returns nil when health_watch is not configured.
+// buildHealthWatch constructs the health watchdog (ADR-0031); nil when health_watch is not configured.
 func buildHealthWatch(ctx context.Context, cfg *config.Config, stateDir string, stateB *events.Broadcaster[events.StateEvent]) (*healthwatch.Watcher, error) {
 	hw := cfg.HealthWatch
 	if hw == nil {
@@ -174,8 +146,6 @@ func buildHealthWatch(ctx context.Context, cfg *config.Config, stateDir string, 
 		AlertCooldown:     time.Duration(*hw.AlertCooldownSeconds) * time.Second,
 	}
 	if stateB != nil {
-		// The per-service panel's since/history/commit feed (ADR-0031 UI
-		// surface): every accepted change pushes the fresh view to UI clients.
 		hwCfg.Publish = func(v healthwatch.View) { stateB.Publish(events.StateEvent{Name: events.StateHealthWatch, Data: v}) }
 	}
 	watcher := healthwatch.New(hwCfg)
@@ -187,14 +157,7 @@ func buildHealthWatch(ctx context.Context, cfg *config.Config, stateDir string, 
 	return watcher, nil
 }
 
-// buildUpdateCheck constructs the read-only registry update checker
-// (ADR-0054): every interval it compares what each stack's containers run
-// against what their registries offer, publishes the result on the stacks
-// snapshot (via onChange) and — only when update_check.notify opts in and a
-// sink is configured — sends one message per newly appearing update. It acts
-// on nothing. Returns nil when update_check.interval_seconds is 0. Run is
-// started by the caller once the deployer exists; the alerter's delivery loop
-// runs until ctx is done.
+// buildUpdateCheck constructs the read-only registry update checker (ADR-0054); nil when its interval is 0.
 func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef, onChange func()) (*updatecheck.Checker, error) {
 	interval := cfg.UpdateCheckInterval()
 	if interval <= 0 {
@@ -247,23 +210,14 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 	return checker, nil
 }
 
-// healthLayer bundles the stack-health poller and the detectors that ride its
-// cadence: orphan detection (ADR-0036) and app-link detection
-// (docs/dev/traefik-app-links-spec.md). Every field is nil while health
-// polling is off; the detectors are additionally nil while the UI is off.
+// healthLayer bundles the health poller and the detectors on its cadence; detectors are nil while the UI is off.
 type healthLayer struct {
 	poller   *health.Poller
 	orphans  *orphans.Detector
 	appLinks *applink.Detector
 }
 
-// buildHealthLayer constructs the stack-health poller. It feeds the UI health
-// view (when enabled), self-heal, and/or the health watchdog. For the UI it is
-// subscriber-gated so an idle dashboard does no docker work (ADR-0027);
-// self-heal and the watchdog set AlwaysPoll so it still runs headless on an
-// unattended host (ADR-0029, ADR-0031). Config validation guarantees a
-// positive interval whenever self-heal or the watchdog is active. Returns the
-// empty layer when polling is off or nothing consumes it.
+// buildHealthLayer constructs the health poller: subscriber-gated for the UI, AlwaysPoll for self-heal/watchdog (ADR-0027).
 func buildHealthLayer(cfg *config.Config, views stackViews, stateB *events.Broadcaster[events.StateEvent], selfHealEngine *selfheal.Engine, healthWatcher *healthwatch.Watcher) healthLayer {
 	selfHealActive := selfHealEngine != nil
 	hasConsumer := *cfg.UIEnabled || selfHealActive || healthWatcher != nil
@@ -291,9 +245,7 @@ func buildHealthLayer(cfg *config.Config, views stackViews, stateB *events.Broad
 	if healthWatcher != nil {
 		snapshotSinks = append(snapshotSinks, func(_ context.Context, s health.Snapshot) { healthWatcher.Observe(s) })
 	}
-	// Orphan detection (ADR-0036) rides the health-poll cadence (no second
-	// timer) and is UI-gated: HasSubscribers skips the headless AlwaysPoll ticks
-	// self-heal/healthwatch drive.
+	// UI-gated: HasSubscribers skips the headless AlwaysPoll ticks.
 	if stateB != nil {
 		hl.orphans = orphans.New(orphans.Config{
 			Outputter: command.NewShellRunner(healthTimeout),
@@ -306,9 +258,6 @@ func buildHealthLayer(cfg *config.Config, views stackViews, stateB *events.Broad
 				orphanDetector.Detect(ctx)
 			}
 		})
-		// App-link detection (docs/dev/traefik-app-links-spec.md) rides the
-		// same health-poll cadence for the same reason orphan detection does:
-		// no second timer, UI-gated via HasSubscribers.
 		hl.appLinks = applink.New(applink.Config{
 			Outputter: command.NewShellRunner(healthTimeout),
 			Managed:   views.appLinkDirs,
@@ -333,11 +282,7 @@ func buildHealthLayer(cfg *config.Config, views stackViews, stateB *events.Broad
 	return hl
 }
 
-// autosyncPublisher refreshes the autosync metric gauges and republishes the
-// autosync, queue and stacks snapshots over SSE. It runs once at wiring time
-// (to initialize the gauges), after every deploy run (PostRunHook) and after
-// every UI autosync toggle. With the UI off (stateB nil) only the gauges are
-// refreshed and the deployer is never consulted.
+// autosyncPublisher refreshes the autosync gauges and, with the UI on, republishes the autosync, queue and stacks snapshots.
 type autosyncPublisher struct {
 	ctrl     *autosync.Controller
 	queue    *autosync.Queue
@@ -363,11 +308,7 @@ func (p autosyncPublisher) publish() {
 	}
 }
 
-// publishStacks pushes the roster snapshot on its own. Wired to the deployer's
-// StackSetSink as well as ridden by publish, so the one place that builds the
-// snapshot serves both the end of a run and the moment stack discovery first
-// learns the set — the UI would otherwise show an empty roster for the whole
-// first run. A nil stateB (UI off) makes it a no-op.
+// publishStacks pushes the roster alone, so the UI has it as soon as discovery first learns the set.
 func (p autosyncPublisher) publishStacks() {
 	if p.stateB == nil {
 		return
@@ -380,7 +321,6 @@ func (p autosyncPublisher) publishStacks() {
 	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(p.views.effective(), d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks()))})
 }
 
-// rosterHeld converts the deployer's held stacks to their roster form.
 func rosterHeld(held map[string]deploy.HeldStack) map[string]roster.Held {
 	out := make(map[string]roster.Held, len(held))
 	for stack, h := range held {

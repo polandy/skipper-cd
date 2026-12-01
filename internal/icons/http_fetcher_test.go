@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// dashboard-icons serves each format from its own directory: /svg/<slug>.svg,
-// /png/<slug>.png, /webp/<slug>.webp. The test server mirrors that layout.
+// Mirrors dashboard-icons' one-directory-per-format layout.
 func iconSetServer(t *testing.T, routes map[string]struct {
 	code int
 	body string

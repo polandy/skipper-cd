@@ -1,5 +1,4 @@
-// Package safego launches goroutines that recover from a panic instead of
-// crashing the whole process.
+// Package safego launches goroutines that recover from a panic instead of crashing the process.
 package safego
 
 import (
@@ -7,12 +6,7 @@ import (
 	"runtime/debug"
 )
 
-// Go runs fn in a new goroutine. A panic inside fn is recovered and logged
-// with its stack trace instead of propagating: an unexpected panic in one
-// background task (a deploy run, a poller tick, a notification delivery)
-// must not take down every other in-flight and future task with it, since Go
-// has no per-goroutine isolation — an unrecovered panic in any goroutine
-// crashes the entire process.
+// Go runs fn in a goroutine, recovering and logging a panic so one task cannot crash every other.
 func Go(name string, fn func()) {
 	go func() {
 		defer func() {

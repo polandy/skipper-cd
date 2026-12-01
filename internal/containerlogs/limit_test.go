@@ -8,9 +8,7 @@ import (
 	"testing"
 )
 
-// blockingStreamer reports when a stream has actually started and holds it open
-// until released, so a test can pin a known number of concurrent streams
-// without waiting on the clock.
+// blockingStreamer signals a started stream and holds it until released.
 type blockingStreamer struct {
 	started chan struct{}
 	release chan struct{}
@@ -44,8 +42,6 @@ func TestHandler_RefusesBeyondMaxConcurrentStreams(t *testing.T) {
 			get()
 		}()
 	}
-	// Every slot is held only once each request has entered Stream — waiting on
-	// the signal rather than on a duration keeps this deterministic.
 	for range maxConcurrentStreams {
 		<-bs.started
 	}

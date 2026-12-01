@@ -78,8 +78,6 @@ func TestValidateConfigFile_ReportsWhereCommitLinksWillPoint(t *testing.T) {
 		name, repoLines, wantIn string
 	}{
 		{
-			// Derived: the operator never wrote this URL, so the report is the
-			// only place to catch a wrong guess before the links go live.
 			name:      "derived from repo_url",
 			repoLines: "repo_url: ssh://git@forge.example.com:2222/owner/deploy.git\n",
 			wantIn:    "commit links:    https://forge.example.com/owner/deploy/commit/<sha>",
@@ -90,8 +88,6 @@ func TestValidateConfigFile_ReportsWhereCommitLinksWillPoint(t *testing.T) {
 			wantIn:    "commit links:    https://code.example.com/ops/deploy/commit/<sha>",
 		},
 		{
-			// A clone from a local path has no forge — say so, and name the key
-			// that fixes it, rather than printing a half-built URL.
 			name:      "none derivable",
 			repoLines: "repo_url: /srv/git/deploy.git\n",
 			wantIn:    "commit links:    none",
@@ -184,8 +180,6 @@ func TestValidateConfigFile_MissingFileIsInvalid(t *testing.T) {
 	}
 }
 
-// Validating before the first clone is legitimate — the host config can be
-// correct while the repo has never been fetched.
 func TestValidateConfigFile_MissingCloneIsNotAFailure(t *testing.T) {
 	dir := t.TempDir()
 	path := writeConfig(t, dir, `
@@ -204,8 +198,6 @@ webhook_secret: test-secret
 	}
 }
 
-// A stack whose compose file cannot be parsed fails only that stack at
-// runtime, but a pre-flight check exists to surface exactly this.
 func TestValidateConfigFile_BrokenStackIsInvalid(t *testing.T) {
 	dir := t.TempDir()
 	repoDir := filepath.Join(dir, "repo")
@@ -230,8 +222,6 @@ webhook_secret: test-secret
 
 func TestValidateConfigFile_ReportsWarnings(t *testing.T) {
 	dir := t.TempDir()
-	// Discovery off, no stacks and no nixos_rebuild: valid, but skipper would
-	// have nothing to do — a warning, not an error.
 	path := writeConfig(t, dir, `
 repo_url: ssh://git@example.com/user/deploy.git
 repo_dir: `+filepath.Join(dir, "repo")+`

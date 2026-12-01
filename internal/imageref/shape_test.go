@@ -118,8 +118,6 @@ func TestNewerTag_SameShapeOnly(t *testing.T) {
 	}
 }
 
-// ParseShape is what decides whether a tag may be compared at all, so its
-// edge shapes (non-numeric component, out-of-range component) matter.
 func TestParseTagShape(t *testing.T) {
 	tests := []struct {
 		tag  string

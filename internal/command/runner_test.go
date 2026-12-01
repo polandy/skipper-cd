@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// These tests execute trivial real commands (true, echo, sleep): this package
-// is the process boundary, so faking exec here would test nothing.
+// This package is the process boundary, so these tests run real commands.
 
 func requireCommands(t *testing.T, names ...string) {
 	t.Helper()
@@ -105,8 +104,6 @@ func TestShellRunner_RunSendsChildStdoutAndStderrToSink(t *testing.T) {
 	}
 }
 
-// A command run under WithStack has its output attributed to that stack in the
-// sink (deploy hooks; ADR-0038); a plain command carries no stack.
 func TestShellRunner_AttributesOutputToStackFromContext(t *testing.T) {
 	requireCommands(t, "sh")
 	sink := &recordingSink{}
@@ -162,17 +159,11 @@ func TestShellRunner_OutputTeesStderrButReturnsStdoutUncaptured(t *testing.T) {
 	}
 }
 
-// TestShellRunner_ReturnsWhenGrandchildHoldsPipeOpen reproduces the self-update
-// shutdown wedge (ADR-0014): a backgrounded grandchild inherits the command's
-// stdout pipe and keeps it open after the parent exits. Because a sink routes
-// stdout through an os.Pipe, cmd.Wait blocks until the pipe reaches EOF — i.e.
-// until the grandchild exits. WaitDelay bounds that wait and force-closes the
-// pipe, so Run returns promptly instead of hanging shutdown forever.
+// Reproduces the self-update shutdown wedge (ADR-0014): a grandchild holding the stdout pipe open.
 func TestShellRunner_ReturnsWhenGrandchildHoldsPipeOpen(t *testing.T) {
 	requireCommands(t, "sh", "sleep")
 
-	// A sink is required to trigger the pipe path (production sets one when the
-	// UI is enabled); without it stdout is the real fd and never wedges.
+	// Only a sink routes stdout through a pipe that can wedge.
 	runner := ShellRunner{sink: &recordingSink{}, waitDelay: 200 * time.Millisecond}
 
 	start := time.Now()
@@ -196,9 +187,6 @@ func TestShellRunner_RespectsCallerContext(t *testing.T) {
 	}
 }
 
-// A failed command's error carries its last stderr lines, so a caller can name
-// the cause; the message stays the plain exit status and the *exec.ExitError
-// stays reachable.
 func TestShellRunner_RunErrorCarriesStderrTail(t *testing.T) {
 	requireCommands(t, "sh")
 
@@ -218,8 +206,6 @@ func TestShellRunner_RunErrorCarriesStderrTail(t *testing.T) {
 	}
 }
 
-// Output's error carries the stderr tail too, so a caller that needs stdout
-// (the NixOS evaluation) can still name the cause; stdout stays the data.
 func TestShellRunner_OutputErrorCarriesStderrTail(t *testing.T) {
 	requireCommands(t, "sh")
 

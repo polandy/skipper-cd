@@ -14,10 +14,7 @@ type PendingItem struct {
 	Since        time.Time `json:"since"`
 }
 
-// Queue is the in-memory registry of deploys deferred while sync is paused. It
-// mirrors the deploy hash state (the source of truth for what redeploys) so the
-// UI can show a count and an ordered list; it is derived state and is never
-// persisted. See docs/user/autosync.md.
+// Queue is the in-memory, never-persisted registry of deploys deferred while sync is paused.
 type Queue struct {
 	mu      sync.Mutex
 	pending map[string]PendingItem
@@ -29,9 +26,7 @@ func NewQueue() *Queue {
 	return &Queue{pending: make(map[string]PendingItem), now: time.Now}
 }
 
-// Mark records (or refreshes) a deferred deploy for the stack. The changed files
-// and reason are updated; the original queued time (Since) is preserved across
-// repeated marks so "waiting for" reflects the first deferral.
+// Mark records or refreshes a deferred deploy, keeping the first Since.
 func (q *Queue) Mark(stack string, changed []string, reason string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -61,9 +56,7 @@ func (q *Queue) Count() int {
 	return len(q.pending)
 }
 
-// Has reports whether the stack currently has a pending (deferred) entry. It
-// lets a caller read the registry as the source of truth for whether a stack
-// was deferred this run, rather than inferring it.
+// Has reports whether the stack has a pending entry.
 func (q *Queue) Has(stack string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -93,9 +86,7 @@ func (q *Queue) View(order []string) QueueView {
 	return v
 }
 
-// Snapshot returns the pending items ordered by the given deploy order. Stacks
-// listed in order come first (in that order); any pending stack not in order
-// follows, sorted by name, so nothing is silently dropped.
+// Snapshot returns pending items in deploy order, then any others by name.
 func (q *Queue) Snapshot(order []string) []PendingItem {
 	q.mu.Lock()
 	defer q.mu.Unlock()

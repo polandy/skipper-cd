@@ -28,8 +28,6 @@ func newTestConfig(t *testing.T, secret string) *config.Config {
 }
 
 func TestHandler_RejectsNonPostRequests(t *testing.T) {
-	// Method enforcement happens at the mux level ("POST /webhook"),
-	// mirroring the production route registration in main.go.
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /webhook", webhook.Handler(newTestConfig(t, ""), newFakeTrigger()))
 
@@ -74,8 +72,6 @@ func TestHandler_RejectsBodyReadFailure(t *testing.T) {
 }
 
 func TestHandler_RejectsRequestWithoutSecret(t *testing.T) {
-	// Without a configured secret the webhook is disabled (deploys run via the
-	// reconcile loop), so it never accepts unsigned pushes.
 	trigger := newFakeTrigger()
 	handler := webhook.Handler(newTestConfig(t, ""), trigger)
 
@@ -146,8 +142,7 @@ func TestHandler_RejectsMissingSignatureWhenSecretIsConfigured(t *testing.T) {
 	}
 }
 
-// fakeTrigger records SyncAndDeployAll invocations; the channel lets tests
-// wait for the deploy goroutine.
+// fakeTrigger records SyncAndDeployAll calls; the channel lets tests wait for the deploy goroutine.
 type fakeTrigger struct {
 	called chan struct{}
 }
@@ -172,9 +167,7 @@ func (f *fakeTrigger) assertTriggered(t *testing.T) {
 	}
 }
 
-// assertNotTriggered proves the handler returned without starting a deploy:
-// anything but 202 is an early return before the goroutine is spawned, so no
-// timing window is needed.
+// assertNotTriggered needs no timing window: anything but 202 returns before the goroutine starts.
 func (f *fakeTrigger) assertNotTriggered(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	if rec.Code == http.StatusAccepted {
@@ -256,8 +249,7 @@ func computeSignature(body []byte, secret string) string {
 
 const testSecret = "supersecret"
 
-// signedPost builds a POST /webhook request whose body carries a valid
-// signature for testSecret, so it passes the (now mandatory) auth check.
+// signedPost builds a POST /webhook request validly signed with testSecret.
 func signedPost(body string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewBufferString(body))
 	req.Header.Set("X-Gitea-Signature", computeSignature([]byte(body), testSecret))

@@ -57,8 +57,6 @@ func TestResolveCommit(t *testing.T) {
 	}
 }
 
-// mustInfo adapts the (info, ok) pair from the buildInfo helper for use in a
-// struct literal.
 func mustInfo(info *debug.BuildInfo, _ bool) *debug.BuildInfo { return info }
 
 func TestNewLogHandler_JSONFormatEmitsJSON(t *testing.T) {
@@ -108,9 +106,6 @@ func TestNewLogHandler_PrettyIsTheDefault(t *testing.T) {
 		t.Errorf("expected the message and its attrs rendered, got %q", out)
 	}
 
-	// An unrecognized/empty format also falls back to pretty (config.Load
-	// already defaults an empty log_format to LogFormatPretty; this just
-	// confirms newLogHandler agrees rather than silently reverting to text).
 	var fallback bytes.Buffer
 	slog.New(newLogHandler("", &fallback)).Info("hello")
 	if strings.HasPrefix(strings.TrimSpace(fallback.String()), "{") {
@@ -118,12 +113,8 @@ func TestNewLogHandler_PrettyIsTheDefault(t *testing.T) {
 	}
 }
 
-// The Info threshold is fixed and identical in every format: there is no key
-// to lower or raise it, so the deploy narrative a viewer sees does not depend
-// on how the host happens to be configured. Narrowing is the UI's job.
 func TestNewLogHandler_EveryFormatLogsAtTheFixedInfoThreshold(t *testing.T) {
-	// Messages with no prettylog anchor, so all three formats render the text
-	// verbatim and one assertion fits every format.
+	// No prettylog anchor, so every format renders these verbatim.
 	const debugMsg = "reconcile tick skipped: deploy already in progress"
 	const infoMsg = "web UI enabled"
 
@@ -136,9 +127,7 @@ func TestNewLogHandler_EveryFormatLogsAtTheFixedInfoThreshold(t *testing.T) {
 			if buf.Len() != 0 {
 				t.Errorf("expected debug below the threshold, got %q", buf.String())
 			}
-			// Positive control: an Info record on the same handler does land,
-			// so the empty buffer above means the threshold gated it rather
-			// than the handler writing nowhere.
+			// Positive control: the empty buffer above means the threshold gated the record.
 			logger.Info(infoMsg)
 			if !strings.Contains(buf.String(), infoMsg) {
 				t.Errorf("expected info to pass the threshold, got %q", buf.String())
@@ -178,15 +167,9 @@ func TestHealthzHandler_ServiceUnavailableAfterFailedSync(t *testing.T) {
 	}
 }
 
-// A server that cannot listen must report the failure to main rather than
-// calling os.Exit from its own goroutine: an exit there skips the graceful
-// path, and the startup sync may already be running `docker compose up` by the
-// time a port turns out to be taken.
+// An os.Exit in the server goroutine would skip the graceful path mid-deploy.
 func TestStartServer_ListenFailureIsReportedNotFatal(t *testing.T) {
-	// Hold a port so the server under test cannot bind it — on the same
-	// wildcard address startServer uses: macOS (SO_REUSEADDR) permits a
-	// wildcard bind alongside a held 127.0.0.1 listener, which would let the
-	// server come up fine and this test hang on the channel instead.
+	// Hold the wildcard address: macOS permits a wildcard bind beside a held 127.0.0.1 listener.
 	held, err := net.Listen("tcp", ":0")
 	if err != nil {
 		t.Fatal(err)
@@ -198,8 +181,6 @@ func TestStartServer_ListenFailureIsReportedNotFatal(t *testing.T) {
 	srv := startServer("test", net.JoinHostPort("", strconv.Itoa(port)), http.NewServeMux(), fail)
 	defer func() { _ = srv.Close() }()
 
-	// The bind happens before startServer returns, so the error is already
-	// queued: its "listening" log line is then proof the port is this process's.
 	var got error
 	select {
 	case got = <-fail:
@@ -212,13 +193,9 @@ func TestStartServer_ListenFailureIsReportedNotFatal(t *testing.T) {
 	if !strings.Contains(got.Error(), "test server") {
 		t.Errorf("error should name the server it came from; got %v", got)
 	}
-	// The mirror case — a clean Shutdown must stay silent, or every graceful
-	// stop would exit 1 — is deliberately not a test: asserting that nothing
-	// arrives on a channel is green whether or not the goroutine ever ran, and
-	// the only way to order it is a completion signal that exists purely for
-	// the test. The ErrServerClosed filter it would cover is unchanged here and
-	// is exercised on every real shutdown.
 }
+
+// No clean-Shutdown-stays-silent test: it would be an absence assertion with no positive signal.
 
 func TestServicesOf(t *testing.T) {
 	snap := health.Snapshot{Stacks: map[string]health.StackHealth{

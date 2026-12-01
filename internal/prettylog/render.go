@@ -7,9 +7,7 @@ import (
 	"time"
 )
 
-// ANSI SGR codes, deliberately the basic 16-color set (not 256-color) so the
-// viewer's own terminal theme remaps them, rather than imposing a fixed
-// palette that may clash with it.
+// Basic 16-color SGR codes so the terminal theme remaps them.
 const (
 	ansiReset    = "\x1b[0m"
 	ansiDim      = "\x1b[2m"
@@ -21,8 +19,6 @@ const (
 	ansiRollback = "\x1b[35m" // magenta: rolled back (recovered, but not the intended outcome)
 )
 
-// colorize wraps s in code when enabled; a blank code or disabled color
-// returns s unchanged.
 func colorize(enabled bool, code, s string) string {
 	if !enabled || code == "" || s == "" {
 		return s
@@ -30,28 +26,18 @@ func colorize(enabled bool, code, s string) string {
 	return code + s + ansiReset
 }
 
-// style is a known "anchor" message's fixed rendering: the icon and color for
-// its own line, whether it nests under the enclosing stack's block, and an
-// optional custom body (falls back to genericBody when nil).
+// style is an anchor message's rendering: icon, color, nesting and optional body.
 type style struct {
 	glyph  string
 	color  string
 	indent bool
 	gap    bool // blank line before this record — a new stack block starting
 	body   func(attrs []attr, color bool) string
-	// block renders extra lines *below* the record's own line, already
-	// newline-terminated, for a record that carries more than one line's worth
-	// of detail. Empty output means nothing is appended.
+	// block renders newline-terminated extra lines below the record's own.
 	block func(attrs []attr, color bool) string
 }
 
-// anchors maps the exact message text of skipper-cd's deploy-lifecycle log
-// lines (internal/deploy, internal/git, internal/webhook, plus the
-// pretty-only lines in msgs.go) to their narrative rendering. The message
-// text is intentionally duplicated from those packages rather than shared via
-// an import: this is a display-layer concern and must not gain influence over
-// core packages' log wording. A message that drifts from this table simply
-// falls through to the generic level-based renderer — never dropped.
+// anchors duplicates message text on purpose; a drifted message falls back to the generic renderer.
 var anchors = map[string]style{
 	"starting deploy run":                             {glyph: "⇢", color: ansiAccent, gap: true, body: bodyStartingRun},
 	"webhook accepted, starting deploy in background": {glyph: "⇢", color: ansiAccent, gap: true, body: bodyPlain("webhook received, deploying")},
@@ -71,16 +57,12 @@ var anchors = map[string]style{
 	"file changed":                                                       {glyph: "↳", indent: true, body: bodyFileChanged, block: blockDiff},
 	"stack removed from the deploy set, its containers are left running": {glyph: "−", color: ansiRollback, body: bodyRemoved},
 
-	// Multi-host fan-in (ADR-0048): the startup line and per-peer reachability
-	// edges. Message text mirrors cmd/skipper and internal/peers by hand — same
-	// display-layer-owns-its-strings convention as the deploy lines above.
 	"multi-host fan-in enabled": {glyph: "⇢", color: ansiAccent, body: bodyFanIn},
 	"peer unreachable":          {glyph: "▲", color: ansiWarn, body: bodyPeer("unreachable", ansiWarn)},
 	"peer reachable again":      {glyph: "✓", color: ansiSuccess, body: bodyPeer("reachable again", ansiSuccess)},
 }
 
-// render renders one slog.Record as a single line (including its trailing
-// newline).
+// render renders one record as a newline-terminated line.
 func render(r slog.Record, attrs []attr, color bool) string {
 	switch r.Message {
 	case MsgRunComplete:
@@ -137,8 +119,7 @@ func levelGlyph(level slog.Level) (glyph, color string) {
 	}
 }
 
-// genericBody renders message and its attrs (dim "key=value" pairs) for any
-// record that has no anchor-specific rendering.
+// genericBody renders message plus dim key=value attrs.
 func genericBody(message string, attrs []attr, color bool) string {
 	var b strings.Builder
 	b.WriteString(message)
@@ -164,8 +145,7 @@ func bodySync(attrs []attr, color bool) string {
 	return "sync" + colorize(color, ansiDim, "  branch="+branch)
 }
 
-// changeSummary renders how many files changed, without dumping the whole
-// path list onto one line (watch_dirs contents can be long).
+// changeSummary counts changed files instead of listing them.
 func changeSummary(files []string) string {
 	switch len(files) {
 	case 0:
@@ -200,18 +180,14 @@ func bodySkipped(attrs []attr, color bool) string {
 	return colorize(color, ansiDim, str(attrs, "stack")+"  unchanged, skipped")
 }
 
-// bodyRemoved narrates a stack leaving the deploy set: what left, what the
-// removing commit deleted (the ↳ lines below carry the diff), and the standing
-// fact that nothing was torn down.
+// bodyRemoved narrates a stack leaving the deploy set.
 func bodyRemoved(attrs []attr, color bool) string {
 	return colorize(color, ansiBold, str(attrs, "stack")) + "  " +
 		colorize(color, ansiRollback, "removed from the deploy set") +
 		colorize(color, ansiDim, deletedSummary(strSlice(attrs, "changed_files"))+" · containers left running")
 }
 
-// deletedSummary counts what the removing commit deleted, empty when the stack
-// tracked nothing inside the repo (a host-list stack, or inputs that all live
-// outside the clone).
+// deletedSummary is empty when the stack tracked nothing inside the repo.
 func deletedSummary(files []string) string {
 	switch len(files) {
 	case 0:
@@ -233,8 +209,7 @@ func bodySelfHeal(label string) func([]attr, bool) string {
 	}
 }
 
-// bodyDeployHook renders the 0-based "index" attr (internal/deploy/hooks.go)
-// as a 1-based step number, matching how a human counts hook commands.
+// bodyDeployHook shows the 0-based index as a 1-based step.
 func bodyDeployHook(attrs []attr, color bool) string {
 	return colorize(color, ansiDim, fmt.Sprintf("%s [%d]", str(attrs, "phase"), intAttr(attrs, "index")+1))
 }
@@ -243,16 +218,9 @@ func bodyFileChanged(attrs []attr, color bool) string {
 	return colorize(color, ansiDim, str(attrs, "file"))
 }
 
-// diffIndent aligns a diff block under the file name it belongs to, past the
-// timestamp column, so the block reads as that file's detail rather than as
-// further log lines.
 const diffIndent = "      "
 
-// blockDiff renders the changed file's diff below its name, one line per diff
-// line in the usual add/remove/hunk colours. The console is the only surface
-// with no way to *fetch* the diff — the web UI opens it from the deploy event
-// on demand — so here it is printed inline. The content is already capped
-// upstream (10 KB per file, internal/deploy), which bounds this block too.
+// blockDiff prints the diff inline since the console cannot fetch it; upstream caps its size.
 func blockDiff(attrs []attr, color bool) string {
 	diff := str(attrs, "diff")
 	if diff == "" {
@@ -267,9 +235,7 @@ func blockDiff(attrs []attr, color bool) string {
 	return b.String()
 }
 
-// diffLineColor picks a unified-diff line's colour. The `+++`/`---` file
-// headers are checked before the plain `+`/`-` cases so they read as metadata
-// rather than as a huge addition and removal.
+// Headers first, so `+++`/`---` read as metadata, not as changes.
 func diffLineColor(line string) string {
 	switch {
 	case strings.HasPrefix(line, "+++"), strings.HasPrefix(line, "---"):
@@ -285,15 +251,12 @@ func diffLineColor(line string) string {
 	}
 }
 
-// bodyFanIn narrates the multi-host startup line: how many peers are watched
-// and on what cadence.
 func bodyFanIn(attrs []attr, color bool) string {
 	return colorize(color, ansiBold, "multi-host fan-in") +
 		colorize(color, ansiDim, fmt.Sprintf("  · %s peers · poll %ss", str(attrs, "peers"), str(attrs, "poll_interval_seconds")))
 }
 
-// bodyPeer renders a per-peer reachability edge — the host name in bold, its new
-// state in the given tone, and (when going down) the failure reason.
+// bodyPeer renders a peer reachability edge with the failure reason when going down.
 func bodyPeer(label, tone string) func([]attr, bool) string {
 	return func(attrs []attr, color bool) string {
 		line := colorize(color, ansiBold, "peer "+str(attrs, "peer")) + "  " + colorize(color, tone, label)
@@ -304,8 +267,7 @@ func bodyPeer(label, tone string) func([]attr, bool) string {
 	}
 }
 
-// runCompleteTone picks the summary line's icon/color from the worst outcome
-// present: unhealthy rollback > plain failure > rollback > success > idle.
+// runCompleteTone picks the icon/color from the worst outcome present.
 func runCompleteTone(attrs []attr) (glyph, color string) {
 	switch {
 	case intAttr(attrs, "failed") > 0 || intAttr(attrs, "rolled_back_unhealthy") > 0:

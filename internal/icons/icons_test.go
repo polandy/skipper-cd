@@ -11,9 +11,7 @@ import (
 	"testing"
 )
 
-// fakeFetcher is an in-memory Fetcher. A slug present in icons is a hit; an
-// absent slug is a definitive miss (found == false). A non-nil err simulates a
-// transient transport failure and takes precedence.
+// fakeFetcher is an in-memory Fetcher; err, when set, takes precedence.
 type fakeFetcher struct {
 	icons       map[string][]byte
 	contentType string // content type for hits; defaults to image/svg+xml
@@ -316,8 +314,7 @@ func TestSlugify(t *testing.T) {
 	}
 }
 
-// captureLogs routes the default slog output into a buffer for the test's
-// duration, so an emitted warning is a positive, assertable signal.
+// captureLogs routes slog output into a buffer for the test's duration.
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -327,8 +324,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// readOnlyCacheService returns a Service whose cache directory exists but
-// rejects writes, so every cache write fails while lookups still work.
+// readOnlyCacheService returns a Service whose cache directory rejects writes.
 func readOnlyCacheService(t *testing.T, ff *fakeFetcher) *Service {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -346,8 +342,6 @@ func readOnlyCacheService(t *testing.T, ff *fakeFetcher) *Service {
 	return New(dir, ff)
 }
 
-// A broken cache dir means every request refetches; that must be visible in
-// the logs, not a silent forever-refetch.
 func TestResolve_WarnsWhenPositiveCacheWriteFails(t *testing.T) {
 	ff := &fakeFetcher{icons: map[string][]byte{"media": []byte("<svg/>")}}
 	svc := readOnlyCacheService(t, ff)
