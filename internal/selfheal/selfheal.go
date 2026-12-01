@@ -1,15 +1,4 @@
-// Package selfheal drives automatic recovery of stacks that have drifted from
-// their deployed running state. It consumes the runtime-health snapshots the
-// health poller already produces (ADR-0027) and, for stacks opted into
-// self-heal, triggers a corrective redeploy through an injected Healer when a
-// stack stays degraded — guarded by a debounce, a cooldown, and a max-attempts
-// circuit breaker so an app-level fault a redeploy cannot fix never becomes a
-// hot loop (ADR-0029).
-//
-// The package owns only the policy (when to heal, when to give up); it knows
-// nothing about docker, git, or config. The redeploy itself lives behind the
-// Healer seam and the per-stack opt-in behind an Enabled predicate, which keeps
-// this package isolated and testable.
+// Package selfheal decides when to redeploy a drifted stack and when to give up (ADR-0029); the redeploy is behind Healer.
 package selfheal
 
 import (
@@ -22,14 +11,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/health"
 )
 
-// Healer performs one corrective redeploy of a single stack, restoring it to
-// its currently deployed running state (a plain `compose up`, no version
-// change, no rollback). drift lists the services that were degraded when the
-// heal was triggered, so the healed event can show what it reacted to. It
-// reports whether the redeploy actually ran: false means a deploy was already in
-// progress, or the healer declined to act — then err says why — so this tick
-// was skipped and must not count against the stack's attempt budget. Backed by the deployer's HealStack in production; tests supply
-// a fake.
+// Healer redeploys one stack at its current version; ran=false (with err when declined) spends no attempt.
 type Healer interface {
 	Heal(ctx context.Context, stack string, drift []events.DriftedService) (ran bool, err error)
 }
@@ -38,26 +20,17 @@ type Healer interface {
 type Config struct {
 	// Healer performs the corrective redeploy.
 	Healer Healer
-	// Enabled reports whether self-heal is effective for a stack (per-stack
-	// opt-in resolved against the global default).
+	// Enabled reports whether self-heal is effective for a stack.
 	Enabled func(stack string) bool
-	// MinUnhealthyPolls is how many consecutive degraded polls a stack must show
-	// before the first heal — the debounce against transient blips. The same
-	// count of consecutive healthy polls ends an outage, so a stack that flaps
-	// keeps one attempt budget instead of a fresh one per healthy blip.
+	// MinUnhealthyPolls debounces the first heal; as many healthy polls end an outage, so flapping keeps one budget.
 	MinUnhealthyPolls int
 	// MaxAttempts caps corrective redeploys per outage before giving up.
 	MaxAttempts int
 	// Cooldown is the minimum gap between corrective redeploys of one stack.
 	Cooldown time.Duration
-	// OnExhausted is called once when a stack's attempts are exhausted, so the
-	// wiring can emit the heal_exhausted event. Optional.
+	// OnExhausted is called once when a stack's attempts are exhausted. Optional.
 	OnExhausted func(stack string)
-	// OnHealed is called once when a stack self-heal acted on is observed
-	// healthy again, so the wiring can emit the healed event: after is the time
-	// from the first corrective redeploy to the recovery, drift what that first
-	// redeploy reacted to. A redeploy that leaves the stack degraded reports
-	// nothing of its own. Optional.
+	// OnHealed is called once when a healed stack is observed healthy, timed from the first redeploy. Optional.
 	OnHealed func(stack string, after time.Duration, drift []events.DriftedService)
 	// Now overrides the clock in tests; nil uses time.Now.
 	Now func() time.Time
@@ -110,11 +83,7 @@ func New(cfg Config) *Engine {
 	}
 }
 
-// Observe evaluates a health snapshot and heals any opted-in stack that has
-// stayed degraded past the debounce, subject to the cooldown and attempt cap.
-// It is called once per poll from the poller's goroutine. A snapshot names
-// every stack the poller probes, so the state of a stack it no longer names —
-// or one no longer opted in — is dropped here.
+// Observe evaluates one poll's snapshot and heals opted-in stacks past the debounce, within cooldown and attempt cap.
 func (e *Engine) Observe(ctx context.Context, snap health.Snapshot) {
 	e.prune(snap)
 	for name, sh := range snap.Stacks {
@@ -129,8 +98,7 @@ func (e *Engine) isEnabled(stack string) bool {
 	return e.enabled == nil || e.enabled(stack)
 }
 
-// prune forgets the state of every stack snap does not name or that is no
-// longer opted in.
+// prune forgets stacks snap does not name or that are no longer opted in.
 func (e *Engine) prune(snap health.Snapshot) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -141,20 +109,12 @@ func (e *Engine) prune(snap health.Snapshot) {
 	}
 }
 
-// onDemandIdle reports whether a service is an on-demand container in its
-// intended stopped state. skipper stops on_demand_containers right after a
-// deploy and a scheduler starts them on request, so their stopped state is not
-// drift — self-heal must ignore it, mirroring how the health package classifies
-// an exited on-demand container as stopped rather than unhealthy (ADR-0029).
+// onDemandIdle reports a stopped on-demand container, its intended state, not drift (ADR-0029).
 func onDemandIdle(svc health.ServiceHealth) bool {
 	return svc.OnDemand && svc.Status == health.Stopped
 }
 
-// driftedServices lists the services that are degraded (unhealthy or stopped) in
-// a stack's health, in the order the poller reported them — the "what triggered
-// the heal" detail carried on the healed event. Idle on-demand containers are
-// skipped: they are intended, not drift. Returns nil when the rollup is degraded
-// but no individual service is (e.g. an unreadable per-service state).
+// driftedServices lists the degraded services in poller order, skipping idle on-demand ones.
 func driftedServices(sh health.StackHealth) []events.DriftedService {
 	var drift []events.DriftedService
 	for _, svc := range sh.Services {
@@ -168,14 +128,7 @@ func driftedServices(sh health.StackHealth) []events.DriftedService {
 	return drift
 }
 
-// selfHealStatus reduces a stack's health to the status self-heal acts on,
-// discounting on-demand containers that are idle (stopped) so their intended
-// state never reads as drift. It re-rolls the remaining services with the same
-// precedence the health package uses (any unhealthy, then starting, then
-// healthy, else stopped). A stack made up entirely of idle on-demand containers
-// counts as healthy — nothing to heal. With no per-service detail (a fully-down
-// stack reports none) or a rollup of unknown (a container could not be read)
-// it returns the rolled-up status unchanged.
+// selfHealStatus re-rolls the stack's status without idle on-demand containers; without per-service detail it keeps the rollup.
 func selfHealStatus(sh health.StackHealth) health.Status {
 	if len(sh.Services) == 0 || sh.Status == health.Unknown {
 		return sh.Status
@@ -211,9 +164,7 @@ func selfHealStatus(sh health.StackHealth) health.Status {
 	}
 }
 
-// Reset clears a stack's self-heal state. The wiring calls it when a real git
-// deploy of the stack runs: a push may have fixed the underlying fault, so the
-// stack gets a fresh attempt budget rather than staying exhausted (ADR-0029).
+// Reset gives a stack a fresh budget after a real git deploy, which may have fixed the fault (ADR-0029).
 func (e *Engine) Reset(stack string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -236,11 +187,7 @@ func (e *Engine) evaluate(ctx context.Context, stack string, sh health.StackHeal
 
 	switch cat {
 	case recovered:
-		// Healthy again. The outage ends — and a future one starts fresh — only
-		// after minPolls healthy polls in a row; until then a relapse continues
-		// this outage and its budget. Only an ended outage is a heal: a redeploy
-		// that exits 0 says nothing about whether the stack came back. A recovery
-		// after giving up is not self-heal's.
+		// The outage ends only after minPolls healthy polls; a redeploy exiting 0 proves no recovery, and one after giving up is not ours.
 		s.degraded = 0
 		s.healthy++
 		if s.healthy == 1 {
@@ -290,9 +237,7 @@ func (e *Engine) evaluate(ctx context.Context, stack string, sh health.StackHeal
 	}
 	e.mu.Unlock()
 
-	// Trigger the corrective redeploy outside the lock (it takes the deploy
-	// mutex and can block). A skipped run (deploy already in progress) does not
-	// count against the attempt budget — the next poll retries.
+	// Outside the lock: the redeploy takes the deploy mutex and can block.
 	slog.Info("self-heal triggering corrective redeploy", "stack", stack)
 	drift := driftedServices(sh)
 	ran, err := e.healer.Heal(ctx, stack, drift)
@@ -315,8 +260,7 @@ func (e *Engine) evaluate(ctx context.Context, stack string, sh health.StackHeal
 	e.mu.Unlock()
 }
 
-// logSkipped says why a heal did not run. A declined heal (err set) is logged
-// once per outage: its cause usually persists across every poll.
+// logSkipped logs a declined heal once per outage: its cause usually persists.
 func (e *Engine) logSkipped(stack string, err error) {
 	if err == nil {
 		slog.Debug("self-heal skipped: deploy already in progress", "stack", stack)
@@ -343,10 +287,7 @@ const (
 	ignore                      // starting/unknown — neither
 )
 
-// classify maps a rolled-up health status to a self-heal category. Unknown is
-// deliberately ignored, never treated as degraded, so a failed health read can
-// never trigger a spurious redeploy (mirrors ADR-0027's "never a false
-// unhealthy").
+// classify ignores Unknown so a failed health read never triggers a redeploy (ADR-0027).
 func classify(s health.Status) category {
 	switch s {
 	case health.Healthy:

@@ -1,11 +1,4 @@
-// Package roster builds the Stacks-view inventory: the full set of stacks
-// skipper owns (stack discovery, ADR-0034, or the host stacks: list)
-// merged with each stack's last deploy outcome from the audit log (ADR-0033).
-//
-// Unlike the deploy table — an event log that only shows stacks with recent
-// events — the roster is inventory: every declared stack appears, including
-// ones that have never deployed and ones parked with disabled: true. It is
-// pure visualization; see docs/dev/stack-roster-spec.md.
+// Package roster builds the Stacks-view inventory: every declared stack with its last outcome (docs/dev/stack-roster-spec.md).
 package roster
 
 import (
@@ -17,13 +10,10 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// recentCap bounds how many terminal records ride each roster entry for the
-// Stacks view's outcome strip (≤ 10 dots per row, UI_SPEC.md).
+// recentCap bounds the records per entry for the outcome strip (≤ 10 dots, UI_SPEC.md).
 const recentCap = 10
 
-// incidentStatuses are the bad terminal outcomes the rollback-visibility
-// surfaces count: the last-incident line, and the header incident badge's
-// 24 h window.
+// incidentStatuses are the bad terminal outcomes the last-incident line and incident badge count.
 var incidentStatuses = map[events.Status]bool{
 	events.StatusFailed:              true,
 	events.StatusRolledBack:          true,
@@ -31,10 +21,7 @@ var incidentStatuses = map[events.Status]bool{
 	events.StatusHealExhausted:       true,
 }
 
-// OutcomeRef is a compact reference to one terminal audit record, as the
-// outcome strip, the last-incident line and the incident badge carry it.
-// Stack is set only on the cross-stack incident list; Commit only on the
-// per-stack strip.
+// OutcomeRef is a compact terminal audit record; Stack is set only on the incident list, Commit only on the strip.
 type OutcomeRef struct {
 	Stack  string        `json:"stack,omitempty"`
 	Status events.Status `json:"status"`
@@ -42,57 +29,32 @@ type OutcomeRef struct {
 	Commit string        `json:"commit,omitempty"`
 }
 
-// Entry is one stack's inventory row. The frontend resolves the icon from Name
-// via /api/icons/<name>, so no icon travels here.
+// Entry is one stack's inventory row; the UI resolves the icon from Name.
 type Entry struct {
 	Name string `json:"name"`
-	// Disabled marks a stack parked with disabled: true — present in the repo,
-	// deliberately not deployed. Disabled entries carry no live outcome.
+	// Disabled marks a stack parked with disabled: true; it carries no live outcome.
 	Disabled bool `json:"disabled"`
-	// LastStatus is the newest terminal deploy status; empty means the stack
-	// has never deployed.
+	// LastStatus is the newest terminal status; empty means never deployed.
 	LastStatus events.Status `json:"last_status,omitempty"`
 	LastAt     *time.Time    `json:"last_at,omitempty"`
 	LastCommit string        `json:"last_commit,omitempty"`
-	// Recent lists the stack's newest terminal records (newest first, at most
-	// recentCap), driving the Stacks view's outcome strip without a fetch.
+	// Recent lists the newest terminal records, newest first, at most recentCap.
 	Recent []OutcomeRef `json:"recent,omitempty"`
-	// LastIncident is the newest bad terminal record (incidentStatuses) when
-	// later successes have taken LastStatus — the case where a rollback is no
-	// longer visible on the badge. nil when no bad record exists in the
-	// retained history, and nil when the newest record itself is bad (the
-	// badge already says it, so a line would double it).
+	// LastIncident is the newest bad record once later successes took LastStatus; nil when none or the newest is bad.
 	LastIncident *OutcomeRef `json:"last_incident,omitempty"`
-	// Hooks carries the stack's deploy-hook command lines so the UI can show the
-	// badge + panel without a fetch (ADR-0038); nil when the stack has none.
+	// Hooks carries the deploy-hook command lines (ADR-0038); nil when none.
 	Hooks *Hooks `json:"hooks,omitempty"`
-	// Rollout carries the stack's zero-downtime rollout services so the UI can
-	// show the badge + panel without a fetch (ADR-0040); nil when the stack has
-	// none.
+	// Rollout carries the zero-downtime rollout services (ADR-0040); nil when none.
 	Rollout *Rollout `json:"rollout,omitempty"`
-	// Watched lists the input files whose hashes decide whether this stack
-	// redeploys (Invariant 2), as recorded by its last successful deploy. It
-	// answers the roster's "why has nothing happened here" without reading
-	// state.yaml on the host. Empty for a stack that has never deployed.
+	// Watched lists the input files whose hashes decide a redeploy, as of the last successful deploy.
 	Watched []string `json:"watched,omitempty"`
-	// WatchedConfig reports that the stack's deploy-shaping config is hashed
-	// too, so editing it redeploys the stack. It is deliberately not in
-	// Watched: that hash is recorded under a synthetic key, not a file anyone
-	// can open, and listing it as a path would send an operator looking for a
-	// file that does not exist.
+	// WatchedConfig reports the deploy-shaping config is hashed too; not in Watched since its key is no real file.
 	WatchedConfig bool `json:"watched_config,omitempty"`
-	// Held is set while the stack's pending change is held because its new
-	// version failed after it started (ADR-0062), or failed before it started
-	// and waits out a backoff or its attempts are used up (ADR-0064): it waits
-	// for a new commit, an operator retry, or the backoff. nil when nothing is
-	// held.
+	// Held is set while the pending change is held (ADR-0062) or backing off (ADR-0064); nil otherwise.
 	Held *Held `json:"held,omitempty"`
 }
 
-// Held describes a held change: when it failed, how (the failure's status),
-// and the newest commit it carried when known. For a change that failed before
-// it started, Attempts counts its failures and a non-zero RetryAt is when it
-// is attempted again on its own (a backoff, ADR-0064).
+// Held describes a held change; for a pre-start failure Attempts counts failures and RetryAt is the backoff (ADR-0064).
 type Held struct {
 	Since    time.Time     `json:"since"`
 	Status   events.Status `json:"status"`
@@ -101,26 +63,18 @@ type Held struct {
 	RetryAt  time.Time     `json:"retry_at,omitzero"`
 }
 
-// Hooks is the roster view of a stack's deploy hooks: just the command lines,
-// no timeout_seconds (the UI never shows it).
+// Hooks is the roster view of a stack's deploy hooks: command lines only.
 type Hooks struct {
 	PreDeploy  []string `json:"pre_deploy,omitempty"`
 	PostDeploy []string `json:"post_deploy,omitempty"`
 }
 
-// Rollout is the roster view of a stack's zero-downtime rollout: just the
-// services it cuts over, no timeouts (the UI never shows them).
+// Rollout is the roster view of a stack's rollout: services only.
 type Rollout struct {
 	Services []string `json:"services,omitempty"`
 }
 
-// Build merges the effective stack set with per-stack outcomes into a
-// stable, sorted roster. stacks is the deploy set (disabled stacks are already
-// excluded from it, so disabled is merged in separately); history returns a
-// stack's retained audit records, newest first (empty for a stack that has
-// never deployed); watched returns the stack's tracked input files and whether
-// its config hash is tracked too. Enabled stacks sort first (alphabetical),
-// then disabled (alphabetical), so the list reads live-then-parked.
+// Build merges the deploy set and the disabled names with per-stack outcomes, enabled stacks first, each alphabetical.
 func Build(stacks []config.Stack, disabled []string, history func(name string) []audit.Record, watched func(name string) (files []string, config bool)) []Entry {
 	entries := make([]Entry, 0, len(stacks)+len(disabled))
 
@@ -146,10 +100,7 @@ func Build(stacks []config.Stack, disabled []string, history func(name string) [
 		entries = append(entries, e)
 	}
 	for _, name := range disabled {
-		// Parked stacks show as disabled with no live outcome, even if a
-		// historical record exists — the inventory fact is "not deployed".
-		// Watched files are omitted for the same reason: skipper is not
-		// watching a parked stack, whatever its last deploy recorded.
+		// Skipper deploys and watches nothing of a parked stack, whatever its history says.
 		entries = append(entries, Entry{Name: name, Disabled: true})
 	}
 
@@ -162,8 +113,7 @@ func Build(stacks []config.Stack, disabled []string, history func(name string) [
 	return entries
 }
 
-// recentOutcomes projects a stack's newest records (newest first) onto the
-// outcome-strip refs, capped at recentCap.
+// recentOutcomes projects the newest records onto strip refs, capped at recentCap.
 func recentOutcomes(recs []audit.Record) []OutcomeRef {
 	count := min(len(recs), recentCap)
 	out := make([]OutcomeRef, 0, count)
@@ -173,12 +123,7 @@ func recentOutcomes(recs []audit.Record) []OutcomeRef {
 	return out
 }
 
-// lastIncident returns the newest bad record when later records have taken the
-// badge — the rollback that a successful retry papered over. It scans the full
-// retained history, not just the strip's recentCap window: an incident's
-// visibility must not depend on how busy the stack has been since. nil when
-// the newest record itself is bad (the badge already says it) or no bad record
-// is retained.
+// lastIncident scans all retained history, not just the strip window, so visibility never depends on later traffic.
 func lastIncident(recs []audit.Record) *OutcomeRef {
 	for i, r := range recs {
 		if !incidentStatuses[r.Status] {
