@@ -6,10 +6,7 @@ import (
 	"text/template"
 )
 
-// inspectedContainer mirrors the field names of the docker CLI's typed
-// container-inspect struct, which the CLI executes an inspect template against
-// first; a template that does not fit it falls back to the raw JSON map, where
-// a container without a healthcheck prints nothing.
+// inspectedContainer mirrors the docker CLI's typed inspect struct field names.
 type inspectedContainer struct {
 	ID     string
 	Name   string

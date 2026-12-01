@@ -6,9 +6,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/health"
 )
 
-// PhaseView is one status phase as shown to the UI: the persisted phase plus
-// the deploy correlation, which is derived at view-build time from the stack's
-// last deploy and the attribution window — never stored (ADR-0031).
+// PhaseView is a phase plus its deploy correlation, derived at view time and never stored (ADR-0031).
 type PhaseView struct {
 	Status           health.Status `json:"status"`
 	Since            time.Time     `json:"since"`
@@ -16,9 +14,7 @@ type PhaseView struct {
 	DeployCorrelated bool          `json:"deploy_correlated,omitempty"`
 }
 
-// View is the watcher's current knowledge for the UI's per-service panel:
-// stack → service → phases, newest first (≤ 10 per service). Published as the
-// `healthwatch` SSE state event and served as initial state on connect.
+// View is stack → service → phases (newest first), published as the healthwatch SSE state.
 type View struct {
 	Stacks map[string]map[string][]PhaseView `json:"stacks"`
 }

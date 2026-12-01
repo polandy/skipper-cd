@@ -11,39 +11,30 @@ import (
 	"github.com/polandy/skipper-cd/internal/health"
 )
 
-// maxPhases bounds each service's persisted status history, mirroring the
-// bounded persisted event history (ADR-0031).
+// maxPhases bounds each service's persisted status history (ADR-0031).
 const maxPhases = 10
 
-// Phase is one accepted status of a service and when it began. Commit is the
-// newest commit that had touched the stack at that time — context, not a causal
-// claim (ADR-0031).
+// Phase is one accepted service status; Commit is context, not a causal claim (ADR-0031).
 type Phase struct {
 	Status health.Status `yaml:"status"`
 	Since  time.Time     `yaml:"since"`
 	Commit string        `yaml:"commit,omitempty"`
 }
 
-// deployRecord is a stack's last successful deploy, learned from the deploy
-// event feed and used to derive deploy correlation of a phase.
+// deployRecord is a stack's last successful deploy, for deploy correlation.
 type deployRecord struct {
 	Commit string    `yaml:"commit,omitempty"`
 	At     time.Time `yaml:"at"`
 }
 
-// alertRecord remembers when a service's alerts were last delivered, per
-// direction, plus whether a cooldown-suppressed transition still awaits
-// catch-up. Maintained (and persisted) only while the alert cooldown is
-// enabled, so suppression survives a skipper restart (ADR-0031 amendment).
+// alertRecord persists per-direction alert times so the cooldown survives a restart (ADR-0031).
 type alertRecord struct {
 	UnhealthyAt time.Time `yaml:"unhealthy_at,omitempty"`
 	RecoveredAt time.Time `yaml:"recovered_at,omitempty"`
 	Suppressed  bool      `yaml:"suppressed,omitempty"`
 }
 
-// stackState is the watcher's persisted knowledge of one stack: its last
-// deploy, the phase history of each of its services (newest first), and the
-// per-service alert delivery records the cooldown works from.
+// stackState is one stack's last deploy, per-service phases (newest first) and alert records.
 type stackState struct {
 	LastDeploy *deployRecord           `yaml:"last_deploy,omitempty"`
 	Services   map[string][]Phase      `yaml:"services"`
@@ -63,8 +54,7 @@ func (ss *stackState) ensureAlert(svc string) *alertRecord {
 	return rec
 }
 
-// state is the watcher's full persisted state, stored in its own file
-// (healthwatch.yaml) — deliberately separate from deploy's state.yaml.
+// state is persisted in healthwatch.yaml, separate from deploy's state.yaml.
 type state struct {
 	stacks map[string]*stackState
 }
@@ -88,9 +78,7 @@ func (s *state) ensure(name string) *stackState {
 	return ss
 }
 
-// loadState reads the persisted state. A missing or corrupt file is a clean
-// slate — the first poll then baselines silently instead of alerting, the same
-// forgiving stance deploy state takes (Invariant 2).
+// loadState treats a missing or corrupt file as a clean slate, so the first poll baselines silently.
 func loadState(path string) *state {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -117,8 +105,7 @@ func loadState(path string) *state {
 	return s
 }
 
-// save persists the state atomically (temp file + rename), normalizing all
-// timestamps to second-granular UTC so the file is stable across hosts.
+// save writes atomically with timestamps normalized to second-granular UTC.
 func (s *state) save(path string) error {
 	out := stateFile{Stacks: make(map[string]*stackState, len(s.stacks))}
 	for name, ss := range s.stacks {
@@ -154,8 +141,6 @@ func (s *state) save(path string) error {
 	return fsatomic.WriteFile(path, data, fsatomic.PrivateFileMode)
 }
 
-// normalizeTime truncates to seconds and converts to UTC — the persistence
-// granularity of every healthwatch timestamp (ADR-0031).
 func normalizeTime(t time.Time) time.Time {
 	return t.Truncate(time.Second).UTC()
 }

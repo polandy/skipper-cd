@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// newTestLogger returns a logger routing through the tee Handler into log,
-// with the wrapped handler writing logfmt to out.
+// newTestLogger routes through the tee Handler into log, writing logfmt to out.
 func newTestLogger(log *Log, out *bytes.Buffer, opts *slog.HandlerOptions) *slog.Logger {
 	return slog.New(NewHandler(slog.NewTextHandler(out, opts), log))
 }
@@ -140,11 +139,6 @@ func TestHandler_WithAttrsDoesNotMutateParent(t *testing.T) {
 	}
 }
 
-// The ring is bounded (DefaultCapacity entries) and every entry is streamed to
-// every connected browser over /api/logs. A record carrying a payload — a file
-// diff is up to 10 KB — would evict real history and push kilobytes per line
-// down the stream, so the capture layer keeps messages and clamps anything
-// oversized. A diff is clamped by lines, the unit its reader thinks in.
 func TestHandler_ClampsAMultiLineAttrByLines(t *testing.T) {
 	var buf bytes.Buffer
 	log := New(8)
@@ -169,8 +163,6 @@ func TestHandler_ClampsAMultiLineAttrByLines(t *testing.T) {
 	if entries[0].Attrs["file"] != "flake.nix" {
 		t.Errorf("expected the file attr intact, got %q", entries[0].Attrs["file"])
 	}
-	// The wrapped handler still receives the record in full: the console is the
-	// surface the diff exists for.
 	if strings.Count(buf.String(), "+added line") != 100 {
 		t.Error("expected the wrapped handler to receive the untruncated record")
 	}

@@ -19,16 +19,14 @@ const (
 	historyFileName = "deploy-history.yaml"
 )
 
-// History is a thread-safe, bounded ring buffer of deploy events with
-// optional YAML persistence to disk.
+// History is a thread-safe bounded ring of deploy events, optionally persisted as YAML.
 type History struct {
 	mu       sync.RWMutex
 	events   []DeployEvent
 	filePath string
 }
 
-// NewHistory loads existing history from stateDir (if present) and
-// returns a ready-to-use History. An empty stateDir disables persistence.
+// NewHistory loads history from stateDir; an empty stateDir disables persistence.
 func NewHistory(stateDir string) *History {
 	h := &History{}
 	if stateDir != "" {
@@ -57,32 +55,23 @@ func (h *History) MaxEventID() int64 {
 	return maxID
 }
 
-// Add appends an event, trims to maxHistorySize, and persists to disk. An
-// event that merely repeats this stack's last outcome collapses into it
-// instead of taking a slot (ADR-0056). It returns the event as stored — the
-// collapsed form when one was absorbed — so the caller broadcasts what the
-// history actually holds rather than the raw occurrence.
+// Add stores an event, collapsing a repeat of the stack's last outcome (ADR-0056), and returns it as stored.
 func (h *History) Add(event DeployEvent) DeployEvent {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	stored := h.addLocked(event)
-	// Best-effort, but never silent: the persisted history feeds SSE
-	// reconnect recovery (EventsAfterID).
+	// Never silent: the persisted history feeds SSE reconnect recovery.
 	if err := h.save(); err != nil {
 		slog.Warn("persist deploy history failed", "path", h.filePath, "err", err)
 	}
 	return stored
 }
 
-// addLocked appends one event, collapsing it into this stack's previous
-// outcome when it only repeats it, trims to maxHistorySize, and returns the
-// event as stored.
+// addLocked appends or collapses one event, trims, and returns it as stored.
 func (h *History) addLocked(event DeployEvent) DeployEvent {
 	if i, prev, ok := h.lastOutcomeForStack(event.Stack); ok && event.RepeatsOf(prev) {
-		// Drop the absorbed outcome *and* the in-flight phases the repeating run
-		// emitted after it — they describe the very attempt this event settles,
-		// so keeping them would let the ring fill at half speed instead.
+		// Also drop the repeating run's in-flight phases, or the ring fills at half speed.
 		h.events = append(h.events[:i], h.keepOthers(i+1, event.Stack)...)
 		event = event.absorb(prev)
 	}
@@ -93,8 +82,7 @@ func (h *History) addLocked(event DeployEvent) DeployEvent {
 	return event
 }
 
-// keepOthers returns the events from index `from` onwards that belong to
-// another stack, in order — the interleaved history a collapse must not touch.
+// keepOthers returns the events from index from onwards that belong to other stacks.
 func (h *History) keepOthers(from int, stack string) []DeployEvent {
 	kept := make([]DeployEvent, 0, len(h.events)-from)
 	for _, e := range h.events[from:] {
@@ -105,10 +93,7 @@ func (h *History) keepOthers(from int, stack string) []DeployEvent {
 	return kept
 }
 
-// lastOutcomeForStack returns the newest *terminal* event held for a stack and
-// its index. In-flight phases are skipped: every reconcile emits `deploying`
-// before its result, so the newest event of a stack is almost never its newest
-// outcome.
+// lastOutcomeForStack skips in-flight phases: each reconcile emits deploying before its result.
 func (h *History) lastOutcomeForStack(stack string) (int, DeployEvent, bool) {
 	for i := len(h.events) - 1; i >= 0; i-- {
 		if h.events[i].Stack == stack && Terminal(h.events[i].Status) {
@@ -152,9 +137,7 @@ func (h *History) EventsAfterID(afterID int64) []DeployEvent {
 	return out
 }
 
-// load reads the persisted history and replays it through addLocked, so a file
-// written before the collapse existed — a past flood of one standing failure —
-// is folded down on startup instead of crowding the ring for another 100 events.
+// load replays through addLocked so an older uncollapsed file is folded down on startup.
 func (h *History) load() error {
 	data, err := os.ReadFile(h.filePath)
 	if err != nil {

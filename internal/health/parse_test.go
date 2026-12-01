@@ -34,9 +34,7 @@ func TestParseInspect_ReadsComposeLabelsAndState(t *testing.T) {
 	}
 }
 
-// compose ps reports Health only for a running container and ExitCode only for
-// an exited or dead one; inspect carries both always (a stale health status on
-// a stopped container, an old exit code on a restarted one).
+// compose ps reports Health only while running and ExitCode only when exited; inspect always carries both.
 func TestParseInspect_GatesHealthAndExitCodeLikeComposePS(t *testing.T) {
 	tests := []struct {
 		line       string
@@ -139,16 +137,12 @@ func TestRollup(t *testing.T) {
 			want:  Unhealthy,
 		},
 		{
-			// An on-demand container (Sablier-style) is stopped by skipper after
-			// the deploy — often via SIGKILL (137). That is its intended idle
-			// state, never a failure.
+			// skipper stops on-demand containers after the deploy, often via SIGKILL (137).
 			name:  "stopped when an on-demand container exited non-zero",
 			lines: []psLine{{Service: "app", Name: "monica-app", State: "exited", ExitCode: 137, onDemand: true}},
 			want:  Stopped,
 		},
 		{
-			// Only the exited state is forgiven: a crash-looping on-demand
-			// container is still a real failure.
 			name:  "unhealthy when an on-demand container is restarting",
 			lines: []psLine{{Service: "app", Name: "monica-app", State: "restarting", onDemand: true}},
 			want:  Unhealthy,

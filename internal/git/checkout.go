@@ -1,8 +1,4 @@
-// Fast-forwarding a checkout skipper does not own: the working copy a stack's
-// relative bind mounts resolve against via --project-directory (ADR-0060).
-// Unlike the deploy clone, someone edits this one — so nothing here merges,
-// rebases or resets, and uncommitted work is a reason to stop, never something
-// to move out of the way.
+// Checkout is not skipper's: someone edits it, so nothing here merges, rebases or resets (ADR-0060).
 
 package git
 
@@ -16,33 +12,23 @@ import (
 	"github.com/polandy/skipper-cd/internal/command"
 )
 
-// Reasons a fast-forward did not happen. They are sentinels so a caller can
-// tell an operator's half-finished edit apart from a history that genuinely
-// needs a human, without matching error strings.
+// Reasons a fast-forward did not happen.
 var (
-	// ErrDirtyWorktree means tracked files are modified in the checkout.
-	// Untracked files do not count: a fast-forward never touches them, and an
-	// operator's scratch file must not stop the checkout from advancing.
+	// ErrDirtyWorktree means tracked files are modified; untracked files never block a fast-forward.
 	ErrDirtyWorktree = errors.New("the checkout has uncommitted changes to tracked files")
-	// ErrNotFastForward means the checked-out branch carries commits its
-	// upstream does not, so advancing it would be a merge or a reset.
+	// ErrNotFastForward means the branch has commits its upstream lacks.
 	ErrNotFastForward = errors.New("the checkout has diverged from its upstream branch")
-	// ErrNoUpstream means the checked-out branch tracks nothing, so there is no
-	// branch to fast-forward towards.
+	// ErrNoUpstream means the checked-out branch tracks nothing.
 	ErrNoUpstream = errors.New("the checkout's branch has no upstream")
 )
 
-// Checkout is a local git working copy that skipper reads but does not own.
-// It can be fast-forwarded to its upstream branch and nothing else.
+// Checkout is a working copy skipper reads but does not own; it can only be fast-forwarded.
 type Checkout struct {
 	runner outputRunner
 	dir    string
 }
 
-// NewCheckout returns a Checkout on dir, running git with the given
-// per-command timeout. A non-nil sink additionally receives git's stderr line
-// by line. dir may be any directory inside the working copy — git resolves the
-// enclosing repository itself.
+// NewCheckout returns a Checkout on dir; a non-nil sink also receives git's stderr.
 func NewCheckout(dir string, commandTimeout time.Duration, sink command.LineSink) *Checkout {
 	return &Checkout{runner: command.NewShellRunnerWithSink(commandTimeout, sink), dir: dir}
 }
@@ -54,15 +40,8 @@ func newCheckoutWithRunner(r outputRunner, dir string) *Checkout {
 // Dir returns the checkout directory.
 func (c *Checkout) Dir() string { return c.dir }
 
-// FastForward fetches the checkout's upstream branch and fast-forwards the
-// working copy onto it, returning the commits it moved from and to — equal
-// when it was already current.
-//
-// It refuses rather than repairs: a dirty tree (ErrDirtyWorktree), a branch
-// with no upstream (ErrNoUpstream) and a diverged history (ErrNotFastForward)
-// all return without running a single command that writes to the working copy.
-// The fast-forward itself is a `merge --ff-only` onto the exact commit the
-// ancestry check passed, so nothing can be rewritten between the two.
+// FastForward advances to upstream, refusing a dirty tree, no upstream or a divergence before any write.
+// The merge targets the exact commit the ancestry check passed, so nothing can move in between.
 func (c *Checkout) FastForward(ctx context.Context) (from, to string, err error) {
 	from, err = c.git(ctx, "rev-parse", "HEAD")
 	if err != nil {
@@ -73,10 +52,7 @@ func (c *Checkout) FastForward(ctx context.Context) (from, to string, err error)
 		return "", "", fmt.Errorf("read the status of %s: %w", c.dir, err)
 	}
 	if dirty != "" {
-		// The modified paths stay out of the message on purpose: it keys the
-		// report-once dedup (ADR-0055), and every saved file would otherwise
-		// re-announce the same standing condition. `git status` in that checkout
-		// says which they are.
+		// Paths stay out of the message: it keys the report-once dedup (ADR-0055).
 		return "", "", fmt.Errorf("%w in %s — commit or stash them so the next run can fast-forward it", ErrDirtyWorktree, c.dir)
 	}
 	if _, err := c.git(ctx, "fetch"); err != nil {
@@ -102,9 +78,7 @@ func (c *Checkout) FastForward(ctx context.Context) (from, to string, err error)
 	return from, to, nil
 }
 
-// git runs one git command against the checkout and returns its trimmed
-// stdout. The working directory is left empty and -C carries the path, so the
-// argv itself names the repository the command applies to.
+// git runs one git command via -C so the argv names the repository; returns trimmed stdout.
 func (c *Checkout) git(ctx context.Context, args ...string) (string, error) {
 	out, err := c.runner.Output(ctx, "", "git", append([]string{"-C", c.dir}, args...)...)
 	return strings.TrimSpace(string(out)), err

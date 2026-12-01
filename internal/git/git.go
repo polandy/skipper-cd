@@ -1,5 +1,4 @@
-// Package git manages a local clone of a remote Git repository.
-// It clones the repository on first use and pulls on subsequent calls.
+// Package git manages the local clone of the deploy repository.
 package git
 
 import (
@@ -25,8 +24,7 @@ type RepoSync struct {
 	branch  string
 }
 
-// NewRepoSync returns a RepoSync running git with the given per-command
-// timeout. A non-nil sink additionally receives git's output line by line.
+// NewRepoSync returns a RepoSync; a non-nil sink also receives git's output.
 func NewRepoSync(repoURL, repoDir, branch string, commandTimeout time.Duration, sink command.LineSink) *RepoSync {
 	if repoDir == "" {
 		repoDir = config.DefaultRepoDir
@@ -40,18 +38,14 @@ type syncRunner interface {
 	outputRunner
 }
 
-// repoDirMode keeps the clone owner-only: its .git/config can hold a
-// credential-bearing repo_url.
+// repoDirMode keeps the clone owner-only: its .git/config can hold a credential-bearing repo_url.
 const repoDirMode os.FileMode = 0o700
 
 func newRepoSyncWithRunner(r syncRunner, repoURL, repoDir, branch string) *RepoSync {
 	return &RepoSync{runner: r, repoURL: repoURL, repoDir: repoDir, branch: branch}
 }
 
-// Sync clones the repository if no clone exists yet, or fetches and resets
-// to the remote branch if it does. The check looks for repoDir/.git rather
-// than repoDir itself: a failed first clone leaves an empty repoDir behind,
-// and fetching in a non-repository would fail forever.
+// Sync clones or fetches and resets; it checks for .git since a failed clone leaves an empty repoDir.
 func (s *RepoSync) Sync(ctx context.Context) error {
 	if _, err := os.Stat(filepath.Join(s.repoDir, ".git")); os.IsNotExist(err) {
 		return s.cloneRepository(ctx)
@@ -74,9 +68,7 @@ func (s *RepoSync) cloneRepository(ctx context.Context) error {
 }
 
 func (s *RepoSync) pullLatestCommits(ctx context.Context) error {
-	// Debug: every reconcile tick syncs, so at info this reports the poll
-	// cadence, not an event. A sync that moves the branch still shows up —
-	// git fetch narrates the new refs and the deploy lines name the commit.
+	// Debug: every reconcile tick syncs, so info would only report the poll cadence.
 	slog.Debug("pulling latest commits", "dir", s.repoDir, "branch", s.branch)
 	s.restrictRepoDir()
 	if err := s.pinOriginURL(ctx); err != nil {
@@ -85,16 +77,11 @@ func (s *RepoSync) pullLatestCommits(ctx context.Context) error {
 	if err := s.runner.Run(ctx, s.repoDir, nil, "git", "fetch", "origin"); err != nil {
 		return err
 	}
-	// --quiet: the reset prints "HEAD is now at <sha> <subject>" on every
-	// sync, changed or not, and child output is captured into the log.
+	// --quiet: the reset prints "HEAD is now at" on every sync, changed or not.
 	return s.runner.Run(ctx, s.repoDir, nil, "git", "reset", "--hard", "--quiet", "origin/"+s.branch)
 }
 
-// pinOriginURL points origin at the configured URL: the clone may predate a
-// repo_url config change (e.g. an ssh:// to https:// migration) and would
-// otherwise fetch from the stale remote forever. It runs set-url only when the
-// URL differs, so a credential in repo_url is not put on a command line (and
-// into /proc/<pid>/cmdline) on every sync.
+// pinOriginURL follows a repo_url change, running set-url only on a difference to keep credentials off the cmdline.
 func (s *RepoSync) pinOriginURL(ctx context.Context) error {
 	if current, err := s.runner.Output(ctx, s.repoDir, "git", "remote", "get-url", "origin"); err == nil &&
 		strings.TrimSpace(string(current)) == s.repoURL {
@@ -103,8 +90,7 @@ func (s *RepoSync) pinOriginURL(ctx context.Context) error {
 	return s.runner.Run(ctx, s.repoDir, nil, "git", "remote", "set-url", "origin", s.repoURL)
 }
 
-// restrictRepoDir tightens a clone created under an older, wider mode. A
-// failure is logged, not returned: the sync itself does not depend on it.
+// restrictRepoDir tightens an older clone's mode; failure is logged, not returned.
 func (s *RepoSync) restrictRepoDir() {
 	info, err := os.Stat(s.repoDir)
 	if err != nil || info.Mode().Perm()&^repoDirMode == 0 {
@@ -115,23 +101,14 @@ func (s *RepoSync) restrictRepoDir() {
 	}
 }
 
-// redactedPlaceholder is what net/url's Redacted substitutes for a password;
-// reused here so a masked username reads the same way.
+// redactedPlaceholder matches net/url's Redacted so a masked username reads the same.
 const redactedPlaceholder = "xxxxx"
 
-// sshScheme carries a login name rather than a credential in its userinfo,
-// so it is the one scheme exempt from masking a lone username.
+// sshScheme's userinfo is a login name, not a credential.
 const sshScheme = "ssh"
 
-// RedactURL returns rawURL with any credential in its userinfo masked, for
-// logging and for the -validate report.
-//
-// A password is always masked. A lone username is masked too — a bare
-// userinfo is in practice an access token (https://<token>@host/repo.git) —
-// except on ssh://, where it is a login name (git@) and not a secret. The
-// exemption is the allow-list rather than the masking, so a scheme not
-// considered here errs towards hiding. URLs the parser rejects (e.g. scp-like
-// syntax) are returned unchanged: they cannot carry a password.
+// RedactURL masks userinfo credentials, a lone username too (usually a token) except on ssh://.
+// Unparseable URLs (scp-like) are returned unchanged: they cannot carry a password.
 func RedactURL(rawURL string) string {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -145,21 +122,18 @@ func RedactURL(rawURL string) string {
 	return u.Redacted()
 }
 
-// outputRunner runs a command and captures its stdout. It is satisfied by
-// command.ShellRunner and faked in tests.
+// outputRunner runs a command and captures its stdout.
 type outputRunner interface {
 	Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
 }
 
-// RepoReader reads commit information from a local git repository.
-// It implements the deploy.CommitReader interface.
+// RepoReader reads commit information from a local clone; it implements deploy.CommitReader.
 type RepoReader struct {
 	runner  outputRunner
 	repoDir string
 }
 
-// NewRepoReader returns a RepoReader running git with the given per-command
-// timeout. A non-nil sink additionally receives git's stderr line by line.
+// NewRepoReader returns a RepoReader; a non-nil sink also receives git's stderr.
 func NewRepoReader(repoDir string, commandTimeout time.Duration, sink command.LineSink) *RepoReader {
 	return &RepoReader{runner: command.NewShellRunnerWithSink(commandTimeout, sink), repoDir: repoDir}
 }
@@ -190,18 +164,13 @@ func (r *RepoReader) FileAtCommit(ctx context.Context, commitSHA, filePath strin
 	return output, nil
 }
 
-// maxCommitsPerEvent bounds how many commits a single event carries, keeping
-// the on-demand payload small when a stack changed across a long history.
+// maxCommitsPerEvent keeps the on-demand payload small across a long history.
 const maxCommitsPerEvent = 50
 
-// commitLogFormat separates commit fields with the unit-separator byte (0x1f),
-// which cannot appear in a name or a subject, so parsing never splits wrongly.
-// Fields: full SHA, author name, author date (RFC3339), subject.
+// commitLogFormat separates SHA, author, date and subject with 0x1f, which cannot appear in them.
 const commitLogFormat = "--pretty=format:%H%x1f%an%x1f%aI%x1f%s"
 
-// CommitsSinceCommit returns the commits in the range fromSHA..HEAD that touched
-// any of the given files, newest first. The result feeds the diff panel's commit
-// header. Returns nil when fromSHA is empty (first deploy) or no files are given.
+// CommitsSinceCommit returns fromSHA..HEAD commits touching files, newest first; nil without fromSHA or files.
 func (r *RepoReader) CommitsSinceCommit(ctx context.Context, fromSHA string, filePaths []string) ([]events.CommitInfo, error) {
 	if fromSHA == "" || len(filePaths) == 0 {
 		return nil, nil
@@ -217,8 +186,7 @@ func (r *RepoReader) CommitsSinceCommit(ctx context.Context, fromSHA string, fil
 	return parseCommitLog(string(output)), nil
 }
 
-// parseCommitLog turns commitLogFormat output into CommitInfo values, skipping
-// any malformed line rather than failing the whole deploy over one bad record.
+// parseCommitLog skips malformed lines rather than failing the deploy.
 func parseCommitLog(output string) []events.CommitInfo {
 	output = strings.TrimSpace(output)
 	if output == "" {
@@ -241,8 +209,7 @@ func parseCommitLog(output string) []events.CommitInfo {
 	return commits
 }
 
-// DiffSinceCommit returns the git diff of a file between fromSHA and HEAD.
-// Returns an empty string when fromSHA is empty (first deploy — no previous commit to diff against).
+// DiffSinceCommit returns a file's diff from fromSHA to HEAD; "" when fromSHA is empty.
 func (r *RepoReader) DiffSinceCommit(ctx context.Context, fromSHA, filePath string) (string, error) {
 	if fromSHA == "" {
 		return "", nil

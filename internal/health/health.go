@@ -1,7 +1,4 @@
-// Package health polls the runtime health of skipper-cd's own stacks and
-// publishes per-stack snapshots for the web UI. It is read-only and covers only
-// the compose projects skipper deploys — it does not watch other host
-// containers, node lifecycle, or raise alerts (ADR-0027).
+// Package health polls the runtime health of skipper's own stacks for the UI; read-only (ADR-0027).
 package health
 
 import (
@@ -15,36 +12,25 @@ import (
 // Status is a stack's rolled-up runtime health.
 type Status string
 
-// The health states a stack rolls up to. The precedence between them when
-// services disagree is rollup's, in parse.go — not this declaration order.
+// The roll-up precedence lives in rollup, not this declaration order.
 const (
 	Healthy   Status = "healthy"
 	Unhealthy Status = "unhealthy"
 	Starting  Status = "starting"
 	Stopped   Status = "stopped"
-	// Unknown means the health could not be read (a docker call or its output
-	// failed) — never reported as a false unhealthy.
+	// Unknown means health could not be read; never reported as a false unhealthy.
 	Unknown Status = "unknown"
 )
 
-// ServiceHealth is one service's container state and health, for the UI's
-// per-service breakdown panel. Status is the classified per-service status —
-// the same classification the stack rollup aggregates — consumed by the
-// healthwatch transition detector (ADR-0031).
+// ServiceHealth is one service's container state and classified health (ADR-0031).
 type ServiceHealth struct {
 	Name string `json:"name"`
-	// Image is the reference the container is actually running, which the UI
-	// renders as the service's live version — the running counterpart to the
-	// image the compose file declares. Empty when docker reported none, so the
-	// UI simply shows no version.
+	// Image is the reference the container actually runs; empty when docker reported none.
 	Image  string `json:"image,omitempty"`
 	State  string `json:"state"`
 	Health string `json:"health"`
 	Status Status `json:"status"`
-	// OnDemand marks a service whose container is in the stack's
-	// on_demand_containers: skipper stops it after the deploy and a scheduler
-	// starts it on request, so the UI labels it rather than letting an exited
-	// state look like a problem.
+	// OnDemand marks an on_demand_containers service, so its exited state is not shown as a problem.
 	OnDemand bool `json:"on_demand,omitempty"`
 }
 
@@ -59,14 +45,7 @@ type Snapshot struct {
 	Stacks map[string]StackHealth `json:"stacks"`
 }
 
-// StackRef identifies a stack to probe. ComposePath and ProjectDir mirror how
-// the deploy path invokes compose (Invariant 1): the compose file comes from
-// the repo clone, and ProjectDir (a stack's project_directory, possibly empty)
-// is the --project-directory that fixes the compose project identity, which
-// the poller matches containers on (projectDir). OnDemand lists
-// the stack's on_demand_containers (container names): skipper stops those
-// after the deploy on purpose, so an exited one classifies as stopped, never
-// unhealthy.
+// StackRef mirrors how the deploy path invokes compose (Invariant 1); OnDemand containers classify as stopped.
 type StackRef struct {
 	Name        string
 	ComposePath string
@@ -75,35 +54,26 @@ type StackRef struct {
 }
 
 // Outputter runs a command and returns its captured stdout.
-// command.ShellRunner satisfies it.
 type Outputter interface {
 	Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
 }
 
-// Config wires a Poller. Publish receives every fresh snapshot; HasSubscribers
-// (optional) gates the periodic poll so it idles while no UI client is watching.
+// Config wires a Poller; HasSubscribers (optional) idles the periodic poll while no UI client watches.
 type Config struct {
 	Outputter      Outputter
 	Stacks         func() []StackRef
 	Publish        func(Snapshot)
 	Interval       time.Duration
 	HasSubscribers func() bool
-	// AlwaysPoll makes every periodic tick poll regardless of HasSubscribers.
-	// Self-heal sets it so the poller runs headless on an unattended host — the
-	// subscriber gate then guards only the display Publish, never the poll
-	// itself (ADR-0029).
+	// AlwaysPoll lets self-heal poll headless; the subscriber gate then guards only Publish (ADR-0029).
 	AlwaysPoll bool
-	// OnSnapshot, when set, receives every fresh snapshot in addition to Publish.
-	// It is self-heal's feed; it runs on the poller goroutine, so a consumer that
-	// blocks (e.g. taking the deploy mutex) delays the next tick, which is the
-	// intended serialization. ctx is the poll's, so work it starts ends with the poller.
+	// OnSnapshot feeds self-heal on the poller goroutine, so a blocking consumer serializes ticks on purpose.
 	OnSnapshot func(ctx context.Context, snap Snapshot)
 	// Now is the clock PollIfStale measures against; nil means time.Now.
 	Now func() time.Time
 }
 
-// clientPollMinInterval is how fresh the last poll must be for PollIfStale to
-// skip, so a client reconnecting in a loop cannot keep docker busy.
+// clientPollMinInterval stops a reconnecting client from keeping docker busy.
 const clientPollMinInterval = 5 * time.Second
 
 // Poller periodically probes each stack's health and publishes snapshots.
@@ -141,9 +111,7 @@ func New(cfg Config) *Poller {
 	return p
 }
 
-// Run polls on the configured interval until ctx is cancelled. Each tick polls
-// only while a UI client is subscribed; a Poll request (client connect, deploy
-// finished) always refreshes immediately.
+// Run polls on the interval while a UI client is subscribed; a Poll request always refreshes.
 func (p *Poller) Run(ctx context.Context) {
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
@@ -159,8 +127,7 @@ func (p *Poller) Run(ctx context.Context) {
 	}
 }
 
-// Poll requests an immediate refresh. Non-blocking and coalescing: several
-// requests before the poll runs collapse into one.
+// Poll requests an immediate refresh; non-blocking, coalescing.
 func (p *Poller) Poll() {
 	select {
 	case p.trigger <- struct{}{}:
@@ -168,9 +135,7 @@ func (p *Poller) Poll() {
 	}
 }
 
-// PollIfStale is Poll for a request an unauthenticated client can repeat (a UI
-// connect, a snapshot fetch): it skips when the last poll finished within
-// clientPollMinInterval, since Current is then fresh anyway.
+// PollIfStale is Poll for client-repeatable requests; it skips within clientPollMinInterval.
 func (p *Poller) PollIfStale() {
 	if p.now().Sub(time.Unix(0, p.lastPolled.Load())) < clientPollMinInterval {
 		return
@@ -178,8 +143,7 @@ func (p *Poller) PollIfStale() {
 	p.Poll()
 }
 
-// Current returns the latest published snapshot, for a client connecting
-// between polls. Safe for concurrent use.
+// Current returns the latest snapshot; safe for concurrent use.
 func (p *Poller) Current() Snapshot {
 	if s := p.last.Load(); s != nil {
 		return *s
@@ -187,19 +151,14 @@ func (p *Poller) Current() Snapshot {
 	return Snapshot{Stacks: map[string]StackHealth{}}
 }
 
-// tick polls only when someone is watching, so a UI-enabled but unattended host
-// does no health work — unless AlwaysPoll is set (self-heal), which needs a
-// snapshot every interval regardless of who is watching.
+// tick polls only when someone watches, unless AlwaysPoll (self-heal) is set.
 func (p *Poller) tick(ctx context.Context) {
 	if p.alwaysPoll || p.hasSubscribers == nil || p.hasSubscribers() {
 		p.pollOnce(ctx)
 	}
 }
 
-// pollOnce reads every stack's containers in one batch, stores the snapshot
-// for late joiners, publishes it to the UI, and feeds it to any snapshot
-// consumer (self-heal). A failed read reports every stack Unknown rather than
-// a misleading Unhealthy.
+// pollOnce reads all stacks in one batch; a failed read reports Unknown, never a misleading Unhealthy.
 func (p *Poller) pollOnce(ctx context.Context) {
 	snap := Snapshot{Stacks: map[string]StackHealth{}}
 	if stacks := p.stacks(); len(stacks) > 0 {
@@ -224,9 +183,7 @@ func (p *Poller) pollOnce(ctx context.Context) {
 	}
 }
 
-// projectDir is the working_dir compose labels the stack's containers with:
-// project_directory when set, else the compose file's own dir — the identity
-// the deploy path gives the project (Invariant 1).
+// projectDir is the working_dir compose labels the containers with (Invariant 1).
 func (s StackRef) projectDir() string {
 	if s.ProjectDir != "" {
 		return filepath.Clean(s.ProjectDir)
@@ -234,9 +191,7 @@ func (s StackRef) projectDir() string {
 	return filepath.Dir(s.ComposePath)
 }
 
-// markOnDemand flags the lines whose container is one of the stack's
-// on_demand_containers, so classification treats their exited state as the
-// intended idle, not a failure.
+// markOnDemand flags on_demand_containers so their exited state reads as idle.
 func markOnDemand(lines []psLine, onDemand []string) {
 	if len(onDemand) == 0 {
 		return

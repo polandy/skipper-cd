@@ -8,13 +8,7 @@ import (
 	"strings"
 )
 
-// psLine is one container in the shape `docker compose ps` reports it. Name
-// is the container name — the identifier on_demand_containers uses. Image is
-// the reference the container actually runs, which is what the UI shows as the
-// service's live version. onDemand is not docker's: the poller marks it from
-// the stack's config so classification can treat an intentionally stopped
-// on-demand container as stopped, not unhealthy. unread marks a listed
-// container inspect printed nothing for, so its state is unknown.
+// psLine is one container as compose ps reports it; onDemand is set by the poller, unread when inspect printed nothing.
 type psLine struct {
 	Service  string
 	Name     string
@@ -39,9 +33,7 @@ const (
 	stateDead    = "dead"
 )
 
-// parseList reads listArgs output (columns ID, image, working_dir, service,
-// name) into the container IDs in listing order and what the listing says
-// about each.
+// parseList returns the listed container IDs in order and what the listing says about each.
 func parseList(out []byte) ([]string, map[string]listed) {
 	var ids []string
 	listing := map[string]listed{}
@@ -57,12 +49,7 @@ func parseList(out []byte) ([]string, map[string]listed) {
 	return ids, listing
 }
 
-// parseInspect reads inspectArgs output (columns per inspectColumns) into
-// per-project lines keyed by the cleaned working_dir, each sorted by container
-// name as compose ps sorts them. Health is kept only for a running container
-// and ExitCode only for an exited or dead one, as compose ps does. A listed
-// container with no inspect line is kept as unread rather than dropped, so a
-// failed read can never look like a stopped project.
+// parseInspect groups lines by working_dir, gating Health and ExitCode like compose ps; a missing line stays unread, never stopped.
 func parseInspect(out []byte, listing map[string]listed) (map[string][]psLine, error) {
 	byDir := map[string][]psLine{}
 	inspected := map[string]bool{}
@@ -107,14 +94,7 @@ func parseInspect(out []byte, listing map[string]listed) (map[string][]psLine, e
 	return byDir, nil
 }
 
-// serviceStatus classifies one container. The compose Health field wins when
-// present (the service has a healthcheck); otherwise the container State is
-// used. A container that exited cleanly (code 0) counts as stopped, not
-// unhealthy — it is treated as a completed one-shot rather than a crash. An
-// exited on-demand container is stopped whatever its exit code: skipper itself
-// stops it after the deploy (often via SIGKILL → 137) and the scheduler starts
-// it on request, so idle is its intended state. Any other state of an
-// on-demand container (restarting, unhealthy) classifies as usual.
+// serviceStatus prefers Health; exit 0 is stopped, and an exited on-demand container is stopped whatever its code (skipper kills it).
 func serviceStatus(l psLine) Status {
 	if l.unread {
 		return Unknown
@@ -145,11 +125,7 @@ func serviceStatus(l psLine) Status {
 	}
 }
 
-// rollup reduces per-service statuses to one stack status. Precedence:
-// any unread container makes the whole stack unknown, as a failed read does;
-// then any unhealthy dominates, then any starting, then any healthy (running);
-// a project with no running/starting/unhealthy container is stopped. No lines
-// at all (no containers for the project) is stopped.
+// rollup precedence: any unread → unknown, then unhealthy, starting, healthy; otherwise stopped.
 func rollup(lines []psLine) Status {
 	if len(lines) == 0 {
 		return Stopped

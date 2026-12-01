@@ -8,10 +8,7 @@ import (
 	"testing"
 )
 
-// outputScript is a fake outputRunner that answers each git invocation from a
-// table keyed by the sub-command, and records every argv it saw. The record is
-// the positive signal the refusal tests assert against: a test claiming the
-// working copy was not touched has to name the commands that did run.
+// outputScript answers git by sub-command and records every argv, the positive signal refusals assert on.
 type outputScript struct {
 	replies map[string]string
 	fails   map[string]error
@@ -46,8 +43,7 @@ func (s *outputScript) subcommands() []string {
 	return got
 }
 
-// writingSubcommands are the git sub-commands that change the working copy.
-// A refusal must run none of them.
+// writingSubcommands change the working copy; a refusal must run none.
 var writingSubcommands = map[string]bool{"merge": true, "reset": true, "rebase": true, "checkout": true, "pull": true, "clean": true, "stash": true}
 
 func assertNothingWritten(t *testing.T, s *outputScript) {
@@ -94,8 +90,7 @@ func TestFastForward_MergesFastForwardOnlyOntoTheVerifiedUpstreamCommit(t *testi
 		t.Fatalf("expected the sequence %v, got %v", want, s.subcommands())
 	}
 	last := s.calls[len(s.calls)-1]
-	// --ff-only onto the exact commit merge-base approved: never a bare merge,
-	// and never a ref that could have moved since the ancestry check.
+	// Never a bare merge, nor a ref that could have moved since the ancestry check.
 	if strings.Join(last, " ") != fmt.Sprintf("git -C /srv/modules merge --ff-only --quiet %s", newSHA) {
 		t.Fatalf("unexpected fast-forward argv: %v", last)
 	}
@@ -125,8 +120,7 @@ func TestFastForward_RefusesADirtyWorktreeWithoutTouchingIt(t *testing.T) {
 		t.Fatalf("expected ErrDirtyWorktree, got %v", err)
 	}
 	assertNothingWritten(t, s)
-	// It stops before the fetch: a dirty tree is decided locally, without a
-	// network round trip on every reconcile tick.
+	// A dirty tree is decided before the fetch, sparing a network round trip per tick.
 	if got := strings.Join(s.subcommands(), ","); got != "rev-parse,status" {
 		t.Fatalf("expected the refusal to stop after status, got %v", s.subcommands())
 	}
@@ -139,8 +133,6 @@ func TestFastForward_IgnoresUntrackedFiles(t *testing.T) {
 	if _, _, err := c.FastForward(context.Background()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// The status call excludes untracked files, so a scratch file left in the
-	// checkout can never stop it from advancing.
 	for _, call := range s.calls {
 		if len(call) > 3 && call[3] == "status" {
 			if !argPresent(call, "--untracked-files=no") {
@@ -190,8 +182,6 @@ func TestFastForward_SurfacesAFailedFetch(t *testing.T) {
 	assertNothingWritten(t, s)
 }
 
-// Every step's failure names the checkout, so a log line says which tree the
-// run could not advance rather than only that git exited non-zero.
 func TestFastForward_EveryFailedStepNamesTheCheckout(t *testing.T) {
 	for _, step := range []string{"rev-parse", "status", "merge-base", "merge"} {
 		t.Run(step, func(t *testing.T) {
@@ -216,8 +206,7 @@ func TestNewCheckout_KeepsTheGivenDirectory(t *testing.T) {
 	}
 }
 
-// sequencedScript answers successive rev-parse calls from a list (HEAD, then
-// @{u}) and delegates everything else to the script.
+// sequencedScript answers successive rev-parse calls from a list and delegates the rest.
 type sequencedScript struct {
 	script   *outputScript
 	revParse []string
@@ -237,8 +226,7 @@ func (s *sequencedScript) Output(ctx context.Context, dir string, name string, a
 	return s.script.Output(ctx, dir, name, args...)
 }
 
-// failingUpstream answers HEAD but fails the @{u} lookup, as git does on a
-// branch that tracks nothing.
+// failingUpstream fails the @{u} lookup, as git does on a branch that tracks nothing.
 type failingUpstream struct{ script *outputScript }
 
 func (f *failingUpstream) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {

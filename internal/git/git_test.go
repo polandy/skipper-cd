@@ -65,8 +65,6 @@ func TestSync_PullsWhenCloneExists(t *testing.T) {
 	}
 	assertArgPresent(t, runner.calls[1].args, "fetch")
 	assertArgPresent(t, runner.calls[2].args, "reset")
-	// The reset is silenced: "HEAD is now at <sha> <subject>" would otherwise
-	// land in the log on every sync, changed or not (child output is captured).
 	assertArgPresent(t, runner.calls[2].args, "--quiet")
 	if runner.calls[1].dir != repoDir {
 		t.Errorf("expected fetch in %s, got %s", repoDir, runner.calls[1].dir)
@@ -97,8 +95,6 @@ func TestSync_PullIsLoggedAtDebugLevel(t *testing.T) {
 }
 
 func TestSync_PinsRemoteURLToConfiguredURL(t *testing.T) {
-	// The clone may predate a repo_url config change (e.g. ssh:// to
-	// https://); syncing must not keep fetching from the stale remote.
 	repoDir := makeFakeClone(t)
 	runner := &recordingRunner{}
 	s := newRepoSyncWithRunner(runner, "https://example.com/repo.git", repoDir, "master")
@@ -175,8 +171,7 @@ func assertMode(t *testing.T, path string, want os.FileMode) {
 }
 
 func TestSync_ReclonesWhenRepoDirIsNotAClone(t *testing.T) {
-	// A failed first clone leaves an empty repoDir behind. Sync must retry
-	// the clone instead of running git fetch in a non-repository forever.
+	// A failed first clone leaves an empty repoDir; Sync must retry the clone.
 	repoDir := t.TempDir() // exists, but has no .git
 	runner := &recordingRunner{}
 	s := newRepoSyncWithRunner(runner, "ssh://git@example.com/repo.git", repoDir, "master")
@@ -449,8 +444,7 @@ func TestParseCommitLog_EmptyOutput(t *testing.T) {
 	}
 }
 
-// makeFakeClone returns a temp dir containing a .git directory, i.e. what a
-// successful clone leaves behind.
+// makeFakeClone returns a temp dir containing a .git directory.
 func makeFakeClone(t *testing.T) string {
 	t.Helper()
 	repoDir := t.TempDir()

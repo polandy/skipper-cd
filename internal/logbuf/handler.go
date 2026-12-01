@@ -8,14 +8,7 @@ import (
 	"strings"
 )
 
-// Handler is a slog.Handler that appends every record to a Log and then
-// delegates to the wrapped handler, so the captured stream matches the
-// wrapped handler's output. It must not log via slog itself (that would
-// recurse through this handler).
-//
-// Group structure is flattened into dotted attr keys (e.g. "http.method");
-// attr values are stringified, so value ordering and typing are lossy
-// compared to the wrapped handler's native output.
+// Handler tees every record into a Log before delegating; it must never log via slog (it would recurse).
 type Handler struct {
 	next   slog.Handler
 	log    *Log
@@ -23,21 +16,17 @@ type Handler struct {
 	groups []string          // open groups from WithGroup
 }
 
-// NewHandler returns a Handler capturing records into log and delegating
-// to next.
+// NewHandler returns a Handler capturing into log and delegating to next.
 func NewHandler(next slog.Handler, log *Log) *Handler {
 	return &Handler{next: next, log: log}
 }
 
-// Enabled delegates to the wrapped handler so capture and output agree on
-// level filtering.
+// Enabled delegates so capture and output agree on level.
 func (h *Handler) Enabled(ctx context.Context, level slog.Level) bool {
 	return h.next.Enabled(ctx, level)
 }
 
-// Handle appends the record to the Log, then delegates to the wrapped
-// handler. Appending first means a write error downstream cannot lose the
-// entry.
+// Handle appends first, so a downstream write error cannot lose the entry.
 func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 	attrs := maps.Clone(h.attrs)
 	if attrs == nil && r.NumAttrs() > 0 {
@@ -55,8 +44,7 @@ func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 	return h.next.Handle(ctx, r)
 }
 
-// WithAttrs returns a copy with the attrs pre-bound; the wrapped handler
-// receives them natively.
+// WithAttrs returns a copy with attrs pre-bound.
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	merged := maps.Clone(h.attrs)
 	if merged == nil {
@@ -72,8 +60,7 @@ func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return &Handler{next: h.next.WithAttrs(attrs), log: h.log, attrs: merged, groups: h.groups}
 }
 
-// WithGroup returns a copy that prefixes subsequent attr keys with the
-// group name; the wrapped handler keeps its native grouping.
+// WithGroup returns a copy prefixing later keys with name.
 func (h *Handler) WithGroup(name string) slog.Handler {
 	groups := make([]string, len(h.groups), len(h.groups)+1)
 	copy(groups, h.groups)
@@ -81,25 +68,13 @@ func (h *Handler) WithGroup(name string) slog.Handler {
 	return &Handler{next: h.next.WithGroup(name), log: h.log, attrs: h.attrs, groups: groups}
 }
 
-// The ring is bounded and every entry is streamed to every connected browser,
-// so a captured attr value is clamped: a record that attaches a payload (a
-// file diff is up to 10 KB) would evict real history and push kilobytes per
-// line down /api/logs. The wrapped handler still receives the record in full —
-// the console is the surface such a payload exists for.
-//
-// A multi-line value is clamped by *lines*, since that is the unit its reader
-// thinks in: "12 lines omitted" says how much of a diff is missing, where a
-// byte count says nothing anyone can act on. maxAttrValueLen is the ceiling
-// for a value with few but very long lines, so one runaway line cannot slip
-// past the line budget.
+// Captured values are clamped (by lines, then bytes) so a payload cannot evict the ring; the wrapped handler gets it in full.
 const (
 	maxAttrValueLines = 40
 	maxAttrValueLen   = 4096
 )
 
-// flattenAttr stringifies a into dst under prefix, expanding group values
-// into dotted keys. An oversized value is summarised rather than dropped, so
-// the entry never silently pretends the attr was short.
+// flattenAttr stringifies a into dotted keys, summarising rather than dropping oversized values.
 func flattenAttr(dst map[string]string, prefix string, a slog.Attr) {
 	v := a.Value.Resolve()
 	if v.Kind() == slog.KindGroup {
@@ -111,8 +86,7 @@ func flattenAttr(dst map[string]string, prefix string, a slog.Attr) {
 	dst[prefix+a.Key] = clampValue(v.String())
 }
 
-// clampValue shortens s to the line and byte budgets above, announcing in each
-// case what was left out so the entry never pretends the value was short.
+// clampValue shortens s to the budgets, saying what was left out.
 func clampValue(s string) string {
 	if total := strings.Count(s, "\n"); total >= maxAttrValueLines {
 		kept := strings.SplitN(s, "\n", maxAttrValueLines+1)[:maxAttrValueLines]
