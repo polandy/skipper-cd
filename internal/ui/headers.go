@@ -2,7 +2,7 @@ package ui
 
 import "net/http"
 
-// contentSecurityPolicy is the default for the main port (ADR-0067); inline style stays allowed since every channel out is pinned to 'self'.
+// contentSecurityPolicy is the default for the main port (ADR-0067); inline style stays allowed since every channel out is pinned to 'self'; data: images carry the baked favicon.
 const contentSecurityPolicy = "default-src 'none'; " +
 	"script-src 'self'; " +
 	"style-src 'self' 'unsafe-inline'; " +

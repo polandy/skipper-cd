@@ -9,7 +9,7 @@ import (
 
 // HealthCheck is a stack's post-deploy gate (ADR-0022, ADR-0072); a boolean scalar disables or enables it (ADR-0049).
 type HealthCheck struct {
-	// Enabled is the explicit switch (ADR-0049); false suppresses the automatic gate, and the tag carries it into ConfigHash.
+	// Enabled is the explicit switch (ADR-0049); nil is unset, false suppresses the automatic gate, and the tag carries it into ConfigHash.
 	Enabled *bool `yaml:"enabled,omitempty"`
 
 	// TimeoutSeconds bounds the readiness wait and the probe; 0 derives it from the compose healthchecks (ADR-0072).

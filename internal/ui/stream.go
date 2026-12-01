@@ -16,7 +16,7 @@ import (
 const sseKeepaliveInterval = 30 * time.Second
 
 // SSEHandler streams deploy history and events plus the state baseline and its changes; a lagging subscription ends the stream.
-// Both subscriptions exist before history and baseline are read, so nothing falls into a gap; a duplicate live event is dropped by ID.
+// Both subscriptions exist before history and baseline are read, so nothing falls into a gap; a duplicate live event is dropped by ID. A nil collect or state broadcaster sends no baseline.
 func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.Broadcaster[events.StateEvent], history *events.History, collect func() []events.StateEvent) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)

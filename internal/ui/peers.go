@@ -48,7 +48,7 @@ func PeerDiffsHandler(resolve func(name string, id int64) (string, bool), hc *ht
 }
 
 // PeerContainerLogsHandler proxies a peer's container-logs SSE stream (ADR-0048), flushing every frame; a non-2xx is forwarded as-is.
-// hc must have no timeout: a client disconnect cancels the request, which tears down the upstream stream.
+// The query (?services=/tail/since) is forwarded as-is; the peer validates it. hc must have no timeout: a client disconnect cancels the request, which tears down the upstream stream.
 func PeerContainerLogsHandler(resolve func(name, stack string) (string, bool), hc *http.Client) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)

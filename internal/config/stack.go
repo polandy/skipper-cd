@@ -64,7 +64,7 @@ type Hooks struct {
 	// PreDeploy runs while the previous version still runs; a failure aborts before pull/up, with no rollback.
 	PreDeploy []string `yaml:"pre_deploy"`
 
-	// PostDeploy runs after up and the health gate; a failure rolls back like a failed health check (ADR-0038).
+	// PostDeploy runs after up and the health gate; a failure rolls back like a failed health check, gate configured or not (ADR-0038).
 	PostDeploy []string `yaml:"post_deploy"`
 
 	// TimeoutSeconds bounds each hook; command_timeout_seconds is the hard ceiling, so a larger value only warns.
@@ -79,7 +79,7 @@ type Rollout struct {
 	// HealthTimeoutSeconds is the canary health deadline; 0 uses the deploy_health_check timeout, else 60.
 	HealthTimeoutSeconds int `yaml:"health_timeout_seconds"`
 
-	// DrainSeconds keeps the old container this long so the proxy can switch over first.
+	// DrainSeconds keeps the old container this long so the proxy can switch over first; 0 drains at once.
 	DrainSeconds int `yaml:"drain_seconds"`
 }
 
