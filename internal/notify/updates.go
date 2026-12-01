@@ -22,7 +22,7 @@ type updateTarget struct {
 	formatter UpdateFormatter
 }
 
-// UpdateAlerter delivers image-update notifications (ADR-0054) to every target; dedup is the checker's job.
+// UpdateAlerter delivers image-update notifications (ADR-0054) to every target (on: filters only deploy statuses); dedup is the checker's job.
 type UpdateAlerter struct {
 	*transport[updatecheck.Alert]
 	targets []updateTarget

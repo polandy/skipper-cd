@@ -187,7 +187,7 @@ func (e *Engine) evaluate(ctx context.Context, stack string, sh health.StackHeal
 
 	switch cat {
 	case recovered:
-		// The outage ends only after minPolls healthy polls; a redeploy exiting 0 proves no recovery, and one after giving up is not ours.
+		// The outage ends only after minPolls healthy polls; a redeploy exiting 0 proves no recovery, and a recovery after giving up is not a heal.
 		s.degraded = 0
 		s.healthy++
 		if s.healthy == 1 {

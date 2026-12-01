@@ -67,7 +67,7 @@ type Config struct {
 	HasSubscribers func() bool
 	// AlwaysPoll lets self-heal poll headless; the subscriber gate then guards only Publish (ADR-0029).
 	AlwaysPoll bool
-	// OnSnapshot feeds self-heal on the poller goroutine, so a blocking consumer serializes ticks on purpose.
+	// OnSnapshot feeds self-heal on the poller goroutine, so a blocking consumer serializes ticks on purpose; ctx is the poll's.
 	OnSnapshot func(ctx context.Context, snap Snapshot)
 	// Now is the clock PollIfStale measures against; nil means time.Now.
 	Now func() time.Time

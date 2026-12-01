@@ -63,13 +63,13 @@ const (
 	ChangeKindConfig  = "config"  // the stack's deploy-shaping config
 )
 
-// FileChange attributes a changed file to services; display only (ADR-0059).
-// Empty Services with Wide false means no service definition changed (a comment edit), not "unresolved".
+// FileChange attributes a changed file to services (ADR-0059); no services and not Wide means a comment-only edit.
 type FileChange struct {
 	File     string   `json:"file" yaml:"file"`
 	Kind     string   `json:"kind" yaml:"kind"`
 	Services []string `json:"services,omitempty" yaml:"services,omitempty"`
-	Wide     bool     `json:"wide,omitempty" yaml:"wide,omitempty"`
+	// Wide: the file reaches every service (project-wide env, vars_file, watch_dirs) or could not be resolved.
+	Wide bool `json:"wide,omitempty" yaml:"wide,omitempty"`
 }
 
 // DeployEvent represents a single deployment status change.

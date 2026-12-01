@@ -104,11 +104,10 @@ func (s *RepoSync) restrictRepoDir() {
 // redactedPlaceholder matches net/url's Redacted so a masked username reads the same.
 const redactedPlaceholder = "xxxxx"
 
-// sshScheme's userinfo is a login name, not a credential.
+// sshScheme's userinfo is a login name, not a credential; it is the only exemption, so unknown schemes stay masked.
 const sshScheme = "ssh"
 
-// RedactURL masks userinfo credentials, a lone username too (usually a token) except on ssh://.
-// Unparseable URLs (scp-like) are returned unchanged: they cannot carry a password.
+// RedactURL masks userinfo credentials, a lone username too (usually a token) except on ssh://; unparseable URLs pass unchanged.
 func RedactURL(rawURL string) string {
 	u, err := url.Parse(rawURL)
 	if err != nil {

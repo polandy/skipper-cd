@@ -40,8 +40,7 @@ func newCheckoutWithRunner(r outputRunner, dir string) *Checkout {
 // Dir returns the checkout directory.
 func (c *Checkout) Dir() string { return c.dir }
 
-// FastForward advances to upstream, refusing a dirty tree, no upstream or a divergence before any write.
-// The merge targets the exact commit the ancestry check passed, so nothing can move in between.
+// FastForward advances to upstream, refusing a dirty tree, no upstream or a divergence; it merges the exact commit the ancestry check passed.
 func (c *Checkout) FastForward(ctx context.Context) (from, to string, err error) {
 	from, err = c.git(ctx, "rev-parse", "HEAD")
 	if err != nil {
