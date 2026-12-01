@@ -8,156 +8,82 @@ import (
 	"github.com/polandy/skipper-cd/internal/compose"
 )
 
-// The per-stack shape and its validation: what one stack declares, and the
-// rules that make a declaration usable. Stack *behaviour* lives in
-// internal/deploy; this file is only the contract the config expresses.
-
 // Stack represents a single Docker Compose project to be deployed.
 type Stack struct {
-	// Name is a unique identifier for the stack. When project_directory is
-	// omitted, the compose file is still read from stacks_base_dir/<name>
-	// (Invariant 1).
+	// Name is the unique stack name; the compose file is read from stacks_base_dir/<name>.
 	Name string `yaml:"name"`
 
-	// ProjectDirectory is an optional absolute path passed as
-	// --project-directory to docker compose. It controls Docker Compose
-	// project identity (container labels) and .env file loading. Change
-	// detection and the compose file always come from stacks_base_dir/<name>
-	// — never conflate the two. When empty, it defaults to
-	// project_directory_base/<name> if the config sets project_directory_base.
+	// ProjectDirectory is the absolute --project-directory: compose project identity and .env loading only, never the compose source (invariant 1).
 	ProjectDirectory string `yaml:"project_directory"`
 
-	// EnvFiles lists KEY=VALUE files injected into the environment when docker-compose
-	// is invoked, enabling ${VAR} substitution inside docker-compose.yml. Under
-	// stack discovery, a relative entry resolves against stacks_base_dir
-	// (LoadRepoStacks); in host-list mode (stack_discovery: false) every entry
-	// must be absolute — checked at Load, since there is no repo-relative base
-	// to resolve against.
+	// EnvFiles are KEY=VALUE files for ${VAR} substitution; relative entries resolve against stacks_base_dir under discovery, else must be absolute.
 	EnvFiles []string `yaml:"env_files"`
 
-	// WatchDirs lists additional directories whose contents are hashed alongside
-	// docker-compose.yml. Any change inside these directories triggers a
-	// redeployment. Same relative/absolute rule as EnvFiles above.
+	// WatchDirs are extra directories hashed recursively alongside the compose file; same path rule as EnvFiles.
 	WatchDirs []string `yaml:"watch_dirs"`
 
-	// OnDemandContainers lists container names to stop after a successful deployment.
-	// Use this for containers managed by an on-demand scheduler:
-	// the scheduler will start them again on the next incoming request.
+	// OnDemandContainers are stopped after a successful deploy; an on-demand scheduler starts them again.
 	OnDemandContainers []string `yaml:"on_demand_containers,omitempty"`
 
-	// Icon optionally overrides the icon-set slug used for this stack's UI
-	// icon (e.g. "jellyfin" for a stack named "media"). When empty, the icon
-	// is auto-matched from the stack name. A repo icon.svg/icon.png in the
-	// stack directory takes precedence over both. Purely visual, never hashed.
+	// Icon overrides the icon-set slug; a repo icon.svg/icon.png wins over both. Never hashed.
 	Icon string `yaml:"icon,omitempty"`
 
-	// Autosync overrides the global autosync for this stack. nil means inherit
-	// the global setting. When autosync is not effective, a detected change is
-	// queued instead of deployed. See docs/user/autosync.md.
+	// Autosync overrides the global autosync; nil inherits.
 	Autosync *bool `yaml:"autosync"`
 
-	// DeployHealthCheck optionally gates a deploy of this stack on a post-deploy
-	// health check; on failure the deploy is rolled back. nil disables the
-	// gate. See ADR-0022.
+	// DeployHealthCheck gates the deploy on a post-deploy health check (ADR-0022).
 	DeployHealthCheck *HealthCheck `yaml:"deploy_health_check,omitempty"`
 
-	// SelfHeal overrides the global self_heal for this stack. nil means inherit
-	// the global setting. When effective, a stack found degraded by the health
-	// poller is automatically restored to its deployed running state by a
-	// corrective redeploy. See ADR-0029.
+	// SelfHeal overrides the global self_heal; nil inherits (ADR-0029).
 	SelfHeal *bool `yaml:"self_heal"`
 
-	// Rollback overrides the global rollback for this stack. nil means inherit
-	// the global setting (which defaults to RollbackAlways). RollbackNever
-	// leaves a failed new version running and held; RollbackPatchOnly does so
-	// unless no image moved past a patch bump (ADR-0050, ADR-0074). Never
-	// hashed — a runtime failure policy, so toggling it does not itself redeploy.
+	// Rollback overrides the global rollback; nil inherits (ADR-0050, ADR-0074). Never hashed.
 	Rollback *RollbackPolicy `yaml:"rollback"`
 
-	// UpdateCheck overrides the global registry update check for this stack.
-	// nil means inherit (on whenever the check itself is enabled); false opts
-	// the stack out — for a stack whose floating tag is meant to lag, or whose
-	// registry is unreachable. See ADR-0054. Never hashed — a display policy,
-	// so toggling it does not itself redeploy.
+	// UpdateCheck overrides the registry update check; false opts the stack out (ADR-0054). Never hashed.
 	UpdateCheck *bool `yaml:"update_check"`
 
-	// DependsOn lists stacks that must deploy before this one. Within a run,
-	// a failed dependency blocks this stack (it stays dirty and retries on the
-	// next sync) and a queued dependency queues it. Entries must name other
-	// configured stacks and the graph must be acyclic. See ADR-0032.
+	// DependsOn lists stacks that must deploy first (ADR-0032).
 	DependsOn []string `yaml:"depends_on,omitempty"`
 
-	// Hooks optionally runs shell commands around this stack's deploy: a backup
-	// before it updates (pre_deploy) and a smoke test after (post_deploy). See
-	// ADR-0038. Purely a deploy-time side effect — never hashed, so editing a
-	// hook does not itself redeploy.
+	// Hooks run shell commands around the deploy (ADR-0038). Never hashed.
 	Hooks Hooks `yaml:"hooks,omitempty"`
 
-	// Rollout optionally deploys named services with a zero-downtime cutover
-	// instead of an in-place recreate (ADR-0040); nil disables it. Never hashed —
-	// toggling it does not itself redeploy.
+	// Rollout deploys named services with a zero-downtime cutover (ADR-0040). Never hashed.
 	Rollout *Rollout `yaml:"rollout,omitempty"`
 
-	// Disabled excludes a discovered stack entirely (stack-discovery mode): not
-	// deployed, not health-polled. A running stack that becomes disabled keeps
-	// running — skipper hands it off, it does not tear it down. Ignored when the
-	// stacks are listed explicitly (stack_discovery: false), where the list is
-	// the membership.
+	// Disabled excludes a discovered stack without tearing it down; ignored with stack_discovery: false.
 	Disabled bool `yaml:"disabled,omitempty"`
 
-	// ConfigHash is the hash of the stack's deploy-shaping config, set only by
-	// LoadRepoStacks in stack-discovery mode (ADR-0034). It participates in
-	// change detection so a per-stack config edit redeploys exactly the affected
-	// stack. Empty when the stacks are listed explicitly. Never read from YAML.
+	// ConfigHash hashes the deploy-shaping config under discovery (ADR-0034); empty otherwise, never read from YAML.
 	ConfigHash string `yaml:"-"`
 }
 
-// Hooks configures optional shell commands run around a stack's deploy
-// (ADR-0038). Both lists are optional; the zero value runs nothing. Each entry
-// is one `sh -c` command line, run sequentially in list order.
+// Hooks are `sh -c` command lines run in order around a stack's deploy (ADR-0038).
 type Hooks struct {
-	// PreDeploy runs before any container is touched — the point at which the
-	// stack's previous version is still running, so a backup command can dump
-	// it. A failing pre_deploy hook aborts the deploy before pull/up, with no
-	// rollback (nothing changed yet).
+	// PreDeploy runs while the previous version still runs; a failure aborts before pull/up, with no rollback.
 	PreDeploy []string `yaml:"pre_deploy"`
 
-	// PostDeploy runs after a successful up and health gate, before on-demand
-	// containers are stopped. A failing post_deploy hook triggers the same
-	// rollback path as a health-check failure (ADR-0022, ADR-0038), even when no
-	// deploy_health_check is configured.
+	// PostDeploy runs after up and the health gate; a failure rolls back like a failed health check (ADR-0038).
 	PostDeploy []string `yaml:"post_deploy"`
 
-	// TimeoutSeconds bounds each individual hook command. 0 (the default) leaves
-	// each hook bounded only by the global command_timeout_seconds, which is
-	// also the hard ceiling: a larger value here cannot exceed it (raise
-	// command_timeout_seconds for a backup slower than that) — a value that
-	// does exceed it logs a startup warning, since it would otherwise silently
-	// never have any effect.
+	// TimeoutSeconds bounds each hook; command_timeout_seconds is the hard ceiling, so a larger value only warns.
 	TimeoutSeconds int `yaml:"timeout_seconds"`
 }
 
-// Rollout configures zero-downtime deployment for a stack's services (ADR-0040).
-// Only the listed services roll (needs a reverse proxy in front; only Traefik is
-// tested); every other service recreates in place. Per-service eligibility is
-// verified against the compose file at deploy time.
+// Rollout lists services cut over with zero downtime behind a reverse proxy (ADR-0040); the rest recreate in place.
 type Rollout struct {
 	// Services is the allowlist of compose service names to roll (required, non-empty).
 	Services []string `yaml:"services"`
 
-	// HealthTimeoutSeconds is the canary health-wait deadline. 0 (the default)
-	// falls back to the stack's deploy_health_check timeout, else 60.
+	// HealthTimeoutSeconds is the canary health deadline; 0 uses the deploy_health_check timeout, else 60.
 	HealthTimeoutSeconds int `yaml:"health_timeout_seconds"`
 
-	// DrainSeconds holds the old container this long after the canary is healthy,
-	// so the proxy can switch over before it is removed. 0 (default) drains at once.
+	// DrainSeconds keeps the old container this long so the proxy can switch over first.
 	DrainSeconds int `yaml:"drain_seconds"`
 }
 
-// validateStackDependencies checks every depends_on edge (ADR-0032): entries
-// must name other configured stacks (never the stack itself or the reserved
-// _nixos key, which is implicitly first for everyone) and the resulting graph
-// must be acyclic. A broken graph is a config bug, caught at load time.
+// validateStackDependencies rejects depends_on edges to unknown, self or _nixos names and cycles (ADR-0032).
 func validateStackDependencies(stacks []Stack) error {
 	names := make(map[string]struct{}, len(stacks))
 	for _, s := range stacks {
@@ -180,11 +106,7 @@ func validateStackDependencies(stacks []Stack) error {
 	return nil
 }
 
-// cyclicStacks returns the names that depends_on cannot order, in config
-// order: Kahn's algorithm peels every stack whose dependencies are resolved,
-// and whatever is left is part of — or downstream of — a cycle. A dependency
-// outside the given set is ignored, so a stack the caller already rejected on
-// its own does not make every dependent look cyclic.
+// cyclicStacks returns the stacks depends_on cannot order (Kahn's peel); dependencies outside the set are ignored so a rejected stack does not taint its dependents.
 func cyclicStacks(stacks []Stack) []string {
 	inSet := make(map[string]bool, len(stacks))
 	for _, s := range stacks {
@@ -225,14 +147,12 @@ func cyclicStacks(stacks []Stack) []string {
 	return stuck
 }
 
-// cycleError is the message both modes report for a depends_on cycle: the
-// host config rejects the whole file, stack discovery fails the stacks named.
+// cycleError is the depends_on cycle message both modes report.
 func cycleError(stuck []string) error {
 	return fmt.Errorf("depends_on cycle involving stacks: %s", strings.Join(stuck, ", "))
 }
 
-// applyDefaults fills the stack's omitted project_directory from the host's
-// project_directory_base; shared by Load and LoadRepoStacks.
+// applyDefaults fills an omitted project_directory from project_directory_base.
 func (s *Stack) applyDefaults(projectDirectoryBase string) {
 	if s.ProjectDirectory == "" && projectDirectoryBase != "" {
 		s.ProjectDirectory = filepath.Join(projectDirectoryBase, s.Name)
@@ -246,8 +166,7 @@ func (c *Config) applyStacksDefaults() {
 	}
 }
 
-// validateStacks checks the host config's stacks: list — each entry, unique
-// names, and (host-list mode only) depends_on.
+// validateStacks checks the host config's stacks: list.
 func (c *Config) validateStacks() error {
 	seen := make(map[string]struct{}, len(c.Stacks))
 	for i, s := range c.Stacks {
@@ -265,20 +184,16 @@ func (c *Config) validateStacks() error {
 			return err
 		}
 	}
-	// Under discovery, c.Stacks is only the override subset; depends_on is
-	// validated against the full set at discovery (LoadRepoStacks), not here.
+	// Under discovery c.Stacks is only the override subset; LoadRepoStacks validates depends_on against the full set.
 	if c.StackDiscovery {
 		return nil
 	}
 	return validateStackDependencies(c.Stacks)
 }
 
-// validate checks one named host-config stack entry. Under discovery,
-// LoadRepoStacks resolves relative env_files/watch_dirs against stacks_base_dir;
-// host-list mode has no such step, so they must be absolute there.
+// validate checks one stack entry; without discovery relative env_files/watch_dirs have no base, so they must be absolute.
 func (s Stack) validate(discovery bool) error {
-	// A relative project_directory would resolve against skipper's own process
-	// cwd, not the repo clone — silently wrong --project-directory.
+	// A relative project_directory would resolve against skipper's cwd: a silently wrong --project-directory.
 	if s.ProjectDirectory != "" && !filepath.IsAbs(s.ProjectDirectory) {
 		return fmt.Errorf("stack %q: project_directory %q must be an absolute path (start it with \"/\")", s.Name, s.ProjectDirectory)
 	}
@@ -306,9 +221,7 @@ func (s Stack) validate(discovery bool) error {
 	return nil
 }
 
-// validate checks a stack's optional hooks section: no blank command
-// lines (a whitespace-only entry is almost certainly a mistake) and a
-// non-negative timeout.
+// validate rejects blank hook commands and a negative timeout.
 func (h Hooks) validate() error {
 	if h.TimeoutSeconds < 0 {
 		return fmt.Errorf("timeout_seconds must not be negative, got %d", h.TimeoutSeconds)
@@ -326,11 +239,7 @@ func (h Hooks) validate() error {
 	return nil
 }
 
-// ValidateRolloutServices checks that every rolled service is present in the
-// compose file and can be cut over: no published host ports, no container_name,
-// and a healthcheck (ADR-0040). It is the single source of the rollout
-// eligibility rules — called at discovery (LoadRepoStacks) and at deploy time
-// (internal/deploy), the latter being the only check in host-config mode.
+// ValidateRolloutServices is the single source of the rollout eligibility rules (ADR-0040), run at discovery and deploy time.
 func ValidateRolloutServices(services []string, cf *compose.File) error {
 	for _, name := range services {
 		svc, ok := cf.Services[name]
@@ -350,9 +259,7 @@ func ValidateRolloutServices(services []string, cf *compose.File) error {
 	return nil
 }
 
-// validate checks what the config alone can decide; compose-dependent
-// checks (service exists, ports, healthcheck, container_name) run via
-// ValidateRolloutServices at discovery and at deploy time.
+// validate checks what the config alone decides; compose-dependent checks run in ValidateRolloutServices.
 func (r *Rollout) validate() error {
 	if r == nil {
 		return nil

@@ -13,14 +13,10 @@ import (
 	"github.com/polandy/skipper-cd/internal/compose"
 )
 
-// RepoConfigFileName is the former in-repo per-stack override file. As of
-// ADR-0043 it is no longer read (overrides live in the host config); a leftover
-// one is rejected (see LoadRepoStacks).
+// RepoConfigFileName is the retired in-repo override file; a leftover one is rejected (ADR-0043).
 const RepoConfigFileName = "skipper.yaml"
 
-// StackError reports an entry-level failure of a single discovered stack (an
-// invalid override, a broken depends_on edge). The stack is excluded from the
-// returned set; every other stack deploys normally.
+// StackError reports an entry-level failure of one discovered stack; only that stack is excluded.
 type StackError struct {
 	Stack string
 	Err   error
@@ -28,42 +24,22 @@ type StackError struct {
 
 func (e StackError) Error() string { return fmt.Sprintf("stack %q: %v", e.Stack, e.Err) }
 
-// RepoStacks is the result of stack discovery: the deployable stacks and the
-// names parked via disabled: true — excluded from everything skipper does,
-// carried only so the UI can show they exist.
+// RepoStacks is the result of stack discovery: the deployable stacks and the disabled names.
 type RepoStacks struct {
 	Stacks   []Stack
 	Disabled []string
-	// Discovered holds every stack directory found, alphabetically — including
-	// the disabled ones and those excluded by an entry-level error. It answers
-	// "does this stack still exist in the repo", which Stacks alone cannot: a
-	// broken or parked stack is absent from Stacks but was not removed.
+	// Discovered holds every stack directory found, disabled and errored included: it answers whether a stack still exists.
 	Discovered []string
 }
 
-// LoadRepoStacks discovers the stack set from the deploy-repo clone and applies
-// the per-stack overrides from the host config (ADR-0034 discovery + ADR-0043
-// single config file): every direct subdirectory of stacksBaseDir containing a
-// docker-compose.yml is a stack (name = directory name, alphabetical order).
-// overrides are the host config's stacks: entries, matched to discovered stacks
-// by name; a discovered stack without a matching entry runs on defaults.
-// Relative override paths resolve against stacksBaseDir. projectDirectoryBase,
-// when set, derives a discovered stack's project_directory as
-// <projectDirectoryBase>/<name> whenever the override does not set its own
-// (ADR-0045); empty leaves project_directory unset, same as before
-// project_directory_base existed.
-//
-// The error return is file-level (unreadable base dir, or a leftover in-repo
-// skipper.yaml that is no longer read): the caller must not deploy anything.
-// StackErrors are entry-level: those stacks are excluded and reported, the
-// returned stacks are fine to deploy.
+// LoadRepoStacks discovers the stack set under stacksBaseDir and applies the host-config overrides (ADR-0034, ADR-0043, ADR-0045).
+// An error is file-level and nothing may deploy; StackErrors exclude only those stacks.
 func LoadRepoStacks(stacksBaseDir string, overrides []Stack, projectDirectoryBase string) (RepoStacks, []StackError, error) {
 	discovered, err := discoverStackDirs(stacksBaseDir)
 	if err != nil {
 		return RepoStacks{}, nil, err
 	}
-	// A leftover in-repo override file is un-migrated config that would otherwise
-	// be silently ignored (ADR-0043) — reject it loudly.
+	// A leftover override file is un-migrated config that would otherwise be silently ignored (ADR-0043).
 	repoFile := filepath.Join(stacksBaseDir, RepoConfigFileName)
 	if _, err := os.Stat(repoFile); err == nil {
 		return RepoStacks{}, nil, fmt.Errorf("%s is no longer read (ADR-0043): move its per-stack overrides into the host config's stacks: list and delete the file", repoFile)
@@ -84,8 +60,7 @@ func LoadRepoStacks(stacksBaseDir string, overrides []Stack, projectDirectoryBas
 		stackErrs = append(stackErrs, StackError{Stack: name, Err: fmt.Errorf(format, args...)})
 	}
 
-	// An override for a stack that does not exist is a rename or misspelling that
-	// would otherwise silently strip a stack of its config — fail loudly.
+	// An override for a missing stack is a rename or typo that would silently strip the stack of its config.
 	for _, s := range overrides {
 		if !known[s.Name] {
 			fail(s.Name, "no stack directory %s/%s with a docker-compose.yml", stacksBaseDir, s.Name)
@@ -119,8 +94,7 @@ func LoadRepoStacks(stacksBaseDir string, overrides []Stack, projectDirectoryBas
 	return RepoStacks{Stacks: stacks, Disabled: disabled, Discovered: discovered}, stackErrs, nil
 }
 
-// discoveredStack builds the stack discovered as name from its host-config
-// override and validates it against its compose file and the discovered set.
+// discoveredStack builds a discovered stack from its override and validates it against its compose file and the set.
 func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase string, known map[string]bool) (Stack, error) {
 	envFiles, envErr := resolveRepoPaths(stacksBaseDir, ov.EnvFiles)
 	watchDirs, watchErr := resolveRepoPaths(stacksBaseDir, ov.WatchDirs)
@@ -133,9 +107,7 @@ func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase 
 	hcErr := stack.DeployHealthCheck.validate()
 	hookErr := stack.Hooks.validate()
 	rolloutErr := stack.Rollout.validate()
-	// Parse the compose every sync so a broken compose or an unrollable
-	// rollout service is caught at discovery — rollout is not hash-tracked,
-	// so an edit alone would not otherwise trigger a redeploy that reveals it.
+	// Parsed every sync: rollout is not hash-tracked, so a broken compose or rollout would otherwise stay latent.
 	cf, composeErr := compose.Parse(filepath.Join(stacksBaseDir, name, compose.FileName))
 	if rolloutErr == nil && composeErr == nil && stack.Rollout != nil {
 		rolloutErr = ValidateRolloutServices(stack.Rollout.Services, cf)
@@ -162,10 +134,7 @@ func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase 
 	return stack, nil
 }
 
-// discoverStackDirs returns the names of the direct subdirectories of
-// stacksBaseDir that contain a docker-compose.yml, in alphabetical order
-// (which seeds the deploy order among unconstrained stacks). Hidden
-// directories are skipped; nested directories are not scanned.
+// discoverStackDirs returns the subdirectories holding a docker-compose.yml, alphabetically; hidden ones are skipped.
 func discoverStackDirs(stacksBaseDir string) ([]string, error) {
 	entries, err := os.ReadDir(stacksBaseDir)
 	if err != nil {
@@ -184,17 +153,8 @@ func discoverStackDirs(stacksBaseDir string) ([]string, error) {
 	return names, nil
 }
 
-// resolveRepoPaths resolves relative paths against the repo clone root, so
-// repo-config entries like stacks/web/secrets.env point into the clone.
-// Absolute paths stay as-is — a documented escape hatch for host-level
-// secrets outside the repo (e.g. a sops-decrypted file), same as host-config
-// mode. A relative path is rejected if it escapes stacksBaseDir via "../":
-// unlike an absolute path, that's not a documented capability, just an
-// unintentional traversal a repo push could otherwise exploit.
-//
-// A relative (in-repo) path must also exist — a missing one is a typo, caught
-// here rather than at the deploy. Absolute paths are not stat-ed (they may be
-// produced out-of-band on the host — the secrets escape hatch).
+// resolveRepoPaths resolves relative paths against the clone and requires them to exist; absolute paths are the host-secret escape hatch and are not stat-ed.
+// A "../" escape is rejected: a repo push could otherwise use it to traverse out of the clone.
 func resolveRepoPaths(stacksBaseDir string, paths []string) ([]string, error) {
 	if len(paths) == 0 {
 		return nil, nil
@@ -218,10 +178,7 @@ func resolveRepoPaths(stacksBaseDir string, paths []string) ([]string, error) {
 	return out, nil
 }
 
-// invalidDependency reports the first broken depends_on edge of a stack: a
-// self-reference or a name with no stack directory. A reference to a disabled
-// stack is fine — the dependency is hands-off, the runtime gate treats it as
-// satisfied.
+// invalidDependency reports a stack's first self-referencing or unknown depends_on edge; a disabled dependency counts as satisfied.
 func invalidDependency(stack Stack, known map[string]bool) error {
 	for _, dep := range stack.DependsOn {
 		if dep == stack.Name {
@@ -234,10 +191,7 @@ func invalidDependency(stack Stack, known map[string]bool) error {
 	return nil
 }
 
-// dropDependencyCycles removes the members of depends_on cycles from the stack
-// set, reporting each as a StackError. Edges to stacks outside the set
-// (disabled or already errored) count as satisfied — the runtime gate handles
-// those. Kahn's algorithm, mirroring validateStackDependencies.
+// dropDependencyCycles removes depends_on cycle members as StackErrors; edges outside the set count as satisfied.
 func dropDependencyCycles(stacks []Stack) ([]Stack, []StackError) {
 	stuck := cyclicStacks(stacks)
 	if len(stuck) == 0 {
@@ -261,12 +215,7 @@ func dropDependencyCycles(stacks []Stack) ([]Stack, []StackError) {
 	return kept, errs
 }
 
-// stackDeployInputs are the fields of a stack's effective config that shape
-// what a deploy produces; they feed the stack's ConfigHash so a config edit
-// redeploys exactly the affected stack. Display-only (icon), runtime-only
-// (self_heal, rollback), ordering-only (depends_on), side-effect (hooks), and
-// deploy-mechanism (rollout) fields are deliberately excluded — editing them
-// must never redeploy.
+// stackDeployInputs are the deploy-shaping fields hashed into ConfigHash; icon, self_heal, rollback, depends_on, hooks and rollout must never redeploy.
 type stackDeployInputs struct {
 	ProjectDirectory   string       `yaml:"project_directory"`
 	EnvFiles           []string     `yaml:"env_files"`
@@ -275,8 +224,7 @@ type stackDeployInputs struct {
 	DeployHealthCheck  *HealthCheck `yaml:"deploy_health_check"`
 }
 
-// stackConfigHash returns the SHA-256 over the stack's deploy-shaping config,
-// canonically marshaled (struct field order is fixed, so the hash is stable).
+// stackConfigHash returns the SHA-256 of the stack's canonically marshaled deploy-shaping config.
 func stackConfigHash(s Stack) string {
 	data, err := yaml.Marshal(stackDeployInputs{
 		ProjectDirectory:   s.ProjectDirectory,
@@ -292,9 +240,7 @@ func stackConfigHash(s Stack) string {
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
-// hashedHealthCheck is the gate as ConfigHash sees it: an omitted
-// timeout_seconds hashes as the 60 that Load used to fill in, so upgrading
-// skipper does not redeploy every stack with a deploy_health_check.
+// hashedHealthCheck hashes an omitted timeout_seconds as the legacy 60, so upgrading redeploys nothing.
 func hashedHealthCheck(hc *HealthCheck) *HealthCheck {
 	if hc == nil || hc.TimeoutSeconds != 0 || hc.IsDisabled() {
 		return hc

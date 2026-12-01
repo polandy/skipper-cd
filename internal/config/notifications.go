@@ -7,47 +7,30 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// Outbound notification targets (ADR-0020): their shape, the format and
-// trigger-status vocabularies they accept, and their validation.
-
-// NotificationTarget configures a single outbound notification sink: where to
-// POST, in which provider shape, and which deploy outcomes to report. See
-// ADR-0020.
+// NotificationTarget is one outbound sink: URL, provider shape and trigger statuses (ADR-0020).
 type NotificationTarget struct {
-	// Format selects the provider shape of the request body. One of
-	// "signal", "ntfy", "generic". Defaults to "generic".
+	// Format is "signal", "ntfy" or "generic" (default).
 	Format string `yaml:"format"`
 
-	// URL is the endpoint the notification is POSTed to. For "signal" it is the
-	// signal-cli-rest-api base (e.g. http://localhost:8020); "/v2/send" is
-	// appended by the formatter.
+	// URL is the POST endpoint; for "signal" the formatter appends /v2/send.
 	URL string `yaml:"url"`
 
-	// On lists the terminal deploy statuses that trigger this target. Any
-	// subset of "failed", "success", "rolled_back", "rolled_back_unhealthy".
-	// Empty means all four.
+	// On lists the triggering terminal statuses; empty means all.
 	On []string `yaml:"on"`
 
-	// Prefix is prepended (as "[<prefix>] ") to the human-readable message of
-	// the "signal" and "ntfy" formats, e.g. to label which host/instance sent it. Optional;
-	// empty adds no prefix. Ignored by the "generic" format, whose structured
-	// payload already carries the event.
+	// Prefix labels "signal" and "ntfy" messages as "[<prefix>] "; ignored by "generic".
 	Prefix string `yaml:"prefix"`
 
-	// Headers are static HTTP headers added to the request. Only meaningful for
-	// the "generic" and "ntfy" formats (e.g. an Authorization bearer token).
+	// Headers are static request headers ("generic" and "ntfy" only).
 	Headers map[string]string `yaml:"headers"`
 
 	// Number is the Signal sender number ("signal" format only, required).
 	Number string `yaml:"number"`
 
-	// Recipients are the Signal recipient numbers ("signal" format only,
-	// non-empty).
+	// Recipients are the Signal numbers ("signal" only, non-empty).
 	Recipients []string `yaml:"recipients"`
 
-	// Digest batches a run's successes into one message: "per_run" (the
-	// default) or "off" for one message per terminal event. Deploy
-	// notifications only. See docs/dev/notification-digest-spec.md.
+	// Digest is "per_run" (default) or "off"; see docs/dev/notification-digest-spec.md.
 	Digest string `yaml:"digest"`
 }
 
@@ -64,22 +47,17 @@ const (
 	NotifyDigestOff    = "off"
 )
 
-// Terminal deploy statuses accepted in NotificationTarget.On: the terminal
-// events.Status values.
+// Terminal deploy statuses accepted in NotificationTarget.On.
 const (
 	NotifyOnFailed              = string(events.StatusFailed)
 	NotifyOnSuccess             = string(events.StatusSuccess)
 	NotifyOnRolledBack          = string(events.StatusRolledBack)
 	NotifyOnRolledBackUnhealthy = string(events.StatusRolledBackUnhealthy)
-	// NotifyOnHealExhausted fires when self-heal gave up on a stack it could not
-	// restore — the high-signal "a stack is down and I couldn't fix it" alarm
-	// (ADR-0029). Part of the default set, so a target with no explicit `on`
-	// reports it.
+	// NotifyOnHealExhausted fires when self-heal gave up on a stack (ADR-0029); part of the default set.
 	NotifyOnHealExhausted = string(events.StatusHealExhausted)
 )
 
-// applyNotificationsDefaults fills every deploy notification target's omitted
-// format and on.
+// applyNotificationsDefaults fills every target's omitted format and on.
 func (c *Config) applyNotificationsDefaults() {
 	for i := range c.Notifications {
 		t := &c.Notifications[i]

@@ -74,8 +74,7 @@ stacks: []
 }
 
 func TestLoad_WarnsWhenMoreHostsThanColours(t *testing.T) {
-	// HostColorCount peers + this host = HostColorCount+1 hosts, one past the
-	// palette — derived from the constant so it holds if the palette size changes.
+	// One host past the palette, derived from the constant so it survives a palette resize.
 	var b strings.Builder
 	b.WriteString(`
 repo_url: ssh://git@gitea.example.com/user/nixos.git

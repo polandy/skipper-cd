@@ -24,9 +24,6 @@ func TestLoad_SelfHealDefaultsOffWithPacingDefaults(t *testing.T) {
 	}
 }
 
-// An explicit 0 disables the cooldown instead of falling back to the default —
-// the same omitted-vs-explicit-0 convention as runtime_health_poll_interval_seconds,
-// reconcile_interval_seconds, and alert_cooldown_seconds.
 func TestLoad_SelfHealCooldownExplicitZeroDisables(t *testing.T) {
 	cfg, err := loadStringToConfig(t, `
 repo_url: ssh://git@gitea.example.com/user/nixos.git

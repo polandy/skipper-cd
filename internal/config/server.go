@@ -8,12 +8,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/uitheme"
 )
 
-// The process itself: its two listeners, command timeout, logging, the web UI
-// and the health poll cadence the UI, self-heal and the watchdog share. Who may
-// reach the main listener is listen.go.
-
-// Default listener ports. They are set before decoding, so an explicit 0 is
-// rejected rather than defaulted.
+// Set before decoding, so an explicit 0 is rejected rather than defaulted.
 const (
 	defaultPort        = 8080
 	defaultMetricsPort = 9120
@@ -25,8 +20,6 @@ const (
 	maxPort = 65535
 )
 
-// defaultCommandTimeoutSeconds bounds every git/docker/nixos command when
-// command_timeout_seconds is omitted or 0.
 const defaultCommandTimeoutSeconds = 300
 
 // Valid values for the log_format config field.
@@ -36,13 +29,9 @@ const (
 	LogFormatJSON   = "json"
 )
 
-// defaultRuntimeHealthPollIntervalSeconds is the UI stack-health poll cadence applied
-// when runtime_health_poll_interval_seconds is omitted (ADR-0027). An explicit 0
-// disables the health view.
 const defaultRuntimeHealthPollIntervalSeconds = 30
 
-// newConfig returns a Config holding the defaults that must be in place before
-// decoding.
+// newConfig returns a Config with the defaults that must be in place before decoding.
 func newConfig() *Config {
 	return &Config{Port: defaultPort, MetricsPort: defaultMetricsPort}
 }
@@ -59,8 +48,6 @@ func (c *Config) applyServerDefaults() {
 		c.UITheme = uitheme.ThemeCatppuccin
 	}
 	if c.HostName == "" {
-		// The OS hostname gives the merged multi-host UI (ADR-0048) a stable
-		// self-identity label without extra config.
 		if h, err := os.Hostname(); err == nil {
 			c.HostName = h
 		}
@@ -77,8 +64,7 @@ func (c *Config) applyServerDefaults() {
 
 // validateServer checks the process-level fields; defaults are applied first.
 func (c *Config) validateServer() error {
-	// A negative timeout would build an already-expired context, failing every
-	// command from the first sync with an opaque "context deadline exceeded".
+	// A negative timeout would fail every command with an opaque "context deadline exceeded".
 	if c.CommandTimeoutSeconds < 0 {
 		return fmt.Errorf("command_timeout_seconds must be >= 0, got %d", c.CommandTimeoutSeconds)
 	}
@@ -103,8 +89,7 @@ func (c *Config) validateServer() error {
 	return nil
 }
 
-// healthPollEnabled reports whether the shared health poll runs at all — what
-// self-heal and the health watchdog ride on.
+// healthPollEnabled reports whether the shared health poll that self-heal and the watchdog ride runs at all.
 func (c *Config) healthPollEnabled() bool {
 	return c.RuntimeHealthPollIntervalSeconds != nil && *c.RuntimeHealthPollIntervalSeconds > 0
 }

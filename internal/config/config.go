@@ -16,79 +16,37 @@ import (
 
 // Config holds the full skipper-cd configuration.
 type Config struct {
-	// RepoURL is the Git remote URL. skipper-cd clones it to RepoDir and
-	// runs git pull on every incoming webhook.
+	// RepoURL is the Git remote of the deploy repo, cloned to RepoDir.
 	RepoURL string `yaml:"repo_url"`
 
-	// RepoDir is the local directory where the repository is cloned.
-	// Defaults to /var/lib/skipper/repo when left empty. When set, it must be
-	// absolute — checked at Load, since internal/git uses it verbatim.
+	// RepoDir is the local clone directory; must be absolute, since internal/git uses it verbatim.
 	RepoDir string `yaml:"repo_dir"`
 
-	// RepoWebURL is the repository's page on the forge, e.g.
-	// https://forge.example.com/owner/repo — the UI links every commit SHA it
-	// shows to <RepoWebURL>/commit/<sha>. Optional: when empty it is derived
-	// from RepoURL, which covers the usual case where the clone URL and the web
-	// UI share a host. Set it when they do not (a mirror, an SSH host that is
-	// not the web host, a clone from a local path). Must be http(s) — checked
-	// at Load, since the value ends up in a link the browser follows.
+	// RepoWebURL is the forge page commit SHAs link to; derived from RepoURL when empty, must be http(s) since the browser follows it.
 	RepoWebURL string `yaml:"repo_web_url"`
 
 	// Branch is the Git branch to track. Defaults to "main".
 	Branch string `yaml:"branch"`
 
-	// VarsFile is an optional path to a KEY=VALUE env file whose entries are
-	// injected into the environment of every stack deployment, enabling
-	// ${VAR} substitution in docker-compose.yml (e.g. for domain names). When
-	// set, it must exist and be readable — checked at Load, since it is a host
-	// path available before any repo clone.
+	// VarsFile is an optional KEY=VALUE file injected into every stack's environment; checked at Load as a host path.
 	VarsFile string `yaml:"vars_file"`
 
-	// CommandTimeoutSeconds is the maximum number of seconds a single shell
-	// command (docker compose pull/up, git clone/fetch) is allowed to run
-	// before being killed. Defaults to 300 (5 minutes).
+	// CommandTimeoutSeconds bounds a single shell command before it is killed.
 	CommandTimeoutSeconds int `yaml:"command_timeout_seconds"`
 
-	// LogFormat selects the log output format: "pretty" (colored, icon-led
-	// console output, the default), "text" (logfmt) or "json" for structured
-	// logs (e.g. for Loki ingestion).
+	// LogFormat is "pretty" (default), "text" (logfmt) or "json".
 	LogFormat string `yaml:"log_format"`
 
-	// StacksBaseDir is the directory inside the repo clone that holds one
-	// subdirectory per stack (<stacks_base_dir>/<name>/docker-compose.yml).
-	// Change detection and the compose file always come from here. It is a path
-	// relative to repo_dir (the repo clone) — Load resolves it to an absolute
-	// path against the effective repo_dir, so downstream consumers join it
-	// verbatim. An empty value means the repo root itself. An absolute value is
-	// rejected at Load.
+	// StacksBaseDir holds one subdirectory per stack, relative to repo_dir; Load resolves it to an absolute path (empty = repo root).
 	StacksBaseDir string `yaml:"stacks_base_dir"`
 
-	// ProjectDirectoryBase is an optional base directory from which a stack's
-	// project_directory is derived as <project_directory_base>/<name> when the
-	// stack does not set its own (ADR-0045). Mirrors stacks_base_dir's role for
-	// the compose path, but for --project-directory: it avoids repeating a
-	// common prefix (e.g. a NixOS modules directory) across every stack. Must
-	// be an absolute path when set.
+	// ProjectDirectoryBase derives a stack's project_directory as <base>/<name> when unset (ADR-0045); must be absolute.
 	ProjectDirectoryBase string `yaml:"project_directory_base"`
 
-	// ProjectDirectorySync fast-forwards the project_directory_base checkout
-	// once per run, before any stack deploys (ADR-0060). Compose resolves a
-	// stack's relative bind mounts against --project-directory, so on a host
-	// where that base is a separate working copy those mounts are served from a
-	// checkout nothing else keeps current. Off by default; requires
-	// project_directory_base. Host policy, not a deploy input: like self_heal
-	// and rollback it is a top-level runtime setting and never feeds a stack's
-	// ConfigHash, so toggling it redeploys nothing.
+	// ProjectDirectorySync fast-forwards the project_directory_base checkout once per run (ADR-0060); host policy, never in ConfigHash.
 	ProjectDirectorySync bool `yaml:"project_directory_sync"`
 
-	// WebhookSecret is the shared HMAC-SHA256 secret push webhooks are signed
-	// with (Gitea X-Gitea-Signature / GitHub X-Hub-Signature-256). Optional: the
-	// reconcile loop is skipper's convergence baseline and the webhook only
-	// accelerates it, so leaving this empty is valid — it disables the /webhook
-	// endpoint (which then rejects every request) rather than erroring. When set,
-	// every request is signature-verified. Load rejects only the dead
-	// combination of an empty secret AND reconcile disabled, where nothing would
-	// deploy after startup.
+	// WebhookSecret is the HMAC secret push webhooks are signed with; empty disables /webhook, valid only while reconcile runs.
 	WebhookSecret string `yaml:"webhook_secret"`
 
 	// Port is the webhook/UI HTTP port. Defaults to 8080.
@@ -97,148 +55,77 @@ type Config struct {
 	// MetricsPort is the Prometheus /metrics HTTP port. Defaults to 9120.
 	MetricsPort int `yaml:"metrics_port"`
 
-	// ListenAddress is the IP address the webhook/UI server binds to (see
-	// listen.go). Empty (the default) listens on every interface.
+	// ListenAddress is the IP the webhook/UI server binds to; empty means every interface.
 	ListenAddress string `yaml:"listen_address"`
 
-	// AllowedHosts lists the Host header values the UI and its API answer
-	// (see listen.go). Empty (the default) answers any Host.
+	// AllowedHosts lists the Host header values the UI answers; empty answers any.
 	AllowedHosts []string `yaml:"allowed_hosts"`
 
-	// Stacks lists the Docker Compose projects to deploy. When stack_discovery
-	// is false this list is the stack set; under discovery it is the optional
-	// per-stack override list (ADR-0043), matched to discovered directories by name.
+	// Stacks is the stack set without discovery, or the per-stack override list under it (ADR-0043).
 	Stacks []Stack `yaml:"stacks"`
 
-	// StackDiscovery discovers the stack set from the deploy repo on every sync
-	// (ADR-0034): every direct subdirectory of stacks_base_dir containing a
-	// docker-compose.yml is a stack; per-stack overrides come from the Stacks
-	// list (ADR-0043). Defaults to true (an omitted key enables discovery);
-	// requires stacks_base_dir. Set false to list the stacks in the config
-	// yourself. The zero value is false, so a directly-constructed Config is
-	// not in discovery mode unless it opts in.
+	// StackDiscovery discovers the stack set from stacks_base_dir on every sync (ADR-0034); Load defaults it to true, the zero value is false.
 	StackDiscovery bool `yaml:"stack_discovery"`
 
-	// UIEnabled serves the web UI (dashboard, event history, UI API) on the
-	// webhook port. nil (omitted) defaults to true; set an explicit false to
-	// run headless. Load normalizes it, so it is never nil after Load.
+	// UIEnabled serves the web UI; nil defaults to true and Load normalizes it, so it is never nil after Load.
 	UIEnabled *bool `yaml:"ui_enabled"`
 
-	// Autosync is the global default for whether detected changes deploy
-	// automatically. nil means true (on). A per-stack Autosync overrides it.
-	// See docs/user/autosync.md.
+	// Autosync is the global default for deploying detected changes; nil means on.
 	Autosync *bool `yaml:"autosync"`
 
-	// Rollback is the global default for when a failed deploy is rolled back to
-	// the previous compose version. nil means RollbackAlways. A per-stack
-	// Rollback overrides it. See RollbackPolicyFor, ADR-0050 and ADR-0074.
+	// Rollback is the global rollback policy; nil means RollbackAlways (ADR-0050, ADR-0074).
 	Rollback *RollbackPolicy `yaml:"rollback"`
 
-	// UpdateCheck configures the read-only registry update check (ADR-0054).
-	// Optional — omitting the section runs the check at the defaults (on,
-	// every 6h); update_check.interval_seconds: 0 disables it.
+	// UpdateCheck configures the registry update check (ADR-0054); omitted runs it at the defaults.
 	UpdateCheck *UpdateCheck `yaml:"update_check"`
 
-	// NixOSRebuild configures automatic nixos-rebuild when nix files change.
-	// Omit the section entirely to disable. When present without an explicit
-	// "enabled" key, it defaults to enabled.
+	// NixOSRebuild configures nixos-rebuild on nix changes; omitted disables it.
 	NixOSRebuild *NixOSRebuild `yaml:"nixos_rebuild"`
 
-	// Icons configures service-icon resolution for the web UI. The section is
-	// optional; omitting it uses the defaults applied in Load.
+	// Icons configures service-icon resolution for the web UI.
 	Icons IconsConfig `yaml:"icons"`
 
-	// Notifications lists outbound notification targets that receive a message
-	// on every terminal deploy outcome they subscribe to. An empty section
-	// disables notifications entirely. See ADR-0020.
+	// Notifications lists outbound deploy notification targets (ADR-0020).
 	Notifications []NotificationTarget `yaml:"notifications"`
 
-	// HostName is this instance's own display label and identity key in the
-	// merged multi-host UI (ADR-0048) — the name shown on its host badge, the
-	// key its per-host colour is derived from, and its entry in the Hosts
-	// filter. Optional; Load defaults it to the OS hostname. Only meaningful
-	// when peers are configured (or a peer fans this instance in), but harmless
-	// otherwise.
+	// HostName is this instance's label in the multi-host UI (ADR-0048); defaults to the OS hostname.
 	HostName string `yaml:"host_name"`
 
-	// Peers lists other skipper instances whose read data this instance fans
-	// in and renders in one merged UI (ADR-0048). Optional; empty means this
-	// instance shows only its own stacks. Only the primary needs a peers list;
-	// peers themselves need no reciprocal config. The UI reads the effective
-	// set (local + peers, with reachability) via /api/peers.
+	// Peers lists instances whose read data this one fans in (ADR-0048); peers need no reciprocal config.
 	Peers []Peer `yaml:"peers"`
 
-	// UITheme selects the web UI's colour palette (see uitheme.ValidThemes).
-	// Optional; defaults to "catppuccin". Each theme has its own dark/light
-	// variant, toggled independently in the browser — this only picks which
-	// palette that toggle switches within. Distinguishes multiple skipper-cd
-	// instances (e.g. one per host) at a glance. See docs/user/configuration.md.
+	// UITheme selects the web UI palette (see uitheme.ValidThemes); defaults to "catppuccin".
 	UITheme string `yaml:"ui_theme"`
 
-	// UIThemeSwitcher enables the in-UI theme picker: a per-browser override
-	// for trying palettes out, applied without a reload. Optional; defaults to
-	// false, so the deployed UITheme is fixed and cannot be switched from the
-	// browser (keeping the per-instance colour a reliable at-a-glance marker).
-	// See docs/user/configuration.md.
+	// UIThemeSwitcher enables the per-browser theme picker; off keeps the palette a reliable per-instance marker.
 	UIThemeSwitcher bool `yaml:"ui_theme_switcher"`
 
-	// RuntimeHealthPollIntervalSeconds sets how often skipper polls its stacks'
-	// runtime health (ADR-0027). nil (omitted) defaults to 30; an explicit 0
-	// disables the health view. Only meaningful with ui_enabled; the poll
-	// additionally runs only while a UI client is connected. See
-	// docs/user/configuration.md.
+	// RuntimeHealthPollIntervalSeconds sets the health poll cadence (ADR-0027); nil means 30, 0 disables.
 	RuntimeHealthPollIntervalSeconds *int `yaml:"runtime_health_poll_interval_seconds"`
 
-	// ReconcileIntervalSeconds sets how often skipper re-runs its git sync +
-	// deploy on a timer, so a missed or lost webhook cannot leave the host
-	// drifted from the deploy repo indefinitely (ADR-0028). nil (omitted)
-	// defaults to 300; an explicit 0 disables the loop (pure webhook + startup
-	// behaviour). Unlike the health poll it is not UI-gated — it runs headless.
-	// See docs/user/configuration.md.
+	// ReconcileIntervalSeconds re-runs sync and deploy on a timer so a lost webhook cannot leave drift (ADR-0028); nil means 300, 0 disables.
 	ReconcileIntervalSeconds *int `yaml:"reconcile_interval_seconds"`
 
-	// SelfHeal is the global default for whether a stack the health poller finds
-	// degraded (a stopped/removed container, an unhealthy service) is
-	// automatically restored to its deployed running state by a corrective
-	// redeploy (ADR-0029). nil means false (off). A per-stack SelfHeal overrides
-	// it. Runs headless like reconcile, so it needs runtime_health_poll_interval_seconds
-	// > 0 — which drives the detection cadence — even with the UI off.
+	// SelfHeal is the global self-heal default (ADR-0029); nil means off. It needs a positive health poll interval.
 	SelfHeal *bool `yaml:"self_heal"`
 
-	// SelfHealMinUnhealthyPolls is how many consecutive degraded health polls a
-	// stack must show before self-heal acts. The debounce keeps skipper from
-	// racing Docker's own restart policy on a transient blip. Defaults to 3;
-	// must be >= 1 (ADR-0029).
+	// SelfHealMinUnhealthyPolls debounces self-heal so it does not race Docker's own restart policy (ADR-0029).
 	SelfHealMinUnhealthyPolls int `yaml:"self_heal_min_unhealthy_polls"`
 
-	// SelfHealMaxAttempts caps consecutive corrective redeploys per outage
-	// before self-heal gives up and reports heal_exhausted, so an app-level
-	// fault an `up` cannot fix does not become a hot loop. Defaults to 3; must
-	// be >= 1 (ADR-0029).
+	// SelfHealMaxAttempts caps corrective redeploys per outage before heal_exhausted (ADR-0029).
 	SelfHealMaxAttempts int `yaml:"self_heal_max_attempts"`
 
-	// SelfHealCooldownSeconds is the minimum gap between corrective redeploys of
-	// the same stack (ADR-0029). nil (omitted) defaults to 60; an explicit 0
-	// disables the cooldown; must be >= 0 — the same omitted-vs-explicit-0
-	// convention as the other interval fields.
+	// SelfHealCooldownSeconds is the minimum gap between corrective redeploys; nil means 60, 0 disables.
 	SelfHealCooldownSeconds *int `yaml:"self_heal_cooldown_seconds"`
 
-	// HealthWatch configures the own-stack health watchdog: it detects
-	// per-service health transitions and alerts on newly-failed and recovered
-	// services (ADR-0031). Omit the section to disable. Like self-heal it runs
-	// headless — not UI-gated.
+	// HealthWatch configures the health watchdog (ADR-0031); omitted disables it.
 	HealthWatch *HealthWatch `yaml:"health_watch"`
 
-	// Warnings lists non-fatal issues found while loading the config — valid
-	// but suspicious setups that don't warrant refusing to start. Populated by
-	// Load; never read from YAML. The caller is expected to log each one.
+	// Warnings lists non-fatal issues Load found; the caller logs each one.
 	Warnings []string `yaml:"-"`
 }
 
-// EffectiveRepoWebURL returns the forge browse URL the UI links commit SHAs
-// through: the explicit repo_web_url when set, else one derived from repo_url.
-// Empty when neither yields one — the UI then shows SHAs as plain text. Any
-// trailing slash is trimmed so callers append a path verbatim.
+// EffectiveRepoWebURL returns the forge URL without trailing slash, explicit or derived; "" when none.
 func (c *Config) EffectiveRepoWebURL() string {
 	if c.RepoWebURL != "" {
 		return strings.TrimRight(c.RepoWebURL, "/")
@@ -256,10 +143,7 @@ func (c *Config) StackByName(name string) (Stack, bool) {
 	return Stack{}, false
 }
 
-// stackFlag resolves a per-stack policy: the stack's own override when it sets
-// one, otherwise def. A name that is not in stacks falls back to def
-// too, so a removed or parked stack answers with the global default rather
-// than a stale override.
+// stackFlag resolves a per-stack override, else def; an unknown name gets def, never a stale override.
 func stackFlag[T any](stacks []Stack, name string, override func(Stack) *T, def T) T {
 	for _, s := range stacks {
 		if s.Name == name {
@@ -293,9 +177,7 @@ func Load(path string) (*Config, error) {
 
 // decode parses data strictly into a Config carrying the pre-decode defaults.
 func decode(data []byte) (*Config, error) {
-	// Retired keys are checked before decoding so an un-migrated config is told
-	// what its setting is called now, rather than getting the generic
-	// unknown-key error the strict decode below would produce.
+	// Retired keys first, so an un-migrated config learns the new name instead of a generic unknown-key error.
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("parse config file: %w", err)
@@ -305,11 +187,7 @@ func decode(data []byte) (*Config, error) {
 	}
 
 	cfg := newConfig()
-	// KnownFields rejects keys the config has no field for. A typo (env_file
-	// for env_files) or a key left over from an older version would otherwise
-	// be dropped in silence, and skipper would run with a setting the operator
-	// believes is in effect. Nested structs inherit the strictness, except
-	// deploy_health_check, which decodes through its own UnmarshalYAML.
+	// KnownFields: a typo or retired key must fail, not leave a believed setting silently ignored (ADR-0043).
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
@@ -317,8 +195,7 @@ func decode(data []byte) (*Config, error) {
 		return nil, fmt.Errorf("parse config file: %w — check the key spelling and value types against docs/user/configuration.md; unknown keys are rejected rather than ignored", err)
 	}
 
-	// stack_discovery defaults to true (ADR-0043). The field is a plain bool, so
-	// probe for an omitted key (vs an explicit false) to apply the default.
+	// Probe for an omitted stack_discovery key to default it to true (ADR-0043).
 	var probe struct {
 		StackDiscovery *bool `yaml:"stack_discovery"`
 	}
@@ -339,36 +216,25 @@ func (c *Config) applyDefaults() {
 	c.applyStacksDefaults()
 }
 
-// DefaultRepoDir is the local clone directory used when repo_dir is omitted;
-// git.NewRepoSync keeps the same fallback.
+// DefaultRepoDir is the clone directory when repo_dir is omitted; git.NewRepoSync keeps the same fallback.
 const DefaultRepoDir = "/var/lib/skipper/repo"
 
-// ReservedStackName is used as the state/event key for NixOS rebuild hashes
-// (mirrored as deploy.NixosStateKey) and must not collide with a configured
-// stack.
+// ReservedStackName is the NixOS rebuild state/event key (mirrored as deploy.NixosStateKey).
 const ReservedStackName = "_nixos"
 
-// ReservedConfigStackName is the event key for repo stack-config failures in
-// stack-discovery mode (ADR-0034, mirrored as deploy.ConfigStateKey) and must
-// not collide with a configured stack.
+// ReservedConfigStackName is the event key for repo stack-config failures (ADR-0034, mirrored as deploy.ConfigStateKey).
 const ReservedConfigStackName = "_config"
 
-// ReservedProjectDirStackName is the event key for the project_directory
-// checkout's fast-forward phase (ADR-0060, mirrored as
-// deploy.ProjectDirStateKey) and must not collide with a configured stack.
+// ReservedProjectDirStackName is the event key of the project_directory fast-forward (ADR-0060, mirrored as deploy.ProjectDirStateKey).
 const ReservedProjectDirStackName = "_project_dir"
 
-// reservedStackNames are the pseudo-stack keys skipper emits run-level phases
-// under. They name a phase, not a Compose project, so a configured stack must
-// never take one.
+// reservedStackNames name run-level phases, never a Compose project, so no configured stack may take one.
 var reservedStackNames = []string{ReservedStackName, ReservedConfigStackName, ReservedProjectDirStackName}
 
-// IsReservedStackName reports whether name is one of skipper's pseudo-stack
-// keys rather than a real stack.
+// IsReservedStackName reports whether name is a pseudo-stack key.
 func IsReservedStackName(name string) bool {
 	return slices.Contains(reservedStackNames, name)
 }
 
-// ReservedStackNames returns the pseudo-stack keys, for error messages that
-// need to list them.
+// ReservedStackNames returns the pseudo-stack keys, for error messages.
 func ReservedStackNames() []string { return slices.Clone(reservedStackNames) }
