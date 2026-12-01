@@ -195,6 +195,8 @@ func TestStartServer_ListenFailureIsReportedNotFatal(t *testing.T) {
 	}
 }
 
+// No clean-Shutdown-stays-silent test: it would be an absence assertion with no positive signal.
+
 func TestServicesOf(t *testing.T) {
 	snap := health.Snapshot{Stacks: map[string]health.StackHealth{
 		"web":  {Services: []health.ServiceHealth{{Name: "app"}, {Name: "db"}}},

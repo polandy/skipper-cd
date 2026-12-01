@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// WebURL derives the forge browse URL from a clone URL, dropping credentials; "" when none can be derived.
+// WebURL derives the forge browse URL from a clone URL, dropping credentials; SSH forms map to https without the SSH port, "" when none can be derived.
 func WebURL(cloneURL string) string {
 	raw := strings.TrimSpace(cloneURL)
 	if raw == "" {

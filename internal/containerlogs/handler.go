@@ -20,7 +20,7 @@ const (
 	maxTail     = 1000
 )
 
-// maxConcurrentStreams bounds the `docker compose logs --follow` children forgotten tabs could pile up.
+// maxConcurrentStreams bounds the `docker compose logs --follow` children that forgotten tabs could pile up.
 const maxConcurrentStreams = 16
 
 // Invocation mirrors the deploy path's compose call so logs target the same project.

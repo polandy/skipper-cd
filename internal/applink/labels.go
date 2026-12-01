@@ -31,7 +31,7 @@ const enableLabel = "traefik.enable"
 
 var routerRuleKey = regexp.MustCompile(`^traefik\.http\.routers\.[^.]+\.rule$`)
 
-// Handles both v2 `Host(a) || Host(b)` and v3 variadic `Host(a,b)`; HostRegexp is no clickable host.
+// Handles both v2 `Host(a) || Host(b)` and v3 variadic `Host(a,b)`; HostRegexp is skipped as it names no single clickable host.
 var (
 	hostCall    = regexp.MustCompile(`Host\(([^)]*)\)`)
 	hostLiteral = regexp.MustCompile("`([^`]*)`")

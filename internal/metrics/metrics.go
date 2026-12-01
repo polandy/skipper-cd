@@ -31,7 +31,7 @@ var (
 		Help: "Total number of deploys skipped (no changes detected) per stack.",
 	}, []string{"stack"})
 
-	// StackConfigError is 1 per stack (or _config) while a config error stands; the event fires only once (ADR-0055).
+	// StackConfigError is 1 per stack (or _config) while a config error stands, deleted when it clears; the event fires only once (ADR-0055).
 	StackConfigError = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "skipper_stack_config_error",
 		Help: "Stacks currently excluded by a configuration error (1 = broken).",

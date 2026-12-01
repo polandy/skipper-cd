@@ -34,7 +34,7 @@ type deployTrigger interface {
 	SyncAndDeployAll(ctx context.Context, cfg *config.Config)
 }
 
-// Handler verifies Gitea/GitHub signatures, ignores other branches and answers 202 before the deploy runs.
+// Handler verifies Gitea/GitHub signatures, ignores other branches and answers 202 before the deploy runs; the mux route enforces POST.
 func Handler(cfg *config.Config, deployer deployTrigger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// An empty secret would accept a trivially forged signature, so the endpoint is disabled.
@@ -115,6 +115,7 @@ func verifyHMACSignature(body []byte, signature, secret string) error {
 	signer.Write(body)
 	expected := hex.EncodeToString(signer.Sum(nil))
 
+	// hmac.Equal compares in constant time to prevent timing attacks.
 	if !hmac.Equal([]byte(expected), []byte(signature)) {
 		return fmt.Errorf("signature mismatch")
 	}

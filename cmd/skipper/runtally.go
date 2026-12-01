@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/prettylog"
 )
 
-// runTally counts a run's per-stack outcomes for the summary line; aborting and non-aborting pseudo-stack failures are not counted.
+// runTally counts a run's per-stack outcomes for the summary line; _nixos/_config failures abort before PostRunHook (they would land on a later run) and _project_dir refusals fail no stack, so both are skipped.
 type runTally struct {
 	mu     sync.Mutex
 	counts map[events.Status]int

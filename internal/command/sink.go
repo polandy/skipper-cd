@@ -10,7 +10,7 @@ type LineSink interface {
 // maxLineLength bounds memory against binary or progress-bar output.
 const maxLineLength = 8 * 1024
 
-// lineWriter never returns an error: io.MultiWriter would abort the child's writes on one.
+// lineWriter is one per stream, not safe for concurrent use, and never returns an error: io.MultiWriter would abort the child's writes on one.
 type lineWriter struct {
 	sink   LineSink
 	cmd    string
