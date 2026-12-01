@@ -71,8 +71,7 @@ func TestControllerReason(t *testing.T) {
 	}
 }
 
-// overriddenOf reports whether the controller currently holds a UI override for
-// the stack (via the public snapshot, so the test does not reach into internals).
+// overriddenOf reports whether a UI override is held, via the public snapshot.
 func overriddenOf(c *Controller, name string) bool {
 	for _, s := range c.Snapshot([]string{name}).Stacks {
 		if s.Name == name {
@@ -82,9 +81,6 @@ func overriddenOf(c *Controller, name string) bool {
 	return false
 }
 
-// A per-stack override equal to what the stack would inherit anyway must not be
-// stored: toggling a stack back to its baseline value is the "return to inherit"
-// gesture, not a sticky pin. See ADR-0019.
 func TestControllerSetStack_CollapsesRedundantOverride(t *testing.T) {
 	c := NewController(ptr(true), nil) // global on, web inherits
 
@@ -105,9 +101,6 @@ func TestControllerSetStack_CollapsesRedundantOverride(t *testing.T) {
 	}
 }
 
-// Toggling global collapses every per-stack override that now equals its
-// baseline, so the global switch is a true master and a UI pause does not survive
-// a global off→on cycle. This is the chosen semantic of ADR-0019.
 func TestControllerSetGlobal_CollapsesRedundantStackOverride(t *testing.T) {
 	c := NewController(ptr(true), nil)
 
@@ -127,8 +120,6 @@ func TestControllerSetGlobal_CollapsesRedundantStackOverride(t *testing.T) {
 	}
 }
 
-// A per-stack override that still differs from the new global baseline is a
-// genuine exception and must survive the global toggle.
 func TestControllerSetGlobal_KeepsGenuineException(t *testing.T) {
 	c := NewController(ptr(true), nil)
 
@@ -143,9 +134,6 @@ func TestControllerSetGlobal_KeepsGenuineException(t *testing.T) {
 	}
 }
 
-// Config-pinned stacks pin the baseline to the config value, so global is
-// irrelevant to them and toggling a stack to its config value collapses back to
-// config (not to a UI override).
 func TestControllerSetStack_CollapsesToConfigBaseline(t *testing.T) {
 	c := NewController(ptr(true), map[string]*bool{"web": ptr(false)}) // config off
 
@@ -195,9 +183,7 @@ func TestControllerSnapshot(t *testing.T) {
 	}
 }
 
-// The snapshot version orders the two channels that publish autosync state (the
-// POST response and the SSE broadcast), so it must advance on every mutation and
-// never go backwards.
+// The version orders the POST response against the SSE broadcast.
 func TestControllerSnapshot_VersionAdvancesOnEveryMutation(t *testing.T) {
 	c := NewController(ptr(true), nil)
 	order := []string{"web"}
@@ -224,8 +210,6 @@ func TestControllerSnapshot_VersionAdvancesOnEveryMutation(t *testing.T) {
 	}
 }
 
-// Reading the state must not advance the version — otherwise every SSE republish
-// would look newer than the toggle the UI just applied.
 func TestControllerSnapshot_VersionStableWithoutMutation(t *testing.T) {
 	c := NewController(ptr(true), nil)
 	c.SetGlobal(ptr(false))

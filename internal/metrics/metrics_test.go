@@ -16,15 +16,10 @@ import (
 	_ "github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// metricsDoc is the user-facing metric reference; its table is the contract
-// dashboards and alerts are built against.
+// metricsDoc's table is the contract dashboards and alerts are built against.
 const metricsDoc = "../../docs/user/metrics.md"
 
-// declaredNames returns the metric names metrics.go registers, read from the
-// Name: field of each collector's Opts literal. Parsed rather than gathered
-// because a *Vec with no observed label values exports nothing until it is
-// used, so gathering would silently miss most of them — exactly the ones most
-// likely to be new.
+// declaredNames parses metrics.go: a *Vec with no observed labels exports nothing, so gathering would miss it.
 func declaredNames(t *testing.T) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -66,8 +61,7 @@ func documentedNames(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("read %s: %v", metricsDoc, err)
 	}
-	// Table rows open with the metric name in backticks; prose elsewhere on the
-	// page mentions names inside queries, so anchor on the row start.
+	// Anchor on the row start: prose mentions names inside queries too.
 	row := regexp.MustCompile("(?m)^\\| `(skipper_[a-z0-9_]+)`")
 	var names []string
 	for _, m := range row.FindAllStringSubmatch(string(data), -1) {
@@ -111,8 +105,6 @@ func TestNoDocumentedMetricHasBeenRemoved(t *testing.T) {
 }
 
 func TestMetricNamesFollowTheSkipperPrefix(t *testing.T) {
-	// Everything this binary exports shares one prefix, so a Prometheus scrape
-	// covering several jobs can be filtered to skipper by name alone.
 	for _, n := range declaredNames(t) {
 		if !strings.HasPrefix(n, "skipper_") {
 			t.Errorf("metric %q does not carry the skipper_ prefix", n)
@@ -121,20 +113,13 @@ func TestMetricNamesFollowTheSkipperPrefix(t *testing.T) {
 }
 
 func TestDefaultRegistryGathers(t *testing.T) {
-	// The duplicate-name assertion is the import itself: promauto panics when a
-	// collector is registered under a name the default registry already holds,
-	// so this test binary would not start. Gathering then proves the
-	// registration actually produced a scrapeable metric — a collector whose
-	// Collect misbehaves fails here rather than at the first scrape in
-	// production.
+	// promauto panics on a duplicate name at import; gathering proves the collectors scrape.
 	got, err := prometheus.DefaultGatherer.Gather()
 	if err != nil {
 		t.Fatalf("gather from the default registry: %v", err)
 	}
 
-	// Counters without labels export immediately; the *Vec families stay absent
-	// until they observe a label value, so this asserts presence of the plain
-	// ones rather than the full set.
+	// *Vec families stay absent until observed, so only the plain ones are asserted.
 	var skipper int
 	for _, mf := range got {
 		if strings.HasPrefix(mf.GetName(), "skipper_") {

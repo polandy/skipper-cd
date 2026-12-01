@@ -2,15 +2,13 @@ package prettylog
 
 import "log/slog"
 
-// attr is one flattened key/value pair, in the order it was logged (unlike a
-// map, ordering matters for readable console output).
+// attr is one flattened key/value pair; order matters for readable output.
 type attr struct {
 	key string
 	val slog.Value
 }
 
-// collectAttrs flattens bound + record attrs into an ordered list,
-// group-prefixing keys with dots (mirrors internal/logbuf's convention).
+// collectAttrs flattens attrs in order, dot-prefixing grouped keys like internal/logbuf.
 func collectAttrs(bound []slog.Attr, group string, r slog.Record) []attr {
 	prefix := ""
 	if group != "" {
@@ -62,8 +60,7 @@ func str(attrs []attr, key string) string {
 	return v.String()
 }
 
-// strSlice returns key's value as a []string. skipper-cd only ever logs
-// []string via slog.Any, so a non-matching kind (or absent key) yields nil.
+// strSlice returns key's []string value, or nil.
 func strSlice(attrs []attr, key string) []string {
 	v, ok := find(attrs, key)
 	if !ok {
@@ -73,8 +70,7 @@ func strSlice(attrs []attr, key string) []string {
 	return s
 }
 
-// intAttr returns key's value as an int64, or 0 if absent or not an integer
-// kind (guards against a panic from slog.Value.Int64 on a mismatched kind).
+// intAttr returns key's int64 value, or 0 for an absent or non-integer kind.
 func intAttr(attrs []attr, key string) int64 {
 	v, ok := find(attrs, key)
 	if !ok || v.Kind() != slog.KindInt64 {

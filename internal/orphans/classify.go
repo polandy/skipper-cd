@@ -1,7 +1,4 @@
-// Package orphans detects compose projects running on the host that skipper's
-// discovered stack set no longer accounts for (ADR-0036) — the "prune /
-// orphaned resources" gap for docker-compose. Detection is read-only and
-// viz-only; the optional prune layer acts on the orphaned class.
+// Package orphans detects running compose projects the stack set no longer accounts for (ADR-0036).
 package orphans
 
 import (
@@ -14,17 +11,13 @@ import (
 type Class string
 
 const (
-	// Orphaned marks a project skipper once deployed (its dir is under
-	// stacks_base_dir or was recorded in state) but that the current stack set
-	// no longer contains — safe to prune.
+	// Orphaned marks a project skipper once deployed but no longer manages; safe to prune.
 	Orphaned Class = "orphaned"
-	// Unmanaged marks a project skipper never deployed (a manually started
-	// compose project, skipper's own container) — never pruned.
+	// Unmanaged marks a project skipper never deployed; never pruned.
 	Unmanaged Class = "unmanaged"
 )
 
-// Container is one container of a compose project, shown in the UI's per-orphan
-// expansion.
+// Container is one container of a compose project.
 type Container struct {
 	Name    string `json:"name"`
 	Service string `json:"service,omitempty"`
@@ -34,9 +27,7 @@ type Container struct {
 	Ports   string `json:"ports,omitempty"`  // published ports, e.g. "0.0.0.0:8080->80/tcp"
 }
 
-// Project is a running compose project observed on the host, identified by its
-// working_dir label — the identity a rollback preserves (Invariant 3), unlike
-// the compose file path.
+// Project is a running compose project, identified by its working_dir label (stable across a rollback).
 type Project struct {
 	Name       string
 	WorkingDir string
@@ -54,8 +45,7 @@ type Orphan struct {
 	Volumes    []string    `json:"volumes,omitempty"`
 	Containers []Container `json:"containers,omitempty"`
 	Prunable   bool        `json:"prunable"`
-	// StateOnly marks an orphan that has no running containers, surfaced purely
-	// from a stale state.yaml entry (a removed stack skipper last deployed).
+	// StateOnly marks an orphan with no containers, surfaced from a stale state.yaml entry.
 	StateOnly bool `json:"state_only,omitempty"`
 }
 
@@ -64,27 +54,19 @@ type Snapshot struct {
 	Orphans []Orphan `json:"orphans"`
 }
 
-// Managed describes skipper's expected set, against which running projects are
-// classified. Matching is by project working_dir throughout; compose project
-// names are display-only.
+// Managed is the expected set; matching is by working_dir, project names are display-only.
 type Managed struct {
-	// BaseDir is stacks_base_dir; a project under it with no matching stack is a
-	// formerly-managed orphan.
+	// BaseDir is stacks_base_dir; an unmatched project under it is a former stack.
 	BaseDir string
 	// ActiveDirs holds each active stack's project dir — a match is managed.
 	ActiveDirs map[string]bool
-	// DisabledDirs holds each disabled stack's project dir — hands-off, a match
-	// is managed and never pruned.
+	// DisabledDirs holds disabled stacks' project dirs, which count as managed.
 	DisabledDirs map[string]bool
-	// StateDirs maps recorded stack name → last deployed project dir. Catches
-	// orphans whose dir sits outside BaseDir, and stale state-only entries.
+	// StateDirs maps recorded stack name to its last project dir, catching orphans outside BaseDir.
 	StateDirs map[string]string
 }
 
-// Classify partitions the running projects into orphaned (formerly managed,
-// prunable) and unmanaged (never pruned), appends stale state-only orphans for
-// recorded stacks that are gone with nothing running, and drops managed
-// projects. Sorted by project name.
+// Classify returns orphaned and unmanaged projects plus stale state-only orphans, sorted by name.
 func Classify(projects []Project, m Managed) Snapshot {
 	running := make(map[string]bool, len(projects))
 	var orphans []Orphan
@@ -109,8 +91,6 @@ func Classify(projects []Project, m Managed) Snapshot {
 		orphans = append(orphans, o)
 	}
 
-	// Stale state: a recorded stack that is no longer active/disabled and has
-	// nothing running is a state-only orphan, so a prune can clean the entry.
 	for name, dir := range m.StateDirs {
 		if m.ActiveDirs[dir] || m.DisabledDirs[dir] || running[dir] {
 			continue
@@ -128,8 +108,7 @@ func Classify(projects []Project, m Managed) Snapshot {
 	return Snapshot{Orphans: orphans}
 }
 
-// underDir reports whether path lies at or under base. An empty base never
-// matches (nothing is known to be managed).
+// underDir reports whether path lies at or under base; an empty base never matches.
 func underDir(path, base string) bool {
 	if base == "" || path == "" {
 		return false

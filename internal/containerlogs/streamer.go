@@ -9,22 +9,15 @@ import (
 	"sync"
 )
 
-// maxLogLine caps a single scanned line, guarding against binary or
-// progress-bar output that never emits a newline.
+// maxLogLine guards against output that never emits a newline.
 const maxLogLine = 256 * 1024
 
-// LogStreamer runs name+args in dir with env and delivers each output line to
-// onLine until the process exits or ctx is cancelled. It is the seam that lets
-// tests inject canned output instead of executing docker; ExecStreamer is the
-// real implementation.
+// LogStreamer delivers each output line of name+args to onLine until exit or ctx cancel.
 type LogStreamer interface {
 	Stream(ctx context.Context, dir string, env []string, name string, args []string, onLine func(line string)) error
 }
 
-// ExecStreamer is the real LogStreamer: it runs the command via os/exec and
-// scans stdout and stderr line by line. Cancelling ctx kills the child
-// (exec.CommandContext), so a disconnected client leaves no orphaned
-// `docker compose logs --follow` process behind.
+// ExecStreamer is the os/exec LogStreamer; cancelling ctx kills the child.
 type ExecStreamer struct{}
 
 // Stream implements LogStreamer.
@@ -45,8 +38,7 @@ func (ExecStreamer) Stream(ctx context.Context, dir string, env []string, name s
 		return err
 	}
 
-	// stdout and stderr are scanned concurrently; a mutex serializes onLine so
-	// the caller (which writes to one ResponseWriter) never sees interleaving.
+	// Serializes onLine across the concurrent stdout and stderr scanners.
 	var mu sync.Mutex
 	emit := func(s string) {
 		mu.Lock()

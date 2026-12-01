@@ -1,9 +1,4 @@
-// Package icons resolves and caches recognizable icons for the stacks shown in
-// the web UI. An icon is resolved per stack in priority order: a repo override
-// file in the stack directory, then a configured slug override, then an
-// auto-match on the stack name against an external icon set. Results (hits and
-// definitive misses alike) are cached on disk so each stack is fetched at most
-// once. Nothing here can block or fail a deploy — it is UI-only.
+// Package icons resolves and caches stack icons for the UI: repo file, slug override, then name auto-match.
 package icons
 
 import (
@@ -19,16 +14,10 @@ import (
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
-// ErrNotFound reports that no icon could be resolved for a stack. Callers map
-// it to a 404 so the UI falls back to a monogram.
+// ErrNotFound means no icon could be resolved; callers answer 404.
 var ErrNotFound = errors.New("icon not found")
 
-// Fetcher retrieves an icon for a slug from an external icon set. It is an
-// interface so tests inject a fake instead of hitting the network.
-//
-// found == false is a definitive miss (the set has no such icon) and is cached
-// negatively. A non-nil err is a transient transport failure and is not cached,
-// so the next request retries.
+// Fetcher fetches a slug's icon; found=false is a cached definitive miss, a non-nil err a transient failure.
 type Fetcher interface {
 	Fetch(ctx context.Context, slug string) (data []byte, contentType string, found bool, err error)
 }
@@ -52,15 +41,12 @@ type Service struct {
 	fetcher  Fetcher
 }
 
-// New returns a Service caching icons under cacheDir and fetching cache misses
-// through fetcher.
+// New returns a Service caching icons under cacheDir and fetching misses through fetcher.
 func New(cacheDir string, fetcher Fetcher) *Service {
 	return &Service{cacheDir: cacheDir, fetcher: fetcher}
 }
 
-// Resolve returns the icon for a stack following the priority order:
-// repo override → configured slug → auto-match on the stack name. It returns
-// ErrNotFound when nothing matches (including a definitive fetch miss).
+// Resolve tries repo override, configured slug, then name auto-match; ErrNotFound when nothing matches.
 func (s *Service) Resolve(ctx context.Context, req Request) (Result, error) {
 	if res, ok := repoOverride(req.Dir); ok {
 		return res, nil
@@ -94,8 +80,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Result, error) {
 	return Result{Data: data, ContentType: contentType}, nil
 }
 
-// ClearCache removes every cached icon, positive and negative, so renamed
-// stacks and newly published icons are picked up on the next Resolve.
+// ClearCache removes every cached icon, positive and negative.
 func (s *Service) ClearCache() error {
 	entries, err := os.ReadDir(s.cacheDir)
 	if err != nil {
@@ -115,10 +100,7 @@ func (s *Service) ClearCache() error {
 // maxRepoIconBytes caps a repo override read; nothing larger is a plausible icon.
 const maxRepoIconBytes = 256 << 10
 
-// repoOverride serves a stack-provided icon file (svg preferred, then png)
-// from the stack directory. These are always available offline and never
-// touch the cache or the network. The file comes from the pushed repo, so a
-// symlink, a non-regular file or an oversized one is ignored with a warning.
+// repoOverride serves a pushed icon file, ignoring symlinks, non-regular and oversized files.
 func repoOverride(dir string) (Result, bool) {
 	if dir == "" {
 		return Result{}, false
@@ -159,8 +141,7 @@ func (s *Service) cacheLookup(slug string) (Result, cacheState) {
 	return Result{}, cacheUnknown
 }
 
-// Caching is best-effort — a failure just means a re-fetch next time — but a
-// broken cache dir means *every* request refetches, so failures are logged.
+// Logged: a broken cache dir would silently refetch on every request.
 func (s *Service) cachePositive(slug, contentType string, data []byte) {
 	s.cacheWrite(slug+extForContentType(contentType), data)
 }
@@ -179,10 +160,7 @@ func (s *Service) cacheWrite(name string, data []byte) {
 	}
 }
 
-// slugify reduces a name to a filesystem-safe token: lowercase, runs of
-// non-alphanumeric characters collapsed to a single dash, no leading or
-// trailing dash. This also neutralizes path traversal (separators and dots
-// never survive), so the result is safe as a cache filename and URL segment.
+// slugify yields a lowercase dash-separated token that cannot carry path traversal.
 func slugify(s string) string {
 	var b strings.Builder
 	prevDash := false

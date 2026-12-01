@@ -8,10 +8,7 @@ import (
 	"strings"
 )
 
-// fetchFormats lists the icon formats tried in order. dashboard-icons stores
-// each format in its own directory (svg/, png/, webp/) and not every icon
-// exists as SVG, so png/webp are tried as fallbacks. SVG is preferred (small,
-// scales crisp).
+// fetchFormats are tried in order; not every dashboard-icons icon exists as SVG.
 var fetchFormats = []struct {
 	dir         string // icon-set subdirectory and file extension (without dot)
 	contentType string
@@ -21,19 +18,15 @@ var fetchFormats = []struct {
 	{"webp", "image/webp"},
 }
 
-// HTTPFetcher fetches icons from an icon set served over HTTP (dashboard-icons
-// by default), trying svg then png then webp. A slug absent in every format is
-// a definitive miss; any non-200/404 status is a transient error.
+// HTTPFetcher fetches from an HTTP icon set; a slug missing in every format is a definitive miss.
 type HTTPFetcher struct {
 	// BaseURL is the icon set root; a request path is BaseURL/<fmt>/<slug>.<fmt>.
 	BaseURL string
-	// Client sends the requests. When nil, http.DefaultClient is used; wire a
-	// Client with a Timeout in production so a slow source cannot hang.
+	// Client sends the requests (nil = http.DefaultClient); give it a Timeout in production.
 	Client *http.Client
 }
 
-// NewHTTPFetcher returns an HTTPFetcher for the given icon set base URL using
-// client (nil selects http.DefaultClient).
+// NewHTTPFetcher returns an HTTPFetcher for baseURL; a nil client selects http.DefaultClient.
 func NewHTTPFetcher(baseURL string, client *http.Client) *HTTPFetcher {
 	return &HTTPFetcher{BaseURL: strings.TrimRight(baseURL, "/"), Client: client}
 }
@@ -52,8 +45,7 @@ func (f *HTTPFetcher) Fetch(ctx context.Context, slug string) (data []byte, cont
 	return nil, "", false, nil
 }
 
-// fetchOne requests a single format. found is false only for a 404 (try the
-// next format); any other non-200 status is returned as a transient error.
+// fetchOne reports found=false only for a 404; other non-200 statuses are transient errors.
 func (f *HTTPFetcher) fetchOne(ctx context.Context, format, slug string) (data []byte, found bool, err error) {
 	url := f.BaseURL + "/" + format + "/" + slug + "." + format
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

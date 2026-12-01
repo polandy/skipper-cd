@@ -1,8 +1,4 @@
-// Package autosync decides whether a stack's detected changes deploy
-// automatically. It resolves an effective state per stack from two layers —
-// config-as-code defaults (immutable) and in-memory UI overrides that are never
-// persisted — and, via Queue, tracks the deploys deferred while sync is paused.
-// See docs/user/autosync.md for the full specification.
+// Package autosync resolves per-stack autosync from config and non-persistent UI overrides, and queues deferred deploys.
 package autosync
 
 import (
@@ -10,9 +6,7 @@ import (
 	"sync"
 )
 
-// Controller resolves the effective autosync state per stack. A per-stack
-// setting overrides the global one; within a scope, a UI override overrides the
-// config-as-code value. Construct with NewController; the zero value is unusable.
+// Controller resolves autosync per stack: stack beats global, UI override beats config. Use NewController.
 type Controller struct {
 	mu sync.RWMutex
 
@@ -25,8 +19,7 @@ type Controller struct {
 	version uint64 // bumped by every mutation; stamped into Snapshot
 }
 
-// NewController builds a Controller from config-as-code values. stackConfig maps
-// a stack name to its configured autosync (nil or absent = inherit global).
+// NewController builds a Controller; a nil or absent stackConfig entry inherits global.
 func NewController(globalConfig *bool, stackConfig map[string]*bool) *Controller {
 	sc := make(map[string]*bool, len(stackConfig))
 	maps.Copy(sc, stackConfig)
@@ -64,9 +57,7 @@ func (c *Controller) globalEffectiveLocked() bool {
 	return true
 }
 
-// baselineLocked is what the stack would resolve to without its UI override — its
-// config value if set, otherwise the effective global. A UI override is only ever
-// an exception to this baseline (see ADR-0019); config-pinned stacks ignore global.
+// baselineLocked is the stack's state without its UI override (ADR-0019).
 func (c *Controller) baselineLocked(name string) bool {
 	if cv := c.stackConfig[name]; cv != nil {
 		return *cv
@@ -81,8 +72,7 @@ func (c *Controller) GlobalEffective() bool {
 	return c.globalEffectiveLocked()
 }
 
-// Reason explains why a stack is paused: "stack" when its own setting causes the
-// pause, "global" when the global setting does, or "" when autosync is on.
+// Reason is "stack" or "global" for the scope causing a pause, "" when autosync is on.
 func (c *Controller) Reason(name string) string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -102,10 +92,7 @@ func (c *Controller) stackScopeSetLocked(name string) bool {
 	return c.stackConfig[name] != nil
 }
 
-// SetGlobal sets (v non-nil) or clears (v nil) the global UI override. Changing
-// the global state can make a per-stack override coincide with its new baseline;
-// any such override collapses back to inherit so the global switch acts as a true
-// master (ADR-0019).
+// SetGlobal sets or clears the global UI override, collapsing stack overrides that now match their baseline (ADR-0019).
 func (c *Controller) SetGlobal(v *bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -118,10 +105,7 @@ func (c *Controller) SetGlobal(v *bool) {
 	}
 }
 
-// SetStack sets or clears the per-stack UI override. A UI override is held only
-// while it differs from the stack's baseline: clearing it (v nil) or setting it to
-// the value the stack would inherit anyway both collapse to inherit rather than
-// pinning a redundant override (ADR-0019).
+// SetStack sets or clears a stack's UI override; one equal to the baseline collapses to inherit (ADR-0019).
 func (c *Controller) SetStack(name string, v *bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -143,9 +127,7 @@ type StackState struct {
 
 // Snapshot is the autosync state served at GET /api/autosync.
 type Snapshot struct {
-	// Version advances on every mutation so a consumer reading this state from
-	// more than one channel can drop a payload older than the one it applied
-	// (docs/dev/autosync-spec.md, "Snapshot ordering"). Not persisted.
+	// Version advances on every mutation so a consumer can drop stale payloads.
 	Version          uint64       `json:"version"`
 	Global           bool         `json:"global"`
 	GlobalConfig     *bool        `json:"global_config"`

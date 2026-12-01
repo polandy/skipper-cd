@@ -87,8 +87,6 @@ func TestClassify_ProjectOutsideBaseDirIsUnmanagedNeverPrunable(t *testing.T) {
 }
 
 func TestClassify_RemovedStackWithProjectDirOutsideBaseIsOrphanedViaState(t *testing.T) {
-	// A stack whose project_directory pointed outside stacks_base_dir is still
-	// recognized as formerly managed through its recorded state project dir.
 	m := Managed{
 		BaseDir:   "/repo/stacks",
 		StateDirs: map[string]string{"legacy": "/srv/legacy"},
@@ -126,8 +124,6 @@ func TestClassify_StaleStateEntryWithNothingRunningIsStateOnlyOrphan(t *testing.
 }
 
 func TestClassify_StaleStateNotDuplicatedWhenProjectStillRunning(t *testing.T) {
-	// The removed stack is both running (surfaced from the project list) and in
-	// state; it must appear once, not twice.
 	m := Managed{
 		BaseDir:   "/repo/stacks",
 		StateDirs: map[string]string{"old": "/repo/stacks/old"},

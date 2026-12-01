@@ -36,8 +36,7 @@ func (f fakeResolver) Resolve(string) (Invocation, []string, bool, error) {
 	return f.inv, f.services, f.known, f.err
 }
 
-// serve routes a request through a mux so the {stack} path value resolves;
-// service selection rides the ?services= query.
+// serve routes through a mux so the {stack} path value resolves.
 func serve(streamer LogStreamer, resolver Resolver, target string) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/container-logs/{stack}", Handler(streamer, resolver))
@@ -182,9 +181,6 @@ func TestHandler_UnknownServiceInSubset404(t *testing.T) {
 	}
 }
 
-// A bare ?services= or stray empty tokens (e.g. a trailing comma) are not
-// service names: empties are dropped, so the request degrades to the surviving
-// subset (or the whole stack) instead of validating "" to a false 404.
 func TestHandler_EmptyServiceTokensDropped(t *testing.T) {
 	// "?services=" alone → whole stack (no trailing service arg).
 	fs := &fakeStreamer{}

@@ -10,9 +10,7 @@ import (
 	"time"
 )
 
-// newTestLogger returns a logger writing through Handler into buf. Color is
-// forced via the enabled param — a *bytes.Buffer is never a terminal, so
-// New's own auto-detection would always disable it.
+// newTestLogger forces color via enabled, since a bytes.Buffer is never a terminal.
 func newTestLogger(buf *bytes.Buffer, enabled bool) *slog.Logger {
 	h := New(buf)
 	h.color = enabled
@@ -47,8 +45,6 @@ func TestHandler_MessageWithStackAttrIndentsUnderAnchor(t *testing.T) {
 	if !strings.Contains(out, "  ↳ ") {
 		t.Errorf("expected indented step for a stack-scoped generic message, got %q", out)
 	}
-	// No anchor styles this message, so the raw stack attr must still show —
-	// indentation alone does not say *which* stack.
 	if !strings.Contains(out, "stack=nextcloud") {
 		t.Errorf("expected the stack attr still rendered since no anchor names it, got %q", out)
 	}
@@ -146,8 +142,6 @@ func TestHandler_RemovedStackAnchor(t *testing.T) {
 		"stack", "legacy-cache", "changed_files", []string{"legacy-cache/docker-compose.yml"})
 	log.Info("stack removed from the deploy set, its containers are left running",
 		"stack", "blog", "changed_files", []string{"blog/docker-compose.yml", "blog/.env"})
-	// A stack that tracked nothing inside the clone deletes nothing: the count
-	// clause is dropped rather than reading "0 files deleted".
 	log.Info("stack removed from the deploy set, its containers are left running", "stack", "bare")
 
 	out := buf.String()
@@ -335,8 +329,6 @@ func TestHandler_FileChangedRendersTheDiffBlock(t *testing.T) {
 			t.Errorf("expected diff line %q in the output, got %q", want, out)
 		}
 	}
-	// The block is indented past the timestamp column so it reads as detail
-	// under its file rather than as further log lines.
 	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n")[1:] {
 		if !strings.HasPrefix(line, "      ") {
 			t.Errorf("expected every diff line indented, got %q", line)

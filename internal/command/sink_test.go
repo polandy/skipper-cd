@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// recordingSink collects ChildLine calls for assertions. Safe for
-// concurrent use because stdout and stderr are written concurrently.
+// recordingSink collects ChildLine calls; safe for concurrent use.
 type recordingSink struct {
 	mu    sync.Mutex
 	lines []sinkLine
@@ -127,8 +126,6 @@ func TestLineWriter_CapsOverlongLines(t *testing.T) {
 }
 
 func TestLineWriter_WriteNeverReturnsError(t *testing.T) {
-	// A write error would make io.MultiWriter abort the child's writes and
-	// fail deploys because of logging; Write must always accept everything.
 	w := &lineWriter{sink: &recordingSink{}, cmd: "docker", stream: "stdout"}
 
 	n, err := w.Write([]byte("line\n"))

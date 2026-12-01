@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// fakeOutputter answers the two docker reads Detect makes — `ps` from out and
-// `volume ls` from volOut — and records the ps argv so tests assert the query.
+// fakeOutputter answers `ps` and `volume ls` and records the ps argv.
 type fakeOutputter struct {
 	out    []byte
 	volOut []byte
@@ -69,8 +68,6 @@ func TestParseProjects_SkipsBlankAndUnlabeledLines(t *testing.T) {
 }
 
 func TestParseProjects_ToleratesShortLinesFromOlderDocker(t *testing.T) {
-	// A docker without some template field yields fewer columns; the missing
-	// fields are empty, not a panic.
 	out := []byte("web\t/repo/stacks/web\t\tweb-1\n")
 	got := parseProjects(out)
 
@@ -117,8 +114,7 @@ func TestDetect_AttachesConfigFileAndVolumes(t *testing.T) {
 }
 
 func TestDetect_VolumeQueryFailureStillClassifies(t *testing.T) {
-	// A volume-listing failure must not blank detection; the orphan still shows,
-	// just without volumes. The ps read succeeds, only volume ls errors.
+	// A volume ls failure must not blank detection.
 	out := &failingVolumeOutputter{ps: []byte(psLine("old", "/repo/stacks/old", "", "old-1", "app", "nginx", "running", "Up", ""))}
 	d := New(Config{Outputter: out, Managed: func() Managed { return Managed{BaseDir: "/repo/stacks"} }})
 

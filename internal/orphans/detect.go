@@ -8,14 +8,11 @@ import (
 )
 
 // Outputter runs a command and returns its captured stdout.
-// command.ShellRunner satisfies it.
 type Outputter interface {
 	Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
 }
 
-// psColumns are the tab-separated fields psArgs emits per container, in order.
-// Identity is the working_dir label, not the compose path — stable across a
-// rollback's /tmp file (Invariant 3). Status is last: free text, tab-free.
+// Identity is working_dir, stable across a rollback's /tmp file; Status stays last as free text.
 var psColumns = []string{
 	`{{.Label "com.docker.compose.project"}}`,
 	`{{.Label "com.docker.compose.project.working_dir"}}`,
@@ -35,24 +32,20 @@ var psArgs = []string{
 	"--format", strings.Join(psColumns, "\t"),
 }
 
-// volumeArgs lists every named volume with its owning compose project. Only
-// compose-created volumes carry the project label; external ones are skipped.
+// External volumes carry no project label and are skipped.
 var volumeArgs = []string{
 	"volume", "ls",
 	"--format", `{{.Label "com.docker.compose.project"}}` + "\t" + `{{.Name}}`,
 }
 
-// Config wires a Detector. Managed supplies the expected set fresh on every
-// detection; Publish (optional) receives each new snapshot for the UI.
+// Config wires a Detector; Managed is read fresh per detection, Publish is optional.
 type Config struct {
 	Outputter Outputter
 	Managed   func() Managed
 	Publish   func(Snapshot)
 }
 
-// Detector finds compose projects the managed set does not account for. It owns
-// no timer: the caller drives Detect on the health-poll cadence (UI-gated) and,
-// when prune is enabled, from the reconcile loop.
+// Detector finds compose projects the managed set does not account for; the caller drives Detect.
 type Detector struct {
 	out     Outputter
 	managed func() Managed
@@ -65,10 +58,7 @@ func New(cfg Config) *Detector {
 	return &Detector{out: cfg.Outputter, managed: cfg.Managed, publish: cfg.Publish}
 }
 
-// Detect lists running compose projects, classifies them against the current
-// managed set, caches and publishes the snapshot, and returns it. A docker
-// failure leaves the last snapshot in place (logged, not cleared) so a
-// transient error does not blank the UI's orphan section.
+// Detect classifies running projects and publishes the result; a docker failure keeps the last snapshot.
 func (d *Detector) Detect(ctx context.Context) Snapshot {
 	out, err := d.out.Output(ctx, "", "docker", psArgs...)
 	if err != nil {
@@ -92,8 +82,7 @@ func (d *Detector) Detect(ctx context.Context) Snapshot {
 	return snap
 }
 
-// Current returns the most recent snapshot, for a client connecting between
-// detections. Safe for concurrent use.
+// Current returns the most recent snapshot; safe for concurrent use.
 func (d *Detector) Current() Snapshot {
 	if s := d.last.Load(); s != nil {
 		return *s
@@ -101,9 +90,7 @@ func (d *Detector) Current() Snapshot {
 	return Snapshot{}
 }
 
-// parseProjects folds the ps output (one line per container, columns per
-// psColumns) into one Project per compose project. Lines with no project label
-// are skipped; working_dir/config_file take the first non-empty value seen.
+// parseProjects folds ps lines into one Project per compose project, skipping unlabelled lines.
 func parseProjects(out []byte) []Project {
 	byName := map[string]*Project{}
 	var order []string
@@ -145,8 +132,7 @@ func parseProjects(out []byte) []Project {
 	return projects
 }
 
-// field returns column i of a split line, or "" when the line had fewer columns
-// (an older docker without some template field).
+// field returns column i, or "" for an older docker that emits fewer columns.
 func field(f []string, i int) string {
 	if i < len(f) {
 		return f[i]
@@ -154,8 +140,7 @@ func field(f []string, i int) string {
 	return ""
 }
 
-// parseVolumes folds `docker volume ls` output (project<TAB>volume) into a
-// project→volume-names map, skipping volumes with no project label.
+// parseVolumes maps project to volume names, skipping unlabelled volumes.
 func parseVolumes(out []byte) map[string][]string {
 	byProject := map[string][]string{}
 	for _, line := range strings.Split(string(out), "\n") {

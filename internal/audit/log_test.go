@@ -245,8 +245,6 @@ func TestLog_CollapsesRepeatedFailureIntoOneRecord(t *testing.T) {
 	}
 }
 
-// The point of collapsing: a standing failure must stop evicting the stack's
-// own real deploy history.
 func TestLog_CollapseKeepsEarlierDeploysWithinCap(t *testing.T) {
 	l := newLog("", 10)
 
@@ -309,8 +307,6 @@ func TestLog_CollapseSurvivesReload(t *testing.T) {
 	}
 }
 
-// An updated record must not leave the superseded ones behind on disk, or the
-// file grows exactly as fast as before the collapse.
 func TestLog_CollapseRewritesBackingFile(t *testing.T) {
 	dir := t.TempDir()
 	l := NewLog(dir)
@@ -329,8 +325,6 @@ func TestLog_CollapseRewritesBackingFile(t *testing.T) {
 	}
 }
 
-// A log written by an older skipper holds the flood as separate lines; loading
-// it folds them down so a past incident stops crowding the per-stack cap.
 func TestLog_LoadCollapsesLegacyRepeats(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, auditFileName)
@@ -361,10 +355,7 @@ func leftPad(n int) string {
 	return string(rune('0'+n/10)) + string(rune('0'+n%10))
 }
 
-// The audit allowlist and events.Terminal now classify the same thing from two
-// sides — what is worth recording, and what counts as an outcome. Keeping the
-// allowlist explicit is deliberate (a new status opts in, it is not swept in),
-// but the two must not drift apart unnoticed.
+// The allowlist stays explicit on purpose, but must not drift from events.Terminal.
 func TestAuditableStatusesMatchTerminalStatuses(t *testing.T) {
 	all := []events.Status{
 		events.StatusDeploying, events.StatusSuccess, events.StatusFailed,
@@ -380,9 +371,7 @@ func TestAuditableStatusesMatchTerminalStatuses(t *testing.T) {
 	}
 }
 
-// A zero FirstSeen must not reach the wire: omitempty does not drop a zero
-// time.Time, so every ordinary record would carry a meaningless "0001-01-01"
-// that a consumer has to know to ignore.
+// omitempty does not drop a zero time.Time, so FirstSeen needs its own guard.
 func TestRecord_OmitsAnUnsetFirstSeen(t *testing.T) {
 	body, err := json.Marshal(Record{Stack: "web", Status: events.StatusSuccess, Timestamp: at(1)})
 	if err != nil {

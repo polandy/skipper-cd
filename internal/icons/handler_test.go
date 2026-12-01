@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// iconMux wires the handlers exactly as production does, so tests exercise the
-// {stack} path routing.
+// iconMux wires the handlers as production does.
 func iconMux(svc *Service, locate StackLocator) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/icons/{stack}", Handler(svc, locate))

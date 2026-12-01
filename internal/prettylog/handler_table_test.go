@@ -16,16 +16,12 @@ var errDiskFull = errors.New("disk full")
 // fixedTime keeps the rendered timestamp deterministic.
 var fixedTime = time.Date(2026, 7, 20, 14, 32, 7, 0, time.UTC)
 
-// failingWriter makes Handle's write fail, so the error path is exercised
-// instead of the always-succeeding bytes.Buffer.
+// failingWriter makes Handle's write fail.
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errDiskFull }
 
-// TestHandler_RendersAnchoredMessages drives the exported handler through the
-// deploy-lifecycle messages that had no rendering test, asserting the narrated
-// body ends the line, so neither a raw "key=value" fallback nor an extra tail
-// passes.
+// Asserting the body ends the line catches both a raw key=value fallback and an extra tail.
 func TestHandler_RendersAnchoredMessages(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -103,8 +99,6 @@ func TestHandler_RendersAnchoredMessages(t *testing.T) {
 	}
 }
 
-// TestHandler_RunCompleteToneTable covers every worst-outcome branch of the
-// run-complete summary glyph: failure > rollback > success > idle.
 func TestHandler_RunCompleteToneTable(t *testing.T) {
 	base := []any{"queued", 0, "blocked", 0, "held", 0, "removed", 0, "skipped", 0, "rolled_back_unhealthy", 0}
 	tests := []struct {
@@ -129,10 +123,7 @@ func TestHandler_RunCompleteToneTable(t *testing.T) {
 	}
 }
 
-// TestHandler_LevelGlyphTable drives a generic message at each level, calling
-// Handle directly so the Debug record is rendered despite Enabled filtering it.
-// It asserts the glyph in its position after the timestamp, since "·" also
-// appears as a separator elsewhere.
+// Calls Handle directly so Debug renders; checks the glyph's position since "·" is also a separator.
 func TestHandler_LevelGlyphTable(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -160,8 +151,6 @@ func TestHandler_LevelGlyphTable(t *testing.T) {
 	}
 }
 
-// TestHandler_GroupPrefixingTable covers WithGroup's dot-prefixing, including
-// nested groups and slog.Group attrs flattened recursively.
 func TestHandler_GroupPrefixingTable(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -193,8 +182,6 @@ func TestHandler_GroupPrefixingTable(t *testing.T) {
 	}
 }
 
-// TestHandler_WithAttrsAndGroupReturnSelfWhenEmpty pins the no-op shortcut:
-// no attrs and an empty group name derive no new handler.
 func TestHandler_WithAttrsAndGroupReturnSelfWhenEmpty(t *testing.T) {
 	h := New(&bytes.Buffer{})
 	if h.WithAttrs(nil) != h {
@@ -205,8 +192,6 @@ func TestHandler_WithAttrsAndGroupReturnSelfWhenEmpty(t *testing.T) {
 	}
 }
 
-// TestHandler_HandleReturnsWriterError proves a failed write surfaces as the
-// writer's own error rather than being swallowed.
 func TestHandler_HandleReturnsWriterError(t *testing.T) {
 	h := New(failingWriter{})
 	err := h.Handle(context.Background(), recordAt(fixedTime, slog.LevelInfo, "boom"))
@@ -215,8 +200,6 @@ func TestHandler_HandleReturnsWriterError(t *testing.T) {
 	}
 }
 
-// TestHandler_DiffFileHeadersAreMetadataColored pins the +++/--- branch of the
-// diff colouring: the file headers read as dim metadata, not as an addition.
 func TestHandler_DiffFileHeadersAreMetadataColored(t *testing.T) {
 	var buf bytes.Buffer
 	newTestLogger(&buf, true).Info("file changed", "file", "x.yml",

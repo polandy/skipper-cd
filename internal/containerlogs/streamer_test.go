@@ -8,8 +8,7 @@ import (
 	"time"
 )
 
-// These tests run a real child process — the same deliberate exception the
-// internal/command tests make: faking exec at this boundary would test nothing.
+// Real child processes: faking exec at this boundary would test nothing.
 
 func TestExecStreamer_ScansLines(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {

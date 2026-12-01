@@ -5,15 +5,10 @@ import (
 	"sync"
 )
 
-// stderrTailLines bounds how many of a command's last stderr lines Run keeps
-// for its error. BuildKit prints a ~20-line summary after the failing step's
-// own output, so the tail must reach past it to the step's first error line.
+// stderrTailLines must reach past BuildKit's ~20-line summary to the failing step's first error.
 const stderrTailLines = 64
 
-// ExitError is what Run returns for a command that ran and failed. Its message
-// is the underlying error's ("exit status 1"); Tail holds the last lines the
-// command wrote to stderr, oldest first, for a caller that wants to name the
-// cause rather than just the exit status.
+// ExitError is a failed command's error, carrying its last stderr lines in Tail, oldest first.
 type ExitError struct {
 	Err  error
 	Tail []string
@@ -25,8 +20,7 @@ func (e *ExitError) Error() string { return e.Err.Error() }
 // Unwrap exposes the underlying error (an *exec.ExitError, a context error).
 func (e *ExitError) Unwrap() error { return e.Err }
 
-// StderrTail returns the stderr tail an error from Run carries, oldest line
-// first, or nil when it carries none.
+// StderrTail returns the stderr tail an error from Run carries, or nil.
 func StderrTail(err error) []string {
 	if ee, ok := errors.AsType[*ExitError](err); ok {
 		return ee.Tail
