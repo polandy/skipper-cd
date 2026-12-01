@@ -11,9 +11,6 @@ import (
 	"github.com/polandy/skipper-cd/internal/logbuf"
 )
 
-// The audit log is served both on the legacy UI route and on the versioned
-// /api/v1 alias the multi-host fan-in polls (ADR-0039 amendment): same
-// handler, so the two can never diverge.
 func TestRegisterEventRoutes_ServesAuditOnVersionedAndLegacyPaths(t *testing.T) {
 	auditLog := audit.NewLog("")
 	auditLog.Record(events.DeployEvent{
@@ -41,9 +38,6 @@ func TestRegisterEventRoutes_ServesAuditOnVersionedAndLegacyPaths(t *testing.T) 
 	}
 }
 
-// The headless core answers any Host — a forge or a probe reaches skipper by
-// whatever name it has — while the UI and its API answer only an allowed one
-// (DNS rebinding, ADR-0067). Every response carries the security headers.
 func TestMainHandler_HostCheckGuardsOnlyTheUI(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	core := http.NewServeMux()
@@ -76,7 +70,6 @@ func TestMainHandler_HostCheckGuardsOnlyTheUI(t *testing.T) {
 	}
 }
 
-// Headless (UI off), only the core routes exist and nothing is host-checked.
 func TestMainHandler_HeadlessServesCoreOnly(t *testing.T) {
 	core := http.NewServeMux()
 	core.Handle("GET /healthz", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))

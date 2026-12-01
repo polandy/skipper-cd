@@ -7,9 +7,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/safego"
 )
 
-// bgLoops tracks the ctx-bound background loops so shutdown can join them:
-// a loop's command is reaped only when the loop returns, so exiting earlier
-// can leave a `docker` child running past skipper.
+// bgLoops tracks the background loops so shutdown can join them and reap their `docker` children.
 type bgLoops struct {
 	wg sync.WaitGroup
 }
@@ -23,8 +21,7 @@ func (b *bgLoops) Go(name string, fn func()) {
 	})
 }
 
-// Wait blocks until every loop has returned or ctx ends, and reports ctx's
-// error in the latter case.
+// Wait blocks until every loop has returned or ctx ends.
 func (b *bgLoops) Wait(ctx context.Context) error {
 	done := make(chan struct{})
 	go func() { b.wg.Wait(); close(done) }()
