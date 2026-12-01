@@ -166,8 +166,7 @@ func TestFile_ReadinessBudget_TakesTheLongestService(t *testing.T) {
 	}
 }
 
-// Compose interpolates variables before it reads a healthcheck, so a value
-// skipper cannot read must not make the whole file unparsable.
+// Compose interpolates before reading a healthcheck, so an unreadable value must not fail the parse.
 func TestParse_InterpolatedHealthcheckTimingStillParses(t *testing.T) {
 	path := write(t, `services:
   app:

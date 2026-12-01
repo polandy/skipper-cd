@@ -1,7 +1,4 @@
-// Package fsatomic writes files atomically via a temp file + rename, so a
-// crash mid-write (e.g. a nixos-rebuild restarting the service) can never
-// leave a truncated file behind, and fsyncs both the file and its directory so
-// a power loss cannot either.
+// Package fsatomic writes files atomically and durably (temp file, fsync, rename, directory fsync).
 package fsatomic
 
 import (
@@ -10,13 +7,10 @@ import (
 	"path/filepath"
 )
 
-// PrivateFileMode is the permission mode for persisted skipper state files
-// (deploy state, event history, audit log, health-watch state): readable and
-// writable by the owner and group only, not world-readable on a multi-user host.
+// PrivateFileMode keeps persisted state files out of reach of other users.
 const PrivateFileMode os.FileMode = 0o640
 
-// PrivateDirMode is the matching directory mode: without it, PrivateFileMode
-// on the files it holds would still let other users list the directory.
+// PrivateDirMode stops other users from listing a directory of private files.
 const PrivateDirMode os.FileMode = 0o750
 
 // tempFile is the part of *os.File the temp-file half of WriteFile uses.
@@ -34,26 +28,20 @@ type syncCloser interface {
 	Close() error
 }
 
-// fileSystem is the seam WriteFile writes through; tests swap single
-// operations to reach failures (ENOSPC, EIO) a temp directory cannot produce.
+// fileSystem is the seam tests use to inject failures (ENOSPC, EIO) a temp directory cannot produce.
 type fileSystem struct {
 	createTemp func(dir, pattern string) (tempFile, error)
 	rename     func(oldpath, newpath string) error
 	openDir    func(name string) (syncCloser, error)
 }
 
-// osFileSystem is the real filesystem every caller of WriteFile writes to.
 var osFileSystem = fileSystem{
 	createTemp: func(dir, pattern string) (tempFile, error) { return os.CreateTemp(dir, pattern) },
 	rename:     os.Rename,
 	openDir:    func(name string) (syncCloser, error) { return os.Open(name) },
 }
 
-// WriteFile writes data to path atomically and durably: it writes a temp file
-// in the same directory, applies perm, fsyncs it, renames it over path and
-// fsyncs the directory so the rename itself survives a power loss. On an error
-// before the rename the target file is left untouched; an error from the
-// directory fsync means the new content is in place but may not be durable.
+// WriteFile writes data atomically; a directory fsync error means the content is in place but maybe not durable.
 func WriteFile(path string, data []byte, perm os.FileMode) error {
 	return osFileSystem.writeFile(path, data, perm)
 }

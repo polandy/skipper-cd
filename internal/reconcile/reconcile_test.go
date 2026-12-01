@@ -7,15 +7,10 @@ import (
 	"time"
 )
 
-// failTimeout only stops a broken test from hanging forever. No assertion
-// depends on it elapsing: every wait below blocks on a signal the loop sends.
+// failTimeout only stops a broken test from hanging; no assertion depends on it.
 const failTimeout = 5 * time.Second
 
-// fakeReconciler counts passes and signals each one, so a test can drive an
-// exact number of passes and observe every one of them without a
-// git/docker/deploy dependency — and without waiting on a clock. The count is
-// exact; the signal is best-effort, so a pass is never blocked by an unread
-// one.
+// fakeReconciler counts passes exactly and signals each one best-effort.
 type fakeReconciler struct {
 	passes atomic.Int32
 	signal chan struct{}
@@ -45,9 +40,7 @@ func (f *fakeReconciler) awaitPass(t *testing.T) {
 	}
 }
 
-// runLoop starts l in its own goroutine and returns a stop function that
-// cancels it and waits for it to return — the settled state an "and no more
-// passes" assertion is read off.
+// runLoop starts the loop and returns a stop that waits for it to return.
 func runLoop(t *testing.T, start func(context.Context)) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -66,8 +59,7 @@ func runLoop(t *testing.T, start func(context.Context)) (stop func()) {
 	}
 }
 
-// tick delivers one tick and waits for the pass it causes, so the test and the
-// loop stay in lockstep instead of racing.
+// tick delivers one tick and waits for the pass it causes.
 func tick(t *testing.T, ticks chan<- time.Time, r *fakeReconciler) {
 	t.Helper()
 	ticks <- time.Now()
@@ -83,8 +75,7 @@ func TestLoop_RunsOnePassPerTick(t *testing.T) {
 	for range 3 {
 		tick(t, ticks, r)
 	}
-	// Stopping settles the count, so "and no more than three" is read off a
-	// finished goroutine rather than waited for.
+	// Stopping settles the count, so the upper bound is read off a finished goroutine.
 	stop()
 
 	if got := r.passes.Load(); got != 3 {
@@ -93,8 +84,6 @@ func TestLoop_RunsOnePassPerTick(t *testing.T) {
 }
 
 func TestLoop_KeepsTickingWhenPassIsSkipped(t *testing.T) {
-	// A Reconciler that always skips (a deploy is always in progress) must not
-	// stop the loop — the next tick tries again.
 	r := newFakeReconciler(false)
 	ticks := make(chan time.Time)
 	l := New(time.Hour, r)
@@ -125,9 +114,7 @@ func TestLoop_StopsOnContextCancel(t *testing.T) {
 }
 
 func TestLoop_RunDrivesPassesOnItsOwnTicker(t *testing.T) {
-	// Run's own ticker, rather than injected ticks. The interval is short to
-	// keep the test quick, but nothing is timed: it blocks until the pass the
-	// ticker causes actually arrives.
+	// Run's own ticker: the interval is short, but the test blocks on the pass, not on time.
 	r := newFakeReconciler(true)
 	l := New(time.Millisecond, r)
 	stop := runLoop(t, l.Run)
@@ -143,8 +130,7 @@ func TestLoop_RunDrivesPassesOnItsOwnTicker(t *testing.T) {
 func TestLoop_DisabledWhenIntervalNonPositive(t *testing.T) {
 	for _, interval := range []time.Duration{0, -time.Second} {
 		r := newFakeReconciler(true)
-		// Called synchronously: a disabled loop must return by itself. If it
-		// ever started ticking, this test hangs rather than passing by luck.
+		// Synchronous: a disabled loop that started ticking would hang this test.
 		New(interval, r).Run(t.Context())
 
 		if got := r.passes.Load(); got != 0 {

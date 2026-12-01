@@ -19,8 +19,7 @@ func TestWebURL(t *testing.T) {
 		{"user and password stripped", "https://user:s3cr3t@forge.example.com/owner/repo.git", "https://forge.example.com/owner/repo"},
 		{"query and fragment dropped", "https://forge.example.com/owner/repo.git?ref=x#frag", "https://forge.example.com/owner/repo"},
 
-		// SSH forms map to https — a forge serves its web UI there, and the SSH
-		// port says nothing about the web port.
+		// SSH forms map to https; the SSH port says nothing about the web port.
 		{"scp-like", "git@forge.example.com:owner/repo.git", "https://forge.example.com/owner/repo"},
 		{"scp-like nested path", "git@forge.example.com:group/sub/repo.git", "https://forge.example.com/group/sub/repo"},
 		{"ssh scheme", "ssh://git@forge.example.com/owner/repo.git", "https://forge.example.com/owner/repo"},

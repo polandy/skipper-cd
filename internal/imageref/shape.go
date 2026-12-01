@@ -1,7 +1,4 @@
-// Package imageref reads what an image reference says about its version: the
-// name/tag/digest split, the shape of a version-shaped tag, and how far two
-// references lie apart. Pure; shared by the update check (ADR-0054) and the
-// rollback policy (ADR-0074).
+// Package imageref reads what an image reference says about its version (ADR-0054, ADR-0074).
 package imageref
 
 import (
@@ -9,19 +6,14 @@ import (
 	"strings"
 )
 
-// Shape is the structure of a version-shaped tag: an optional "v" prefix,
-// the dot-separated numeric components, and everything after them verbatim
-// ("-alpine"). Two tags are comparable only when prefix, component count and
-// suffix all match — a wrong upgrade hint is worse than none (ADR-0054).
+// Shape is a version-shaped tag: optional "v", numeric components, verbatim suffix; only equal shapes compare.
 type Shape struct {
 	prefix string // "v" or ""
 	nums   []int
 	suffix string // "-alpine", "" — compared verbatim
 }
 
-// ParseShape parses a tag into its shape. ok is false for a tag that is not
-// version-shaped (no leading digit after the optional "v"): "latest", "stable",
-// "pg14" — those never get a newer-tag suggestion, only the digest check.
+// ParseShape parses a tag into its shape; ok is false for non-version tags like "latest" or "pg14".
 func ParseShape(tag string) (Shape, bool) {
 	s := Shape{}
 	rest := tag
@@ -35,9 +27,7 @@ func ParseShape(tag string) (Shape, bool) {
 			i++
 		}
 		if i == 0 {
-			// No digits where a component is expected: not version-shaped for
-			// the first component, else the remainder is the suffix including
-			// the "." that led here.
+			// No digits: not version-shaped for the first component, else the rest (with its ".") is the suffix.
 			if len(s.nums) == 0 {
 				return Shape{}, false
 			}
@@ -58,8 +48,7 @@ func ParseShape(tag string) (Shape, bool) {
 	}
 }
 
-// Comparable reports whether two shapes may be compared at all: same prefix,
-// same number of components, same suffix.
+// Comparable reports whether two shapes have the same prefix, component count and suffix.
 func (s Shape) Comparable(o Shape) bool {
 	if s.prefix != o.prefix || s.suffix != o.suffix || len(s.nums) != len(o.nums) {
 		return false
@@ -77,11 +66,7 @@ func (s Shape) Less(o Shape) bool {
 	return false
 }
 
-// NewerTag returns the highest tag among tags that is strictly newer than
-// running and of the same shape (same "v"-or-no prefix, same number of
-// dot-separated numeric components, same suffix — "6.2-alpine" is only ever
-// compared against "*-alpine"). Returns "" when running is not version-shaped
-// or nothing qualifies. Cross-shape suggestions are never made.
+// NewerTag returns the highest same-shape tag strictly newer than running, or "".
 func NewerTag(running string, tags []string) string {
 	cur, ok := ParseShape(running)
 	if !ok {

@@ -1,7 +1,4 @@
-// Package compose is a minimal read-only parser for docker-compose.yml, shared
-// by the deploy path (image/build/rollout logic) and config discovery
-// (validation). It models only the fields skipper reads; everything else is
-// ignored.
+// Package compose is a minimal read-only docker-compose.yml parser modelling only the fields skipper reads.
 package compose
 
 import (
@@ -20,8 +17,7 @@ const FileName = "docker-compose.yml"
 // MaxFileBytes caps a compose file read: the file comes from a Git push.
 const MaxFileBytes = 1 << 20
 
-// DefaultDockerfile is the file a build: section without an explicit
-// dockerfile: builds from — compose's own default.
+// DefaultDockerfile is compose's default when build: names no dockerfile.
 const DefaultDockerfile = "Dockerfile"
 
 // File is a parsed docker-compose.yml.
@@ -38,9 +34,7 @@ type Service struct {
 	ContainerName string       `yaml:"container_name"`
 }
 
-// Healthcheck is a service's compose healthcheck; only its timing is read.
-// Every field is kept as written and parsed on use, so an uninterpolated
-// `${VAR}` falls back to Docker's default instead of failing the parse.
+// Healthcheck keeps timings as written so an uninterpolated `${VAR}` falls back to Docker's default.
 type Healthcheck struct {
 	Interval    string `yaml:"interval"`
 	Timeout     string `yaml:"timeout"`
@@ -55,9 +49,7 @@ const (
 	defaultHealthRetries  = 3
 )
 
-// ReadinessBudget is how long the healthcheck's own timing lets a container
-// stay "starting" before Docker decides: start_period + (retries+1) × interval
-// + timeout. An unparsable value falls back to Docker's default.
+// ReadinessBudget is start_period + (retries+1) × interval + timeout, Docker's time to decide.
 func (h *Healthcheck) ReadinessBudget() time.Duration {
 	if h == nil {
 		return 0
@@ -70,8 +62,7 @@ func (h *Healthcheck) ReadinessBudget() time.Duration {
 	return durationOr(h.StartPeriod, 0) + time.Duration(retries+1)*interval + durationOr(h.Timeout, defaultHealthTimeout)
 }
 
-// durationOr parses a compose duration, or returns def when it is empty,
-// unparsable or not positive.
+// durationOr parses a compose duration, or returns def when it is empty, invalid or not positive.
 func durationOr(s string, def time.Duration) time.Duration {
 	d, err := time.ParseDuration(s)
 	if err != nil || d <= 0 {
@@ -86,8 +77,7 @@ func (s Service) PublishesPorts() bool { return len(s.Ports) > 0 }
 // HasHealthcheck reports whether the service defines a compose healthcheck.
 func (s Service) HasHealthcheck() bool { return s.Healthcheck != nil }
 
-// ReadinessBudget is the longest healthcheck readiness budget across the
-// file's services (see Healthcheck.ReadinessBudget); 0 without any healthcheck.
+// ReadinessBudget is the longest service readiness budget in the file; 0 without any healthcheck.
 func (f *File) ReadinessBudget() time.Duration {
 	var budget time.Duration
 	for _, svc := range f.Services {
@@ -96,8 +86,7 @@ func (f *File) ReadinessBudget() time.Duration {
 	return budget
 }
 
-// HasContainerName reports whether the service pins a container_name (which
-// compose cannot scale).
+// HasContainerName reports whether the service pins a container_name, which compose cannot scale.
 func (s Service) HasContainerName() bool { return s.ContainerName != "" }
 
 // Parse reads and parses a docker-compose.yml.
