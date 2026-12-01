@@ -10,10 +10,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/logbuf"
 )
 
-// LogsSSEHandler streams captured log entries via Server-Sent Events. On
-// connect it subscribes first, then replays the buffered backlog
-// (optionally filtered by Last-Event-ID), then streams live entries,
-// skipping any entry already sent during replay.
+// LogsSSEHandler streams captured log entries via Server-Sent Events, replaying the backlog first.
 func LogsSSEHandler(log *logbuf.Log) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
@@ -27,9 +24,7 @@ func LogsSSEHandler(log *logbuf.Log) http.Handler {
 		w.Header().Set("Connection", "keep-alive")
 		w.Header().Set("X-Accel-Buffering", "no")
 
-		// Subscribe before snapshotting the backlog so no entry falls into
-		// the gap; live entries already covered by the replay are skipped
-		// via lastSent below.
+		// Subscribe before the backlog snapshot so no entry falls into the gap; replayed ones are skipped via lastSent.
 		ch, unsub := log.Subscribe()
 		defer unsub()
 

@@ -2,9 +2,7 @@ package ui
 
 import "net/http"
 
-// LimitConcurrent wraps a long-lived handler (an SSE stream) so at most max
-// requests run at once; one over the cap gets 429 with a Retry-After, as the
-// container-logs stream does.
+// LimitConcurrent caps concurrent requests of a long-lived handler; one over the cap gets 429 with Retry-After.
 func LimitConcurrent(maxRequests int, next http.Handler) http.Handler {
 	slots := make(chan struct{}, maxRequests)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

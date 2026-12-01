@@ -9,9 +9,6 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// TestSnapshotHandler_SerializesStateByName verifies the endpoint returns each
-// collected state event as a top-level JSON key holding that event's payload —
-// the same payload the SSE stream sends under the same name.
 func TestSnapshotHandler_SerializesStateByName(t *testing.T) {
 	collect := func() []events.StateEvent {
 		return []events.StateEvent{
@@ -48,8 +45,6 @@ func TestSnapshotHandler_SerializesStateByName(t *testing.T) {
 	}
 }
 
-// TestSnapshotHandler_EmptyCollectorIsEmptyObject verifies a collector that
-// yields nothing still returns a valid empty JSON object, not null.
 func TestSnapshotHandler_EmptyCollectorIsEmptyObject(t *testing.T) {
 	rec := httptest.NewRecorder()
 	SnapshotHandler(func() []events.StateEvent { return nil }).
