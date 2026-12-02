@@ -454,7 +454,7 @@ test.describe('UC15: a re-render keeps the switch nodes', () => {
     expect(await skipper.postAutosync('api', false)).toBe(200);
     await expect(stackSwitch(page, 'api')).toHaveAttribute('aria-checked', 'false');
 
-    expect(await node!.evaluate((el) => el.isConnected)).toBe(true);
+    expect(await node.evaluate((el) => el.isConnected)).toBe(true);
 
     await web.click();
     await expect(web).toHaveAttribute('aria-checked', 'false');
