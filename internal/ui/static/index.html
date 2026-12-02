@@ -6,10 +6,7 @@
 <title>skipper-cd</title>
 <script src="/app-prepaint.js"></script>
 <link rel="icon" type="image/svg+xml" href="__FAVICON_URI__">
-<!-- PWA: installable app. See docs/user/pwa.md. theme-color follows the OS
-     light/dark preference (it cannot follow the in-page theme toggle),
-     matching the favicon above, and is baked per the configured ui_theme.
-     Apple needs a PNG touch icon + these metas. -->
+<!-- PWA (docs/user/pwa.md): theme-color follows the OS light/dark preference (it cannot follow the in-page toggle) and is baked per ui_theme. -->
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="__THEME_COLOR_DARK__" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="__THEME_COLOR_LIGHT__" media="(prefers-color-scheme: light)">
@@ -17,10 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="skipper-cd">
-<!-- Self-hosted fonts (DM Sans + JetBrains Mono, latin subset, woff2). Served
-     same-origin from the embedded FS under /fonts/ and preloaded here, so the UI
-     stays fully self-contained — no external Google Fonts request, works offline,
-     and keeps font-load timing out of the visual snapshots. See ADR-0035. -->
+<!-- Self-hosted fonts, preloaded same-origin: no external request, works offline, font timing stays out of visual snapshots (ADR-0035). -->
 <link rel="preload" href="/fonts/dm-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/dm-sans-500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/dm-sans-600.woff2" as="font" type="font/woff2" crossorigin>
@@ -183,17 +177,14 @@
   </div>
 </header>
 
-<!-- First-run header tour (T3.15): shown once on a fresh browser to teach the
-     glyph-only header, then dismissed for good (localStorage headerTourSeen).
-     Hidden whenever <html> carries .header-tour-seen — set pre-paint above. -->
+<!-- First-run header tour (T3.15); hidden when <html> carries .header-tour-seen (set pre-paint). -->
 <div class="header-tour" id="header-tour" data-testid="header-tour" role="region" aria-label="Getting started">
   <svg class="ht-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/></svg>
   <span class="ht-text">New here? The labels name each header control — they tuck away once you're set.</span>
   <button class="header-tour-dismiss" id="header-tour-dismiss" data-testid="header-tour-dismiss" type="button">Got it</button>
 </div>
 
-<!-- Off-screen live region: announces terminal deploy outcomes (success/failed/
-     rolled_back/healed/…) to screen readers as SSE events land (T2.8). -->
+<!-- Off-screen live region announcing terminal deploy outcomes (T2.8). -->
 <div class="sr-only" id="a11y-announce" data-testid="a11y-announce" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <div class="theme-notice" id="theme-notice" data-testid="theme-notice" role="status" hidden>
@@ -219,9 +210,7 @@
   </div>
 </div>
 
-<!-- data-ready flips to "true" with the first `autosync` snapshot. Until then the
-     drawer knows no server state, so its global switch is inert rather than
-     claiming a state it is guessing at (see renderGlobal). -->
+<!-- data-ready flips to "true" with the first `autosync` snapshot; until then the global switch is inert (see renderGlobal). -->
 <div class="drawer" id="autosync-drawer" data-testid="autosync-drawer" data-ready="false" role="dialog" aria-modal="true" aria-label="Autosync" tabindex="-1">
   <div class="drawer-inner">
     <div class="drawer-head">
@@ -264,9 +253,7 @@
 </div>
 
 <main>
-  <!-- Shown from load until the first snapshot settles (T4.17): a skeleton so
-       "still connecting" never reads as "no deployments". Decorative — the
-       header connection indicator carries the state for assistive tech. -->
+  <!-- Skeleton until the first snapshot settles (T4.17), so "connecting" never reads as "no deployments"; decorative, the connection indicator carries the state. -->
   <div class="deploy-skeleton" id="loading-state" data-testid="loading-state" aria-hidden="true">
     <div class="sk-status"><span class="sk-spin"></span>Connecting to deployment stream…</div>
     <div class="sk-row"><span class="sk-bar"></span><span class="sk-bar"></span><span class="sk-bar sk-pill"></span><span class="sk-bar"></span></div>
@@ -274,8 +261,7 @@
     <div class="sk-row"><span class="sk-bar"></span><span class="sk-bar"></span><span class="sk-bar sk-pill"></span><span class="sk-bar"></span></div>
   </div>
 
-  <!-- Genuine-empty (T4.17): shown only once a snapshot confirms zero deploys,
-       so it reads as a fact, not a guess. Hidden until then. -->
+  <!-- Genuine-empty (T4.17): shown only once a snapshot confirms zero deploys. -->
   <div class="empty-state" id="empty-state" data-testid="empty-state" style="display:none">
     <svg class="empty-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="32" cy="32" r="24"/>
@@ -356,9 +342,7 @@
   </div>
 
   <div id="log-view" class="clog-panel" data-testid="logs-panel">
-    <!-- The Logs view has no title bar: the view switch already names it, so the
-         filter row is the panel's only chrome — live/pause on the left, the
-         quick-filter chips in the middle, the pane tools on the right. -->
+    <!-- No title bar: the filter row is the panel's only chrome (live/pause, chips, pane tools). -->
     <div class="clog-quick" id="log-quick-bar" data-testid="log-quick-bar" data-taptip>
       <span class="clog-live" id="logs-live" data-testid="logs-live" role="button" tabindex="0" title="Live — click to pause"><span class="clog-dot"></span><span class="clog-ltxt">live</span></span>
       <span class="clog-quick-sep"></span>
@@ -400,10 +384,7 @@
   </div>
 </main>
 
-<!-- The app's plain scripts, in load order (ADR-0035 amendment): the pure layers
-     (app-helpers, app-render), the App store, the view files, and the SSE
-     dispatcher with the bootstrap last. Rendered from appScripts in
-     internal/ui/static.go. -->
+<!-- Plain scripts in load order (ADR-0035 amendment), rendered from appScripts in internal/ui/static.go. -->
 __APP_SCRIPTS__
 </body>
 </html>

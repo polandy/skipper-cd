@@ -1,5 +1,4 @@
-// ESLint flat config for the embedded UI's plain-script JS. Dev-only tooling
-// (see package.json) — not part of the shipped app, no bundler involved.
+// ESLint flat config for the dev-only UI tooling (not shipped).
 'use strict';
 
 const js = require('@eslint/js');
@@ -8,9 +7,6 @@ const globals = require('globals');
 module.exports = [
   js.configs.recommended,
   {
-    // app-stream.js is the SSE stream dispatcher and the bootstrap, a plain
-    // browser <script> loaded last that attaches itself as App.stream and calls
-    // the pure layers by bare name — the globals below are that contract.
     files: ['app-stream.js'],
     languageOptions: {
       sourceType: 'script',
@@ -26,8 +22,6 @@ module.exports = [
     },
   },
   {
-    // app-prepaint.js is the blocking <head> script that applies the saved
-    // theme before first paint; it touches nothing but the document element.
     files: ['app-prepaint.js'],
     languageOptions: {
       sourceType: 'script',
@@ -35,15 +29,11 @@ module.exports = [
     },
   },
   {
-    // app-state.js defines the App namespace and the shared snapshot store; a
-    // plain browser <script> loaded after app-helpers.js, whose resolve*
-    // helpers its per-host resolvers bind by bare name.
     files: ['app-state.js'],
     languageOptions: {
       sourceType: 'script',
       globals: {
         ...globals.browser,
-        // defined here (window.App) and read back by bare name below
         App: 'writable',
         resolveAppLinksMap: 'readonly',
         resolveHealthMap: 'readonly',
@@ -54,9 +44,6 @@ module.exports = [
     },
   },
   {
-    // app-chrome.js is the app chrome: a plain browser <script> loaded right
-    // after app-state.js that attaches itself as App.chrome and calls the pure
-    // layers by bare name — the globals below are that contract.
     files: ['app-chrome.js'],
     languageOptions: {
       sourceType: 'script',
@@ -81,10 +68,6 @@ module.exports = [
     },
   },
   {
-    // app-panels.js holds the shared row panels and affordances: a plain
-    // browser <script> loaded after app-state.js that attaches itself as
-    // App.panels and calls the pure layers by bare name — the globals below
-    // are that contract.
     files: ['app-panels.js'],
     languageOptions: {
       sourceType: 'script',
@@ -113,9 +96,6 @@ module.exports = [
     },
   },
   {
-    // app-detail.js holds the row detail selection: a plain browser <script>
-    // loaded after app-panels.js that attaches itself as App.detail and calls
-    // the pure layers by bare name — the globals below are that contract.
     files: ['app-detail.js'],
     languageOptions: {
       sourceType: 'script',
@@ -132,9 +112,6 @@ module.exports = [
     },
   },
   {
-    // app-hosts.js is the multi-host view file: a plain browser <script>
-    // loaded after app-panels.js that attaches itself as App.hosts and calls
-    // the pure layers by bare name — the globals below are that contract.
     files: ['app-hosts.js'],
     languageOptions: {
       sourceType: 'script',
@@ -165,9 +142,6 @@ module.exports = [
     },
   },
   {
-    // app-roster.js is the Stacks view file: a plain browser <script> loaded
-    // after app-hosts.js that attaches itself as App.roster and calls the pure
-    // layers by bare name — the globals below are that contract.
     files: ['app-roster.js'],
     languageOptions: {
       sourceType: 'script',
@@ -212,9 +186,6 @@ module.exports = [
     },
   },
   {
-    // app-deploys.js is the Deploys view file: a plain browser <script> loaded
-    // after app-roster.js that attaches itself as App.deploys and calls the pure
-    // layers by bare name — the globals below are that contract.
     files: ['app-deploys.js'],
     languageOptions: {
       sourceType: 'script',
@@ -268,18 +239,13 @@ module.exports = [
     },
   },
   {
-    // app-autosync.js is the autosync view file: a plain browser <script>
-    // loaded after app-state.js that attaches itself as App.autosync and calls
-    // the pure layers by bare name — the globals below are that contract.
     files: ['app-autosync.js'],
     languageOptions: {
       sourceType: 'script',
       globals: {
         ...globals.browser,
         App: 'readonly',
-        // app-helpers.js functions
         snapshotIsFresh: 'readonly',
-        // app-render.js functions
         autosyncDetailHTML: 'readonly',
         autosyncPosText: 'readonly',
         autosyncReasonChipHTML: 'readonly',
@@ -293,9 +259,6 @@ module.exports = [
     },
   },
   {
-    // app-logs.js is the Logs view file: a plain browser <script> loaded after
-    // app-state.js that attaches itself as App.logs and calls the pure layers
-    // by bare name — the globals below are that contract.
     files: ['app-logs.js'],
     languageOptions: {
       sourceType: 'script',
@@ -320,19 +283,14 @@ module.exports = [
     },
   },
   {
-    // app-clog.js is the container-logs view file: a plain browser <script>
-    // loaded after app-state.js that attaches itself as App.clog and calls the
-    // pure layers by bare name — the globals below are that contract.
     files: ['app-clog.js'],
     languageOptions: {
       sourceType: 'script',
       globals: {
         ...globals.browser,
         App: 'readonly',
-        // app-helpers.js functions
         clogStreamStatus: 'readonly',
         logLineVisible: 'readonly',
-        // app-render.js constants and functions
         CLOG_ICON: 'readonly',
         clogSvcsHTML: 'readonly',
         escapeHtml: 'readonly',
@@ -343,9 +301,7 @@ module.exports = [
     },
   },
   {
-    // app-helpers.js runs as a plain <script> in the browser (its functions
-    // become globals) and is also require()'d under `node --test`; it only
-    // touches the `module` global itself, guarded by a typeof check.
+    // Dual-use: a browser <script> and require()'d under `node --test`.
     files: ['app-helpers.js'],
     languageOptions: {
       sourceType: 'script',
@@ -353,10 +309,7 @@ module.exports = [
     },
   },
   {
-    // app-render.js is dual-use like app-helpers.js, and additionally calls
-    // app-helpers functions by bare name — the globals below are that contract
-    // (browser: installed by the earlier <script>; node: via the guarded
-    // globalThis assign at its top).
+    // Dual-use like app-helpers.js; the globals are its contract with the earlier <script> (node: guarded globalThis assign).
     files: ['app-render.js'],
     languageOptions: {
       sourceType: 'script',
@@ -364,14 +317,12 @@ module.exports = [
         STATUS: 'readonly',
         module: 'readonly',
         require: 'readonly',
-        // app-helpers.js constants it uses
         AUDIT_BAD_STATUSES: 'readonly',
         AUDIT_FOLD_NOUN: 'readonly',
         HEALTH: 'readonly',
         DEPLOY_TAB: 'readonly',
         FOLD_START_MAX_MS: 'readonly',
         UNCHANGED_SINCE: 'readonly',
-        // app-helpers.js functions it calls
         attentionLabel: 'readonly',
         foldPhases: 'readonly',
         foldAuditRecords: 'readonly',
@@ -408,8 +359,7 @@ module.exports = [
     },
   },
   {
-    // Event statuses are compared through STATUS (app-helpers.js), never as
-    // bare strings.
+    // Compare through STATUS (app-helpers.js), never bare strings.
     files: ['app-*.js'],
     ignores: ['app-*.test.js'],
     rules: {
@@ -429,7 +379,6 @@ module.exports = [
     },
   },
   {
-    // The service worker runs in its own worker global scope.
     files: ['sw.js'],
     languageOptions: {
       sourceType: 'script',
@@ -437,7 +386,6 @@ module.exports = [
     },
   },
   {
-    // node --test unit layer: CommonJS, node built-ins.
     files: ['app-helpers.test.js', 'app-render.test.js'],
     languageOptions: {
       sourceType: 'commonjs',
