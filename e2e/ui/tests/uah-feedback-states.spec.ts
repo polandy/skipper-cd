@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, expect } from '../fixtures/test';
 import type { Page, Locator } from '@playwright/test';
 import { openStackDetail } from '../fixtures/stack-detail';
@@ -192,5 +194,31 @@ test.describe('UAH7: blocked localStorage still renders the app', () => {
     await page.goto(`${skipper.baseURL}/`);
 
     await expect(page.locator('[data-testid="deploy-row"][data-stack="web"]')).toHaveCount(1);
+  });
+});
+
+// UAH8 — a stack the snapshot flags no_icon gets the monogram without an icon request.
+test.describe('UAH8: no_icon stack skips the icon request', () => {
+  test.use({ startOptions: { stacks: ['web', 'db'] } });
+
+  test('the flagged stack is never requested, the unflagged one is', async ({ page, skipper }) => {
+    // A cached icon-set miss is what flags a stack no_icon.
+    const iconsDir = join(dirname(skipper.stateDir), 'icons');
+    mkdirSync(iconsDir, { recursive: true });
+    writeFileSync(join(iconsDir, 'web.missing'), '');
+
+    const requested: string[] = [];
+    page.on('request', (req) => {
+      const m = new URL(req.url()).pathname.match(/^\/api\/icons\/([^/]+)$/);
+      if (m) requested.push(m[1]);
+    });
+    await page.goto(`${skipper.baseURL}/`);
+
+    const chip = (stack: string) =>
+      page.locator(`[data-testid="deploy-row"][data-stack="${stack}"] [data-testid="stack-icon"]`);
+    await expect(chip('web')).toHaveClass(/mono/);
+    await expect(chip('db')).toBeVisible();
+    await expect.poll(() => requested).toContain('db');
+    expect(requested).not.toContain('web');
   });
 });

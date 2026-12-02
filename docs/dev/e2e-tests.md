@@ -1507,6 +1507,10 @@ exercises both the failure line and the Retry recovery in one flow.
   never "No recorded deploys"; only a `404` reads as empty.
 - **UAH7 — Blocked storage.** With `window.localStorage` throwing on every access
   the app still paints its deploy rows (preferences live in memory for the session).
+- **UAH8 — No icon request for a known-iconless stack.** With a cached icon-set
+  miss seeded for `web` the `stacks` snapshot flags it `no_icon`; its row shows the
+  monogram and the browser never requests `/api/icons/web`, while the unflagged
+  `db` still does (the control that proves the listener sees icon requests).
 
 Behaviour-only (no snapshot): the states are structural (`data-testid` + text),
 and the skeleton shimmer / spinner are animations a visual baseline would have to
@@ -2673,6 +2677,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAH3** | audit history load-error + retry | `uah-feedback-states.spec.ts` |
 | **UAH4** | diff load-error + retry | `uah-feedback-states.spec.ts` |
 | **UAH5** | peer-diff load-error + retry | `uah-feedback-states.spec.ts` |
+| **UAH6** | non-404 audit failure is a load-error | `uah-feedback-states.spec.ts` |
+| **UAH7** | blocked localStorage still renders the app | `uah-feedback-states.spec.ts` |
+| **UAH8** | `no_icon` stack draws the monogram with no icon request | `uah-feedback-states.spec.ts` |
 | **UAI1** | tag bump | `uai-changed-services.spec.ts` |
 | **UAI2** | service always labelled | `uai-changed-services.spec.ts` |
 | **UAI3** | one chip plus a count | `uai-changed-services.spec.ts` |
