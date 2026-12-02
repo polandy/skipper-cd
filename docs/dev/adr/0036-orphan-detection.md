@@ -34,7 +34,7 @@ which ports) in one call — no JSON label-string parsing.
 
 A second best-effort `docker volume ls --format '{{project}}\t{{name}}'` maps
 compose-created named volumes to their project, so the expansion shows the data
-an orphan holds — tagged "kept on prune" because skipper never removes volumes. A failure of that query omits the note but never blocks detection.
+an orphan holds — tagged "kept" because skipper never removes volumes. A failure of that query omits the note but never blocks detection.
 
 ### Classification
 
@@ -59,8 +59,7 @@ gated on a subscribed UI client (`HasSubscribers`) — it skips the headless
 `AlwaysPoll` ticks self-heal/healthwatch drive. Results ride the SSE stream as
 an `orphans` snapshot; detection emits no deploy events (no history/notification
 spam). A docker failure leaves the last snapshot in place rather than blanking
-the section. Headless prune (the follow-up) is instead carried by the reconcile
-loop, since it must run unattended.
+the section.
 
 ### The removal is an event
 

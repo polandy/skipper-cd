@@ -11,9 +11,9 @@ import (
 type Class string
 
 const (
-	// Orphaned marks a project skipper once deployed but no longer manages; safe to prune.
+	// Orphaned marks a project skipper once deployed but no longer manages; skipper never tears it down.
 	Orphaned Class = "orphaned"
-	// Unmanaged marks a project skipper never deployed; never pruned.
+	// Unmanaged marks a project skipper never deployed; skipper never tears it down.
 	Unmanaged Class = "unmanaged"
 )
 
