@@ -25,6 +25,7 @@ window.App = {
 
     // Inventory of every declared stack, not an event log (docs/dev/stack-roster-spec.md).
     rosterSnap: [],
+    rosterKnown: false, // the first stacks snapshot arrived; icon requests wait for it
 
     // {stacks, checked_at} (ADR-0054), or null while the check is disabled or has not run.
     updatesSnap: null,

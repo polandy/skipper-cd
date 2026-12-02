@@ -98,7 +98,7 @@ The deploy list is flat and stays flat: no grouping by run or push. Two thin int
 
 ### Stack icons
 
-A stack the `stacks` snapshot flags `no_icon` (a cached icon-set miss, no repo icon) gets the monogram straight away, with no request.
+A stack the `stacks` snapshot flags `no_icon` (a cached icon-set miss, no repo icon) gets the monogram straight away, with no request; chips built before the first `stacks` snapshot (the history replays first) show the monogram and request their icon only once it arrives.
 
 The Stack cell carries a small icon chip (18 px, fixed box, `object-fit: contain`) left of the name for recognition. The image is served same-origin from `GET /api/icons/<stack>` (no CSP concern); on any load error the chip swaps to a **monogram** — the stack's first letter on an accent-tinted chip — via the `<img>` `error` handler, so a broken image never shows. Icons are resolved server-side (repo `icon.svg`/`icon.png` override → configured `icon:` slug → auto-match on the stack name → 404 → monogram) and cached on the host; see the README "Service Icons" section.
 
