@@ -17,6 +17,19 @@ func (c *Config) ListenAddr() string {
 	return net.JoinHostPort(c.ListenAddress, strconv.Itoa(c.Port))
 }
 
+// MetricsAddr returns listen_address joined with metrics_port, so the metrics follow the same bind as the UI.
+func (c *Config) MetricsAddr() string {
+	return net.JoinHostPort(c.ListenAddress, strconv.Itoa(c.MetricsPort))
+}
+
+// openUIWarning is the startup warning for a UI nothing narrows: no login, every interface, every Host.
+func (c *Config) openUIWarning() (string, bool) {
+	if c.UIEnabled == nil || !*c.UIEnabled || c.ListenAddress != "" || len(c.AllowedHosts) != 0 {
+		return "", false
+	}
+	return "the web UI is open to every host that can reach port " + strconv.Itoa(c.Port) + ": it has no login, and listen_address and allowed_hosts are both empty — anyone on the network can read it and pause autosync; set listen_address: 127.0.0.1 behind a reverse proxy or authenticating gateway, or list the host names under allowed_hosts", true
+}
+
 // validateListen checks listen_address and allowed_hosts.
 func validateListen(listenAddress string, allowedHosts []string) error {
 	if listenAddress != "" && !isBindableAddress(listenAddress) {

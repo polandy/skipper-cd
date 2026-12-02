@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/sse"
 )
 
 // The stream and the snapshot share one collector (ADR-0039), so a payload change touches both.
@@ -19,7 +20,7 @@ const sseKeepaliveInterval = 30 * time.Second
 // Both subscriptions exist before history and baseline are read, so nothing falls into a gap; a duplicate live event is dropped by ID. A nil collect or state broadcaster sends no baseline.
 func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.Broadcaster[events.StateEvent], history *events.History, collect func() []events.StateEvent) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		flusher, ok := w.(http.Flusher)
+		_, ok := w.(http.Flusher)
 		if !ok {
 			http.Error(w, "streaming not supported", http.StatusInternalServerError)
 			return
@@ -64,7 +65,9 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 		if _, err := fmt.Fprint(w, "event: synced\ndata: {}\n\n"); err != nil {
 			return
 		}
-		flusher.Flush()
+		if sse.Flush(w) != nil {
+			return
+		}
 
 		if stateB != nil && collect != nil {
 			for _, se := range collect() {
@@ -72,7 +75,9 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 					return
 				}
 			}
-			flusher.Flush()
+			if sse.Flush(w) != nil {
+				return
+			}
 		}
 
 		// Keepalive ticker.
@@ -95,7 +100,9 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 				if err := writeSSE(w, evt); err != nil {
 					return
 				}
-				flusher.Flush()
+				if sse.Flush(w) != nil {
+					return
+				}
 			case se, ok := <-sch: // sch is nil (blocks forever) when no state broadcaster
 				if !ok {
 					return // lagged: the reconnect resends the state baseline
@@ -103,13 +110,17 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 				if err := writeSSEState(w, se); err != nil {
 					return
 				}
-				flusher.Flush()
+				if sse.Flush(w) != nil {
+					return
+				}
 			case <-keepalive.C:
 				// A failed keepalive means the client is gone.
 				if _, err := fmt.Fprintf(w, ": keepalive\n\n"); err != nil {
 					return
 				}
-				flusher.Flush()
+				if sse.Flush(w) != nil {
+					return
+				}
 			}
 		}
 	})

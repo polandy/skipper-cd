@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
@@ -140,7 +141,7 @@ func TestHealthzHandler_OKWhileNoSyncRan(t *testing.T) {
 	deployer := deploy.New(deploy.Config{})
 
 	rec := httptest.NewRecorder()
-	healthzHandler(deployer)(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	healthzHandler(deployer, deployHangBase)(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("expected 200, got %d", rec.Code)
@@ -157,7 +158,7 @@ func TestHealthzHandler_ServiceUnavailableAfterFailedSync(t *testing.T) {
 	deployer.SyncAndDeployAll(context.Background(), &config.Config{})
 
 	rec := httptest.NewRecorder()
-	healthzHandler(deployer)(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	healthzHandler(deployer, deployHangBase)(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("expected 503, got %d", rec.Code)
@@ -260,5 +261,50 @@ func TestStartServer_BoundsRequestReadAndIdleTimeButNotWrites(t *testing.T) {
 	}
 	if srv.WriteTimeout != 0 {
 		t.Errorf("WriteTimeout = %v, want none: it would cut the SSE streams", srv.WriteTimeout)
+	}
+}
+
+type fakeHealth struct {
+	err     error
+	running time.Duration
+	active  bool
+}
+
+func (f fakeHealth) Health() error                     { return f.err }
+func (f fakeHealth) RunningFor() (time.Duration, bool) { return f.running, f.active }
+
+func TestHealthzHandler_ReportsADeployThatHangsPastTheLimit(t *testing.T) {
+	const limit = time.Hour
+	tests := []struct {
+		name     string
+		src      fakeHealth
+		wantCode int
+		wantBody string
+	}{
+		{"idle", fakeHealth{}, http.StatusOK, "ok"},
+		{"within the limit", fakeHealth{running: limit, active: true}, http.StatusOK, "ok"},
+		{"past the limit", fakeHealth{running: limit + time.Minute, active: true}, http.StatusServiceUnavailable, "deploy running for 1h1m0s, past the 1h0m0s limit"},
+		{"a long idle value is ignored", fakeHealth{running: 5 * limit}, http.StatusOK, "ok"},
+		{"sync error wins", fakeHealth{err: errors.New("remote unreachable"), running: 5 * limit, active: true}, http.StatusServiceUnavailable, "remote unreachable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			healthzHandler(tt.src, limit)(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+			if rec.Code != tt.wantCode || !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("got %d %q, want %d containing %q", rec.Code, rec.Body.String(), tt.wantCode, tt.wantBody)
+			}
+		})
+	}
+}
+
+func TestDeployHangLimit_AddsTheNixOSRebuildTimeout(t *testing.T) {
+	plain := &config.Config{}
+	if got := deployHangLimit(plain); got != deployHangBase {
+		t.Errorf("without nixos_rebuild: %v, want %v", got, deployHangBase)
+	}
+	nixos := &config.Config{NixOSRebuild: &config.NixOSRebuild{TimeoutSeconds: 7200}}
+	if got, want := deployHangLimit(nixos), deployHangBase+2*time.Hour; got != want {
+		t.Errorf("with a 2h rebuild: %v, want %v", got, want)
 	}
 }

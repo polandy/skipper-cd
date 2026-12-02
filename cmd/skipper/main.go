@@ -273,8 +273,12 @@ func main() {
 	}
 	asPublisher.publish() // initialize the gauges
 
+	// Webhook, autosync and startup runs end on this context, cancelled when shutdown outwaits runDrainTimeout.
+	runCtx, cancelRuns := context.WithCancel(context.Background())
+	defer cancelRuns()
+
 	// Catch changes made while skipper-cd was not running.
-	safego.Go("startup-sync", func() { deployer.SyncAndDeployAll(context.Background(), cfg) })
+	safego.Go("startup-sync", func() { deployer.SyncAndDeployAll(runCtx, cfg) })
 
 	// Reconcile covers missed webhooks and must run headless (ADR-0028).
 	if interval := *cfg.ReconcileIntervalSeconds; interval > 0 {
@@ -298,7 +302,7 @@ func main() {
 		stateB:  uiw.stateB,
 		order:   views.order,
 		publish: asPublisher.publish,
-		trigger: func() { safego.Go("autosync-trigger", func() { deployer.SyncAndDeployAll(context.Background(), cfg) }) },
+		trigger: func() { safego.Go("autosync-trigger", func() { deployer.SyncAndDeployAll(runCtx, cfg) }) },
 	}
 
 	bi, ok := debug.ReadBuildInfo()
@@ -310,8 +314,9 @@ func main() {
 
 	// Buffered for both servers so a late failure never blocks during shutdown.
 	serverFail := make(chan error, 2)
-	metricsServer := startServer("metrics", fmt.Sprintf(":%d", cfg.MetricsPort), metricsMux(), serverFail)
+	metricsServer := startServer("metrics", cfg.MetricsAddr(), metricsMux(), serverFail)
 	webhookServer := startServer("webhook", cfg.ListenAddr(), webhookHandler(webhookDeps{
+		runCtx:          runCtx,
 		cfg:             cfg,
 		stacks:          views.effective,
 		deployer:        deployer,
@@ -347,7 +352,7 @@ func main() {
 	}
 
 	slog.Info("waiting for in-flight deploy to finish")
-	deployer.WaitIdle()
+	drainRuns(deployer.WaitIdle, cancelRuns, time.After(runDrainTimeout))
 
 	// Metrics shut down last, on their own deadline, so scrapes during the drain still answer.
 	metricsCtx, cancelMetrics := context.WithTimeout(context.Background(), shutdownTimeout)

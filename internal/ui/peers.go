@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+
+	"github.com/polandy/skipper-cd/internal/sse"
 )
 
 // PeersHandler serves GET /api/peers (ADR-0048); hosts is opaque so this package need not import internal/peers, which would cycle.
@@ -51,8 +53,7 @@ func PeerDiffsHandler(resolve func(name string, id int64) (string, bool), hc *ht
 // The query (?services=/tail/since) is forwarded as-is; the peer validates it. hc must have no timeout: a client disconnect cancels the request, which tears down the upstream stream.
 func PeerContainerLogsHandler(resolve func(name, stack string) (string, bool), hc *http.Client) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		flusher, ok := w.(http.Flusher)
-		if !ok {
+		if _, ok := w.(http.Flusher); !ok {
 			http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 			return
 		}
@@ -84,7 +85,9 @@ func PeerContainerLogsHandler(resolve func(name, stack string) (string, bool), h
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
 		w.WriteHeader(http.StatusOK)
-		flusher.Flush()
+		if sse.Flush(w) != nil {
+			return
+		}
 		// The read unblocks when the client disconnects and r.Context() cancels the upstream request.
 		buf := make([]byte, 4096)
 		for {
@@ -93,7 +96,9 @@ func PeerContainerLogsHandler(resolve func(name, stack string) (string, bool), h
 				if _, werr := w.Write(buf[:n]); werr != nil {
 					return
 				}
-				flusher.Flush()
+				if sse.Flush(w) != nil {
+					return
+				}
 			}
 			if rerr != nil {
 				return

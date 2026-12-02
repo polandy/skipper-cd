@@ -1053,3 +1053,52 @@ func TestSyncAndDeployAll_StopsRetryingOnShutdown(t *testing.T) {
 		t.Errorf("expected a cancelled context to stop after the first attempt, got %d", got)
 	}
 }
+
+// gateSyncer blocks inside Sync, so a test observes the deployer mid-run.
+type gateSyncer struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (g gateSyncer) Sync(context.Context) error {
+	close(g.entered)
+	<-g.release
+	return nil
+}
+
+func TestRunningFor_ReportsTheRunHoldingTheLockOnTheInjectedClock(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	var clockMu sync.Mutex
+	clock := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+	g := gateSyncer{entered: make(chan struct{}), release: make(chan struct{})}
+	d := New(Config{Syncer: g, StateDir: t.TempDir(), Now: clock})
+
+	if _, running := d.RunningFor(); running {
+		t.Fatal("idle deployer reports a running deploy")
+	}
+
+	done := make(chan struct{})
+	go func() {
+		d.SyncAndDeployAll(context.Background(), &config.Config{})
+		close(done)
+	}()
+	<-g.entered
+	clockMu.Lock()
+	now = now.Add(90 * time.Minute)
+	clockMu.Unlock()
+
+	got, running := d.RunningFor()
+	if !running || got != 90*time.Minute {
+		t.Errorf("RunningFor = %v, %v; want 90m, true", got, running)
+	}
+
+	close(g.release)
+	<-done
+	if _, running := d.RunningFor(); running {
+		t.Error("finished deployer still reports a running deploy")
+	}
+}
