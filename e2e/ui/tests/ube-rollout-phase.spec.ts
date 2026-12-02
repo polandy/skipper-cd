@@ -3,12 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect } from "../fixtures/test";
 
-// Maske BE: the rolling sub-label of a zero-downtime rollout. See
-// docs/dev/e2e-tests.md §4.58. Behaviour-only (no snapshot).
-//
-// The stub docker answers the rolled service's containers from a table file
-// (STUB_DOCKER_ROLLOUT_FILE): a canary that reads `starting` parks the cutover in
-// its health wait until the test rewrites the table — no wall-clock race.
+// Maske BE: the rolling sub-label of a zero-downtime rollout (UBE1, UBE2). See docs/dev/e2e-tests.md §4.58.
+// The stub docker answers from STUB_DOCKER_ROLLOUT_FILE: a `starting` canary parks the cutover until the test rewrites it, no wall-clock race.
 
 const TRAEFIK_COMPOSE = `services:
   app:
@@ -43,9 +39,7 @@ test.afterAll(() => rmSync(tableDir, { recursive: true, force: true }));
 const phase = (p: import("@playwright/test").Page, scope: string) =>
   p.locator(`${scope}[data-stack="web"] [data-testid="rollout-phase"]`);
 
-// UBE1 — while the canary is not yet healthy the deploying row names the rolled
-// service, in the Deploys view and the Stacks roster alike; once the cutover
-// ends the label is gone and the deploy succeeds.
+// UBE1 — while the canary is unhealthy the deploying row names the rolled service (Deploys and Stacks); gone after cutover.
 test.describe("UBE1: rolling sub-label while a service is cut over", () => {
   test.use({
     startOptions: {
@@ -87,8 +81,7 @@ test.describe("UBE1: rolling sub-label while a service is cut over", () => {
   });
 });
 
-// UBE2 — a canary that never turns healthy ends the rollout as rolled_back and
-// leaves no label behind (the Go path is P25).
+// UBE2 — a canary that never turns healthy ends as rolled_back with no label (the Go path is P25).
 test.describe("UBE2: a failed cutover leaves no label", () => {
   test.use({
     startOptions: {

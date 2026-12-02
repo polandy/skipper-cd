@@ -2,16 +2,9 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 import { openStackDetail } from '../fixtures/stack-detail';
 
-// Maske BG: an open detail follows the live state. See docs/dev/e2e-tests.md
+// Maske BG: an open detail follows the live state (UBG1-UBG4). See docs/dev/e2e-tests.md
 // §4.60 and internal/ui/UI_SPEC.md "Expandable panels".
-//
-// The health poller runs every second over the stub's scripted container state
-// (skipper.setStackHealth). A detail opened before a health change shows the
-// change in place, staying open on the same panel element (UBG1, UBG2), and a
-// re-render keeps the focus on the control that had it (UBG3) and an open
-// container log open (UBG4). The roster row
-// of a second stack proves a snapshot landed before the panel opened.
-// Behaviour-only (no snapshot).
+// The health poller runs every second over the stub's scripted state (skipper.setStackHealth); a second stack's roster row proves a snapshot landed before the panel opened.
 
 const healthy = [{ Service: 'app', State: 'running', Health: 'healthy' }];
 const degraded = [
@@ -24,8 +17,7 @@ const panel = (page: Page, stack: string) =>
 const rosterRow = (page: Page, stack: string) =>
   page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
 
-// markPanel tags the open panel element, so a later check can tell an
-// in-place re-render from a closed and reopened panel.
+// markPanel tags the open panel so a check can tell an in-place re-render from a reopen.
 async function markPanel(page: Page, stack: string) {
   await panel(page, stack).evaluate((p) => p.setAttribute('data-e2e-mark', '1'));
 }
@@ -86,8 +78,7 @@ test.describe('Maske BG: an open detail follows the live state', () => {
   });
 });
 
-// UBG2 seeds web with no containers before boot, so every poll reports none
-// until the test scripts one.
+// UBG2 seeds web with no containers, so polls report none until the test scripts one.
 test.describe('Maske BG: the deploy detail follows the live state', () => {
   test.use({
     startOptions: {

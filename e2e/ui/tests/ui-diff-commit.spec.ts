@@ -1,14 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import { detailHome } from '../fixtures/stack-detail';
 
-// Maske I: deploy detail commit facts + row binding. See
-// docs/dev/e2e-tests.md §4.10.
-//
-// A webhook that bumps a stack's image commits against the startup commit, so
-// the deploy's detail carries both a real diff and commit metadata. The harness
-// commits as author `e2e` with the message `bump <stack> to <tag>`, so the
-// rendered facts are deterministic — no real docker, no real containers.
-// Behaviour-only (no snapshot).
+// Maske I: deploy detail commit facts + row binding. See docs/dev/e2e-tests.md §4.10.
+// A webhook image bump commits as author `e2e` with message `bump <stack> to <tag>`, so the diff and commit facts are deterministic. Behaviour-only (no snapshot).
 
 const diffRow = (page: import('@playwright/test').Page) =>
   page.locator('[data-testid="deploy-row"][data-stack="web"][data-status="success"][data-has-diffs="1"]');
@@ -17,8 +11,7 @@ const panel = (page: import('@playwright/test').Page) =>
   page.locator('[data-testid="detail-panel"][data-kind="deploy"]');
 const facts = (page: import('@playwright/test').Page) => panel(page).locator('[data-testid="detail-facts"]');
 
-// UI1 — the Commit fact fills in from the lazy diff fetch: the deployed
-// commit's short SHA and subject. The head names the row's stack and status.
+// UI1 — the Commit fact fills in from the lazy diff fetch: short SHA and subject.
 test.describe('UI1: commit facts', () => {
   test('the Commit fact shows the short SHA and subject', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
@@ -38,7 +31,7 @@ test.describe('UI1: commit facts', () => {
   });
 });
 
-// UI2 — opening the detail marks its row open; both clear when it closes.
+// UI2 — opening the detail marks its row open; both clear on close.
 test.describe('UI2: row binding', () => {
   test('the row is marked open while its detail shows and it clears on close', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
@@ -53,30 +46,25 @@ test.describe('UI2: row binding', () => {
     await expect(diffRow(page)).toHaveClass(/audit-open/);
     expect(await detailHome(diffRow(page))).toBe('side');
 
-    // The head's close button closes it like a second click would.
     await panel(page).locator('[data-testid="detail-close"]').click();
     await expect(panel(page)).toHaveCount(0);
     await expect(diffRow(page)).not.toHaveClass(/audit-open/);
   });
 });
 
-// UI3 — a deploy spanning several commits shows the newest in its Commit fact
-// and a Commits tab listing every commit.
+// UI3 — a multi-commit deploy shows the newest commit in the Commit fact and lists all in a Commits tab.
 test.describe('UI3: multi-commit range', () => {
   test('a Commits tab lists the range; the newest commit heads the facts', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
 
-    // Two commits land before a single deploy: the range carries both.
     skipper.setStackImage('web', '1.26');
     skipper.setStackImage('web', '1.27');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await expect(diffRow(page)).toHaveCount(1);
 
     await rowOpener(page).click();
-    // Newest commit heads the Commit fact.
     await expect(facts(page).locator('.dp-subject')).toHaveText('bump web to 1.27');
 
-    // A Commits tab appears only for a multi-commit range, and lists both.
     const tab = panel(page).locator('[data-testid="detail-tab"][data-tab="commits"]');
     await expect(tab).toContainText('2');
     await tab.click();

@@ -1,14 +1,8 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
-// Maske BB: the app runs under its strict Content-Security-Policy (ADR-0067).
-// See docs/dev/e2e-tests.md §4.55.
-//
-// A listener installed before any page script records every
-// securitypolicyviolation. The test walks the views, opens a diff panel, then
-// injects one inline script itself: that one violation proves the recorder
-// works, and that it is the only one recorded is the real assertion.
-// Behaviour-only (no snapshot).
+// Maske BB: the app runs under its strict CSP (ADR-0067). See docs/dev/e2e-tests.md §4.55.
+// Walks the views and injects one inline script; the recorder must see exactly that one violation. Behaviour-only.
 
 type Violation = { directive: string; blocked: string; sample: string };
 
@@ -71,8 +65,7 @@ test.describe("Maske BB: the app under its CSP", () => {
       s.textContent = "window.__inlineRan = true";
       document.head.appendChild(s);
     });
-    // Violations are reported in order, so once the injected one is in, any
-    // earlier one from the views would be too.
+    // Violations arrive in order: once the injected one is in, any earlier view violation would be too.
     await expect
       .poll(async () => (await violations(page)).map((v) => v.directive))
       .toContain("script-src-elem");

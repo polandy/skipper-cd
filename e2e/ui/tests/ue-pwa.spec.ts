@@ -6,16 +6,7 @@ import { TempDirs } from '../fixtures/tempdirs';
 import type { Page } from '@playwright/test';
 
 // Maske E: PWA update banner. See docs/dev/e2e-tests.md §4.6 and ADR-0023.
-//
-// The banner fires when the browser installs a *newer* service worker while an
-// old one still controls the page. The only thing that makes a worker "newer"
-// is its bytes changing — the app bakes the build identity into the sw.js cache
-// name (__VERSION__ → BuildInfo.CacheID). So this suite runs a second skipper
-// built with a different version/commit on the *same* origin and ports: after a
-// relaunch onto it, the browser sees a new worker and the client flow we own
-// (waiting worker → banner → SKIP_WAITING → controllerchange → one reload) runs
-// for real. The server-side __VERSION__ substitution itself is covered by the
-// ui handler unit tests.
+// A worker is "newer" only when its bytes change (build identity is baked into the sw.js cache name), so a second skipper with a different version runs on the same origin and ports.
 
 const UPDATED_VERSION = '20.20.20';
 const UPDATED_COMMIT = 'ba5eba11c0de';
@@ -23,8 +14,7 @@ const UPDATED_COMMIT = 'ba5eba11c0de';
 const OLD_LABEL = `v${buildVersion} · ${buildCommit}`;
 const NEW_LABEL = `v${UPDATED_VERSION} · ${UPDATED_COMMIT}`;
 
-// A stack-free instance: the PWA surface needs no deploys, so this stays fast
-// and docker-free (the startup deploy loop is empty).
+// A stack-free instance: the PWA surface needs no deploys.
 test.use({ startOptions: { stacks: [] } });
 
 const binDirs = new TempDirs();
@@ -32,18 +22,13 @@ let updatedBin = '';
 let goAvailable = true;
 
 test.beforeAll(() => {
-  // The updated binary is built with go, exactly like globalSetup. When go is
-  // unavailable (e.g. the snapshot-regeneration container, which mounts a
-  // prebuilt SKIPPER_E2E_BIN instead) the update cannot be produced, so the
-  // cases skip rather than fail — they carry no snapshots, so that run loses
-  // nothing.
+  // Built with go like globalSetup; without go (snapshot-regeneration container) the cases skip, they carry no snapshots.
   try {
     execFileSync('go', ['version'], { stdio: 'ignore' });
   } catch {
     goAvailable = false;
     return;
   }
-  // Own dir per worker, removed in afterAll.
   updatedBin = join(binDirs.create('skipper-ui-e2e-updated-'), 'skipper');
   execFileSync(
     'go',
@@ -62,32 +47,26 @@ test.beforeAll(() => {
 
 test.afterAll(() => binDirs.removeAll());
 
-/** Waits until a service worker controls the page — the precondition for the
- *  banner (a new worker only prompts when one already controls the page). */
+/** Resolves once a service worker controls the page; a new worker only prompts then. */
 async function waitForController(page: Page): Promise<void> {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
     timeout: 20_000,
   });
 }
 
-/** Drives the shared journey up to the banner: open the app on the shipped
- *  build (no banner, old version), then deploy the updated build and ask the
- *  page to check for it (mirroring the on-load / visibility update poll). */
+/** Opens the shipped build, deploys the updated one and asks the page to check for it. */
 async function deployUpdate(page: Page, skipper: Skipper) {
   await page.goto(`${skipper.baseURL}/`);
   await waitForController(page);
 
   const banner = page.locator('[data-testid="update-banner"]');
   const version = page.locator('[data-testid="brand-version"]');
-  // First install: the app runs the shipped build with no prompt.
   await expect(version).toHaveText(OLD_LABEL);
   await expect(banner).toBeHidden();
 
-  // A new version is deployed on the same origin/ports.
   await skipper.stop();
   await skipper.relaunch(updatedBin);
 
-  // The same registration.update() the app polls on load / visibility regain.
   await page.evaluate(async () => {
     const reg = await navigator.serviceWorker.getRegistration();
     await reg?.update();
@@ -98,8 +77,7 @@ async function deployUpdate(page: Page, skipper: Skipper) {
   return { banner, version };
 }
 
-// UE1 — Accept. Tapping Reload activates the waiting worker and the page
-// reloads once onto the new build (the header version flips old → new).
+// UE1 — Accept: Reload activates the waiting worker and the page reloads once onto the new build.
 test('UE1: the update banner reloads onto the new version', async ({ page, skipper }) => {
   test.skip(!goAvailable, 'go toolchain unavailable — cannot build the updated binary');
 
@@ -107,13 +85,11 @@ test('UE1: the update banner reloads onto the new version', async ({ page, skipp
 
   await page.locator('[data-testid="update-banner-reload"]').click();
 
-  // controllerchange → one reload → the fresh shell reports the new build.
   await expect(version).toHaveText(NEW_LABEL);
   await expect(banner).toBeHidden();
 });
 
-// UE2 — Dismiss. The × hides the banner and keeps the current version: no
-// SKIP_WAITING, so the worker stays waiting and the page never reloads.
+// UE2 — Dismiss: the × hides the banner without SKIP_WAITING, so the page never reloads.
 test('UE2: dismissing the banner keeps the current version', async ({ page, skipper }) => {
   test.skip(!goAvailable, 'go toolchain unavailable — cannot build the updated binary');
 
@@ -122,6 +98,5 @@ test('UE2: dismissing the banner keeps the current version', async ({ page, skip
   await page.locator('[data-testid="update-banner-close"]').click();
 
   await expect(banner).toBeHidden();
-  // Still on the old build — the page did not reload.
   await expect(version).toHaveText(OLD_LABEL);
 });

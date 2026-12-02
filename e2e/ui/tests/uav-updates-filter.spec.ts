@@ -1,19 +1,8 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
-// Maske AV: the Stacks view's updates filter (ADR-0054 amendment). See
-// docs/dev/e2e-tests.md §4.49.
-//
-// The per-chip `⇡` marker (Maske AO) answers "does THIS stack have an update".
-// This mask covers the fleet-level surface built on top of it: an always-visible
-// header badge counting the STACKS an update is waiting on, and the single
-// updates-only toggle in the Stacks filter bar it presets and clears.
-//
-// The fixture deliberately includes a stack whose update sits on a NON-lead
-// service (`monitoring` over prometheus/grafana, with grafana updating). That is
-// the case that made the badge un-countable before the amendment: the row showed
-// only `2 services`, so the badge claimed three stacks while two markers were on
-// screen. UAV4 is the regression guard for exactly that.
+// Maske AV: the Stacks view's updates filter (ADR-0054 amendment). See docs/dev/e2e-tests.md §4.49.
+// Fleet-level surface over the per-chip `⇡` marker (Maske AO): the header badge counting STACKS and the updates-only toggle; `monitoring` updates a NON-lead service, which UAV4 guards.
 
 const UPSTREAM_DIGEST =
   "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -70,8 +59,7 @@ test.use({
       tags: {
         // The lead service updates — the row chip stays on it.
         "gitea/gitea": ["1.21.0", "1.22.3", "1.22.6", "latest"],
-        // A NON-lead service updates: `monitoring` names neither of its
-        // services, so without the amendment its row shows no marker at all.
+        // A NON-lead service updates: the row names neither service, so it needs the amendment to show a marker.
         "grafana/grafana": ["11.6.0", "12.0.1"],
         "prom/prometheus": ["v3.1.0"],
         // Current: the control stack the filter must hide.
@@ -97,10 +85,7 @@ const rows = (page: Page) =>
 const row = (page: Page, stack: string) =>
   page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
 
-// The check runs after the startup deploys, so the badge is an SSE republish
-// away. Waiting for it to carry its final count is the positive signal every
-// case below rests on — an assertion made before it lands would pass against a
-// UI that never counted anything.
+// The badge's final count (an SSE republish after the startup deploys) is the positive signal every case rests on.
 async function openWithBadge(page: Page, baseURL: string): Promise<void> {
   await page.goto(`${baseURL}/`);
   await expect(badge(page)).toBeVisible();
@@ -115,8 +100,7 @@ test("UAV1: the header badge counts the stacks an update is waiting on", async (
   skipper,
 }) => {
   await openWithBadge(page, skipper.baseURL);
-  // monitoring contributes ONE, though only one of its two services updates;
-  // gitea contributes one; plain contributes none.
+  // monitoring contributes one (only one service updates), gitea one, plain none.
   await expect(badge(page)).toHaveAttribute(
     "aria-label",
     "2 stacks have an update available",
@@ -141,8 +125,7 @@ test("UAV2: the badge opens the Stacks view filtered to the stacks with updates"
   await expect(rows(page)).toHaveCount(2);
   await expect(row(page, "gitea")).not.toHaveClass(/filtered-out/);
   await expect(row(page, "monitoring")).not.toHaveClass(/filtered-out/);
-  // The control stack is present in the roster and hidden BY the filter — the
-  // unfiltered count below is the signal that makes this absence meaningful.
+  // The control stack is hidden BY the filter; the unfiltered count is the positive signal.
   await expect(row(page, "plain")).toHaveClass(/filtered-out/);
   await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText(
     "2/3",
@@ -165,9 +148,7 @@ test("UAV3: a second activation clears the filter and folds the bar away", async
   );
 });
 
-// UAV4 — the count must be countable off the list it points at. Before the
-// ADR-0054 amendment `monitoring` showed `2 services` and no marker, so the
-// badge claimed a stack the eye could not find.
+// UAV4 — the count is findable on the list: `monitoring` once showed `2 services` and no marker.
 test("UAV4: every row the filter leaves standing carries a visible update marker", async ({
   page,
   skipper,
@@ -182,8 +163,7 @@ test("UAV4: every row the filter leaves standing carries a visible update marker
   const gitea = row(page, "gitea").locator('[data-testid="roster-version"]');
   await expect(gitea.locator(".td-svc")).toHaveText("server");
   await expect(gitea.locator(".td-upd")).toHaveText("⇡1.22.6");
-  // …and the cell steps off the lead when the update sits elsewhere. The stack
-  // names neither service, so without the amendment this cell reads "2 services".
+  // …and off the lead when the update sits elsewhere (else the cell reads "2 services").
   const mon = row(page, "monitoring").locator('[data-testid="roster-version"]');
   await expect(mon.locator(".td-svc")).toHaveText("grafana");
   await expect(mon.locator(".td-upd")).toHaveText("⇡12.0.1");
@@ -208,8 +188,7 @@ test("UAV5: the toggle combines with the name query, and Esc clears both", async
     "1/3",
   );
 
-  // A query no updated stack matches empties the list, and the note names the
-  // combination rather than blaming the query alone.
+  // A query no updated stack matches empties the list; the note names the combination.
   await input.fill("plain");
   await expect(rows(page)).toHaveCount(0);
   await expect(page.locator('[data-testid="roster-filter-empty"]')).toHaveText(
@@ -244,8 +223,7 @@ test("UAV6: the chip works from the search trigger, and the badge follows its st
   await expect(rows(page)).toHaveCount(2);
   await expect(badge(page)).toHaveClass(/active/); // its own preset now stands
 
-  // The lit state means "the roster below is the list this badge points at", so
-  // it has to go out over a view that has no roster — and come back with it.
+  // The lit state means the roster is the list the badge points at, so it goes out over a roster-less view and returns.
   await page
     .locator('[data-testid="view-toggle"] button[data-view="deploys"]')
     .click();
@@ -262,11 +240,7 @@ test("UAV6: the chip works from the search trigger, and the badge follows its st
   await expect(badge(page)).not.toHaveClass(/active/);
 });
 
-// UAV7 — with nothing to report the badge takes up no space at all. Its own
-// `display` beats the UA `[hidden]` rule, so hiding at zero has to be said
-// explicitly in CSS; without that line an empty amber pill sits in the header
-// of every instance that is fully up to date (it cost 200 px of the theme-dark
-// baseline before it was caught). Its own instance: no update check at all.
+// UAV7 — at zero the badge is gone: its `display` beats UA `[hidden]`, so CSS must hide it (it once cost 200 px of the dark baseline). Own instance.
 test.describe("with no update check running", () => {
   test.use({ startOptions: { stacks: ["web"], healthPoll: 1 } });
 
@@ -275,8 +249,7 @@ test.describe("with no update check running", () => {
     skipper,
   }) => {
     await page.goto(`${skipper.baseURL}/`);
-    // Positive signal: the header is rendered and its other controls are there,
-    // so the badge's absence is a decision rather than an unpainted page.
+    // Positive signal: the header is rendered, so the badge's absence is a decision.
     await expect(page.locator('[data-testid="view-toggle"]')).toBeVisible();
     await expect(badge(page)).toBeHidden();
     await expect(badge(page)).toHaveJSProperty("offsetWidth", 0);

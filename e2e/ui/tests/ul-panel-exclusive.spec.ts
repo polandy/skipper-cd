@@ -2,20 +2,15 @@ import { test, expect } from '../fixtures/test';
 import { detailHome } from '../fixtures/stack-detail';
 
 // Maske L: one open detail per deploy table. See docs/dev/e2e-tests.md §4.13.
-//
-// A deploy row opens exactly one panel, its deploy detail (the health panel
-// moved to the Stacks detail), and the table keeps at most one detail open.
 // Behaviour-only (no snapshot).
 
-// UL2 — the rule is one open detail per table, not per row: opening a panel on
-// another row closes the first row's panel and drops its binding.
+// UL2 — one open detail per table: opening another row's panel closes the first and drops its binding.
 test.describe('UL2: a panel on another row closes the open one', () => {
   test.use({ startOptions: { stacks: ['web', 'api'] } });
 
   test('opening the second row panel closes the first', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
 
-    // One bump run puts a diff on the newest row of each stack.
     skipper.setStackImage('web', '1.26');
     skipper.setStackImage('api', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
