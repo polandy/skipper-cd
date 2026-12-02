@@ -49,7 +49,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 | `--client` | empty | Name recorded in the audit log for this caller. |
 | `--max-bytes` | `32768` | Upper bound for one tool answer as sent (it carries its JSON twice, as text and as structured content). A larger answer drops entries from its longest list and says `"truncated": true`. |
 | `--max-diff-lines` | `300` | Upper bound for the diff lines `skipper_deploy` returns, shared across all files of the event. |
-| `--metrics` | off | skipper's metrics base URL, e.g. `http://127.0.0.1:9120` (its `metrics_port`). Adds `skipper_metrics`. |
+| `--metrics` | off | skipper's metrics base URL, e.g. `http://127.0.0.1:9120` (its `metrics_port`, bound to `listen_address`). Adds `skipper_metrics`. |
 | `--no-container-logs` | off | Leave out `skipper_container_logs` (and its step in the `debug-stack` prompt), so no container output reaches the agent. |
 | `--allow-mutations` | off | Add `skipper_retry` and `skipper_autosync`. The agent's client must support elicitation, so you can confirm each call. |
 

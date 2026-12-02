@@ -34,7 +34,8 @@ type deployTrigger interface {
 	SyncAndDeployAll(ctx context.Context, cfg *config.Config)
 }
 
-// Handler runs deploys under runCtx, which the owner cancels to stop a run that outlives shutdown, and verifies Gitea/GitHub signatures, ignores other branches and answers 202 before the deploy runs; the mux route enforces POST.
+// Handler verifies Gitea/GitHub signatures, ignores other branches and answers 202 before the deploy runs; the mux route enforces POST.
+// The deploy runs under runCtx, which the owner cancels to stop a run that outlives shutdown.
 func Handler(runCtx context.Context, cfg *config.Config, deployer deployTrigger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// An empty secret would accept a trivially forged signature, so the endpoint is disabled.

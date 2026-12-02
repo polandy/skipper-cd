@@ -133,3 +133,14 @@ outlive skipper, and it would need its own stop of the unit. systemd already
 owns the unit's lifecycle. The cost: a rebuild killed while skipper is down
 is still reconciled into a success on the next startup (ADR-0025), just like
 any other failure that happens during that window.
+
+## Amendment (2026-12-02): shutdown cancels a run after a bounded drain; `/healthz` flags a hung run
+
+Webhook, autosync and startup runs share one cancellable context. Shutdown
+waits up to 10 minutes for the in-flight run, then cancels it and waits for it
+to stop, so a hung run cannot block the exit forever (a cancelled run stores no
+hold, Invariant 9). `/healthz` returns 503 once a single run has held the deploy
+lock past 2 hours (plus `nixos_rebuild.timeout_seconds` when enabled), measured
+from the deployer's run-start time on its injectable clock. Rejected: a run-wide
+deadline in normal operation — each command already has its own timeout, and a
+legitimate long rebuild must not be cut.

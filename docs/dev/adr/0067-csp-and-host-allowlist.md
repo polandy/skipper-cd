@@ -83,3 +83,13 @@ usually remote.
   installs on upgrade. The check is opt-in and documented instead.
 - **`403` instead of `421`.** Either refuses; `421` says the request reached a
   server not configured for that name, which is exactly the case.
+
+## Amendment (2026-12-02): metrics follow `listen_address`; an open UI warns
+
+`metrics_port` now binds to `listen_address` too (`Config.MetricsAddr`). Leaving
+it on every interface made `listen_address: 127.0.0.1` look like a closed
+install while `/metrics` stayed reachable. The cost: a remote Prometheus needs
+`listen_address` empty, and the docs say so. Startup also warns when the UI is
+on and `listen_address` and `allowed_hosts` are both empty. Rejected: an
+auth token now — the warning and the docs point to localhost or an
+authenticating proxy first.

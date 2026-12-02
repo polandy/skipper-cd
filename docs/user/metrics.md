@@ -1,6 +1,6 @@
 # skipper-cd Prometheus Metrics — Reference
 
-skipper-cd exposes the following metrics on the `/metrics` endpoint (port configured via [`metrics_port`](configuration.md#top-level-fields), default `9120`).
+skipper-cd exposes the following metrics on the `/metrics` endpoint (port configured via [`metrics_port`](configuration.md#top-level-fields), default `9120`). It binds to [`listen_address`](configuration.md#top-level-fields) like the web UI, so a remote Prometheus needs `listen_address` empty (or an address it can reach).
 
 | Metric | Type | Description |
 |---|---|---|
