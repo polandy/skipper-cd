@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 
 	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
@@ -53,7 +54,8 @@ func (v stackViews) managed() orphans.Managed {
 	for _, s := range v.effective() {
 		m.ActiveDirs[stackProjectDir(v.cfg, s)] = true
 	}
-	for _, name := range v.deployer.get().CurrentDisabledStacks() {
+	// A discovered directory that is disabled or fails its entry checks is paused or broken, not gone.
+	for _, name := range slices.Concat(v.deployer.get().CurrentDisabledStacks(), v.deployer.get().CurrentDiscoveredStacks()) {
 		m.DisabledDirs[filepath.Join(v.cfg.StacksBaseDir, name)] = true
 	}
 	return m

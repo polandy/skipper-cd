@@ -18,6 +18,9 @@ func PeersHandler(hosts func() any) http.Handler {
 	})
 }
 
+// maxPeerDiffsBytes caps a proxied peer diff body.
+const maxPeerDiffsBytes = 32 << 20
+
 // PeerDiffsHandler proxies a peer's event diffs, which the browser cannot fetch cross-origin (ADR-0048); a non-2xx is forwarded as-is.
 func PeerDiffsHandler(resolve func(name string, id int64) (string, bool), hc *http.Client) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +48,7 @@ func PeerDiffsHandler(resolve func(name string, id int64) (string, bool), hc *ht
 		defer func() { _ = resp.Body.Close() }()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(resp.StatusCode)
-		_, _ = io.Copy(w, resp.Body)
+		_, _ = io.Copy(w, io.LimitReader(resp.Body, maxPeerDiffsBytes))
 	})
 }
 

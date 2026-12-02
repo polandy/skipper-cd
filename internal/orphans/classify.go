@@ -64,7 +64,7 @@ type Managed struct {
 	BaseDir string
 	// ActiveDirs holds each active stack's project dir — a match is managed.
 	ActiveDirs map[string]bool
-	// DisabledDirs holds disabled stacks' project dirs, which count as managed.
+	// DisabledDirs holds the dirs of stacks still in the repo but not active (disabled or broken), which count as managed.
 	DisabledDirs map[string]bool
 	// StateDirs maps recorded stack name to its last project dir, catching orphans outside BaseDir.
 	StateDirs map[string]string

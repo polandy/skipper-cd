@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -181,5 +182,66 @@ func TestParse_InterpolatedHealthcheckTimingStillParses(t *testing.T) {
 	}
 	if !f.Services["app"].HasHealthcheck() {
 		t.Error("expected the healthcheck read")
+	}
+}
+
+func TestReferencedFiles_FollowsIncludeAndExtendsTransitively(t *testing.T) {
+	dir := t.TempDir()
+	put := func(name, content string) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	main := put("docker-compose.yml", `include:
+  - shared.yml
+  - path:
+      - sub/db.yml
+    env_file: db.env
+  - ${OPTIONAL}/x.yml
+  - missing.yml
+services:
+  web:
+    image: nginx
+    extends:
+      file: base.yml
+      service: app
+  local:
+    image: nginx
+    extends: web
+`)
+	put("shared.yml", "include:\n  - deep.yml\nservices: {}\n")
+	put("sub/db.yml", "services: {}\n")
+	put("db.env", "A=1\n")
+	put("base.yml", "services: {}\n")
+	put("deep.yml", "include:\n  - docker-compose.yml\nservices: {}\n") // a cycle back to the root
+
+	got := ReferencedFiles(main)
+
+	want := []string{"shared.yml", "sub/db.yml", "db.env", "base.yml", "deep.yml"}
+	if len(got) != len(want) {
+		t.Fatalf("ReferencedFiles = %v, want %v under %s", got, want, dir)
+	}
+	for _, w := range want {
+		if !slices.Contains(got, filepath.Join(dir, w)) {
+			t.Errorf("ReferencedFiles missing %s: %v", w, got)
+		}
+	}
+}
+
+func TestReferencedFiles_PlainComposeFileReferencesNothing(t *testing.T) {
+	if got := ReferencedFiles(write(t, "services:\n  web:\n    image: nginx\n")); len(got) != 0 {
+		t.Errorf("ReferencedFiles = %v, want none", got)
+	}
+}
+
+func TestReferencedFiles_UnreadableRootReferencesNothing(t *testing.T) {
+	if got := ReferencedFiles(filepath.Join(t.TempDir(), "nope.yml")); len(got) != 0 {
+		t.Errorf("ReferencedFiles = %v, want none", got)
 	}
 }

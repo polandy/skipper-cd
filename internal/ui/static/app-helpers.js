@@ -184,6 +184,11 @@ function commitURL(base, sha) {
   return b + COMMIT_PATH + sha;
 }
 
+// Only an http(s) URL may reach an href; anything else ('javascript:…') yields ''.
+function httpURL(url) {
+  return /^https?:\/\//i.test(url || '') ? url : '';
+}
+
 // The tag follows the last ':' after the last '/' (an earlier ':' is a registry host:port).
 function parseImageRef(ref) {
   const r = ref || '';
@@ -1127,7 +1132,19 @@ function buildHostList(peersSnap, selfHost) {
 // In-log search filter (ADR-0037): empty query shows all; a matching non-empty query is a hit the caller highlights and counts.
 function logLineVisible(text, q) {
   if (!q) return true;
-  return (text || '').toLowerCase().indexOf(q.toLowerCase()) !== -1;
+  return matchRanges(text, q).length > 0;
+}
+
+// Match ranges of q in text, case-insensitive; a RegExp keeps the indices valid where toLowerCase() changes the string length ('İ').
+function matchRanges(text, q) {
+  if (!q) return [];
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  const out = [];
+  let m;
+  while ((m = re.exec(text || '')) !== null) {
+    out.push({ start: m.index, end: m.index + m[0].length });
+  }
+  return out;
 }
 
 // A non-2xx response closes the stream for good; "reconnecting…" would promise a retry that never comes.
@@ -1931,6 +1948,7 @@ if (typeof module !== 'undefined' && module.exports) {
     classifyDiffLine,
     shortSHA,
     commitURL,
+    httpURL,
     parseImageRef,
     shortImageTag,
     imageDelta,
@@ -1981,6 +1999,7 @@ if (typeof module !== 'undefined' && module.exports) {
     containerMatchesQuery,
     orphanMatchesQuery,
     logLineVisible,
+    matchRanges,
     clogStreamStatus,
     watchedSummary,
     UNCHANGED_SINCE,

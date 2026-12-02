@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -72,6 +73,9 @@ func (c *httpClient) fetchAudit(ctx context.Context, baseURL string) ([]audit.Re
 	return *deploys, nil
 }
 
+// maxPeerResponseBytes caps one peer response; a larger body fails the decode as truncated JSON.
+const maxPeerResponseBytes = 32 << 20
+
 // getJSON ignores unknown fields, the version-skew tolerance the fan-in relies on.
 func getJSON[T any](ctx context.Context, hc *http.Client, url string) (*T, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -91,7 +95,7 @@ func getJSON[T any](ctx context.Context, hc *http.Client, url string) (*T, error
 		return nil, fmt.Errorf("GET %s: status %s", url, resp.Status)
 	}
 	var v T
-	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxPeerResponseBytes)).Decode(&v); err != nil {
 		return nil, fmt.Errorf("GET %s: decode: %w", url, err)
 	}
 	return &v, nil

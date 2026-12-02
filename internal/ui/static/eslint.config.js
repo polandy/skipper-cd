@@ -121,6 +121,7 @@ module.exports = [
       sourceType: 'script',
       globals: {
         STATUS: 'readonly',
+        httpURL: 'readonly',
         ...globals.browser,
         App: 'readonly',
         store: 'readonly',
@@ -280,6 +281,7 @@ module.exports = [
         logLineHTML: 'readonly',
         logLineLevel: 'readonly',
         logLineVisible: 'readonly',
+        matchRanges: 'readonly',
         logMatchesFilters: 'readonly',
         makeReconnector: 'readonly',
         mergeLogView: 'readonly',
@@ -299,6 +301,7 @@ module.exports = [
         App: 'readonly',
         clogStreamStatus: 'readonly',
         logLineVisible: 'readonly',
+        matchRanges: 'readonly',
         CLOG_ICON: 'readonly',
         clogSvcsHTML: 'readonly',
         escapeHtml: 'readonly',

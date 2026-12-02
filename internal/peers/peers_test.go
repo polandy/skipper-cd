@@ -434,3 +434,20 @@ func TestHTTPClient_AuditFailureIsBestEffort(t *testing.T) {
 		t.Errorf("live state should still come through on audit failure")
 	}
 }
+
+func TestHTTPClient_OversizedSnapshotFailsTheFetch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"health":"`))
+		chunk := bytes.Repeat([]byte("x"), 1<<20)
+		for range 33 {
+			_, _ = w.Write(chunk)
+		}
+		_, _ = w.Write([]byte(`"}`))
+	}))
+	defer srv.Close()
+
+	_, err := peers.NewHTTPClient(srv.Client()).Fetch(context.Background(), srv.URL)
+	if err == nil || !strings.Contains(err.Error(), "decode") {
+		t.Fatalf("expected a decode error for a body past the cap, got %v", err)
+	}
+}

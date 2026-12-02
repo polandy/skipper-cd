@@ -101,6 +101,20 @@ func TestAutosyncHandler_PostGlobal(t *testing.T) {
 	}
 }
 
+func TestAutosyncHandler_PostRejectsUnknownStack(t *testing.T) {
+	ctrl := autosync.NewController(nil, nil)
+	h := AutosyncHandler(ctrl, orderOf("gitea"), func() { t.Error("onChange must not fire for an unknown stack") }, nil)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/autosync", strings.NewReader(`{"scope":"stack","stack":"ghost","enabled":false}`)))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+	if v := ctrl.Snapshot(nil).Version; v != 0 {
+		t.Errorf("controller version = %d, want 0: the unknown stack must not mutate it", v)
+	}
+}
+
 func TestAutosyncHandler_PostRejectsBadInput(t *testing.T) {
 	ctrl := autosync.NewController(nil, nil)
 	h := AutosyncHandler(ctrl, orderOf(), func() {}, func() {})

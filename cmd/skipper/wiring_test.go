@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -14,6 +16,11 @@ import (
 	"github.com/polandy/skipper-cd/internal/redact"
 	"github.com/polandy/skipper-cd/internal/selfheal"
 )
+
+// noopRunner accepts every command, so a deploy run completes without docker.
+type noopRunner struct{}
+
+func (noopRunner) Run(context.Context, string, []string, string, ...string) error { return nil }
 
 func ptr[T any](v T) *T { return &v }
 
@@ -84,6 +91,33 @@ func TestStackViews_ManagedMarksActiveProjectDirs(t *testing.T) {
 	}
 	if len(m.ActiveDirs) != 2 {
 		t.Errorf("ActiveDirs = %v, want exactly the two active stacks", m.ActiveDirs)
+	}
+}
+
+func TestStackViews_ManagedCountsDiscoveredButInactiveDirsAsManaged(t *testing.T) {
+	repoDir := t.TempDir()
+	stacksDir := filepath.Join(repoDir, "stacks")
+	for _, name := range []string{"alpha", "broken"} {
+		if err := os.MkdirAll(filepath.Join(stacksDir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(stacksDir, "alpha", "docker-compose.yml"), []byte("services:\n  a:\n    image: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stacksDir, "broken", "docker-compose.yml"), []byte("services: [unterminated"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{StackDiscovery: true, RepoDir: repoDir, StacksBaseDir: stacksDir, StateDir: t.TempDir()}
+	d := deploy.New(deploy.Config{StateDir: cfg.StateDir, Runner: noopRunner{}, RepoDir: repoDir})
+	d.DeployAllStacks(context.Background(), cfg)
+	ref := &deployerRef{}
+	ref.set(d)
+
+	m := stackViews{cfg: cfg, deployer: ref}.managed()
+
+	if !m.DisabledDirs[filepath.Join(stacksDir, "broken")] {
+		t.Errorf("a discovered stack that fails its checks must stay managed, not become an orphan: %v", m.DisabledDirs)
 	}
 }
 

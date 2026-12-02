@@ -30,6 +30,8 @@ func validatePeers(peers []Peer) error {
 		}
 		if u, err := url.ParseRequestURI(p.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			return fmt.Errorf("peers[%d] (%s): url %q must be a valid http(s) URL", i, p.Name, p.URL)
+		} else if u.User != nil {
+			return fmt.Errorf("peers[%d] (%s): url must not embed credentials (user:pass@); remove them, a peer is read without authentication", i, p.Name)
 		}
 	}
 	return nil

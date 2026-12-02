@@ -113,25 +113,22 @@ App.clog = (function () {
   }
 
   function highlight(root, q) {
-    const ql = q.toLowerCase();
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null),
       ns = [];
     while (w.nextNode()) ns.push(w.currentNode);
     ns.forEach(function (n) {
       const text = n.nodeValue,
-        low = text.toLowerCase();
-      let idx = low.indexOf(ql);
-      if (idx < 0) return;
+        ranges = matchRanges(text, q);
+      if (!ranges.length) return;
       const frag = document.createDocumentFragment();
       let pos = 0;
-      while (idx >= 0) {
-        if (idx > pos) frag.appendChild(document.createTextNode(text.slice(pos, idx)));
+      ranges.forEach(function (r) {
+        if (r.start > pos) frag.appendChild(document.createTextNode(text.slice(pos, r.start)));
         const mk = document.createElement('mark');
-        mk.textContent = text.slice(idx, idx + q.length);
+        mk.textContent = text.slice(r.start, r.end);
         frag.appendChild(mk);
-        pos = idx + q.length;
-        idx = low.indexOf(ql, pos);
-      }
+        pos = r.end;
+      });
       if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
       n.parentNode.replaceChild(frag, n);
     });

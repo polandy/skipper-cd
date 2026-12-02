@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -29,7 +30,7 @@ type buildContextOverrideBuild struct {
 func buildContextOverride(cf *composeFile, repoDir string) ([]byte, error) {
 	services := make(map[string]buildContextOverrideService)
 	for name, spec := range cf.buildSpecs() {
-		if filepath.IsAbs(spec.context) {
+		if filepath.IsAbs(spec.context) || isRemoteOrInterpolatedContext(spec.context) {
 			continue
 		}
 		context := filepath.Clean(filepath.Join(repoDir, spec.context))
@@ -39,6 +40,16 @@ func buildContextOverride(cf *composeFile, repoDir string) ([]byte, error) {
 		return nil, nil
 	}
 	return yaml.Marshal(buildContextOverrideFile{Services: services})
+}
+
+// isRemoteOrInterpolatedContext reports a git/http URL, an scp-style git remote or a ${VAR} context: none is a path in the clone, and compose resolves each itself.
+func isRemoteOrInterpolatedContext(context string) bool {
+	if strings.Contains(context, "://") || strings.Contains(context, "$") {
+		return true
+	}
+	at := strings.Index(context, "@")
+	colon := strings.Index(context, ":")
+	return at >= 0 && colon > at && !strings.Contains(context[:colon], "/")
 }
 
 // withClonedBuildContexts layers the override on every compose call of the apply and returns its cleanup; a no-op without anything to pin or a project directory.

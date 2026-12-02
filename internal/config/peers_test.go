@@ -140,6 +140,11 @@ func TestLoad_PeersValidation(t *testing.T) {
 			wantErr: "valid http(s) URL",
 		},
 		{
+			name:    "url with credentials",
+			yaml:    "  - name: host-b\n    url: http://user:secret@host-b:8001\n",
+			wantErr: "must not embed credentials",
+		},
+		{
 			name:    "duplicate name",
 			yaml:    "  - name: host-b\n    url: http://host-b:8001\n  - name: host-b\n    url: http://other:8001\n",
 			wantErr: "duplicate peer name",

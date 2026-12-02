@@ -3,7 +3,10 @@ package compose
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -22,6 +25,7 @@ const DefaultDockerfile = "Dockerfile"
 
 // File is a parsed docker-compose.yml.
 type File struct {
+	Include  []any              `yaml:"include"`
 	Services map[string]Service `yaml:"services"`
 }
 
@@ -32,6 +36,7 @@ type Service struct {
 	Ports         []any        `yaml:"ports"`
 	Healthcheck   *Healthcheck `yaml:"healthcheck"`
 	ContainerName string       `yaml:"container_name"`
+	Extends       any          `yaml:"extends"`
 }
 
 // Healthcheck keeps timings as written so an uninterpolated `${VAR}` falls back to Docker's default.
@@ -100,4 +105,82 @@ func Parse(path string) (*File, error) {
 		return nil, fmt.Errorf("parse compose file: %w", err)
 	}
 	return &f, nil
+}
+
+// maxReferencedFiles bounds the include/extends walk, which a Git push controls.
+const maxReferencedFiles = 64
+
+// ReferencedFiles returns the files the compose file at path pulls in through include: and extends: file:,
+// transitively, as existing regular paths (a missing or interpolated one is left to compose to report).
+func ReferencedFiles(path string) []string {
+	var out []string
+	seen := map[string]bool{filepath.Clean(path): true}
+	queue := []string{filepath.Clean(path)}
+	for len(queue) > 0 && len(out) < maxReferencedFiles {
+		cur := queue[0]
+		queue = queue[1:]
+		f, err := Parse(cur)
+		if err != nil {
+			continue
+		}
+		for _, ref := range f.references(filepath.Dir(cur)) {
+			if seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			if info, err := os.Stat(ref); err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			out = append(out, ref)
+			queue = append(queue, ref)
+		}
+	}
+	return out
+}
+
+// references lists the paths include: and extends: file: name, resolved against dir; env_file of an include entry counts too.
+func (f *File) references(dir string) []string {
+	var raw []string
+	for _, inc := range f.Include {
+		switch v := inc.(type) {
+		case string:
+			raw = append(raw, v)
+		case map[string]any:
+			raw = append(raw, stringsOf(v["path"])...)
+			raw = append(raw, stringsOf(v["env_file"])...)
+		}
+	}
+	for _, svc := range f.Services {
+		if ext, ok := svc.Extends.(map[string]any); ok {
+			raw = append(raw, stringsOf(ext["file"])...)
+		}
+	}
+	var out []string
+	for _, r := range raw {
+		if r == "" || strings.Contains(r, "$") {
+			continue
+		}
+		if !filepath.IsAbs(r) {
+			r = filepath.Join(dir, r)
+		}
+		out = append(out, filepath.Clean(r))
+	}
+	return out
+}
+
+// stringsOf reads a YAML scalar string or a list of them.
+func stringsOf(v any) []string {
+	switch t := v.(type) {
+	case string:
+		return []string{t}
+	case []any:
+		var out []string
+		for _, e := range t {
+			if s, ok := e.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
 }

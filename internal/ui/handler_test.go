@@ -1028,3 +1028,22 @@ func TestSSEHandler_EndsStreamWhenStateSubscriptionLags(t *testing.T) {
 
 	serveUntilReturn(t, handler, newSSEWriter(), req)
 }
+
+func TestPeerDiffsHandler_CapsTheForwardedBody(t *testing.T) {
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		chunk := strings.Repeat("x", 1<<20)
+		for range 33 {
+			_, _ = io.WriteString(w, chunk)
+		}
+	}))
+	defer peer.Close()
+	resolve := func(string, int64) (string, bool) { return peer.URL, true }
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/peers/{name}/events/{id}/diffs", PeerDiffsHandler(resolve, peer.Client()))
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/peers/host-b/events/1/diffs", nil))
+	if got := rec.Body.Len(); got != maxPeerDiffsBytes {
+		t.Fatalf("forwarded %d bytes, want exactly the cap %d", got, maxPeerDiffsBytes)
+	}
+}

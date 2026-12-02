@@ -27,6 +27,14 @@ func (d *Deployer) CurrentDisabledStacks() []string {
 	return nil
 }
 
+// CurrentDiscoveredStacks returns every stack directory of the last discovered set, disabled and entry-errored included; concurrent-safe.
+func (d *Deployer) CurrentDiscoveredStacks() []string {
+	if p := d.discoveredStacks.Load(); p != nil {
+		return slices.Clone(p.Discovered)
+	}
+	return nil
+}
+
 // CurrentProjectDirs returns a copy of the recorded stack→project-dir map, for orphan detection (ADR-0036); concurrent-safe.
 func (d *Deployer) CurrentProjectDirs() map[string]string {
 	if p := d.projectDirs.Load(); p != nil {

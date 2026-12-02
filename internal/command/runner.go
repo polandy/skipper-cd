@@ -47,7 +47,7 @@ func NewShellRunnerWithSink(timeout time.Duration, sink LineSink) ShellRunner {
 	return ShellRunner{timeout: timeout, sink: sink, waitDelay: defaultWaitDelay}
 }
 
-// Run executes name in dir with env layered on the process environment; a failure is an *ExitError.
+// Run executes name in dir; a non-nil env replaces the process environment (callers pass the full list), nil inherits it; a failure is an *ExitError.
 func (r ShellRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
 	ctx, cancel := r.commandContext(ctx)
 	defer cancel()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -170,6 +171,21 @@ func TestDeployAllStacks_DiscoveryDisabledStackNotDeployed(t *testing.T) {
 	// The parked name is published so the UI's disabled line can show it.
 	if got := d.CurrentDisabledStacks(); len(got) != 1 || got[0] != "wip" {
 		t.Errorf("CurrentDisabledStacks = %v, want [wip]", got)
+	}
+}
+
+func TestDeployAllStacks_DiscoveryPublishesErroredStackAsDiscovered(t *testing.T) {
+	repoDir, cfg := discoveryRepo(t, []string{"alpha", "bad"}, []config.Stack{
+		{Name: "bad", DeployHealthCheck: &config.HealthCheck{URL: "notaurl"}},
+	})
+	d, _, _ := discoveryDeployer(t, repoDir)
+
+	d.DeployAllStacks(context.Background(), cfg)
+
+	got := d.CurrentDiscoveredStacks()
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"alpha", "bad"}) {
+		t.Errorf("CurrentDiscoveredStacks = %v, want [alpha bad]: an errored stack is paused, not gone", got)
 	}
 }
 

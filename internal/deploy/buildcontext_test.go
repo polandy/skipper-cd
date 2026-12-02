@@ -66,6 +66,10 @@ func TestBuildContextOverride_EmptyWhenNothingToPin(t *testing.T) {
   app:
     image: nginx:1.25
 `},
+		{"https URL context stays as written", "services:\n  app:\n    build: https://github.com/acme/app.git#main\n"},
+		{"git URL context stays as written", "services:\n  app:\n    build:\n      context: git://example.com/acme/app.git\n"},
+		{"scp-style git remote stays as written", "services:\n  app:\n    build: git@github.com:acme/app.git\n"},
+		{"interpolated context stays as written", "services:\n  app:\n    build: ${BUILD_DIR}/app\n"},
 		{"absolute context stays as written", `services:
   app:
     build:
