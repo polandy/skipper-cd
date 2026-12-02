@@ -500,3 +500,31 @@ test.describe('UC16: the drawer opens at its top', () => {
     expect(geom.rowTop).toBeGreaterThanOrEqual(geom.drawerTop);
   });
 });
+
+// UC17 — the drawer says its changes are temporary; a pause reads as where it was set (config vs this session).
+test.describe('UC17: restart note and pause origin', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web', 'api'],
+      discovery: { repoConfig: 'stacks:\n  web:\n    autosync: false\n', disabled: ['web'] },
+    },
+  });
+
+  test('the note names the restart limit; chips say paused in config vs paused here', async ({
+    page,
+    skipper,
+  }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+
+    await expect(page.locator('[data-testid="autosync-drawer-note"]')).toHaveText(
+      'Changes here last until skipper restarts. Set autosync in the config to keep them.',
+    );
+    const chip = (name: string) => stackItem(page, name).locator('.reason');
+    await expect(chip('web')).toHaveText('paused in config');
+
+    await stackSwitch(page, 'api').click();
+    await expect(chip('api')).toHaveText('paused here');
+    await expect(chip('web')).toHaveText('paused in config');
+  });
+});

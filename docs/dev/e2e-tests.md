@@ -643,6 +643,10 @@ UI suite reuses.
   drawer lands focus on `global-switch` with the drawer's `scrollTop` still 0;
   once `data-settled`, the global row lies inside the drawer, not clipped above
   its edge.
+- **UC17 — Restart note and pause origin.** The drawer's `autosync-drawer-note`
+  reads "Changes here last until skipper restarts. Set autosync in the config to
+  keep them.". A stack whose config sets `autosync: false` shows the chip
+  `paused in config`; pausing another from the drawer shows `paused here`.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -1394,6 +1398,8 @@ Behaviour + computed-style only (no snapshot).
 - **UAC3 — `aria-expanded`.** The options button's `aria-expanded` follows the popover.
 - **UAC4 — Honest `aria-expanded`.** Switching views closes the popover and
   resets it to `false`.
+- **UAC5 — Hidden view title.** One `h1[data-testid="view-title"]` exists and
+  reads Deploys, then Stacks, Logs and Deploys again as the tabs are clicked.
 
 ### 4.31 UI — Maske AD: deploy-row ⋯ overflow menu (retired)
 
@@ -2564,6 +2570,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC13** | a late snapshot never overwrites a newer one | `uc-autosync.spec.ts` |
 | **UC14** | the drawer waits for server state | `uc-autosync.spec.ts` |
 | **UC15** | a re-render keeps the switch nodes | `uc-autosync.spec.ts` |
+| **UC17** | the restart note and the paused in config vs paused here chips | `uc-autosync.spec.ts` |
 | **UC16** | the drawer opens at its top | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
@@ -2672,6 +2679,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAC2** | Logs shows the bar but no options button; Stacks shows both | `uac-view-caret.spec.ts` |
 | **UAC3** | the options button's aria-expanded follows the popover | `uac-view-caret.spec.ts` |
 | **UAC4** | switching views leaves no button stuck aria-expanded | `uac-view-caret.spec.ts` |
+| **UAC5** | the hidden view title follows the active view | `uac-view-caret.spec.ts` |
 | **UAE7** | tablet — an over-long name ellipsises instead of taking a line | `uae-roster-identity.spec.ts` |
 | **UAF1** | success badge carries an icon | `uaf-status-icons.spec.ts` |
 | **UAF2** | healed badge carries an icon | `uaf-status-icons.spec.ts` |

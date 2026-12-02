@@ -69,3 +69,20 @@ test('UAC4: switching views closes the popover and resets aria-expanded', async 
   await expect(options(page)).toBeHidden();
   await expect(optionsBtn(page)).toHaveAttribute('aria-expanded', 'false');
 });
+
+// UAC5 — every view carries one visually hidden h1 naming it, kept in step on a view switch.
+test('UAC5: the hidden view title follows the active view', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  const title = page.locator('h1[data-testid="view-title"]');
+
+  await expect(title).toHaveCount(1);
+  await expect(title).toHaveText('Deploys');
+  for (const [view, text] of [
+    ['stacks', 'Stacks'],
+    ['logs', 'Logs'],
+    ['deploys', 'Deploys'],
+  ]) {
+    await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+    await expect(title).toHaveText(text);
+  }
+});
