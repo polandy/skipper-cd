@@ -27,7 +27,7 @@ func (c *Config) openUIWarning() (string, bool) {
 	if c.UIEnabled == nil || !*c.UIEnabled || c.ListenAddress != "" || len(c.AllowedHosts) != 0 {
 		return "", false
 	}
-	return "the web UI is open to every host that can reach port " + strconv.Itoa(c.Port) + ": it has no login, and listen_address and allowed_hosts are both empty — anyone on the network can read it and pause autosync; set listen_address: 127.0.0.1 behind a reverse proxy or authenticating gateway, or list the host names under allowed_hosts", true
+	return "the web UI is open to every host that can reach port " + strconv.Itoa(c.Port) + ": it has no login, and listen_address and allowed_hosts are both empty — anyone on the network can read it and pause autosync; set listen_address: 127.0.0.1 behind a reverse proxy or authenticating gateway, or list the host names under allowed_hosts; in a container leave listen_address empty and publish the port on 127.0.0.1 instead", true
 }
 
 // validateListen checks listen_address and allowed_hosts.
