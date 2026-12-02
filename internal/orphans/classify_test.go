@@ -189,6 +189,14 @@ func TestClassify_RepoPathIsRelativeToTheCloneAndEmptyOutsideIt(t *testing.T) {
 	}
 }
 
+func TestClassify_ProjectAtTheRepoRootHasNoRepoPath(t *testing.T) {
+	m := Managed{RepoDir: "/repo", BaseDir: "/repo"}
+	got := Classify([]Project{{Name: "root", WorkingDir: "/repo", Containers: cs("r-1")}}, m)
+	if len(got.Orphans) != 1 || got.Orphans[0].RepoPath != "" {
+		t.Fatalf("got %+v, want one orphan with an empty repo path, not \".\"", got.Orphans)
+	}
+}
+
 func TestClassify_StateOnlyOrphanCarriesRepoPath(t *testing.T) {
 	m := Managed{
 		RepoDir:   "/repo",

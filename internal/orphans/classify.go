@@ -119,7 +119,10 @@ func repoRelative(path, repoDir string) string {
 	if !underDir(path, repoDir) {
 		return ""
 	}
-	rel, _ := filepath.Rel(repoDir, path)
+	rel, err := filepath.Rel(repoDir, path)
+	if err != nil || rel == "." {
+		return ""
+	}
 	return rel
 }
 

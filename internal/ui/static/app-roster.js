@@ -96,7 +96,7 @@ App.roster = (function () {
     const count = document.getElementById('orphans-count');
     body.textContent = '';
     const orphaned = orphanedProjects();
-    openSectionForNewOrphans(orphaned);
+    openSectionForNewOrphans();
     // Orphaned colour only when one is present; all-unmanaged stays muted.
     count.classList.toggle('has-orphaned', orphaned.length > 0);
     const q = (rosterFilter.value || '').trim().toLowerCase();
