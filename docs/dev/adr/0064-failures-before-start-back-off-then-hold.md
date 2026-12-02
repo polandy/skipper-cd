@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Amends [ADR-0062](0062-held-changes.md).
+Accepted. Extends the hold record of [ADR-0062](0062-held-changes.md).
 
 ## Context
 

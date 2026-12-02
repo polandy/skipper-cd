@@ -147,7 +147,7 @@ A single `reconcile_interval_seconds` (global, in the style of
   already has webhooks for the low-latency path. The interval is the safety net, not
   the primary channel, so near-real-time is not a goal.
 
-## Amendment (2026-07-25): reconcile is the baseline, the webhook is optional
+## Reconcile is the baseline, the webhook is optional
 
 This ADR framed reconcile as the correctness guarantee and the webhook as a
 latency optimization, but still assumed a webhook is always configured (the "0

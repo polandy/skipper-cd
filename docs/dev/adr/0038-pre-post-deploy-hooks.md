@@ -109,7 +109,7 @@ rollback all run zero hooks.
   no other tracked change will not deploy until something else in the stack
   changes — matching how `icon`/`depends_on` edits behave.
 
-## Amendment (2026-07-19): UI surface
+## UI surface
 
 The initial feature (above, #139) is backend-only. A follow-up increment surfaces
 hooks in the web UI, read-only, **reusing existing components rather than adding

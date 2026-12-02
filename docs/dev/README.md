@@ -4,18 +4,19 @@ Documentation for people **working on** skipper-cd, not for people **using** it.
 These files deliberately live outside `docs/user/` so they are **not** published to the
 [user manual](https://polandy.github.io/skipper-cd/) — read them here on GitHub.
 
+- The rule for every ADR: it describes the current decision only. A change is edited into the ADR, never stacked as an amendment; git keeps the history. Releases are bundled weekly.
 - [`architecture.md`](architecture.md) — scope, the periphery freeze and the
   rule for the next sink or event field.
 - [`adr/`](adr/) — Architecture Decision Records: the design decisions and their
   rationale, one file per decision.
 - [`local-ci.md`](local-ci.md) — run the whole CI pipeline locally via the nix
   dev shell + `make ci`.
-- [`e2e-tests.md`](e2e-tests.md) — authoritative spec for the end-to-end tests.
+- [`e2e-tests.md`](e2e-tests.md) — the end-to-end test case IDs; CI checks the test titles against its case lines.
 - [`ui-preview.md`](ui-preview.md) — one-command seeded instance for manually
   eyeballing the web UI.
 - [`ui-design-concept.md`](ui-design-concept.md) — shared row/table/panel
   design language across the UI's views.
-- [`ui-redesign-plan.md`](ui-redesign-plan.md) — draft plan for one shared
+- [`ui-redesign-plan.md`](ui-redesign-plan.md) — the shared
   row and detail-panel design across the Stacks and Deploys views.
 - [`http-api-spec.md`](http-api-spec.md) — the read-only HTTP JSON API
   reference.
@@ -39,10 +40,6 @@ These files deliberately live outside `docs/user/` so they are **not** published
 - [`service-icons-spec.md`](service-icons-spec.md) — feature spec for service icons.
 - [`notification-digest-spec.md`](notification-digest-spec.md) — feature spec:
   one digest per run for successes, alarms still individual.
-- [`sync-windows-spec.md`](sync-windows-spec.md) — discarded proposal, kept
-  for reference only.
-- [`sops-secrets-spec.md`](sops-secrets-spec.md) — undecided proposal for
-  SOPS-encrypted env files.
 - [`nixos-drv-change-detection-spec.md`](nixos-drv-change-detection-spec.md) —
   implemented: rebuild a NixOS host only when its system derivation changed.
 

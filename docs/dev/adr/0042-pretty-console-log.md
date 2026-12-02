@@ -120,7 +120,7 @@ visibility).
 - No new dependency: color/TTY detection is `os.File.Stat().Mode()`, no
   `golang.org/x/term` (keeps `vendor/` unchanged, `vendorHash = null` intact).
 
-## Amendment (2026-08-02): the console prints each changed file's diff
+## The console prints each changed file's diff
 
 The decision above narrates *what happened*; it stops at the file name
 (`↳ nextcloud/docker-compose.yml`). The web UI does not stop there — a
@@ -173,7 +173,7 @@ file, 50 KB per deploy (`internal/deploy/events.go`). A test pins the logged
 form to the stored one, so the console can never print more than the event
 kept.
 
-## Amendment (2026-08-02): the web UI's log view mirrors this rendering
+## The web UI's log view mirrors this rendering
 
 This ADR built the narrative for the console and said it mirrors the web
 UI's *Deploys* view. The web UI's own **Logs** view was left out, and it
@@ -194,7 +194,7 @@ twice: `internal/prettylog/render.go` and `internal/ui/static/app-helpers.js`.
 Sharing one source would mean either shipping the table to the browser from
 Go (a build step this UI does not have — ADR-0035) or letting the UI import
 Go strings (it cannot). The alternative — a *different* idiom in each
-surface — is what this amendment exists to remove.
+surface — is what this section exists to remove.
 
 So the duplication is deliberate and bounded by the rule this ADR already
 set for prettylog: **a display layer owns its own strings and must not gain
@@ -214,7 +214,7 @@ breaking either.
   deploy's diff pill. The console has no pill — that asymmetry is the reason
   it prints the full one.
 
-## Amendment (2026-08-02): the idle-run narrative moves back to Debug; no verbosity key
+## The idle-run narrative moves back to Debug; no verbosity key
 
 The decision above promoted `skipping stack, no changes detected` from Debug
 to Info so a run's consideration of every stack was always visible. Measured

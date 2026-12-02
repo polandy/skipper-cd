@@ -4,8 +4,7 @@ Date: 2026-11-12
 
 ## Status
 
-Accepted. Amends [ADR-0027](0027-live-stack-health-in-ui.md) (adopts the
-batched alternative it deferred, without its `Status` scraping).
+Accepted. Adopts the batched alternative [ADR-0027](0027-live-stack-health-in-ui.md) deferred, without its `Status` scraping.
 
 ## Context
 
@@ -23,7 +22,7 @@ inside `Status`.
 One poll makes two docker calls, whatever the stack count:
 
 1. `docker ps --all --no-trunc --filter label=com.docker.compose.project.working_dir
-   --filter label=com.docker.compose.oneoff=False --format '{{.ID}}\t{{.Image}}\t…'` (see the amendment)
+   --filter label=com.docker.compose.oneoff=False --format '{{.ID}}\t{{.Image}}\t…'` (see below)
    lists every compose service container, stopped ones included and one-off
    `compose run` containers excluded — the set `compose ps --all` shows. The
    image is taken from this listing because it is the field compose ps reports
@@ -51,7 +50,7 @@ Failure handling:
   before. Malformed output is treated the same.
 - Inspect fails but printed rows: a container was removed between the two calls.
   The rows are used and the missing container reports `unknown` (see the
-  amendment).
+  below).
 - No containers: no inspect call. No stacks: no docker call.
 
 Plain docker does not interpolate `${VAR}`, so the poll no longer needs the
@@ -86,7 +85,7 @@ plumbing are removed.
   through the run-to-completion `Runner`, plus a resync path for missed events —
   more moving parts than two cheap calls per interval.
 
-## Amendment (2026-11-20): `{{.ID}}`, and a listed container inspect skips is `unknown`
+## `{{.ID}}`, and a listed container inspect skips is `unknown`
 
 The shipped inspect template began with `{{.Id}}`. The docker CLI executes an
 inspect template against its typed container struct first, whose field is

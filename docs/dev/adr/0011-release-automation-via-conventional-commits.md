@@ -34,7 +34,7 @@ without a personal access token.
 - Manual `v*` tags keep working (docker.yml still triggers on tag push),
   but should no longer be needed.
 
-## Amendment (2026-11-19): a release image ships only after CI passed on its tag
+## A release image ships only after CI passed on its tag
 
 release-please now runs with a PAT, so its `v*` tag triggers `docker.yml`
 directly (the dispatch above is gone). Until now that build ran whatever the

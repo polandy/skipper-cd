@@ -28,7 +28,7 @@ its own.
   deploy's badge, and drop Version and the time and commit. Everything dropped
   is in the open panel.
 - **Between 701 and 1199 px nothing changes.** The panel stays bound under
-  its row, as before. The phone sheet (≤ 700 px) is the amendment below.
+  its row, as before. The phone sheet (≤ 700 px) is described below.
 - **One breakpoint, two places that know it.** The CSS media query lays the
   grid out, and `matchMedia('(min-width: 1200px)')` in `app-detail.js` decides
   where the nodes go. A `change` event re-places an open detail, so a resize
@@ -72,7 +72,7 @@ its own.
   binding now assert where it sits (`detailHome`). Mask BF covers both
   placements and the resize between them.
 
-## Amendment 2026-11-20: the phone sheet
+## The phone sheet
 
 At a viewport of 700 px or narrower the open detail is a **full-screen sheet
 over the list** (plan §3.4).

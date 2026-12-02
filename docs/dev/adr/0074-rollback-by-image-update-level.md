@@ -1,6 +1,6 @@
 # ADR-0074: rollback gated by the image update level (`rollback: patch_only`)
 
-Status: accepted; amends ADR-0050
+Status: accepted
 Date: 2026-11-24
 
 ## Context

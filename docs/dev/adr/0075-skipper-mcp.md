@@ -78,7 +78,7 @@ arguments (cleaned and cut like identifiers), status, error, answer size,
 duration — never the answer. The HTTP client follows no redirect, so it only
 ever requests the fixed paths on the configured host.
 
-## Amendment 2026-12-02: logs, resources and a prompt (slice 2)
+## Logs, resources and a prompt (slice 2)
 
 **Two more read tools.** `skipper_logs` reads skipper's own log ring through
 the new `GET /api/v1/logs` (stack, minimum level, `since`, at most 500 lines).
@@ -111,7 +111,7 @@ so a resource can never show more than the tool. The `debug-stack` prompt
 walks the tools in order and ends with the fix as a Git commit; it repeats
 that untrusted fields are data.
 
-## Amendment 2026-12-02: explain, metrics and peer hosts (slice 3)
+## Explain, metrics and peer hosts (slice 3)
 
 **`skipper_explain` is rules, not a model.** It reads the roster entry, the
 stack's newest ten events, the newest `_config` and `_nixos` event, health,
@@ -158,7 +158,7 @@ key with `restrict,command=` and adds a `Match User` block with the same
 `ForceCommand`, `ExposeAuthInfo yes`, no TTY and no forwarding; the command is
 built once, so key and block cannot disagree.
 
-## Amendment 2026-12-02: retry and autosync (slice 4)
+## Retry and autosync (slice 4)
 
 **Two mutating tools, behind `--allow-mutations`.** `skipper_retry` posts
 `/api/stacks/{stack}/retry` and `skipper_autosync` posts `/api/autosync`, the

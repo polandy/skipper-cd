@@ -1,6 +1,6 @@
-# ADR-0034: Stack definitions come from the deploy repo (auto-discovery + central overrides)
+# ADR-0034: Stack definitions come from the deploy repo (auto-discovery + overrides in the host config)
 
-Status: accepted (override-file mechanism partially superseded by ADR-0043)
+Status: accepted
 Date: 2026-07-18
 
 ## Context
@@ -28,12 +28,10 @@ two-system change and leaves orphan detection heuristic.
 ArgoCD-style app manifests). Rejected: configuration scattered across many
 small files; no single place that describes the host.
 
-**A. Auto-discovery + central overrides file.** Every direct subdirectory of
+**A. Auto-discovery + central overrides.** Every direct subdirectory of
 `stacks_base_dir` containing a `docker-compose.yml` *is* a stack (name =
-directory name, defaults apply). An optional `skipper.yaml` at the root of
-`stacks_base_dir` (see the 2026-07-18 amendment) holds only the exceptions:
-`depends_on`, `env_files`, `health_check`,
-`disabled: true`, … Membership truth is the directory tree.
+directory name, defaults apply). Per-stack exceptions (`depends_on`, `env_files`, `deploy_health_check`,
+`disabled: true`, …) are overrides in the host config's `stacks:` list ([ADR-0043](0043-single-config-file.md)). Membership truth is the directory tree.
 
 - Strongest argument for: the explicit-list failure mode disappears — with a
   list, pushing a new stack directory but forgetting the list entry deploys
@@ -54,17 +52,14 @@ host; undeclared WIP directories are legitimate.
 
 ## Decision
 
-**Variant A**: stacks are auto-discovered from the repo; a `skipper.yaml` at
-the `stacks_base_dir` root carries only per-stack overrides and the `disabled: true`
-opt-out. Decided 2026-07-18 — marking the exception ("in the repo but must
+**Variant A**: stacks are auto-discovered from the repo; the host config's `stacks:` list carries only per-stack overrides and the
+`disabled: true` opt-out ([ADR-0043](0043-single-config-file.md); an in-repo override file was rejected there). Marking marking the exception ("in the repo but must
 not run") is more honest than repeating the rule ("in the repo, should run")
 for every stack, and the silent-miss failure mode of a list outweighs its
 readability edge, since `ls` on `stacks_base_dir` and the UI deploy table
 provide the inventory.
 
-The host `skipper.yml` keeps host concerns only and opts in via
-`stack_discovery: true` (mutually exclusive with a `stacks:` list; host-list
-mode is unchanged). Design details in `docs/dev/stack-discovery-spec.md`.
+The host `skipper.yml` keeps host concerns only. `stack_discovery` defaults to true; `false` selects host-list mode, where `stacks:` is the whole set. Design details in `docs/dev/stack-discovery-spec.md`.
 
 ## Consequences
 
@@ -72,22 +67,21 @@ mode is unchanged). Design details in `docs/dev/stack-discovery-spec.md`.
   rebuild. Membership and per-stack config are versioned, diffable, and
   arrive atomically with the content they describe.
 - Stack-config validation moves from skipper startup (and the nix eval
-  assertions) to sync time. Containment rule: an unparseable `skipper.yaml`
+  assertions) to sync time. Containment rule: a file-level error (an unreadable repo or a leftover `skipper.yaml`)
   fails the sync's stack phase loudly (reserved `_config` event key, nothing
   deploys; the nixos phase is host-config-driven and unaffected); *semantic*
   errors (unknown override entry, broken `depends_on` edge, cycle, invalid
   field) fail only the affected stacks — their dependents `block`, the rest
   deploy. Errors with a known file location carry a `>`-marked excerpt of
-  the offending `skipper.yaml` lines in their message, so the failed row's
+  the offending config lines in their message, so the failed row's
   error panel shows the config, not just its name.
 - The per-stack effective config becomes a hashed input (invariant 2 grows
   one entry), keyed by the `skipper.yaml` path (at `stacks_base_dir`) so the UI
   attributes the change to that file and shows its real git diff. Only deploy-shaping
-  fields are hashed (`working_dir`, `env_files`, `watch_dirs`,
-  `on_demand_containers`, `health_check`) — display-only (`icon`),
+  fields are hashed (`project_directory`, `env_files`, `watch_dirs`,
+  `on_demand_containers`, `deploy_health_check`) — display-only (`icon`),
   runtime-only (`self_heal`), and ordering-only (`depends_on`) fields never
-  redeploy. Enabling discovery redeploys every stack once (new hash input);
-  accepted.
+  redeploy. 
 - Two deliberate v1 limitations: a per-stack `autosync` override is not
   available in discovery mode (the autosync controller's config baseline is
   fixed at startup; global autosync + UI overrides work), and self-heal
@@ -101,25 +95,9 @@ mode is unchanged). Design details in `docs/dev/stack-discovery-spec.md`.
   env wiring, and ordering — acceptable for the single-admin homelab this
   targets, and no different from ArgoCD's model.
 
-## Amendment (2026-07-18): override file lives at `stacks_base_dir`, not the repo root
+## Each stack validated against its compose file at discovery
 
-The override file is read from `<stacks_base_dir>/skipper.yaml`, not the repo
-root as originally shipped. Relative `env_files`/`watch_dirs` paths resolve
-against `stacks_base_dir` too, next to the stacks they configure.
-
-Motivation: one deploy repo can serve several hosts that each watch a
-*different* subtree (in the homelab, `/etc/nixos` is the deploy repo; the main
-host watches `modules/`, a second host watches `system/<host>/modules/`). A
-single repo-root `skipper.yaml` is shared by all of them, and an override entry
-for a stack a host does not discover is an entry-level error ("no stack
-directory …"). Anchoring the file at `stacks_base_dir` gives each watched
-subtree its own `skipper.yaml`, so the per-host stack sets — and their
-overrides — stay disjoint. Discovery is not yet enabled anywhere, so there is
-no compatibility cost.
-
-## Amendment (2026-07-20): each stack validated against its compose file at discovery
-
-Because discovery runs against the repo clone every sync, `LoadRepoStacks` now
+Because discovery runs against the repo clone every sync, `LoadRepoStacks`
 validates each discovered stack up front instead of leaving it to the deploy:
 its `docker-compose.yml` must parse, any relative (in-repo) `env_files`/
 `watch_dirs` must exist, and any `rollout` service must be present and eligible

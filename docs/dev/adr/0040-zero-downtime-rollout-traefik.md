@@ -151,6 +151,6 @@ in tests.
   ADR-0034 (stack discovery / `ConfigHash`), ADR-0038 (hooks — the
   excluded-from-hashing precedent).
 
-## Amendment 2026-12-02: a later canary failure with services already switched
+## A later canary failure with services already switched
 
 The "old one keeps serving" guarantee only holds for the first rolled service. When a later service's canary fails after earlier services were cut over, their old containers are already removed, so a clean `rolled_back` would be false. The failure now goes through the regular git-restore rollback (ADR-0050 applies: with rollback disabled the deploy is `failed` and the error names the services already switched). A canary still starting is unchanged (`failed`, held), and its error also names the switched services.

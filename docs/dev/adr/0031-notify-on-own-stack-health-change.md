@@ -83,7 +83,7 @@ stacks and compares each service's status to its last accepted status:
   poll never reaches the debounce threshold, so it does not spam. A dedicated
   per-service cooldown was deliberately **not** built at first, with the slow
   flapper (period longer than the debounce window) named as the revisit
-  trigger; that trigger fired — see the amendment below for the opt-in
+  trigger; that trigger fired — see the opt-in below
   `alert_cooldown_seconds`.
 - **Alert policy**: an alert fires only for a transition **into `unhealthy`**
   ("newly failed") and for **`unhealthy → healthy`** ("recovered"), so a fired
@@ -91,7 +91,7 @@ stacks and compares each service's status to its last accepted status:
   `stopped` are **recorded and logged but never alert** — an intentional
   `docker compose down` must not page. This is also what keeps on-demand
   (Sablier-style) stacks quiet: an exited `on_demand_containers` container
-  classifies as `stopped` whatever its exit code (see the ADR-0027 amendment),
+  classifies as `stopped` whatever its exit code (see ADR-0027),
   so skipper's own post-deploy stop and every scheduler-driven idle→run→idle
   cycle stay silent instead of paging unhealthy/recovered on each deploy.
 - **`unknown` is not a transition.** A failed `ps` (docker hiccup) yields
@@ -351,12 +351,12 @@ implementation PR is backend-only and deliberately exposes no unused API.
   history are valuable on their own (and host-b currently has no local
   signal-api); omitting the `health_watch` section is the off switch.
 
-## Amendment (2026-07-17): per-service alert cooldown
+## Per-service alert cooldown
 
 The original decision left a dedicated cooldown deliberately unbuilt, naming a
 **slow flapper** — a service whose flap period is longer than the debounce
 window — as the revisit trigger: every cycle passes the debounce, so every
-cycle pages fail *and* recovery. This amendment adds that cooldown, on by
+cycle pages fail *and* recovery. The per-service cooldown is on by
 default.
 
 ### Semantics
@@ -395,7 +395,7 @@ default.
   early nor forgets an owed catch-up. Old state files without the map load
   as "never alerted" — the first transition after upgrade delivers normally.
 
-### Alternatives considered (amendment)
+### Alternatives considered (cooldown)
 
 - **One cooldown per service across both directions.** Simpler record, but it
   delays the all-clear of an ordinary incident (recovery within the window of
