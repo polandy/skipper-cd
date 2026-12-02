@@ -50,7 +50,12 @@ func NewClient(api, hostHeader string) (*Client, error) {
 	if hostHeader == "" {
 		hostHeader = u.Host
 	}
-	return &Client{base: u, host: hostHeader, http: &http.Client{Timeout: requestTimeout}}, nil
+	return &Client{base: u, host: hostHeader, http: &http.Client{Timeout: requestTimeout, CheckRedirect: refuseRedirect}}, nil
+}
+
+// refuseRedirect keeps every request on the configured host and fixed paths; the 3xx becomes a status error.
+func refuseRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
 }
 
 // get decodes the JSON answer of GET path?query into out.

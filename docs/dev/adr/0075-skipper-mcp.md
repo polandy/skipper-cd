@@ -66,14 +66,17 @@ command lines are cleaned and redacted, not framed.
 **Size limits.** One tool result is at most `--max-bytes` (32 KiB) as sent,
 counting both copies of the JSON (the text content and the structured content
 the SDK adds for the output schema): the longest list, down to the changed
-files of one event, is halved until it fits and the answer says
+files of one event, is halved until it fits (a diff first loses half its
+lines, and is dropped only at one line) and the answer says
 `"truncated": true`.
 Diff lines share one budget per event (`--max-diff-lines`, 300); lines over
 1000 runes and untrusted texts over 4000 runes are cut with a marker.
 
 **Audit line on stderr.** Each call writes one JSON line: time, client
 (`--client` plus the key fingerprint sshd exposes with `ExposeAuthInfo`), tool,
-arguments, status, error, answer size, duration — never the answer.
+arguments (cleaned and cut like identifiers), status, error, answer size,
+duration — never the answer. The HTTP client follows no redirect, so it only
+ever requests the fixed paths on the configured host.
 
 ## Consequences
 

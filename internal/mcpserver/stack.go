@@ -77,7 +77,7 @@ type stackHealth struct {
 }
 
 func (o *stackOut) shrink() bool {
-	var queued, services []string
+	var queued, services, pre, post []string
 	var svcHealth []health.ServiceHealth
 	if o.Queued != nil {
 		queued = o.Queued.ChangedFiles
@@ -88,7 +88,10 @@ func (o *stackOut) shrink() bool {
 	if o.Health != nil {
 		svcHealth = o.Health.Services
 	}
-	switch longest(len(o.RecentDeploys), len(o.Recent), len(o.Watched), len(queued), len(services), len(svcHealth)) {
+	if o.Hooks != nil {
+		pre, post = o.Hooks.PreDeploy, o.Hooks.PostDeploy
+	}
+	switch longest(len(o.RecentDeploys), len(o.Recent), len(o.Watched), len(queued), len(services), len(svcHealth), len(pre), len(post)) {
 	case 0:
 		return halve(&o.RecentDeploys)
 	case 1:
@@ -101,6 +104,10 @@ func (o *stackOut) shrink() bool {
 		return halve(&o.Rollout.Services)
 	case 5:
 		return halve(&o.Health.Services)
+	case 6:
+		return halve(&o.Hooks.PreDeploy)
+	case 7:
+		return halve(&o.Hooks.PostDeploy)
 	}
 	return false
 }

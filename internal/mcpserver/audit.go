@@ -49,7 +49,7 @@ func (a *AuditLog) log(tool string, args any, err error, bytes int, took time.Du
 	if a == nil {
 		return
 	}
-	line := auditLine{Time: a.now().UTC(), Client: a.client, Tool: tool, Args: args, Status: "ok", Bytes: bytes, DurationMs: took.Milliseconds()}
+	line := auditLine{Time: a.now().UTC(), Client: a.client, Tool: tool, Args: auditArgs(args), Status: "ok", Bytes: bytes, DurationMs: took.Milliseconds()}
 	if err != nil {
 		line.Status, line.Error = "error", capRunes(clean(err.Error()), maxAuditErrorRunes, "…")
 	}
@@ -84,4 +84,33 @@ func SSHKeyFingerprint(path string) string {
 		return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
 	}
 	return ""
+}
+
+// auditArgs is args with every string cleaned like an identifier, so a pasted secret or a huge value stays out of the log.
+func auditArgs(args any) any {
+	b, err := json.Marshal(args)
+	if err != nil {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return nil
+	}
+	return identStrings(v)
+}
+
+func identStrings(v any) any {
+	switch x := v.(type) {
+	case string:
+		return ident(x)
+	case map[string]any:
+		for k, e := range x {
+			x[k] = identStrings(e)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = identStrings(e)
+		}
+	}
+	return v
 }

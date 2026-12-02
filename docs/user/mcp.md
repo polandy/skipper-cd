@@ -69,7 +69,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 
 ## Audit log
 
-Each tool call writes one JSON line to stderr. Over ssh that stream goes back to the agent, which keeps it in its MCP log; to keep a copy on the host instead, redirect it in the forced command (`command="skipper-mcp --api … 2>>/var/log/skipper-mcp/audit.log"`, a file the user may write). The line names the time, the client (`--client` and, with `ExposeAuthInfo`, the key fingerprint), the tool, its arguments, `ok` or the error, the answer size and the duration — never the answer itself.
+Each tool call writes one JSON line to stderr. Over ssh that stream goes back to the agent, which keeps it in its MCP log; to keep a copy on the host instead, redirect it in the forced command (`command="skipper-mcp --api … 2>>/var/log/skipper-mcp/audit.log"`, a file the user may write). The line names the time, the client (`--client` and, with `ExposeAuthInfo`, the key fingerprint), the tool, its arguments (masked and cut like names), `ok` or the error, the answer size and the duration — never the answer itself.
 
 ```json
 {"time":"2026-11-20T09:14:03Z","client":"laptop SHA256:…","tool":"skipper_deploy","args":{"id":812},"status":"ok","bytes":5120,"duration_ms":14}

@@ -3,12 +3,16 @@ package mcpserver
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
+	"github.com/polandy/skipper-cd/internal/roster"
 )
 
 var allTools = []string{"skipper_overview", "skipper_stack", "skipper_deploys", "skipper_deploy", "skipper_audit", "skipper_health"}
@@ -469,5 +473,56 @@ func TestOnlyGetRequestsReachTheAPI(t *testing.T) {
 		if !strings.HasPrefix(p, "GET /api/") {
 			t.Errorf("request %s is not a GET on the API", p)
 		}
+	}
+}
+
+func TestDeploy_OneLargeDiffIsCutNotDropped(t *testing.T) {
+	f := newFakeSkipper()
+	f.add(events.DeployEvent{ID: 1, Timestamp: t0, Stack: "a", Status: events.StatusFailed,
+		Diffs: map[string]string{"a/app.conf": strings.Repeat("+"+strings.Repeat("y", 60)+"\n", 300)}})
+	var out deployOut
+	connect(t, f, nil).ok(t, "skipper_deploy", map[string]any{"id": 1}, &out)
+	if !out.Truncated || len(out.Diffs) != 1 || out.Diffs[0].Diff == nil {
+		t.Fatalf("truncated=%v diffs=%+v, want the one diff kept", out.Truncated, out.Diffs)
+	}
+	d := out.Diffs[0]
+	if d.Shown == 0 || d.Shown >= 300 || strings.Count(d.Diff.Text, "\n")+1 != d.Shown {
+		t.Errorf("shown=%d lines in text=%d, want a cut diff whose text matches shown", d.Shown, strings.Count(d.Diff.Text, "\n")+1)
+	}
+}
+
+func TestStack_ManyHooksTruncateInsteadOfFailing(t *testing.T) {
+	f := scenario()
+	st := f.states[events.StateStacks].(roster.State)
+	hooks := make([]string, 3000)
+	for i := range hooks {
+		hooks[i] = fmt.Sprintf("/usr/local/bin/notify --step %d", i)
+	}
+	st.Roster[0].Hooks = &roster.Hooks{PreDeploy: hooks}
+	var out stackOut
+	connect(t, f, nil).ok(t, "skipper_stack", map[string]any{"stack": "gitea"}, &out)
+	if !out.Truncated || out.Hooks == nil || len(out.Hooks.PreDeploy) == 0 || len(out.Hooks.PreDeploy) >= len(hooks) {
+		t.Errorf("truncated=%v hooks=%+v", out.Truncated, out.Hooks)
+	}
+}
+
+func TestClientDoesNotFollowRedirects(t *testing.T) {
+	var redirected, followed atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/elsewhere" {
+			followed.Store(true)
+			return
+		}
+		redirected.Store(true)
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	client, err := NewClient(srv.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := connectClient(t, newFakeSkipper(), client).call(t, "skipper_overview", nil)
+	if !redirected.Load() || followed.Load() || !res.IsError {
+		t.Errorf("redirected=%v followed=%v error=%v, want the redirect refused", redirected.Load(), followed.Load(), res.IsError)
 	}
 }

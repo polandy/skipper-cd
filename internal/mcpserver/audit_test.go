@@ -62,3 +62,15 @@ func TestSSHKeyFingerprint(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditLog_ArgsAreRedactedAndCut(t *testing.T) {
+	h := connect(t, scenario(), nil)
+	h.call(t, "skipper_stack", map[string]any{"stack": "x TOKEN=" + plantedSecret + strings.Repeat("z", 5000)})
+	got := h.audit.String()
+	if strings.Contains(got, plantedSecret) || strings.Contains(got, strings.Repeat("z", maxIdentRunes+1)) {
+		t.Errorf("audit args not redacted or cut: %d bytes", len(got))
+	}
+	if !strings.Contains(got, `"stack":"x TOKEN=***`) {
+		t.Errorf("audit line lost the argument: %s", got)
+	}
+}

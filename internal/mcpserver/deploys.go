@@ -148,11 +148,29 @@ type diffOut struct {
 func (o *deployOut) shrink() bool {
 	switch longest(len(o.Diffs), len(o.Commits), len(o.FileChanges), len(o.ChangedFiles), len(o.ImageChanges)) {
 	case 0:
-		return halve(&o.Diffs)
+		return o.halveLargestDiff() || halve(&o.Diffs)
 	case 1:
 		return halve(&o.Commits)
 	}
 	return o.deploySummary.shrink()
+}
+
+// halveLargestDiff shows half the lines of the diff showing the most; false when none shows more than one.
+func (o *deployOut) halveLargestDiff() bool {
+	at := -1
+	for i, d := range o.Diffs {
+		if d.Shown > 1 && (at < 0 || d.Shown > o.Diffs[at].Shown) {
+			at = i
+		}
+	}
+	if at < 0 {
+		return false
+	}
+	d := &o.Diffs[at]
+	d.Shown /= 2
+	lines := strings.SplitN(d.Diff.Text, "\n", d.Shown+1)
+	d.Diff.Text = strings.Join(lines[:d.Shown], "\n")
+	return true
 }
 
 func (t *tools) deploy(ctx context.Context, in deployIn) (*deployOut, string, error) {
