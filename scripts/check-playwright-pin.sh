@@ -1,17 +1,7 @@
 #!/usr/bin/env sh
-# Fail if the Playwright version drifts apart across the places that pin it.
-#
-# The CI container renders the visual baselines and the npm package drives the
-# comparison; when the two disagree the symptom is a font-rasterisation pixel
-# diff, not an error message, so nothing points at the version. This check turns
-# that into a named failure.
-#
-# Not covered here: the browser binary the flake supplies comes from nixpkgs
-# (pkgs.playwright-driver), whose version is not a literal in flake.nix. The
-# comment next to it states the version it is matched to, and that comment IS
-# compared below — so a flake bump that moves the driver must update the comment
-# and will be caught here. Local runs compare behaviour rather than pixels
-# (docs/dev/e2e-tests.md §5), so a drift there is far less damaging than in CI.
+# Fail if the Playwright version drifts apart across the places that pin it; drift shows only as a pixel diff.
+# The flake's driver version is not a literal, so the comment next to it is what gets compared.
+# Local runs compare behaviour, not pixels (docs/dev/e2e-tests.md §5), so drift matters most in CI.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -19,8 +9,7 @@ cd "$(dirname "$0")/.."
 fail=0
 expected=''
 
-# report <file> <version> — record one pin, and flag it when it disagrees with
-# the first one seen.
+# report <file> <version> flags a pin that disagrees with the first one seen.
 report() {
 	printf '  %-40s %s\n' "$1" "$2"
 	if [ -z "$expected" ]; then

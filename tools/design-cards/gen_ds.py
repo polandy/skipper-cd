@@ -299,7 +299,6 @@ def page(title, layout, bodies, extra_css=""):
 
 cards = {}
 
-# ── Foundations: Colors ─────────────────────────────────────────
 colors_css = """
 .depth{border-radius:12px;padding:14px;border:1px solid var(--border)}
 .depth div{border-radius:10px;padding:14px;margin-top:10px;border:1px solid var(--border-lit)}
@@ -349,7 +348,6 @@ def colors_body(P):
 cards["foundations/colors.html"] = ("Foundations", "Colors & semantic tokens", page(
     "Colors &amp; semantic tokens", "side", (colors_body(MOCHA), colors_body(LATTE)), colors_css))
 
-# ── Foundations: Typography ─────────────────────────────────────
 typo_css = """
 .spec{padding:14px 16px}
 .spec .line{display:flex;align-items:baseline;gap:14px;padding:9px 0;flex-wrap:wrap}
@@ -377,7 +375,6 @@ typo_body = """
 cards["foundations/typography.html"] = ("Foundations", "Typography", page(
     "Typography", "side", (typo_body, typo_body), typo_css))
 
-# ── Foundations: Surfaces & effects ─────────────────────────────
 surf_css = """
 .fx{display:grid;grid-template-columns:1fr;gap:14px}
 .fxcard{background:var(--bg-base);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;position:relative;overflow:hidden}
@@ -406,7 +403,6 @@ surf_body = """
 cards["foundations/surfaces-effects.html"] = ("Foundations", "Surfaces, grid & glow", page(
     "Surfaces &amp; effects", "side", (surf_body, surf_body), surf_css))
 
-# ── Navigation: Header ──────────────────────────────────────────
 def hdr_body(light):
     return f"""
 <h2 class="overline sec">Idle &middot; connected</h2>
@@ -422,7 +418,6 @@ def hdr_body(light):
 cards["navigation/header.html"] = ("Navigation", "App header", page(
     "Header", "stack", (hdr_body(False), hdr_body(True))))
 
-# ── Controls: Badges & pills ────────────────────────────────────
 badge_body = f"""
 <h2 class="overline sec">Status badges &mdash; one per deploy outcome</h2>
 <div class="card" style="padding:18px"><div class="row-flex">
@@ -449,7 +444,6 @@ badge_body = f"""
 cards["controls/badges-pills.html"] = ("Controls", "Status badges & pills", page(
     "Badges &amp; pills", "side", (badge_body, badge_body)))
 
-# ── Controls: Toggles & indicators ──────────────────────────────
 tgl_body = """
 <h2 class="overline sec">Filter toggles &mdash; header controls, localStorage-persisted</h2>
 <div class="card" style="padding:18px"><div class="row-flex" style="gap:28px">
@@ -473,7 +467,6 @@ tgl_body = """
 cards["controls/toggles-indicators.html"] = ("Controls", "Toggles & indicators", page(
     "Toggles &amp; indicators", "side", (tgl_body, tgl_body)))
 
-# ── Patterns: Deploy table ──────────────────────────────────────
 table_body = f"""
 <div class="event-list-header"><span>Time</span><span>Stack</span><span>Status</span><span>Duration</span><span>Files</span></div>
 <div class="event-list">
@@ -490,7 +483,6 @@ table_body = f"""
 cards["patterns/deploy-table.html"] = ("Patterns", "Deploy table", page(
     "Deploy table", "stack", (table_body, table_body)))
 
-# ── Patterns: Expandable panels ─────────────────────────────────
 panels_body = f"""
 <h2 class="overline sec">Files panel &mdash; plain list when the event has no stored diffs</h2>
 <div class="files-list"><span class="file-path">stacks/monitoring/docker-compose.yml</span><br><span class="file-path">stacks/monitoring/prometheus/prometheus.yml</span><br><span class="file-path">stacks/monitoring/.env</span></div>
@@ -504,7 +496,6 @@ panels_body = f"""
 cards["patterns/expandable-panels.html"] = ("Patterns", "Files, diff & error panels", page(
     "Expandable panels", "side", (panels_body, panels_body)))
 
-# ── Patterns: Logs view ─────────────────────────────────────────
 def logline(time, level, msg, attrs="", cmd=""):
     if cmd:
         mid = f'<span class="log-cmd">[{cmd}]</span>'
@@ -538,7 +529,6 @@ logs_body = f"""
 cards["patterns/logs-view.html"] = ("Patterns", "Logs view", page(
     "Logs view", "side", (logs_body, logs_body)))
 
-# ── Patterns: Empty state & separators ──────────────────────────
 empty_body = f"""
 <h2 class="overline sec">Empty state &mdash; before any event arrives</h2>
 <div class="card"><div class="empty-state">{RADAR_SVG}<p>Awaiting deployment events...</p></div></div>
@@ -552,7 +542,6 @@ empty_body = f"""
 cards["patterns/empty-states.html"] = ("Patterns", "Empty state & separators", page(
     "Empty state &amp; separators", "side", (empty_body, empty_body)))
 
-# ── Screens: Desktop dashboard ──────────────────────────────────
 def desk_body(light):
     return f"""
 {header_html(deploying=True, conn=("", "connected"), light=light)}
@@ -574,7 +563,6 @@ def desk_body(light):
 cards["screens/dashboard-desktop.html"] = ("Screens", "Dashboard — desktop", page(
     "Dashboard", "stack", (desk_body(False), desk_body(True))))
 
-# ── Screens: Mobile ─────────────────────────────────────────────
 mob_css = """
 .frame{width:390px;max-width:100%;margin:0 auto;background:var(--bg-deep);border:1px solid var(--border-lit);
   border-radius:24px;overflow:hidden;position:relative}
@@ -616,7 +604,6 @@ mob_body = f"""
 cards["screens/dashboard-mobile.html"] = ("Screens", "Dashboard — mobile ≤700px", page(
     "Dashboard &mdash; mobile", "side", (mob_body, mob_body), mob_css))
 
-# ── write out ───────────────────────────────────────────────────
 for path, (group, name, html) in cards.items():
     f = OUT / path
     f.parent.mkdir(parents=True, exist_ok=True)
