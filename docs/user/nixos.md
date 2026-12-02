@@ -103,7 +103,7 @@ The sandbox depends on `nixosRebuild`:
 | `enable` | bool | `false` | Enable the skipper-cd systemd service. |
 | `package` | package | — | The skipper-cd derivation to use. |
 | `configFile` | path | — | Absolute path to `skipper.yml`. |
-| `stateDir` | string | `/var/lib/skipper` | The directory the service may write: deploy state and the repository clone. skipper keeps its state next to `repo_dir`, so when you change it also set `repo_dir: <stateDir>/repo` in `skipper.yml`. A path under `/var/lib` becomes the unit's `StateDirectory`; any other path is created by `systemd-tmpfiles` (`0700`, `root`). |
+| `stateDir` | string | `/var/lib/skipper` | The directory the service may write: deploy state and the repository clone. skipper keeps its state in `state_dir` (default: the parent of `repo_dir`), so when you change it also set `state_dir: <stateDir>` (or `repo_dir: <stateDir>/repo`) in `skipper.yml`. A path under `/var/lib` becomes the unit's `StateDirectory`; any other path is created by `systemd-tmpfiles` (`0700`, `root`). |
 | `docker.enable` | bool | `true` | Whether the host runs Docker Compose stacks. Set `false` on a host that only uses skipper-cd for `nixos_rebuild`: the service then neither requires `docker.service` nor joins the `docker` group, and the Docker CLI is left off its `PATH`. See [Host Without Docker](#host-without-docker). |
 | `nixosRebuild` | bool | `false` | Set when `nixos_rebuild` is configured in `skipper.yml`. Relaxes the systemd sandboxing so `nixos-rebuild` can run (see above). |
 | `stopTimeout` | string | `15min` | systemd `TimeoutStopSec`. On shutdown skipper-cd waits for an in-flight deploy to finish; keep this longer than a typical deploy run or systemd will kill the service mid-deploy. |
