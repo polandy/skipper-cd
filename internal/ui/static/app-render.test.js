@@ -1,7 +1,4 @@
-// Unit layer for the pure HTML-string render layer (app-render.js). Runs with
-// the Node built-in test runner — `node --test` (or `make ui-unit`), no build
-// step, no dependencies. Like app-helpers.test.js it is neither embedded nor
-// served, so it never ships in the binary.
+// Unit layer for app-render.js: `node --test` (`make ui-unit`). Not embedded or served.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const r = require('./app-render.js');
@@ -61,8 +58,7 @@ test('versionChipHTML frames the body with an escaped service label, aria and ti
 
 test('versionChipHTML groups the change tokens so a wrap never splits a version', () => {
   const html = r.versionChipHTML('web', '<span>1.5</span><span>→</span><span>1.6</span>', 'a', 't');
-  // Label outside the group, every change token inside it: the only wrap
-  // opportunity is between the service name and the change.
+  // Only wrap opportunity is between the service name and the change.
   assert.match(
     html,
     /<span class="td-svc">web<\/span><span class="td-val"><span>1\.5<\/span><span>→<\/span><span>1\.6<\/span><\/span>/,
@@ -136,8 +132,6 @@ test('changeCellHTML prints no count for a single change', () => {
   const html = r.changeCellHTML([{ service: 'web', old: 'app:1', new: 'app:2' }]);
   assert.doesNotMatch(html, /ver-count/);
 });
-
-// --- change chips (which container a change without a new image reached) ---
 
 test('changeChipsHTML names the services a compose change reached', () => {
   const html = r.changeChipsHTML(
@@ -314,8 +308,7 @@ test('badgeHTML stacks heal_exhausted on two lines', () => {
   assert.match(html, /<span class="badge-lbl"><span>self-heal<\/span><span>failed<\/span><\/span>/);
 });
 
-// A peer's audit record or roster snapshot is relayed verbatim, so its status
-// is untrusted: it must never reach the markup as anything but escaped text.
+// A relayed peer status is untrusted: it must reach the markup only as escaped text.
 const XSS = '"><img src=x onerror=alert(1)>';
 
 test('badgeHTML escapes an unknown status and gives it the neutral class', () => {
@@ -366,7 +359,6 @@ test('healthHistoryHTML renders newest-first phases with held durations from now
     'data-testid="health-phase" data-health="healthy"',
     'data-testid="health-phase" data-health="unhealthy"',
   ]);
-  // Current phase: held since its start up to nowMs; older phase: until the newer began.
   assert.match(html, /<span>for 5m<\/span>/);
   assert.match(html, /<span>1h<\/span>/);
   assert.doesNotMatch(html, /health-phase-commit/);
@@ -428,15 +420,12 @@ test('healthHistoryHTML folds routine cycles behind a summary line, a toggle and
     'https://forge.example/repo',
     Date.parse('2026-08-09T12:05:00Z'),
   );
-  // The head line carries the folded start; the rest is one summary line.
   assert.equal((html.match(/data-testid="health-phase"/g) || []).length, 1);
   assert.match(html, /up in 1m/);
   assert.match(html, /data-testid="health-fold"/);
   assert.match(html, /hp-count">2<\/span> more starts since/);
   assert.match(html, /up in ≤1m/);
-  // The correlated deploys ride the summary as commit chips.
   assert.equal((html.match(/data-testid="health-fold-commit"/g) || []).length, 2);
-  // The raw list stays reachable behind the toggle, without duplicate testids.
   assert.match(html, /data-testid="health-fold-toggle"[^>]*>all 7 phases</);
   const raw = html.split('class="hp-raw"')[1];
   assert.ok(raw);
@@ -445,8 +434,7 @@ test('healthHistoryHTML folds routine cycles behind a summary line, a toggle and
 });
 
 test('healthHistoryHTML caps the summary commit chips and counts the rest', () => {
-  // Six deploy-correlated cycles, one every two hours. The newest start is
-  // absorbed into the head line, so five reach the summary: three chips + "+2".
+  // The newest start is absorbed into the head line: five reach the summary (three chips + "+2").
   const HOUR = 3600000;
   const iso = (ms) => new Date(ms).toISOString().replace('.000', '');
   const base = Date.parse('2026-08-09T12:00:00Z');
@@ -474,8 +462,6 @@ test('healthHistoryHTML points the fold toggle at the raw list it reveals', () =
   const withID = r.healthHistoryHTML(phases, '', Date.parse('2026-08-09T12:05:00Z'), { id: 'h7' });
   assert.match(withID, /aria-expanded="false" aria-controls="hp-raw-h7"/);
   assert.match(withID, /<div class="hp-raw" id="hp-raw-h7">/);
-  // Without an id there is nothing unique to point at — the attribute is left off
-  // rather than pointing at a duplicate.
   const noID = r.healthHistoryHTML(phases, '', Date.parse('2026-08-09T12:05:00Z'));
   assert.doesNotMatch(noID, /aria-controls/);
   assert.match(noID, /<div class="hp-raw">/);
@@ -537,8 +523,7 @@ test('healthStripHTML renders one duration-weighted segment per phase, oldest fi
     'data-health="starting"',
     'data-health="unhealthy"',
   ]);
-  // flex-grow carries the duration in seconds: 1h59m healthy, 1m starting,
-  // 5m (so far) unhealthy — and the current segment's title says so.
+  // flex-grow carries the duration in seconds.
   assert.match(html, /flex-grow:7140/);
   assert.match(html, /flex-grow:60/);
   assert.match(html, /flex-grow:300/);
@@ -712,8 +697,7 @@ test("rosterHealthHTML is the row's health word: a dot and the status, not a con
   assert.doesNotMatch(html, /<button/);
 });
 
-// Fixed clock + a queue entry two minutes old: the autosync row renderers take
-// the clock as a parameter, so their wait text is asserted exactly, not raced.
+// Fixed clock: the renderers take it as a parameter, so wait text is asserted exactly.
 const NOW = Date.parse('2026-07-28T12:00:00Z');
 const queuedItem = {
   since: new Date(NOW - 120000).toISOString(),
@@ -724,7 +708,6 @@ test('autosyncDetailHTML reports the wait for a queued stack', () => {
   const html = r.autosyncDetailHTML({ name: 'web', effective: true }, queuedItem, NOW);
   assert.match(html, /2 files/);
   assert.match(html, /data-testid="wait-cell">2m</);
-  // Singular for exactly one changed file.
   assert.match(
     r.autosyncDetailHTML(
       { effective: true },
@@ -760,14 +743,13 @@ test('autosyncReasonChipHTML prefers the queue item reason over the snapshot', (
     r.autosyncReasonChipHTML({ effective: false }, undefined),
     '<span class="reason reason-global">global</span>',
   );
-  // An unknown reason is escaped text on the neutral class, never markup.
+  // An unknown reason is escaped text, never markup.
   const odd = r.autosyncReasonChipHTML({ effective: false }, { reason: XSS });
   assert.doesNotMatch(odd, /<img/);
   assert.equal(
     odd,
     '<span class="reason reason-unknown">"&gt;&lt;img src=x onerror=alert(1)&gt;</span>',
   );
-  // A running stack is never tagged, whatever the queue says.
   assert.equal(r.autosyncReasonChipHTML({ effective: true }, { reason: 'stack' }), '');
 });
 
@@ -856,7 +838,6 @@ test('runListHTML leads with the active stack and numbers the rest in order', ()
   const html = r.runListHTML(['web'], ['db', 'cache']);
   const details = [...html.matchAll(/class="run-detail">([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(details, ['deploying now', 'next', 'then']);
-  // The active row carries the ship glyph, the waiting ones their queue position.
   assert.ok(html.includes(`class="run-badge ship">${r.SHIP_ICON}<`), `ship badge missing: ${html}`);
   const positions = [...html.matchAll(/class="run-badge">(\d+)</g)].map((m) => m[1]);
   assert.deepEqual(positions, ['1', '2']);
@@ -948,12 +929,10 @@ test('watchedPanelHTML lists the watched files and appends the settings entry', 
 });
 
 test('watchedPanelHTML counts the settings entry in the lead', () => {
-  // The synthetic config entry is a hashed input like any file, so it must be
-  // part of the count the lead phrases — one file plus it reads as plural.
+  // The synthetic config entry is a hashed input: one file plus it reads as plural.
   const entry = { watched: ['compose.yaml'], watched_config: true };
   assert.match(r.watchedPanelHTML(entry, 'b'), /A deploy runs when any of these change:/);
-  // Counter-probe: had the panel passed the file count alone, the lead would
-  // have come out singular — so the assertion above really does discriminate.
+  // Counter-probe: the file count alone would read singular, so the assertion above discriminates.
   assert.match(r.watchedLeadHTML(entry, 1, 'b'), /A deploy runs when this file changes:/);
 });
 
@@ -976,7 +955,6 @@ test('driftListHTML lists the drifted services with their status', () => {
   ]);
   const names = [...html.matchAll(/class="hd-name">([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(names, ['web', 'db']);
-  // The status doubles as a CSS-class suffix and as the visible text.
   assert.match(html, /class="hd-status hd-exited">exited</);
 });
 
@@ -984,8 +962,7 @@ test('driftListHTML escapes the drifted service name and status', () => {
   const html = r.driftListHTML([{ name: 'a<b&"c"', status: 'x"y' }]);
   assert.ok(!html.includes('a<b&"c"'), `raw name leaked: ${html}`);
   assert.match(html, /class="hd-name">a&lt;b&amp;"c"</);
-  // The status lands in an attribute and in text, so it takes the two different
-  // escapes: the quote must die inside the class, but stays as typed in the text.
+  // Attribute and text take different escapes: the quote dies inside the class, stays as typed in the text.
   assert.match(html, /class="hd-status hd-x&quot;y">x"y</);
 });
 
@@ -1005,7 +982,7 @@ test('diffContentHTML tags each line with its diff class', () => {
   const html = r.diffContentHTML('@@ -1 +1 @@\n-old\n+new\n plain');
   const classes = [...html.matchAll(/class="diff-line([^"]*)"/g)].map((m) => m[1].trim());
   assert.deepEqual(classes, ['diff-hunk', 'diff-del', 'diff-add', '']);
-  // Block lines need no separator: a '\n' under white-space: pre doubles the height.
+  // A '\n' under white-space: pre doubles the line height.
   assert.ok(!html.includes('\n'), `newline between lines: ${html}`);
 });
 
@@ -1031,7 +1008,6 @@ test('diffPanelHTML expands a lone file but collapses several', () => {
   assert.match(one, /class="diff-file-header expanded"/);
   const many = r.diffPanelHTML({ 'a/compose.yaml': '+x', 'b/app.env': '-y' }, null, null, '');
   assert.ok(!many.includes('expanded'), `unexpectedly expanded: ${many}`);
-  // Sections keep the input order, headed by the basename only.
   const names = [...many.matchAll(/diff-file-header[^>]*>.*?<span>([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(names, ['compose.yaml', 'app.env']);
 });
@@ -1123,14 +1099,12 @@ test('logLineHTML renders a level line with its badge, pill and attrs blob', () 
   const html = r.logLineHTML({
     time: '2026-07-28T10:00:00Z',
     level: 'error',
-    // A message with no narrative — this is the fallback rendering. (It used
-    // to say "deploy failed", which the narrative table now claims.)
     msg: 'could not save deploy state',
     attrs: { stack: 'web', event_id: 'e1', took: '3s' },
   });
   assert.match(html, /data-testid="level-badge">error</);
   assert.match(html, /data-testid="diff-pill" data-event-id="e1"/);
-  // stack and event_id have their own surfaces, so they must not repeat here.
+  // stack and event_id have their own surfaces.
   assert.match(html, /class="log-attrs">took=3s</);
 });
 
@@ -1173,10 +1147,8 @@ test('auditRowsHTML renders one row per record with its status and link', () => 
   const statuses = [...html.matchAll(/data-status="([^"]*)"/g)].map((m) => m[1]);
   assert.deepEqual(statuses, ['success', 'rolled_back']);
   assert.match(html, /href="https:\/\/forge\/r\/commit\/abc1234def"/);
-  // The status is the same badge every other surface uses.
   assert.match(html, /class="ar-status"><span class="badge badge-rolled_back"/);
   assert.match(html, /class="ar-files">2 files</);
-  // A record with no commit and no file count renders both cells as em dashes.
   assert.match(html, /<span class="ar-sha">—<\/span><span class="ar-files">—</);
 });
 
@@ -1186,7 +1158,6 @@ test('auditRowsHTML swaps lead and tooltip with the time mode', () => {
   const rel = r.auditRowsHTML(rec, '', false);
   const lead = (h) => /class="ar-time"[^>]*>([^<]*)</.exec(h)[1];
   const tip = (h) => /class="ar-time"[^>]*title="([^"]*)"/.exec(h)[1];
-  // Whatever leads in one mode is the tooltip in the other, and vice versa.
   assert.equal(lead(abs), tip(rel));
   assert.equal(lead(rel), tip(abs));
   assert.notEqual(lead(abs), lead(rel));
@@ -1211,7 +1182,6 @@ test('clogSvcsHTML marks the selected services active', () => {
   const html = r.clogSvcsHTML([{ name: 'web' }, { name: 'db' }], ['db']);
   assert.match(html, /class="clog-chip" type="button" data-svc="web"/);
   assert.match(html, /class="clog-chip active" type="button" data-svc="db"/);
-  // "all" is the active chip only while nothing is filtered.
   assert.match(html, /class="clog-chip" type="button" data-svc="">all</);
   assert.match(
     r.clogSvcsHTML([{ name: 'web' }], []),
@@ -1223,8 +1193,6 @@ test('clogSvcsHTML escapes a service name into attribute and label', () => {
   const html = r.clogSvcsHTML([{ name: 'a"<b' }], []);
   assert.match(html, /data-svc="a&quot;&lt;b">a"&lt;b</);
 });
-
-// ── Registry update markers (ADR-0054, variant A) ──
 
 test('serviceVersionHTML with a newer-tag update appends the amber marker', () => {
   const html = r.serviceVersionHTML('server', 'gitea/gitea:1.22.3', true, {
@@ -1274,8 +1242,7 @@ test('rosterVersionInnerHTML marks the lead chip when its service has an update'
 });
 
 test('rosterVersionInnerHTML shows the updated service even when it is not the lead', () => {
-  // The header update badge counts stacks, so a marked stack must be able to
-  // say which service moved — the cell steps off the lead to do it.
+  // The badge counts stacks, so the cell steps off the lead to show which service moved.
   const health = {
     services: [
       { name: 'immich-server', image: 'ghcr.io/immich-app/immich-server:v1.135.3' },
@@ -1319,8 +1286,6 @@ test('updateCheckMetaHTML renders count and check age, and is empty without upda
   assert.equal(r.updateCheckMetaHTML(0, '2026-07-31T12:00:00Z', now), '');
 });
 
-// ── Narrated log lines (the console's rendering, mirrored) ──
-
 test('a narrated line renders the glyph, the stack and the story instead of the attrs blob', () => {
   const html = r.logLineHTML({
     time: '2026-08-02T15:22:19Z',
@@ -1332,13 +1297,11 @@ test('a narrated line renders the glyph, the stack and the story instead of the 
   assert.match(html, /tone-ok/);
   assert.match(html, /data-testid="stack-prefix"[^>]*>\[nextcloud\]</);
   assert.match(html, />deployed</);
-  // The level badge and the key=value blob are what the narrative replaces.
   assert.ok(
     !html.includes('data-testid="level-badge"'),
     'expected no level badge on a narrated line',
   );
   assert.ok(!html.includes('event_id=412'), 'expected the id folded into the pill, not printed');
-  // The diff pill survives — it is how the full diff is reached.
   assert.match(html, /data-testid="diff-pill"/);
 });
 
@@ -1376,8 +1339,7 @@ test('an unnarrated message keeps its level badge and attrs, so nothing is swall
 });
 
 test('a synthesised label is not offered as a stack filter', () => {
-  // "peer argoneon" is the narrative's own wording, not one of the log's
-  // stacks — clicking it could only filter to nothing.
+  // "peer argoneon" is the narrative's wording, not a log stack: clicking it could only filter to nothing.
   const html = r.logLineHTML({
     time: '2026-08-02T15:22:41Z',
     level: 'WARN',
@@ -1398,7 +1360,6 @@ test('the inline diff block reuses the diff panel classes and escapes its conten
   assert.match(html, /class="diff-line diff-del"/);
   assert.match(html, /class="diff-line diff-add"/);
   assert.ok(!html.includes('<script>'), 'expected diff content escaped, got: ' + html);
-  // A trailing newline must not produce an empty last line.
   assert.equal((html.match(/class="diff-line/g) || []).length, 3);
 });
 
@@ -1413,8 +1374,6 @@ test('a step line renders its ↳ marker — the only thing tying it to the line
   assert.match(html, />flake\.nix</);
 });
 
-// ── Rollback visibility: outcome strip, last incident ──
-
 test('outcomeStripHTML renders one dot per record, oldest → newest', () => {
   const now = Date.parse('2026-08-05T12:00:00Z');
   const recent = [
@@ -1425,10 +1384,8 @@ test('outcomeStripHTML renders one dot per record, oldest → newest', () => {
   const html = r.outcomeStripHTML(recent, now);
   assert.match(html, /data-testid="outcome-strip"/);
   assert.match(html, /aria-hidden="true"/);
-  // Reversed: the oldest record's dot comes first, the newest last.
   const statuses = [...html.matchAll(/data-status="([a-z_]+)"/g)].map((m) => m[1]);
   assert.deepEqual(statuses, ['success', 'rolled_back', 'success']);
-  // Tooltips carry label · age · short SHA.
   assert.match(html, /title="rolled back · 2h ago · e5f6a7b"/);
 });
 
@@ -1444,7 +1401,6 @@ test('lastIncidentHTML names the papered-over outcome with its age', () => {
   const html = r.lastIncidentHTML({ status: 'rolled_back', at: '2026-08-05T10:00:00Z' }, now);
   assert.match(html, /data-testid="last-incident"/);
   assert.match(html, /↺ rolled back · 2h ago/);
-  // A failure wears the failure glyph, not the rollback arrow.
   assert.match(
     r.lastIncidentHTML({ status: 'failed', at: '2026-08-05T10:00:00Z' }, now),
     /✗ failed/,
@@ -1453,7 +1409,6 @@ test('lastIncidentHTML names the papered-over outcome with its age', () => {
     r.lastIncidentHTML({ status: 'heal_exhausted', at: '2026-08-05T10:00:00Z' }, now),
     /✗ self-heal failed/,
   );
-  // Absent field (server says the badge already covers it) renders nothing.
   assert.equal(r.lastIncidentHTML(null, now), '');
 });
 
@@ -1466,7 +1421,6 @@ test('deployStatusChipsHTML renders one chip per present status, worst first, wi
     /class="clog-chip status-chip active" data-status="failed" aria-pressed="true"/,
   );
   assert.match(html, /rolled back<span class="sc-count">2<\/span>/);
-  // Inactive chips carry aria-pressed=false.
   assert.match(html, /data-status="success" aria-pressed="false"/);
 });
 
@@ -1480,8 +1434,6 @@ test('deployStatusChipsHTML renders nothing for no rows', () => {
   assert.equal(r.deployStatusChipsHTML({}, []), '');
 });
 
-// ── deploy-history fold (auditRowsHTML) ────────────────────────────────────
-// A long routine history: one incident on top, then a month of successes.
 function auditHistory() {
   const recs = [
     {
@@ -1505,13 +1457,11 @@ function auditHistory() {
 
 test('auditRowsHTML folds a run of routine outcomes into one summary line', () => {
   const html = r.auditRowsHTML(auditHistory(), 'https://forge/r', false, { id: 'a1' });
-  // Incident, the success below it as context, then one fold line for the rest.
   const folded = html.slice(0, html.indexOf('audit-fold-toggle'));
   assert.equal([...folded.matchAll(/data-testid="audit-row"/g)].length, 2);
   assert.match(folded, /data-testid="audit-fold"[^>]*data-status="success"/);
   assert.match(folded, /<span class="hp-count">5<\/span> more successful deploys since /);
   assert.match(folded, /· 5 files/);
-  // The deploys inside the run stay reachable as commit chips, capped.
   const chips = [...folded.matchAll(/data-testid="audit-fold-commit"/g)].length;
   assert.equal(chips, 3);
   assert.match(folded, /class="hp-commit">\+2</);
@@ -1527,8 +1477,7 @@ test('auditRowsHTML keeps the verbatim list behind the toggle, without row testi
   assert.match(html, /data-label="all 7 deploys"/);
   assert.match(html, /data-fold-label="fold routine outcomes"/);
   const raw = html.slice(html.indexOf('id="ap-raw-a1"'));
-  // Every record is in the raw list — and none of it counts as an audit-row,
-  // so a testid count never sees one record twice.
+  // None of it counts as an audit-row, so a testid count never sees a record twice.
   assert.equal([...raw.matchAll(/class="audit-row"/g)].length, 7);
   assert.equal([...raw.matchAll(/data-testid="audit-row"/g)].length, 0);
 });
@@ -1557,7 +1506,6 @@ test('auditRowsHTML folds self-heals and successes separately', () => {
   );
   assert.deepEqual(folds, ['healed', 'success']);
   assert.match(html, /more self-heals since /);
-  // A heal changes no files, so the fold line drops the file count entirely.
   const healLine = /data-testid="audit-fold" data-status="healed".*?<\/div>/s.exec(html)[0];
   assert.ok(!healLine.includes('files'), healLine);
 });
@@ -1579,7 +1527,6 @@ test('auditRowsHTML names a folded incident repeat by what failed', () => {
     { timestamp: '2026-08-06T10:00:00Z', status: 'rolled_back', duration_ms: 0, ...boom },
   ];
   const html = r.auditRowsHTML(recs, '', false, { id: 'i1' });
-  // The newest rollback keeps its full row — error and all — above the fold.
   const folded = html.slice(0, html.indexOf('audit-fold-toggle'));
   assert.equal([...folded.matchAll(/data-testid="audit-row"/g)].length, 1);
   assert.match(folded, /class="ar-err"/);
@@ -1604,8 +1551,6 @@ test('auditRowsHTML names each incident kind separately', () => {
   assert.equal(noun('rolled_back_unhealthy'), 'identical unhealthy rollbacks');
   assert.equal(noun('heal_exhausted'), 'identical self-heal failures');
 });
-
-// --- repeatNoteHTML (ADR-0056) ---
 
 test('repeatNoteHTML marks a collapsed run with its count and span', () => {
   const html = r.repeatNoteHTML({
@@ -1642,7 +1587,6 @@ test('auditRowsHTML marks a collapsed repeat on its row instead of listing it', 
   );
   assert.match(html, /repeat-note/);
   assert.match(html, /×199/);
-  // Still one row per record — the count is the row's, not extra rows.
   assert.equal(html.match(/class="audit-row"/g).length, 2);
 });
 
@@ -1775,8 +1719,6 @@ test('tableRowHTML makes the stack name the one keyboard toggle of either row ki
     assert.match(toggles[0][0], /role="button" tabindex="0" aria-expanded="false"/, kind);
   }
 });
-
-// ── Stacks detail panel (docs/dev/ui-redesign-plan.md §3.2) ──
 
 test('detailHeadHTML names the stack and lays its actions out app → logs → hooks → jump → close', () => {
   const html = r.detailHeadHTML({
@@ -2036,8 +1978,6 @@ test('stackFactsHTML says what is missing instead of leaving a fact blank', () =
   assert.match(html, /Health<\/div><div class="dp-fv">—</);
   assert.match(html, /Hooks<\/div><div class="dp-fv">none</);
 });
-
-// ── Deploys detail panel: the Stacks anatomy for one deploy event ──
 
 const DEPLOY_NOW = Date.parse('2026-11-17T12:00:00Z');
 const FAILED_EVT = {

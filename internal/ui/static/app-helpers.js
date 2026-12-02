@@ -1,17 +1,5 @@
-// skipper-cd UI helpers — pure, DOM-free functions shared by the app shell
-// (index.html) and exercised in isolation by the unit layer (app-helpers.test.js).
-//
-// ADR-0035 relaxed the "one embedded file" rule to "self-contained": this file
-// is embedded and served same-origin (GET /app-helpers.js), loaded before the
-// main script so its functions become globals the app calls by bare name — and
-// it also exports them for a `node --test` unit layer, with no build step.
-//
-// Keep every function pure: no DOM, no module-scope state, output a function of
-// its arguments only. That purity is exactly what lets the same source run in
-// the browser and under node, and be unit-tested without a headless browser.
+// Pure, DOM-free helpers: a plain <script> in the browser, require()'d under `node --test` (ADR-0035). No DOM, no module state.
 
-// formatDuration renders a millisecond span as "Ns" / "Nm Ns"; a zero or
-// negative span shows an em dash.
 function formatDuration(ms) {
   if (!ms || ms <= 0) return '—';
   const s = Math.floor(ms / 1000);
@@ -21,7 +9,6 @@ function formatDuration(ms) {
   return m + 'm ' + rem + 's';
 }
 
-// formatTime renders a timestamp relative to now ("just now", "5m ago", …).
 function formatTime(ts) {
   const d = new Date(ts);
   const now = new Date();
@@ -33,13 +20,11 @@ function formatTime(ts) {
   return Math.floor(diffS / 86400) + 'd ago';
 }
 
-// fullTime is the absolute local timestamp shown in tooltips.
 function fullTime(ts) {
   return new Date(ts).toLocaleString();
 }
 
-// timeLabelPair is a row's time cell in the shared time mode: the chosen
-// rendering as text, the other one as its title. Both empty without a time.
+// timeLabelPair: the chosen time rendering as text, the other as its title.
 function timeLabelPair(ts, absolute) {
   if (!ts) return { text: '', title: '' };
   const rel = formatTime(ts);
@@ -47,9 +32,7 @@ function timeLabelPair(ts, absolute) {
   return absolute ? { text: abs, title: rel } : { text: rel, title: abs };
 }
 
-// rosterLastDeploy is the last-deploy time and commit a roster row shows:
-// only for a real past deploy, never while one is in flight or for a parked
-// stack. Empty strings otherwise.
+// Only for a real past deploy, never while one is in flight or for a parked stack.
 function rosterLastDeploy(entry, deploying) {
   const shown = !entry.disabled && !deploying && !!entry.last_status;
   return {
@@ -58,8 +41,7 @@ function rosterLastDeploy(entry, deploying) {
   };
 }
 
-// STATUS is the deploy-event status vocabulary (events.Status in
-// internal/events); compare against it, never against a bare string.
+// events.Status in internal/events; compare against it, never a bare string.
 const STATUS = Object.freeze({
   DEPLOYING: 'deploying',
   SUCCESS: 'success',
@@ -75,13 +57,8 @@ const STATUS = Object.freeze({
   REMOVED: 'removed',
 });
 
-// DETAIL_VIEW names the table views that open a row's detail; each keeps its
-// own selection (App.detail, docs/dev/ui-redesign-plan.md §3.6).
 const DETAIL_VIEW = Object.freeze({ deploys: 'deploys', stacks: 'stacks' });
 
-// DETAIL_TAB names the panes a row's detail can show: a deploy row's detail
-// (deploy) and the Stacks card (overview), whose hooks and rollout sub-panes
-// ride it too.
 const DETAIL_TAB = Object.freeze({
   deploy: 'deploy',
   hooks: 'hooks',
@@ -89,25 +66,19 @@ const DETAIL_TAB = Object.freeze({
   overview: 'overview',
 });
 
-// PSEUDO_TAB_LABEL names the Stacks-detail panes a head action toggles instead
-// of a strip tab; a tab missing here is a strip tab.
+// A tab missing here is a strip tab, not a head-action pseudo-tab.
 const PSEUDO_TAB_LABEL = Object.freeze({
   [DETAIL_TAB.hooks]: 'Hooks',
   [DETAIL_TAB.rollout]: 'Rollout',
 });
 
-// detailTabClick is where a click on clicked (a strip tab, or a head action's
-// pseudo-tab when pseudo) leads from the open tab: { want, lastTab }. lastTab
-// remembers the last strip tab, so a second click on the open pseudo-tab
-// returns to it; the caller still resolves want against the offered tabs.
+// lastTab remembers the last strip tab, so a second click on the open pseudo-tab returns to it.
 function detailTabClick(open, lastTab, clicked, pseudo) {
   const strip = PSEUDO_TAB_LABEL[open] ? lastTab : open;
   return { want: pseudo && open === clicked ? strip : clicked, lastTab: strip };
 }
 
-// tabKeyIndex is where a key moves the focus along a strip of count tabs from
-// index (the ARIA tabs pattern: arrows wrap, Home/End jump), or -1 when the
-// key is not a tab-strip key.
+// ARIA tabs pattern: arrows wrap, Home/End jump; -1 for a non-tab-strip key.
 function tabKeyIndex(key, index, count) {
   if (index < 0 || index >= count) return -1;
   switch (key) {
@@ -124,9 +95,6 @@ function tabKeyIndex(key, index, count) {
   }
 }
 
-// detailSelection is the App.detail record for a row (its dataset): the view,
-// the host ('' for local), the stack, the deploy event ('' on a roster row)
-// and the open pane.
 function detailSelection(view, row, tab) {
   return {
     view: view,
@@ -137,8 +105,7 @@ function detailSelection(view, row, tab) {
   };
 }
 
-// detailMatchesRow reports whether a row (its dataset) is the one a selection
-// names — how the selection finds its row again after the view rebuilt it.
+// How the selection finds its row again after the view rebuilt it.
 function detailMatchesRow(sel, row) {
   return (
     !!sel &&
@@ -148,7 +115,6 @@ function detailMatchesRow(sel, row) {
   );
 }
 
-// stackDeepLink is the hash naming a Stacks detail: #stacks/[<peer host>/]<stack>[?tab=<tab>].
 function stackDeepLink(link) {
   let h = '#' + DETAIL_VIEW.stacks + '/';
   if (link.host) h += encodeURIComponent(link.host) + '/';
@@ -157,7 +123,6 @@ function stackDeepLink(link) {
   return h;
 }
 
-// parseStackDeepLink reads a stackDeepLink hash into { host, stack, tab } ('' when absent), else null.
 function parseStackDeepLink(hash) {
   const m = /^#stacks\/([^/?]+)(?:\/([^/?]+))?(?:\?tab=([^&]+))?$/.exec(hash || '');
   if (!m) return null;
@@ -174,7 +139,6 @@ function parseStackDeepLink(hash) {
   }
 }
 
-// classifyDiffLine maps a unified-diff line to its CSS class (meta/hunk/add/del).
 function classifyDiffLine(line) {
   if (
     line.startsWith('+++') ||
@@ -189,21 +153,13 @@ function classifyDiffLine(line) {
   return '';
 }
 
-// shortSHA truncates a commit SHA to its 7-char short form.
 function shortSHA(sha) {
   return (sha || '').slice(0, 7);
 }
 
-// COMMIT_PATH is the forge path segment that addresses a single commit. Gitea
-// and GitHub — the forges skipper-cd speaks webhook to — share it.
 const COMMIT_PATH = '/commit/';
 
-// commitURL builds the forge page for one commit from the repo's browse URL
-// (the `repo_web_url` the `stacks` state carries, already credential-free) and
-// a SHA. Returns '' when either is missing, or when the base is not an http(s)
-// URL — the caller then renders the SHA as plain text rather than a link. The
-// scheme check is the guard against a hostile base ('javascript:…') reaching an
-// href, even though the server only ever derives http(s).
+// The scheme check keeps a hostile base ('javascript:…') out of an href; '' renders the SHA as plain text.
 function commitURL(base, sha) {
   const b = (base || '').replace(/\/+$/, '');
   if (!b || !sha) return '';
@@ -211,11 +167,7 @@ function commitURL(base, sha) {
   return b + COMMIT_PATH + sha;
 }
 
-// parseImageRef splits an image reference into its {tag, digest} — either may be
-// '' — dropping the registry/repository (the service name already identifies the
-// image). The tag is the part after the last ':' that follows the last '/' (a
-// ':' before it is a registry host:port, not a tag); the digest is the part
-// after '@', with the sha256: prefix stripped.
+// The tag follows the last ':' after the last '/' (an earlier ':' is a registry host:port).
 function parseImageRef(ref) {
   const r = ref || '';
   let rest = r;
@@ -231,11 +183,7 @@ function parseImageRef(ref) {
   return { tag: tag, digest: digest };
 }
 
-// shortImageTag reduces a full image reference to the shortest token that still
-// identifies it: its tag (`ghcr.io/app:1.5.0` → `1.5.0`), or a short digest when
-// the reference is only digest-pinned (`app@sha256:ab34cd90…` → `ab34cd90`), or
-// the reference unchanged when it has neither. Used for a first-deploy image
-// (which has no old to compare against) and as the fallback in imageDelta.
+// Tag, else short digest, else the reference unchanged.
 function shortImageTag(ref) {
   if (!ref) return '';
   const { tag, digest } = parseImageRef(ref);
@@ -244,9 +192,6 @@ function shortImageTag(ref) {
   return ref;
 }
 
-// imageRepoName is the bare repository name of an image reference — registry,
-// path and tag/digest dropped (`ghcr.io/immich-app/immich-server:v1.1` →
-// `immich-server`). Used to recognise the service a stack is named after.
 function imageRepoName(ref) {
   const repo = (ref || '').split('@')[0];
   const slash = repo.lastIndexOf('/');
@@ -255,27 +200,8 @@ function imageRepoName(ref) {
   return colon === -1 ? base : base.slice(0, colon);
 }
 
-// rosterVersion picks the one service version a Stacks row shows, plus how many
-// further services it stands for — the glance; the expanded containers panel
-// carries every version.
-//
-// A stack is normally named after its main image, so the lead service is the one
-// whose own name or image repository mentions the stack name, shortest name
-// first (`immich-server` beats `immich-machine-learning`); a stack of exactly one
-// service needs no guess at all. When nothing matches — a stack named for its
-// role rather than an app, say `monitoring` over prometheus/grafana/loki — no
-// single version can speak for the stack, so `service` comes back '' and the row
-// reports only the count (`more`) rather than picking arbitrarily.
-//
-// A service with an available update (ADR-0054) outranks the lead, because the
-// header update badge counts STACKS: a row whose only update sits on a non-lead
-// service would carry no marker, and the count could not be checked against the
-// list it points at (a `monitoring` stack updating `grafana` read as 4 vs 3).
-//
-// Returns { service, image, more } — the raw image reference, so the caller
-// renders the same shortened token (and full-reference tooltip) as everywhere
-// else — or null when no service reports an image (nothing running, or a snapshot
-// from a skipper too old to carry one), so the caller renders an empty cell.
+// The lead service is the one whose name or image repo mentions the stack name, shortest first; no match gives service '' and only the count.
+// A service with an available update (ADR-0054) outranks the lead, so the header update badge count matches the rows.
 function rosterVersion(stack, services, updates) {
   const all = (services || []).filter(function (s) {
     return s && s.name;
@@ -295,11 +221,7 @@ function rosterVersion(stack, services, updates) {
   };
 }
 
-// updatedService resolves the service a Stacks row shows on account of its
-// update: the lead when the lead itself has one (the row then reads exactly as
-// before the check existed), else the shortest-named service that does — the
-// same stable tie-break leadService uses, never render order. null when the
-// stack advertises no update, or none for a service it actually runs.
+// Prefers the lead, else the shortest-named service with an update (same tie-break as leadService).
 function updatedService(stack, services, updates) {
   if (!updates) return null;
   const marked = services.filter(function (s) {
@@ -313,8 +235,6 @@ function updatedService(stack, services, updates) {
   })[0];
 }
 
-// leadService resolves rosterVersion's "the service this stack is named after",
-// or null when the name identifies none of them.
 function leadService(stack, services) {
   const key = (stack || '').toLowerCase();
   const named = services.filter(function (s) {
@@ -332,9 +252,7 @@ function leadService(stack, services) {
     );
   });
   if (mentions.length) {
-    // Shortest name wins, then alphabetical — a stable pick, never render order
-    // (`compose ps` sorts alphabetically, which would crown `database` for
-    // immich).
+    // Shortest name wins, then alphabetical; `compose ps` order would crown `database` for immich.
     return mentions.slice().sort(function (a, b) {
       return a.name.length - b.name.length || a.name.localeCompare(b.name);
     })[0];
@@ -342,15 +260,8 @@ function leadService(stack, services) {
   return named.length === 1 ? named[0] : null;
 }
 
-// imageDelta reduces an old→new image-reference change to the shortest pair of
-// tokens that actually differ, so a deploy row shows what moved:
-//   - a tag bump           (`app:1.25`        → `app:1.26`)        → 1.25 → 1.26
-//   - a same-tag rebuild   (`app:1.25@sha…aa` → `app:1.25@sha…bb`) → aa… → bb…,
-//     with the shared tag (1.25) returned as `tag` context, since the tag alone
-//     would read as "1.25 → 1.25" and hide that anything changed
-//   - anything else (e.g. a repository change under an equal tag) falls back to
-//     the shortest identifying token of each side.
-// Returns { from, to, tag } — `tag` is '' except for the digest-only case.
+// A same-tag rebuild returns the shared tag as `tag` context, since the digests alone would hide that the tag matches.
+// Returns { from, to, tag }.
 function imageDelta(oldRef, newRef) {
   const a = parseImageRef(oldRef);
   const b = parseImageRef(newRef);
@@ -365,8 +276,6 @@ function imageDelta(oldRef, newRef) {
   return { from: shortImageTag(oldRef), to: shortImageTag(newRef), tag: '' };
 }
 
-// statusText renders a deploy status as the short label shown on the diff
-// panel's echo pill (mirrors badge wording without the stacked layout).
 function statusText(status) {
   if (status === STATUS.ROLLED_BACK) return 'rolled back';
   if (status === STATUS.ROLLED_BACK_UNHEALTHY) return 'rolled back · unhealthy';
@@ -374,9 +283,7 @@ function statusText(status) {
   return status || '';
 }
 
-// STATUS_ICON_PATHS is the inner SVG geometry for each status badge's leading
-// glyph, drawn on a 24×24 grid to match the stroke-based header icons. The two
-// worst terminal states share the warning triangle by design (T3.14).
+// 24×24 grid; the two worst terminal states share the warning triangle by design (T3.14).
 const STATUS_ICON_PATHS = {
   success: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   failed: '<path d="M7 7l10 10M17 7L7 17"/>',
@@ -387,17 +294,11 @@ const STATUS_ICON_PATHS = {
   heal_exhausted: '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.4h.01"/>',
   queued: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3.2 2"/>',
   blocked: '<circle cx="12" cy="12" r="8"/><path d="M6.3 6.3l11.4 11.4"/>',
-  // A stack taken out of the set — a minus, not a bin: nothing was deleted.
   removed: '<circle cx="12" cy="12" r="8"/><path d="M8 12h8"/>',
-  // A change parked until a new commit or a retry: pause bars.
   held: '<circle cx="12" cy="12" r="8"/><path d="M10 9v6M14 9v6"/>',
 };
 
-// statusIcon returns the leading badge glyph for a deploy status as an inline
-// <svg> string (currentColor, so it inherits the badge's text colour), or ''
-// for statuses with no icon: deploying keeps its animated spinner, and unknown
-// or label-only statuses render text alone. Kept a pure string builder here so
-// the badge markup stays unit-testable without a DOM (T3.14).
+// Inline <svg> in currentColor; '' for statuses with no icon (deploying keeps its spinner).
 function statusIcon(status) {
   const paths = STATUS_ICON_PATHS[status];
   if (!paths) return '';
@@ -409,8 +310,6 @@ function statusIcon(status) {
   );
 }
 
-// auditStatusLabel spells the two stacked-badge statuses on one line — the
-// history rows are compact, so the two-line badge wording is flattened here.
 function auditStatusLabel(status) {
   if (status === STATUS.ROLLED_BACK) return 'rolled back';
   if (status === STATUS.ROLLED_BACK_UNHEALTHY) return 'rolled back · unhealthy';
@@ -418,49 +317,28 @@ function auditStatusLabel(status) {
   return status;
 }
 
-// auditCountText labels the history panel's record count, or '' when there is
-// nothing to count — the head then collapses instead of reading "0 deploys".
 function auditCountText(n) {
   if (!n) return '';
   return n + (n === 1 ? ' deploy' : ' deploys');
 }
 
-// rowClass builds a deploy row's class list. isHistory marks rows replayed on
-// load — live arrivals get `new-row` so they can flash in. The row's status is
-// not in the class list: it rides `data-status`, which is what the stylesheet
-// and the row handlers read.
+// The status rides `data-status`, not the class list.
 function rowClass(isHistory) {
   return isHistory ? 'event-row' : 'event-row new-row';
 }
 
-// logLineLevel is the level a log line renders as: child-process output (a
-// command's stdout/stderr) is tagged `cmd` and drawn with a command prefix
-// instead of a level badge. Shared by the class the line carries and by the
-// renderer that branches on it, so the two cannot disagree.
+// Shared by the line's class and the renderer so the two cannot disagree.
 function logLineLevel(entry) {
   const attrs = entry.attrs || {};
   return attrs.cmd && attrs.stream ? 'cmd' : entry.level;
 }
 
-// LOG_SEVERITY_FILTERS are the severity quick filters, exactly one of which is
-// active. `WARN` and `ERROR` are thresholds — each shows its level *and worse*
-// (`WARN` = WARN + ERROR). They started as exact matches, but exact-match plus
-// persistence hid a rollback's WARN-level outcome line behind a sticky
-// `errors` chip (2026-08-05); a threshold keeps the promise a severity filter
-// actually makes ("at least this bad") and can never hide a worse line behind
-// a milder one. `ALL` is the unfiltered state and is the only one that shows
-// child-process output (`cmd` lines carry no level of their own).
+// WARN and ERROR are thresholds (that level and worse); an exact match hid a rollback's WARN outcome behind a sticky `errors` chip.
 const LOG_SEVERITY_FILTERS = ['ALL', 'WARN', 'ERROR'];
 
-// LOG_LEVEL_RANK orders the slog levels for the threshold test; an unknown
-// level (child output's `cmd`) has no rank and only `ALL` shows it.
 const LOG_LEVEL_RANK = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3 };
 
-// LOG_OUTCOME_MESSAGES are the narrated lines that say how a deploy ended —
-// exempt from client-buffer eviction (mirroring internal/logbuf's pinned set),
-// so the outcome of a rollback survives the child-process bursts that follow
-// it. Duplicated by hand, per the same display-layer rule as
-// LOG_DEPLOY_MESSAGES: a drifted message stops being pinned, never hidden.
+// Exempt from client-buffer eviction, mirroring internal/logbuf's pinned set. Duplicated by hand: a drifted message stops being pinned, never hidden.
 const LOG_OUTCOME_MESSAGES = [
   'deploy complete',
   'deploy failed',
@@ -471,10 +349,7 @@ const LOG_OUTCOME_MESSAGES = [
   'run complete',
 ];
 
-// LOG_OUTCOME_ERROR_MESSAGES are the bad outcomes among them: lines the
-// severity axis must treat as errors-tier whatever level the core logged them
-// at — the rollback outcome is WARN on the record, and hiding it under an
-// `errors` filter is exactly the 2026-08-05 failure mode.
+// Bad outcomes the severity axis treats as errors-tier whatever level they were logged at (a rollback is WARN).
 const LOG_OUTCOME_ERROR_MESSAGES = [
   'deploy failed',
   'deploy failed but rolled back',
@@ -482,12 +357,7 @@ const LOG_OUTCOME_ERROR_MESSAGES = [
   'self-heal exhausted: stack still degraded after repeated redeploys',
 ];
 
-// isLogOutcome reports whether an entry is a terminal deploy-outcome line —
-// the client-side pinning predicate, mirroring internal/logbuf's. A run
-// summary counts only when its counters contain a real outcome: the periodic
-// reconcile's no-op `run complete` (one per tick) would otherwise fill the
-// small pinned set within hours and evict exactly the outcomes the exemption
-// exists to keep.
+// Mirrors internal/logbuf. A run summary counts only with a real outcome, else the no-op `run complete` per tick would flood the pinned set.
 function isLogOutcome(entry) {
   if (LOG_OUTCOME_MESSAGES.indexOf(entry.msg) === -1) return false;
   if (entry.msg !== 'run complete') return true;
@@ -500,10 +370,7 @@ function isLogOutcome(entry) {
   );
 }
 
-// logFilterSeverity is the level the severity quick filter tests: the record's
-// own level, lifted to ERROR for a narrated outcome line that reports a
-// failure or rollback — including a run summary whose counts contain one. A
-// display-layer classification: the core packages' log levels stay untouched.
+// Display-layer lift to ERROR for failure/rollback outcome lines; core log levels stay untouched.
 function logFilterSeverity(entry) {
   if (LOG_OUTCOME_ERROR_MESSAGES.indexOf(entry.msg) !== -1) return 'ERROR';
   if (entry.msg === 'run complete') {
@@ -515,31 +382,20 @@ function logFilterSeverity(entry) {
   return entry.level;
 }
 
-// INCIDENT_WINDOW_MS mirrors the server's incidents_24h window. The client
-// re-filters the snapshot's list against it on the relative-time tick, so the
-// header incident badge ages out deterministically between republishes — the
-// roster snapshot only lands after runs, and a stale count until the next
-// deploy would defeat a "last 24h" claim.
+// Mirrors the server's incidents_24h; re-filtered on the relative-time tick so the badge ages out between republishes.
 const INCIDENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-// recentIncidentCount counts the snapshot's incidents still inside the window
-// ending at nowMs.
 function recentIncidentCount(incidents, nowMs) {
   return (incidents || []).filter(function (i) {
     return i && i.at && nowMs - new Date(i.at).getTime() < INCIDENT_WINDOW_MS;
   }).length;
 }
 
-// incidentBadgeLabel is the badge's pluralised title/aria-label.
 function incidentBadgeLabel(n) {
   return n + (n === 1 ? ' rollback/failure' : ' rollbacks/failures') + ' in the last 24h';
 }
 
-// incidentPresetActive reports whether the Deploys filter currently shows
-// exactly what the incident badge put there — its status chips and nothing
-// else. The badge toggles on this: a second click clears the filter, while a
-// selection the operator has since changed (extra/missing chip, a name query)
-// is re-applied rather than thrown away.
+// The badge toggles on this: a second click clears, a since-changed selection is re-applied.
 function incidentPresetActive(statusFilter, nameQuery, preset) {
   if (nameQuery) return false;
   const cur = statusFilter || [];
@@ -549,33 +405,22 @@ function incidentPresetActive(statusFilter, nameQuery, preset) {
   });
 }
 
-// stackHasUpdate reports whether a stack's update map (service → {latest,
-// rebuilt}, ADR-0054) advertises anything at all — the roster row's
-// updates-only filter flag, and what the header badge counts.
+// Whether a stack's update map (service → {latest, rebuilt}, ADR-0054) advertises anything; drives the updates-only filter and header badge.
 function stackHasUpdate(updates) {
   return !!(updates && Object.keys(updates).length > 0);
 }
 
-// updateBadgeLabel is the header update badge's pluralised title/aria-label. It
-// counts STACKS, not services: the badge lands on a filtered row list, so the
-// number has to be the number of rows that come back.
+// Counts STACKS, not services: the badge lands on a filtered row list.
 function updateBadgeLabel(n) {
   return n + (n === 1 ? ' stack has' : ' stacks have') + ' an update available';
 }
 
-// updatePresetActive reports whether the Stacks filter currently shows exactly
-// what the update badge put there — updates-only and no name query. The badge
-// toggles on this, exactly like the incident badge: a second click clears,
-// while a selection the operator has since narrowed further is re-applied
-// rather than thrown away.
+// Toggles like the incident badge.
 function updatePresetActive(updatesOnly, nameQuery) {
   return !!updatesOnly && !(nameQuery || '').trim();
 }
 
-// mergeLogView merges the pinned outcome entries back into the ring for
-// rendering: pinned entries older than the ring's first (i.e. already evicted;
-// IDs are monotonic), then the ring — chronological, no duplicates. Mirrors
-// internal/logbuf's replay merge.
+// Pinned entries older than the ring's first (IDs are monotonic), then the ring; mirrors internal/logbuf's replay merge.
 function mergeLogView(pinned, ring) {
   if (!pinned.length) return ring;
   const start = ring.length ? ring[0].id : Infinity;
@@ -586,13 +431,7 @@ function mergeLogView(pinned, ring) {
     .concat(ring);
 }
 
-// LOG_DEPLOY_MESSAGES is the set of messages the `deploys` quick filter keeps:
-// skipper's deploy lifecycle, as opposed to startup/background chatter. The
-// message text is duplicated here from internal/deploy rather than shared,
-// following the same rule as internal/prettylog's anchor table — this is a
-// display-layer concern and must not gain influence over the core packages'
-// log wording. A message that drifts simply stops matching the filter; it is
-// never hidden from the unfiltered view.
+// Duplicated from internal/deploy by hand (display layer); a drifted message stops matching the filter, never hidden from the unfiltered view.
 const LOG_DEPLOY_MESSAGES = [
   'deploying stack',
   'deploy complete',
@@ -616,22 +455,9 @@ const LOG_DEPLOY_MESSAGES = [
   'self-heal triggering corrective redeploy',
 ];
 
-// ── Log narrative (the console's rendering, mirrored) ──
-//
-// internal/prettylog turns skipper's deploy-lifecycle records into a short
-// narrative — `▸ nextcloud  changed · 2 files` rather than the message plus a
-// key=value blob. This table is that same rendering for the Logs view, so the
-// two surfaces read alike; the console's own table is the reference.
-//
-// The message strings are duplicated from internal/deploy by hand, exactly as
-// prettylog duplicates them and for the same reason: a display layer must not
-// gain influence over the core packages' log wording. A message that drifts
-// stops matching and falls back to the raw rendering — it is never dropped.
+// Mirrors internal/prettylog's narrative; message strings duplicated by hand, a drifted one falls back to raw rendering.
 
-// narrate builds the parts of one narrated line, or null when the message has
-// no narrative. Parts: glyph + tone (the status marker), stack (the accent
-// name), text (+ its own tone), segments (a list of toned words, for the run
-// summary) and dim (trailing detail).
+// Parts: glyph + tone, stack, text (+ tone), segments (toned words, run summary) and dim detail; null without a narrative.
 function logNarrative(entry) {
   const a = entry.attrs || {};
   const stack = a.stack || '';
@@ -734,7 +560,6 @@ function logNarrative(entry) {
   }
 }
 
-// listItems parses slog's rendered string slice (`[a b c]`) back into items.
 function listItems(rendered) {
   return String(rendered || '')
     .replace(/^\[|\]$/g, '')
@@ -742,8 +567,6 @@ function listItems(rendered) {
     .filter(Boolean);
 }
 
-// changeSummary reports how many files changed without dumping the whole path
-// list onto the line — watch_dirs contents can be long.
 function changeSummary(renderedFiles) {
   const files = listItems(renderedFiles);
   if (files.length === 0) return 'changed';
@@ -755,8 +578,6 @@ function errDetail(attrs) {
   return attrs.err ? '— ' + attrs.err : '';
 }
 
-// discoveredDetail mirrors the console's roster line: hook counts and watch
-// dirs, with an em dash where a stack declares neither.
 function discoveredDetail(attrs) {
   const pre = Number(attrs.pre_deploy_hooks) || 0;
   const post = Number(attrs.post_deploy_hooks) || 0;
@@ -772,8 +593,7 @@ function discoveredDetail(attrs) {
   );
 }
 
-// RUN_OUTCOMES orders the run summary's counts and gives each its tone. A zero
-// count is left out entirely: a line that is six sevenths `=0` reports nothing.
+// A zero count is left out entirely.
 const RUN_OUTCOMES = [
   ['deployed', 'deployed', 'ok'],
   [STATUS.ROLLED_BACK, 'rolled back', 'roll'],
@@ -785,8 +605,6 @@ const RUN_OUTCOMES = [
   [STATUS.FAILED, 'failed', 'bad'],
 ];
 
-// runCompleteNarrative summarises a run, taking its glyph and tone from the
-// worst outcome present so a failed run is visible without reading the counts.
 function runCompleteNarrative(attrs) {
   const segments = RUN_OUTCOMES.filter(function (o) {
     return Number(attrs[o[0]]) > 0;
@@ -808,25 +626,15 @@ function runCompleteNarrative(attrs) {
   return { glyph: glyph, tone: worst, text: 'run complete', segments: segments };
 }
 
-// logKind classifies one log entry for the kind quick filters: `output` is
-// child-process output (docker/git/nixos-rebuild), `deploy` is a
-// deploy-lifecycle message, and everything else is `plain` (startup lines,
-// background-loop warnings). Every entry has exactly one kind.
 function logKind(entry) {
   if (logLineLevel(entry) === 'cmd') return 'output';
   if (LOG_DEPLOY_MESSAGES.indexOf(entry.msg) !== -1) return 'deploy';
   return 'plain';
 }
 
-// DEFAULT_LOG_FILTERS is the unfiltered state: every severity, no kind
-// restriction, no stack restriction.
 const DEFAULT_LOG_FILTERS = { sev: 'ALL', kinds: [], stacks: [] };
 
-// logFacets reduces an entry to the three values the quick filters test. The
-// renderer stashes them on the line's dataset so a re-filter reads the DOM
-// instead of re-deriving them from the buffer for every rendered line.
-// `level` is the classified filter severity (logFilterSeverity), not always
-// the record's own level — the dataset path round-trips it as-is.
+// The renderer stashes these on the line's dataset; `level` is the classified filter severity, not always the record's own.
 function logFacets(entry) {
   return {
     level: logFilterSeverity(entry),
@@ -835,12 +643,7 @@ function logFacets(entry) {
   };
 }
 
-// logMatchesFilters reports whether one line's facets survive the quick
-// filters. The three axes are independent and each is a narrowing: severity
-// is a threshold — the selected level and worse (or `ALL`) — while a
-// non-empty kind or stack set is a membership test. An empty set means "no
-// restriction on this axis", never "match nothing" — a filter a viewer
-// cleared must not blank the pane.
+// An empty set means no restriction on that axis, never match nothing.
 function logMatchesFilters(facets, filters) {
   const f = filters || DEFAULT_LOG_FILTERS;
   if (f.sev && f.sev !== 'ALL') {
@@ -852,24 +655,16 @@ function logMatchesFilters(facets, filters) {
   return true;
 }
 
-// logQuickVisible is logMatchesFilters for a whole entry — the form the stream
-// path and the tests use.
 function logQuickVisible(entry, filters) {
   return logMatchesFilters(logFacets(entry), filters);
 }
 
-// logFiltersActive reports whether the quick filters are narrowing the view —
-// the signal that keeps a filtered pane from reading as an empty one.
 function logFiltersActive(filters) {
   const f = filters || DEFAULT_LOG_FILTERS;
   return f.sev !== 'ALL' || (f.kinds && f.kinds.length > 0) || (f.stacks && f.stacks.length > 0);
 }
 
-// parseLogFilters normalizes a persisted quick-filter state (localStorage,
-// so: any string a previous version — or a hand-edited entry — may have left
-// behind) into a usable one. Anything unrecognized falls back to the
-// unfiltered default rather than silently hiding lines a viewer cannot
-// explain.
+// Persisted (localStorage) state may be stale or hand-edited; anything unrecognized falls back to the default.
 function parseLogFilters(raw) {
   let saved;
   try {
@@ -896,44 +691,23 @@ function parseLogFilters(raw) {
   };
 }
 
-// RECONNECT_BASE_DELAY_MS is where a stream's manual retry backoff starts, and
-// RECONNECT_MAX_DELAY_MS is its cap. EventSource retries a transient drop by
-// itself, but gives up for good on a fatal error (non-2xx, bad content-type),
-// which is what these retries are for.
+// EventSource gives up for good on a fatal error (non-2xx, bad content-type); these retries cover that.
 const RECONNECT_BASE_DELAY_MS = 1000;
 const RECONNECT_MAX_DELAY_MS = 30000;
 
-// OFFLINE_AFTER_FAILURES is how many attempts must fail in a row before the UI
-// says the server is unreachable rather than that it is still connecting. More
-// than one, so a single blip during a normal connect never flashes "offline";
-// low enough that a page with no route to the server stops promising a
-// connection within seconds.
+// More than one so a single blip never flashes "offline".
 const OFFLINE_AFTER_FAILURES = 3;
 
-// makeReconnector owns one stream's retry backoff: schedule() arms a capped,
-// doubling retry unless one is already pending, and reset() is what a good
-// connection calls so the next outage starts from the base delay again.
-// resume(isOpen) is the wake-up path — see below.
-//
-// setTimer/clearTimer are required rather than defaulting to the globals: this
-// file reaches for no ambient globals, which is what lets it run under node —
-// and it puts the timer a test drives in the signature instead of behind a
-// fallback. The returned state is per instance, so two streams back off
-// independently.
+// setTimer/clearTimer are injected so this file touches no ambient globals and runs under node.
 function makeReconnector(connect, setTimer, clearTimer) {
   let timer = null;
   let delay = RECONNECT_BASE_DELAY_MS;
   let failures = 0;
   return {
-    // failed records one attempt that did not come up. It is counted separately
-    // from schedule() because the two do not coincide: a stream the browser is
-    // still retrying by itself (readyState CONNECTING) never schedules a retry
-    // here, and that is exactly the shape of a page with no route to the server.
+    // Counted apart from schedule(): a stream the browser retries itself never schedules here.
     failed: function () {
       failures++;
     },
-    // isOffline reports whether enough attempts have failed in a row to say the
-    // server is unreachable instead of still being reached for.
     isOffline: function () {
       return failures >= OFFLINE_AFTER_FAILURES;
     },
@@ -945,24 +719,12 @@ function makeReconnector(connect, setTimer, clearTimer) {
       }, delay);
       delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
     },
-    // reset is what a connection that came up calls: the next outage starts from
-    // the base delay, and only an answer from the server retracts "offline".
     reset: function () {
       delay = RECONNECT_BASE_DELAY_MS;
       failures = 0;
     },
-    // resume reconnects a page that just came back to the foreground. The
-    // scheduled retry cannot be relied on across a suspension: an OS that
-    // freezes a backgrounded tab (an installed PWA, a locked phone) drops or
-    // throttles its timers, so a stream torn down while hidden can sit in
-    // `reconnecting` forever with nothing left to wake it. The wake-up itself
-    // has to drive the reconnect.
-    //
-    // isOpen says whether the stream survived — a brief tab switch usually
-    // leaves it live, and reopening that would drop events for nothing. When it
-    // did not survive, the pending retry is cancelled (leaving it armed would
-    // open a second stream when it fires) and the backoff resets, since the
-    // delay reached while unreachable says nothing about reachability now.
+    // A frozen background tab drops its timers (PWA, locked phone), so the wake-up itself must drive the reconnect.
+    // A surviving stream is left alone; otherwise cancel the pending retry (it would open a second stream) and reset the backoff.
     resume: function (isOpen) {
       if (isOpen) return;
       if (timer !== null) {
@@ -975,9 +737,6 @@ function makeReconnector(connect, setTimer, clearTimer) {
   };
 }
 
-// phaseDuration renders a millisecond span the way the health timeline needs
-// it: compact, coarse ("6h12m", "5m", "3d4h"), never seconds-precise beyond
-// the first minute.
 function phaseDuration(ms) {
   if (!ms || ms < 1000) return '0s';
   const s = Math.floor(ms / 1000);
@@ -990,10 +749,7 @@ function phaseDuration(ms) {
   return d + 'd' + (h % 24 ? (h % 24) + 'h' : '');
 }
 
-// phaseSince renders a phase start compactly in local time: time-of-day for
-// today, day+month plus time otherwise. Takes the clock so it stays pure — the
-// today-or-not comparison is a date boundary, which a self-read clock would
-// make untestable around midnight.
+// Takes the clock so the today-or-not boundary is testable.
 function phaseSince(ts, nowMs) {
   const d = new Date(ts);
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1001,10 +757,7 @@ function phaseSince(ts, nowMs) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
 }
 
-// HEALTH is the per-stack health rollup vocabulary (ADR-0027): the status
-// strings the backend emits per stack, the keys CSS matches on [data-health],
-// and the values the helpers below compare against. Hoisted so the literals
-// live in one place instead of being repeated across app-helpers.js/index.html.
+// ADR-0027 vocabulary: backend status strings, CSS [data-health] keys.
 const HEALTH = {
   HEALTHY: 'healthy',
   UNHEALTHY: 'unhealthy',
@@ -1013,27 +766,10 @@ const HEALTH = {
   UNKNOWN: 'unknown',
 };
 
-// FOLD_START_MAX_MS bounds what the health timeline treats as a routine start:
-// a starting phase at most this long that settled healthy is deploy/restart
-// churn and is folded away; a slower start stays a full line — a service that
-// takes longer than this to come up is information, not routine.
+// A starting phase this short that settled healthy is routine churn and folded away.
 const FOLD_START_MAX_MS = 5 * 60 * 1000;
 
-// foldPhases groups a service's healthwatch phases (newest first, ADR-0031)
-// into the display items the timeline renders. Every deploy or restart records
-// a `starting → healthy` pair per service, so an uneventful history is almost
-// entirely that pattern repeated — folding it is what lets an actual incident
-// stand alone (see UI_SPEC "Status history"). Rules:
-//   - the current phase is always its own line; a routine start it rose from
-//     is absorbed into it (`startedInMs`);
-//   - consecutive routine cycles (healthy + short starting) collapse into one
-//     `starts` summary item — count, span, worst start, correlated commits;
-//   - the settled phase directly after an incident line stays expanded: how
-//     long the service was good before it broke is the incident's context;
-//   - anything involving unhealthy, a stop (unless on-demand — skipper stops
-//     those by design, so their idle cycles are the routine), a slow start or
-//     a start that never settled stays line-by-line.
-// Pure: phases + {onDemand, nowMs} in, items out. Item shapes:
+// See UI_SPEC "Status history" (ADR-0031). Item shapes:
 //   {kind:'phase', phase, endMs, current?, startedInMs?}
 //   {kind:'starts', count, since, maxStartMs, commits, idle}
 function foldPhases(phases, opts) {
@@ -1048,17 +784,14 @@ function foldPhases(phases, opts) {
   const dur = function (i) {
     return end(i) - sinceMs[i];
   };
-  // settled OK: the status a routine cycle returns to. For an on-demand
-  // service `stopped` is the intended idle (ADR-0027 amendment), so its
-  // cycles settle there.
+  // On-demand services idle in `stopped` by design (ADR-0027 amendment).
   const okStatus = function (status) {
     return status === HEALTH.HEALTHY || (!!o.onDemand && status === HEALTH.STOPPED);
   };
   const ok = function (i) {
     return okStatus(phases[i].status);
   };
-  // A routine start: short, and the phase it led to (its newer neighbour)
-  // settled OK. A start that led anywhere else is a failed start.
+  // A start whose newer neighbour settled OK; anything else is a failed start.
   const routineStart = function (i) {
     return phases[i].status === HEALTH.STARTING && i > 0 && ok(i - 1) && dur(i) < FOLD_START_MAX_MS;
   };
@@ -1066,12 +799,10 @@ function foldPhases(phases, opts) {
     return ok(i) || routineStart(i);
   };
   const expanded = function (i) {
-    // One settled phase with its routine start folded in ("up in 22s").
     return { kind: 'phase', phase: phases[i], endMs: end(i), startedInMs: dur(i + 1) };
   };
 
   const items = [];
-  // Head: the current phase, whatever it is.
   const head = { kind: 'phase', phase: phases[0], endMs: end(0), current: true };
   let i = 1;
   if (ok(0) && n > 1 && routineStart(1)) {
@@ -1086,7 +817,6 @@ function foldPhases(phases, opts) {
       i++;
       continue;
     }
-    // Maximal foldable run [i, j).
     let j = i;
     while (j < n && foldable(j)) j++;
     let k = i;
@@ -1106,10 +836,8 @@ function foldPhases(phases, opts) {
         return phases[s].status === HEALTH.STOPPED;
       }).length;
       if (startIdxs.length === 1 && j - k === 2 && ok(k)) {
-        // A lone cycle: an expanded line says the same as a summary of one.
         items.push(expanded(k));
       } else if (startIdxs.length === 0 && !(o.onDemand && stoppedCount >= 2)) {
-        // No starts to summarize (a trailing baseline phase): plain lines.
         for (let s = k; s < j; s++) {
           items.push({ kind: 'phase', phase: phases[s], endMs: end(s) });
         }
@@ -1123,8 +851,7 @@ function foldPhases(phases, opts) {
         const idle = !!o.onDemand && stoppedCount > 0;
         items.push({
           kind: 'starts',
-          // Idle cycles are counted by their settled stops; deploy/restart
-          // cycles by their starts.
+          // Idle cycles count settled stops, deploy cycles count starts.
           count: idle ? stoppedCount : startIdxs.length,
           since: phases[j - 1].since,
           maxStartMs: startIdxs.reduce(function (max, s) {
@@ -1140,8 +867,6 @@ function foldPhases(phases, opts) {
   return items;
 }
 
-// healthClass maps one service to the same status vocabulary as the rollup, so
-// the per-service dot colour matches the pill's tier.
 function healthClass(s) {
   if (s.health === HEALTH.UNHEALTHY || s.state === 'restarting' || s.state === 'dead')
     return HEALTH.UNHEALTHY;
@@ -1150,14 +875,7 @@ function healthClass(s) {
   return HEALTH.STOPPED;
 }
 
-// attentionStacks distils the live health snapshot (stack -> {status,services})
-// down to just the stacks that need attention — currently only 'unhealthy',
-// deliberately excluding the reporting-only states (starting is transient mid-
-// deploy, stopped can be intended for on-demand stacks, unknown/healthy are not
-// problems). Returned sorted by name as {stack,status}, the single source the
-// header health beacon and the Deploys attention band both render from. Pure and
-// snapshot-driven, so it surfaces an unhealthy stack even when its newest deploy
-// row has aged out of the bounded event log (where the row-bound pill cannot).
+// Only 'unhealthy' needs attention; snapshot-driven, so it shows even when the deploy row aged out of the event log.
 function attentionStacks(healthSnap) {
   const snap = healthSnap || {};
   return Object.keys(snap)
@@ -1170,41 +888,27 @@ function attentionStacks(healthSnap) {
     });
 }
 
-// attentionLabel is the pluralised summary of attentionStacks' count, reused as
-// the beacon title, its aria-label and the popover heading, so the three never
-// drift apart.
 function attentionLabel(n) {
   return n === 1 ? '1 stack unhealthy' : n + ' stacks unhealthy';
 }
 
-// rosterAttentionRank floats an enabled, currently-unhealthy stack to the top
-// (rank 0) so the Stacks view answers "what needs attention" at a glance — the
-// inventory-view counterpart to the Deploys attention band. Legitimate there (a
-// roster is inventory, not a chronological log, so reordering carries no
-// meaning to lose). Same "only unhealthy floats" rule as attentionStacks.
+// Only unhealthy floats.
 function rosterAttentionRank(entry, healthSnap) {
   const h = (healthSnap || {})[entry.name];
   return !entry.disabled && h && h.status === HEALTH.UNHEALTHY ? 0 : 1;
 }
 
-// rosterOrdered stably sorts a copy of the roster snapshot by that rank,
-// preserving the backend's enabled-first / alphabetical order within each
-// group. The caller applies it only at full render (view switch / roster
-// snapshot), never on a live health poll, so rows never jump out from under an
-// open panel.
+// Applied only at full render, never on a live health poll, so rows don't jump under an open panel.
 function rosterOrdered(rosterSnap, healthSnap) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return rosterAttentionRank(a, healthSnap) - rosterAttentionRank(b, healthSnap);
   });
 }
 
-// levelClass clamps a log level to the known set (unknown → INFO).
 function levelClass(level) {
   return ['DEBUG', 'INFO', 'WARN', 'ERROR'].indexOf(level) >= 0 ? level : 'INFO';
 }
 
-// logTime shows the time of day; lines from another day get a date
-// prefix. The full timestamp is always in the tooltip.
 function logTime(ts) {
   const d = new Date(ts);
   const t = d.toLocaleTimeString();
@@ -1214,17 +918,12 @@ function logTime(ts) {
   return t;
 }
 
-// reasonFromSnap derives why a paused stack is paused when it is not in the
-// queue (the queue item carries an authoritative reason of its own).
 function reasonFromSnap(s) {
   if (s.effective) return '';
   if (s.overridden || s.config === false) return 'stack';
   return 'global';
 }
 
-// waitedSince renders how long a queued stack has been waiting, from its ISO
-// timestamp: one coarse unit, never a compound span (the queue row has room for
-// a few characters). Takes the clock so it stays pure.
 function waitedSince(since, nowMs) {
   const diffS = Math.floor((nowMs - new Date(since).getTime()) / 1000);
   if (diffS < 60) return diffS + 's';
@@ -1233,34 +932,25 @@ function waitedSince(since, nowMs) {
   return Math.floor(diffS / 86400) + 'd';
 }
 
-// snapshotIsFresh reports whether a versioned state payload may be applied,
-// given the version last applied — ordering comes from the payload, not from
-// arrival time. An unversioned payload always applies: there is nothing to
-// compare, and dropping it would leave the view frozen.
+// Ordering comes from the payload; an unversioned one always applies (nothing to compare).
 function snapshotIsFresh(appliedVersion, payload) {
   const v = payload && payload.version;
   if (typeof v !== 'number') return true;
   return appliedVersion === null || v >= appliedVersion;
 }
 
-// orphanMeta is the right-hand note on an orphan row: "state only" when nothing
-// runs, otherwise the container count.
 function orphanMeta(o) {
   if (o.state_only) return 'state only';
   const n = (o.containers || []).length;
   return n + (n === 1 ? ' container' : ' containers');
 }
 
-// orphanStateClass maps a container's docker State to the health-pill dot
-// vocabulary (healthy / unhealthy / stopped).
 function orphanStateClass(state) {
   if (state === 'running') return 'healthy';
   if (state === 'restarting' || state === 'dead') return 'unhealthy';
   return 'stopped';
 }
 
-// containerMatchesQuery reports whether a container matches the lowercased query
-// across its fields. Empty query never matches.
 function containerMatchesQuery(c, q) {
   if (!q) return false;
   return [c.name, c.service, c.image, c.ports, c.status].some(function (v) {
@@ -1268,8 +958,6 @@ function containerMatchesQuery(c, q) {
   });
 }
 
-// orphanMatchesQuery reports whether an orphan matches the query — its project
-// fields (name, working_dir, config file, volumes) or any of its containers.
 function orphanMatchesQuery(o, q) {
   if (!q) return false;
   const fields = [o.project, o.working_dir, o.config_file].concat(o.volumes || []);
@@ -1284,17 +972,10 @@ function orphanMatchesQuery(o, q) {
   });
 }
 
-// HOST_COLOR_COUNT is how many distinct per-host identity colours the palette
-// provides (ADR-0048) — the app.css `[data-host-color="N"]` slots must match
-// this count per theme.
+// The app.css `[data-host-color="N"]` slots must match this count per theme (ADR-0048).
 const HOST_COLOR_COUNT = 6;
 
-// hostColorIndex assigns a host its identity-colour slot automatically and
-// deterministically from its name alone: a fixed FNV-1a hash of the name,
-// wrapped to the palette size. Hashing the name (not the host's position in the
-// set) means a host keeps the same colour regardless of host-set order, how
-// many peers exist, or which instance is the primary — "host-b is always the
-// same colour" holds everywhere it appears.
+// FNV-1a of the name alone, so a host keeps its colour regardless of host-set order.
 function hostColorIndex(name) {
   let hash = 0x811c9dc5; // FNV-1a 32-bit offset basis
   const s = name || '';
@@ -1305,11 +986,6 @@ function hostColorIndex(name) {
   return (hash >>> 0) % HOST_COLOR_COUNT;
 }
 
-// hostMonogram is the short uppercase label shown in a host's row chip — the
-// initials of a hyphen/underscore/dot/space-separated name (host-a -> HA), or
-// the first three letters of a single-token name (argoneon -> ARG, nuc -> NUC).
-// The chip's colour disambiguates hosts that share a monogram; the full name is
-// always in its title/tap-tip.
 function hostMonogram(name) {
   const s = (name || '').trim();
   if (!s) return '';
@@ -1326,17 +1002,7 @@ function hostMonogram(name) {
   return s.slice(0, 3).toUpperCase();
 }
 
-// assignHostColors maps each host name to a palette slot (0..HOST_COLOR_COUNT-1),
-// guaranteeing that no two hosts share a slot while free slots remain — distinct
-// hosts must stay distinguishable at a glance until the palette is genuinely
-// exhausted (a hard rule). Each host prefers its deterministic name-hash slot
-// (hostColorIndex), so a host keeps its colour across sessions and unrelated
-// host-set changes; when two hosts want the same slot and slots are still free,
-// the one later in a fixed name order is bumped forward to the next free slot by
-// linear probing. Beyond HOST_COLOR_COUNT hosts the palette is exhausted and
-// colours necessarily repeat (collectWarnings flags the config before that
-// point). The name order is a plain sort, so the mapping is independent of host
-// order, count, and which host is the primary. Returns a name -> slot object.
+// Name-sorted, so a host's colour does not depend on host order, count or which is primary. Distinct hosts never share a slot while free ones remain: a collision bumps the later name forward by linear probing; collectWarnings flags configs beyond the palette.
 function assignHostColors(names) {
   const order = (names || []).slice().sort();
   const taken = new Set();
@@ -1345,8 +1011,6 @@ function assignHostColors(names) {
     const name = order[i];
     let slot = hostColorIndex(name);
     if (taken.size < HOST_COLOR_COUNT) {
-      // Free slots remain, so never reuse one: probe forward from the preferred
-      // slot until an unused slot is found.
       while (taken.has(slot)) slot = (slot + 1) % HOST_COLOR_COUNT;
     }
     taken.add(slot);
@@ -1355,15 +1019,10 @@ function assignHostColors(names) {
   return colors;
 }
 
-// hostFilterActive reports whether the Hosts filter is narrowing the view (a
-// strict subset is selected) — the signal that lights the Hosts control.
 function hostFilterActive(selectedCount, totalCount) {
   return totalCount > 0 && selectedCount > 0 && selectedCount < totalCount;
 }
 
-// hostReachability is a Hosts-drawer row's reachability: the dot class, the
-// visible label (only when unreachable, so touch and screen readers get it too)
-// and the dot's hover title.
 function hostReachability(host) {
   if (host.self) return { dot: 'up', label: '', title: 'this host' };
   if (host.reachable) return { dot: 'up', label: '', title: 'reachable' };
@@ -1372,12 +1031,7 @@ function hostReachability(host) {
   return { dot: 'down', label: 'unreachable', title: 'unreachable' };
 }
 
-// reconcileHostFilter resolves a saved Hosts-filter selection (loaded from
-// localStorage) against the current host set, returning null ("all hosts")
-// or the array of names to select. A saved host no longer present is
-// dropped; if that leaves nothing, or leaves the full current set, the
-// filter normalizes back to null rather than restoring a stale or
-// redundant subset.
+// A stale saved host is dropped; an empty or full result normalizes to null.
 function reconcileHostFilter(savedNames, currentNames) {
   if (!savedNames || !savedNames.length) return null;
   const restored = savedNames.filter(function (n) {
@@ -1387,12 +1041,7 @@ function reconcileHostFilter(savedNames, currentNames) {
   return restored;
 }
 
-// resolvePeerView returns the fanned-in PeerView for a non-self host, or null
-// for the primary itself (and when no peers are configured, or the host is
-// unknown). The per-host resolvers below use it to read a peer's own fanned-in
-// state (ADR-0048) instead of the primary's live snapshot, so peer rows render
-// the same container/health/app-link detail the primary shows for its own
-// stacks.
+// A non-self host's fanned-in PeerView (ADR-0048), or null for self/unknown, so peer rows render from the peer's own state.
 function resolvePeerView(peersSnap, selfHost, host) {
   if (!peersSnap || !host || host === selfHost) return null;
   return (
@@ -1402,19 +1051,12 @@ function resolvePeerView(peersSnap, selfHost, host) {
   );
 }
 
-// peerStacksMap reads one `{stacks:{<name>:…}}` section out of a peer's
-// fanned-in state, defensively: a peer running a skipper that predates the
-// section carries none of it, and the safe default is an empty map — never a
-// throw, and never the primary's own snapshot standing in for a peer's.
+// A peer predating the section carries none: default to an empty map, never the primary's snapshot.
 function peerStacksMap(peer, section) {
   const s = peer.state && peer.state[section];
   return (s && s.stacks) || {};
 }
 
-// resolveHealthMap / resolveHealthwatchMap / resolveAppLinksMap resolve the
-// per-stack map for a host: the caller's own live snapshot for self, else the
-// peer's fanned-in state. Both carry the identical `{stacks:{<name>:…}}` shape,
-// so a consumer keyed by stack name works unchanged for either.
 function resolveHealthMap(peersSnap, selfHost, host, selfHealth) {
   const p = resolvePeerView(peersSnap, selfHost, host);
   return p ? peerStacksMap(p, 'health') : selfHealth;
@@ -1428,30 +1070,19 @@ function resolveAppLinksMap(peersSnap, selfHost, host, selfAppLinks) {
   return p ? peerStacksMap(p, 'app_links') : selfAppLinks;
 }
 
-// resolveUpdates picks a host's registry update-check snapshot ({stacks,
-// checked_at}, ADR-0054), riding each host's own `stacks` state exactly like
-// resolveRepoWebURL: the primary's live snapshot for self, else the peer's
-// fanned-in one. null when the host has none — the check is disabled there,
-// has not run yet, or the peer runs a skipper predating the field.
+// A host's update-check snapshot (ADR-0054); null when the check is off, has not run, or the peer predates the field.
 function resolveUpdates(peersSnap, selfHost, host, selfUpdates) {
   const p = resolvePeerView(peersSnap, selfHost, host);
   if (!p) return selfUpdates || null;
   return (p.state && p.state.stacks && p.state.stacks.updates) || null;
 }
 
-// resolveRepoWebURL picks the forge browse URL a host's commit SHAs link
-// through. Each host tracks its own deploy repo, so a peer's SHAs must link
-// through that peer's forge, never the primary's. '' — no link at all — when
-// the host derived no browse URL, or runs a skipper predating the field.
+// Each host tracks its own repo, so a peer's SHAs link through that peer's forge.
 function resolveRepoWebURL(peersSnap, selfHost, host, selfRepoWebURL) {
   const p = resolvePeerView(peersSnap, selfHost, host);
   return p ? (p.state && p.state.stacks && p.state.stacks.repo_web_url) || '' : selfRepoWebURL;
 }
 
-// buildHostList is the effective host set as ordered descriptors: the primary
-// (self) first — always reachable, never stale — then each peer in snapshot
-// order, its reachable/stale flags coerced to booleans (an older peer's record
-// may omit them).
 function buildHostList(peersSnap, selfHost) {
   const out = [{ name: selfHost, url: '', self: true, reachable: true, stale: false }];
   if (peersSnap) {
@@ -1468,43 +1099,24 @@ function buildHostList(peersSnap, selfHost) {
   return out;
 }
 
-// logLineVisible reports whether a log line stays visible under the in-log
-// search filter (ADR-0037): an empty query shows every line, otherwise the line
-// must contain the query (case-insensitive). A non-empty query that matches is
-// also a "hit" the caller highlights and counts.
+// In-log search filter (ADR-0037): empty query shows all; a matching non-empty query is a hit the caller highlights and counts.
 function logLineVisible(text, q) {
   if (!q) return true;
   return (text || '').toLowerCase().indexOf(q.toLowerCase()) !== -1;
 }
 
-// clogStreamStatus maps an EventSource readyState after an error to the status
-// line the container-log panel shows. EventSource retries a dropped connection
-// on its own (CONNECTING), but a non-2xx response — a 404 for a stack that went
-// away, a 429 when the server is already running its maximum number of log
-// follows — closes it for good (CLOSED). Reporting "reconnecting…" for that
-// case would promise a retry that never comes, so a closed stream reads as
-// closed and points at the way to try again.
+// A non-2xx response closes the stream for good; "reconnecting…" would promise a retry that never comes.
 function clogStreamStatus(readyState) {
-  // 2 === EventSource.CLOSED; the constant is not available under node --test.
+  // EventSource.CLOSED; the constant is not available under node --test.
   if (readyState === 2) {
     return { text: 'stream closed — reopen the log to retry', cls: 'err', closed: true };
   }
   return { text: 'reconnecting…', cls: 'err', closed: false };
 }
 
-// watchedSummary phrases the change-detection panel's lead line for a roster
-// entry: what skipper watches for this stack, and — the question the panel
-// exists to answer — why nothing has happened for it.
-//
-// The "unchanged since" claim is only made after a clean deploy. A stack whose
-// last outcome was failed/queued/blocked has a change *pending*, so saying
-// nothing changed since then would be exactly backwards.
 const WATCHED_SETTLED = [STATUS.SUCCESS, STATUS.HEALED];
 
-// UNCHANGED_SINCE opens the settled lead, immediately followed by the commit.
-// watchedLeadHTML finds that commit by this prefix to turn it into a link, so
-// the two must agree — hence one shared constant rather than the phrase written
-// twice.
+// watchedLeadHTML finds the commit by this prefix, so both must share the constant.
 const UNCHANGED_SINCE = 'Unchanged since ';
 function watchedSummary(status, commit, count, disabled) {
   if (disabled) {
@@ -1518,16 +1130,13 @@ function watchedSummary(status, commit, count, disabled) {
       ? 'A deploy runs when this file changes:'
       : 'A deploy runs when any of these change:';
   if (WATCHED_SETTLED.indexOf(status) !== -1) {
-    // A stack's very first deploy has no prior commit to diff against, so the
-    // audit record carries none — the "unchanged" fact still holds, only the
-    // reference point is the deploy itself rather than a SHA.
+    // A first deploy has no prior commit to diff against.
     const since = commit ? shortSHA(commit) : 'the last deploy';
     return UNCHANGED_SINCE + since + '. ' + deploys;
   }
   return deploys;
 }
 
-// AUDIT_BAD_STATUSES are the terminal outcomes that went wrong.
 const AUDIT_BAD_STATUSES = [
   STATUS.FAILED,
   STATUS.ROLLED_BACK,
@@ -1535,12 +1144,7 @@ const AUDIT_BAD_STATUSES = [
   STATUS.HEAL_EXHAUSTED,
 ];
 
-// AUDIT_FOLD_NOUN names what a folded run contains, so the summary line reads
-// as a sentence rather than "9 × success". Always plural: a run is never one
-// record. The incident nouns say *identical*, because that is the whole
-// licence for folding them — same status, same error, below the one that
-// stays expanded. The fallback keeps a future status readable before it gets
-// a noun here.
+// The incident nouns say *identical*: that is the licence for folding them.
 const AUDIT_FOLD_NOUN = {
   success: 'successful deploys',
   healed: 'self-heals',
@@ -1550,11 +1154,7 @@ const AUDIT_FOLD_NOUN = {
   heal_exhausted: 'identical self-heal failures',
 };
 
-// repeatNote describes a collapsed run of identical repeated outcomes on one
-// record or event (ADR-0056): a standing failure re-emitted on every reconcile
-// tick is stored once with the occurrence count, so the row says how often and
-// for how long instead of printing the same sentence a hundred times. Returns
-// null when the outcome happened once — the overwhelmingly common case.
+// ADR-0056: a standing failure is stored once with its occurrence count; null when it happened once.
 function repeatNote(rec) {
   const count = (rec && rec.repeat_count) || 0;
   if (count < 2) return null;
@@ -1567,34 +1167,15 @@ function repeatNote(rec) {
   };
 }
 
-// AUDIT_FOLD_MIN is the shortest run of identical routine outcomes worth
-// folding: below it the summary line replaces at most two rows while hiding
-// their commits, which costs more than the line it saves.
+// Below this the summary line would hide more than it saves.
 const AUDIT_FOLD_MIN = 3;
 
-// AUDIT_FOLD_INCIDENT_MIN is the same threshold for the repeats *below* an
-// incident that stays expanded. It is lower because an incident row is two
-// lines — status plus its error — so collapsing even two of them is already a
-// clear gain, where two routine rows are not.
+// Lower because an incident row is two lines (status + error).
 const AUDIT_FOLD_INCIDENT_MIN = 2;
 
-// foldAuditRecords groups a stack's audit records (newest first, ADR-0033)
-// into the display items the deploy-history panel renders. A long-lived stack
-// converges the same way for weeks, so rendered verbatim its history is one
-// outcome repeated — noise that buries the deploy that went wrong. This is the
-// deploy-history counterpart of foldPhases above, and follows the same rules:
-//   - the newest record is always its own line;
-//   - runs of AUDIT_FOLD_MIN or more consecutive identical routine outcomes
-//     collapse into one summary item;
-//   - the record directly below an incident stays expanded — what ran last
-//     before the failure is the failure's context.
-// An incident is never folded *away*: the newest of a repeated failure always
-// keeps its full row, error and all. Only its identical repeats below it fold
-// (same status and same error text — a different cause is information), which
-// is what a retry storm looks like: the same sentence printed nine times.
-// Pure: records in, items out. Item shapes:
-//   {kind:'record', record}
-//   {kind:'run', status, records}
+// The deploy-history counterpart of foldPhases (ADR-0033): newest always its own line, runs of AUDIT_FOLD_MIN+ identical routine outcomes fold,
+// the record below an incident stays expanded as its context, and an incident itself is only folded for its identical repeats (same status and error).
+// Items: {kind:'record', record} | {kind:'run', status, records}
 function foldAuditRecords(records) {
   const recs = records || [];
   const routine = function (i) {
@@ -1607,8 +1188,6 @@ function foldAuditRecords(records) {
   const record = function (i) {
     items.push({ kind: 'record', record: recs[i] });
   };
-  // [from, to) as one summary once it is long enough to be worth a line, and as
-  // plain records otherwise.
   const foldOrList = function (from, to, min) {
     if (to - from >= min) {
       items.push({ kind: 'run', status: recs[from].status, records: recs.slice(from, to) });
@@ -1621,7 +1200,6 @@ function foldAuditRecords(records) {
   let i = 0;
   while (i < recs.length) {
     if (!routine(i)) {
-      // The incident itself, then its identical repeats as one summary.
       let j = i + 1;
       while (j < recs.length && !routine(j) && sameIncident(i, j)) j++;
       record(i);
@@ -1630,14 +1208,12 @@ function foldAuditRecords(records) {
       i = j;
       continue;
     }
-    // The newest record always keeps its own line.
     if (i === 0) {
       record(i);
       i++;
       continue;
     }
-    // Maximal run of one routine status. The first of it stays expanded when it
-    // follows an incident: it is that incident's context.
+    // The first of the run stays expanded when it follows an incident.
     let j = i;
     while (j < recs.length && routine(j) && recs[j].status === recs[i].status) j++;
     let k = i;
@@ -1652,19 +1228,10 @@ function foldAuditRecords(records) {
   return items;
 }
 
-// DEPLOY_FOLD_STATUSES are the outcomes the Deploys list may fold: routine
-// convergence only. Incidents, pending (queued/blocked) and live rows never
-// fold, so nothing that needs a look hides behind a fold line.
+// Incidents, pending and live rows never fold.
 const DEPLOY_FOLD_STATUSES = [STATUS.SUCCESS, STATUS.HEALED];
 
-// foldDeployRows finds the runs of routine deploys the Deploys list folds.
-// rows are the visible rows newest first ({stack, host, status, kind, key,
-// open}); filtered-out rows are left out by the caller, so a filter acts before
-// the fold. A run is AUDIT_FOLD_MIN or more consecutive rows of one stack and
-// host with the same status and change kind; the newest stays as the run's lead
-// and the rest fold behind one line. A run holding an open detail, or whose key
-// (the oldest member's — it survives new rows landing on top) is in expanded,
-// is reported expanded. The fold is computed per render, never stored.
+// Computed per render, never stored; the key is the oldest member's so it survives new rows on top.
 // Returns [{lead, members, key, expanded}] with indexes into rows.
 function foldDeployRows(rows, expanded) {
   const foldable = function (r) {
@@ -1699,8 +1266,6 @@ function foldDeployRows(rows, expanded) {
   return runs;
 }
 
-// deployFoldLabel is the fold line's text: how many deploys sit behind it, of
-// which stack, over which time span (oldest → newest, local time).
 function deployFoldLabel(count, status, stack, oldestTs, newestTs, nowMs) {
   const noun = AUDIT_FOLD_NOUN[status] || 'deploys';
   return (
@@ -1717,8 +1282,6 @@ function deployFoldLabel(count, status, stack, oldestTs, newestTs, nowMs) {
   );
 }
 
-// deployDayKey is the local calendar day of ts, the unit the day separators
-// change on.
 function deployDayKey(ts) {
   const d = new Date(ts);
   return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
@@ -1739,9 +1302,6 @@ const DAY_MONTHS = [
   'Dec',
 ];
 
-// deployDayLabel names the local day of ts for a separator: Today, Yesterday,
-// then the date (with the year once it is not the current one). Takes the clock
-// so midnight is testable.
 function deployDayLabel(ts, nowMs) {
   const d = new Date(ts);
   const now = new Date(nowMs);
@@ -1752,10 +1312,7 @@ function deployDayLabel(ts, nowMs) {
   return d.getFullYear() === now.getFullYear() ? base : base + ' ' + d.getFullYear();
 }
 
-// deployAnnouncement builds the screen-reader phrase for a terminal deploy
-// outcome, so the a11y-live region can voice what a sighted user reads off the
-// row (T2.8). Returns null for non-terminal statuses (deploying/queued/blocked/
-// skipped) and for a missing stack — the caller only announces a real string.
+// Null for non-terminal statuses and a missing stack (T2.8).
 function deployAnnouncement(status, stack) {
   if (!stack) return null;
   const phrase = {
@@ -1770,42 +1327,20 @@ function deployAnnouncement(status, stack) {
   return phrase ? stack + ' ' + phrase : null;
 }
 
-// deployStatusLabel is the header indicator's title and aria-label. It says in
-// words what the trail renders as chips, so the meaning survives on mobile,
-// where those labels are hidden and only the dot and count chip stay
-// (UI_SPEC §Responsive).
+// Words for what the trail renders as chips, so it survives on mobile where labels are hidden (UI_SPEC §Responsive).
 function deployStatusLabel(active, up) {
   if (active.length === 0) return 'idle';
   return 'deploying ' + active.join(', ') + (up.length ? ' · next ' + up.join(', ') : '');
 }
 
-// Dual-use export: in the browser this file loads as a plain <script>, so the
-// functions above are already globals and `module` is undefined — the export is
-// skipped. Under `node --test` `module` exists, so the helpers are exported for
-// import. No bundler, no build step.
-// PSEUDO_STACKS are the reserved keys skipper reports its run-level phases
-// under: the NixOS rebuild (invariant 4), a file-level stack-config failure
-// (ADR-0034) and the project_directory fast-forward (ADR-0060). Each names a
-// phase, not a Compose project — so a row for one carries no container-logs
-// button and no jump to the Stacks roster, where it has no entry to land on.
+// Run-level phases (invariant 4, ADR-0034, ADR-0060), not Compose projects: their rows get no container-logs button and no roster jump.
 const PSEUDO_STACKS = ['_nixos', '_config', '_project_dir'];
 
-// isPseudoStack reports whether a stack key is one of skipper's run phases
-// rather than a real Compose project.
 function isPseudoStack(name) {
   return PSEUDO_STACKS.indexOf(name) !== -1;
 }
 
-// makeSurfaceRegistry owns the set of pop-out surfaces (drawers and popovers)
-// that may not be open at the same time. add() takes one record — the element
-// that shows and hides, plus the isOpen/close pair that reads and dismisses it
-// — and closeOthers(surface) dismisses every open one that is not the given
-// surface, which is what a surface calls as it opens.
-//
-// Identity is the element rather than a name: a name would have to be kept in
-// step with a registration somewhere else, while the element is what the caller
-// already holds. DOM-free by construction — it only ever calls the two
-// functions it was handed — so it runs under node.
+// Identity is the element, and DOM-free: it only calls the functions it was handed.
 function makeSurfaceRegistry() {
   const surfaces = [];
   return {
@@ -1820,17 +1355,12 @@ function makeSurfaceRegistry() {
   };
 }
 
-// STACK_TAB names the tabs of a Stacks row's detail panel: the running
-// containers, the deploy history and what triggers a deploy.
 const STACK_TAB = Object.freeze({
   containers: 'containers',
   history: 'history',
   triggers: 'triggers',
 });
 
-// stackDefaultTab is the tab a Stacks row's detail opens on: the one that
-// explains the row's state — triggers for a parked or never-deployed stack,
-// history after a held, failed or healed outcome, the containers otherwise.
 function stackDefaultTab(entry) {
   if (entry.disabled) return STACK_TAB.triggers;
   if (entry.held) return STACK_TAB.history;
@@ -1841,10 +1371,6 @@ function stackDefaultTab(entry) {
   return STACK_TAB.containers;
 }
 
-// stackTabs is the tab strip of a Stacks row's detail: each tab's count and
-// whether it holds a problem (a red count). Containers only when the host
-// reports health for the stack; History has no count, since the full history
-// is fetched on open, but turns red for a held or failed stack.
 function stackTabs(entry, health) {
   const services = (health && health.services) || [];
   const tabs = [];
@@ -1873,21 +1399,13 @@ function stackTabs(entry, health) {
   return tabs;
 }
 
-// HELD_RELEASE is how a held change is released (ADR-0062), stated on every
-// held verdict line.
+// ADR-0062.
 const HELD_RELEASE = 'A new push, a revert or one retry releases it.';
 
-// verdictLine is one line of a stack's verdict: kind says what it is about,
-// tone how it reads (danger, rollback, warn, ok, muted), head the bold lead,
-// text and sub the explanation, action the one control it offers or null.
 function verdictLine(kind, tone, head, text, sub, action) {
   return { kind, tone, head, text, sub: sub || '', action: action || null };
 }
 
-// stackVerdict answers, in plain sentences, what is going on with a stack: its
-// held or failed change first, then each unhealthy, stopped or starting
-// service, then an available update — or, with none of those, that it is fine.
-// health is the stack's health snapshot ({services}), updates its update map.
 function stackVerdict(entry, health, updates) {
   if (entry.disabled) {
     return [
@@ -1942,7 +1460,6 @@ function stackVerdict(entry, health, updates) {
   return lines;
 }
 
-// serviceNames lists services by name, sorted, for a verdict sentence.
 function serviceNames(services) {
   return services
     .map(function (s) {
@@ -1952,8 +1469,7 @@ function serviceNames(services) {
     .join(', ');
 }
 
-// heldVerdict is the verdict line of a held change (ADR-0062/0064): one in
-// backoff warns with its next attempt, a held one says how it failed.
+// ADR-0062/0064.
 function heldVerdict(held) {
   const commit = held.commit ? 'Commit ' + shortSHA(held.commit) : 'The change';
   const retry = { kind: 'retry' };
@@ -1983,8 +1499,6 @@ function heldVerdict(held) {
   return verdictLine('held', tone, commit, text, HELD_RELEASE, retry);
 }
 
-// outcomeVerdict is the verdict line of a stack's last outcome when it needs
-// one — never deployed, or a bad outcome that is not held — else null.
 function outcomeVerdict(entry) {
   const status = entry.last_status;
   if (!status) {
@@ -2002,8 +1516,6 @@ function outcomeVerdict(entry) {
   return verdictLine('failed', status === STATUS.ROLLED_BACK ? 'rollback' : 'danger', '', text);
 }
 
-// settledVerdict is the all-clear line: healthy (or healed) and unchanged
-// since the last deploy's commit. healthy counts the running services.
 function settledVerdict(entry, healthy) {
   const since =
     UNCHANGED_SINCE + (entry.last_commit ? shortSHA(entry.last_commit) : 'the last deploy') + '.';
@@ -2022,7 +1534,6 @@ function settledVerdict(entry, healthy) {
   return verdictLine('ok', 'ok', head, '', since);
 }
 
-// DEPLOY_TAB names the tabs of a deploy row's detail panel.
 const DEPLOY_TAB = Object.freeze({
   changes: 'changes',
   drift: 'drift',
@@ -2030,21 +1541,16 @@ const DEPLOY_TAB = Object.freeze({
   commits: 'commits',
 });
 
-// DEPLOY_STAGE matches the stage a deploy error leads with (ADR-0063); the
-// before-start ones touched no container, so the running version stays.
+// ADR-0063; the before-start stages touched no container, so the running version stays.
 const DEPLOY_STAGE =
   /^(docker compose (?:up|pull|build)|health check|post_deploy hook|pre_deploy hook \d+ \(".*?"\)|rollout(?: \S+)?): /;
 const BEFORE_START_STAGE = /^(docker compose (?:pull|build)|pre_deploy hook|rollout$)/;
 const ROLLED_BACK_SUFFIX = ' (rolled back to previous version)';
 const ROLLBACK_UNHEALTHY = / \((restored version .*) \(rolled back but still unhealthy\)\)$/;
 const ROLLBACK_FAILED = / \(rollback also failed: (.*)\)$/;
-// ROLLBACK_OUTCOME_FAILED is deployFailure's rollback outcome, not an event status.
 const ROLLBACK_OUTCOME_FAILED = 'failed';
 const EXIT_STATUS_PREFIX = /^exit status \d+: /;
 
-// deployFailure splits a deploy error into the stage that failed, its
-// condensed cause and how the rollback went ('' none, ok, unhealthy, failed;
-// restored carries the rollback's own error). An unknown shape is all cause.
 function deployFailure(error) {
   let rest = error || '';
   let rollback = '';
@@ -2074,7 +1580,6 @@ function deployFailure(error) {
   };
 }
 
-// driftNames lists a heal's drifted containers with their state.
 function driftNames(drift) {
   return (drift || [])
     .map(function (d) {
@@ -2083,8 +1588,6 @@ function driftNames(drift) {
     .join(', ');
 }
 
-// rollbackTarget names what a rollback restored: the one service's previous
-// tag when the deploy moved exactly one image, else the previous version.
 function rollbackTarget(evt) {
   const images = evt.image_changes || [];
   if (images.length === 1 && images[0].old) {
@@ -2093,15 +1596,12 @@ function rollbackTarget(evt) {
   return 'the previous version';
 }
 
-// failedAt phrases a failure's stage and cause as one clause.
 function failedAt(f) {
   return f.phase ? f.phase + ' failed: ' + f.cause : f.cause;
 }
 
-// DEPLOY_BLOCKED reads a blocked event's error: the dependency that failed.
 const DEPLOY_BLOCKED = /^dependency (.+) failed this run$/;
 
-// deployRowCause is the line under a deploy row's name; queueReason comes from the queue snapshot.
 function deployRowCause(status, error, queueReason) {
   switch (status) {
     case STATUS.FAILED:
@@ -2122,11 +1622,8 @@ function deployRowCause(status, error, queueReason) {
   }
 }
 
-// DEPLOY_HELD is the sub of every verdict whose change is now held.
 const DEPLOY_HELD = 'The change is held. ' + HELD_RELEASE;
 
-// deployOutcomeVerdict is the one line that says how a deploy ended, or null
-// for an outcome that needs none (success, skipped, still running).
 function deployOutcomeVerdict(evt, ctx) {
   const f = deployFailure(evt.error);
   switch (evt.status) {
@@ -2212,11 +1709,7 @@ function deployOutcomeVerdict(evt, ctx) {
   }
 }
 
-// deployVerdict answers, in plain sentences, how one deploy ended: its phase
-// and cause, whether the change is held, what blocks or queues it — and, for
-// a repeated outcome, since when. A success needs no verdict unless it retries
-// a rollback, which it names (UI_SPEC.md "Rollback linkage"). ctx carries
-// what the event does not: queueReason (stack|global) of a queued change.
+// UI_SPEC.md "Rollback linkage".
 function deployVerdict(evt, ctx) {
   const lines = [];
   const outcome = deployOutcomeVerdict(evt, ctx || {});
@@ -2246,16 +1739,12 @@ function deployVerdict(evt, ctx) {
   return lines;
 }
 
-// changedFileCount is how many files a deploy changed: a peer's audit record
-// carries the count where a local event carries the list.
+// A peer's audit record carries the count where a local event carries the list.
 function changedFileCount(evt) {
   const f = evt.changed_files;
   return typeof f === 'number' ? f : (f || []).length;
 }
 
-// deployTabs lists a deploy panel's tabs: Changes (Drift for a heal), Output
-// for a failure that left an error, Commits only when the push carried more
-// than one. o.commits is the commit count of the lazily loaded diff.
 function deployTabs(evt, o) {
   const tabs = [];
   const drift = evt.heal_drift || [];
@@ -2277,7 +1766,6 @@ function deployTabs(evt, o) {
   return tabs;
 }
 
-// diffStat counts a unified diff's added and removed lines.
 function diffStat(diff) {
   const stat = { add: 0, del: 0 };
   (diff || '').split('\n').forEach(function (line) {
@@ -2288,10 +1776,7 @@ function diffStat(diff) {
   return stat;
 }
 
-// retryRefusalText is the visible reason a held-change retry did not start:
-// the server's own plain-text reason when it gave one (a proxy's HTML error
-// page is not one), else the status; status 0 means the request never reached
-// the server.
+// Status 0 means the request never reached the server; a proxy's HTML error page is not a reason.
 function retryRefusalText(status, contentType, body) {
   if (!status) return "Retry didn't reach the server. Check the connection and try again.";
   const plain = /^text\/plain\b/i.test(contentType || '');
@@ -2300,11 +1785,7 @@ function retryRefusalText(status, contentType, body) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  // Some of these are internal to this file (parseImageRef, imageRepoName,
-  // HOST_COLOR_COUNT, hostColorIndex — each used only by another helper here).
-  // They are exported anyway so the unit layer can exercise them directly:
-  // testing a fiddly reference parser through its callers only would leave its
-  // own edge cases to inference.
+  // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
     formatDuration,
     makeReconnector,
