@@ -55,7 +55,7 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 
 // deployedVersionRun returns the run that applies the recorded version; commit is the restored compose file's base, empty when the clone is used as is.
 func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *config.Config) (_ stackRun, commit string, cleanup func(), err error) {
-	state, err := loadPersistedDeployState(d.stateDir)
+	state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
 	if err != nil {
 		return stackRun{}, "", nil, fmt.Errorf("load deploy state: %w", err)
 	}

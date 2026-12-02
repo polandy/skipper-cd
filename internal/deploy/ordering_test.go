@@ -248,7 +248,7 @@ func TestDeployAllStacks_BlocksDependentWhenDependencyFails(t *testing.T) {
 			t.Error("app must not run docker compose up when its dependency failed")
 		}
 	}
-	state, err := loadPersistedDeployState(env.d.stateDir)
+	state, err := loadPersistedDeployState(env.d.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestDeployAllStacks_BlockedStackDeploysWhenDependencyRecovers(t *testing.T)
 	if env.queue.Count() != 0 {
 		t.Errorf("pending registry should be empty, got %d", env.queue.Count())
 	}
-	state, err := loadPersistedDeployState(env.d.stateDir)
+	state, err := loadPersistedDeployState(env.d.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}

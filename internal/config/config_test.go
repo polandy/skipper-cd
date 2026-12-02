@@ -1110,3 +1110,30 @@ stacks:
 		t.Errorf("expected no warnings, got %v", cfg.Warnings)
 	}
 }
+
+func TestLoad_StateDirDefaultsToParentOfRepoDir(t *testing.T) {
+	cfg, err := loadStringToConfig(t, minimalConfig+"repo_dir: /srv/clone/repo\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.StateDir != "/srv/clone" {
+		t.Errorf("state_dir = %q, want /srv/clone", cfg.StateDir)
+	}
+}
+
+func TestLoad_StateDirExplicitWins(t *testing.T) {
+	cfg, err := loadStringToConfig(t, minimalConfig+"repo_dir: /srv/clone/repo\nstate_dir: /var/lib/other\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.StateDir != "/var/lib/other" {
+		t.Errorf("state_dir = %q, want /var/lib/other", cfg.StateDir)
+	}
+}
+
+func TestLoad_RejectsRelativeStateDir(t *testing.T) {
+	_, err := loadStringToConfig(t, minimalConfig+"state_dir: relative/state\n")
+	if err == nil || !strings.Contains(err.Error(), `state_dir "relative/state" must be an absolute path`) {
+		t.Fatalf("expected a state_dir absolute-path error, got %v", err)
+	}
+}

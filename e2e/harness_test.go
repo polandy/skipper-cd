@@ -38,7 +38,7 @@ type skipper struct {
 	base       string // temp root holding origin, state, config
 	origin     string // local git origin repo (bare-less working tree)
 	repoDir    string // where skipper clones the repo
-	stateDir   string // where state.yaml is written (parent of repoDir)
+	stateDir   string // where state.yaml is written (default state_dir: parent of repoDir)
 	dockerLog  string // stub docker invocation log
 	secret     string // webhook HMAC secret
 	baseURL    string // http://127.0.0.1:<port> (webhook + UI)
@@ -50,6 +50,9 @@ type skipper struct {
 	extraCfg   string              // raw top-level YAML appended to skipper.yml
 	updateCfg  string              // body of the update_check section; default is disabled
 	seedFiles  map[string]string   // origin-relative files written (over the default compose) into the initial commit; optional
+
+	cfgPath string // the written skipper.yml, kept for restart
+	stubDir string
 
 	proc   *exec.Cmd
 	stderr *syncBuffer
@@ -111,6 +114,7 @@ func (s *skipper) bootstrap(t *testing.T) {
 	s.initOrigin()
 	stubDir := s.writeStubDocker()
 	cfgPath := s.writeConfig(s.base)
+	s.cfgPath, s.stubDir = cfgPath, stubDir
 	s.launch(cfgPath, stubDir)
 
 	s.waitHealthy()
@@ -259,6 +263,22 @@ func (s *skipper) stop() {
 	if s.t.Failed() {
 		s.t.Logf("skipper output:\n%s", s.stderr.String())
 	}
+}
+
+// restart stops the binary and starts it again on the same ports and origin; edit, when
+// set, rewrites the config text first.
+func (s *skipper) restart(edit func(cfg string) string) {
+	s.t.Helper()
+	s.stop()
+	if edit != nil {
+		data, err := os.ReadFile(s.cfgPath)
+		if err != nil {
+			s.t.Fatalf("read config: %v", err)
+		}
+		writeFile(s.t, s.cfgPath, edit(string(data)))
+	}
+	s.launch(s.cfgPath, s.stubDir)
+	s.waitHealthy()
 }
 
 func (s *skipper) waitHealthy() {

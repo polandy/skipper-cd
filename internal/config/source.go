@@ -18,6 +18,9 @@ func (c *Config) applySourceDefaults() {
 		// Applied here so stacks_base_dir resolves against the effective clone path.
 		c.RepoDir = DefaultRepoDir
 	}
+	if c.StateDir == "" {
+		c.StateDir = filepath.Dir(c.RepoDir)
+	}
 	if c.Branch == "" {
 		c.Branch = defaultBranch
 	}
@@ -42,6 +45,9 @@ func (c *Config) validateSource() error {
 	// git uses repo_dir verbatim; a relative one would resolve against skipper's cwd.
 	if !filepath.IsAbs(c.RepoDir) {
 		return fmt.Errorf("repo_dir %q must be an absolute path (start it with \"/\"), or leave it empty to use the default %s", c.RepoDir, DefaultRepoDir)
+	}
+	if !filepath.IsAbs(c.StateDir) {
+		return fmt.Errorf("state_dir %q must be an absolute path (start it with \"/\"), or leave it empty to use the parent of repo_dir", c.StateDir)
 	}
 	// Every UI commit link uses it as href, so a non-web or script URL must not reach the page.
 	if c.RepoWebURL != "" {

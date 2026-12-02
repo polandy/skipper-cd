@@ -216,7 +216,7 @@ func TestNixOSPhase_Derivation_RebuildsWhenOnlyNonNixInputChanged(t *testing.T) 
 	var markerAtRebuild []string
 	p.runner.onRunStart = func(args []string) {
 		if slices.Contains(args, "nixos-rebuild") {
-			persisted, err := loadPersistedDeployState(p.stateDir)
+			persisted, err := loadPersistedDeployState(p.stateDir, "")
 			if err != nil {
 				t.Errorf("load state: %v", err)
 				return
@@ -314,7 +314,7 @@ func TestNixOSPhase_Derivation_EvalFailureAbortsStacks(t *testing.T) {
 	if nixosRebuildCalled(p.runner.calls) {
 		t.Error("no rebuild must run after an evaluation failure")
 	}
-	persisted, err := loadPersistedDeployState(p.stateDir)
+	persisted, err := loadPersistedDeployState(p.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +424,7 @@ func TestNixOSPhase_Derivation_KeepsDrvAndMarkerOnShutdown(t *testing.T) {
 		t.Fatal("rebuild wait was not abandoned on shutdown")
 	}
 
-	persisted, err := loadPersistedDeployState(p.stateDir)
+	persisted, err := loadPersistedDeployState(p.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}

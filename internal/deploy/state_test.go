@@ -2,9 +2,14 @@ package deploy
 
 import (
 	"context"
+	"errors"
+	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/nixos"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -38,7 +43,7 @@ func TestSaveDeployState_RoundTripsAndLeavesNoTempFiles(t *testing.T) {
 		t.Errorf("perm = %v, want %v", info.Mode().Perm(), fsatomic.PrivateFileMode)
 	}
 
-	loaded, err := loadPersistedDeployState(dir)
+	loaded, err := loadPersistedDeployState(dir, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -55,7 +60,7 @@ func TestSaveDeployState_RoundTripsProjectDirs(t *testing.T) {
 	if err := saveDeployState(dir, state); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	loaded, err := loadPersistedDeployState(dir)
+	loaded, err := loadPersistedDeployState(dir, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -115,7 +120,7 @@ func TestStackCommits_RoundTripAndForget(t *testing.T) {
 	if err := saveDeployState(dir, state); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := loadPersistedDeployState(dir)
+	loaded, err := loadPersistedDeployState(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +147,7 @@ func TestDeployAllStacks_SavesStateAfterEachStack(t *testing.T) {
 	var onDisk *persistedState
 	runner := &recordingRunner{failFn: func(dir string, args []string) error {
 		if onDisk == nil && filepath.Base(dir) == "beta" && slices.Contains(args, "up") {
-			loaded, err := loadPersistedDeployState(stateDir)
+			loaded, err := loadPersistedDeployState(stateDir, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -190,7 +195,7 @@ func TestStateCheckpoint_WritesOnlyOnChange(t *testing.T) {
 	if err := cp.save(state); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := loadPersistedDeployState(dir)
+	loaded, err := loadPersistedDeployState(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,5 +275,181 @@ func TestSaveDeployState_DoesNotCountASuccessfulWrite(t *testing.T) {
 	}
 	if got := stateSaveErrors(t) - before; got != 0 {
 		t.Errorf("state save errors counted = %v, want 0", got)
+	}
+}
+
+func writeRawState(t *testing.T, dir, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, stateFileName)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadState_RefusesANewerVersion(t *testing.T) {
+	dir := t.TempDir()
+	writeRawState(t, dir, "version: 99\nlast_deployed_commit: abc\n")
+
+	_, err := loadPersistedDeployState(dir, "/repo")
+	if !errors.Is(err, ErrStateIncompatible) {
+		t.Fatalf("err = %v, want ErrStateIncompatible", err)
+	}
+	if !strings.Contains(err.Error(), "version 99") {
+		t.Errorf("error should name the file's version, got %v", err)
+	}
+}
+
+func TestLoadState_RefusesUnknownFieldsInsteadOfDroppingThem(t *testing.T) {
+	dir := t.TempDir()
+	writeRawState(t, dir, "version: 1\nfuture_field: x\nstacks: {}\n")
+
+	_, err := loadPersistedDeployState(dir, "/repo")
+	if !errors.Is(err, ErrStateIncompatible) {
+		t.Fatalf("err = %v, want ErrStateIncompatible", err)
+	}
+	if !strings.Contains(err.Error(), "future_field") {
+		t.Errorf("error should name the unknown key, got %v", err)
+	}
+}
+
+func TestLoadState_UnparseableFileReadsAsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	writeRawState(t, dir, "stacks: [unclosed\n\t{{{")
+
+	state, err := loadPersistedDeployState(dir, "/repo")
+	if err != nil {
+		t.Fatalf("a corrupt file is the redeploy-everything fallback, got %v", err)
+	}
+	if !state.isEmpty() {
+		t.Errorf("state = %+v, want empty", state)
+	}
+}
+
+func TestLoadState_MigratesVersionZeroWithoutAFleetRedeploy(t *testing.T) {
+	dir := t.TempDir()
+	writeRawState(t, dir, `last_deployed_commit: abc
+stacks:
+  web:
+    /repo/stacks/web/docker-compose.yml: h1
+    /run/secrets/web.env: h2
+`)
+
+	state, err := loadPersistedDeployState(dir, "/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := stackFileHashes{"/repo/stacks/web/docker-compose.yml": "h1", "/run/secrets/web.env": "h2"}
+	if got := state.hashesFor("web"); !maps.Equal(got, want) {
+		t.Errorf("hashes = %v, want %v", got, want)
+	}
+	if state.Version != stateVersion {
+		t.Errorf("version = %d, want %d", state.Version, stateVersion)
+	}
+}
+
+func TestSaveState_StoresRepoRelativeKeysAndVersion(t *testing.T) {
+	dir := t.TempDir()
+	state := emptyStateFor("/repo")
+	state.Stacks["web"] = stackFileHashes{
+		"/repo/stacks/web/docker-compose.yml": "h1",
+		"/run/secrets/web.env":                "h2",
+	}
+	state.Stacks[NixosStateKey] = stackFileHashes{"/repo/flake.nix": "h3", nixos.SystemDrvKey: "drv"}
+	if err := saveDeployState(dir, state); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, stateFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"version: 1", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("state file lacks %q:\n%s", want, raw)
+		}
+	}
+	if strings.Contains(string(raw), "/repo/") {
+		t.Errorf("repo-internal keys must be stored relative:\n%s", raw)
+	}
+	if !maps.Equal(state.Stacks["web"], stackFileHashes{"/repo/stacks/web/docker-compose.yml": "h1", "/run/secrets/web.env": "h2"}) {
+		t.Error("saving must not rewrite the in-memory keys")
+	}
+}
+
+func TestLoadState_MovedRepoDirKeepsEveryStackUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	old := emptyStateFor("/old/repo")
+	old.LastDeployedCommit = "abc"
+	old.Stacks["web"] = stackFileHashes{"/old/repo/stacks/web/docker-compose.yml": "h1", "/run/secrets/web.env": "h2"}
+	old.Stacks[NixosStateKey] = stackFileHashes{"/old/repo/flake.nix": "h3", nixos.SystemDrvKey: "drv"}
+	if err := saveDeployState(dir, old); err != nil {
+		t.Fatal(err)
+	}
+
+	moved, err := loadPersistedDeployState(dir, "/new/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := stackFileHashes{"/new/repo/stacks/web/docker-compose.yml": "h1", "/run/secrets/web.env": "h2"}
+	if changed := changedFiles(current, moved.hashesFor("web")); len(changed) != 0 {
+		t.Errorf("a moved repo_dir marked %v changed", changed)
+	}
+	nix := moved.hashesFor(NixosStateKey)
+	if nix["/new/repo/flake.nix"] != "h3" || nix[nixos.SystemDrvKey] != "drv" {
+		t.Errorf("nixos hashes = %v, want flake.nix re-anchored and the derivation key untouched", nix)
+	}
+}
+
+func TestDeployAllStacks_NewerStateVersionDeploysNothingAndKeepsTheFile(t *testing.T) {
+	baseDir := t.TempDir()
+	stateDir := t.TempDir()
+	makeStacks(t, baseDir, "alpha")
+	body := "version: 99\nlast_deployed_commit: abc\n"
+	path := writeRawState(t, stateDir, body)
+
+	runner := &recordingRunner{}
+	var evts []events.DeployEvent
+	d := New(Config{Runner: runner, CommitReader: &fakeCommitReader{head: "head-sha"}, StateDir: stateDir, EventSink: func(e events.DeployEvent) { evts = append(evts, e) }})
+	cfg := &config.Config{StacksBaseDir: baseDir, Stacks: []config.Stack{{Name: "alpha"}}}
+	d.DeployAllStacks(context.Background(), cfg)
+	d.DeployAllStacks(context.Background(), cfg)
+
+	var refusals int
+	for _, e := range evts {
+		if e.Stack == ConfigStateKey && e.Status == events.StatusFailed && strings.Contains(e.Error, "version 99") {
+			refusals++
+		}
+	}
+	if refusals != 1 {
+		t.Errorf("refusal reported %d times over two runs, want once as a _config failure: %+v", refusals, evts)
+	}
+	if len(runner.calls) != 0 {
+		t.Errorf("a refused state must deploy nothing, ran %v", runner.calls)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != body {
+		t.Errorf("the newer state file was overwritten:\n%s", after)
+	}
+}
+
+func TestLoadState_RefusesReadableYAMLOfTheWrongShape(t *testing.T) {
+	for name, body := range map[string]string{
+		"version is a string": "version: abc\nstacks: {}\n",
+		"top-level scalar":    "just a string\n",
+		"top-level list":      "- a\n- b\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRawState(t, dir, body)
+
+			_, err := loadPersistedDeployState(dir, "/repo")
+			if !errors.Is(err, ErrStateIncompatible) {
+				t.Fatalf("err = %v, want ErrStateIncompatible", err)
+			}
+		})
 	}
 }

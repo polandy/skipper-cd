@@ -303,7 +303,7 @@ func TestDeployAllStacks_KeepsCommitBaseWhileQueued(t *testing.T) {
 
 	d.DeployAllStacks(context.Background(), cfg)
 
-	after, err := loadPersistedDeployState(stateDir)
+	after, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestDeployAllStacks_AdvancesCommitBaseWhenDeployed(t *testing.T) {
 
 	d.DeployAllStacks(context.Background(), cfg)
 
-	after, err := loadPersistedDeployState(stateDir)
+	after, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestDeployAllStacks_AdvancesStackBaseWhenDeployed(t *testing.T) {
 
 	d.DeployAllStacks(context.Background(), cfg)
 
-	after, err := loadPersistedDeployState(stateDir)
+	after, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}

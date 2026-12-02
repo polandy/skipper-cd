@@ -3,6 +3,7 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -230,7 +231,7 @@ func New(cfg Config) *Deployer {
 	d.nextEventID.Store(cfg.StartEventID)
 
 	// Seed the tracked-file view from state so the roster is right before the first run completes, even if the sync fails.
-	if state, err := loadPersistedDeployState(stateDir); err != nil {
+	if state, err := loadPersistedDeployState(stateDir, cfg.RepoDir); err != nil {
 		slog.Warn("could not read deploy state to seed the tracked-file view", "err", err)
 	} else {
 		tracked := state.trackedFiles()
@@ -444,10 +445,15 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 		return
 	}
 
-	state, err := loadPersistedDeployState(d.stateDir)
+	state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
+	if errors.Is(err, ErrStateIncompatible) {
+		// Deploying on an empty state would overwrite what a newer skipper recorded.
+		d.reportConfigError(ConfigStateKey, fmt.Errorf("no stack deploys this run: %w", err))
+		return
+	}
 	if err != nil {
 		slog.Error("could not load deploy state, deploying all stacks", "err", err)
-		state = newEmptyState()
+		state = emptyStateFor(d.repoDir)
 	}
 
 	// Bootstrap run (ADR-0051): decided before the nixos phase, whose hashes would make the state non-empty.

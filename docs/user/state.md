@@ -1,6 +1,6 @@
 # skipper-cd State File — Reference
 
-Deployment state is persisted at `/var/lib/skipper/state.yaml`. It stores the per-file hashes from the last successful deployment of each stack, as well as the Git commit SHA that future deploys diff against (`last_deployed_commit`). That commit advances to `HEAD` at the end of a run — but not while a change is still queued by [paused autosync](autosync.md), so a deferred change keeps its diff base until it actually deploys.
+Deployment state is persisted at `state.yaml` in the [`state_dir`](configuration.md#top-level-fields) (default: the parent of `repo_dir`, `/var/lib/skipper`). It stores the per-file hashes from the last successful deployment of each stack, as well as the Git commit SHA that future deploys diff against (`last_deployed_commit`). That commit advances to `HEAD` at the end of a run — but not while a change is still queued by [paused autosync](autosync.md), so a deferred change keeps its diff base until it actually deploys.
 
 The file is also saved after each stack of a run, whenever that stack changed it. A run killed midway (OOM, host reboot) therefore resumes where it stopped: the stacks it already finished are not deployed again, and their `pre_deploy`/`post_deploy` hooks do not run a second time. The one exception is the very first run on a host (no state recorded yet), which is saved only at its end, so a resumed first run still leaves the images already on the host untouched. A save that fails (full disk, unwritable directory) does not stop the run: it is logged and counted in [`skipper_state_save_errors_total`](metrics.md).
 
@@ -8,16 +8,22 @@ Each stack also keeps its own base in `stack_commits`: the `HEAD` of the last ru
 
 A `held` map records each stack whose change is [held](configuration.md#held-changes) after its new version failed: a fingerprint of the exact inputs that failed, when, the failure's status and its newest commit. A run skips a held stack while its inputs still match that fingerprint; a new push, a retry or a revert releases it. A change that failed before it started is recorded there too, with `attempts` (its consecutive failures) and, until the third one, `retry_at`: the run skips it until then and attempts it again afterwards.
 
+The file carries a `version` field (currently `1`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
+
+- A file without `version` (written by an older skipper) is migrated on load: nothing redeploys, and the next save rewrites it in the current format.
+- A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
+
 ```yaml
+version: 1
 last_deployed_commit: abc123def456...
 stack_commits:
   traefik: abc123def456...
   gitea: 0f1e2d3c4b5a...
 stacks:
   traefik:
-    /var/lib/skipper/repo/modules/traefik/docker-compose.yml: 9f86d081...
+    modules/traefik/docker-compose.yml: 9f86d081...
   gitea:
-    /var/lib/skipper/repo/modules/gitea/docker-compose.yml: aabbccdd...
+    modules/gitea/docker-compose.yml: aabbccdd...
     /run/secrets/rendered/skipper/compose.env: 11223344...
 ```
 
@@ -32,7 +38,7 @@ A `project_dirs` map records each stack's compose project directory (its `projec
 
 When a stack leaves the deploy set — its directory is gone from the repo, or its entry from the `stacks:` list — the first run that sees it gone records a `removed` deploy event for it and drops its `stacks`, `images` and `running_images` entries; its `project_dirs` entry is kept, so its still-running containers stay recognisable as [orphaned](#orphaned-stacks) rather than unmanaged. Nothing is torn down. A stack added back later therefore deploys from scratch. With [stack discovery](configuration.md#stack-discovery) on, a run that discovers **no** stacks at all — usually a broken or empty clone, not a deleted fleet — reports nothing removed and drops no state; it logs a warning only if state still holds stacks it could have reported. With `stack_discovery: false` the set is the `stacks:` list itself, so emptying it removes every stack it named, like dropping a single entry. The reserved keys (`_nixos`, below) are never stacks and never count.
 
-If the state file is absent or cannot be parsed (e.g. after a fresh install or corruption), all stacks are redeployed on the next run — but that run deliberately does **not** refresh images already on the host, so no floating tag moves unattended (see [First run and state loss](configuration.md#first-run-and-state-loss)). **Back this directory up** with the rest of your host state.
+If the state file is absent or is not parseable YAML at all (e.g. after a fresh install or corruption), all stacks are redeployed on the next run — but that run deliberately does **not** refresh images already on the host, so no floating tag moves unattended (see [First run and state loss](configuration.md#first-run-and-state-loss)). **Back this directory up** with the rest of your host state.
 
 NixOS rebuild state (when [configured](nixos.md#nixos-rebuild)) is tracked under the reserved stack key `_nixos`: the hashes of the nix files, and — in the default [`change_detection: derivation`](nixos.md#change-detection) — the system derivation under the reserved key `@system-drv`, which cannot collide with a file path. In `files` mode the key is ignored and dropped on the next rebuild. State is written atomically and durably (temp file, fsync, rename, directory fsync), so neither a crash nor a power loss leaves it truncated.
 

@@ -225,7 +225,7 @@ binary):
 - **Config file** (`e2e.yml`, temp dir): `repo_url` → local origin,
   `repo_dir`/`stacks_base_dir` → temp dirs, `ui_enabled: true`, free
   `port`/`metrics_port`, known `webhook_secret`, small
-  `command_timeout_seconds`. State dir is `filepath.Dir(repo_dir)`.
+  `command_timeout_seconds`. State dir is `state_dir`, defaulting to `filepath.Dir(repo_dir)`.
 - **Binary**: built once (`go build -o` a temp path), launched with
   `-config e2e.yml`; readiness gated by polling `/healthz`; torn down with
   SIGTERM + wait.
@@ -436,6 +436,14 @@ UI suite reuses.
   changing both fails `db`'s `up` (`STUB_DOCKER_FAIL_NTH_UP=3`); `app` gets a
   `blocked` event and no `up`, `/api/queue` lists it, and
   `skipper_deploys_blocked_total{stack="app"}` is at least 1.
+
+- **P38 — A refused state file deploys nothing** (ADR-0076): after a run, the
+  `version` in `state.yaml` is raised to 99 and skipper restarted; a `_config`
+  `failed` event names version 99, `web` gets no further `up`, and the file is
+  byte-identical afterwards.
+- **P39 — A moved `repo_dir` redeploys nothing** (ADR-0076): restarted with
+  `repo_dir` pointing at a new path and an explicit `state_dir`, skipper clones
+  afresh, `web` is `skipped` and no further `up` runs.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
@@ -2492,6 +2500,8 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P35** | `TestE2E_RollbackPatchOnlyGatesByUpdateLevel` | `pipeline_test.go` |
 | **P36** | `TestE2E_RolloutStillStartingCanaryIsKeptAndHeld` | `pipeline_test.go` |
 | **P37** | `TestE2E_MCPExplainsAHeldChange` | `mcp_test.go` |
+| **P38** | `TestE2E_RefusedStateFileDeploysNothing` | `pipeline_test.go` |
+| **P39** | `TestE2E_MovedRepoDirDoesNotRedeploy` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 

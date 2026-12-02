@@ -2,6 +2,8 @@ package deploy
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,15 +14,28 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/fsatomic"
 	"github.com/polandy/skipper-cd/internal/metrics"
+	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
 const stateFileName = "state.yaml"
+
+// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys.
+const stateVersion = 1
+
+// ErrStateIncompatible marks a state file skipper must not overwrite: written by a newer version, or readable YAML with fields or types this build does not know.
+var ErrStateIncompatible = errors.New("deploy state is incompatible with this skipper version")
 
 // stackFileHashes maps each tracked file path to its SHA-256 hash.
 type stackFileHashes map[string]string
 
 // persistedState holds the full deploy state written to disk.
 type persistedState struct {
+	// Version is the file format; hash keys are stored relative to the repo clone (version 1).
+	Version int `yaml:"version"`
+
+	// repoDir anchors the repo-relative hash keys of the file; "" stores keys as they are. Run-local.
+	repoDir string
+
 	// LastDeployedCommit is the last successful run's commit: the diff base of _nixos and the fallback for a stack without a StackCommits entry.
 	LastDeployedCommit string `yaml:"last_deployed_commit,omitempty"`
 
@@ -51,6 +66,7 @@ type persistedState struct {
 
 func newEmptyState() *persistedState {
 	return &persistedState{
+		Version:     stateVersion,
 		Stacks:      map[string]stackFileHashes{},
 		Images:      map[string]serviceImageByName{},
 		ProjectDirs: map[string]string{},
@@ -204,21 +220,47 @@ func (s *persistedState) trackedFiles() map[string][]string {
 	return out
 }
 
-func loadPersistedDeployState(stateDir string) (*persistedState, error) {
-	data, err := os.ReadFile(filepath.Join(stateDir, stateFileName))
+// loadPersistedDeployState reads state.yaml; repoDir anchors its repo-relative hash keys. Only an unparseable file reads as empty (every stack redeploys); a newer or structurally unknown file is ErrStateIncompatible.
+func loadPersistedDeployState(stateDir, repoDir string) (*persistedState, error) {
+	path := filepath.Join(stateDir, stateFileName)
+	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		return newEmptyState(), nil
+		return emptyStateFor(repoDir), nil
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	state := &persistedState{}
-	if err := yaml.Unmarshal(data, state); err != nil {
-		// A corrupt state file means all stacks redeploy — by design.
-		slog.Warn("state file corrupt, all stacks will redeploy", "err", err)
-		return newEmptyState(), nil
+	var head struct {
+		Version int `yaml:"version"`
 	}
+	if err := yaml.Unmarshal(data, &head); err != nil {
+		var typeErr *yaml.TypeError
+		if errors.As(err, &typeErr) {
+			return nil, fmt.Errorf("%w: %s: %w; fix or move the file aside to redeploy every stack", ErrStateIncompatible, path, typeErr)
+		}
+		return corruptState(path, repoDir, err)
+	}
+	if head.Version > stateVersion {
+		return nil, fmt.Errorf("%w: %s is version %d, this build reads up to %d; upgrade skipper, or move the file aside to redeploy every stack", ErrStateIncompatible, path, head.Version, stateVersion)
+	}
+	if head.Version < 0 {
+		return nil, fmt.Errorf("%w: %s has version %d", ErrStateIncompatible, path, head.Version)
+	}
+
+	state := &persistedState{}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(state); err != nil {
+		var typeErr *yaml.TypeError
+		if errors.As(err, &typeErr) {
+			return nil, fmt.Errorf("%w: %s: %w; fix or move the file aside to redeploy every stack", ErrStateIncompatible, path, typeErr)
+		}
+		return corruptState(path, repoDir, err)
+	}
+	migrateState(state)
+	state.repoDir = repoDir
+	state.resolveHashKeys()
 	if state.Stacks == nil {
 		state.Stacks = map[string]stackFileHashes{}
 	}
@@ -231,8 +273,76 @@ func loadPersistedDeployState(stateDir string) (*persistedState, error) {
 	return state, nil
 }
 
+func emptyStateFor(repoDir string) *persistedState {
+	s := newEmptyState()
+	s.repoDir = repoDir
+	return s
+}
+
+// corruptState is the by-design fallback for a file that is not YAML at all: every stack redeploys.
+func corruptState(path, repoDir string, err error) (*persistedState, error) {
+	slog.Warn("state file unreadable, all stacks will redeploy", "path", path, "err", err)
+	return emptyStateFor(repoDir), nil
+}
+
+// migrateState lifts an older format to stateVersion. Version 0 only differs in its absolute hash keys, which resolveHashKeys accepts as they are; the next save writes them relative.
+func migrateState(s *persistedState) {
+	s.Version = stateVersion
+}
+
+// resolveHashKeys makes every relative hash key absolute under repoDir, so the run works on absolute paths whatever the file stored.
+func (s *persistedState) resolveHashKeys() {
+	if s.repoDir == "" {
+		return
+	}
+	for stack, hashes := range s.Stacks {
+		s.Stacks[stack] = mapHashKeys(hashes, func(k string) string {
+			if filepath.IsAbs(k) || k == nixos.SystemDrvKey {
+				return k
+			}
+			return filepath.Join(s.repoDir, k)
+		})
+	}
+}
+
+// relativeHashKeys returns the stacks with every key inside repoDir made relative to it; keys outside it (env files, vars_file) stay absolute.
+func (s *persistedState) relativeHashKeys() map[string]stackFileHashes {
+	if s.repoDir == "" {
+		return s.Stacks
+	}
+	out := make(map[string]stackFileHashes, len(s.Stacks))
+	for stack, hashes := range s.Stacks {
+		out[stack] = mapHashKeys(hashes, func(k string) string {
+			if rel, inside := RelToDir(s.repoDir, k); inside && filepath.IsAbs(k) {
+				return rel
+			}
+			return k
+		})
+	}
+	return out
+}
+
+func mapHashKeys(in stackFileHashes, f func(string) string) stackFileHashes {
+	if in == nil {
+		return nil
+	}
+	out := make(stackFileHashes, len(in))
+	for k, v := range in {
+		out[f(k)] = v
+	}
+	return out
+}
+
+// marshal encodes the state in the on-disk format: versioned, hash keys relative to the repo.
+func (s *persistedState) marshal() ([]byte, error) {
+	out := *s
+	out.Version = stateVersion
+	out.Stacks = s.relativeHashKeys()
+	return yaml.Marshal(&out)
+}
+
 func saveDeployState(stateDir string, state *persistedState) error {
-	data, err := yaml.Marshal(state)
+	data, err := state.marshal()
 	if err != nil {
 		return err
 	}
@@ -258,13 +368,13 @@ type stateCheckpoint struct {
 
 // newStateCheckpoint starts from the run's initial state; a marshal failure leaves no baseline, so the first save writes.
 func newStateCheckpoint(stateDir string, state *persistedState) *stateCheckpoint {
-	last, _ := yaml.Marshal(state)
+	last, _ := state.marshal()
 	return &stateCheckpoint{stateDir: stateDir, last: last}
 }
 
 // save writes only on change, so an idle tick does not rewrite state.yaml per stack.
 func (c *stateCheckpoint) save(state *persistedState) error {
-	data, err := yaml.Marshal(state)
+	data, err := state.marshal()
 	if err != nil {
 		return err
 	}
