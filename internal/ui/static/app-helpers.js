@@ -405,6 +405,7 @@ function incidentPresetActive(statusFilter, nameQuery, preset) {
   });
 }
 
+// Whether a stack's update map (service → {latest, rebuilt}, ADR-0054) advertises anything; drives the updates-only filter and header badge.
 function stackHasUpdate(updates) {
   return !!(updates && Object.keys(updates).length > 0);
 }
@@ -1040,6 +1041,7 @@ function reconcileHostFilter(savedNames, currentNames) {
   return restored;
 }
 
+// A non-self host's fanned-in PeerView (ADR-0048), or null for self/unknown, so peer rows render from the peer's own state.
 function resolvePeerView(peersSnap, selfHost, host) {
   if (!peersSnap || !host || host === selfHost) return null;
   return (
@@ -1068,6 +1070,7 @@ function resolveAppLinksMap(peersSnap, selfHost, host, selfAppLinks) {
   return p ? peerStacksMap(p, 'app_links') : selfAppLinks;
 }
 
+// A host's update-check snapshot (ADR-0054); null when the check is off, has not run, or the peer predates the field.
 function resolveUpdates(peersSnap, selfHost, host, selfUpdates) {
   const p = resolvePeerView(peersSnap, selfHost, host);
   if (!p) return selfUpdates || null;
