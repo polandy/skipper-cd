@@ -31,6 +31,14 @@ let
   # the host without CD until a manual `systemctl reset-failed && start`. A plain
   # intentional stop leaves the unit "inactive" (not "failed"), so it is left
   # alone. is-failed exits 0 when failed; the `if` keeps this oneshot green.
+  mcp = cfg.mcp;
+  mcpUser = "skipper-mcp";
+  # Every key and the Match block run exactly this; skipper-mcp only reads skipper's API (ADR-0075).
+  mcpCommand = lib.escapeShellArgs ([ "${cfg.package}/bin/skipper-mcp" "--api" mcp.api ]
+    ++ lib.optionals (mcp.metrics != null) [ "--metrics" mcp.metrics ]
+    ++ lib.optionals (mcp.hostHeader != null) [ "--host-header" mcp.hostHeader ]
+    ++ mcp.extraArgs);
+
   recoverScript = pkgs.writeShellScript "skipper-cd-recover" ''
     if ${systemctl} is-failed --quiet skipper-cd.service; then
       echo "skipper-cd.service is failed; restarting"
@@ -111,13 +119,85 @@ in
         autoRecover is false.
       '';
     };
+
+    mcp = {
+      enable = lib.mkEnableOption ''
+        skipper-mcp over ssh: a read-only MCP server an AI client starts with
+        `ssh skipper-mcp@<host>`. It gets its own system user with no extra
+        groups, and every key is forced to run skipper-mcp
+      '';
+
+      authorizedKeys = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "SSH public keys allowed to start skipper-mcp. Each is restricted to the skipper-mcp command.";
+      };
+
+      api = lib.mkOption {
+        type = lib.types.str;
+        default = "http://127.0.0.1:8080";
+        description = "skipper's base URL on its `port`, as skipper-mcp reaches it.";
+      };
+
+      metrics = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = "http://127.0.0.1:9120";
+        description = "skipper's metrics base URL on its `metrics_port`; null leaves out skipper_metrics.";
+      };
+
+      hostHeader = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Host header skipper-mcp sends; set it to a name in `allowed_hosts` when skipper.yml sets that list.";
+      };
+
+      extraArgs = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "--no-container-logs" ];
+        description = "Further skipper-mcp flags.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
     assertions = [{
       assertion = lib.hasPrefix "/" cfg.stateDir;
       message = "services.skipper-cd.stateDir: \"${cfg.stateDir}\" is relative; give an absolute path such as /var/lib/skipper.";
-    }];
+    }] ++ lib.optionals mcp.enable [
+      {
+        assertion = config.services.openssh.enable;
+        message = "services.skipper-cd.mcp.enable needs sshd: set services.openssh.enable = true, or turn mcp off.";
+      }
+      {
+        assertion = mcp.authorizedKeys != [ ];
+        message = "services.skipper-cd.mcp.authorizedKeys is empty; list the ssh public key of each client that may start skipper-mcp.";
+      }
+    ];
+
+    users.users.${mcpUser} = lib.mkIf mcp.enable {
+      isSystemUser = true;
+      group = mcpUser;
+      description = "skipper-mcp, read-only MCP over ssh";
+      # sshd runs the forced command through the login shell.
+      useDefaultShell = true;
+      openssh.authorizedKeys.keys = map (k: "restrict,command=\"${mcpCommand}\" ${k}") mcp.authorizedKeys;
+    };
+    users.groups.${mcpUser} = lib.mkIf mcp.enable { };
+
+    # ExposeAuthInfo hands skipper-mcp the key it was started with, for its audit log.
+    services.openssh.extraConfig = lib.mkIf mcp.enable ''
+      Match User ${mcpUser}
+        ForceCommand ${mcpCommand}
+        ExposeAuthInfo yes
+        PermitTTY no
+        AllowTcpForwarding no
+        AllowAgentForwarding no
+        AllowStreamLocalForwarding no
+        X11Forwarding no
+        PermitUserRC no
+      Match all
+    '';
 
     # StateDirectory= only manages paths under /var/lib.
     systemd.tmpfiles.rules = lib.optionals (!stateDirUnderVarLib) [ "d ${cfg.stateDir} 0700 root root -" ];

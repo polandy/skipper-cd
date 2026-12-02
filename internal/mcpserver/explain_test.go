@@ -224,8 +224,10 @@ func TestExplain_Rules(t *testing.T) {
 			stack: "app", codes: []string{codeNeverDeployed},
 		},
 		{
-			name:  "nothing unusual",
-			fake:  func() *fakeSkipper { return fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess, LastAt: &at}) },
+			name: "nothing unusual",
+			fake: func() *fakeSkipper {
+				return fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess, LastAt: &at})
+			},
 			stack: "app", codes: []string{codeNothingUnusual},
 		},
 	}

@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-// skipperBin is the path to the skipper binary built once for the whole
+// skipperBin and mcpBin are the skipper and skipper-mcp binaries built once for the whole
 // package by TestMain.
-var skipperBin string
+var skipperBin, mcpBin string
 
 // TestMain builds the real skipper binary once and shares it across tests.
 func TestMain(m *testing.M) {
@@ -31,11 +31,14 @@ func run(m *testing.M) int {
 	defer os.RemoveAll(dir)
 
 	skipperBin = filepath.Join(dir, "skipper")
-	build := exec.Command("go", "build", "-o", skipperBin, "./cmd/skipper")
-	build.Dir = repoRoot()
-	if out, err := build.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "e2e: build skipper failed: %v\n%s", err, out)
-		return 1
+	mcpBin = filepath.Join(dir, "skipper-mcp")
+	for bin, pkg := range map[string]string{skipperBin: "./cmd/skipper", mcpBin: "./cmd/skipper-mcp"} {
+		build := exec.Command("go", "build", "-o", bin, pkg)
+		build.Dir = repoRoot()
+		if out, err := build.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "e2e: build %s failed: %v\n%s", pkg, err, out)
+			return 1
+		}
 	}
 	return m.Run()
 }

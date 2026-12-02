@@ -411,6 +411,12 @@ UI suite reuses.
   retry endpoint and the timeout's shortfall against the healthcheck budget; no
   `stop`/`rm` runs, the container table holds `old` and `canary`, and
   `skipper_stack_held{web}` = 1.
+- **P37 — skipper-mcp explains a held change** (ADR-0075): the built
+  `skipper-mcp` runs over stdio against the P-harness skipper after a
+  still-starting deploy is held; `skipper_overview` lists `web` under
+  attention, `skipper_explain` leads with `held_after_start` saying `not rolled
+  back` and names `POST /api/stacks/web/retry` in its next steps, and
+  `skipper_metrics` reads `skipper_stack_held{web}` = 1 from the metrics port.
 - **P10 — Health watch journey** (ADR-0031, `STUB_DOCKER_HEALTH_FILE`): with a
   `health_watch` block and a local generic target, the baseline observation
   never alerts; flipping the stub's health table to `unhealthy` POSTs a
@@ -2453,6 +2459,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P34** | `TestE2E_NotifiesRunSuccessesAsOneDigest` | `notifications_test.go` |
 | **P35** | `TestE2E_RollbackPatchOnlyGatesByUpdateLevel` | `pipeline_test.go` |
 | **P36** | `TestE2E_RolloutStillStartingCanaryIsKeptAndHeld` | `pipeline_test.go` |
+| **P37** | `TestE2E_MCPExplainsAHeldChange` | `mcp_test.go` |
 
 ### 6.2 UI (Playwright)
 
