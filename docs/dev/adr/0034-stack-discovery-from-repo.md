@@ -14,7 +14,7 @@ repo was the source of truth for stack *content*, but not for stack
 - Adding a stack took a repo push **plus** an `/etc/nixos` edit and a
   rebuild — two systems for one logical change.
 - skipper could not know which running compose projects it is supposed to
-  own, leaving future orphan detection/prune to rest on heuristics instead
+  own, leaving future orphan detection to rest on heuristics instead
   of a declared set.
 - ArgoCD, the model skipper mirrors for docker-compose, keeps application
   membership *and* spec in git; the cluster host holds only bootstrap config.
