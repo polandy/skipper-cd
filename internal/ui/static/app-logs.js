@@ -27,12 +27,12 @@ App.logs = (function () {
     return mergeLogView(pinnedLogEntries, logEntries);
   }
   let logVisible = logPageSize; // number of newest entries currently rendered
-  let followLogs = localStorage.getItem('followLogs') !== 'false';
+  let followLogs = store.get('followLogs') !== 'false';
   let logSource = null;
 
   // Severity threshold + kind set + stack set, persisted per browser so a narrowed view survives reload and PWA relaunch.
   const LOG_FILTERS_KEY = 'logQuickFilters';
-  let logFilters = parseLogFilters(localStorage.getItem(LOG_FILTERS_KEY));
+  let logFilters = parseLogFilters(store.get(LOG_FILTERS_KEY));
   // Lines that arrived while auto-scroll was off, so the pill can offer a jump without moving the viewport.
   let pendingLogLines = 0;
 
@@ -84,7 +84,7 @@ App.logs = (function () {
 
   function persistLogFilters() {
     try {
-      localStorage.setItem(LOG_FILTERS_KEY, JSON.stringify(logFilters));
+      store.set(LOG_FILTERS_KEY, JSON.stringify(logFilters));
     } catch (_) {
       // Private mode / quota: the filter still applies for this session.
     }
@@ -176,7 +176,7 @@ App.logs = (function () {
   function setFollowLogs(on, opts) {
     if (followLogs === on) return;
     followLogs = on;
-    localStorage.setItem('followLogs', String(followLogs));
+    store.set('followLogs', String(followLogs));
     if (opts && opts.keepScroll) {
       followBtn.classList.toggle('on', followLogs);
       followBtn.setAttribute('aria-pressed', String(followLogs));

@@ -1815,9 +1815,58 @@ function retryRefusalText(status, contentType, body) {
   return reason ? 'Retry refused: ' + reason + '.' : 'Retry refused (HTTP ' + status + ').';
 }
 
+// createStore wraps a Web Storage that may be missing or throw (blocked cookies, private mode, quota).
+// Writes land in memory first, so the page keeps its choices for the session even when storage refuses them.
+function createStore(getStorage) {
+  const mem = new Map(); // key -> string, or null for a removal
+  const storage = function () {
+    try {
+      return getStorage() || null;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    get: function (key) {
+      if (mem.has(key)) return mem.get(key);
+      try {
+        const st = storage();
+        return st ? st.getItem(key) : null;
+      } catch {
+        return null;
+      }
+    },
+    set: function (key, value) {
+      mem.set(key, String(value));
+      try {
+        const st = storage();
+        if (st) st.setItem(key, String(value));
+      } catch {
+        // memory copy keeps the session consistent
+      }
+    },
+    remove: function (key) {
+      mem.set(key, null);
+      try {
+        const st = storage();
+        if (st) st.removeItem(key);
+      } catch {
+        // memory tombstone keeps the session consistent
+      }
+    },
+  };
+}
+
+// The app's one persisted-preferences store (a global for the view scripts).
+// eslint-disable-next-line no-unused-vars
+const store = createStore(function () {
+  return window.localStorage;
+});
+
 if (typeof module !== 'undefined' && module.exports) {
   // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
+    createStore,
     formatDuration,
     makeReconnector,
     makeSurfaceRegistry,

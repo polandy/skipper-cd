@@ -2,9 +2,9 @@
 
 window.App = {
   state: {
-    absoluteTime: localStorage.getItem('timeMode') === 'absolute',
+    absoluteTime: store.get('timeMode') === 'absolute',
     // Only an explicit 'off' hides the column, so a first-time visitor sees it.
-    imageDeltaOn: localStorage.getItem('imageDelta') !== 'off',
+    imageDeltaOn: store.get('imageDelta') !== 'off',
 
     autosyncSnap: null, // GET /api/autosync shape
     autosyncVersion: null, // version of the applied snapshot

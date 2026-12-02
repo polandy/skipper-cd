@@ -33,6 +33,7 @@ func metricsMux() *http.ServeMux {
 
 // webhookDeps bundles everything the webhook + UI mux wires together.
 type webhookDeps struct {
+	icons           *iconResolver
 	runCtx          context.Context
 	cfg             *config.Config
 	stacks          func() []config.Stack
@@ -116,11 +117,12 @@ func webhookHandler(d webhookDeps) http.Handler {
 			auditLog:        d.auditLog,
 			autosync:        d.autosync,
 			repo:            d.repo,
+			noIcon:          d.icons.noIcon,
 			updates:         d.updates,
 		}
 		registerAppRoutes(mux, d.cfg, d.build)
 		registerEventRoutes(mux, d.broadcaster, d.history, d.auditLog, d.logRing, snap)
-		registerIconRoutes(mux, d.cfg, d.stacks)
+		registerIconRoutes(mux, d.icons)
 		registerAutosyncRoutes(mux, d.autosync)
 		registerRetryRoute(mux, d.deployer, d.autosync.trigger)
 		registerContainerLogRoutes(mux, d.cfg, d.deployer, d.healthPoller)
@@ -196,11 +198,32 @@ func peerLogsHandler(resolve func(name, stack string) (string, bool)) http.Handl
 }
 
 // registerIconRoutes wires per-stack icon resolution and the cache-refresh hook.
-func registerIconRoutes(mux *http.ServeMux, cfg *config.Config, stacks func() []config.Stack) {
+func registerIconRoutes(mux *http.ServeMux, ic *iconResolver) {
+	mux.Handle("GET /api/icons/{stack}", icons.Handler(ic.svc, ic.locate))
+	mux.Handle("POST /api/icons/refresh", ui.RequireSameOrigin(icons.RefreshHandler(ic.svc)))
+}
+
+// iconResolver is the one icon service the routes and the stacks snapshot share.
+type iconResolver struct {
+	svc    *icons.Service
+	locate icons.StackLocator
+}
+
+func newIconResolver(cfg *config.Config, stacks func() []config.Stack) *iconResolver {
 	iconTimeout := time.Duration(cfg.CommandTimeoutSeconds) * time.Second
-	iconSvc := icons.New(cfg.Icons.CacheDir, icons.NewHTTPFetcher(cfg.Icons.SourceURL, &http.Client{Timeout: iconTimeout}))
-	mux.Handle("GET /api/icons/{stack}", icons.Handler(iconSvc, icons.NewStackLocator(cfg, stacks)))
-	mux.Handle("POST /api/icons/refresh", ui.RequireSameOrigin(icons.RefreshHandler(iconSvc)))
+	return &iconResolver{
+		svc:    icons.New(cfg.Icons.CacheDir, icons.NewHTTPFetcher(cfg.Icons.SourceURL, &http.Client{Timeout: iconTimeout})),
+		locate: icons.NewStackLocator(cfg, stacks),
+	}
+}
+
+// noIcon reports a stack known to have no icon; unknown stacks and a nil resolver say false.
+func (ic *iconResolver) noIcon(name string) bool {
+	if ic == nil {
+		return false
+	}
+	req, ok := ic.locate(name)
+	return ok && ic.svc.Lacks(req)
 }
 
 // registerAutosyncRoutes wires the autosync toggle and the deploy-queue view.
@@ -237,7 +260,8 @@ type stateSnapshot struct {
 	peers           *peers.Registry
 	auditLog        *audit.Log
 	autosync        *autosyncDeps
-	repo            roster.RepoRef // clone dir for repo-relative paths, forge URL for commit links
+	repo            roster.RepoRef         // clone dir for repo-relative paths, forge URL for commit links
+	noIcon          func(name string) bool // stacks known to have no icon; nil flags none
 	// updates returns the latest update check (ADR-0054); nil means none ran or it is disabled.
 	updates func() *updatecheck.Snapshot
 }
@@ -259,7 +283,7 @@ func (s stateSnapshot) collect() []events.StateEvent {
 		{Name: events.StateUpcoming, Data: s.deployer.CurrentRunPlan()},
 		{Name: events.StateHookRun, Data: s.deployer.CurrentHookRun()},
 		{Name: events.StateRolloutRun, Data: s.deployer.CurrentRolloutRun()},
-		{Name: events.StateStacks, Data: roster.BuildState(s.stacks(), s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks()))},
+		{Name: events.StateStacks, Data: roster.BuildState(s.stacks(), s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithIcons(s.noIcon)},
 	}
 	if s.healthPoller != nil {
 		state = append(state, events.StateEvent{Name: events.StateHealth, Data: s.healthPoller.Current()})

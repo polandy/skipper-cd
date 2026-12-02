@@ -270,3 +270,17 @@ func TestState_WithHeldMarksHeldEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestWithIcons_FlagsOnlyStacksReportedIconless(t *testing.T) {
+	s := State{Roster: []Entry{{Name: "web"}, {Name: "db"}}}
+	got := s.WithIcons(func(name string) bool { return name == "db" })
+	if got.Roster[0].NoIcon || !got.Roster[1].NoIcon {
+		t.Errorf("NoIcon = %v/%v, want false/true", got.Roster[0].NoIcon, got.Roster[1].NoIcon)
+	}
+	if s.Roster[1].NoIcon {
+		t.Error("WithIcons mutated the receiver's roster")
+	}
+	if same := s.WithIcons(nil); same.Roster[1].NoIcon {
+		t.Error("nil noIcon must leave the state unflagged")
+	}
+}

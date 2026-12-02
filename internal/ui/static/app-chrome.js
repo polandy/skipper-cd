@@ -190,7 +190,7 @@ App.chrome = (function () {
   }
 
   const viewButtons = document.querySelectorAll('#view-toggle button');
-  const savedView = localStorage.getItem('activeView');
+  const savedView = store.get('activeView');
   let activeView = savedView === 'logs' || savedView === 'stacks' ? savedView : 'deploys';
 
   function applyView() {
@@ -249,7 +249,7 @@ App.chrome = (function () {
   function switchView(targetView) {
     if (targetView === activeView) return;
     activeView = targetView;
-    localStorage.setItem('activeView', activeView);
+    store.set('activeView', activeView);
     setViewOptions(false);
     applyView();
   }
@@ -454,13 +454,13 @@ App.chrome = (function () {
     themeToggles.forEach(function (btn) {
       btn.addEventListener('click', function () {
         lightTheme = !lightTheme;
-        localStorage.setItem('colorScheme', lightTheme ? 'light' : 'dark');
+        store.set('colorScheme', lightTheme ? 'light' : 'dark');
         applyTheme();
       });
     });
     if (window.matchMedia) {
       window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', function (e) {
-        if (localStorage.getItem('colorScheme')) return;
+        if (store.get('colorScheme')) return;
         lightTheme = e.matches;
         applyTheme();
       });
@@ -488,7 +488,7 @@ App.chrome = (function () {
 
       function updateThemeNotice() {
         clearTimeout(themeNoticeTimer);
-        const override = localStorage.getItem('themeOverride');
+        const override = store.get('themeOverride');
         if (!override || override === serverTheme) {
           themeNotice.hidden = true;
           return;
@@ -509,9 +509,9 @@ App.chrome = (function () {
         const chosen = themeSelect.value;
         document.documentElement.setAttribute('data-theme', chosen);
         if (chosen === serverTheme) {
-          localStorage.removeItem('themeOverride');
+          store.remove('themeOverride');
         } else {
-          localStorage.setItem('themeOverride', chosen);
+          store.set('themeOverride', chosen);
         }
         updateThemeNotice();
       });
@@ -533,7 +533,7 @@ App.chrome = (function () {
         if (root.classList.contains('header-tour-seen')) return;
         root.classList.add('header-tour-seen');
         try {
-          localStorage.setItem('headerTourSeen', '1');
+          store.set('headerTourSeen', '1');
         } catch (e) {
           // Private-mode storage can throw; log and carry on.
           uiNote('warn', 'could not persist headerTourSeen', e);
@@ -556,7 +556,7 @@ App.chrome = (function () {
           return;
         }
         activeView = btn.dataset.view;
-        localStorage.setItem('activeView', activeView);
+        store.set('activeView', activeView);
         setViewOptions(false);
         applyView();
       });
@@ -570,7 +570,7 @@ App.chrome = (function () {
       }
       if (activeView !== 'deploys') {
         activeView = 'deploys';
-        localStorage.setItem('activeView', activeView);
+        store.set('activeView', activeView);
         setViewOptions(false);
         applyView();
       }
@@ -585,7 +585,7 @@ App.chrome = (function () {
       }
       if (activeView !== 'stacks') {
         activeView = 'stacks';
-        localStorage.setItem('activeView', activeView);
+        store.set('activeView', activeView);
         setViewOptions(false);
         applyView();
       }

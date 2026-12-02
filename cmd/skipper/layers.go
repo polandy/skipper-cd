@@ -291,6 +291,7 @@ type autosyncPublisher struct {
 	deployer *deployerRef
 	auditLog *audit.Log
 	repo     roster.RepoRef
+	noIcon   func(name string) bool       // stacks known to have no icon; nil flags none
 	updates  func() *updatecheck.Snapshot // latest update check; nil-safe (disabled)
 }
 
@@ -318,7 +319,7 @@ func (p autosyncPublisher) publishStacks() {
 	if p.updates != nil {
 		updates = p.updates()
 	}
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(p.views.effective(), d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks()))})
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(p.views.effective(), d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithIcons(p.noIcon)})
 }
 
 func rosterHeld(held map[string]deploy.HeldStack) map[string]roster.Held {

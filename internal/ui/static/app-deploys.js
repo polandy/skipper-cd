@@ -604,7 +604,7 @@ App.deploys = (function () {
       if (!btn) return;
       btn.addEventListener('click', function () {
         S.absoluteTime = !S.absoluteTime;
-        localStorage.setItem('timeMode', S.absoluteTime ? 'absolute' : 'relative');
+        store.set('timeMode', S.absoluteTime ? 'absolute' : 'relative');
         applyTimeMode();
         // Not in applyTimeMode: its setup-time call runs before the roster block initializes (TDZ).
         if (App.chrome.activeView() === 'stacks') App.roster.renderRoster();
@@ -617,8 +617,8 @@ App.deploys = (function () {
       imageDeltaBtn.addEventListener('click', function () {
         S.imageDeltaOn = !S.imageDeltaOn;
         // Store only the off choice so a first-time visitor gets the default.
-        if (S.imageDeltaOn) localStorage.removeItem('imageDelta');
-        else localStorage.setItem('imageDelta', 'off');
+        if (S.imageDeltaOn) store.remove('imageDelta');
+        else store.set('imageDelta', 'off');
         applyImageDelta();
       });
     }
@@ -763,7 +763,7 @@ App.deploys = (function () {
     return row.classList.contains('peer-row') ? peerRecord(row) : rowEvents.get(row);
   }
 
-  // A peer's diff goes through the primary's proxy; a 404 (evicted event) is no diff, not an error.
+  // A peer's diff goes through the primary's proxy; only a 404 (evicted event) is no diff; any other failure is a load error.
   function loadDeployDiff(row, evt, cb) {
     if (!row.classList.contains('peer-row')) {
       fetchDiffs(evt.id, cb);
@@ -775,8 +775,8 @@ App.deploys = (function () {
     )
       .then(function (r) {
         if (r.ok) return r.json();
-        if (r.status >= 500) throw new Error('unreachable');
-        return null;
+        if (r.status === 404) return null;
+        throw new Error('HTTP ' + r.status);
       })
       .then(function (data) {
         cb((data && data.diffs) || null, null, null);

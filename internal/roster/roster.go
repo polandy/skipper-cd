@@ -50,6 +50,8 @@ type Entry struct {
 	Watched []string `json:"watched,omitempty"`
 	// WatchedConfig reports the deploy-shaping config is hashed too; not in Watched since its key is no real file.
 	WatchedConfig bool `json:"watched_config,omitempty"`
+	// NoIcon marks a stack known to have no icon, so the UI skips the request and shows the monogram.
+	NoIcon bool `json:"no_icon,omitempty"`
 	// Held is set while the pending change is held (ADR-0062) or backing off (ADR-0064); nil otherwise.
 	Held *Held `json:"held,omitempty"`
 }

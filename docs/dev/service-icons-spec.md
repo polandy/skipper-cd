@@ -29,7 +29,8 @@ Highest priority wins; first hit stops the search:
    `-`), looked up in the icon set. Cached.
 4. **Fallback** — no icon found or offline: the UI renders a monogram (first
    letter of the stack name on an accent-tinted chip). Purely client-side, so
-   the UI never shows a broken image.
+   the UI never shows a broken image. Once a miss is cached the `stacks` snapshot
+   flags the stack `no_icon` and the UI stops requesting it.
 
 ## Icon set
 

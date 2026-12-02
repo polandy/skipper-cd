@@ -35,6 +35,7 @@ module.exports = [
       globals: {
         ...globals.browser,
         App: 'writable',
+        store: 'readonly',
         resolveAppLinksMap: 'readonly',
         resolveHealthMap: 'readonly',
         resolveHealthwatchMap: 'readonly',
@@ -51,6 +52,7 @@ module.exports = [
         STATUS: 'readonly',
         ...globals.browser,
         App: 'readonly',
+        store: 'readonly',
         makeSurfaceRegistry: 'readonly',
         attentionLabel: 'readonly',
         attentionStacks: 'readonly',
@@ -119,6 +121,7 @@ module.exports = [
         STATUS: 'readonly',
         ...globals.browser,
         App: 'readonly',
+        store: 'readonly',
         DETAIL_VIEW: 'readonly',
         ROW_KIND: 'readonly',
         tableRowHTML: 'readonly',
@@ -198,6 +201,7 @@ module.exports = [
         HOLD: 'readonly',
         ...globals.browser,
         App: 'readonly',
+        store: 'readonly',
         DETAIL_TAB: 'readonly',
         DETAIL_VIEW: 'readonly',
         DEPLOY_TAB: 'readonly',
@@ -266,6 +270,7 @@ module.exports = [
       globals: {
         ...globals.browser,
         App: 'readonly',
+        store: 'readonly',
         isLogOutcome: 'readonly',
         logDiffBlockHTML: 'readonly',
         logFacets: 'readonly',
@@ -306,7 +311,7 @@ module.exports = [
     files: ['app-helpers.js'],
     languageOptions: {
       sourceType: 'script',
-      globals: { module: 'readonly' },
+      globals: { module: 'readonly', window: 'readonly' },
     },
   },
   {

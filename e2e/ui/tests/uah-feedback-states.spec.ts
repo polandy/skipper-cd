@@ -164,3 +164,33 @@ test.describe('UAH5: peer-diff load-error + retry', () => {
     await expect(detail.locator('[data-testid="diff-panel"]')).toContainText('gitea:1.22');
   });
 });
+
+// UAH6 — only a 404 is "no history": a 403 (proxy, host check) is a load-error, not an empty list.
+test.describe('UAH6: non-404 audit failure is a load-error', () => {
+  test('a 403 on the history fetch shows the retryable error', async ({ page, skipper }) => {
+    await failOnce(page, '**/api/audit**', 403);
+    await page.goto(`${skipper.baseURL}/`);
+
+    await openStackDetail(page, 'web', 'history');
+
+    const panel = page.locator('[data-testid="audit-panel"]');
+    await expect(loadError(panel)).toBeVisible();
+    await expect(panel).not.toContainText('No recorded deploys');
+  });
+});
+
+// UAH7 — blocked storage (every access throws) must not give an empty page.
+test.describe('UAH7: blocked localStorage still renders the app', () => {
+  test('the deploy table paints with a throwing localStorage', async ({ page, skipper }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('blocked', 'SecurityError');
+        },
+      });
+    });
+    await page.goto(`${skipper.baseURL}/`);
+
+    await expect(page.locator('[data-testid="deploy-row"][data-stack="web"]')).toHaveCount(1);
+  });
+});

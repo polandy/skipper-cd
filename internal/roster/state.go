@@ -51,6 +51,20 @@ func buildState(stacks []config.Stack, disabled []string, auditLog *audit.Log, t
 	}
 }
 
+// WithIcons flags each roster entry noIcon reports as icon-less; a nil noIcon leaves the state as is.
+func (s State) WithIcons(noIcon func(name string) bool) State {
+	if noIcon == nil {
+		return s
+	}
+	roster := make([]Entry, len(s.Roster))
+	copy(roster, s.Roster)
+	for i := range roster {
+		roster[i].NoIcon = noIcon(roster[i].Name)
+	}
+	s.Roster = roster
+	return s
+}
+
 // WithHeld marks each roster entry named in held as held (ADR-0062).
 func (s State) WithHeld(held map[string]Held) State {
 	if len(held) == 0 {

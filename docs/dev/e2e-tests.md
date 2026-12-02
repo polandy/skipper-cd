@@ -1503,6 +1503,10 @@ exercises both the failure line and the Retry recovery in one flow.
 - **UAH5 — Peer-diff load-error + retry.** A `502` on the peer-diff proxy keeps
   the peer deploy detail's facts and shows `Couldn't reach <host> for the
   diff.` in its Changes tab; Retry loads the peer diff there.
+- **UAH6 — Non-404 audit failure.** A `403` on `/api/audit` is a `load-error`,
+  never "No recorded deploys"; only a `404` reads as empty.
+- **UAH7 — Blocked storage.** With `window.localStorage` throwing on every access
+  the app still paints its deploy rows (preferences live in memory for the session).
 
 Behaviour-only (no snapshot): the states are structural (`data-testid` + text),
 and the skeleton shimmer / spinner are animations a visual baseline would have to

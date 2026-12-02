@@ -70,8 +70,8 @@ App.panels = (function () {
     fetch('/api/events/' + eventId + '/diffs')
       .then(function (r) {
         if (r.ok) return r.json();
-        if (r.status >= 500) throw new Error('server'); // transient → load-error
-        return null; // 404 etc: genuine no-diff
+        if (r.status === 404) return null; // genuine no-diff; anything else is a load error
+        throw new Error('HTTP ' + r.status);
       })
       .then(function (data) {
         if (data && data.diffs) {
@@ -153,6 +153,14 @@ App.panels = (function () {
   // Falls back to a monogram if the image request fails.
   function populateIcon(chip, stack) {
     if (!chip) return;
+    // The stacks snapshot flags stacks known to have no icon: no request, no 404.
+    const entry = S.rosterSnap.find(function (r) {
+      return r.name === stack;
+    });
+    if (entry && entry.no_icon) {
+      iconFallback(chip, stack);
+      return;
+    }
     chip.classList.remove('mono');
     chip.textContent = '';
     const img = document.createElement('img');
@@ -178,8 +186,8 @@ App.panels = (function () {
     fetch('/api/audit?stack=' + encodeURIComponent(stack))
       .then(function (r) {
         if (r.ok) return r.json();
-        if (r.status >= 500) throw new Error('server');
-        return [];
+        if (r.status === 404) return [];
+        throw new Error('HTTP ' + r.status);
       })
       .then(function (records) {
         callback(records || [], false);
