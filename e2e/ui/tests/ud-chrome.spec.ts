@@ -462,7 +462,7 @@ test.describe('UD11: tap-tip opt-in on non-header controls', () => {
     await page.goto(`${skipper.baseURL}/`);
 
     // time-mode, not deploy-search: the search row is desktop-hidden (UG3).
-    await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
+    await page.locator('[data-testid="view-options-btn"]').click();
     const timeMode = page.locator('[data-testid="time-mode"]');
     await expect(timeMode).toBeVisible();
 

@@ -1452,7 +1452,7 @@ the one-time tour) is what all other baselines and behaviour tests see — which
 why §5 needed no baseline churn.
 
 - **UAG1 — Fresh browser shows the tour.** On first load the banner and the
-  per-control captions (`Autosync`, `Theme`) are visible, and `<html>` is not
+  per-control captions (`Autosync`) are visible, and `<html>` is not
   yet marked `header-tour-seen`. The view switch has **no** caption — its buttons
   carry their own labels at this width — which the test asserts positively, so
   the caption row cannot creep back and double-label them.
