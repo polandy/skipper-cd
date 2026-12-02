@@ -59,6 +59,7 @@ App.stream = (function () {
   }
 
   // Paints the deploying row's sub-step (running hook or rolled service) in both views from S.hookRunSnap / S.rolloutRunSnap.
+  // Re-render paths must call this again: replacing a head, cell or row drops the hook/rollout pulse.
   function applyRunPhase() {
     document.querySelectorAll('.hook-phase, .rollout-phase').forEach(function (n) {
       n.remove();

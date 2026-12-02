@@ -137,7 +137,7 @@ App.autosync = (function () {
       asSub.innerHTML = `<b>${q}</b> update${q === 1 ? '' : 's'} waiting · ${paused} stack${paused === 1 ? '' : 's'} paused.`;
   }
 
-  // The first snapshot arms the switch; until then (data-ready="false") it is inert, as a click could not compute the opposite value.
+  // The first snapshot arms the switch; until then (data-ready="false") it is inert (pointer-events off in CSS), as a click could not compute the opposite value.
   function renderGlobal() {
     if (!S.autosyncSnap) return;
     asDrawer.dataset.ready = 'true';

@@ -49,6 +49,7 @@ window.App = {
 
     // {self, peers:[{name,url,reachable,stale,last_seen,state,deploys}]}; null hides the multi-host surface (ADR-0048).
     peersSnap: null,
+    // The primary's own host label, the identity every local row is tagged with.
     selfHost: '',
   },
 };

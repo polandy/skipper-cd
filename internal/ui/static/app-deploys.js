@@ -1,4 +1,5 @@
 // Deploys view (ADR-0035 amendment). Other views and the chrome are read at call time; init() runs after the surface registry exists.
+// Its type-to-search keydown must register after the panels' Escape handler and before the roster's (see bootstrap order).
 App.deploys = (function () {
   const S = App.state;
   const { createLoadError, fetchDiffs, populateIcon } = App.panels;
@@ -856,6 +857,7 @@ App.deploys = (function () {
     });
 
     // Mobile entry: the "Search stacks" row reveals and focuses the filter; hidden on desktop.
+    // setViewOptions is hoisted from further down this scope; keep it a function declaration.
     document.getElementById('deploy-search-open').addEventListener('click', function () {
       App.chrome.setViewOptions(false);
       revealDeployFilter(true);

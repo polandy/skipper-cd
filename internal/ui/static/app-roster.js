@@ -392,7 +392,7 @@ App.roster = (function () {
   let pendingLink = null;
 
   function syncDeepLink() {
-    if (pendingLink) return;
+    if (pendingLink) return; // the hash still names what is about to open
     const row = detail.openRow(VIEW);
     const panel = stacksView.querySelector('.detail-panel');
     let hash = '';
@@ -620,7 +620,7 @@ App.roster = (function () {
   function init() {
     detail.onChange(function (view) {
       if (view !== VIEW) return;
-      pendingLink = null;
+      pendingLink = null; // a selection of the viewer's own wins over a waiting link
       syncDeepLink();
     });
     window.addEventListener('hashchange', followDeepLink);

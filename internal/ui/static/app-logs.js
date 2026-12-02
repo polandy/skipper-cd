@@ -325,7 +325,7 @@ App.logs = (function () {
     followBtn.classList.toggle('on', followLogs);
     followBtn.setAttribute('aria-pressed', String(followLogs));
     if (followLogs) scrollToNewest();
-    else clearPendingLines();
+    else clearPendingLines(); // the pill only speaks for an armed-then-disarmed follow
   }
 
   // Drops a stream a tab suspension killed even when Logs is inactive: connectLogs treats a non-null handle as connected, so a dead one would leave the view silent. Reconnecting stays view-gated (applyView connects on arrival).
@@ -604,6 +604,7 @@ App.logs = (function () {
     resume,
     renderLogQuickChips,
     applyFollow,
+    // Bound by initControls, so wrapped rather than captured at return.
     logSearchIsOpen: function () {
       return logSearchIsOpen();
     },

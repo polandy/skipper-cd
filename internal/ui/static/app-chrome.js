@@ -46,6 +46,7 @@ App.chrome = (function () {
   function announceOutcome(message) {
     if (announceReady) announce(message);
   }
+  // One-shot per connect; incoming events do not re-arm it, or a deploy right after connect would keep it shut.
   function armAnnounceGate() {
     setAnnounceReady(false);
     clearTimeout(announceSettleTimer);
@@ -177,6 +178,7 @@ App.chrome = (function () {
   const themeToggles = [document.getElementById('theme-toggle')].concat(
     Array.from(document.querySelectorAll('.vo-theme')),
   );
+  // The pre-paint script already resolved saved choice vs. OS preference.
   let lightTheme = document.documentElement.classList.contains('light');
 
   function applyTheme() {
@@ -399,6 +401,7 @@ App.chrome = (function () {
             }
           });
         });
+        // Check now and on refocus, so a long-lived standalone PWA notices a deploy without a reload.
         reg.update().catch(function () {});
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState === 'visible') reg.update().catch(function () {});
@@ -560,7 +563,7 @@ App.chrome = (function () {
     });
 
     incidentBadge.addEventListener('click', function () {
-      // A second click with its own preset still the whole filter takes it back off.
+      // If its own preset is still the whole filter, a second click removes it.
       if (activeView === 'deploys' && App.deploys.incidentPresetIsActive(BAD_OUTCOME_STATUSES)) {
         App.deploys.clearDeployFilter(true);
         return;
@@ -575,7 +578,7 @@ App.chrome = (function () {
     });
 
     updateBadge.addEventListener('click', function () {
-      // A second click with its own preset still the whole filter takes it back off.
+      // If its own preset is still the whole filter, a second click removes it.
       if (activeView === 'stacks' && App.roster.updateFilterPresetActive()) {
         App.roster.clearRosterFilter(true);
         return;
