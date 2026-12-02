@@ -1,20 +1,6 @@
-// app-detail.js — the row detail selection (docs/dev/ui-redesign-plan.md
-// §3.6): which row of a table view has its detail open, and on which pane.
-// Each view keeps one selection; opening another row or pane replaces it. The
-// detail tracks the row and the pane's nodes by reference rather than by DOM
-// position, so a panel wedged between them (the container-logs panel) never
-// strands it, and a view that rebuilds its rows re-applies the selection by
-// key (reapply). A pane renders inline, right after its row, or in its view's
-// side column — beside the list on a wide screen, a full-screen sheet over it
-// on a phone (ADR-0073) — and moves when the width crosses a breakpoint.
-//
-// A pane is registered once per DETAIL_TAB: openClass marks the row open (it
-// drives the bound status bar), build(row, slot, opts) fills the pane through
-// slot.set(nodes) — now or after a fetch, while slot.live() — and may hand
-// slot.onRefresh(fn) the re-render a live update runs (refresh); the optional
-// onClose(row) undoes what build put on the row. Each view registers its own.
-//
-// Loads after app-panels.js and before every view. Attached as App.detail.
+// app-detail.js — the row detail selection (docs/dev/ui-redesign-plan.md §3.6): which row of a table view has its detail open, on which pane. Attached as App.detail.
+// Nodes are tracked by reference, not DOM position, so a wedged panel (container-logs) never strands them; a pane renders inline or in the side column (ADR-0073) and moves at the breakpoint.
+// Panes register once per DETAIL_TAB: build(row, slot, opts) fills via slot.set while slot.live(), slot.onRefresh(fn) takes the live re-render, onClose(row) undoes what build did.
 App.detail = (function () {
   const panes = {};
   // view → { sel, row, opts, nodes }; nodes are the pane's elements.
@@ -44,22 +30,17 @@ App.detail = (function () {
     panes[tab] = pane;
   }
 
-  // entryFor returns a view's open entry while its row is still on screen. A
-  // view that drops rows without closing them (peer rows rebuilt from a new
-  // snapshot) leaves a detached entry behind, which counts as closed.
+  // A view that drops rows without closing them leaves a detached entry, which counts as closed.
   function entryFor(view) {
     const e = open[view];
     return e && e.row.isConnected ? e : null;
   }
 
-  // sideFor is view's side column, the wide-screen and phone home of its open pane.
   function sideFor(view) {
     return document.querySelector('.detail-side[data-detail-view="' + view + '"]');
   }
 
-  // place puts entry's nodes where the current width wants them — moving
-  // them only when they change place, so focus and scroll survive — and shows
-  // the side column only while it holds them and their row is not filtered out.
+  // Moves nodes only when they change place, so focus and scroll survive.
   function place(view, entry) {
     const side = sideFor(view);
     const nodes = entry.nodes;
@@ -91,8 +72,6 @@ App.detail = (function () {
     nodes[0].focus({ preventScroll: true });
   }
 
-  // relayout re-places every open detail — after a resize across the
-  // breakpoint, or after a filter showed or hid rows.
   function relayout() {
     Object.keys(open).forEach(function (view) {
       const e = entryFor(view);
@@ -108,20 +87,16 @@ App.detail = (function () {
     if (side) side.parentElement.classList.remove('side-open');
   }
 
-  // openRow is the row view's detail is open on, or null.
   function openRow(view) {
     const e = entryFor(view);
     return e ? e.row : null;
   }
 
-  // isOpen reports whether row has its detail open in view — on tab, or on
-  // any pane when tab is omitted.
   function isOpen(view, row, tab) {
     const e = entryFor(view);
     return !!e && e.row === row && (!tab || e.sel.tab === tab);
   }
 
-  // show opens row's tab pane in view, replacing whatever the view had open.
   function show(view, row, tab, opts) {
     drop(view);
     openEntry(view, row, tab, opts);
@@ -142,10 +117,7 @@ App.detail = (function () {
     pane.build(row, slotFor(view, entry), entry.opts);
   }
 
-  // slotFor is the handle a pane builder fills its entry through. set()
-  // replaces the pane's nodes in place; once the entry is no
-  // longer the open one (closed, or replaced while a fetch ran) both live()
-  // and set() report that, so a late fetch never resurrects a closed pane.
+  // Once the entry is no longer the open one, live() and set() report it, so a late fetch never resurrects a closed pane.
   function slotFor(view, entry) {
     const live = function () {
       return open[view] === entry;
@@ -166,10 +138,7 @@ App.detail = (function () {
     };
   }
 
-  // refresh re-renders every open local detail on stack (every one when stack
-  // is omitted) from the current snapshots; a peer's detail follows its own
-  // snapshot through reapply. Focus inside a re-rendered panel lands on the
-  // same control, else on the panel.
+  // A peer's detail follows its own snapshot through reapply; focus lands on the same control, else the panel.
   function refresh(stack) {
     Object.keys(open).forEach(function (view) {
       const e = entryFor(view);
@@ -181,8 +150,6 @@ App.detail = (function () {
     });
   }
 
-  // focusKey names the focused control inside nodes by a selector that finds
-  // it again after a re-render; null when the focus is elsewhere.
   function focusKey(nodes) {
     const a = document.activeElement;
     const inside = nodes.some(function (n) {
@@ -213,19 +180,16 @@ App.detail = (function () {
     if (target) target.focus({ preventScroll: true });
   }
 
-  // toggle opens row's tab pane, or closes it when it is the one open.
   function toggle(view, row, tab, opts) {
     if (isOpen(view, row, tab)) close(view);
     else show(view, row, tab, opts);
   }
 
-  // close closes view's open detail, if any. Focus inside the removed pane
-  // goes back to the row's toggle rather than being lost to the page.
+  // Focus inside the removed pane returns to the row's toggle.
   function close(view) {
     if (drop(view)) changed(view);
   }
 
-  // drop closes view's open detail silently and reports whether one was open.
   function drop(view) {
     const e = open[view];
     if (!e) return false;
@@ -248,10 +212,7 @@ App.detail = (function () {
     if (toggle) toggle.setAttribute('aria-expanded', String(expanded));
   }
 
-  // rowKeydown is a table view's keyboard path into its rows' detail: Enter or
-  // Space on a row's toggle acts as a click on it, and Escape from inside the
-  // open detail (or on its toggle) closes it. The container-logs panel keeps
-  // its own Escape.
+  // The container-logs panel keeps its own Escape.
   function rowKeydown(view, e) {
     if (e.defaultPrevented) return;
     const toggle = e.target.closest('.row-toggle');
@@ -273,14 +234,10 @@ App.detail = (function () {
     close(view);
   }
 
-  // closeIf closes view's detail when it is open on row (and on tab, when
-  // given) — for a row about to leave, or an affordance that went away.
   function closeIf(view, row, tab) {
     if (isOpen(view, row, tab)) close(view);
   }
 
-  // rebind moves view's detail, when it is open on from, onto to and rebuilds
-  // it there — a row a repeat supersedes, or one that settled in place.
   function rebind(view, from, to) {
     const e = entryFor(view);
     if (!e || e.row !== from) return;
@@ -288,8 +245,6 @@ App.detail = (function () {
     show(view, to, e.sel.tab, e.opts);
   }
 
-  // reapply re-opens view's selection on its row among rows, after the view
-  // rebuilt them; a selection whose row is gone is dropped.
   function reapply(view, rows) {
     const e = open[view];
     if (!e) return;
@@ -302,9 +257,7 @@ App.detail = (function () {
     else changed(view);
   }
 
-  // tabKeydown moves a detail panel's tab selection by keyboard (tabKeyIndex):
-  // it clicks the tab the key lands on — the view's own click path re-renders
-  // the strip — then focuses that tab in the new strip.
+  // Clicks the tab the key lands on (the view's click path re-renders the strip), then focuses it in the new strip.
   function tabKeydown(panel, e) {
     const tab = e.target.closest('.dp-tab');
     if (!tab) return;

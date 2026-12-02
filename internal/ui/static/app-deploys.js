@@ -1,17 +1,4 @@
-// app-deploys.js — the Deploys view: the deploy table and its rows, the
-// skeleton/empty/loaded states, the deploying indicator and run drawer, the
-// deploy-event ingest (queued rows, handleEvent), the time-mode / version /
-// stack-filter controls with the status chips, the orphan projects section
-// below the table, and the row-click delegation that opens the panels. Cut out
-// of the app script by view (ADR-0035 amendment) and attached as App.deploys.
-//
-// Loads after app-panels.js and app-hosts.js (imported at load) and before
-// the stream, so what it needs from the chrome, the stream and the other views
-// (App.chrome, App.stream, App.roster, App.logs) is read at call
-// time. The bootstrap calls init() after the surface registry exists, at the spot the
-// run drawer used to register — every load-time statement of the view runs
-// there, in its original order, so the deploys type-to-search keeps its place
-// between the panels' Escape handler and the stacks one.
+// Deploys view (ADR-0035 amendment). Other views and the chrome are read at call time; init() runs after the surface registry exists.
 App.deploys = (function () {
   const S = App.state;
   const { createLoadError, fetchDiffs, populateIcon } = App.panels;
@@ -34,21 +21,15 @@ App.deploys = (function () {
   const runCount = document.getElementById('run-count');
   const runList = document.getElementById('run-list');
   const deployingRows = {};
-  // rowEvents keeps each local row's latest event for its detail panel.
   const rowEvents = new WeakMap();
-  // isDeploying answers the roster's question about the deploys table's state.
   function isDeploying(stack) {
     return !!deployingRows[stack];
   }
-  // Queued (paused) rows, keyed by stack, so a stack's pending row is replaced
-  // rather than duplicated, and removed once it deploys or drains.
+  // Keyed by stack so a pending row is replaced, not duplicated.
   const queuedRows = {};
   let hasRows = false;
 
-  // ── Orphan compose projects (ADR-0036) ──
-
-  // orphansOpen remembers expanded rows so the per-poll re-render does not
-  // collapse them.
+  // Expanded rows survive the per-poll re-render.
   let orphansOpen = new Set();
   let orphansSectionOpen = false; // the user's manual toggle of the section header
   let announcedOrphans = new Set(); // orphaned projects already surfaced, so a manual close sticks
@@ -81,7 +62,6 @@ App.deploys = (function () {
     return row;
   }
 
-  // orphanFactRow builds one project-level fact line (config file, volumes).
   function orphanFactRow(key, val, note) {
     const line = document.createElement('div');
     line.className = 'of-line';
@@ -101,9 +81,7 @@ App.deploys = (function () {
     return line;
   }
 
-  // orphanedProjects are the projects skipper once deployed and the stack set no
-  // longer accounts for — the ones a removal leaves behind. Unmanaged projects
-  // (never deployed by skipper) are inventory, not news.
+  // Orphaned = once deployed by skipper; unmanaged projects are inventory, not news.
   function orphanedProjects() {
     return S.orphansSnap
       .filter(function (o) {
@@ -114,9 +92,7 @@ App.deploys = (function () {
       });
   }
 
-  // A newly appearing orphan opens the section once, so a stack that left the
-  // repo is not hidden behind a collapsed header. Tracked per project: a manual
-  // close then sticks until the next one shows up.
+  // A newly appearing orphan opens the section once; tracked per project so a manual close sticks.
   function openSectionForNewOrphans() {
     const current = orphanedProjects();
     const fresh = current.some(function (p) {
@@ -133,10 +109,8 @@ App.deploys = (function () {
     body.textContent = '';
     const orphaned = orphanedProjects();
     openSectionForNewOrphans(orphaned);
-    // The pill carries the orphaned colour only when one is present — an
-    // all-unmanaged list is inventory and stays muted.
+    // Orphaned colour only when one is present; all-unmanaged stays muted.
     count.classList.toggle('has-orphaned', orphaned.length > 0);
-    // The badge shows matching orphans during a search, else the total.
     const q = (deployFilter.value || '').trim().toLowerCase();
     count.textContent = String(
       q
@@ -189,8 +163,6 @@ App.deploys = (function () {
           facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'kept on prune'));
         detail.appendChild(facts);
       }
-      // Search: on a container match, hide the non-matching containers so the
-      // hit stands out.
       const anyContMatch =
         q &&
         conts.some(function (c) {
@@ -202,8 +174,7 @@ App.deploys = (function () {
         detail.appendChild(crow);
       });
 
-      // A non-matching orphan is hidden during search, not just left collapsed;
-      // a matching one auto-expands on top of any manual expansion.
+      // A non-matching orphan is hidden during search; a matching one auto-expands.
       const orphanMatch = !q || orphanMatchesQuery(o, q);
       item.classList.toggle('filtered-out', !orphanMatch);
 
@@ -229,8 +200,6 @@ App.deploys = (function () {
     applyOrphansSectionOpen();
   }
 
-  // Open the section when the user opened it, or when a search matches an orphan
-  // (so the hit isn't hidden behind a collapsed section).
   function applyOrphansSectionOpen() {
     const q = (deployFilter.value || '').trim().toLowerCase();
     const searchOpen =
@@ -243,11 +212,7 @@ App.deploys = (function () {
     document.getElementById('orphans-head').setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
-  // ── Deploys table: initial state + row detail panels ──
-
-  // The deploy list starts as a skeleton (T4.17); this flips true the moment the
-  // real picture is known — either rows arrived (showTable) or a snapshot
-  // confirmed there are none (settleInitialState).
+  // Deploy list starts as a skeleton (T4.17); flips once rows arrive or a snapshot confirms none.
   let initialStateSettled = false;
 
   function showTable() {
@@ -261,11 +226,7 @@ App.deploys = (function () {
     }
   }
 
-  // settleInitialState runs once, the first time a snapshot is successfully
-  // applied: it retires the skeleton and, only if that snapshot carried no
-  // deploys, reveals the genuine-empty state. A failed snapshot does NOT settle
-  // — the skeleton stays "connecting" and a live event or the next reconnect
-  // resolves it, so a transient outage never masquerades as "no deployments".
+  // Runs once on the first applied snapshot. A failed snapshot does not settle, so an outage never masquerades as "no deployments".
   function settleInitialState() {
     if (initialStateSettled) return;
     initialStateSettled = true;
@@ -274,20 +235,12 @@ App.deploys = (function () {
     if (!hasRows) emptyState.style.display = '';
   }
 
-  // ── Deploy rows: stack icons, row build, per-stack affordances ──
-
-  // pendingReason draws a stack's pause/block reason from the queue snapshot
-  // for the row's cause line (deployRowCause).
   function pendingReason(stack) {
     const item = S.queueByStack[stack];
     return item && item.reason;
   }
 
-  // stashChanges keeps the row's own copy of what the event said changed, so the
-  // Changes column can be rebuilt (view-option toggle, a terminal event settling
-  // over a deploying row) without the event. Written from every event that
-  // reaches it, deletes included, so a re-emitted one stays idempotent and the
-  // toggle can never restore a chip the cell no longer shows.
+  // The row's own copy of what changed, so the Changes column rebuilds without the event; idempotent across re-emits, deletes included.
   function stashChanges(row, evt) {
     if (evt.image_changes && evt.image_changes.length) {
       row.dataset.imageChanges = JSON.stringify(evt.image_changes);
@@ -301,17 +254,13 @@ App.deploys = (function () {
     }
   }
 
-  // stashedChangeCellHTML rebuilds a row's Changes column from what it stashed.
   function stashedChangeCellHTML(row) {
     const images = row.dataset.imageChanges ? JSON.parse(row.dataset.imageChanges) : null;
     const files = row.dataset.fileChanges ? JSON.parse(row.dataset.fileChanges) : null;
     return changeCellHTML(images, files);
   }
 
-  // The entrance plays once. Left on, `new-row` replays it whenever the row is
-  // shown again — a view switch or a filter un-hiding it — and a row that is
-  // mid-animation has no stable geometry. Cancelled counts too: a row hidden
-  // before its entrance finished has nothing left to announce.
+  // Entrance plays once: leaving `new-row` on replays it on view switch/filter and a mid-animation row has no stable geometry. Cancelled counts too.
   function dropEntranceOnceSettled(row) {
     const settle = (e) => {
       if (e.target !== row) return;
@@ -334,12 +283,9 @@ App.deploys = (function () {
     row.dataset.host = S.selfHost; // local rows belong to the primary host
     if (evt.has_diffs) row.dataset.hasDiffs = '1';
 
-    // A healed row applied no change; others stash theirs for the live view-options toggle.
     if (evt.status !== STATUS.HEALED) {
       stashChanges(row, evt);
     }
-    // Rendered from the stash, like the settle path below: one source for the
-    // cell, so a healed row's empty stash is the only thing that empties it.
     const delta = S.imageDeltaOn ? stashedChangeCellHTML(row) : '';
     row.innerHTML = tableRowHTML(ROW_KIND.deploy, {
       host: hostChip(S.selfHost),
@@ -358,8 +304,6 @@ App.deploys = (function () {
     rowEvents.set(row, evt);
     return row;
   }
-
-  // ── Deploying indicator + run drawer ──
 
   function updateDeployingIndicator() {
     const active = Object.keys(deployingRows);
@@ -382,8 +326,6 @@ App.deploys = (function () {
     renderRunPanel();
   }
 
-  // renderRunPanel fills the run drawer from the active deploy(s) plus the
-  // upcoming snapshot. Read-only — no switches.
   function renderRunPanel() {
     const active = Object.keys(deployingRows);
     const up = S.upcomingSnap;
@@ -393,7 +335,6 @@ App.deploys = (function () {
     runList.innerHTML = runListHTML(active, up);
   }
 
-  // setRunDrawer opens/closes the run panel.
   function setRunDrawer(open) {
     if (open) App.chrome.closeOtherSurfaces(runDrawer);
     runDrawer.classList.toggle('open', open);
@@ -401,9 +342,6 @@ App.deploys = (function () {
     App.chrome.manageSurfaceFocus(runDrawer, deployStatus, open);
   }
 
-  // ── Deploy-event ingest: queued rows + handleEvent ──
-
-  // refreshPendingCauses re-renders pending rows' causes once the (unordered) queue snapshot lands.
   function refreshPendingCauses() {
     Object.keys(queuedRows).forEach(function (stack) {
       const row = queuedRows[stack];
@@ -412,7 +350,6 @@ App.deploys = (function () {
     });
   }
 
-  // setRowCommit writes the commit, known once the diff loaded, into the When cell.
   function setRowCommit(row, sha) {
     if (row.dataset.commit === sha) return;
     row.dataset.commit = sha;
@@ -422,7 +359,6 @@ App.deploys = (function () {
     when.insertAdjacentHTML('beforeend', deployShaHTML(sha, S.repoWebURL));
   }
 
-  // setCauseLine replaces (or clears) a row's cause line in place.
   function setCauseLine(row, text) {
     const who = row.querySelector('.cell-who');
     const old = who.querySelector('.cell-cause');
@@ -436,9 +372,7 @@ App.deploys = (function () {
     who.appendChild(line);
   }
 
-  // removeQueuedRow drops a stack's pending (queued) row and its open detail,
-  // so a drained row never strands a panel in the table. No-op when the stack
-  // has no queued row.
+  // Also drops its open detail so a drained row never strands a panel.
   function removeQueuedRow(stack) {
     const row = queuedRows[stack];
     if (!row) return;
@@ -447,9 +381,7 @@ App.deploys = (function () {
     delete queuedRows[stack];
   }
 
-  // A repeat collapses into the event it absorbed (ADR-0056), so the incoming
-  // event replaces the row already on screen rather than adding to it; the
-  // caller drops it once the new row stands, so an open detail moves along.
+  // A repeat collapses into the event it absorbed (ADR-0056): the incoming row replaces the one on screen; the caller drops it.
   function supersededRow(evt) {
     if (!evt.supersedes_id) return null;
     return tbody.querySelector(
@@ -457,7 +389,6 @@ App.deploys = (function () {
     );
   }
 
-  // replaceRow moves prev's open detail onto row, then drops prev.
   function replaceRow(prev, row) {
     if (!prev) return;
     detail.rebind(VIEW, prev, row);
@@ -470,24 +401,16 @@ App.deploys = (function () {
   }
 
   function handleEventRow(evt, isHistory) {
-    // A skipped deploy means an unchanged stack — no signal worth showing, so
-    // it is never rendered (skipped events are live-only, never in history).
-    // A held one repeats the failure row already shown every tick; the roster
-    // carries the standing hold (ADR-0062).
+    // Skipped is live-only noise; held repeats the failure row every tick, the roster carries the hold (ADR-0062).
     if (evt.status === STATUS.SKIPPED || evt.status === STATUS.HELD) return;
 
     showTable();
 
-    // Voice terminal outcomes to screen readers as they land live. The
-    // post-connect replay burst lands while the gate is closed, so a reconnect
-    // never announces the backlog. (T2.8)
+    // Voiced to screen readers only after the replay gate opens (T2.8).
     App.chrome.announceOutcome(deployAnnouncement(evt.status, evt.stack));
 
     if (evt.status === STATUS.QUEUED || evt.status === STATUS.BLOCKED) {
-      // Both are pending, leave-dirty states re-emitted every sync/reconcile
-      // tick (queued = autosync paused; blocked = a failed depends_on
-      // dependency, ADR-0032). Collapse repeats into one live row per stack,
-      // keyed so it clears when the stack finally deploys.
+      // Pending states re-emitted every tick (queued; blocked by depends_on, ADR-0032): collapse to one live row per stack.
       removeQueuedRow(evt.stack);
       const qrow = createRow(evt, isHistory);
       tbody.insertBefore(qrow, tbody.firstChild);
@@ -495,7 +418,6 @@ App.deploys = (function () {
       return;
     }
 
-    // Any real deploy progress supersedes this stack's pending row.
     removeQueuedRow(evt.stack);
     const prev = supersededRow(evt);
 
@@ -516,14 +438,12 @@ App.deploys = (function () {
       deployingRows[evt.stack]
     ) {
       const existing = deployingRows[evt.stack];
-      // Never re-add `new-row` here: the row already made its entrance, and
-      // restoring the class would replay it as the deploy settles.
+      // Never re-add `new-row`: it would replay as the deploy settles.
       if (isHistory) existing.classList.remove('new-row');
       existing.dataset.status = evt.status;
       existing.dataset.eventId = evt.id;
       if (evt.has_diffs) existing.dataset.hasDiffs = '1';
-      // The terminal event alone knows whether this success retries a rollback,
-      // so the note lands as the row settles (like the Version column below).
+      // Only the terminal event knows this success retries a rollback.
       existing.querySelector('.status-cell').innerHTML =
         badgeHTML(evt.status) + repeatNoteHTML(evt);
       existing.querySelector('.cell-when').outerHTML = deployWhenHTML({
@@ -534,9 +454,7 @@ App.deploys = (function () {
         repoBase: S.repoWebURL,
       });
       setCauseLine(existing, deployRowCause(evt.status, evt.error));
-      // The terminal event carries image_changes (the preceding deploying event
-      // does not), so fill the Changes column as the row settles — otherwise a
-      // live deploy would show it only after a reload.
+      // Only the terminal event carries image_changes; fill the column as the row settles.
       stashChanges(existing, evt);
       const versionCell = existing.querySelector('.col-version');
       if (versionCell)
@@ -554,9 +472,7 @@ App.deploys = (function () {
     replaceRow(prev, row);
   }
 
-  // insertRowByTime places a row into the merged feed at its chronological spot:
-  // before the first existing row that is older. ISO timestamps compare
-  // lexicographically, so a string compare is a chronological one.
+  // ISO timestamps compare lexicographically, so string compare is chronological.
   function insertRowByTime(row, ts) {
     const rows = tbody.querySelectorAll('.event-row');
     for (let i = 0; i < rows.length; i++) {
@@ -570,10 +486,7 @@ App.deploys = (function () {
     tbody.appendChild(row);
   }
 
-  // ── Fold + day separators (computed per render, never stored) ──
-
-  // expandedFolds holds the keys of folds the user opened; a fold's key is its
-  // oldest member's event id, which new rows landing on top leave alone.
+  // A fold's key is its oldest member's event id, which new rows on top leave alone.
   const expandedFolds = new Set();
 
   function deployRowChangeKind(row) {
@@ -600,8 +513,6 @@ App.deploys = (function () {
     return { label: label, status: lead.status };
   }
 
-  // refoldDeploys rebuilds the day separators and fold lines over the rows the
-  // filters left visible, so a filter acts before the fold.
   function refoldDeploys() {
     tbody.querySelectorAll('.day-sep, .fold-row').forEach(function (el) {
       el.remove();
@@ -657,7 +568,6 @@ App.deploys = (function () {
     });
   }
 
-  // scheduleRefold coalesces the burst of rows a history replay adds into one pass.
   let refoldQueued = false;
   function scheduleRefold() {
     if (refoldQueued) return;
@@ -675,10 +585,6 @@ App.deploys = (function () {
     refoldDeploys();
   }
 
-  // ── Deploys view controls: time mode, version column, stack filter ──
-
-  // Time mode (default: relative). One shared mode; a toggle in both the Deploys
-  // and Stacks popovers flips it and updates both views.
   const timeModeBtns = [
     document.getElementById('time-mode'),
     document.getElementById('roster-time-mode'),
@@ -703,12 +609,7 @@ App.deploys = (function () {
     });
   }
 
-  // Changes-column toggle (Deploys popover). Reflects the toggle state,
-  // collapses the whole column when off (.no-version — an empty column
-  // would keep taking width, and its header would lie), and fills/empties every
-  // already-rendered row's cell from its stashed image_changes, so flipping it
-  // takes effect live without a reload. New rows honour S.imageDeltaOn in
-  // createRow / the settle path.
+  // Collapses the column when off (an empty one keeps taking width) and fills/empties rendered cells from the stash so the toggle is live.
   const imageDeltaBtn = document.getElementById('image-delta-toggle');
   const deployTable = document.getElementById('deploy-table');
 
@@ -725,11 +626,7 @@ App.deploys = (function () {
     });
   }
 
-  // Deploys filter (type-to-search) — a substring filter over the deploy rows by
-  // stack name. There is no header control: the bar is hidden until the user
-  // starts typing in the deploys view, then folds down above the table. It hides
-  // rows whose data-stack doesn't match (and the panels trailing them); an empty
-  // result shows a "No stack matches" note.
+  // Type-to-search by stack name: no header control, the bar folds down on the first keystroke.
   const deployFilterWrap = document.getElementById('deploy-filter-wrap');
   const deployFilter = document.getElementById('deploy-filter');
   const deployFilterClear = document.getElementById('deploy-filter-clear');
@@ -737,15 +634,10 @@ App.deploys = (function () {
   const deployFilterEmpty = document.getElementById('deploy-filter-empty');
   const deployStatusFilterEl = document.getElementById('deploy-status-filter');
 
-  // Active status chips (UI_SPEC.md "Status filter"). Deliberately NOT
-  // persisted — a sticky exclusion filter silently hiding rows across sessions
-  // is exactly the failure mode the Logs view's persisted severity chips
-  // demonstrated on 2026-08-05.
+  // Deliberately not persisted: a sticky exclusion filter silently hides rows across sessions (as Logs severity chips did).
   let deployStatusFilter = [];
 
-  // renderDeployStatusChips rebuilds the chip row from the statuses present
-  // among the rendered rows (with counts); an active status whose rows have
-  // aged out stays rendered at 0 so the narrowing remains clearable.
+  // Counts per present status; an active status that aged out stays at 0 so it remains clearable.
   function renderDeployStatusChips() {
     const counts = {};
     tbody.querySelectorAll('.event-row[data-status]').forEach(function (row) {
@@ -770,18 +662,13 @@ App.deploys = (function () {
       const el = kids[i];
       if (el.dataset && el.dataset.testid === 'deploy-row') {
         total++;
-        // The name query and the status chips narrow independently; a row
-        // shows only when it passes both.
         visible =
           el.dataset.stack.toLowerCase().indexOf(q) !== -1 &&
           (statuses.length === 0 || statuses.indexOf(el.dataset.status) !== -1);
         if (visible) shown++;
       }
-      // A panel (files/diff/error) trails its row and shares its visibility.
       el.classList.toggle('filtered-out', !visible);
     }
-    // The same query drives orphan search; re-render, and count orphans into
-    // hits/total.
     renderOrphans();
     if (q) {
       for (let j = 0; j < S.orphansSnap.length; j++) {
@@ -793,8 +680,7 @@ App.deploys = (function () {
     deployFilterCount.textContent = narrowing ? shown + '/' + total : '';
     const none = narrowing && total > 0 && shown === 0;
     deployFilterEmpty.classList.toggle('show', none);
-    // With chips active the all-hidden note generalises — "no stack matches"
-    // would blame the name query for rows the status chips hid.
+    // "No stack matches" would blame the name query for rows the chips hid.
     if (statuses.length > 0) {
       deployFilterEmpty.textContent = 'Nothing matches the active filters.';
     } else {
@@ -806,8 +692,6 @@ App.deploys = (function () {
     scheduleRefold();
   }
 
-  // Re-run the filter after live/replayed rows land so new stacks obey it too
-  // — and keep the chip counts current while the bar is open.
   function refilterDeploys() {
     if (deployFilterWrap.classList.contains('has-value') || deployStatusFilter.length > 0) {
       applyDeployFilter();
@@ -833,9 +717,6 @@ App.deploys = (function () {
     }
   }
 
-  // presetDeployStatusFilter is the incident badge's landing (UI_SPEC.md
-  // "Incident badge"): reveal the bar with the given chips pre-selected and
-  // the name query cleared, so the click lands on exactly the promised rows.
   function presetDeployStatusFilter(statuses) {
     deployFilter.value = '';
     deployStatusFilter = statuses.slice();
@@ -843,10 +724,7 @@ App.deploys = (function () {
     applyDeployFilter();
   }
 
-  // openRollbackFor is the Open rollback verdict action (UI_SPEC.md "Rollback
-  // linkage"): flash the superseded rollback's own row while its event is
-  // still rendered (local only: event ids are per host), else open the stack's
-  // history in Stacks — the durable record the rollback always keeps.
+  // Open rollback verdict action (UI_SPEC.md "Rollback linkage"): flash the row if still rendered (local only, event ids are per host), else open Stacks history.
   function openRollbackFor(stack, host, rollbackId) {
     if (rollbackId && host === S.selfHost) {
       const escaped = window.CSS && CSS.escape ? CSS.escape(rollbackId) : rollbackId;
@@ -859,24 +737,15 @@ App.deploys = (function () {
     showInStacks(stack, host, STACK_TAB.history);
   }
 
-  // ── Deploys table click delegation (row panels) ──
-
-  // What the dispatcher and the chrome ask of this view — kept as calls so
-  // neither reads its elements or state directly.
   function initialStateIsSettled() {
     return initialStateSettled;
   }
-  // applyQueueSnapshot drops the queued row of every stack that left the
-  // pending set without a deploy event (e.g. resumed then found unchanged),
-  // then re-renders the pending tags from the snapshot's authoritative reasons.
   function applyQueueSnapshot() {
     Object.keys(queuedRows).forEach(function (stack) {
       if (!S.queueByStack[stack]) removeQueuedRow(stack);
     });
     refreshPendingCauses();
   }
-  // applyOrphansSnapshot re-runs the filter under an active search so new data
-  // obeys the query, otherwise renders plainly.
   function applyOrphansSnapshot() {
     if (deployFilterWrap.classList.contains('has-value')) applyDeployFilter();
     else renderOrphans();
@@ -892,10 +761,6 @@ App.deploys = (function () {
     return incidentPresetActive(deployStatusFilter, deployFilter.value, statuses);
   }
 
-  // init runs everything the view ran at load: the orphans header, the
-  // deploying indicator, the run drawer's surface, the time-mode and version
-  // toggles with their initial paint, the filter bar, the deploys
-  // type-to-search and the table's click delegation.
   function init() {
     (function () {
       document.getElementById('orphans-head').addEventListener('click', function () {
@@ -935,8 +800,7 @@ App.deploys = (function () {
         S.absoluteTime = !S.absoluteTime;
         localStorage.setItem('timeMode', S.absoluteTime ? 'absolute' : 'relative');
         applyTimeMode();
-        // Kept out of applyTimeMode: its setup-time call runs before the roster
-        // block is initialized (would TDZ). Reached only on a click here.
+        // Not in applyTimeMode: its setup-time call runs before the roster block initializes (TDZ).
         if (App.chrome.activeView() === 'stacks') App.roster.renderRoster();
       });
     });
@@ -946,8 +810,7 @@ App.deploys = (function () {
     if (imageDeltaBtn) {
       imageDeltaBtn.addEventListener('click', function () {
         S.imageDeltaOn = !S.imageDeltaOn;
-        // Store only the off choice; absence means the default (on), so a cleared
-        // browser and a first-time visitor both get the delta.
+        // Store only the off choice so a first-time visitor gets the default.
         if (S.imageDeltaOn) localStorage.removeItem('imageDelta');
         else localStorage.setItem('imageDelta', 'off');
         applyImageDelta();
@@ -956,7 +819,6 @@ App.deploys = (function () {
 
     applyImageDelta();
 
-    // Chip clicks: toggle the status in/out of the active set.
     deployStatusFilterEl.addEventListener('click', function (e) {
       const chip = e.target.closest('.status-chip');
       if (!chip) return;
@@ -982,11 +844,9 @@ App.deploys = (function () {
     });
 
     deployFilter.addEventListener('blur', function (e) {
-      // A click on a status chip blurs the input BEFORE the click lands; folding
-      // here would collapse the bar mid-click and take the chip with it.
+      // A chip click blurs the input first; folding here would take the chip with it.
       if (e.relatedTarget && deployStatusFilterEl.contains(e.relatedTarget)) return;
-      // Fold away only when nothing narrows — folding with chips active would
-      // leave rows hidden by a filter that is no longer on screen.
+      // Folding with chips active would leave rows hidden by an off-screen filter.
       if (!deployFilter.value && deployStatusFilter.length === 0) revealDeployFilter(false);
     });
 
@@ -995,19 +855,13 @@ App.deploys = (function () {
       deployFilter.focus();
     });
 
-    // Mobile entry point: the "Search stacks" row in the deploys view-options
-    // popover reveals the filter and focuses it (raising the on-screen keyboard).
-    // Hidden on desktop, where type-to-search covers the same job. setViewOptions
-    // is a hoisted function declaration further down in this scope.
+    // Mobile entry: the "Search stacks" row reveals and focuses the filter; hidden on desktop.
     document.getElementById('deploy-search-open').addEventListener('click', function () {
       App.chrome.setViewOptions(false);
       revealDeployFilter(true);
       deployFilter.focus();
     });
 
-    // Type-to-search: a printable key while viewing deploys reveals the bar and
-    // seeds it. Ignored while typing in any field, off the deploys view, or before
-    // any row exists (nothing to filter).
     document.addEventListener('keydown', function (e) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target && e.target.tagName) || '';
@@ -1032,10 +886,6 @@ App.deploys = (function () {
       }
     });
 
-    // Files panel — open/close as full-width sibling below the row.
-    // When diffs are available, shows a diff panel; otherwise shows file list.
-    // The side column holds the open detail on a wide screen; it takes the
-    // list's delegation so the panel works the same in either place.
     [tbody, document.getElementById('deploy-side')].forEach(function (host) {
       host.addEventListener('keydown', hostChipKeydown); // T2.10 keyboard host chip
       host.addEventListener('keydown', function (e) {
@@ -1045,7 +895,6 @@ App.deploys = (function () {
     });
   }
 
-  // onListClick is the click delegation of the deploy list and its side column.
   function onListClick(e) {
     const fold = e.target.closest('.fold-row');
     if (fold) {
@@ -1053,8 +902,7 @@ App.deploys = (function () {
       return;
     }
     if (e.target.closest('.sha-link')) return; // the commit link opens the forge; no panel toggle
-    // Host chip: quick-filter the merged view to this row's host (toggle). Before
-    // any panel logic so a tap on the chip never also opens the row's diff panel.
+    // Before any panel logic so a chip tap never opens the diff panel.
     const hostChip = e.target.closest('.host-mono');
     if (hostChip) {
       const r = hostChip.closest('[data-host]');
@@ -1062,10 +910,8 @@ App.deploys = (function () {
       return;
     }
 
-    // Diff panel collapse/expand controls (per-file header, multi-commit pill).
     if (App.logs.handleDiffToggle(e.target)) return;
 
-    // The deploy detail's head and verdict actions; its tabs are its own.
     const act = e.target.closest('.detail-panel [data-action]');
     if (act) {
       deployPanelAction(act);
@@ -1073,18 +919,16 @@ App.deploys = (function () {
     }
     if (e.target.closest('.detail-panel')) return;
 
-    // Hook-log icon: a .clog-btn, so match it before the container-logs handler.
+    // A .clog-btn: match before the container-logs handler.
     const hookLog = e.target.closest('.hook-log-btn');
     if (hookLog) {
       App.clog.openHookLog(hookLog, hookLog.dataset.hookLog);
       return;
     }
 
-    // Anywhere else on the row: the deploy detail.
     const row = e.target.closest('.event-row');
     if (row) detail.toggle(VIEW, row, DETAIL_TAB.deploy, { tab: null });
   }
-  // deployPanelAction runs a deploy detail's head or verdict action.
   function deployPanelAction(act) {
     const panel = act.closest('.detail-panel');
     switch (act.dataset.action) {
@@ -1103,21 +947,16 @@ App.deploys = (function () {
     }
   }
 
-  // showInStacks switches to the Stacks view with stack's detail open.
   function showInStacks(stack, host, tab) {
     App.chrome.jumpToStack(DETAIL_VIEW.stacks, stack);
     App.roster.showDetail(stack, host, tab);
   }
 
-  // eventFor is the event a row's detail shows: a local row's latest, or a
-  // peer row's audit record.
   function eventFor(row) {
     return row.classList.contains('peer-row') ? peerRecord(row) : rowEvents.get(row);
   }
 
-  // loadDeployDiff fetches a deploy's diff — a peer's through the primary's
-  // proxy — and calls back with (diffs, commits, err). A peer that evicted the
-  // event answers 404: no diff, not an error.
+  // A peer's diff goes through the primary's proxy; a 404 (evicted event) is no diff, not an error.
   function loadDeployDiff(row, evt, cb) {
     if (!row.classList.contains('peer-row')) {
       fetchDiffs(evt.id, cb);
@@ -1140,10 +979,6 @@ App.deploys = (function () {
       });
   }
 
-  // The deploy detail: one panel per deploy row, in the Stacks detail's
-  // anatomy — head, verdict, facts, then the Changes/Drift · Output · Commits
-  // tabs. The diff loads lazily; until it lands the commit reads —, and a load
-  // error stays inside the Changes tab with a Retry.
   detail.registerPane(DETAIL_TAB.deploy, {
     openClass: 'audit-open',
     build: function (row, slot, opts) {
@@ -1170,8 +1005,7 @@ App.deploys = (function () {
       panel.dataset.host = peer ? host : S.selfHost;
       panel.dataset.status = evt.status;
 
-      // shown is the markup last rendered, so a refresh that changes nothing
-      // leaves the panel (and its focus and scroll) alone.
+      // Shown is the markup last rendered, so an unchanged refresh keeps focus and scroll.
       let shown = '';
       const render = function () {
         const tabs = deployTabs(evt, { commits: d.commits.length });
@@ -1205,7 +1039,6 @@ App.deploys = (function () {
         else pane.innerHTML = paneHTML;
       };
 
-      // loadDiff fetches the diff once; Retry re-runs it.
       const loadDiff = function () {
         d.loading = true;
         d.error = null;

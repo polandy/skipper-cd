@@ -1,27 +1,12 @@
-// app-chrome.js — the app chrome: screen-reader announcements and UI
-// diagnostics, the pop-out surface registry and focus management every drawer
-// and popover shares, the header search trigger, theme toggle and switcher,
-// the first-run tour, view switching and the cross-view jump, the header
-// badges and the live-health beacon/band, the relative-time tick, the build
-// identity, touch tap-tips and the PWA update prompt. Cut out of the app script by
-// view (ADR-0035 amendment) and attached as App.chrome.
-//
-// Loads right after app-state.js, before every view, so a view's init() can
-// register its surfaces here; everything the chrome needs from the views and
-// the stream (App.<view>, App.stream) is read at call time. The bootstrap calls
-// init() first thing, before any view's init — the chrome's own load-time
-// statements ran ahead of the views' before as well.
+// Chrome: announcements, pop-out surfaces, header controls, view switching, badges, PWA prompt (ADR-0035).
+// Loads before every view; the bootstrap calls init() before any view's init.
 App.chrome = (function () {
   const S = App.state;
 
   const stackSearchBtn = document.getElementById('stack-search-btn');
   const a11yAnnounce = document.getElementById('a11y-announce');
 
-  // ── A11y announcements + UI diagnostics (T2.8) ──
-
-  // announce voices a message through the off-screen polite live region (T2.8).
-  // The region is cleared first, then set on the next frame, so two identical
-  // consecutive outcomes (e.g. two stacks both "deploy failed") still re-fire.
+  // Cleared first, then set on the next frame, so two identical consecutive outcomes still re-fire.
   function announce(msg) {
     if (!a11yAnnounce || !msg) return;
     a11yAnnounce.textContent = '';
@@ -29,28 +14,11 @@ App.chrome = (function () {
       a11yAnnounce.textContent = msg;
     });
   }
-  // The `/api/events` stream replays the deploy-event backlog through the same
-  // handler as live events, so announcements must be suppressed until that burst
-  // has settled — otherwise every (re)connect would read the whole history aloud
-  // (T2.8). Each connect arms a one-shot gate: the replay burst (rendered within
-  // a frame or two) lands while it is closed, then it opens and stays open, so
-  // every later live deploy announces. Not reset by incoming events — a live
-  // deploy arriving soon after connect must not keep pushing the gate shut.
-  //
-  // The gate's state is mirrored onto the live region as data-announce-ready,
-  // so "the replay burst is over" is observable instead of having to be waited
-  // out: a test asserts on the attribute rather than sleeping past the timer.
-  // uiNote records a diagnostic on the console and keeps a bounded copy on the
-  // page. The console alone is not enough: nothing collects it, so a failure in
-  // CI (or a user's report) arrives without the reason the UI already knew. The
-  // e2e harness reads this buffer when a test fails; keeping it a plain array
-  // means no listener has to be attached while the test runs, which matters —
-  // subscribing to the console is itself enough to change the timing of the
-  // race UC11 is chasing.
+  // The events stream replays the backlog through the live handler: announcements stay gated until that burst settles (T2.8).
+  // Mirrored as data-announce-ready so tests assert on the attribute instead of sleeping.
+  // Console plus a bounded buffer the e2e harness reads on failure; a plain array because attaching a console listener changes the timing of the race UC11 chases.
   const UI_NOTES_MAX = 50;
-  // level picks the console method, so a by-design drop stays `debug` while a
-  // failure is a `warn` — both are recorded either way, because which one
-  // explains a bug is not knowable in advance.
+  // A by-design drop stays `debug`, a failure is a `warn`; both are recorded.
   function uiNote(level) {
     const args = Array.prototype.slice.call(arguments, 1);
     console[level].apply(console, args);
@@ -63,25 +31,18 @@ App.chrome = (function () {
           })
           .join(' '),
     );
-    // Bounded: a page left open for hours must not grow this without limit.
     if (window.__uiNotes.length > UI_NOTES_MAX) window.__uiNotes.shift();
   }
 
-  // ANNOUNCE_SETTLE_MS is how long after a connect the gate stays shut: long
-  // enough for the replay burst to render, short enough that a deploy landing
-  // right after a reconnect is still voiced.
+  // Long enough for the replay burst to render, short enough that a deploy right after a reconnect is voiced.
   const ANNOUNCE_SETTLE_MS = 700;
   let announceReady = false;
   let announceSettleTimer = null;
-  // setAnnounceReady moves the gate and its published state together, so the
-  // attribute can never disagree with the flag the announce path reads.
   function setAnnounceReady(ready) {
     announceReady = ready;
     if (a11yAnnounce) a11yAnnounce.dataset.announceReady = ready ? '1' : '0';
   }
-  // announceOutcome voices a terminal deploy outcome once the gate is open: the
-  // post-connect replay burst lands while it is closed, so a reconnect never
-  // announces the backlog (T2.8).
+  // A reconnect must not announce the backlog (T2.8).
   function announceOutcome(message) {
     if (announceReady) announce(message);
   }
@@ -93,19 +54,10 @@ App.chrome = (function () {
     }, ANNOUNCE_SETTLE_MS);
   }
 
-  // The header's pop-out surfaces — the autosync, hosts and run drawers, the
-  // view-options and beacon popovers — all park under the header at the same
-  // anchor, so only one may be open at a time.
+  // Pop-out surfaces share one anchor, so only one may be open at a time.
   const surfaces = makeSurfaceRegistry();
 
-  // registerSurface wires the shared behaviour of a pop-out surface (a drawer or
-  // popover): Escape closes it, a click outside it closes it, and another
-  // surface opening closes it. Each surface used to copy-paste its own pair of
-  // global document handlers and name its siblings to close them; this
-  // centralizes both. `surface` is the element that shows and hides (the
-  // identity closeOtherSurfaces exempts), `isOpen` reports whether it is
-  // showing, `close` dismisses it, and `within` lists the elements (the surface
-  // plus its trigger) whose clicks are internal and must not dismiss it.
+  // Escape, an outside click, or another surface opening closes it; `within` lists the elements (surface plus trigger) whose clicks are internal.
   function registerSurface(opts) {
     surfaces.add({ surface: opts.surface, isOpen: opts.isOpen, close: opts.close });
     const closeBtn = opts.surface.querySelector('.drawer-close');
@@ -115,10 +67,7 @@ App.chrome = (function () {
     });
     document.addEventListener('click', function (e) {
       if (!opts.isOpen()) return;
-      // composedPath() is captured when the event is dispatched, so it still
-      // names the surface even if the click's handler synchronously re-rendered
-      // and detached e.target (e.g. toggling a host in the Hosts drawer rebuilds
-      // its list) — a plain contains(e.target) would then miss and wrongly close.
+      // composedPath() survives a handler that re-rendered and detached e.target (Hosts drawer); contains(e.target) would wrongly close.
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
       if (
         opts.within.some(function (el) {
@@ -130,51 +79,29 @@ App.chrome = (function () {
     });
   }
 
-  // closeOtherSurfaces dismisses every open pop-out except `surface`, which is
-  // what a surface calls as it opens. Relying on the outside-click dismissal
-  // instead would leave the pairs it cannot see: the beacon stops propagation on
-  // its own click, so that click never reaches it.
+  // The beacon stops propagation on its own click, so outside-click dismissal cannot cover that pair.
   function closeOtherSurfaces(surface) {
     surfaces.closeOthers(surface);
   }
 
-  // --- Pop-out focus management (T2.7) -----------------------------------
-  // Keyboard users must be pulled into a drawer/popover when it opens and
-  // returned to the opener when it closes; the role="dialog" drawers must also
-  // trap Tab so it can't wander behind the open panel.
+  // Pop-out focus management (T2.7): focus in on open, back to the opener on close, Tab trapped in dialog drawers.
   const FOCUSABLE_SEL =
     'a[href],button:not([disabled]),input:not([disabled]),' +
     'select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-  // Upper bound on frames the open-focus keeps re-trying while a surface settles
-  // (see manageSurfaceFocus). Comfortably longer than the 0.22s open transition
-  // (~14 frames at 60fps) so focus always lands within the animation.
+  // Frame cap for open-focus retries; longer than the 0.22s open transition (~14 frames).
   const FOCUS_SETTLE_FRAMES = 30;
   function focusablesIn(el) {
     return Array.prototype.filter.call(el.querySelectorAll(FOCUSABLE_SEL), function (n) {
-      // Skip hidden controls (a collapsed vo-group, a display:none clear button).
       return n.offsetWidth > 0 || n.offsetHeight > 0 || n.getClientRects().length > 0;
     });
   }
-  // focusRestsInside reports whether focus already sits on a real control within
-  // `surface` — the bare surface fallback (its tabindex=-1 container) doesn't
-  // count. Lets the open-focus bow out once the observer has moved focus inside.
+  // The bare surface fallback (tabindex=-1 container) does not count as focus inside.
   function focusRestsInside(surface) {
     const ae = document.activeElement;
     return !!ae && ae !== surface && surface.contains(ae);
   }
-  // manageSurfaceFocus moves focus into `surface` on open and restores it to
-  // `opener` on close. Restore only fires when focus is still inside the surface
-  // (Escape / keyboard close) — an outside click already moved focus elsewhere,
-  // so yanking it back would be wrong.
-  //
-  // On open the first attempt is synchronous, so focus has landed by the time
-  // the caller's "surface is open" await resolves — no observer has to wait out
-  // the open animation. Should the surface not be focusable yet (contents
-  // rendered at open time, a live list still rebuilding, or visibility:hidden
-  // still settling), it retries each frame until focus rests on a real control,
-  // bounded by FOCUS_SETTLE_FRAMES. Retrying stops the instant focus is inside —
-  // whether we placed it or the user moved there first — so it can neither be
-  // lost to the open animation nor yank focus back from where the user went next.
+  // Restore only when focus is still inside (Escape/keyboard close); an outside click already moved it.
+  // The first attempt is synchronous; if the surface is not focusable yet it retries per frame, bounded by FOCUS_SETTLE_FRAMES, and stops once focus is inside.
   function manageSurfaceFocus(surface, opener, open) {
     if (open) {
       surface._opener = opener;
@@ -182,14 +109,11 @@ App.chrome = (function () {
       (function settle() {
         if (!surface.classList.contains('open')) return; // toggled off already
         if (focusRestsInside(surface)) return; // observer moved focus in — don't override
-        // The close button is not what the viewer opened the surface for.
         const target =
           focusablesIn(surface).filter(function (n) {
             return !n.classList.contains('drawer-close');
           })[0] || surface;
-        // preventScroll: the surface is mid-open, so its scroll box is still a
-        // sliver — a scroll-into-view here leaves the drawer parked past its own
-        // first rows, with the control the viewer came for cut off at the top.
+        // preventScroll: the scroll box is still a sliver mid-open and would park the drawer past its first rows.
         target.focus({ preventScroll: true });
         if (document.activeElement === target || --tries <= 0) return;
         requestAnimationFrame(settle);
@@ -203,8 +127,6 @@ App.chrome = (function () {
         opener.focus({ preventScroll: true });
     }
   }
-  // trackDrawerSettle flips a .drawer's data-settled to "true" once its
-  // max-height transition ends open; its toggler resets it to "false" (T8).
   function trackDrawerSettle(drawer) {
     drawer.addEventListener('transitionend', function (e) {
       if (e.target === drawer && e.propertyName === 'max-height') {
@@ -212,7 +134,6 @@ App.chrome = (function () {
       }
     });
   }
-  // trapFocus keeps Tab/Shift+Tab within an open dialog (wraps at the ends).
   function trapFocus(dialog) {
     dialog.addEventListener('keydown', function (e) {
       if (e.key !== 'Tab' || !dialog.classList.contains('open')) return;
@@ -234,16 +155,10 @@ App.chrome = (function () {
     });
   }
 
-  // What the trigger below searches depends on the view, so its label does too.
   const SEARCH_LABEL_STACKS = 'Search stacks';
   const SEARCH_LABEL_LOG = 'Search in log';
 
-  // T3.11 — always-visible search trigger. The stack filter used to be
-  // desktop-invisible (type-to-search only, an easter egg); this header magnifier
-  // opens the same bar for the active view — on Logs too, where it opens the
-  // in-log search: one magnifier, same place, whichever view is up. Hidden only
-  // on mobile (the popover entry covers it there) via CSS. syncStackSearchBtn
-  // reflects the bar's open state on the trigger.
+  // Always-visible search trigger (T3.11): opens the bar for the active view, in-log search on Logs; hidden on mobile via CSS.
   function syncStackSearchBtn() {
     const onLogs = activeView === 'logs';
     const open = onLogs
@@ -258,17 +173,10 @@ App.chrome = (function () {
     stackSearchBtn.setAttribute('aria-label', label);
   }
 
-  // ── Theme toggle ──
-
-  // Colour-scheme toggle: follows the OS until the browser saves a choice.
-  // Which palette (Catppuccin/Nord/Solarized/Gruvbox/Rosé Pine) is configured
-  // server-side via ui_theme and baked into <html data-theme> — this toggle
-  // only ever flips dark/light within that palette. The header toggle and the
-  // mobile view-options rows (.vo-theme) are one control.
+  // Follows the OS until a choice is saved; flips dark/light only within the server-configured palette (ui_theme).
   const themeToggles = [document.getElementById('theme-toggle')].concat(
     Array.from(document.querySelectorAll('.vo-theme')),
   );
-  // The pre-paint script already resolved saved choice vs. OS preference.
   let lightTheme = document.documentElement.classList.contains('light');
 
   function applyTheme() {
@@ -282,8 +190,6 @@ App.chrome = (function () {
   const viewButtons = document.querySelectorAll('#view-toggle button');
   const savedView = localStorage.getItem('activeView');
   let activeView = savedView === 'logs' || savedView === 'stacks' ? savedView : 'deploys';
-
-  // ── View switching ──
 
   function applyView() {
     App.clog.close(); // a container-log panel belongs to its row; drop it on a view switch
@@ -303,10 +209,7 @@ App.chrome = (function () {
     syncStackSearchBtn(); // the trigger is view-aware + logs-hidden (T3.11)
   }
 
-  // View-specific options (time mode / sort / follow) live in a popover behind
-  // the view buttons so the header never gains or loses controls on a view
-  // switch. Clicking the already-active view button toggles that popover;
-  // clicking the other button switches views (and closes the popover).
+  // Clicking the active view button toggles its options popover; the other button switches views.
   const viewSwitch = document.getElementById('view-switch');
   const viewOptions = document.getElementById('view-options');
 
@@ -315,28 +218,17 @@ App.chrome = (function () {
     viewOptions.classList.toggle('open', open);
     let activeBtn = null;
     viewButtons.forEach(function (btn) {
-      // Keep aria-expanded honest on every button — only the active one can be
-      // open, the rest are always false — so the caret cue (CSS keys off it)
-      // never reads "open" on a stale non-active button.
+      // Only the active button can be open; the CSS caret cue keys off aria-expanded.
       const isActive = btn.dataset.view === activeView;
       btn.setAttribute('aria-expanded', String(isActive && open));
       if (isActive) activeBtn = btn;
     });
-    // role=menu popover: focus the first option on open, return to the active
-    // view button on keyboard close (no hard trap — Escape closes it). (T2.7)
+    // Focus first option on open, back to the view button on keyboard close (T2.7).
     manageSurfaceFocus(viewOptions, activeBtn, open);
   }
 
-  // jumpToStack drives the cross-view jumps (deploys <-> stacks): switch to
-  // targetView, then scroll to and briefly flash that stack's row there. In
-  // the deploys view a stack can have many rows (it's an event log), so the
-  // newest one — first in DOM order — is the landing target; the stacks view
-  // has exactly one row per stack (it's inventory). Silently does nothing
-  // past the view switch when the stack has no row in the target view (e.g.
-  // "never deployed"). Clears the target view's own search filter first: a
-  // leftover query from before the jump could otherwise leave the landing row
-  // `.filtered-out` (display: none) — switched to, but invisible and with no
-  // indication why.
+  // Switch to targetView, then scroll to and flash the stack's newest row; does nothing past the switch if the view has no row.
+  // Clears that view's search filter first so the landing row is not hidden.
   function jumpToStack(targetView, stack) {
     switchView(targetView);
     if (targetView === 'stacks') App.roster.clearRosterFilter(true);
@@ -352,7 +244,6 @@ App.chrome = (function () {
     flashRow(target);
   }
 
-  // switchView makes targetView the active (and remembered) view.
   function switchView(targetView) {
     if (targetView === activeView) return;
     activeView = targetView;
@@ -361,8 +252,6 @@ App.chrome = (function () {
     applyView();
   }
 
-  // flashRow scrolls a row into view and flashes the accent jump highlight —
-  // shared by the cross-view jump and the Open rollback landing.
   function flashRow(target) {
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.classList.remove('jump-target');
@@ -373,20 +262,8 @@ App.chrome = (function () {
     }, 1800);
   }
 
-  // ─── Live-health attention surface (ADR-0027 extension) ───
-  // Two always-consistent affordances that lift a currently-unhealthy stack out
-  // of the chronological deploy log — where its row can sit far
-  // down, or vanish once the row ages out of the bounded log: a header BEACON
-  // (present in every view) and, in the Deploys view, an attention BAND pinned
-  // above the log. Both render from attentionStacks(S.healthSnap) and jump to the
-  // stack's newest row on activate (degrading to a plain view switch when the
-  // stack has no row, exactly like jumpToStack).
-  // ─── Incident badge (UI_SPEC.md "Incident badge") ───
-  // The beacon answers "what is unhealthy NOW"; this badge answers "what went
-  // wrong RECENTLY" — the axis a recovered rollback disappears on. Counts
-  // S.incidentsSnap (declared with the other 'stacks' snapshot state above),
-  // re-filtered against the window on the client clock (the 30s tick), and
-  // lands on the Deploys view with the bad-outcome status chips pre-selected.
+  // Live-health attention surface (ADR-0027): header beacon plus Deploys-view band, from attentionStacks(S.healthSnap).
+  // Incident badge (UI_SPEC.md "Incident badge"): recent bad outcomes from S.incidentsSnap, re-filtered on the 30s tick.
   const BAD_OUTCOME_STATUSES = [
     STATUS.FAILED,
     STATUS.ROLLED_BACK,
@@ -406,14 +283,7 @@ App.chrome = (function () {
     incidentBadge.setAttribute('aria-label', label);
   }
 
-  // ─── Update badge (UI_SPEC.md "Updates filter") ───
-  // The registry check (ADR-0054) marks individual version chips; this badge is
-  // the fleet-level answer — how many stacks are waiting on one — and the only
-  // always-visible way into the Stacks view's updates-only filter, which would
-  // otherwise sit behind a filter bar nobody opens. It counts the rendered
-  // roster rows rather than the snapshot, so the number is always the number of
-  // rows the filter hands back. A filter, never a trigger: applying an update
-  // stays a git commit.
+  // Update badge (ADR-0054, UI_SPEC.md "Updates filter"): counts rendered roster rows so it matches the filter; a filter, never a trigger.
   const updateBadge = document.getElementById('update-badge');
   const updateBadgeCount = document.getElementById('update-badge-count');
 
@@ -447,7 +317,6 @@ App.chrome = (function () {
   function renderHealthBeacon(att) {
     const n = att.length;
     healthBeacon.hidden = n === 0;
-    // Collapse the wrapper too, so a hidden beacon leaves no status-area gap.
     healthBeaconWrap.hidden = n === 0;
     if (n === 0) {
       setBeaconPop(false);
@@ -474,29 +343,17 @@ App.chrome = (function () {
     });
   }
 
-  // Single entry point, called from applyState's 'health' case — the snapshot
-  // bootstrap and the live SSE stream both route through it.
   function renderHealthAttention() {
     const att = attentionStacks(S.healthSnap);
     renderHealthBeacon(att);
     renderAttentionBand(att);
   }
 
-  // ── Tap-tips: touch tooltips (data-taptip opt-in) ──
+  // PWA (ADR-0023)
 
-  // ── PWA: service worker + update prompt (ADR-0023) ──
-
-  // The update banner: shown once a new service worker has installed and is
-  // waiting. Tapping Reload asks that worker to activate; the resulting
-  // controllerchange reloads the page onto the fresh shell.
-  // Deduped by worker identity: the same waiting worker never re-prompts (its
-  // statechange and the on-load reg.waiting check can both reach here), but a
-  // later deploy's new worker can prompt again even after a dismissal.
+  // Banner shown once a new worker waits; deduped by worker identity (statechange and on-load reg.waiting can both reach here).
   let promptedWorker = null;
-  // Set when the user accepts the prompt. Together with a worker already
-  // controlling the page at load, it tells a real version handover (reload onto
-  // it) apart from the first-install clients.claim() (must not bounce a fresh
-  // visit) — see the controllerchange listener.
+  // Tells a real handover from the first-install clients.claim() (see the controllerchange listener).
   let updateAccepted = false;
   function showUpdateBanner(worker) {
     if (promptedWorker === worker) return;
@@ -516,10 +373,7 @@ App.chrome = (function () {
   }
 
   function registerServiceWorker() {
-    // Reload once when a waiting worker takes over: either the user accepted the
-    // prompt (here or, via hadController, in another tab). A controllerchange
-    // with neither — no controller at load and no acceptance — is just the
-    // first-install clients.claim(), which must not bounce a fresh visit.
+    // Reload on acceptance (here or, via hadController, another tab); a controllerchange with neither is first-install clients.claim().
     const hadController = !!navigator.serviceWorker.controller;
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
@@ -531,8 +385,7 @@ App.chrome = (function () {
     navigator.serviceWorker
       .register('/sw.js')
       .then(function (reg) {
-        // A worker that finished installing while the page was closed is already
-        // waiting on load — updatefound won't fire for it, so check explicitly.
+        // Already waiting on load: updatefound won't fire.
         if (reg.waiting && navigator.serviceWorker.controller) {
           showUpdateBanner(reg.waiting);
         }
@@ -540,15 +393,12 @@ App.chrome = (function () {
           const sw = reg.installing;
           if (!sw) return;
           sw.addEventListener('statechange', function () {
-            // installed + an existing controller ⇒ an update is ready; without a
-            // controller this is the first install, which needs no prompt.
+            // No controller means first install, which needs no prompt.
             if (sw.state === 'installed' && navigator.serviceWorker.controller) {
               showUpdateBanner(sw);
             }
           });
         });
-        // Check for a new worker now and whenever the tab regains focus, so a
-        // long-lived standalone PWA notices a deploy without a manual reload.
         reg.update().catch(function () {});
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState === 'visible') reg.update().catch(function () {});
@@ -557,24 +407,17 @@ App.chrome = (function () {
       .catch(function () {});
   }
 
-  // init runs everything the chrome ran at load: the announcement gate, the
-  // diagnostics hooks, the header controls, theme, tour, view buttons, badges
-  // and beacon surfaces, the relative-time tick, the version line, tap-tips
-  // and the service-worker registration.
   function init() {
     window.__uiNotes = [];
 
-    // The web fonts arriving is the page's one late layout reflow (their swap
-    // re-wraps text); timestamping it lets a stray-click note be ordered against
-    // the shift that caused it (T8).
+    // Fonts arriving is the one late reflow; timestamped to order stray-click notes against it (T8).
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(function () {
         uiNote('debug', 'fonts: settled');
       });
     }
 
-    // Publish the closed state at boot, before the first connect arms the gate,
-    // so the attribute is never absent while the flag says shut.
+    // Published before the first connect arms the gate.
     setAnnounceReady(false);
 
     setInterval(function () {
@@ -587,8 +430,7 @@ App.chrome = (function () {
             if (abs) cell.textContent = formatTime(abs);
           });
       }
-      // The incident badge's 24h window ages out on the same tick — the stacks
-      // snapshot only republishes after runs, and the count must not wait for one.
+      // The 24h window ages out here; the snapshot only republishes after runs.
       renderIncidentBadge();
     }, 30000);
 
@@ -623,15 +465,7 @@ App.chrome = (function () {
 
     applyTheme();
 
-    // Theme picker — this browser only, and opt-in. It is wired up only when the
-    // deployment enables the switcher (data-theme-switcher="on", baked in from
-    // ui_theme_switcher); otherwise the picker is hidden, no override is applied,
-    // and the block below never runs. Choosing a theme here never changes the
-    // environment's configured ui_theme (data-server-theme, baked in at serve
-    // time); it only persists a local override applied instantly (no reload:
-    // every theme's CSS is always present, switching data-theme is enough).
-    // Picking the server's own theme clears the override, so the page goes back
-    // to following whatever the environment is configured for.
+    // Theme picker: opt-in (data-theme-switcher="on"), local override only; picking the server theme clears it.
     if (document.documentElement.getAttribute('data-theme-switcher') === 'on') {
       const THEME_LABELS = {
         catppuccin: 'Catppuccin',
@@ -687,12 +521,7 @@ App.chrome = (function () {
       updateThemeNotice(); // show on load if a saved override already differs from the server theme
     }
 
-    // ── First-run header tour (T3.15) ──
-    // The header is glyph-only by design; on a fresh browser only, captions under
-    // each control plus the banner teach the mapping. "Got it" (or Esc) marks it
-    // seen — the class hides the captions/banner and persists so it never returns.
-    // Purely localStorage-gated (no timers), so the shown/dismissed states are
-    // deterministic. Returning browsers get .header-tour-seen pre-paint (see head).
+    // First-run header tour (T3.15): localStorage-gated, no timers; returning browsers get .header-tour-seen pre-paint.
     (function () {
       const root = document.documentElement;
       const dismiss = document.getElementById('header-tour-dismiss');
@@ -703,11 +532,9 @@ App.chrome = (function () {
         try {
           localStorage.setItem('headerTourSeen', '1');
         } catch (e) {
-          // Private-mode storage can throw; the class already hid the tour for
-          // this session, so log and carry on rather than leaving it half-applied.
+          // Private-mode storage can throw; log and carry on.
           uiNote('warn', 'could not persist headerTourSeen', e);
         }
-        // Keyboard users lose the vanished button; land them back in the header.
         const nav = document.querySelector('.view-toggle button.active');
         if (nav) nav.focus();
       }
@@ -720,7 +547,6 @@ App.chrome = (function () {
     viewButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (btn.dataset.view === activeView) {
-          // Active button toggles its options popover.
           if (document.querySelector(`.vo-group[data-view="${activeView}"]`)) {
             setViewOptions(!viewOptions.classList.contains('open'));
           }
@@ -734,8 +560,7 @@ App.chrome = (function () {
     });
 
     incidentBadge.addEventListener('click', function () {
-      // Toggle: a second click on the badge, with its own preset still the whole
-      // filter, takes the filter back off rather than re-applying it.
+      // A second click with its own preset still the whole filter takes it back off.
       if (activeView === 'deploys' && App.deploys.incidentPresetIsActive(BAD_OUTCOME_STATUSES)) {
         App.deploys.clearDeployFilter(true);
         return;
@@ -750,8 +575,7 @@ App.chrome = (function () {
     });
 
     updateBadge.addEventListener('click', function () {
-      // Toggle: a second click, with its own preset still the whole filter, takes
-      // the narrowing back off rather than re-applying it.
+      // A second click with its own preset still the whole filter takes it back off.
       if (activeView === 'stacks' && App.roster.updateFilterPresetActive()) {
         App.roster.clearRosterFilter(true);
         return;
@@ -776,9 +600,7 @@ App.chrome = (function () {
       const item = e.target.closest('.beacon-item');
       if (!item) return;
       setBeaconPop(false);
-      // Land in the current list view when it has stack rows (Stacks -> roster
-      // row), else fall back to Deploys — so a jump from Stacks doesn't yank the
-      // user out of the view they're triaging in.
+      // Stay in the current list view when it has stack rows, else Deploys.
       jumpToStack(activeView === 'stacks' ? 'stacks' : 'deploys', item.dataset.stack);
     });
 
@@ -810,10 +632,6 @@ App.chrome = (function () {
       within: [viewSwitch], // the switch wraps both buttons and the options popover
     });
 
-    // Paint the deployed skipper-cd build identity in the header once on load.
-    // Feature-branch builds show the branch (which release semver alone cannot
-    // distinguish); release/Nix/dev builds show the version. The short commit is
-    // appended whenever the build path knows it.
     fetch('/api/version')
       .then(function (r) {
         return r.json();
@@ -826,18 +644,13 @@ App.chrome = (function () {
         const head = d.branch && d.branch !== 'main' ? d.branch : base;
         const text = d.commit ? head + ' · ' + d.commit : head;
         el.textContent = text;
-        // The label may be clipped (ellipsis) on a long branch name, and it is
-        // hidden entirely below 1000px — so the identity also rides the logo,
-        // where a hover tooltip or a tap-tip reaches it at every width.
+        // The label may be clipped or hidden below 1000px, so the identity also rides the logo tooltip/tap-tip.
         el.title = text;
         const icon = document.querySelector('.brand-icon');
         if (icon) icon.title = text;
       })
       .catch(function () {});
 
-    // Tap-reveal tooltips for touch (titles never show on touch): a tap flashes
-    // the title in a bubble. Any control under a `data-taptip` ancestor (or
-    // carrying the attribute itself) opts in; mouse/pen keep the native tooltip.
     (function setupTapTips() {
       const tip = document.createElement('div');
       tip.className = 'tap-tip';
@@ -851,8 +664,6 @@ App.chrome = (function () {
         const text = el.getAttribute('title');
         if (!text) return;
         tip.textContent = text;
-        // Render off-screen first to measure, then centre under the control and
-        // clamp to the viewport so it never overflows the edges.
         tip.style.left = '-9999px';
         tip.style.top = '0px';
         tip.classList.add('show');
@@ -880,10 +691,7 @@ App.chrome = (function () {
       window.addEventListener('scroll', hide, { passive: true });
     })();
 
-    // Register the service worker for installability + app-shell caching, and
-    // prompt to reload when a newer version has been deployed. Failure-tolerant:
-    // an insecure context (plain HTTP) simply skips it, the page keeps working as
-    // a normal site. See docs/user/pwa.md.
+    // Failure-tolerant: an insecure context skips it. See docs/user/pwa.md.
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
         registerServiceWorker();
