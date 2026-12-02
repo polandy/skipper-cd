@@ -150,8 +150,7 @@ carry it with no schema change.
 - **Env precedence, compose-from-clone, rollback (invariants 1/3/6):**
   untouched — discovery changes where stack definitions come from, not what
   a deploy does.
-- **Orphans/prune (proposal):** discovered = managed; see
-  `orphan-detection-spec.md`.
+- **Orphans:** discovered = managed; see `orphan-detection-spec.md`.
 
 ## Package layout
 

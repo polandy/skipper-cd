@@ -118,7 +118,7 @@ test("UQ1: lists orphaned + unmanaged projects, expandable to containers and dat
     `${skipper.stacksBaseDir}/legacy-cache/docker-compose.yml`,
   );
   await expect(legacy).toContainText("legacy-cache_redis-data");
-  await expect(legacy).toContainText("kept on prune");
+  await expect(legacy).toContainText("never removed");
 });
 
 // UQ4 — orphans are Stacks-view inventory: absent from Deploys, and the path is shown relative to the repo clone.

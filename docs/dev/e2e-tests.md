@@ -1019,7 +1019,7 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   pill tinted, and the header still toggles it shut and open by hand; the two
   items carry the right `data-class`;
   expanding the orphaned row reveals its two containers and the data-safety facts
-  (compose path, named volumes tagged `kept on prune`).
+  (compose path, named volumes tagged `never removed`).
 - **UQ2 — The stack search scans orphans.** A term only an orphan *container*
   carries (the redis image) auto-opens the section, auto-expands the matching
   orphan with the hit, and hides the non-matching one; the count badge shows `1`

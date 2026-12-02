@@ -148,7 +148,7 @@ App.roster = (function () {
         facts.className = 'orphan-facts';
         if (o.config_file) facts.appendChild(orphanFactRow('config', o.config_file));
         if (vols.length)
-          facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'kept on prune'));
+          facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'never removed'));
         detail.appendChild(facts);
       }
       const anyContMatch =
