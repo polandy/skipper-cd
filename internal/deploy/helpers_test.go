@@ -41,15 +41,6 @@ func (r *recordingRunner) Run(_ context.Context, dir string, env []string, name 
 		r.onRunStart(args)
 	}
 	r.calls = append(r.calls, runCall{dir: dir, name: name, args: args, env: env})
-	// Model the polled rebuild unit (internal/nixos.Rebuild) as finished successfully; a failure is errOnCommand:"switch".
-	if name == "systemctl" && len(args) > 0 {
-		switch args[0] {
-		case "is-active":
-			return fmt.Errorf("inactive")
-		case "is-failed":
-			return fmt.Errorf("not failed")
-		}
-	}
 	if r.errOnCommand != "" && slices.Contains(args, r.errOnCommand) {
 		return fmt.Errorf("simulated error for command: %s", r.errOnCommand)
 	}
@@ -61,6 +52,10 @@ func (r *recordingRunner) Run(_ context.Context, dir string, env []string, name 
 
 // Output records the call and returns canned stdout via outputFn.
 func (r *recordingRunner) Output(_ context.Context, dir string, name string, args ...string) ([]byte, error) {
+	// Model the polled rebuild unit (internal/nixos.Rebuild) as finished successfully; a failure is errOnCommand:"switch".
+	if name == "systemctl" && slices.Contains(args, "ActiveState") {
+		return []byte("ActiveState=inactive\nResult=success\n"), nil
+	}
 	call := len(r.outputCalls)
 	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
 	if r.outputFn != nil {
@@ -217,3 +212,12 @@ func (f *flakyRepoSyncer) Sync(_ context.Context) error {
 	}
 	return nil
 }
+
+// testClock is a settable Config.Now.
+type testClock struct{ t time.Time }
+
+func newTestClock() *testClock { return &testClock{t: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)} }
+
+func (c *testClock) Now() time.Time { return c.t }
+
+func (c *testClock) Advance(d time.Duration) { c.t = c.t.Add(d) }

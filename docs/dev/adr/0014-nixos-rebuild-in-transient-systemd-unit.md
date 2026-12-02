@@ -64,10 +64,12 @@ skipper's cgroup — but the **client that waited on it was not**.
 `--collect`, or `--same-dir`. `systemd-run` returns as soon as the unit starts, so
 **no client remains in skipper's cgroup** and the stop in step 2 completes
 immediately — the deadlock cannot form. skipper then polls the unit to completion
-using `systemctl is-active`/`is-failed` **exit codes** (no output capture, so the
-`Runner` interface is unchanged); on shutdown the poll is abandoned against the
+using `systemctl show -p ActiveState -p Result` through the `Outputter`
+(amended 2026-12-02: one read of the state instead of combining the `is-active`
+and `is-failed` exit codes, which read a probe that merely failed as a finished
+unit; an unreadable answer is never "finished", five in a row end the wait); on shutdown the poll is abandoned against the
 shutdown context and the detached unit finishes the switch on its own. Dropping
-`--collect` is required so a *failed* unit lingers for `is-failed` to observe; a
+`--collect` is required so a *failed* unit lingers for its state to be read; a
 `systemctl reset-failed` before each run frees the fixed name (a successful unit
 is garbage-collected automatically). Implemented in `internal/nixos.Rebuild`
 (`waitForUnit`).

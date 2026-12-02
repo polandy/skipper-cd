@@ -5,15 +5,18 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/command"
+	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
 // rebuildUnit is fixed for easy journalctl; deploys serialize, so only one runs at a time.
@@ -24,7 +27,7 @@ const defaultPollInterval = 2 * time.Second
 // Rebuilder runs nixos-rebuild when nix files change.
 type Rebuilder struct {
 	runner       command.Runner
-	out          Outputter // reads a failed unit's exit status; nil reports every failure alike
+	out          Outputter // reads the unit's state and a failed unit's exit status; required
 	pollInterval time.Duration
 }
 
@@ -85,20 +88,29 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 	return r.waitForUnit(ctx, unit, timeout)
 }
 
-// waitForUnit probes with a background context so the outcome resolves even as shutdown cancels ctx.
+// waitForUnit polls the unit's state with a background context so the outcome resolves even as shutdown cancels ctx.
 func (r *Rebuilder) waitForUnit(ctx context.Context, unit string, timeout time.Duration) error {
+	unreadable := 0
 	for {
 		if ctx.Err() != nil {
 			// Shutdown: the switch is likely restarting skipper; the detached unit completes it.
 			return ctx.Err()
 		}
-		if !r.unitActive(unit) {
-			if r.unitFailed(unit) {
-				if failed, ok := r.activatedWithFailedUnits(unit); ok {
-					return failed
-				}
-				return fmt.Errorf("nixos-rebuild switch failed (see: journalctl -u %s); a rebuild running longer than nixos_rebuild.timeout_seconds (%d) is stopped", unit, wholeSeconds(timeout))
+		state, err := r.unitState(unit)
+		switch {
+		case err != nil:
+			unreadable++
+			if unreadable >= maxUnreadablePolls {
+				return fmt.Errorf("read the state of %s: %w", unit, err)
 			}
+		case state.running():
+			unreadable = 0
+		case state.failed():
+			if failed, ok := r.activatedWithFailedUnits(unit); ok {
+				return failed
+			}
+			return fmt.Errorf("nixos-rebuild switch failed (see: journalctl -u %s); a rebuild running longer than nixos_rebuild.timeout_seconds (%d) is stopped", unit, wholeSeconds(timeout))
+		default:
 			return nil
 		}
 		select {
@@ -109,22 +121,51 @@ func (r *Rebuilder) waitForUnit(ctx context.Context, unit string, timeout time.D
 	}
 }
 
+// maxUnreadablePolls consecutive failed state reads end the wait; one blip must not fail a running switch.
+const maxUnreadablePolls = 5
+
+// unitState is a unit's `systemctl show -p ActiveState,Result`.
+type unitState struct {
+	active string
+	result string
+}
+
+// running reports whether the unit is still starting, running or stopping.
+func (u unitState) running() bool {
+	switch u.active {
+	case "active", "activating", "deactivating", "reloading":
+		return true
+	}
+	return false
+}
+
+// failed reports whether the unit ended failed; a garbage-collected unit reads inactive with Result=success.
+func (u unitState) failed() bool {
+	return u.active == "failed" || (u.active == "inactive" && u.result != "" && u.result != "success")
+}
+
+// unitState reads the unit's state in one call; an unreadable or incomplete answer is an error, never "finished".
+func (r *Rebuilder) unitState(unit string) (unitState, error) {
+	if r.out == nil {
+		return unitState{}, errors.New("no output-capturing runner to read the unit state")
+	}
+	out, err := r.out.Output(context.Background(), "", "systemctl", "show", "-p", "ActiveState", "-p", "Result", unit)
+	if err != nil {
+		return unitState{}, err
+	}
+	props := parseProperties(string(out))
+	if props["ActiveState"] == "" {
+		return unitState{}, fmt.Errorf("systemctl show %s answered no ActiveState", unit)
+	}
+	return unitState{active: props["ActiveState"], result: props["Result"]}, nil
+}
+
 // wholeSeconds is d as the integer seconds systemd and the config key use.
 func wholeSeconds(d time.Duration) int64 {
 	return int64(d / time.Second)
 }
 
-// unitActive reports whether the unit is still activating or running.
-func (r *Rebuilder) unitActive(unit string) bool {
-	return r.runner.Run(context.Background(), "", nil, "systemctl", "is-active", "--quiet", unit) == nil
-}
-
-// unitFailed reports whether the unit ended failed; a garbage-collected unit is not.
-func (r *Rebuilder) unitFailed(unit string) bool {
-	return r.runner.Run(context.Background(), "", nil, "systemctl", "is-failed", "--quiet", unit) == nil
-}
-
-// DiffHashes returns new or changed paths, never SystemDrvKey.
+// DiffHashes returns new, changed and deleted paths, never SystemDrvKey.
 func DiffHashes(current, prev map[string]string) []string {
 	var changed []string
 	for path, hash := range current {
@@ -132,11 +173,17 @@ func DiffHashes(current, prev map[string]string) []string {
 			changed = append(changed, path)
 		}
 	}
+	for path := range prev {
+		if _, ok := current[path]; !ok && path != SystemDrvKey {
+			changed = append(changed, path)
+		}
+	}
+	sort.Strings(changed)
 	return changed
 }
 
 func hashFile(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := regularfile.Open(path, regularfile.FollowLinks)
 	if err != nil {
 		return "", err
 	}

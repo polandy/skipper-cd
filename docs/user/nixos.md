@@ -27,7 +27,7 @@ nixos_rebuild:
 
 **Important:** The skipper-cd systemd service must run as root for `nixos-rebuild` to work. The NixOS rebuild runs **before** any Docker stack deployments. If the rebuild fails, all Docker stack deploys are aborted to prevent deploying against a potentially broken system and the next sync retries it. The exception is a switch that activated the new configuration but left some units failed (exit status 4): skipper reports a `_nixos` failure naming those units, records the rebuild as done (rebuilding again cannot help) and continues with the stack deploys, so a host unit that waits on a stack can recover once the stack is up.
 
-The rebuild runs in a transient systemd unit (`skipper-nixos-rebuild`) outside skipper's own cgroup, so a rebuild that restarts the skipper service itself keeps running. Nix hashes are saved to state *before* the rebuild because the rebuild may restart skipper; if the rebuild fails while skipper is still alive, the pre-saved hashes are reverted so the next sync retries.
+The rebuild runs in a transient systemd unit (`skipper-nixos-rebuild`) outside skipper's own cgroup, so a rebuild that restarts the skipper service itself keeps running. Nix hashes are saved to state *before* the rebuild because the rebuild may restart skipper; if the rebuild fails while skipper is still alive, the pre-saved hashes are reverted so the next sync retries. A config that keeps failing is not rebuilt on every sync: the retry waits 5 minutes, then 10, and the third failure with the same nix files holds the rebuild until a nix file changes or you retry it from the UI (the stacks stay undeployed meanwhile). Deleting a nix file counts as a change and rebuilds.
 
 ### Change detection
 

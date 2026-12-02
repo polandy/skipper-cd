@@ -29,6 +29,7 @@ type derivationPhase struct {
 	nixFile  string
 	stateDir string
 	runner   *recordingRunner
+	clock    *testClock
 	reader   *fakeCommitReader
 	d        *Deployer
 	events   []events.DeployEvent
@@ -39,7 +40,7 @@ type derivationPhase struct {
 
 func newDerivationPhase(t *testing.T) *derivationPhase {
 	t.Helper()
-	p := &derivationPhase{t: t, repoDir: t.TempDir(), stateDir: t.TempDir(), reader: &fakeCommitReader{head: "c1"}}
+	p := &derivationPhase{t: t, repoDir: t.TempDir(), stateDir: t.TempDir(), reader: &fakeCommitReader{head: "c1"}, clock: newTestClock()}
 	p.nixFile = filepath.Join(p.repoDir, "flake.nix")
 	writeFile(t, p.nixFile, "{ }")
 	p.runner = &recordingRunner{outputFn: func(_ int, _ []string) ([]byte, error) {
@@ -56,6 +57,7 @@ func (p *derivationPhase) newDeployer(runner Runner) *Deployer {
 		RepoDir:      p.repoDir,
 		StateDir:     p.stateDir,
 		CommitReader: p.reader,
+		Now:          p.clock.Now,
 		EventSink: func(e events.DeployEvent) {
 			if e.Stack == NixosStateKey {
 				p.events = append(p.events, e)
@@ -384,6 +386,7 @@ func TestNixOSPhase_Derivation_RevertsDrvOnSurvivingFailure(t *testing.T) {
 		t.Errorf("status = %q, want failed", p.lastEvent().Status)
 	}
 
+	p.clock.Advance(preStartBackoffBase)
 	p.d.rebuildNixOSIfChanged(context.Background(), cfg, state)
 	if n := rebuildAttempts(p.runner.calls); n != 2 {
 		t.Fatalf("expected the rebuild to be retried (2 attempts), got %d", n)
