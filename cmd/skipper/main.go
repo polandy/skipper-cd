@@ -194,7 +194,9 @@ func main() {
 	autosyncQueue := autosync.NewQueue()
 	// The checker and publisher reference each other, so the accessor closes over a variable set below.
 	var updChecker *updatecheck.Checker
+	icons := newIconResolver(cfg, views.effective)
 	asPublisher := autosyncPublisher{
+		noIcon:   icons.noIcon,
 		ctrl:     autosyncCtrl,
 		queue:    autosyncQueue,
 		stateB:   uiw.stateB,
@@ -317,6 +319,7 @@ func main() {
 	metricsServer := startServer("metrics", cfg.MetricsAddr(), metricsMux(), serverFail)
 	webhookServer := startServer("webhook", cfg.ListenAddr(), webhookHandler(webhookDeps{
 		runCtx:          runCtx,
+		icons:           icons,
 		cfg:             cfg,
 		stacks:          views.effective,
 		deployer:        deployer,

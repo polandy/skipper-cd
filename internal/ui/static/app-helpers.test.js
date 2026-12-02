@@ -2653,3 +2653,50 @@ test('STATUS mirrors the events.Status constants and is frozen', () => {
   assert.deepEqual(Object.values(h.STATUS).sort(), goValues.sort());
   assert.ok(Object.isFrozen(h.STATUS));
 });
+
+test('createStore: a throwing storage falls back to memory instead of throwing', () => {
+  const boom = () => {
+    throw new Error('SecurityError');
+  };
+  const throwing = { getItem: boom, setItem: boom, removeItem: boom };
+  for (const getStorage of [() => throwing, boom, () => null]) {
+    const s = h.createStore(getStorage);
+    assert.equal(s.get('k'), null);
+    s.set('k', 'v');
+    assert.equal(s.get('k'), 'v');
+    s.set('n', 5);
+    assert.equal(s.get('n'), '5');
+    s.remove('k');
+    assert.equal(s.get('k'), null);
+  }
+});
+
+test('createStore: delegates to a working storage and a removal hides a stored value', () => {
+  const data = new Map([['a', '1']]);
+  const backing = {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => data.set(k, v),
+    removeItem: (k) => data.delete(k),
+  };
+  const s = h.createStore(() => backing);
+  assert.equal(s.get('a'), '1');
+  s.set('b', 'x');
+  assert.equal(data.get('b'), 'x');
+  s.remove('a');
+  assert.equal(data.has('a'), false);
+  assert.equal(s.get('a'), null);
+});
+
+test('createStore: a refused write still reads back within the session', () => {
+  const backing = {
+    getItem: () => 'stale',
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+    removeItem: () => {},
+  };
+  const s = h.createStore(() => backing);
+  assert.equal(s.get('k'), 'stale');
+  s.set('k', 'fresh');
+  assert.equal(s.get('k'), 'fresh');
+});

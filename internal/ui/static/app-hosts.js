@@ -268,8 +268,8 @@ App.hosts = (function () {
     renderHosts();
 
     // "All hosts" clears the key so a reload behaves like a fresh instance.
-    if (hostSelected === null) localStorage.removeItem('hostFilter');
-    else localStorage.setItem('hostFilter', Array.from(hostSelected).join(','));
+    if (hostSelected === null) store.remove('hostFilter');
+    else store.set('hostFilter', Array.from(hostSelected).join(','));
   }
 
   function toggleHostFilterTo(name) {
@@ -299,7 +299,7 @@ App.hosts = (function () {
   function applyPeers() {
     if (!hostFilterRestored && S.peersSnap) {
       hostFilterRestored = true; // once only — later refreshes must not override interactive picks
-      const saved = (localStorage.getItem('hostFilter') || '').split(',').filter(Boolean);
+      const saved = (store.get('hostFilter') || '').split(',').filter(Boolean);
       const restored = reconcileHostFilter(
         saved,
         hostList().map(function (h) {

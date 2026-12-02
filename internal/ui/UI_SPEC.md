@@ -98,6 +98,8 @@ The deploy list is flat and stays flat: no grouping by run or push. Two thin int
 
 ### Stack icons
 
+A stack the `stacks` snapshot flags `no_icon` (a cached icon-set miss, no repo icon) gets the monogram straight away, with no request; chips built before the first `stacks` snapshot (the history replays first) show the monogram and request their icon only once it arrives.
+
 The Stack cell carries a small icon chip (18 px, fixed box, `object-fit: contain`) left of the name for recognition. The image is served same-origin from `GET /api/icons/<stack>` (no CSP concern); on any load error the chip swaps to a **monogram** — the stack's first letter on an accent-tinted chip — via the `<img>` `error` handler, so a broken image never shows. Icons are resolved server-side (repo `icon.svg`/`icon.png` override → configured `icon:` slug → auto-match on the stack name → 404 → monogram) and cached on the host; see the README "Service Icons" section.
 
 The reserved pseudo-stacks resolve to fixed slugs instead of the monogram: `_nixos` (the NixOS rebuild) auto-matches the `nixos` icon, and both `_config` (file-level stack-config failures in stack-discovery mode, ADR-0034/ADR-0043) and `_project_dir` (the project_directory fast-forward, ADR-0060) the `git` icon.
@@ -302,7 +304,11 @@ Where an open detail sits depends on the viewport width (ADR-0073); what it show
 
 ### Failed detail fetches
 
-The lazy detail fetches — [deploy history](#deploy-history) (`/api/audit`), a row's or log line's [diff](#expandable-panels) (`/api/events/{id}/diffs`) and a [peer's diff](#multi-host-federated-ui) (`/api/peers/{name}/events/{id}/diffs`) — used to render their genuine-empty (or silent-fallback) result when the fetch itself failed, so a network drop looked identical to "nothing here" (T4.16). Instead a failed fetch (network error or `5xx`) now shows a shared **load-error line** (`data-testid="load-error"`): an amber-caution glyph, a plain message (`Couldn't load deploy history.` / `Couldn't load the diff.` / `Couldn't reach <host> for the diff.`), and a **Retry** (`data-testid="load-retry"`) that re-runs just that one fetch in place. It is deliberately **amber, not the red** of a failed deploy's [verdict](#expandable-panels): the *deploy* is fine — only the panel fetch failed — so it reads as transient, not as a failed deployment. A genuine 404 (an evicted event / a peer that dropped the event) is **not** an error: it keeps its old behaviour (fall back to the file list, or show no peer diff). In the deploy detail it sits inside the Changes tab, so the verdict and facts stay readable.
+The lazy detail fetches — [deploy history](#deploy-history) (`/api/audit`), a row's or log line's [diff](#expandable-panels) (`/api/events/{id}/diffs`) and a [peer's diff](#multi-host-federated-ui) (`/api/peers/{name}/events/{id}/diffs`) — used to render their genuine-empty (or silent-fallback) result when the fetch itself failed, so a network drop looked identical to "nothing here" (T4.16). Instead a failed fetch (network error or any status but `404`) now shows a shared **load-error line** (`data-testid="load-error"`): an amber-caution glyph, a plain message (`Couldn't load deploy history.` / `Couldn't load the diff.` / `Couldn't reach <host> for the diff.`), and a **Retry** (`data-testid="load-retry"`) that re-runs just that one fetch in place. It is deliberately **amber, not the red** of a failed deploy's [verdict](#expandable-panels): the *deploy* is fine — only the panel fetch failed — so it reads as transient, not as a failed deployment. Only a genuine 404 (an evicted event / a peer that dropped the event) is **not** an error: it keeps its old behaviour (fall back to the file list, or show no peer diff). In the deploy detail it sits inside the Changes tab, so the verdict and facts stay readable.
+
+### Blocked storage
+
+Every persisted preference goes through the `store` helper (`app-helpers.js`: `get`/`set`/`remove`). When `localStorage` is blocked or throws (cookies off, private mode, quota) it keeps the value in memory for the session, so the page still renders and the choice holds until reload; `app-prepaint.js` guards its reads the same way.
 
 ### Deploys filter
 

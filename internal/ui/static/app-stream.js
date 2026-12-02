@@ -149,6 +149,8 @@ App.stream = (function () {
       case 'stacks':
         S.disabledSnap = (d && d.disabled) || [];
         S.rosterSnap = (d && d.roster) || [];
+        S.rosterKnown = true;
+        App.panels.flushPendingIcons();
         S.repoWebURL = (d && d.repo_web_url) || '';
         S.updatesSnap = (d && d.updates) || null;
         S.incidentsSnap = (d && d.incidents_24h) || [];

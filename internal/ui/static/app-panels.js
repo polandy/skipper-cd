@@ -70,8 +70,8 @@ App.panels = (function () {
     fetch('/api/events/' + eventId + '/diffs')
       .then(function (r) {
         if (r.ok) return r.json();
-        if (r.status >= 500) throw new Error('server'); // transient → load-error
-        return null; // 404 etc: genuine no-diff
+        if (r.status === 404) return null; // genuine no-diff; anything else is a load error
+        throw new Error('HTTP ' + r.status);
       })
       .then(function (data) {
         if (data && data.diffs) {
@@ -151,8 +151,30 @@ App.panels = (function () {
   }
 
   // Falls back to a monogram if the image request fails.
+  // Chips built before the first stacks snapshot (history replays first) wait for it, so no_icon can veto the request.
+  const pendingIcons = [];
+
+  function flushPendingIcons() {
+    pendingIcons.splice(0).forEach(function (p) {
+      if (p.chip.isConnected) populateIcon(p.chip, p.stack);
+    });
+  }
+
   function populateIcon(chip, stack) {
     if (!chip) return;
+    if (!S.rosterKnown) {
+      iconFallback(chip, stack);
+      pendingIcons.push({ chip: chip, stack: stack });
+      return;
+    }
+    // The stacks snapshot flags stacks known to have no icon: no request, no 404.
+    const entry = S.rosterSnap.find(function (r) {
+      return r.name === stack;
+    });
+    if (entry && entry.no_icon) {
+      iconFallback(chip, stack);
+      return;
+    }
     chip.classList.remove('mono');
     chip.textContent = '';
     const img = document.createElement('img');
@@ -178,8 +200,8 @@ App.panels = (function () {
     fetch('/api/audit?stack=' + encodeURIComponent(stack))
       .then(function (r) {
         if (r.ok) return r.json();
-        if (r.status >= 500) throw new Error('server');
-        return [];
+        if (r.status === 404) return [];
+        throw new Error('HTTP ' + r.status);
       })
       .then(function (records) {
         callback(records || [], false);
@@ -367,6 +389,7 @@ App.panels = (function () {
     hookPhaseNode,
     rolloutPhaseNode,
     populateIcon,
+    flushPendingIcons,
     createAuditPanel,
     createWatchedPanel,
     createHealthPanel,

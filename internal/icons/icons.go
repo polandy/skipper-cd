@@ -80,6 +80,23 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Result, error) {
 	return Result{Data: data, ContentType: contentType}, nil
 }
 
+// Lacks reports that req is known to have no icon: no repo override and a negative cache marker for its slug.
+// An unfetched slug is not known to lack one, so the UI still asks once.
+func (s *Service) Lacks(req Request) bool {
+	if _, ok := repoOverride(req.Dir); ok {
+		return false
+	}
+	slug := slugify(req.Slug)
+	if slug == "" {
+		slug = slugify(req.Name)
+	}
+	if slug == "" {
+		return true
+	}
+	_, state := s.cacheLookup(slug)
+	return state == cacheMiss
+}
+
 // ClearCache removes every cached icon, positive and negative.
 func (s *Service) ClearCache() error {
 	entries, err := os.ReadDir(s.cacheDir)

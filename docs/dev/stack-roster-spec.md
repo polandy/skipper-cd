@@ -70,9 +70,12 @@ func Build(stacks []config.Stack, disabled []string,
   key — ADR-0043 moved that config host-side, so no such file exists. It travels
   as a flag rather than inside `Watched` so the UI can render it as prose; a
   path would send an operator looking for a file that is not there.
-- No `icon` field: the frontend resolves each stack's icon from its **name**
-  via the existing `/api/icons/<name>` endpoint (override + repo icon +
-  monogram fallback all server-side), exactly like the deploy table.
+- The frontend resolves each stack's icon from its **name** via the existing
+  `/api/icons/<name>` endpoint (override + repo icon + monogram fallback all
+  server-side), exactly like the deploy table. `no_icon: true` marks a stack
+  already known to have none (no repo icon and a cached icon-set miss); the UI
+  then draws the monogram without requesting it, so absent icons cost no 404.
+  A stack not yet looked up omits the field and is requested once.
 - **Order**: enabled stacks first (alphabetical), then disabled
   (alphabetical) — inventory reads as "what's live" then "what's parked",
   stable across snapshots. (The UI floats a currently-*unhealthy* enabled

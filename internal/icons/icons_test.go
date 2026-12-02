@@ -452,3 +452,54 @@ func TestResolve_RepoOverrideDirectoryIsNotServed(t *testing.T) {
 		t.Fatalf("Resolve err = %v, want ErrNotFound for a directory named icon.svg", err)
 	}
 }
+
+func TestLacks(t *testing.T) {
+	ctx := context.Background()
+	t.Run("unfetched slug is not known to lack an icon", func(t *testing.T) {
+		svc, _ := newTestService(t)
+		if svc.Lacks(Request{Name: "media"}) {
+			t.Error("Lacks = true before any lookup, want false")
+		}
+	})
+	t.Run("negative cache marker lacks", func(t *testing.T) {
+		svc, _ := newTestService(t)
+		if _, err := svc.Resolve(ctx, Request{Name: "media"}); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("Resolve err = %v, want ErrNotFound", err)
+		}
+		if !svc.Lacks(Request{Name: "media"}) {
+			t.Error("Lacks = false after a cached miss, want true")
+		}
+	})
+	t.Run("positive cache has an icon", func(t *testing.T) {
+		svc, ff := newTestService(t)
+		ff.icons["media"] = []byte("<svg/>")
+		if _, err := svc.Resolve(ctx, Request{Name: "media"}); err != nil {
+			t.Fatal(err)
+		}
+		if svc.Lacks(Request{Name: "media"}) {
+			t.Error("Lacks = true for a cached hit, want false")
+		}
+	})
+	t.Run("transient fetch error is not a miss", func(t *testing.T) {
+		svc, ff := newTestService(t)
+		ff.err = errors.New("offline")
+		_, _ = svc.Resolve(ctx, Request{Name: "media"})
+		if svc.Lacks(Request{Name: "media"}) {
+			t.Error("Lacks = true after a transient error, want false")
+		}
+	})
+	t.Run("repo override beats a cached miss", func(t *testing.T) {
+		svc, _ := newTestService(t)
+		_, _ = svc.Resolve(ctx, Request{Name: "media"})
+		dir := writeStackIcon(t, "icon.svg", "<svg/>")
+		if svc.Lacks(Request{Name: "media", Dir: dir}) {
+			t.Error("Lacks = true with a repo icon, want false")
+		}
+	})
+	t.Run("a name with no usable slug lacks", func(t *testing.T) {
+		svc, _ := newTestService(t)
+		if !svc.Lacks(Request{Name: "!!!"}) {
+			t.Error("Lacks = false for an unsluggable name, want true")
+		}
+	})
+}

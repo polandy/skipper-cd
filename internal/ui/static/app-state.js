@@ -2,9 +2,9 @@
 
 window.App = {
   state: {
-    absoluteTime: localStorage.getItem('timeMode') === 'absolute',
+    absoluteTime: store.get('timeMode') === 'absolute',
     // Only an explicit 'off' hides the column, so a first-time visitor sees it.
-    imageDeltaOn: localStorage.getItem('imageDelta') !== 'off',
+    imageDeltaOn: store.get('imageDelta') !== 'off',
 
     autosyncSnap: null, // GET /api/autosync shape
     autosyncVersion: null, // version of the applied snapshot
@@ -25,6 +25,7 @@ window.App = {
 
     // Inventory of every declared stack, not an event log (docs/dev/stack-roster-spec.md).
     rosterSnap: [],
+    rosterKnown: false, // the first stacks snapshot arrived; icon requests wait for it
 
     // {stacks, checked_at} (ADR-0054), or null while the check is disabled or has not run.
     updatesSnap: null,
