@@ -1434,7 +1434,9 @@ function deployPanelHTML(evt, o) {
       jump: opts.jump,
       jumpView: 'stacks',
     }) +
-    (lines.length ? verdictHTML(lines, evt.stack, { logHost: opts.logHost, canRetry: !opts.logHost }) : '') +
+    (lines.length
+      ? verdictHTML(lines, evt.stack, { logHost: opts.logHost, canRetry: !opts.logHost })
+      : '') +
     deployFactsHTML(evt, opts) +
     (tabs.length ? tabsHTML(tabs, opts.tab, DEPLOY_DETAIL_ID) : '') +
     tabPaneHTML(tabs, opts.tab, DEPLOY_DETAIL_ID)

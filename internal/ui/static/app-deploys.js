@@ -793,9 +793,7 @@ App.deploys = (function () {
     });
     const h = entry && entry.held;
     const same =
-      h &&
-      h.status === evt.status &&
-      (!h.commit || !evt.commit_sha || h.commit === evt.commit_sha);
+      h && h.status === evt.status && (!h.commit || !evt.commit_sha || h.commit === evt.commit_sha);
     return same ? HOLD.active : HOLD.released;
   }
 
