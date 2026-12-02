@@ -9,7 +9,7 @@ const unhealthyApp = [{ Service: 'app', State: 'running', Health: 'unhealthy' }]
 const webRow = (page: import('@playwright/test').Page, status: string) =>
   page.locator(`[data-testid="deploy-row"][data-stack="web"][data-status="${status}"]`);
 
-// UK1 — an unhealthy stack is restored by a corrective redeploy; the `healed` row appears only once a poll sees it healthy again (ADR-0029 amendment).
+// UK1 — an unhealthy stack is restored by a corrective redeploy; the `healed` row appears only once a poll sees it healthy again (ADR-0029 amendment). Max attempts stays high so the breaker never trips here (UK2 uses 1).
 test.describe('UK1: self-heal restores a degraded stack', () => {
   test.use({
     startOptions: {

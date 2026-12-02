@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 
 // Maske P: blocked rows (ADR-0032) + hostile-name escaping. See docs/dev/e2e-tests.md §4.17.
-// `app` depends on a stack named `dep<img>x`; its failing redeploy (up #3) blocks `app`. Stack names come from the deploy repo (ADR-0034), so both must render as literal text. Behaviour-only (no snapshot).
+// `app` depends on a stack named `dep<img>x`; its failing redeploy (up #3; the two startup deploys are #1/#2) blocks `app`. Stack names come from the deploy repo (ADR-0034), so both must render as literal text. Behaviour-only (no snapshot).
 
 const DEP = 'dep<img>x';
 

@@ -80,7 +80,7 @@ test.describe('UA2: status badges', () => {
   });
 
   test.describe('rolled_back', () => {
-    // up#1 (startup) succeeds, up#2 fails, rollback up#3 succeeds → rolled_back.
+    // up#1 (startup) succeeds, recording the commit a rollback restores; up#2 fails, rollback up#3 succeeds → rolled_back.
     test.use({ startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } } });
 
     test('rolled_back', async ({ page, skipper }) => {
@@ -97,7 +97,7 @@ test.describe('UA2: status badges', () => {
   });
 
   test.describe('rolled_back_unhealthy', () => {
-    // up#2, rollback up#3 and roll-forward up#4 fail → rolled_back_unhealthy; the badge stacks two spans, hence the regex.
+    // up#2 fails, rollback up#3 reruns the same gate and fails, roll-forward up#4 fails → rolled_back_unhealthy; the badge stacks two spans, hence the regex.
     test.use({
       startOptions: {
         stacks: ['web'],

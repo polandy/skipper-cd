@@ -2,7 +2,7 @@ import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
 // Maske AZ: a held change and its retry on the Stacks view (ADR-0062). See docs/dev/e2e-tests.md §4.53.
-// STUB_DOCKER_FAIL_NTH_UP=2: up#1 startup ok, up#2 fails, up#3 rollback ok, retry is up#4. A revert converges with a plain up (ADR-0068, fails with =2,4); a failing post_deploy hook holds too (UAZ5). Behaviour-only.
+// STUB_DOCKER_FAIL_NTH_UP=2: up#1 startup ok, up#2 fails, up#3 rollback ok, retry is up#4. A revert converges with a plain up, which is up#4 in the revert cases (ADR-0068; the keep-hold case fails it via =2,4); a failing post_deploy hook holds too (UAZ5). Behaviour-only.
 
 const stacksBtn = (page: Page) =>
   page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
