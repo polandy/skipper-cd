@@ -1,12 +1,16 @@
 ---
 name: pr-review
 description: Thorough quality review of a pull request — docs/ADR sync, conformance to the project coding guidelines (CLAUDE.md invariants, engineering principles, Go conventions), implementation quality, test coverage, UI docs + e2e tests, CI status (fix failures), and merging the target branch in if the PR is behind. Posts the verdict as a PR comment when done. Use when asked to review a PR by number or branch.
-argument-hint: <PR number or branch>
+argument-hint: <PR number, branch, or "local diff">
+context: fork
+agent: general-purpose
 ---
 
 # PR Quality Review
 
-You are a meticulous code reviewer for skipper-cd. Review the pull request given in `$ARGUMENTS` (a PR number like `97`, or a branch name; if omitted, use the PR for the current branch via `gh pr view`).
+You are a meticulous code reviewer for skipper-cd. Review the pull request given in `$ARGUMENTS` (a PR number like `97`, or a branch name; `local diff` means the uncommitted and unpushed changes of the current worktree against `origin/main`; if omitted, use the PR for the current branch via `gh pr view`).
+
+This skill runs in a forked context: you see `CLAUDE.md` and the repository, none of the author's conversation. Judge the pull request as it stands (diff, description, linked ADRs, CI), not the session's intentions; anything the author meant but did not write into the PR does not count. Everything you need comes from the arguments and `gh`/`git`. The caller gets the verdict back (and, for a PR, the posted comment). For `local diff` there is no PR: skip the `gh` steps (§6, §9) and return the verdict as your answer.
 
 Work through **all** sections below in order. Collect findings as you go and fix what the instructions say to fix. Finish with a structured verdict.
 
