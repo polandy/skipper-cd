@@ -1,0 +1,18 @@
+{
+  "comment": "Code path prefix -> documents; a PR touching a code prefix (not tests) must change one of its docs (a doc ending in / is a prefix) or carry a 'Docs-Unchanged: <reason>' line in the body. Checked by scripts/check-pr.mjs.",
+  "rules": [
+    { "code": ["internal/config/"], "docs": ["docs/user/configuration.md", "docs/dev/adr/"] },
+    { "code": ["internal/deploy/", "internal/compose/", "internal/git/"], "docs": ["docs/user/", "docs/dev/"] },
+    { "code": ["internal/nixos/"], "docs": ["docs/user/nixos.md", "docs/dev/nixos-drv-change-detection-spec.md", "docs/dev/adr/"] },
+    { "code": ["internal/metrics/"], "docs": ["docs/user/metrics.md"] },
+    { "code": ["internal/autosync/"], "docs": ["docs/user/autosync.md", "docs/dev/autosync-spec.md", "docs/dev/adr/"] },
+    { "code": ["internal/mcpserver/", "cmd/skipper-mcp/"], "docs": ["docs/user/mcp.md", "docs/dev/adr/0075-skipper-mcp.md"] },
+    { "code": ["internal/roster/"], "docs": ["docs/dev/stack-roster-spec.md"] },
+    { "code": ["internal/containerlogs/"], "docs": ["docs/dev/container-logs-spec.md", "docs/dev/adr/0037-container-logs-in-ui.md"] },
+    { "code": ["internal/orphans/"], "docs": ["docs/dev/orphan-detection-spec.md", "docs/dev/adr/0036-orphan-detection.md"] },
+    { "code": ["internal/peers/"], "docs": ["docs/dev/multi-host-spec.md", "docs/dev/adr/0048-multi-host-federated-ui.md"] },
+    { "code": ["internal/icons/"], "docs": ["docs/dev/service-icons-spec.md", "docs/user/configuration.md"] },
+    { "code": ["internal/applink/"], "docs": ["docs/dev/traefik-app-links-spec.md"] },
+    { "code": ["internal/ui/static/"], "docs": ["internal/ui/UI_SPEC.md"] }
+  ]
+}

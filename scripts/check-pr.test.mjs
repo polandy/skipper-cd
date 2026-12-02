@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { checkPR } from './check-pr.mjs';
 
 const body = 'Fixes the thing so it stops failing in the deploy path, with a test.';
-const ok = { title: 'fix(deploy): stop dropping the hold', body, files: ['internal/deploy/held.go'], author: 'andy' };
+const ok = { title: 'fix(deploy): stop dropping the hold', body, files: ['internal/safego/safego.go'], author: 'andy' };
 const run = (over) => checkPR({ ...ok, ...over });
 
 test('a conventional title with a body and no UI change passes', () => {
@@ -45,7 +45,7 @@ test('trailer: a bang title needs a BREAKING CHANGE line in the body', () => {
 });
 
 test('screenshots: a UI path change needs an image in the body', () => {
-  const files = ['internal/ui/static/app.css', 'internal/deploy/x.go'];
+  const files = ['internal/ui/static/app.css', 'internal/ui/UI_SPEC.md', 'internal/safego/x.go'];
   assert.match(run({ files }).join(), /screenshot/i);
   assert.deepEqual(run({ files, body: `${body}\n\n![light](https://x/y.png)` }), []);
   assert.match(run({ files, body: `${body}\n<!-- ![example](https://x/y.png) -->` }).join(), /screenshot/i);
@@ -53,8 +53,8 @@ test('screenshots: a UI path change needs an image in the body', () => {
 
 test('screenshots: tests, docs and baselines under UI paths alone do not require them', () => {
   assert.deepEqual(run({ files: ['internal/ui/UI_SPEC.md', 'internal/ui/static/app-helpers.test.mjs', 'e2e/ui/tests/x.spec.ts', 'internal/ui/static/package-lock.json'] }), []);
-  assert.match(run({ files: ['internal/ui/static/index.html'] }).join(), /screenshot/i);
-  assert.match(run({ files: ['internal/ui/static/app-roster.js'] }).join(), /screenshot/i);
+  assert.match(run({ files: ['internal/ui/static/index.html', 'internal/ui/UI_SPEC.md'] }).join(), /screenshot/i);
+  assert.match(run({ files: ['internal/ui/static/app-roster.js', 'internal/ui/UI_SPEC.md'] }).join(), /screenshot/i);
 });
 
 test('bots are exempt', () => {
@@ -64,5 +64,28 @@ test('bots are exempt', () => {
 });
 
 test('all problems are reported together', () => {
-  assert.equal(run({ title: 'x', body: '', files: ['internal/ui/static/app.css'] }).length, 3);
+  assert.equal(run({ title: 'x', body: '', files: ['internal/ui/static/app.css', 'internal/ui/UI_SPEC.md'] }).length, 3);
+});
+
+test('docs duty: mapped code without its document is rejected, with the document or an exception it passes', () => {
+  const code = ['internal/metrics/metrics.go'];
+  const p = run({ files: code });
+  assert.equal(p.length, 1);
+  assert.match(p[0], /docs: internal\/metrics\/metrics\.go.*docs\/user\/metrics\.md/);
+  assert.deepEqual(run({ files: [...code, 'docs/user/metrics.md'] }), []);
+  assert.deepEqual(run({ files: code, body: `${body}\n\nDocs-Unchanged: pure refactor` }), []);
+});
+
+test('docs duty: an exception without a reason, tests and unmapped paths', () => {
+  assert.equal(run({ files: ['internal/metrics/metrics.go'], body: `${body}\n\nDocs-Unchanged:` }).length, 1);
+  assert.equal(run({ files: ['internal/metrics/metrics.go'], body: `${body}\n\nDocs-Unchanged:   ` }).length, 1);
+  assert.deepEqual(run({ files: ['internal/metrics/metrics_test.go', 'internal/ui/static/app-x.test.js'] }), []);
+  assert.deepEqual(run({ files: ['internal/safego/safego.go'] }), []);
+});
+
+test('docs duty: a doc prefix entry and one report per rule', () => {
+  assert.deepEqual(run({ files: ['internal/config/stack.go', 'docs/dev/adr/0099-x.md'] }), []);
+  const p = run({ files: ['internal/config/stack.go', 'internal/metrics/m.go', 'internal/config/x.go'] });
+  assert.equal(p.length, 2);
+  assert.match(p[0], /\(\+1\)/);
 });

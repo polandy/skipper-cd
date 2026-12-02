@@ -1,6 +1,7 @@
 // Checks a PR's title and body against the repo's conventions (CLAUDE.md); run in CI and via `make check-pr`.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkDocsDuty } from './docs-duty.mjs';
 
 const TYPES = ['feat', 'fix', 'docs', 'chore', 'refactor', 'test', 'ci'];
 const TITLE_RE = new RegExp(`^(${TYPES.join('|')})(\\([a-z0-9][a-z0-9._/-]*\\))?(!)?: \\S`);
@@ -52,6 +53,7 @@ export function checkPR({ title, body, files = [], author }) {
   if (touchesUI(files) && !IMAGE_RE.test(text)) {
     problems.push('screenshots: a UI source changed; show the rendered change as an image in the PR body (CLAUDE.md "UI changes")');
   }
+  problems.push(...checkDocsDuty({ files, body: text }));
   return problems;
 }
 
