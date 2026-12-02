@@ -33,7 +33,8 @@ Container notes:
 
 - **Mount referenced paths at identical paths.** skipper-cd drives the *host's* Docker daemon through the socket, so every path the config references — [`project_directory`](configuration.md#stack-fields), `vars_file`, `env_files` — must be mounted (read-only) at the same path inside the container as on the host.
 - **`nixos_rebuild` cannot run in a container** — leave it out of the config.
-- **Shutdown:** skipper-cd exits gracefully on SIGTERM and waits for an in-flight deploy; give it room with `stop_grace_period` (Docker's default is 10 s).
+- **Open-UI warning:** skipper-cd logs a startup warning while `listen_address` and `allowed_hosts` are both empty. In a container, leave `listen_address` empty (loopback there is the container itself), publish the port on the host's loopback (`127.0.0.1:8080:8080`) and set `allowed_hosts` to silence it.
+- **Shutdown:** skipper-cd exits gracefully on SIGTERM and waits up to 10 minutes for an in-flight deploy, then cancels it. Docker sends SIGKILL once `stop_grace_period` (default 10 s) passes, so set it above that wait (e.g. `15m`) or a deploy is killed mid-run.
 - **`localhost` URLs** ([notifications](configuration.md#notifications), [health-check](configuration.md#health-check-gated-rollback) probes) resolve inside the container. Use an address reachable from the container, or `network_mode: host` (then drop `ports:`).
 
 ### Running as non-root

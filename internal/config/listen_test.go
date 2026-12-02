@@ -3,6 +3,8 @@ package config_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/polandy/skipper-cd/internal/config"
 )
 
 const listenBase = `
@@ -88,6 +90,60 @@ func TestLoad_RejectsInvalidAllowedHosts(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), "allowed_hosts[0]") || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Errorf("error = %v, want it to name allowed_hosts[0] and contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoad_MetricsAddrFollowsListenAddress(t *testing.T) {
+	tests := []struct{ name, extra, want string }{
+		{"default", "", ":9120"},
+		{"loopback", "listen_address: 127.0.0.1\n", "127.0.0.1:9120"},
+		{"ipv6", "listen_address: \"::1\"\n", "[::1]:9120"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := loadFromString(t, minimalConfig+tt.extra)
+			if got := cfg.MetricsAddr(); got != tt.want {
+				t.Errorf("MetricsAddr() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+const openUIWarning = "web UI is open"
+
+func hasOpenUIWarning(cfg *config.Config) bool {
+	for _, w := range cfg.Warnings {
+		if strings.Contains(w, openUIWarning) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestLoad_WarnsWhenTheUIIsOpenToEveryHost(t *testing.T) {
+	cfg := loadFromString(t, minimalConfig)
+	if !hasOpenUIWarning(cfg) {
+		t.Fatalf("expected the open-UI warning, got %v", cfg.Warnings)
+	}
+	for _, w := range cfg.Warnings {
+		if strings.Contains(w, openUIWarning) && (!strings.Contains(w, "listen_address") || !strings.Contains(w, "allowed_hosts")) {
+			t.Errorf("warning %q must name both keys to set", w)
+		}
+	}
+}
+
+func TestLoad_NoOpenUIWarningWhenNarrowedOrOff(t *testing.T) {
+	for name, extra := range map[string]string{
+		"listen_address": "listen_address: 127.0.0.1\n",
+		"allowed_hosts":  "allowed_hosts: [skipper.example.com]\n",
+		"ui_enabled off": "ui_enabled: false\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := loadFromString(t, minimalConfig+extra)
+			if hasOpenUIWarning(cfg) {
+				t.Errorf("did not expect the open-UI warning, got %v", cfg.Warnings)
 			}
 		})
 	}

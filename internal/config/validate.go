@@ -35,6 +35,10 @@ func collectWarnings(cfg *Config) []string {
 		warnings = append(warnings, fmt.Sprintf("%d hosts are configured (this host plus %d peers) but only %d distinct host colours are available — some hosts will share a colour in the merged UI; reduce the number of peers to keep colours unique", totalHosts, len(cfg.Peers), uitheme.HostColorCount))
 	}
 
+	if w, ok := cfg.openUIWarning(); ok {
+		warnings = append(warnings, w)
+	}
+
 	return warnings
 }
 

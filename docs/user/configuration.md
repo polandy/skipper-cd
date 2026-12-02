@@ -103,9 +103,9 @@ nixos_rebuild:
 | `project_directory_base` | string | no | — | Base directory a stack's `project_directory` is derived from as `<project_directory_base>/<name>` when the stack does not set its own `project_directory` (see [project_directory and Docker Compose project identity](nixos.md#project_directory-and-docker-compose-project-identity)). Avoids repeating a common prefix (e.g. a NixOS modules directory) across stacks. Must be absolute — checked at startup. |
 | `project_directory_sync` | bool | no | `false` | Fast-forward the `project_directory_base` checkout once per run, before any stack deploys, so a stack's relative bind mounts serve current content (see [Keeping the project directory current](#keeping-the-project-directory-current)). Requires `project_directory_base` — setting it without one is rejected at startup. |
 | `webhook_secret` | string | no | — | HMAC-SHA256 secret validating incoming webhook payloads (Gitea and GitHub/Forgejo signatures). Optional: the webhook only accelerates the [reconcile loop](#periodic-reconcile), so leaving it empty is valid and disables the `/webhook` endpoint (it then rejects every request); when set, every request is signature-verified. Rejected only if it's empty **and** `reconcile_interval_seconds` is `0`, since then nothing would deploy after startup. |
-| `port` | int | no | `8080` | Port on which the webhook HTTP server listens. Exposes `/webhook` and `/healthz` (200 while the last repository sync succeeded or none ran yet, 503 with the error when it failed). Must be 1–65535 and differ from `metrics_port`. |
+| `port` | int | no | `8080` | Port on which the webhook HTTP server listens. Exposes `/webhook` and `/healthz` (200 while the last repository sync succeeded or none ran yet, 503 with the error when it failed, and 503 while a single deploy run has been going for more than two hours — plus the `nixos_rebuild` timeout when that is enabled). Must be 1–65535 and differ from `metrics_port`. |
 | `metrics_port` | int | no | `9120` | Port on which the Prometheus metrics HTTP server listens. Exposes `/metrics`. Must be 1–65535 and differ from `port`. |
-| `listen_address` | string | no | every interface | IP address the webhook/UI server on `port` binds to, e.g. `127.0.0.1` behind a reverse proxy on the same host. An IP address or `localhost`, without a port. Does not affect `metrics_port` (see [Exposing the web UI](#exposing-the-web-ui)). |
+| `listen_address` | string | no | every interface | IP address the webhook/UI server on `port` binds to, e.g. `127.0.0.1` behind a reverse proxy on the same host. An IP address or `localhost`, without a port. `metrics_port` binds to the same address (see [Exposing the web UI](#exposing-the-web-ui)). |
 | `allowed_hosts` | list | no | any host | Host names the web UI and its API answer, e.g. `[skipper.example.com]`. Any other `Host` header gets `421`; `/webhook` and `/healthz` answer every host. An entry without a port matches any port (see [Exposing the web UI](#exposing-the-web-ui)). |
 | `ui_enabled` | bool | no | `true` | Serve the web UI (live deploy dashboard, event history, [autosync](autosync.md) controls) on the webhook `port`. Also required for [stack health](#stack-health), [service icons](#service-icons), the deploy audit API, and the [PWA](pwa.md). |
 | `autosync` | bool | no | `true` | Global default for whether detected changes deploy automatically. Set to `false` to pause all stacks (a per-stack `autosync` still overrides it). See [Autosync](autosync.md). |
@@ -130,7 +130,7 @@ nixos_rebuild:
 
 ## Exposing the web UI
 
-skipper ships no login: the UI and its API answer whoever reaches `port`. Put it behind a reverse proxy or auth gateway for access control, and narrow what reaches it:
+skipper ships no login: the UI and its API answer whoever reaches `port`, and they can read every stack, log and deploy diff and pause autosync. With `listen_address` and `allowed_hosts` both empty skipper binds every interface and logs a startup warning. Bind to localhost (`listen_address: 127.0.0.1`) or put the UI behind an authenticating reverse proxy or gateway, and narrow what reaches it:
 
 ```yaml
 listen_address: 127.0.0.1         # only the local reverse proxy can connect
@@ -142,7 +142,7 @@ allowed_hosts:
 - List every name the UI is opened by, with a port when the browser shows one (`skipper.lan:8080`) or without one to allow the name on any port. Include `localhost` if you also open it directly on the host. No wildcards.
 - `/webhook` and `/healthz` answer every host, so the forge and health probes need no entry.
 - A [multi-host](#multi-host) primary reaches each peer by the host in its `url`; a peer that sets `allowed_hosts` must list that name.
-- `listen_address` binds only the main `port`; `metrics_port` keeps listening on every interface. Running skipper [in a container](docker.md), leave it empty and restrict the published port instead (`127.0.0.1:8080:8080`) — inside the container, loopback is the container itself.
+- `listen_address` binds the main `port` and `metrics_port` alike. Scrape `/metrics` from the same host, or leave `listen_address` empty and restrict the port elsewhere. Running skipper [in a container](docker.md), leave it empty and restrict the published port instead (`127.0.0.1:8080:8080`) — inside the container, loopback is the container itself.
 
 Every response also carries a strict `Content-Security-Policy` (scripts, styles, images, fonts and connections from skipper itself only), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`. A proxy in front does not need to add them.
 

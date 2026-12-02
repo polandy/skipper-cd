@@ -167,6 +167,7 @@ type Deployer struct {
 	// Read/written from any goroutine without holding mu.
 	nextEventID       atomic.Int64
 	lastSyncErr       atomic.Pointer[syncOutcome]                  // nil until the first run
+	runStartedAt      atomic.Int64                                 // unix nanos of the run holding the lock, 0 when idle
 	currentRunPlan    atomic.Pointer[RunPlan]                      // latest published plan, for late joiners
 	currentHookRun    atomic.Pointer[HookRun]                      // latest published hook-run state, for late joiners
 	currentRolloutRun atomic.Pointer[RolloutRun]                   // latest published rollout state, for late joiners
@@ -374,6 +375,8 @@ func BaseEnv(varsFile string) ([]string, error) {
 func (d *Deployer) syncAndDeployLocked(ctx context.Context, cfg *config.Config) {
 	metrics.RunStartedTimestamp.Set(float64(time.Now().Unix()))
 	defer metrics.RunStartedTimestamp.Set(0)
+	d.runStartedAt.Store(d.now().UnixNano())
+	defer d.runStartedAt.Store(0)
 	if d.syncer != nil {
 		if err := d.syncRepository(ctx); err != nil {
 			slog.Error("git sync failed, aborting deploy", "err", err)
@@ -426,6 +429,15 @@ func (d *Deployer) Health() error {
 		return outcome.err
 	}
 	return nil
+}
+
+// RunningFor reports how long the run holding the deploy lock has been going; false when idle.
+func (d *Deployer) RunningFor() (time.Duration, bool) {
+	started := d.runStartedAt.Load()
+	if started == 0 {
+		return 0, false
+	}
+	return d.now().Sub(time.Unix(0, started)), true
 }
 
 // WaitIdle blocks until no deploy runs, so shutdown does not interrupt compose mid-run.

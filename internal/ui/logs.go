@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/logbuf"
+	"github.com/polandy/skipper-cd/internal/sse"
 )
 
 // LogsSSEHandler streams captured log entries via Server-Sent Events, replaying the backlog first.
 func LogsSSEHandler(log *logbuf.Log) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		flusher, ok := w.(http.Flusher)
+		_, ok := w.(http.Flusher)
 		if !ok {
 			http.Error(w, "streaming not supported", http.StatusInternalServerError)
 			return
@@ -44,7 +45,9 @@ func LogsSSEHandler(log *logbuf.Log) http.Handler {
 			}
 			lastSent = e.ID
 		}
-		flusher.Flush()
+		if sse.Flush(w) != nil {
+			return
+		}
 
 		keepalive := time.NewTicker(sseKeepaliveInterval)
 		defer keepalive.Stop()
@@ -65,13 +68,17 @@ func LogsSSEHandler(log *logbuf.Log) http.Handler {
 					return
 				}
 				lastSent = e.ID
-				flusher.Flush()
+				if sse.Flush(w) != nil {
+					return
+				}
 			case <-keepalive.C:
 				// A failed keepalive means the client is gone.
 				if _, err := fmt.Fprintf(w, ": keepalive\n\n"); err != nil {
 					return
 				}
-				flusher.Flush()
+				if sse.Flush(w) != nil {
+					return
+				}
 			}
 		}
 	})

@@ -737,6 +737,7 @@ project_directory_base: relative/modules
 func TestLoad_WarnsWhenNothingToDeploy(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stack_discovery: false
 `
 	cfg := loadFromString(t, content)
@@ -757,6 +758,7 @@ func TestLoad_NoNothingToDeployWarning_UnderDiscovery(t *testing.T) {
 func TestLoad_NoNothingToDeployWarning_WithStacksConfigured(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stack_discovery: false
 stacks:
   - name: gitea
@@ -771,6 +773,7 @@ stacks:
 func TestLoad_NoNothingToDeployWarning_WithNixOSRebuildEnabled(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stack_discovery: false
 nixos_rebuild:
   flake: ".#host-a"
@@ -996,6 +999,7 @@ stacks:
 func TestLoad_WarnsWhenPerStackSelfHealDeadUnderDiscovery(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stacks_base_dir: modules
 webhook_secret: secret123
 stacks:
@@ -1046,6 +1050,7 @@ stacks:
 func TestLoad_WarnsWhenHookTimeoutExceedsCommandTimeout(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stacks_base_dir: modules
 webhook_secret: secret123
 command_timeout_seconds: 60
@@ -1065,6 +1070,7 @@ stacks:
 func TestLoad_NoWarningForHealthCheckTimeoutAboveCommandTimeout(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stacks_base_dir: modules
 webhook_secret: secret123
 command_timeout_seconds: 300
@@ -1081,6 +1087,7 @@ stacks:
 func TestLoad_NoHookTimeoutWarning_WhenWithinCommandTimeout(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stacks_base_dir: modules
 webhook_secret: secret123
 stacks:
@@ -1098,6 +1105,7 @@ stacks:
 func TestLoad_NoHookTimeoutWarning_WhenUnset(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
+listen_address: 127.0.0.1
 stacks_base_dir: modules
 webhook_secret: secret123
 stacks:

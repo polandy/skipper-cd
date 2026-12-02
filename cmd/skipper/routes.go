@@ -33,6 +33,7 @@ func metricsMux() *http.ServeMux {
 
 // webhookDeps bundles everything the webhook + UI mux wires together.
 type webhookDeps struct {
+	runCtx          context.Context
 	cfg             *config.Config
 	stacks          func() []config.Stack
 	deployer        *deploy.Deployer
@@ -99,7 +100,7 @@ func (f healerFunc) Heal(ctx context.Context, stack string, drift []events.Drift
 // webhookHandler builds the main-port handler: the core endpoints always, the UI routes when enabled.
 func webhookHandler(d webhookDeps) http.Handler {
 	core := http.NewServeMux()
-	registerCoreRoutes(core, d.cfg, d.deployer)
+	registerCoreRoutes(d.runCtx, core, d.cfg, d.deployer)
 
 	var mux *http.ServeMux
 	if d.broadcaster != nil {
@@ -136,9 +137,9 @@ func mainHandler(core, app *http.ServeMux, allowedHosts []string) http.Handler {
 }
 
 // registerCoreRoutes wires the push webhook and the health probe.
-func registerCoreRoutes(mux *http.ServeMux, cfg *config.Config, deployer *deploy.Deployer) {
-	mux.HandleFunc("POST /webhook", webhook.Handler(cfg, deployer))
-	mux.HandleFunc("GET /healthz", healthzHandler(deployer))
+func registerCoreRoutes(runCtx context.Context, mux *http.ServeMux, cfg *config.Config, deployer *deploy.Deployer) {
+	mux.HandleFunc("POST /webhook", webhook.Handler(runCtx, cfg, deployer))
+	mux.HandleFunc("GET /healthz", healthzHandler(deployer, deployHangLimit(cfg)))
 }
 
 // registerAppRoutes wires the static app shell and the version endpoint.
@@ -182,10 +183,16 @@ func registerPeerRoutes(mux *http.ServeMux, reg *peers.Registry) {
 	mux.Handle("GET /api/peers", ui.PeersHandler(func() any { return reg.Hosts() }))
 	mux.Handle("GET /api/peers/{name}/events/{id}/diffs",
 		ui.PeerDiffsHandler(reg.PeerDiffsURL, &http.Client{Timeout: peerPollTimeout}))
+	mux.Handle("GET /api/peers/{name}/container-logs/{stack}", peerLogsHandler(reg.PeerContainerLogsURL))
+}
+
+// maxPeerLogStreams caps open peer container-log proxies, each holding an upstream connection.
+const maxPeerLogStreams = 16
+
+// peerLogsHandler is the peer logs proxy behind the stream cap.
+func peerLogsHandler(resolve func(name, stack string) (string, bool)) http.Handler {
 	// No timeout: the SSE follow is open-ended and ends with the client's request context.
-	logsProxyClient := &http.Client{}
-	mux.Handle("GET /api/peers/{name}/container-logs/{stack}",
-		ui.PeerContainerLogsHandler(reg.PeerContainerLogsURL, logsProxyClient))
+	return ui.LimitConcurrent(maxPeerLogStreams, ui.PeerContainerLogsHandler(resolve, &http.Client{}))
 }
 
 // registerIconRoutes wires per-stack icon resolution and the cache-refresh hook.
@@ -273,11 +280,32 @@ func (s stateSnapshot) collect() []events.StateEvent {
 	return state
 }
 
-// healthzHandler reports 200 while the last repository sync succeeded (or none ran) and 503 otherwise.
-func healthzHandler(deployer *deploy.Deployer) http.HandlerFunc {
+// deployHangBase is how long a run may go before /healthz calls it hung; a nixos rebuild adds its own timeout on top.
+const deployHangBase = 2 * time.Hour
+
+// deployHangLimit is the run duration past which the deploy counts as hung.
+func deployHangLimit(cfg *config.Config) time.Duration {
+	if cfg.NixOSRebuild.IsEnabled() {
+		return deployHangBase + cfg.NixOSRebuild.Timeout()
+	}
+	return deployHangBase
+}
+
+// healthSource is what /healthz reads from the deployer.
+type healthSource interface {
+	Health() error
+	RunningFor() (time.Duration, bool)
+}
+
+// healthzHandler reports 200 while the last repository sync succeeded (or none ran) and no run hangs past hangLimit, 503 otherwise.
+func healthzHandler(deployer healthSource, hangLimit time.Duration) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		if err := deployer.Health(); err != nil {
 			http.Error(w, "last repository sync failed: "+err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		if running, ok := deployer.RunningFor(); ok && running > hangLimit {
+			http.Error(w, fmt.Sprintf("deploy running for %s, past the %s limit", running.Round(time.Second), hangLimit), http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusOK)

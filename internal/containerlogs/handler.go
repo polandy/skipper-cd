@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/polandy/skipper-cd/internal/sse"
 )
 
 // dockerBin is the compose driver; skipper always shells out to the docker CLI.
@@ -35,12 +38,26 @@ type Resolver interface {
 	Resolve(stack string) (inv Invocation, services []string, ok bool, err error)
 }
 
+// keepaliveInterval is how often a quiet stream proves its client still reads, so a vanished one frees its docker child.
+const keepaliveInterval = 30 * time.Second
+
+// tickFunc returns a tick channel and its stop; tests inject their own.
+type tickFunc func() (<-chan time.Time, func())
+
+func realTicks() (<-chan time.Time, func()) {
+	t := time.NewTicker(keepaliveInterval)
+	return t.C, t.Stop
+}
+
 // Handler streams GET /api/container-logs/{stack} (optionally ?services=a,b, ?follow=false to end after the backlog), refusing with 429 beyond maxConcurrentStreams.
 func Handler(streamer LogStreamer, resolver Resolver) http.Handler {
+	return handler(streamer, resolver, realTicks)
+}
+
+func handler(streamer LogStreamer, resolver Resolver, ticks tickFunc) http.Handler {
 	slots := make(chan struct{}, maxConcurrentStreams)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		flusher, ok := w.(http.Flusher)
-		if !ok {
+		if _, ok := w.(http.Flusher); !ok {
 			http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 			return
 		}
@@ -79,19 +96,46 @@ func Handler(streamer LogStreamer, resolver Resolver) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
 		w.WriteHeader(http.StatusOK)
-		flusher.Flush()
+		if sse.Flush(w) != nil {
+			return
+		}
 
-		// A failed write means the client left; cancel kills the docker child.
+		// A failed or stalled write means the client left; cancel kills the docker child.
 		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+
+		// The keepalive goroutine and the line callback share w.
+		var mu sync.Mutex
+		write := func(frame string) {
+			mu.Lock()
+			defer mu.Unlock()
+			if _, err := fmt.Fprint(w, frame); err != nil || sse.Flush(w) != nil {
+				cancel()
+			}
+		}
+
+		tick, stopTick := ticks()
+		defer stopTick()
+		var keepalive sync.WaitGroup
+		keepalive.Add(1)
+		go func() {
+			defer keepalive.Done()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick:
+					write(": keepalive\n\n")
+				}
+			}
+		}()
+		// w is invalid once the handler returns, so the goroutine must be gone first.
+		defer keepalive.Wait()
 		defer cancel()
 
 		if err := streamer.Stream(ctx, inv.Dir, inv.Env, dockerBin, args, func(line string) {
 			// A bare \r would end the SSE line and let the log forge frames.
-			if _, err := fmt.Fprintf(w, "data: %s\n\n", strings.ReplaceAll(line, "\r", "")); err != nil {
-				cancel()
-				return
-			}
-			flusher.Flush()
+			write("data: " + strings.ReplaceAll(line, "\r", "") + "\n\n")
 		}); err != nil && ctx.Err() == nil {
 			slog.Warn("container logs stream ended with error", "stack", stack, "services", selected, "err", err)
 		}
