@@ -435,3 +435,21 @@ func TestDeployAllStacks_NewerStateVersionDeploysNothingAndKeepsTheFile(t *testi
 		t.Errorf("the newer state file was overwritten:\n%s", after)
 	}
 }
+
+func TestLoadState_RefusesReadableYAMLOfTheWrongShape(t *testing.T) {
+	for name, body := range map[string]string{
+		"version is a string": "version: abc\nstacks: {}\n",
+		"top-level scalar":    "just a string\n",
+		"top-level list":      "- a\n- b\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRawState(t, dir, body)
+
+			_, err := loadPersistedDeployState(dir, "/repo")
+			if !errors.Is(err, ErrStateIncompatible) {
+				t.Fatalf("err = %v, want ErrStateIncompatible", err)
+			}
+		})
+	}
+}

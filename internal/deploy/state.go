@@ -235,6 +235,10 @@ func loadPersistedDeployState(stateDir, repoDir string) (*persistedState, error)
 		Version int `yaml:"version"`
 	}
 	if err := yaml.Unmarshal(data, &head); err != nil {
+		var typeErr *yaml.TypeError
+		if errors.As(err, &typeErr) {
+			return nil, fmt.Errorf("%w: %s: %w; fix or move the file aside to redeploy every stack", ErrStateIncompatible, path, typeErr)
+		}
 		return corruptState(path, repoDir, err)
 	}
 	if head.Version > stateVersion {
