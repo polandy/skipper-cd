@@ -122,7 +122,7 @@ if [ -n "$STUB_DOCKER_UI" ]; then
       ;;
   esac
 
-# Running-image read (ADR-0053): scripted `compose ps --format json` per stack (project dir basename).
+  # Running-image read (ADR-0053): scripted `compose ps --format json` per stack (project dir basename).
   case " $* " in
     *" ps "*)
       base=$(basename "$dir")
