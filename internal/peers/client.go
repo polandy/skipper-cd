@@ -3,7 +3,6 @@ package peers
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,14 +16,8 @@ import (
 // peerAuditLimit bounds the deploy records pulled per peer per poll.
 const peerAuditLimit = 100
 
-// The /v1 audit route is the contract (ADR-0039); the legacy one is a 404-only fallback for older peers.
-const (
-	auditPathV1     = "/api/v1/audit"
-	auditPathLegacy = "/api/audit"
-)
-
-// errNotFound alone drives the legacy-audit fallback: it means an older peer, not a failure.
-var errNotFound = errors.New("not found")
+// auditPathV1 is the contract route (ADR-0039).
+const auditPathV1 = "/api/v1/audit"
 
 // fannedStates is the snapshot subset the merged views need (ADR-0048); control state like autosync is dropped.
 var fannedStates = []string{events.StateStacks, events.StateHealth, events.StateHealthWatch, events.StateAppLinks}
@@ -61,12 +54,8 @@ func (c *httpClient) Fetch(ctx context.Context, baseURL string) (Data, error) {
 	return data, nil
 }
 
-// fetchAudit falls back to the legacy route only on 404 (ADR-0039).
 func (c *httpClient) fetchAudit(ctx context.Context, baseURL string) ([]audit.Record, error) {
 	deploys, err := getJSON[[]audit.Record](ctx, c.hc, fmt.Sprintf("%s%s?limit=%d", baseURL, auditPathV1, peerAuditLimit))
-	if errors.Is(err, errNotFound) {
-		deploys, err = getJSON[[]audit.Record](ctx, c.hc, fmt.Sprintf("%s%s?limit=%d", baseURL, auditPathLegacy, peerAuditLimit))
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -88,9 +77,6 @@ func getJSON[T any](ctx context.Context, hc *http.Client, url string) (*T, error
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("GET %s: status %s: %w", url, resp.Status, errNotFound)
-	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("GET %s: status %s", url, resp.Status)
 	}

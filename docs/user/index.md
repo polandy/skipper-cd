@@ -55,7 +55,7 @@ New here? The **[Getting Started walkthrough](getting-started.md)** covers the w
 
 skipper-cd reconciles each host to Git on a timer, with a webhook to make a push land in seconds rather than minutes.
 
-**Scope is deliberate.** Aimed at self-hosted homelab hosts, skipper-cd leaves several concerns to purpose-built tools: **secrets** (e.g. `sops` or `agenix`) and **multi-user access, RBAC, or SSO** (put skipper behind a reverse proxy or auth gateway). It's no central control plane either — several hosts link into a read-only merged view, each still deploying itself from Git. It does one thing: keep each host's Compose stacks — and, on NixOS, the host itself — in sync with Git.
+**Scope is deliberate.** skipper-cd deploys what is in Git, corrects drift from the recorded version, never changes configuration and never deploys anything that is not in Git. Aimed at self-hosted homelab hosts, skipper-cd leaves several concerns to purpose-built tools: **secrets** (e.g. `sops` or `agenix`) and **multi-user access, RBAC, or SSO** (put skipper behind a reverse proxy or auth gateway). It's no central control plane either — several hosts link into a read-only merged view, each still deploying itself from Git. It does one thing: keep each host's Compose stacks — and, on NixOS, the host itself — in sync with Git.
 
 ## The Bigger Picture
 

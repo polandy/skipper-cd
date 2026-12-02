@@ -37,10 +37,11 @@ additive-only contract, and the fan-in polls the versioned route. Folding the
 records into `/api/v1/snapshot` was considered and rejected: the snapshot
 would carry up to a full audit page per call for every consumer (including
 the SSE baseline built from the same collector), and the audit fetch needs
-`?limit`/`?stack` semantics a single snapshot document has no place for. For
-mixed-version pairs the fan-in falls back to the legacy route when — and only
-when — the versioned one answers 404 (an older peer without the route); the
-legacy `/api/audit` stays, unversioned as before, as the UI's route.
+`?limit`/`?stack` semantics a single snapshot document has no place for. The
+fan-in first fell back to the legacy route on a 404 from an older peer; that
+fallback was removed (2026-12-02, periphery freeze) — a peer without the
+versioned route shows no deploy rows. The legacy `/api/audit` stays,
+unversioned as before, as the UI's route.
 **Amended 2026-11-19 — a lagging subscriber is closed, never handed a gap.**
 The broadcasters (deploy and state events, and the `/api/logs` buffer) used to
 drop a value for a subscriber whose channel buffer was full, and the ID dedup

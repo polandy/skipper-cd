@@ -4,6 +4,8 @@ Documentation for people **working on** skipper-cd, not for people **using** it.
 These files deliberately live outside `docs/user/` so they are **not** published to the
 [user manual](https://polandy.github.io/skipper-cd/) — read them here on GitHub.
 
+- [`architecture.md`](architecture.md) — scope, the periphery freeze and the
+  rule for the next sink or event field.
 - [`adr/`](adr/) — Architecture Decision Records: the design decisions and their
   rationale, one file per decision.
 - [`local-ci.md`](local-ci.md) — run the whole CI pipeline locally via the nix
