@@ -24,6 +24,16 @@ let
     RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
   };
 
+  mcp = cfg.mcp;
+  mcpUser = "skipper-mcp";
+  # Every key and the Match block run exactly this; skipper-mcp only reads skipper's API (ADR-0075).
+  mcpCommand = lib.escapeShellArgs ([ "${cfg.package}/bin/skipper-mcp" "--api" mcp.api ]
+    ++ lib.optionals (mcp.metrics != null) [ "--metrics" mcp.metrics ]
+    ++ lib.optionals (mcp.hostHeader != null) [ "--host-header" mcp.hostHeader ]
+    ++ mcp.extraArgs);
+  # authorized_keys quotes command="..." itself, so an inner double quote needs a backslash.
+  mcpKeyCommand = lib.replaceStrings [ "\"" ] [ "\\\"" ] mcpCommand;
+
   # Restart the service only when it has entered a *failed* state — e.g. after a
   # self-update whose stop was force-killed at TimeoutStopSec (see ADR-0014,
   # ADR-0017). systemd's Restart= directive deliberately does not act on a
@@ -111,13 +121,92 @@ in
         autoRecover is false.
       '';
     };
+
+    mcp = {
+      enable = lib.mkEnableOption ''
+        skipper-mcp over ssh: a read-only MCP server an AI client starts with
+        `ssh skipper-mcp@<host>`. It gets its own system user with no extra
+        groups, and every key is forced to run skipper-mcp
+      '';
+
+      authorizedKeys = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "SSH public keys allowed to start skipper-mcp. Each is restricted to the skipper-mcp command.";
+      };
+
+      api = lib.mkOption {
+        type = lib.types.str;
+        default = "http://127.0.0.1:8080";
+        description = "skipper's base URL on its `port`, as skipper-mcp reaches it.";
+      };
+
+      metrics = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = "http://127.0.0.1:9120";
+        description = "skipper's metrics base URL on its `metrics_port`; null leaves out skipper_metrics.";
+      };
+
+      hostHeader = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Host header skipper-mcp sends; set it to a name in `allowed_hosts` when skipper.yml sets that list.";
+      };
+
+      extraArgs = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "--no-container-logs" ];
+        description = "Further skipper-mcp flags.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
     assertions = [{
       assertion = lib.hasPrefix "/" cfg.stateDir;
       message = "services.skipper-cd.stateDir: \"${cfg.stateDir}\" is relative; give an absolute path such as /var/lib/skipper.";
-    }];
+    }] ++ lib.optionals mcp.enable [
+      {
+        assertion = config.services.openssh.enable;
+        message = "services.skipper-cd.mcp.enable needs sshd: set services.openssh.enable = true, or turn mcp off.";
+      }
+      {
+        assertion = mcp.authorizedKeys != [ ];
+        message = "services.skipper-cd.mcp.authorizedKeys is empty; list the ssh public key of each client that may start skipper-mcp.";
+      }
+      {
+        assertion = lib.all (k: !lib.hasInfix "\n" k) mcp.authorizedKeys;
+        message = "services.skipper-cd.mcp.authorizedKeys: an entry spans several lines; give each public key as its own one-line string.";
+      }
+    ];
+
+    users.users.${mcpUser} = lib.mkIf mcp.enable {
+      isSystemUser = true;
+      group = mcpUser;
+      description = "skipper-mcp, read-only MCP over ssh";
+      # sshd runs the forced command through the login shell.
+      useDefaultShell = true;
+      openssh.authorizedKeys.keys = map (k: "restrict,command=\"${mcpKeyCommand}\" ${k}") mcp.authorizedKeys;
+    };
+    users.groups.${mcpUser} = lib.mkIf mcp.enable { };
+
+    # ExposeAuthInfo hands skipper-mcp the key it was started with, for its audit log.
+    services.openssh.extraConfig = lib.mkIf mcp.enable ''
+      Match User ${mcpUser}
+        ForceCommand ${mcpCommand}
+        ExposeAuthInfo yes
+        AuthenticationMethods publickey
+        PasswordAuthentication no
+        KbdInteractiveAuthentication no
+        PermitTTY no
+        AllowTcpForwarding no
+        AllowAgentForwarding no
+        AllowStreamLocalForwarding no
+        X11Forwarding no
+        PermitUserRC no
+      Match all
+    '';
 
     # StateDirectory= only manages paths under /var/lib.
     systemd.tmpfiles.rules = lib.optionals (!stateDirUnderVarLib) [ "d ${cfg.stateDir} 0700 root root -" ];

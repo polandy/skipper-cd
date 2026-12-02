@@ -6,11 +6,19 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
+)
+
+// The timeout keys a shortfall can name; ParseShortfalls reads back no other key.
+const (
+	healthCheckTimeoutKey   = "deploy_health_check.timeout_seconds"
+	rolloutHealthTimeoutKey = "rollout.health_timeout_seconds"
 )
 
 // budgetSeconds is the healthchecks' readiness budget, rounded up; 0 without one.
@@ -30,13 +38,36 @@ func shortfall(key string, seconds, budget int, consequence string) string {
 		key, seconds, budget, consequence, budget)
 }
 
+// shortfallPattern reads back the head of what shortfall renders.
+var shortfallPattern = regexp.MustCompile(`([a-z_.]+): (\d+) is below the compose healthcheck budget of (\d+)s`)
+
+// Shortfall is one timeout key below the compose healthcheck budget.
+type Shortfall struct {
+	Key     string
+	Seconds int
+	Budget  int
+}
+
+// ParseShortfalls returns the shortfalls a deploy error or warning names, in order; an unknown key is dropped, it comes from untrusted output.
+func ParseShortfalls(msg string) []Shortfall {
+	var out []Shortfall
+	for _, m := range shortfallPattern.FindAllStringSubmatch(msg, -1) {
+		seconds, err1 := strconv.Atoi(m[2])
+		budget, err2 := strconv.Atoi(m[3])
+		if err1 == nil && err2 == nil && (m[1] == healthCheckTimeoutKey || m[1] == rolloutHealthTimeoutKey) {
+			out = append(out, Shortfall{Key: m[1], Seconds: seconds, Budget: budget})
+		}
+	}
+	return out
+}
+
 // healthCheckShortfall reports an explicit gate timeout below the budget.
 func healthCheckShortfall(stack config.Stack, cf *composeFile) string {
 	hc := stack.DeployHealthCheck
 	if hc == nil || hc.IsDisabled() {
 		return ""
 	}
-	return shortfall("deploy_health_check.timeout_seconds", hc.TimeoutSeconds, budgetSeconds(cf),
+	return shortfall(healthCheckTimeoutKey, hc.TimeoutSeconds, budgetSeconds(cf),
 		"a container still starting at the timeout fails the deploy and holds it")
 }
 
@@ -45,7 +76,7 @@ func rolloutShortfall(stack config.Stack, cf *composeFile) string {
 	if stack.Rollout == nil {
 		return ""
 	}
-	return shortfall("rollout.health_timeout_seconds", stack.Rollout.HealthTimeoutSeconds, budgetSeconds(cf),
+	return shortfall(rolloutHealthTimeoutKey, stack.Rollout.HealthTimeoutSeconds, budgetSeconds(cf),
 		"a canary still starting at the timeout fails the rollout and holds it")
 }
 

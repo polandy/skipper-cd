@@ -278,11 +278,14 @@ func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, dep
 	}
 }
 
+// BootstrapPullSkipped is the log message of a stack whose pull a bootstrap run skipped (ADR-0051).
+const BootstrapPullSkipped = "skipping pull, bootstrap run"
+
 // pullIfImagesChanged pulls only when an image: reference changed, excluding build services; without a parse it pulls everything.
 func (d *Deployer) pullIfImagesChanged(ctx context.Context, run stackRun, compose *composeFile, currentImages, previousImages serviceImageByName) error {
 	if d.bootstrapRun {
 		// Every image reads as changed, so a pull would move every floating tag unattended; compose still fetches missing images (ADR-0051).
-		slog.Info("skipping pull, bootstrap run", "stack", run.stack.Name)
+		slog.Info(BootstrapPullSkipped, "stack", run.stack.Name)
 		return nil
 	}
 	if currentImages != nil && !hasAnyImageChanged(currentImages, previousImages) {

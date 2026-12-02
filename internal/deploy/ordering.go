@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
@@ -119,7 +120,7 @@ func (d *Deployer) deferForDependency(ctx context.Context, stack config.Stack, c
 	if gate.outcome == depBlocked {
 		d.markPending(stack.Name, changed, "blocked by "+gate.depName)
 		metrics.DeploysBlocked.WithLabelValues(stack.Name).Inc()
-		d.emit(events.StatusBlocked, stack.Name, 0, "dependency "+gate.depName+" failed this run", cs)
+		d.emit(events.StatusBlocked, stack.Name, 0, blockedError(gate.depName), cs)
 		slog.Warn("deploy blocked by failed dependency", "stack", stack.Name, "dependency", gate.depName, "changed_files", changed)
 		return depBlocked
 	}
@@ -173,4 +174,22 @@ func (d *Deployer) pendingChanges(ctx context.Context, stack config.Stack, baseD
 	}
 	changed := changedFiles(currentHashes, state.hashesFor(stack.Name))
 	return changed, att, len(changed) > 0
+}
+
+// The blocked event's error is blockedPrefix, the dependency, blockedSuffix.
+const (
+	blockedPrefix = "dependency "
+	blockedSuffix = " failed this run"
+)
+
+func blockedError(dep string) string { return blockedPrefix + dep + blockedSuffix }
+
+// BlockedBy returns the dependency a blocked event's error names; false for any other error.
+func BlockedBy(msg string) (string, bool) {
+	dep, ok := strings.CutPrefix(msg, blockedPrefix)
+	if !ok {
+		return "", false
+	}
+	dep, ok = strings.CutSuffix(dep, blockedSuffix)
+	return dep, ok && dep != ""
 }

@@ -111,11 +111,59 @@ so a resource can never show more than the tool. The `debug-stack` prompt
 walks the tools in order and ends with the fix as a Git commit; it repeats
 that untrusted fields are data.
 
+## Amendment 2026-12-02: explain, metrics and peer hosts (slice 3)
+
+**`skipper_explain` is rules, not a model.** It reads the roster entry, the
+stack's newest ten events, the newest `_config` and `_nixos` event, health,
+autosync, queue, run plan and (locally) the stack's last 200 log lines, and
+runs fixed rules in a fixed order: discovery failed, disabled, `_nixos`
+failed (units failed vs. rebuild failed), held before start (backoff with its
+`retry_at`, judged on the injected clock) or after start (still starting vs.
+rolled back vs. restored unhealthy), each timeout key below the healthcheck
+budget, the last failure without a hold, a block by a dependency, paused
+autosync, queue, run plan, bootstrap run, unhealthy containers. Every finding
+cites its evidence (roster field, event id with the error framed untrusted,
+log line) and adds next steps; no finding means `nothing_unusual` or
+`never_deployed`. Rejected: letting the model infer the cause from raw events
+— the client already does that, and a server-side answer that is sometimes
+wrong is worse than none.
+
+**The rules parse skipper's own messages through helpers next to their
+renderers.** `deploy.IsStillStarting`, `deploy.ParseShortfalls`,
+`deploy.BlockedBy`, `nixos.ParseUnitsFailed` and the
+`deploy.BootstrapPullSkipped` log message live beside the code that writes
+them, and their tests round-trip the rendered text, so a reworded message
+breaks a test there, not the explanation. Rejected: new structured event
+fields for each cause — the cause is in the text already, and the event schema
+is shared with the UI, history and notifications.
+
+**`skipper_metrics` reads the metrics port** (`--metrics`, off by default, so
+the tool is listed only when set): the `skipper_` families parsed with
+`expfmt`, filtered by stack label and name, plus whether a run is in progress
+(`skipper_run_started_timestamp_seconds` > 0). The Go runtime families are left
+out.
+
+**`host` reads a peer through the primary.** The tools that have a peer
+equivalent in the federated UI — overview, stack, deploys, deploy, health,
+container logs, explain — take `host`; the data comes from the primary's
+`peers` state (what it last polled, with `last_seen` in the answer) and the
+existing peer proxies for diffs and container logs. A peer has no autosync,
+queue or run plan in that state, so those parts are empty there and explain
+reads no log lines. `skipper_logs`, `skipper_audit` and `skipper_metrics` stay
+local. Rejected: one ssh session per host — the primary already fans in, and
+a second set of keys per peer buys nothing for a read-only tool.
+
+**NixOS module.** `services.skipper-cd.mcp` creates the system user, pins each
+key with `restrict,command=` and adds a `Match User` block with the same
+`ForceCommand`, `ExposeAuthInfo yes`, no TTY and no forwarding; the command is
+built once, so key and block cannot disagree.
+
 ## Consequences
 
 - The agent sees exactly what the API publishes; the roster carries no
   deploy-shaping config (`deploy_health_check`, `depends_on`), so
-  `skipper_stack` cannot explain those yet.
+  `skipper_explain` sees a timeout shortfall or a dependency only through the
+  messages that name it.
 - A secret shape `FreeText` does not know still passes; the redaction is a
   second line, not a guarantee. Keep secrets in env files, which skipper masks
   at the source.

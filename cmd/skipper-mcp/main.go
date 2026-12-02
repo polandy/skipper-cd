@@ -57,6 +57,7 @@ func parseFlags(args []string, stderr io.Writer, getenv func(string) string) (mc
 	client := fs.String("client", "", "name of the caller recorded in the audit log, e.g. the ssh key's owner")
 	maxBytes := fs.Int("max-bytes", mcpserver.DefaultMaxBytes, "upper bound for the JSON of one tool answer")
 	maxDiffLines := fs.Int("max-diff-lines", mcpserver.DefaultMaxDiffLines, "upper bound for the diff lines skipper_deploy returns")
+	metrics := fs.String("metrics", "", "skipper's metrics base URL, e.g. http://127.0.0.1:9120; enables skipper_metrics")
 	noContainerLogs := fs.Bool("no-container-logs", false, "leave out skipper_container_logs, so no container output reaches the client")
 	if err := fs.Parse(args); err != nil {
 		return mcpserver.Options{}, err
@@ -74,8 +75,14 @@ func parseFlags(args []string, stderr io.Writer, getenv func(string) string) (mc
 	if err != nil {
 		return mcpserver.Options{}, err
 	}
+	var mc *mcpserver.Client
+	if *metrics != "" {
+		if mc, err = mcpserver.NewMetricsClient(*metrics); err != nil {
+			return mcpserver.Options{}, err
+		}
+	}
 	return mcpserver.Options{
-		Client: c, Version: version, MaxBytes: *maxBytes, MaxDiffLines: *maxDiffLines, NoContainerLogs: *noContainerLogs,
+		Client: c, Metrics: mc, Version: version, MaxBytes: *maxBytes, MaxDiffLines: *maxDiffLines, NoContainerLogs: *noContainerLogs,
 		Audit: mcpserver.NewAuditLog(stderr, callerOf(*client, mcpserver.SSHKeyFingerprint(getenv(sshAuthEnv)))),
 	}, nil
 }

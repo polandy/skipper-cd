@@ -24,12 +24,38 @@ type UnitsFailedError struct {
 	Units []string // empty when the journal could not be read
 }
 
+// The parts of UnitsFailedError's message that ParseUnitsFailed reads back.
+const (
+	unitsFailedLead  = "nixos-rebuild switch activated the new configuration, but "
+	unitsFailedNamed = "these units failed: "
+	unitsFailedHint  = " (see: journalctl -u "
+)
+
 func (e *UnitsFailedError) Error() string {
 	failed := "some units failed"
 	if len(e.Units) > 0 {
-		failed = "these units failed: " + strings.Join(e.Units, ", ")
+		failed = unitsFailedNamed + strings.Join(e.Units, ", ")
 	}
-	return fmt.Sprintf("nixos-rebuild switch activated the new configuration, but %s (see: journalctl -u %s)", failed, e.Unit)
+	return fmt.Sprintf("%s%s%s%s)", unitsFailedLead, failed, unitsFailedHint, e.Unit)
+}
+
+// ParseUnitsFailed reads a _nixos event error back: ok when the switch activated but units failed, with the units it named.
+func ParseUnitsFailed(msg string) (units []string, ok bool) {
+	_, rest, ok := strings.Cut(msg, unitsFailedLead)
+	if !ok {
+		return nil, false
+	}
+	list, named := strings.CutPrefix(rest, unitsFailedNamed)
+	if !named {
+		return nil, true
+	}
+	list, _, _ = strings.Cut(list, unitsFailedHint)
+	for unit := range strings.SplitSeq(list, ", ") {
+		if unit != "" {
+			units = append(units, unit)
+		}
+	}
+	return units, true
 }
 
 // Is makes errors.Is(err, ErrActivatedUnitsFailed) hold.

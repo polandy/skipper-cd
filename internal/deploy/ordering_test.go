@@ -431,3 +431,15 @@ func TestPendingChanges_HashesTheSameInputsAsTheDeployPath(t *testing.T) {
 		t.Errorf("look-ahead hashes %v, deploy path hashes %v", got, want)
 	}
 }
+
+func TestBlockedBy_ReadsBackTheBlockedError(t *testing.T) {
+	dep, ok := BlockedBy(blockedError("postgres"))
+	if !ok || dep != "postgres" {
+		t.Fatalf("BlockedBy(blockedError) = %q, %v; want postgres, true", dep, ok)
+	}
+	for _, msg := range []string{"", "dependency  failed this run", "up failed: dependency x failed this run", "dependency x failed"} {
+		if dep, ok := BlockedBy(msg); ok {
+			t.Errorf("BlockedBy(%q) = %q, true; want false", msg, dep)
+		}
+	}
+}

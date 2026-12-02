@@ -31,6 +31,15 @@ func (c *Client) snapshot(ctx context.Context) (*snapshot, error) {
 	if err := c.get(ctx, pathSnapshot, nil, &raw); err != nil {
 		return nil, err
 	}
+	s, err := decodeStates(raw)
+	if err != nil {
+		return nil, fmt.Errorf("GET %s: %w", pathSnapshot, err)
+	}
+	return s, nil
+}
+
+// decodeStates decodes the named states of a snapshot, a peer's subset included.
+func decodeStates(raw map[string]json.RawMessage) (*snapshot, error) {
 	s := &snapshot{}
 	for name, dst := range map[string]any{
 		events.StateStacks:   &s.Stacks,
@@ -42,7 +51,7 @@ func (c *Client) snapshot(ctx context.Context) (*snapshot, error) {
 	} {
 		if data, ok := raw[name]; ok {
 			if err := json.Unmarshal(data, dst); err != nil {
-				return nil, fmt.Errorf("GET %s: decoding %q: %w", pathSnapshot, name, err)
+				return nil, fmt.Errorf("decoding %q: %w", name, err)
 			}
 		}
 	}

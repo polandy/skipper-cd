@@ -7,11 +7,14 @@ let
   inherit (nixpkgs) lib;
   pkgs = nixpkgs.legacyPackages.${system};
 
-  hostWith = opts: (lib.nixosSystem {
+  hostWith = opts: hostWithSsh opts false;
+
+  hostWithSsh = opts: sshd: (lib.nixosSystem {
     inherit system;
     modules = [
       module
       {
+        services.openssh.enable = sshd;
         # A container config skips the bootloader and file-system assertions.
         boot.isContainer = true;
         system.stateVersion = lib.trivial.release;
@@ -67,6 +70,41 @@ let
       createdByTmpfiles = lib.any (r: lib.hasPrefix "d ${dir} " r) host.systemd.tmpfiles.rules;
     };
 
+  mcpKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMcpCheckKeyOnlyForTheModuleCheck client";
+
+  mcpFacts = mcpOpts:
+    let
+      host = hostWithSsh { mcp = { enable = true; authorizedKeys = [ mcpKey ]; } // mcpOpts; } true;
+      user = host.users.users.skipper-mcp or { };
+      keys = user.openssh.authorizedKeys.keys or [ ];
+      sshd = host.services.openssh.extraConfig;
+      key = if keys == [ ] then "" else lib.head keys;
+      # A regex match may not carry the package's store path context.
+      bin = builtins.unsafeDiscardStringContext "${package}/bin/skipper-mcp";
+    in
+    {
+      systemUser = user.isSystemUser or false;
+      noExtraGroups = (user.extraGroups or [ "unset" ]) == [ ];
+      keyRestricted = lib.hasPrefix "restrict,command=\"${bin} --api " key && lib.hasSuffix mcpKey key;
+      metricsFlag = lib.hasInfix "--metrics" key;
+      forceCommand = lib.hasInfix "Match User skipper-mcp" sshd && lib.hasInfix "ForceCommand ${bin}" sshd;
+      exposeAuthInfo = lib.hasInfix "ExposeAuthInfo yes" sshd;
+      keysOnly = lib.hasInfix "AuthenticationMethods publickey" sshd && lib.hasInfix "PasswordAuthentication no" sshd;
+      noTty = lib.hasInfix "PermitTTY no" sshd;
+      noForwarding = lib.hasInfix "AllowTcpForwarding no" sshd;
+      # Positive control: the main service is unaffected by mcp.
+      serviceUnchanged = (sc host.systemd.services.skipper-cd).ExecStart == "${package}/bin/skipper -config /etc/skipper.yml";
+    };
+
+  mcpOffFacts =
+    let host = hostWithSsh { } true; in
+    {
+      noUser = !(host.users.users ? skipper-mcp);
+      noMatchBlock = !(lib.hasInfix "skipper-mcp" host.services.openssh.extraConfig);
+      # Positive control: sshd itself is on in this case.
+      sshdOn = host.services.openssh.enable;
+    };
+
   allOn = facts: lib.mapAttrs (_: _: true) facts;
 
   expected = {
@@ -82,6 +120,9 @@ let
     defaultStateDir = { stateDirectoryMatches = true; writable = true; home = true; createdByTmpfiles = false; };
     stateDirUnderVarLib = { stateDirectoryMatches = true; writable = true; home = true; createdByTmpfiles = false; };
     stateDirElsewhere = { stateDirectoryMatches = false; writable = true; home = true; createdByTmpfiles = true; };
+    mcpOn = allOn (mcpFacts { });
+    mcpWithoutMetrics = (allOn (mcpFacts { })) // { metricsFlag = false; };
+    mcpOff = { noUser = true; noMatchBlock = true; sshdOn = true; };
   };
 
   actual = {
@@ -92,6 +133,9 @@ let
     defaultStateDir = stateDirFacts { stateDir = "/var/lib/skipper"; };
     stateDirUnderVarLib = stateDirFacts { stateDir = "/var/lib/cd/skipper"; };
     stateDirElsewhere = stateDirFacts { stateDir = "/srv/skipper"; };
+    mcpOn = mcpFacts { };
+    mcpWithoutMetrics = mcpFacts { metrics = null; };
+    mcpOff = mcpOffFacts;
   };
 
   mismatches = lib.concatMap
