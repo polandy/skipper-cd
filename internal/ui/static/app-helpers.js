@@ -1001,7 +1001,7 @@ function hostMonogram(name) {
   return s.slice(0, 3).toUpperCase();
 }
 
-// Distinct hosts never share a slot while free ones remain: a collision bumps the later name forward by linear probing; collectWarnings flags configs beyond the palette.
+// Name-sorted, so a host's colour does not depend on host order, count or which is primary. Distinct hosts never share a slot while free ones remain: a collision bumps the later name forward by linear probing; collectWarnings flags configs beyond the palette.
 function assignHostColors(names) {
   const order = (names || []).slice().sort();
   const taken = new Set();
