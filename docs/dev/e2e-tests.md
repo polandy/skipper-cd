@@ -1815,12 +1815,12 @@ surface keeps the rollback readable
   clear together with the query on Escape. The chip click lands from a focused
   input — the blur that folds an idle bar must not collapse the chip row out
   from under the click.
-- **UAQ3 — Incident badge.** The header badge counts the window's bad
-  outcomes, survives a view switch, and its click lands on the Deploys view
-  with the bar revealed and the four bad-outcome chips pre-selected — showing
-  exactly the rows the count promised. A click from another view re-applies
-  that preset; a second click on the Deploys view clears it and folds the bar
-  away — the badge is the way out as well as the way in.
+- **UAQ3 — Incident row.** The Attention beacon counts the window's bad
+  outcomes, survives a view switch, and its popover's incident row lands on the
+  Deploys view with the bar revealed and the four bad-outcome chips
+  pre-selected — showing exactly the rows the count promised. A click from
+  another view re-applies that preset; a second click on the Deploys view
+  clears it and folds the bar away.
 - **UAQ4 — Detail panel.** The Last deploy fact of the stack's detail panel
   (`detail-facts`) shows the outcome strip (oldest → newest: success,
   rolled_back, success) and the last-incident line naming the rollback the
@@ -2425,6 +2425,21 @@ empty page and cannot see the repeat.)
   request `502` (fatal to `EventSource`), so the page reopens the stream itself;
   the request it makes carries `?lastEventId=<n>` and the rows stay at three.
 
+### 4.62 UI — Maske BI: light-theme contrast and the 820 px version chip
+
+`ubi-contrast-tablet.spec.ts`. The light theme took orange and green text from
+the same tones it uses as surfaces, and at 820 px a long image tag pushed the
+roster's `+n` counter out of its cell.
+
+- **UBI1 — No colour-contrast violation, per theme.** For the dark and the
+  light scheme, an axe `color-contrast` run on the Deploys view and on the
+  Stacks view (with a disabled stack and an unreachable peer, so the disabled
+  chip and host badge are in the page) reports nothing.
+- **UBI2 — The chip shrinks, the counter does not, at 820 px.** A service with a
+  very long tag: the chip ends before the `+n` counter, the counter sits whole
+  inside the cell, the current tag ellipsizes, and the row matches the
+  `tablet-version-chip.png` baseline.
+
 ### 5.1 Docs screenshots — rendered, never committed
 
 The two images the docs landing page embeds
@@ -2714,10 +2729,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAP3** | a reachable server never shows the notice | `uap-stream-offline.spec.ts` |
 | **UAQ1** | the retry's detail pairs the success with its rollback | `uaq-rollback-visibility.spec.ts` |
 | **UAQ2** | status chips narrow the deploy log and Esc clears them | `uaq-rollback-visibility.spec.ts` |
-| **UAQ3** | the incident badge toggles the pre-filtered Deploys view | `uaq-rollback-visibility.spec.ts` |
+| **UAQ3** | the incident row toggles the pre-filtered Deploys view | `uaq-rollback-visibility.spec.ts` |
 | **UAQ4** | outcome strip and last-incident line in the detail panel | `uaq-rollback-visibility.spec.ts` |
 | **UAQ5** | the errors chip keeps the rollback outcome line | `uaq-rollback-visibility.spec.ts` |
-| **UAQ6** | the incident badge occupies no space with nothing to report | `uaq-rollback-visibility.spec.ts` |
+| **UAQ6** | the Attention beacon occupies no space with nothing to report | `uaq-rollback-visibility.spec.ts` |
 | **UAQ7** | a deploying stack keeps its open panel and outcome strip | `uaq-rollback-visibility.spec.ts` |
 | **UAR1** | tablet | `uar-logs-fit.spec.ts` |
 | **UAR2** | phone | `uar-logs-fit.spec.ts` |
@@ -2794,6 +2809,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBG4** | a live re-render keeps the open container log | `ubg-detail-live.spec.ts` |
 | **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
 | **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
+| **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
+| **UBI2** | the version chip shrinks, the counter does not, at 820 px | `ubi-contrast-tablet.spec.ts` |
 
 ### 6.3 Known gaps
 

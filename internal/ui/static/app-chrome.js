@@ -265,26 +265,13 @@ App.chrome = (function () {
   }
 
   // Live-health attention surface (ADR-0027): header beacon plus Deploys-view band, from attentionStacks(S.healthSnap).
-  // Incident badge (UI_SPEC.md "Incident badge"): recent bad outcomes from S.incidentsSnap, re-filtered on the 30s tick.
+  // Recent incidents (UI_SPEC.md "Incident badge"): bad outcomes from S.incidentsSnap, re-filtered on the 30s tick.
   const BAD_OUTCOME_STATUSES = [
     STATUS.FAILED,
     STATUS.ROLLED_BACK,
     STATUS.ROLLED_BACK_UNHEALTHY,
     STATUS.HEAL_EXHAUSTED,
   ];
-  const incidentBadge = document.getElementById('incident-badge');
-  const incidentBadgeCount = document.getElementById('incident-badge-count');
-
-  function renderIncidentBadge() {
-    const n = recentIncidentCount(S.incidentsSnap, Date.now());
-    incidentBadge.hidden = n === 0;
-    if (n === 0) return;
-    incidentBadgeCount.textContent = String(n);
-    const label = incidentBadgeLabel(n);
-    incidentBadge.title = label;
-    incidentBadge.setAttribute('aria-label', label);
-  }
-
   // Update badge (ADR-0054, UI_SPEC.md "Updates filter"): counts rendered roster rows so it matches the filter; a filter, never a trigger.
   const updateBadge = document.getElementById('update-badge');
   const updateBadgeCount = document.getElementById('update-badge-count');
@@ -316,8 +303,10 @@ App.chrome = (function () {
     healthBeacon.setAttribute('aria-expanded', String(open));
   }
 
-  function renderHealthBeacon(att) {
-    const n = att.length;
+  function renderAttentionBadge() {
+    const att = attentionStacks(S.healthSnap);
+    const incidents = recentIncidentCount(S.incidentsSnap, Date.now());
+    const n = att.length + incidents;
     healthBeacon.hidden = n === 0;
     healthBeaconWrap.hidden = n === 0;
     if (n === 0) {
@@ -325,11 +314,11 @@ App.chrome = (function () {
       beaconPop.innerHTML = '';
       return;
     }
-    const label = attentionLabel(n);
+    const label = 'Attention ' + n + ': ' + attentionSummary(att.length, incidents);
     healthBeaconCount.textContent = String(n);
     healthBeacon.title = label;
     healthBeacon.setAttribute('aria-label', label);
-    beaconPop.innerHTML = beaconPopHTML(att);
+    beaconPop.innerHTML = beaconPopHTML(att, incidents);
   }
 
   function renderAttentionBand(att) {
@@ -347,7 +336,7 @@ App.chrome = (function () {
 
   function renderHealthAttention() {
     const att = attentionStacks(S.healthSnap);
-    renderHealthBeacon(att);
+    renderAttentionBadge();
     renderAttentionBand(att);
   }
 
@@ -434,7 +423,7 @@ App.chrome = (function () {
           });
       }
       // The 24h window ages out here; the snapshot only republishes after runs.
-      renderIncidentBadge();
+      renderAttentionBadge();
     }, 30000);
 
     stackSearchBtn.addEventListener('click', function () {
@@ -562,8 +551,8 @@ App.chrome = (function () {
       });
     });
 
-    incidentBadge.addEventListener('click', function () {
-      // If its own preset is still the whole filter, a second click removes it.
+    function activateIncidentPreset() {
+      // If its own preset is still the whole filter, a second activation removes it.
       if (activeView === 'deploys' && App.deploys.incidentPresetIsActive(BAD_OUTCOME_STATUSES)) {
         App.deploys.clearDeployFilter(true);
         return;
@@ -575,7 +564,7 @@ App.chrome = (function () {
         applyView();
       }
       App.deploys.presetDeployStatusFilter(BAD_OUTCOME_STATUSES);
-    });
+    }
 
     updateBadge.addEventListener('click', function () {
       // If its own preset is still the whole filter, a second click removes it.
@@ -603,6 +592,10 @@ App.chrome = (function () {
       const item = e.target.closest('.beacon-item');
       if (!item) return;
       setBeaconPop(false);
+      if (item.dataset.action === 'incidents') {
+        activateIncidentPreset();
+        return;
+      }
       // Stay in the current list view when it has stack rows, else Deploys.
       jumpToStack(activeView === 'stacks' ? 'stacks' : 'deploys', item.dataset.stack);
     });
@@ -717,7 +710,7 @@ App.chrome = (function () {
     jumpToStack,
     switchView,
     flashRow,
-    renderIncidentBadge,
+    renderAttentionBadge,
     renderUpdateBadge,
     renderHealthAttention,
     activeView: function () {

@@ -1,6 +1,12 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
+// The incident row lives in the Attention badge's popover: open it, activate the row.
+async function openIncidents(page: Page) {
+  await page.locator('[data-testid="health-beacon"]').click();
+  await page.locator('[data-testid="incident-item"]').click();
+}
+
 // Maske AQ: a rollback stays visible after a successful retry (2026-08-05). See docs/dev/e2e-tests.md §4.44.
 // STUB_DOCKER_FAIL_NTH_UP=2: up#1 startup ok, up#2 fails, up#3 rollback ok, up#4 retry. Behaviour-only.
 
@@ -91,24 +97,24 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
     await expect(deployRow(page, "rolled_back")).toBeVisible();
   });
 
-  // UAQ3 — the header incident badge lands on Deploys with the bad-outcome chips preselected; a second click clears.
-  test("UAQ3: the incident badge toggles the pre-filtered Deploys view", async ({
+  // UAQ3 — the Attention badge's incident row lands on Deploys with the bad-outcome chips preselected; a second click clears.
+  test("UAQ3: the incident row of the Attention badge toggles the pre-filtered Deploys view", async ({
     page,
     skipper,
   }) => {
     await rollBackThenRetry(page, skipper);
 
-    const badge = page.locator('[data-testid="incident-badge"]');
+    const badge = page.locator('[data-testid="health-beacon"]');
     await expect(badge).toBeVisible();
     await expect(
-      page.locator('[data-testid="incident-badge-count"]'),
+      page.locator('[data-testid="health-beacon-count"]'),
     ).toHaveText("1");
 
     await page
       .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
       .click();
     await expect(badge).toBeVisible();
-    await badge.click();
+    await openIncidents(page);
 
     await expect(page.locator('[data-testid="deploys-table"]')).toBeVisible();
     await expect(
@@ -129,13 +135,13 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
     await page
       .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
       .click();
-    await badge.click();
+    await openIncidents(page);
     await expect(
       page.locator('[data-testid="deploy-filter-wrap"]'),
     ).toHaveClass(/revealed/);
     await expect(deployRow(page, "success").first()).toBeHidden();
 
-    await badge.click();
+    await openIncidents(page);
     await expect(
       page.locator('[data-testid="deploy-filter-wrap"]'),
     ).not.toHaveClass(/revealed/);
@@ -224,7 +230,7 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
 test.describe("Maske AQ: a clean window", () => {
   test.use({ startOptions: { stacks: ["web"] } });
 
-  test("UAQ6: the incident badge occupies no space with nothing to report", async ({
+  test("UAQ6: the Attention badge occupies no space with nothing to report", async ({
     page,
     skipper,
   }) => {
@@ -232,7 +238,7 @@ test.describe("Maske AQ: a clean window", () => {
     // Positive signal: the deploy settled and the header is painted.
     await expect(deployRow(page, "success")).toHaveCount(1);
     await expect(page.locator('[data-testid="view-toggle"]')).toBeVisible();
-    const badge = page.locator('[data-testid="incident-badge"]');
+    const badge = page.locator('[data-testid="health-beacon"]');
     await expect(badge).toBeHidden();
     await expect(badge).toHaveJSProperty("offsetWidth", 0);
   });

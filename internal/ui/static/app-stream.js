@@ -4,7 +4,7 @@ App.stream = (function () {
   // S is the store every view reads and only this dispatcher writes.
   const S = App.state;
   const chrome = App.chrome;
-  const { armAnnounceGate, renderIncidentBadge, renderHealthAttention } = chrome;
+  const { armAnnounceGate, renderAttentionBadge, renderHealthAttention } = chrome;
   const autosync = App.autosync;
   const logs = App.logs;
   const roster = App.roster;
@@ -156,7 +156,7 @@ App.stream = (function () {
         S.incidentsSnap = (d && d.incidents_24h) || [];
         renderDisabledStacks();
         renderRoster();
-        renderIncidentBadge();
+        renderAttentionBadge();
         refreshDetail();
         break;
       case 'app_links':

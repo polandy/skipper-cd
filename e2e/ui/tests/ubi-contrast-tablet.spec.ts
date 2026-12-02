@@ -1,0 +1,78 @@
+import AxeBuilder from '@axe-core/playwright';
+import { test, expect } from '../fixtures/test';
+import { visualSnapshot } from '../fixtures/snapshot';
+import type { Page } from '@playwright/test';
+
+// Maske BI: colour contrast per theme and the 820 px version chip. See docs/dev/e2e-tests.md §4.62.
+// One axe run per theme (UBI1) and a tablet chip with a long tag (UBI2). A pixel baseline backs UBI2 in CI only.
+
+const LONG_TAG = 'v2026.12.2-rc.1-very-long-build-metadata-tag';
+
+test.use({
+  startOptions: {
+    stacks: ['web', 'immich', 'wip'],
+    hostName: 'host-a',
+    peers: [{ name: 'host-b', reachable: false }],
+    discovery: { repoConfig: 'stacks:\n  wip:\n    disabled: true\n', disabled: ['wip'] },
+    healthPoll: 1,
+    initialHealth: {
+      web: [{ Service: 'app', State: 'running', Health: 'healthy' }],
+      immich: [
+        { Service: 'immich-server', Image: `ghcr.io/immich-app/immich-server:${LONG_TAG}`, State: 'running' },
+        { Service: 'immich-machine-learning', Image: 'ghcr.io/immich-app/immich-machine-learning:v1', State: 'running' },
+        { Service: 'database', Image: 'ghcr.io/tensorchord/pgvecto-rs:pg16', State: 'running' },
+      ],
+    },
+  },
+});
+
+const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
+
+async function openStacks(page: Page, baseURL: string): Promise<void> {
+  await page.goto(`${baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(page.locator('[data-testid="roster-row"] [data-testid="health-pill"]').first()).toBeVisible();
+  await expect(page.locator('[data-testid="roster-row"][data-stack="wip"]')).toBeVisible();
+}
+
+// UBI1 — no colour-contrast violation in the dark or the light palette, on the Deploys and the Stacks view.
+for (const scheme of ['dark', 'light'] as const) {
+  test(`UBI1: ${scheme} theme has no colour-contrast violation`, async ({ page, skipper }) => {
+    await page.addInitScript((s) => localStorage.setItem('colorScheme', s), scheme);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="deploy-row"]').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(scheme === 'light');
+
+    const contrast = () => new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+    expect((await contrast()).violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ') + ' :: ' + (n.any[0]?.message ?? '') + ' :: ' + n.html.slice(0,90)))).toEqual([]);
+
+    await openStacks(page, skipper.baseURL);
+    expect((await contrast()).violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ') + ' :: ' + (n.any[0]?.message ?? '') + ' :: ' + n.html.slice(0,90)))).toEqual([]);
+  });
+}
+
+// UBI2 — at 820 px a long version tag ellipsizes inside its chip; the "+n" counter keeps its width and stays on the row.
+test('UBI2: the version chip shrinks, the +n counter does not, at 820 px', async ({ page, skipper }) => {
+  await page.setViewportSize({ width: 820, height: 900 });
+  await openStacks(page, skipper.baseURL);
+
+  const cell = page.locator('[data-testid="roster-row"][data-stack="immich"] [data-testid="roster-version"]');
+  const chip = cell.locator('.tag-delta');
+  const count = cell.locator('.ver-count');
+  await expect(count).toHaveText('+2');
+
+  const [cellBox, chipBox, countBox] = await Promise.all([
+    cell.boundingBox(),
+    chip.boundingBox(),
+    count.boundingBox(),
+  ]);
+  expect(chipBox!.x + chipBox!.width).toBeLessThanOrEqual(countBox!.x);
+  expect(countBox!.x + countBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width + 0.5);
+  expect(await count.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  const newTag = chip.locator('.td-cur');
+  await expect(newTag).toHaveText(LONG_TAG);
+  expect(await newTag.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+
+  await visualSnapshot(page.locator('[data-testid="roster-row"][data-stack="immich"]'), 'tablet-version-chip.png');
+});

@@ -33,7 +33,7 @@ test.describe('UZ1: header beacon counts unhealthy stacks', () => {
 
     await expect(beacon(page)).toBeVisible();
     await expect(beaconCount(page)).toHaveText('2');
-    await expect(beacon(page)).toHaveAttribute('aria-label', '2 stacks unhealthy');
+    await expect(beacon(page)).toHaveAttribute('aria-label', 'Attention 2: 2 stacks unhealthy');
 
     await expect(beaconPop(page)).toBeHidden();
     await beacon(page).click();
