@@ -9,6 +9,17 @@ export const test = base.extend<{
   startOptions: StartOptions;
   seedTourSeen: boolean;
 }>({
+  // A Chromium per test, not per worker: a browser crash (headless-shell SEGV after ~60 contexts, CI run 46882819751) then fails only the running test, never the worker's next ones.
+  // The browser is not the `browser` fixture: that one is worker-scoped; contexts made on this one still get the config's `use` options and tracing.
+  context: async ({ playwright, browserName, launchOptions }, use) => {
+    const browser = await playwright[browserName].launch(launchOptions);
+    try {
+      await use(await browser.newContext());
+    } finally {
+      await browser.close();
+    }
+  },
+
   startOptions: [{ stacks: ['web'] }, { option: true }],
 
   // Seed the first-run header tour (T3.15) as seen so baselines see the steady-state header; its own spec opts out with seedTourSeen: false.
