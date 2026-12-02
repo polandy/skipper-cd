@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -49,5 +50,37 @@ func TestTailEvents_CompleteStreamIsNotCut(t *testing.T) {
 func TestTailEvents_BrokenStreamWithoutLinesIsAnError(t *testing.T) {
 	if _, _, err := streamServer(t, 0, true).tailEvents(t.Context(), pathContainerLogs+"x", nil, 5, 100); err == nil {
 		t.Error("a stream that broke before any line must fail")
+	}
+}
+
+func TestTailEvents_HalfLineAtTheBreakIsDropped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "data: whole\n\ndata: hal")
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(srv.Close)
+	c, err := NewClient(srv.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, cut, err := c.tailEvents(t.Context(), pathContainerLogs+"x", nil, 5, 100)
+	if err != nil || !cut || !slices.Equal(got, []string{"whole"}) {
+		t.Errorf("events=%q cut=%v err=%v, want only the whole line", got, cut, err)
+	}
+}
+
+func TestTailEvents_LongLineIsCutAndTheNextStillRead(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, "data: %s\r\n\ndata: next\n\n", strings.Repeat("x", 10000))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := NewClient(srv.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, cut, err := c.tailEvents(t.Context(), pathContainerLogs+"x", nil, 5, 100)
+	if err != nil || cut || len(got) != 2 || got[0] != strings.Repeat("x", 94) || got[1] != "next" {
+		t.Errorf("events=%.60q cut=%v err=%v", got, cut, err)
 	}
 }

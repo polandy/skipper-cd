@@ -84,7 +84,7 @@ ever requests the fixed paths on the configured host.
 the new `GET /api/v1/logs` (stack, minimum level, `since`, at most 500 lines).
 `skipper_container_logs` reads the existing container-log stream with the new
 `?follow=false`, so the docker child ends after the backlog and the call
-returns; skipper-mcp keeps only the last `tail` lines (at most 200, a tenth of
+returns; skipper-mcp keeps only the last `tail` lines (at most 200, a fifth of
 the UI's cap) even when `since` replaces the tail on the server. Each raw line
 is cut to 16 KB before redaction, so a long line cannot hold the stream, and
 then cleaned like every other free text (a secret straddling that cut can

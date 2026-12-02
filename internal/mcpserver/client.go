@@ -118,7 +118,7 @@ func (c *Client) tailEvents(ctx context.Context, path string, query url.Values, 
 	ring := make([]string, 0, n)
 	for {
 		line, err := readCapped(r, maxBytes)
-		if data, ok := strings.CutPrefix(line, "data: "); ok {
+		if data, ok := strings.CutPrefix(line, "data: "); ok && err == nil {
 			if len(ring) == n {
 				ring = append(ring[:0], ring[1:]...)
 			}
@@ -135,16 +135,16 @@ func (c *Client) tailEvents(ctx context.Context, path string, query url.Values, 
 	}
 }
 
-// readCapped reads one line without its newline, keeping at most maxBytes of it.
+// readCapped reads one line without its line ending, keeping at most maxBytes of it; a line the stream cut short comes with the error.
 func readCapped(r *bufio.Reader, maxBytes int) (string, error) {
 	var b []byte
 	for {
-		chunk, more, err := r.ReadLine()
+		chunk, err := r.ReadSlice('\n')
 		if room := maxBytes - len(b); room > 0 {
 			b = append(b, chunk[:min(len(chunk), room)]...)
 		}
-		if err != nil || !more {
-			return string(b), err
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r"), err
 		}
 	}
 }
