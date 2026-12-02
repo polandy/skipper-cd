@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,23 @@ func TestRegisterEventRoutes_ServesAuditOnVersionedAndLegacyPaths(t *testing.T) 
 	if bodies["/api/audit"] != bodies["/api/v1/audit"] {
 		t.Errorf("versioned and legacy audit bodies differ:\n legacy: %s\n v1:     %s",
 			bodies["/api/audit"], bodies["/api/v1/audit"])
+	}
+}
+
+func TestRegisterEventRoutes_ServesVersionedDeploys(t *testing.T) {
+	history := events.NewHistory(t.TempDir())
+	history.Add(events.DeployEvent{ID: 7, Stack: "web", Status: events.StatusFailed})
+
+	mux := http.NewServeMux()
+	snap := stateSnapshot{autosync: &autosyncDeps{stateB: events.NewStateBroadcaster()}}
+	registerEventRoutes(mux, events.NewBroadcaster(), history, audit.NewLog(""), logbuf.New(8), snap)
+
+	for _, path := range []string{"/api/v1/deploys", "/api/v1/deploys/7"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":7`) {
+			t.Errorf("GET %s: status = %d body = %s, want 200 with event 7", path, rec.Code, rec.Body)
+		}
 	}
 }
 
