@@ -39,17 +39,18 @@ type auditLine struct {
 	Tool       string    `json:"tool"`
 	Args       any       `json:"args"`
 	Status     string    `json:"status"`
+	Outcome    string    `json:"outcome,omitempty"`
 	Error      string    `json:"error,omitempty"`
 	Bytes      int       `json:"bytes"`
 	DurationMs int64     `json:"duration_ms"`
 }
 
-// log records one call; a nil log records nothing.
-func (a *AuditLog) log(tool string, args any, err error, bytes int, took time.Duration) {
+// log records one call and a mutation's outcome; a nil log records nothing.
+func (a *AuditLog) log(tool string, args any, outcome string, err error, bytes int, took time.Duration) {
 	if a == nil {
 		return
 	}
-	line := auditLine{Time: a.now().UTC(), Client: a.client, Tool: tool, Args: auditArgs(args), Status: "ok", Bytes: bytes, DurationMs: took.Milliseconds()}
+	line := auditLine{Time: a.now().UTC(), Client: a.client, Tool: tool, Args: auditArgs(args), Status: "ok", Outcome: outcome, Bytes: bytes, DurationMs: took.Milliseconds()}
 	if err != nil {
 		line.Status, line.Error = "error", capRunes(clean(err.Error()), maxAuditErrorRunes, "…")
 	}

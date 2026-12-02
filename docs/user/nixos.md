@@ -131,6 +131,7 @@ The agent then starts it with `ssh -T skipper-mcp@<host>`.
 | `mcp.api` | string | `http://127.0.0.1:8080` | skipper's base URL on its `port`. |
 | `mcp.metrics` | string or null | `http://127.0.0.1:9120` | skipper's metrics base URL on its `metrics_port`; `null` leaves out `skipper_metrics`. |
 | `mcp.hostHeader` | string or null | `null` | `Host` header to send; set it to a name in `allowed_hosts` when `skipper.yml` sets that list. |
+| `mcp.allowMutations` | bool | `false` | Add `skipper_retry` and `skipper_autosync` (`--allow-mutations`); you confirm every call in the agent's client. |
 | `mcp.extraArgs` | list of strings | `[ ]` | Further flags, e.g. `[ "--no-container-logs" ]`. |
 
 Keep `mcp.api` and `mcp.metrics` in step with `port` and `metrics_port` in `skipper.yml`; the module does not read that file. A host whose `sshd_config` sets `AllowUsers` or `AllowGroups` must list `skipper-mcp` there too.

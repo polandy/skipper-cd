@@ -43,7 +43,7 @@ func TestAuditLog_OneLinePerCallWithoutTheAnswer(t *testing.T) {
 
 func TestAuditLog_NilRecordsNothing(t *testing.T) {
 	var a *AuditLog
-	a.log("skipper_overview", nil, nil, 1, time.Second)
+	a.log("skipper_overview", nil, "", nil, 1, time.Second)
 }
 
 func TestSSHKeyFingerprint(t *testing.T) {

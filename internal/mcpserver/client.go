@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,14 @@ const (
 	pathPeers = "/api/peers/"
 )
 
+// The only write paths, used by the mutating tools alone (--allow-mutations).
+const (
+	pathAutosync = "/api/autosync"
+	// pathStacks is followed by the stack name and pathRetry.
+	pathStacks = "/api/stacks/"
+	pathRetry  = "/retry"
+)
+
 // Client limits per request: a timeout and a refused body size.
 const (
 	requestTimeout   = 15 * time.Second
@@ -38,6 +47,9 @@ const (
 
 // errNotFound marks a 404 from the API, so a tool can name what is missing.
 var errNotFound = errors.New("not found")
+
+// errConflict marks a 409: skipper refused a write the current state does not allow.
+var errConflict = errors.New("conflict")
 
 // Client reads skipper's HTTP API.
 type Client struct {
@@ -134,9 +146,46 @@ func (c *Client) open(ctx context.Context, path string, query url.Values, accept
 	if resp.StatusCode != http.StatusOK {
 		defer func() { _ = resp.Body.Close() }()
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
-		return nil, statusError(path, resp.StatusCode, string(body))
+		return nil, statusError(http.MethodGet, path, resp.StatusCode, string(body))
 	}
 	return resp, nil
+}
+
+// post sends body as JSON to path and decodes a 2xx answer into out, nil to discard it.
+func (c *Client) post(ctx context.Context, path string, body, out any) error {
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	u := *c.base
+	u.Path = path
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Host = c.host
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("skipper API unreachable at %s: %w", c.base.Host, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
+		return statusError(http.MethodPost, path, resp.StatusCode, string(msg))
+	}
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	if err != nil {
+		return fmt.Errorf("POST %s: reading the answer: %w", path, err)
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(answer, out); err != nil {
+		return fmt.Errorf("POST %s: decoding the answer: %w", path, err)
+	}
+	return nil
 }
 
 // tailEvents returns the data of the last n events of the finite SSE stream at GET path?query, each cut to maxBytes;
@@ -182,8 +231,8 @@ func readCapped(r *bufio.Reader, maxBytes int) (string, error) {
 	}
 }
 
-// statusError describes a non-200 answer, wrapping errNotFound for a 404.
-func statusError(path string, status int, body string) error {
+// statusError describes a failed answer to method path, wrapping errNotFound for a 404 and errConflict for a 409.
+func statusError(method, path string, status int, body string) error {
 	var v1 struct {
 		Error string `json:"error"`
 	}
@@ -194,11 +243,13 @@ func statusError(path string, status int, body string) error {
 	msg = capRunes(msg, 200, "…")
 	switch status {
 	case http.StatusNotFound:
-		return fmt.Errorf("GET %s: %w: %s", path, errNotFound, msg)
+		return fmt.Errorf("%s %s: %w: %s", method, path, errNotFound, msg)
+	case http.StatusConflict:
+		return fmt.Errorf("%s %s: %w: %s", method, path, errConflict, msg)
 	case http.StatusMisdirectedRequest:
-		return fmt.Errorf("GET %s: skipper refused the Host header (%s); set --host-header to a name in allowed_hosts", path, msg)
+		return fmt.Errorf("%s %s: skipper refused the Host header (%s); set --host-header to a name in allowed_hosts", method, path, msg)
 	}
-	return fmt.Errorf("GET %s: HTTP %d: %s", path, status, msg)
+	return fmt.Errorf("%s %s: HTTP %d: %s", method, path, status, msg)
 }
 
 // containerLogsPath is the unescaped container-log stream path of one stack; open escapes it.

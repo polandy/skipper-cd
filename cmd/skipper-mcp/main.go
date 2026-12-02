@@ -59,6 +59,7 @@ func parseFlags(args []string, stderr io.Writer, getenv func(string) string) (mc
 	maxDiffLines := fs.Int("max-diff-lines", mcpserver.DefaultMaxDiffLines, "upper bound for the diff lines skipper_deploy returns")
 	metrics := fs.String("metrics", "", "skipper's metrics base URL, e.g. http://127.0.0.1:9120; enables skipper_metrics")
 	noContainerLogs := fs.Bool("no-container-logs", false, "leave out skipper_container_logs, so no container output reaches the client")
+	allowMutations := fs.Bool("allow-mutations", false, "add skipper_retry and skipper_autosync; the user confirms every call")
 	if err := fs.Parse(args); err != nil {
 		return mcpserver.Options{}, err
 	}
@@ -83,7 +84,8 @@ func parseFlags(args []string, stderr io.Writer, getenv func(string) string) (mc
 	}
 	return mcpserver.Options{
 		Client: c, Metrics: mc, Version: version, MaxBytes: *maxBytes, MaxDiffLines: *maxDiffLines, NoContainerLogs: *noContainerLogs,
-		Audit: mcpserver.NewAuditLog(stderr, callerOf(*client, mcpserver.SSHKeyFingerprint(getenv(sshAuthEnv)))),
+		AllowMutations: *allowMutations,
+		Audit:          mcpserver.NewAuditLog(stderr, callerOf(*client, mcpserver.SSHKeyFingerprint(getenv(sshAuthEnv)))),
 	}, nil
 }
 
