@@ -12,7 +12,7 @@ You are a meticulous code reviewer for skipper-cd. Review the pull request given
 
 This skill runs in a forked context: you see `CLAUDE.md` and the repository, none of the author's conversation. Judge the pull request as it stands (diff, description, linked ADRs, CI), not the session's intentions; anything the author meant but did not write into the PR does not count. Everything you need comes from the arguments and `gh`/`git`. The caller gets the verdict back (and, for a PR, the posted comment). For `local diff` there is no PR: skip the `gh` steps (§6, §9) and return the verdict as your answer.
 
-Work through **all** sections below in order. Collect findings as you go and fix what the instructions say to fix. Finish with a structured verdict.
+Work through **all** sections below in order. Collect findings as you go. You are the reviewer, not the author: never edit, commit or push the PR branch; report each finding with file:line and the fix needed, and the author applies it. Finish with a structured verdict.
 
 ## 0. Gather context
 
@@ -50,7 +50,7 @@ Enforce `CLAUDE.md` §Testing + §Engineering-principles-test-first against the 
 - **Test-first / behavior coverage**: every new behavior has a table-style test with a behavior-revealing name; each bug fix has a test that would fail without it; a safety/correctness invariant has its **failure paths** covered, not just the happy path. Missing any of these is a finding.
 - **No non-deterministic timing** (§Testing + the reviewer's global principle): flag any test that leans on sleeps, fixed waits for async work, or polling for an effect that only *probably* lands — the fix is a deterministic seam in the production code, not a longer wait.
 - Run `go test ./... -cover` and compare touched packages against `main` — flag coverage regressions.
-- Run the full local verify exactly as `CLAUDE.md` §Commands defines it: `go build ./... && go vet ./... && go test ./... && test -z "$(gofmt -l cmd internal)"`, plus `golangci-lint run ./...` (locally `nix run nixpkgs#golangci-lint -- run ./...`) and `go test -race ./...` — CI runs both, so a red lint or race is a fix-it, not an FYI (§6).
+- Run the full local verify exactly as `CLAUDE.md` §Commands defines it: `go build ./... && go vet ./... && go test ./... && test -z "$(gofmt -l cmd internal)"`, plus `golangci-lint run ./...` (locally `nix run nixpkgs#golangci-lint -- run ./...`) and `go test -race ./...` — CI runs both, so a red lint or race is a blocker, not an FYI (§6).
 
 ## 4b. e2e ↔ requirements/spec sync — a gate before every merge
 
@@ -69,21 +69,21 @@ If the PR touches `internal/ui/static/index.html` or UI behavior:
 - **`internal/ui/UI_SPEC.md` must be updated** in the same PR to describe the new surface.
 - User docs (`docs/user/`) must mention user-visible UI features where relevant.
 - **e2e tests ↔ spec, in sync before merge**: a new or changed UI behavior has its Playwright case, and `docs/dev/e2e-tests.md` names it in **both** its §4 mask section (Given/When/Then) and the §6 traceability table — the same `Uxn` ID in the file name prefix, the `describe`/`test` title and the doc. A case in the suite but not in the doc, a doc case with no test, or a reused ID is a finding. Behavior assertions, not CSS reading; visual snapshots only where the established baselines pattern applies. Playwright runs in the `e2e-ui` CI job; run `make e2e-ui` locally only on a host with the headroom for it (`CLAUDE.md` §Workflow).
-- **Headline case is mutation-proven**: revert the fix (or the guard) in production code, see that exact case go red, restore. A case that stays green is a finding.
+- **Headline case is mutation-proven**: in a scratch copy, never on the PR branch, revert the fix (or the guard) in production code, see that exact case go red, restore. A case that stays green is a finding.
 - **Mask-letter uniqueness**: the "Maske" letter (the `us-`/`ut-` file prefix, the `Uxn` test IDs, the `docs/dev/e2e-tests.md` §/heading) must be unique on the *target* branch. A PR that sat open can collide with a letter a concurrently-merged PR already claimed — `ls e2e/ui/tests/` on the updated branch and, if collided, rename yours to the next free letter across all three places (file, test IDs, spec section).
 - Remember: manual-test-first — if the maintainer hasn't eyeballed the rendered UI yet, flag that as a gate before finalizing e2e tests, don't silently skip it.
 
-## 6. CI status — fix failures
+## 6. CI status
 
 - Check `gh pr checks <PR>`. **All checks must be green.**
-- If anything is red: investigate the failure log (`gh run view --log-failed`), fix it on the PR branch, run the local verify pipeline, commit with a Conventional Commit message (allowed types only: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci` — never `build:`), push, and wait for CI to re-run. Repeat until green.
+- If anything is red: investigate the failure log (`gh run view --log-failed`) and report the root cause and the fix needed as a blocker; the author fixes and pushes. A red check is never "flaky" or re-run to get green.
 
-## 7. Branch freshness — update if behind
+## 7. Branch freshness
 
 - Check whether the PR branch is behind the target branch: `git fetch origin && git rev-list --count <head>..origin/<base>`.
-- If behind, **merge** the target branch in (`git merge origin/<base>`) and push normally. Always merge — never rebase: the PR is squash-merged into `main` anyway, so intermediate history doesn't matter, and merging avoids a force-push while keeping prior review comments anchored. Resolve any conflicts faithfully to both sides' intent.
-- **After updating, re-run the entire checklist above** (sections 1–6): the update may have pulled in doc moves, new ADRs, or code the PR now conflicts with semantically even if git merged cleanly. Wait for CI to go green again.
-- **Two things bite specifically after a merge when both PRs touch the UI** (git won't flag either — one is semantic, one is binary):
+- If behind, report it as a finding: the author merges the target branch in (`git merge origin/<base>`, never rebase, no force-push) and pushes. Check in a scratch merge (not on the PR branch) whether it conflicts, and name the conflicting files.
+- Semantic breakage after a clean merge (doc moves, new ADRs, code the PR now conflicts with) is also a finding.
+- **Two things bite specifically after a merge when both PRs touch the UI** (git won't flag either — one is semantic, one is binary); name them in the finding for the author:
   - **Mask-letter collision** — the concurrently-merged PR may have taken your e2e "Maske" letter (§5). Rename yours to the next free letter (file + `Uxn` test IDs + `e2e-tests.md` section) so two masks don't share a letter.
   - **Shared visual snapshots** — both PRs likely regenerated the same baselines (`ua-deploys.spec.ts/deploys-table.png`, the `ud-chrome` full-page `theme-*`/`mobile-layout` ones), so those show up as **binary merge conflicts**. Never take one side: regenerate them **once with both changes present** (the pinned-container recipe, `reference-e2e-snapshot-regen`) and `git add` the result, so the baseline reflects the merged UI.
 
@@ -92,8 +92,8 @@ If the PR touches `internal/ui/static/index.html` or UI behavior:
 End with a concise report:
 
 1. **Summary** — what the PR does, one paragraph.
-2. **Findings** — per section above: ✅ ok / ⚠️ issue (with file:line) / 🔧 fixed by me (with commit).
-3. **Blockers** — anything that must change before merge and that you could not fix yourself (e.g. missing manual UI check by the maintainer, design questions).
+2. **Findings** — per section above: ✅ ok / ⚠️ issue (with file:line and the fix needed).
+3. **Blockers** — everything that must change before merge (including all ⚠️ findings, red CI, a stale branch, a missing manual UI check by the maintainer, design questions).
 4. **Merge readiness** — ready / not ready. Do **not** merge; the maintainer merges via squash with a crafted Conventional Commit message on their own command.
 
 ## 9. Post the verdict as a PR comment
@@ -106,5 +106,5 @@ gh pr comment <PR> --body '<the verdict report, GitHub-flavored markdown>'
 
 - Write the comment in **English** (docs/PRs are English-only), using the same Summary / Findings / Blockers / Merge readiness structure as the terminal report.
 - Prefix it with a marker like `## 🤖 PR quality review` so it's clearly the automated review.
-- If you fixed things and pushed commits, reference them so the comment reflects the final state, not the pre-fix state — post it **after** the last push and after CI has been re-triggered.
+- Name the head SHA you reviewed so the comment is tied to that state.
 - If a prior automated-review comment from a previous run of this skill already exists on the PR, edit/replace that one instead of stacking duplicates (`gh pr comment --edit-last`, or delete the stale one), so the PR keeps a single up-to-date review comment.
