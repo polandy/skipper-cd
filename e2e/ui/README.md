@@ -36,8 +36,7 @@ npx playwright test
   docker, free ports); `hold()`/`release()` gate a `compose up` so the
   `deploying` state is observable.
 - `fixtures/test.ts` — the `skipper` test fixture (fresh instance per test).
-- `tests/` — specs per UI mask (`ua-*` Deploys, `ub-*` Logs, `uc-*` Autosync,
-  `ud-*` chrome).
+- `tests/` — one spec per UI mask, each specified in `e2e-tests.md`.
 
 Tests select **only** on the `data-testid` hooks documented in
 [`../../internal/ui/UI_SPEC.md`](../../internal/ui/UI_SPEC.md).
