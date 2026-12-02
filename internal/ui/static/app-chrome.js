@@ -265,18 +265,13 @@ App.chrome = (function () {
   }
 
   // Live-health attention surface (ADR-0027): header beacon plus Deploys-view band, from attentionStacks(S.healthSnap).
-  // Incident badge (UI_SPEC.md "Incident badge"): recent bad outcomes from S.incidentsSnap, re-filtered on the 30s tick.
+  // Recent incidents (UI_SPEC.md "Incident badge"): bad outcomes from S.incidentsSnap, re-filtered on the 30s tick.
   const BAD_OUTCOME_STATUSES = [
     STATUS.FAILED,
     STATUS.ROLLED_BACK,
     STATUS.ROLLED_BACK_UNHEALTHY,
     STATUS.HEAL_EXHAUSTED,
   ];
-  // The header carries one Attention badge: unhealthy stacks now plus recent incidents, both listed in its popover.
-  function renderIncidentBadge() {
-    renderAttentionBadge();
-  }
-
   // Update badge (ADR-0054, UI_SPEC.md "Updates filter"): counts rendered roster rows so it matches the filter; a filter, never a trigger.
   const updateBadge = document.getElementById('update-badge');
   const updateBadgeCount = document.getElementById('update-badge-count');
@@ -428,7 +423,7 @@ App.chrome = (function () {
           });
       }
       // The 24h window ages out here; the snapshot only republishes after runs.
-      renderIncidentBadge();
+      renderAttentionBadge();
     }, 30000);
 
     stackSearchBtn.addEventListener('click', function () {
@@ -715,7 +710,7 @@ App.chrome = (function () {
     jumpToStack,
     switchView,
     flashRow,
-    renderIncidentBadge,
+    renderAttentionBadge,
     renderUpdateBadge,
     renderHealthAttention,
     activeView: function () {
