@@ -2438,7 +2438,6 @@
   .oc-status { color: var(--text-muted); margin-left: auto; white-space: nowrap; }
   .orphan-cont.filtered-out { display: none !important; }
   .orphan-item.filtered-out { display: none !important; }
-  body.view-logs #orphans { display: none !important; }
 
   .stack-row {
     display: grid;
@@ -2520,7 +2519,7 @@
   body.view-logs #log-pane.clog-body { font-size: 12px; }
   /* position: relative anchors the "N new lines" pill; on `body.view-logs #log-view` it would out-specify the fullscreen rule's `position: fixed`, hence the :not(.clog-fullscreen) rule. */
   #log-view:not(.clog-fullscreen) { position: relative; }
-  body.view-logs #deploy-table, body.view-logs #empty-state, body.view-logs #disabled-stacks { display: none !important; }
+  body.view-logs #deploy-table, body.view-logs #empty-state { display: none !important; }
   /* Shown on .revealed (the deploys/stacks filter bars' class), the opposite polarity of .clog-search's .clog-hide. */
   #log-filter-wrap { display: none; }
   #log-filter-wrap.revealed { display: flex; }
@@ -2575,8 +2574,7 @@
   /* Stacks view (roster, docs/dev/stack-roster-spec.md) */
   #stacks-view { display: none; }
   body.view-stacks #stacks-view { display: block; }
-  body.view-stacks #deploy-table, body.view-stacks #empty-state,
-  body.view-stacks #disabled-stacks, body.view-stacks #orphans { display: none !important; }
+  body.view-stacks #deploy-table, body.view-stacks #empty-state { display: none !important; }
   /* Fullscreen is a fixed overlay whose `display: flex` would outrank `#log-view { display: none }` and cover another view; applyView clears the class, this is the backstop. */
   body:not(.view-logs) #log-view { display: none !important; }
 

@@ -22,7 +22,6 @@ App.stream = (function () {
     initialStateIsSettled,
     updateDeployingIndicator,
     applyQueueSnapshot,
-    applyOrphansSnapshot,
     handleEvent,
     refilterDeploys,
   } = deploys;
@@ -164,7 +163,7 @@ App.stream = (function () {
         break;
       case 'orphans':
         S.orphansSnap = (d && d.orphans) || [];
-        applyOrphansSnapshot();
+        roster.renderOrphans();
         break;
       case 'peers':
         applyPeers(d);

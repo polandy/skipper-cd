@@ -1412,7 +1412,7 @@ function deployFactsHTML(evt, o) {
   ]);
 }
 
-// o: host, logs, logHost, jump, nowMs, repoBase, commits (the loaded diff's), queueReason, tab.
+// o: host, logs, logHost, jump, nowMs, repoBase, commits (the loaded diff's), queueReason, hold (HOLD.*), tab.
 function deployPanelHTML(evt, o) {
   const opts = o || {};
   const ago = evt.timestamp
@@ -1421,7 +1421,7 @@ function deployPanelHTML(evt, o) {
   const meta = [ago, evt.duration_ms > 0 ? formatDuration(evt.duration_ms) : '']
     .filter(Boolean)
     .join(' · ');
-  const lines = deployVerdict(evt, { queueReason: opts.queueReason });
+  const lines = deployVerdict(evt, { queueReason: opts.queueReason, hold: opts.hold });
   const tabs = deployTabs(evt, { commits: (opts.commits || []).length });
   return (
     detailHeadHTML({
@@ -1434,7 +1434,9 @@ function deployPanelHTML(evt, o) {
       jump: opts.jump,
       jumpView: 'stacks',
     }) +
-    (lines.length ? verdictHTML(lines, evt.stack, { logHost: opts.logHost }) : '') +
+    (lines.length
+      ? verdictHTML(lines, evt.stack, { logHost: opts.logHost, canRetry: !opts.logHost })
+      : '') +
     deployFactsHTML(evt, opts) +
     (tabs.length ? tabsHTML(tabs, opts.tab, DEPLOY_DETAIL_ID) : '') +
     tabPaneHTML(tabs, opts.tab, DEPLOY_DETAIL_ID)

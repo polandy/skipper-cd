@@ -131,7 +131,7 @@ carry it with no schema change.
 
 - **Disabled line** — the `stacks` SSE snapshot (`{"disabled": [...]}`,
   published on connect and after every deploy run) drives a quiet chip line
-  below the deploy table (`data-testid="disabled-stacks"`); hidden when
+  in the Stacks view (`data-testid="disabled-stacks"`); hidden when
   empty and in the logs view. Deliberately not table rows — the table is an
   event log, a disabled stack has no events.
 - **`_config` row** — file-level failures render through the ordinary

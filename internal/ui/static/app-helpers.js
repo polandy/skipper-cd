@@ -1624,6 +1624,22 @@ function deployRowCause(status, error, queueReason) {
 
 const DEPLOY_HELD = 'The change is held. ' + HELD_RELEASE;
 
+// ctx.hold: HOLD.active (the stack's hold is this event's), HOLD.released (it is gone: drop the sentence), else unknown (a peer's, shown as recorded).
+const HOLD = Object.freeze({ active: 'active', released: 'released' });
+
+function heldSentence(ctx) {
+  return ctx.hold === HOLD.released ? '' : DEPLOY_HELD;
+}
+
+function withHold(ctx, line) {
+  if (ctx.hold === HOLD.active) line.action = { kind: 'retry' };
+  return line;
+}
+
+function joinSub(lead, tail) {
+  return lead && tail ? lead + ' ' + tail : lead || tail;
+}
+
 function deployOutcomeVerdict(evt, ctx) {
   const f = deployFailure(evt.error);
   switch (evt.status) {
@@ -1636,30 +1652,36 @@ function deployOutcomeVerdict(evt, ctx) {
         sub =
           'Nothing was touched; the running version stays. skipper retries after a backoff and holds the change after the third failure.';
       } else if (f.rollback === ROLLBACK_OUTCOME_FAILED) {
-        sub = 'The rollback failed too: ' + f.restored + '. ' + DEPLOY_HELD;
+        sub = joinSub('The rollback failed too: ' + f.restored + '.', heldSentence(ctx));
       } else {
-        sub = 'The new containers are left running. ' + DEPLOY_HELD;
+        sub = joinSub('The new containers are left running.', heldSentence(ctx));
       }
-      return verdictLine('failed', 'danger', head, f.cause, sub);
+      return withHold(ctx, verdictLine('failed', 'danger', head, f.cause, sub));
     }
     case STATUS.ROLLED_BACK:
-      return verdictLine(
-        'rolled_back',
-        'rollback',
-        'Rolled back to ' + rollbackTarget(evt) + '.',
-        failedAt(f),
-        'The previous version is running' +
-          (evt.health_gated ? ' and healthy' : '') +
-          '. ' +
-          DEPLOY_HELD,
+      return withHold(
+        ctx,
+        verdictLine(
+          'rolled_back',
+          'rollback',
+          'Rolled back to ' + rollbackTarget(evt) + '.',
+          failedAt(f),
+          joinSub(
+            'The previous version is running' + (evt.health_gated ? ' and healthy' : '') + '.',
+            heldSentence(ctx),
+          ),
+        ),
       );
     case STATUS.ROLLED_BACK_UNHEALTHY:
-      return verdictLine(
-        'rolled_back',
-        'danger',
-        'Rolled back, but the restored version is unhealthy too.',
-        failedAt(f),
-        (f.restored ? f.restored + '. ' : '') + DEPLOY_HELD,
+      return withHold(
+        ctx,
+        verdictLine(
+          'rolled_back',
+          'danger',
+          'Rolled back, but the restored version is unhealthy too.',
+          failedAt(f),
+          joinSub(f.restored ? f.restored + '.' : '', heldSentence(ctx)),
+        ),
       );
     case STATUS.BLOCKED: {
       const dep = (evt.error || '').match(DEPLOY_BLOCKED);
@@ -1703,7 +1725,16 @@ function deployOutcomeVerdict(evt, ctx) {
       );
     }
     case STATUS.HELD:
-      return verdictLine('held', 'danger', 'Held.', evt.error || '', HELD_RELEASE);
+      return withHold(
+        ctx,
+        verdictLine(
+          'held',
+          'danger',
+          'Held.',
+          evt.error || '',
+          ctx.hold === HOLD.released ? '' : HELD_RELEASE,
+        ),
+      );
     default:
       return null;
   }
@@ -1811,6 +1842,7 @@ if (typeof module !== 'undefined' && module.exports) {
     deployFailure,
     deployRowCause,
     deployVerdict,
+    HOLD,
     changedFileCount,
     deployTabs,
     diffStat,

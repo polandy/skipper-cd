@@ -2030,6 +2030,16 @@ test('deployPanelHTML: head, then the verdict before facts, tabs and the pane', 
   assert.match(html, /data-tab="output" aria-selected="false"/);
 });
 
+test('deployPanelHTML: the retry button shows only while the hold exists', () => {
+  const opts = { nowMs: DEPLOY_NOW, tab: 'changes' };
+  const active = r.deployPanelHTML(FAILED_EVT, { ...opts, hold: 'active' });
+  assert.match(active, /class="[^"]*retry-btn/);
+  const released = r.deployPanelHTML(FAILED_EVT, { ...opts, hold: 'released' });
+  assert.doesNotMatch(released, /retry-btn/);
+  const peer = r.deployPanelHTML(FAILED_EVT, { ...opts, hold: 'active', logHost: 'nuc' });
+  assert.doesNotMatch(peer, /retry-btn/);
+});
+
 test('deployPanelHTML: a success has no verdict', () => {
   const html = r.deployPanelHTML(
     { ...FAILED_EVT, status: 'success', error: '' },

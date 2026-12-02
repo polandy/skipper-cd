@@ -38,9 +38,11 @@ type Project struct {
 
 // Orphan is one non-managed project (or stale state entry) surfaced to the UI.
 type Orphan struct {
-	Project    string      `json:"project"`
-	Class      Class       `json:"class"`
-	WorkingDir string      `json:"working_dir,omitempty"`
+	Project    string `json:"project"`
+	Class      Class  `json:"class"`
+	WorkingDir string `json:"working_dir,omitempty"`
+	// RepoPath is WorkingDir relative to the repo clone, empty when it lies outside it.
+	RepoPath   string      `json:"repo_path,omitempty"`
 	ConfigFile string      `json:"config_file,omitempty"`
 	Volumes    []string    `json:"volumes,omitempty"`
 	Containers []Container `json:"containers,omitempty"`
@@ -56,6 +58,8 @@ type Snapshot struct {
 
 // Managed is the expected set; matching is by working_dir, project names are display-only.
 type Managed struct {
+	// RepoDir is the repo clone; orphan paths under it are shown relative to it.
+	RepoDir string
 	// BaseDir is stacks_base_dir; an unmatched project under it is a former stack.
 	BaseDir string
 	// ActiveDirs holds each active stack's project dir — a match is managed.
@@ -80,6 +84,7 @@ func Classify(projects []Project, m Managed) Snapshot {
 			Project:    p.Name,
 			Class:      Unmanaged,
 			WorkingDir: p.WorkingDir,
+			RepoPath:   repoRelative(p.WorkingDir, m.RepoDir),
 			ConfigFile: p.ConfigFile,
 			Volumes:    p.Volumes,
 			Containers: p.Containers,
@@ -99,6 +104,7 @@ func Classify(projects []Project, m Managed) Snapshot {
 			Project:    name,
 			Class:      Orphaned,
 			WorkingDir: dir,
+			RepoPath:   repoRelative(dir, m.RepoDir),
 			Prunable:   true,
 			StateOnly:  true,
 		})
@@ -106,6 +112,18 @@ func Classify(projects []Project, m Managed) Snapshot {
 
 	sort.Slice(orphans, func(i, j int) bool { return orphans[i].Project < orphans[j].Project })
 	return Snapshot{Orphans: orphans}
+}
+
+// repoRelative returns path relative to repoDir, or "" when it lies outside it.
+func repoRelative(path, repoDir string) string {
+	if !underDir(path, repoDir) {
+		return ""
+	}
+	rel, err := filepath.Rel(repoDir, path)
+	if err != nil || rel == "." {
+		return ""
+	}
+	return rel
 }
 
 // underDir reports whether path lies at or under base; an empty base never matches.

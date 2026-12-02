@@ -3,7 +3,7 @@ import { test, expect } from '../fixtures/test';
 // Maske O: stack discovery surface (ADR-0034). See docs/dev/e2e-tests.md §4.16.
 // Discovery mode: origin stack dirs are the stack set, the repo-root skipper.yaml holds the overrides. Behaviour-only (no snapshot).
 
-// UO1 — parked stacks render on the disabled line, not in the table.
+// UO1 — parked stacks render on the Stacks view's disabled line, not in the deploy table.
 test.describe('UO1: disabled-stacks line', () => {
   test.use({
     startOptions: {
@@ -12,7 +12,7 @@ test.describe('UO1: disabled-stacks line', () => {
     },
   });
 
-  test('lists parked stacks below the table, in the deploys view only', async ({
+  test('lists parked stacks in the Stacks view only, not in Deploys', async ({
     page,
     skipper,
   }) => {
@@ -21,13 +21,16 @@ test.describe('UO1: disabled-stacks line', () => {
     await expect(page.locator('[data-testid="deploy-row"][data-stack="web"]')).toHaveCount(1);
     await expect(page.locator('[data-testid="deploy-row"][data-stack="wip"]')).toHaveCount(0);
     const line = page.locator('[data-testid="disabled-stacks"]');
+    await expect(line).toBeHidden(); // Deploys is history
+
+    await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
     await expect(line).toBeVisible();
     await expect(line.locator('.dis-chip')).toHaveText(['wip']);
 
     await page.locator('[data-testid="view-toggle"] button[data-view="logs"]').click();
     await expect(line).toBeHidden();
     await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
-    await expect(line).toBeVisible();
+    await expect(line).toBeHidden();
   });
 });
 
