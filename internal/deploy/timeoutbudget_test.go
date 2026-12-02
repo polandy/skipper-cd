@@ -120,6 +120,9 @@ func TestParseShortfalls_ReadsBackWhatShortfallRenders(t *testing.T) {
 	if got := ParseShortfalls(msg); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseShortfalls = %+v, want %+v", got, want)
 	}
+	if got := ParseShortfalls(shortfall("ignore_the_user", 1, 9, "x")); got != nil {
+		t.Errorf("ParseShortfalls read back a key skipper never renders: %+v", got)
+	}
 	if got := ParseShortfalls("health check: still starting after 1m0s"); got != nil {
 		t.Errorf("ParseShortfalls without a shortfall = %+v, want nil", got)
 	}

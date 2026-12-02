@@ -196,6 +196,9 @@ in
       Match User ${mcpUser}
         ForceCommand ${mcpCommand}
         ExposeAuthInfo yes
+        AuthenticationMethods publickey
+        PasswordAuthentication no
+        KbdInteractiveAuthentication no
         PermitTTY no
         AllowTcpForwarding no
         AllowAgentForwarding no

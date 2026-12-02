@@ -89,6 +89,7 @@ let
       metricsFlag = lib.hasInfix "--metrics" key;
       forceCommand = lib.hasInfix "Match User skipper-mcp" sshd && lib.hasInfix "ForceCommand ${bin}" sshd;
       exposeAuthInfo = lib.hasInfix "ExposeAuthInfo yes" sshd;
+      keysOnly = lib.hasInfix "AuthenticationMethods publickey" sshd && lib.hasInfix "PasswordAuthentication no" sshd;
       noTty = lib.hasInfix "PermitTTY no" sshd;
       noForwarding = lib.hasInfix "AllowTcpForwarding no" sshd;
       # Positive control: the main service is unaffected by mcp.

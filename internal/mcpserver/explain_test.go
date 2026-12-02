@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/nixos"
+	"github.com/polandy/skipper-cd/internal/peers"
 	"github.com/polandy/skipper-cd/internal/roster"
 )
 
@@ -129,7 +131,7 @@ func TestExplain_Rules(t *testing.T) {
 			name: "a timeout warning older than the newest success is not reported",
 			fake: func() *fakeSkipper {
 				f := fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess, LastAt: &at})
-				f.logs.Append(t0, "WARN", "timeout below the compose healthcheck budget: rollout.timeout_seconds: 20 is below the compose healthcheck budget of 90s (x), so y — remove the key to wait the budget, or set it to at least 90",
+				f.logs.Append(t0, "WARN", "timeout below the compose healthcheck budget: rollout.health_timeout_seconds: 20 is below the compose healthcheck budget of 90s (x), so y — remove the key to wait the budget, or set it to at least 90",
 					map[string]string{"stack": "app"})
 				f.add(events.DeployEvent{ID: 1, Timestamp: at, Stack: "app", Status: events.StatusSuccess})
 				return f
@@ -246,11 +248,11 @@ func TestExplain_Rules(t *testing.T) {
 			fake: func() *fakeSkipper {
 				f := fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess})
 				f.logs.Append(t0, "INFO", deploy.BootstrapPullSkipped, map[string]string{"stack": "app"})
-				f.logs.Append(t0, "WARN", "timeout below the compose healthcheck budget: rollout.timeout_seconds: 20 is below the compose healthcheck budget of 90s (x), so y — remove the key to wait the budget, or set it to at least 90",
+				f.logs.Append(t0, "WARN", "timeout below the compose healthcheck budget: rollout.health_timeout_seconds: 20 is below the compose healthcheck budget of 90s (x), so y — remove the key to wait the budget, or set it to at least 90",
 					map[string]string{"stack": "app"})
 				return f
 			},
-			stack: "app", codes: []string{codeTimeoutBelowBudget, codeBootstrapRun}, reason: "rollout.timeout_seconds", steps: []string{"at least 90"},
+			stack: "app", codes: []string{codeTimeoutBelowBudget, codeBootstrapRun}, reason: "rollout.health_timeout_seconds", steps: []string{"at least 90"},
 		},
 		{
 			name: "unhealthy without a failed deploy",
@@ -366,6 +368,21 @@ func TestExplain_PeerHostReadsNoLocalLog(t *testing.T) {
 	}
 	if slices.Contains(f.paths(), "GET "+pathLogs) {
 		t.Errorf("a peer explain read the primary's log: %v", f.paths())
+	}
+}
+
+func TestExplain_PeerClaimsOnlyWhatItSees(t *testing.T) {
+	at := t0.Add(time.Minute)
+	f := fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess})
+	stacks := roster.State{Roster: []roster.Entry{{Name: "web", LastStatus: events.StatusSuccess, LastAt: &at}}}
+	f.states[events.StatePeers] = peers.State{Self: "primary", Peers: []peers.PeerView{{
+		Name: "edge", Reachable: true, LastSeen: &at, State: map[string]json.RawMessage{events.StateStacks: mustJSON(t, stacks)}}}}
+	out, _ := explain(t, f, map[string]any{"stack": "web", "host": "edge"})
+	if got := codes(out); !slices.Equal(got, []string{codeNothingUnusual}) {
+		t.Fatalf("codes = %v", got)
+	}
+	if r := out.Findings[0].Reason; !strings.Contains(r, "not visible for a peer host") || strings.Contains(r, "paused or queued") {
+		t.Errorf("reason = %q", r)
 	}
 }
 

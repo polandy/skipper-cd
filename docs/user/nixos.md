@@ -112,7 +112,7 @@ The sandbox depends on `nixosRebuild`:
 
 ### MCP Over SSH
 
-`services.skipper-cd.mcp` sets up [skipper-mcp](mcp.md) for an AI agent on your workstation: a system user `skipper-mcp` with no extra groups, each key forced to run `skipper-mcp` (`restrict,command=…`), and a `Match User skipper-mcp` block in `sshd_config` with the same `ForceCommand`, `ExposeAuthInfo yes` for the audit log, no TTY and no forwarding. It needs `services.openssh.enable = true`.
+`services.skipper-cd.mcp` sets up [skipper-mcp](mcp.md) for an AI agent on your workstation: a system user `skipper-mcp` with no extra groups, each key forced to run `skipper-mcp` (`restrict,command=…`), and a `Match User skipper-mcp` block in `sshd_config` with the same `ForceCommand`, `ExposeAuthInfo yes` for the audit log, public-key authentication only, no TTY and no forwarding. It needs `services.openssh.enable = true`.
 
 ```nix
 services.skipper-cd.mcp = {

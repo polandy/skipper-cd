@@ -182,11 +182,18 @@ func (t *tools) explainOn(ctx context.Context, v *view, stack string) (*explainO
 		if e.LastStatus == "" {
 			x.add(codeNeverDeployed, "No deploy of this stack is recorded yet.")
 		} else {
-			x.add(codeNothingUnusual, "Nothing stands out: the last deploy was "+string(e.LastStatus)+", nothing is held, paused or queued.",
-				evidence{Source: sourceRoster, Field: "last_status", Value: string(e.LastStatus)})
+			x.add(codeNothingUnusual, nothingUnusual(v, e.LastStatus), evidence{Source: sourceRoster, Field: "last_status", Value: string(e.LastStatus)})
 		}
 	}
 	return t.explained(v, e.Name, x), nil
+}
+
+// nothingUnusual words the absence of findings; a peer view has no autosync, queue or log, so it claims only what it sees.
+func nothingUnusual(v *view, last events.Status) string {
+	if v.isPeer() {
+		return "Nothing stands out: the last deploy was " + string(last) + " and nothing is held; autosync, queue and skipper's log are not visible for a peer host."
+	}
+	return "Nothing stands out: the last deploy was " + string(last) + ", nothing is held, paused or queued."
 }
 
 // explained finishes the answer as of the injected clock.
