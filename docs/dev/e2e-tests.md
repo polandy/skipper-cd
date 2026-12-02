@@ -1363,6 +1363,9 @@ overlays leave the rendered pixels unchanged); the 44px touch-screen targets do
 - **UAA7 — Touch targets.** Under `hasTouch` (so `pointer: coarse` matches — the
   test asserts it), every `.dp-act` and `.dp-tab` of an open deploy detail and the
   drawer close button measure at least 44px.
+- **UAA8 — Head action names.** In an open deploy detail every icon-only head
+  action (`.dp-head .dp-act`) carries a non-empty `aria-label`, and the
+  `jump-btn` label starts with `Show in `.
 
 ### 4.29 UI — Maske AB: Always-visible search trigger (T3.11)
 
@@ -2671,6 +2674,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAA5** | the host-mono chip filters from the keyboard | `uaa-a11y.spec.ts` |
 | **UAA6** | a drawer closes from its close button and returns focus | `uaa-a11y.spec.ts` |
 | **UAA7** | touch targets | `uaa-a11y.spec.ts` |
+| **UAA8** | detail head actions carry an aria-label | `uaa-a11y.spec.ts` |
 | **UAB1** | the header magnifier opens and closes the deploys filter | `uab-search-trigger.spec.ts` |
 | **UAB2** | the magnifier opens the stacks (roster) filter | `uab-search-trigger.spec.ts` |
 | **UAB3** | the magnifier opens the in-log search on the Logs view | `uab-search-trigger.spec.ts` |
