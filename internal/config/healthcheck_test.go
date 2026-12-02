@@ -121,8 +121,6 @@ stacks:
 	}
 }
 
-// A nil deploy_health_check (absent) is not "disabled" — absence means the
-// automatic compose-healthcheck gate (ADR-0046) may still apply.
 func TestHealthCheck_NilIsNotDisabled(t *testing.T) {
 	var hc *config.HealthCheck
 	if hc.IsDisabled() {
@@ -130,10 +128,7 @@ func TestHealthCheck_NilIsNotDisabled(t *testing.T) {
 	}
 }
 
-// A null/empty deploy_health_check value must stay nil (absent), NOT decode
-// into a disabled gate: yaml.v3 skips UnmarshalYAML for a null value on a
-// pointer field, so absence keeps the automatic gate free to apply. Locks in
-// that subtlety against a refactor of the custom UnmarshalYAML.
+// yaml.v3 skips UnmarshalYAML for null on a pointer, so null stays absent rather than disabled.
 func TestLoad_HealthCheckNullIsAbsent(t *testing.T) {
 	for _, val := range []string{"", " null", " ~"} {
 		content := `

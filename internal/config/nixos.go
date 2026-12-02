@@ -9,24 +9,19 @@ import (
 
 // NixOS change detection modes (nixos_rebuild.change_detection).
 const (
-	// NixOSChangeDetectionFiles rebuilds when any *.nix file or flake.lock in
-	// the repository changed.
+	// NixOSChangeDetectionFiles rebuilds when any *.nix file or flake.lock changed.
 	NixOSChangeDetectionFiles = "files"
-	// NixOSChangeDetectionDerivation rebuilds when the derivation of the
-	// host's system changed (ADR-0065). The default.
+	// NixOSChangeDetectionDerivation rebuilds when the system derivation changed (ADR-0065); the default.
 	NixOSChangeDetectionDerivation = "derivation"
 )
 
-// NixOSRebuild configures automatic NixOS rebuilds when the host's
-// configuration in the repository changes.
+// NixOSRebuild configures automatic NixOS rebuilds.
 type NixOSRebuild struct {
 	Enabled *bool  `yaml:"enabled"` // nil = true when section present
 	Flake   string `yaml:"flake"`   // e.g. ".#host-a", required when enabled
-	// ChangeDetection is NixOSChangeDetectionDerivation (also when empty) or
-	// NixOSChangeDetectionFiles.
+	// ChangeDetection is NixOSChangeDetectionDerivation (also when empty) or NixOSChangeDetectionFiles.
 	ChangeDetection string `yaml:"change_detection"`
-	// TimeoutSeconds bounds the rebuild unit's runtime; 0 means
-	// DefaultNixOSRebuildTimeoutSeconds.
+	// TimeoutSeconds bounds the rebuild unit; 0 means DefaultNixOSRebuildTimeoutSeconds.
 	TimeoutSeconds int `yaml:"timeout_seconds"`
 }
 
@@ -41,9 +36,7 @@ func (n *NixOSRebuild) Timeout() time.Duration {
 	return time.Duration(n.TimeoutSeconds) * time.Second
 }
 
-// IsEnabled returns whether NixOS rebuild is enabled.
-// Section omitted → disabled. Section present without enabled key → enabled.
-// Explicit enabled value → that value.
+// IsEnabled is false for an omitted section, true for one without enabled:, else the explicit value.
 func (n *NixOSRebuild) IsEnabled() bool {
 	if n == nil {
 		return false
@@ -54,8 +47,7 @@ func (n *NixOSRebuild) IsEnabled() bool {
 	return *n.Enabled
 }
 
-// ComparesDerivation reports whether the rebuild decision compares the
-// system derivation rather than the nix file hashes.
+// ComparesDerivation reports whether rebuilds compare the system derivation rather than file hashes.
 func (n *NixOSRebuild) ComparesDerivation() bool {
 	return n != nil && n.ChangeDetection != NixOSChangeDetectionFiles
 }

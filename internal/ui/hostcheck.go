@@ -6,16 +6,7 @@ import (
 	"strings"
 )
 
-// RequireAllowedHost wraps a handler so it answers only requests whose Host
-// header names this server (ADR-0067).
-//
-// RequireSameOrigin compares Origin against Host, which DNS rebinding defeats:
-// a page on attacker.example that rebinds its name to skipper's IP is
-// same-origin from the browser's view, so it can read every GET API and pass
-// the POST guard. Its requests still carry `Host: attacker.example`, and that
-// is what this refuses. An entry with a port matches only that host:port; one
-// without matches the name on any port. With no entries every Host is
-// answered, as before the setting existed.
+// RequireAllowedHost refuses requests whose Host does not name this server (ADR-0067): DNS rebinding defeats RequireSameOrigin but not this.
 func RequireAllowedHost(allowed []string, next http.Handler) http.Handler {
 	if len(allowed) == 0 {
 		return next
@@ -34,8 +25,7 @@ func RequireAllowedHost(allowed []string, next http.Handler) http.Handler {
 	})
 }
 
-// normalizeHost lower-cases a host[:port] and bracket-strips a bare IPv6
-// literal, so "::1", "[::1]" and "[::1]:8080" compare by the same name.
+// normalizeHost lower-cases and bracket-strips IPv6, so "::1" and "[::1]:8080" compare by the same name.
 func normalizeHost(h string) string {
 	h = strings.ToLower(h)
 	if _, _, err := net.SplitHostPort(h); err == nil {

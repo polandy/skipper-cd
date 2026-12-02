@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// notHashed lists the Stack fields that deliberately stay out of ConfigHash:
-// editing them must never redeploy.
+// notHashed lists the Stack fields that stay out of ConfigHash so editing them never redeploys.
 var notHashed = map[string]bool{
 	"Name":        true, // identity, not config
 	"Icon":        true,

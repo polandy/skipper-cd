@@ -37,9 +37,7 @@ func TestAutosyncHandler_GetReturnsSnapshot(t *testing.T) {
 	}
 }
 
-// The UI orders the POST response against the SSE broadcast by the snapshot's
-// `version`, so the field has to be on the wire under that name and be higher in
-// the response to a change than in the state that preceded it.
+// The UI orders the POST response against the SSE broadcast by `version`, so it must be on the wire and increase.
 func TestAutosyncHandler_SnapshotCarriesVersionOnTheWire(t *testing.T) {
 	ctrl := autosync.NewController(boolPtr(true), nil)
 	h := AutosyncHandler(ctrl, orderOf("gitea"), func() {}, func() {})
@@ -166,9 +164,6 @@ func captureLog(t *testing.T, fn func()) string {
 	return buf.String()
 }
 
-// An autosync toggle decides whether a stack deploys at all, and it used to
-// leave no trace: neither "who paused this" nor, when chasing the UC11 flake,
-// "did the write even arrive" could be answered from the log.
 func TestAutosyncHandler_PostLogsTheChange(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -190,11 +185,7 @@ func TestAutosyncHandler_PostLogsTheChange(t *testing.T) {
 			wantEffective: "effective=false",
 		},
 		{
-			// A per-stack override wins over the global switch in both
-			// directions (ADR-0019), so enabling one stack while global is off
-			// really does resume it — the logged effective value is read back
-			// from the controller rather than echoed from the request, which is
-			// what makes it a record of what happened.
+			// The logged effective value is read back from the controller, not echoed from the request.
 			name:          "enabling a stack while global is off",
 			body:          `{"scope":"stack","stack":"web","enabled":true}`,
 			wantSubstrs:   []string{"autosync set", "stack=web", "enabled=true"},

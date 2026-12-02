@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-// TestCyclicStacks covers the peel both modes now share: the host config
-// rejects the whole file on a cycle, stack discovery fails only the stacks
-// named, and both must agree on which stacks those are.
+// TestCyclicStacks checks that the host config and discovery agree on which stacks are cyclic.
 func TestCyclicStacks(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -29,8 +27,6 @@ func TestCyclicStacks(t *testing.T) {
 			want:   []string{"a"},
 		},
 		{
-			// Downstream of a cycle cannot be ordered either, so it is reported
-			// with it rather than deployed against an unresolved dependency.
 			name: "a dependent of a cycle is stuck with it",
 			stacks: []Stack{
 				{Name: "a", DependsOn: []string{"b"}},
@@ -40,8 +36,7 @@ func TestCyclicStacks(t *testing.T) {
 			want: []string{"a", "b", "web"},
 		},
 		{
-			// Discovery drops a broken stack before this runs; its dependents
-			// must not all read as cyclic just because the name is gone.
+			// Discovery drops a broken stack first; its dependents must not read as cyclic.
 			name:   "a dependency outside the set does not make a stack cyclic",
 			stacks: []Stack{{Name: "web", DependsOn: []string{"gone"}}},
 		},

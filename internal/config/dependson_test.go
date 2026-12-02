@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// depends_on validation (ADR-0032): entries must name other configured stacks
-// and the graph must be acyclic, so a broken graph fails at load time instead
-// of surfacing as runtime behaviour.
-
 func TestLoad_AcceptsDependsOn(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
@@ -88,8 +84,7 @@ stacks:
 }
 
 func TestLoad_RejectsDependsOnReservedNixosKey(t *testing.T) {
-	// _nixos is implicitly first for every stack (Invariant 4) and cannot be a
-	// declared dependency.
+	// _nixos is implicitly first (Invariant 4) and cannot be a declared dependency.
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
 stacks_base_dir: modules

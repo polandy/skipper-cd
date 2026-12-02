@@ -20,23 +20,16 @@ import (
 	"github.com/polandy/skipper-cd/internal/uitheme"
 )
 
-// sseTestTimeout bounds waits on SSE output a correct handler is guaranteed
-// to produce; a passing run never depends on it, only a broken handler hits it.
+// sseTestTimeout only bounds a broken handler; a passing run never depends on it.
 const sseTestTimeout = 5 * time.Second
 
-// sseWriter is the ResponseWriter the SSE tests hand to the blocking handler:
-// it buffers writes under a lock and signals each one, so a test waits for a
-// specific frame to be written instead of sleeping — the deterministic seam
-// replacing wall-clock waits (the awaited frames are guaranteed output, the
-// wait is on delivery, not time).
+// sseWriter signals each write so a test waits for a guaranteed frame instead of sleeping.
 type sseWriter struct {
 	mu     sync.Mutex
 	buf    bytes.Buffer
 	header http.Header
 	wrote  chan struct{}
-	// onWrite, when set, sees each chunk before it is buffered — from the
-	// handler's own goroutine, so a test can publish synchronously at an exact
-	// point in the handler's output sequence.
+	// onWrite runs on the handler's goroutine, so a test can publish at an exact point in the output.
 	onWrite func(chunk string)
 }
 
@@ -70,8 +63,7 @@ func (w *sseWriter) Body() string {
 	return w.buf.String()
 }
 
-// waitFor blocks until substr appears in the output, re-checking only when a
-// new write lands.
+// waitFor blocks until substr appears in the output.
 func (w *sseWriter) waitFor(t *testing.T, substr string) {
 	t.Helper()
 	deadline := time.After(sseTestTimeout)
@@ -87,18 +79,10 @@ func (w *sseWriter) waitFor(t *testing.T, substr string) {
 	}
 }
 
-// sseSyncedMarker is the end-of-replay frame the deploy stream always writes;
-// it is written after the live subscriptions are established, so a test that
-// waits for it may publish knowing the handler is provably listening.
+// sseSyncedMarker is written after the live subscriptions exist, so waiting for it proves the handler listens.
 const sseSyncedMarker = "event: synced\n"
 
-// serveSSE runs the blocking SSE handler in a goroutine. A non-empty `ready`
-// substring is awaited before `during` runs, so a publish from `during`
-// provably lands on an established subscription; each `await` substring is
-// then awaited before cancelling, so live frames are asserted on delivery,
-// never raced. Output written before the handler's live loop needs no await —
-// the loop is the first point a cancel can take effect. Reading the writer
-// afterwards is race-free because the handler has returned.
+// serveSSE runs the handler, awaits ready before during, then each await before cancelling, so live frames are asserted on delivery.
 func serveSSE(t *testing.T, handler http.Handler, req *http.Request, ready string, during func(), await ...string) *sseWriter {
 	t.Helper()
 	ctx, cancel := context.WithCancel(req.Context())
@@ -376,8 +360,7 @@ func TestServiceWorkerHandler_InjectsCacheID(t *testing.T) {
 	if strings.Contains(body, "__VERSION__") {
 		t.Error("service worker still contains the __VERSION__ placeholder")
 	}
-	// The commit must be part of the cache id so two feature-branch builds that
-	// share a release semver still bust the app-shell cache.
+	// Two feature-branch builds can share a semver, so the commit must bust the cache.
 	if !strings.Contains(body, "9.9.9-cafef00d") {
 		t.Error("service worker does not contain the version-commit cache id")
 	}
@@ -401,11 +384,7 @@ func TestIconsHandler_ServesPNG(t *testing.T) {
 	}
 }
 
-// TestIconsHandler_DoesNotServeAppShell locks in the encapsulation guarantee:
-// the icons file server is scoped to static/icons, so it cannot serve app-shell
-// files (index.html, sw.js, the manifest) even for a path that reaches it. This
-// must not rely on the router restricting it to /icons/ — the handler owns its
-// own boundary.
+// The icons server must hold its own boundary, not rely on the router.
 func TestIconsHandler_DoesNotServeAppShell(t *testing.T) {
 	handler := IconsHandler()
 	for _, path := range []string{"/index.html", "/sw.js", "/manifest.webmanifest"} {
@@ -441,9 +420,6 @@ func TestFontsHandler_ServesWoff2(t *testing.T) {
 	}
 }
 
-// TestFontsHandler_DoesNotServeAppShell mirrors the icons guarantee: the fonts
-// file server is scoped to static/fonts, so it cannot serve app-shell files even
-// for a path that reaches it, independent of how the router mounts it.
 func TestFontsHandler_DoesNotServeAppShell(t *testing.T) {
 	handler := FontsHandler()
 	for _, path := range []string{"/index.html", "/sw.js", "/manifest.webmanifest"} {
@@ -525,10 +501,7 @@ func TestSSEHandler_SendsHistoryOnConnect(t *testing.T) {
 	}
 }
 
-// The end-of-replay marker (T4.17) must arrive after the replayed history so
-// the UI can tell "still replaying" from "caught up". An empty history still
-// emits it, which is exactly the genuine-empty signal the loading skeleton
-// waits on.
+// The end-of-replay marker (T4.17) must trail the history, also when it is empty.
 func TestSSEHandler_EmitsSyncedMarkerAfterHistory(t *testing.T) {
 	broadcaster := events.NewBroadcaster()
 	history := events.NewHistory("")
@@ -541,15 +514,12 @@ func TestSSEHandler_EmitsSyncedMarkerAfterHistory(t *testing.T) {
 	if !strings.Contains(body, "event: synced\n") {
 		t.Fatalf("expected a synced marker, got:\n%s", body)
 	}
-	// It must trail the history, not precede it — the UI settles on it as
-	// "history done", so an early marker would defeat the skeleton.
 	if strings.Index(body, `"stack":"gitea"`) > strings.Index(body, "event: synced\n") {
 		t.Error("synced marker must come after the replayed history")
 	}
 }
 
-// An empty history still emits the synced marker — the signal that flips the
-// loading skeleton to the genuine-empty state (T4.17).
+// An empty history still emits the synced marker (T4.17).
 func TestSSEHandler_EmitsSyncedMarkerForEmptyHistory(t *testing.T) {
 	handler := SSEHandler(events.NewBroadcaster(), nil, events.NewHistory(""), nil)
 	req := httptest.NewRequest(http.MethodGet, "/api/events", nil)
@@ -580,8 +550,6 @@ func TestSSEHandler_FiltersHistoryByLastEventID(t *testing.T) {
 	}
 }
 
-// The stream carries the state baseline itself, so a client is never left
-// painting from nothing.
 func TestSSEHandler_SendsStateBaselineOnConnect(t *testing.T) {
 	collect := func() []events.StateEvent {
 		return []events.StateEvent{{Name: events.StateQueue, Data: map[string]any{"count": 2}}}
@@ -599,12 +567,7 @@ func TestSSEHandler_SendsStateBaselineOnConnect(t *testing.T) {
 	}
 }
 
-// A state change published *while the baseline is being built* must still reach
-// the client: the subscription is established before the baseline is collected,
-// so such an event is delivered after it rather than falling into a gap where
-// nobody is listening. Publishing from inside collect lands in exactly that
-// window deterministically — with the two swapped, this event is lost forever,
-// which is what left the UI's pending pill blank after a webhook.
+// Publishing from inside collect hits the window between subscribe and baseline; with the two swapped the event is lost.
 func TestSSEHandler_StateChangeDuringBaselineIsNotLost(t *testing.T) {
 	stateB := events.NewStateBroadcaster()
 	collect := func() []events.StateEvent {
@@ -649,14 +612,7 @@ func TestSSEHandler_StreamsLiveEvents(t *testing.T) {
 	}
 }
 
-// A deploy event published while the handler is replaying history must still
-// reach the client: the deploy subscription is established before the history
-// snapshot is read (the same subscribe-first rule the state baseline follows,
-// ADR-0039 amendment), so the racing event queues on the channel and follows
-// the replay instead of falling into the gap between replay and subscribe —
-// where it was lost until the next reconnect's Last-Event-ID replay.
-// Publishing from the synced-marker write lands in exactly that window
-// deterministically.
+// Publishing from the synced-marker write hits the window between replay and subscribe deterministically.
 func TestSSEHandler_DeployPublishedDuringReplayIsNotLost(t *testing.T) {
 	broadcaster := events.NewBroadcaster()
 	history := events.NewHistory("")
@@ -697,10 +653,7 @@ func TestSSEHandler_DeployPublishedDuringReplayIsNotLost(t *testing.T) {
 	}
 }
 
-// Subscribe-first means an event can be both in the replayed history and on
-// the live channel; the live copy must be dropped by its monotonic ID, not
-// sent twice. Delivery of the fresh event (same channel, FIFO) is the
-// positive signal that the duplicate was processed and skipped.
+// Delivery of the fresh event (same channel, FIFO) proves the duplicate was processed and dropped.
 func TestSSEHandler_DropsLiveEventAlreadyReplayed(t *testing.T) {
 	broadcaster := events.NewBroadcaster()
 	history := events.NewHistory("")
@@ -720,9 +673,6 @@ func TestSSEHandler_DropsLiveEventAlreadyReplayed(t *testing.T) {
 	}
 }
 
-// A Last-Event-ID resume must drop live events at or below the resume point —
-// the client already has them from its previous connection — while newer ones
-// stream through.
 func TestSSEHandler_LastEventIDResumeDropsAlreadySeenLiveEvents(t *testing.T) {
 	broadcaster := events.NewBroadcaster()
 	history := events.NewHistory("")
@@ -954,9 +904,7 @@ func TestPeerDiffsHandler_ProxiesAndForwardsStatus(t *testing.T) {
 }
 
 func TestPeerContainerLogsHandler_StreamsAndForwardsStatus(t *testing.T) {
-	// A stub peer that streams two SSE frames for a known stack, echoing the tail
-	// and service query so the test can assert they are forwarded; 404 for an
-	// unknown stack.
+	// The stub peer echoes tail and services so the test can assert they are forwarded.
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/container-logs/gitea" {
 			w.WriteHeader(http.StatusNotFound)
@@ -984,8 +932,6 @@ func TestPeerContainerLogsHandler_StreamsAndForwardsStatus(t *testing.T) {
 		return rec
 	}
 
-	// Known peer + stack → the SSE frames stream through as event-stream, and the
-	// tail + service selection query is forwarded to the peer verbatim.
 	rec := do("/api/peers/host-b/container-logs/gitea?tail=50&services=web,db")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("proxy = %d, want 200", rec.Code)
@@ -1012,9 +958,7 @@ const (
 	logOverflow       = 256 + 1
 )
 
-// serveUntilReturn runs the handler with a context that is never cancelled
-// and reports whether it returned on its own — the signal that a lagging
-// subscription ended the stream so the client reconnects and resyncs.
+// serveUntilReturn reports whether the handler returned on its own, with a never-cancelled context.
 func serveUntilReturn(t *testing.T, handler http.Handler, w *sseWriter, req *http.Request) {
 	t.Helper()
 	done := make(chan struct{})
@@ -1029,9 +973,7 @@ func serveUntilReturn(t *testing.T, handler http.Handler, w *sseWriter, req *htt
 	}
 }
 
-// Publishing a buffer and one more while the handler is mid-write overflows
-// its subscription deterministically; the stream must end (so EventSource
-// reconnects with Last-Event-ID) instead of silently skipping the overflow.
+// Overflowing the subscription must end the stream so EventSource resyncs, not silently skip events.
 func TestSSEHandler_EndsStreamWhenDeploySubscriptionLags(t *testing.T) {
 	broadcaster := events.NewBroadcaster()
 	handler := SSEHandler(broadcaster, nil, events.NewHistory(""), nil)

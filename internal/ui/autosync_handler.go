@@ -8,9 +8,6 @@ import (
 	"github.com/polandy/skipper-cd/internal/autosync"
 )
 
-// Autosync: the only write surface the UI has (a POST that toggles autosync)
-// plus the queue it feeds. Guarded by RequireSameOrigin at the mux.
-
 // autosyncPostRequest is the body of POST /api/autosync.
 type autosyncPostRequest struct {
 	Scope   string `json:"scope"` // "global" | "stack"
@@ -18,11 +15,7 @@ type autosyncPostRequest struct {
 	Enabled bool   `json:"enabled"`
 }
 
-// effectiveAfter reports the value the toggle actually produced. A per-stack
-// override wins over the global switch in both directions (ADR-0019), so the
-// requested value and the effective one usually agree — but reading it back
-// from the controller is what makes the log a record of what happened rather
-// than of what was asked for.
+// effectiveAfter reads the effective value back from the controller, since a per-stack override can win (ADR-0019).
 func effectiveAfter(ctrl *autosync.Controller, req autosyncPostRequest) bool {
 	if req.Scope == "global" {
 		return ctrl.GlobalEffective()
@@ -30,10 +23,7 @@ func effectiveAfter(ctrl *autosync.Controller, req autosyncPostRequest) bool {
 	return ctrl.Effective(req.Stack)
 }
 
-// AutosyncHandler serves GET /api/autosync (current snapshot) and
-// POST /api/autosync (set a runtime override). On a change it calls onChange to
-// publish the new state; when the change enables sync it calls triggerDeploy to
-// drain the queue. See docs/user/autosync.md.
+// AutosyncHandler serves GET and POST /api/autosync; onChange publishes a change, triggerDeploy drains the queue when sync turns on.
 func AutosyncHandler(ctrl *autosync.Controller, order func() []string, onChange, triggerDeploy func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -59,10 +49,7 @@ func AutosyncHandler(ctrl *autosync.Controller, order func() []string, onChange,
 				http.Error(w, "scope must be \"global\" or \"stack\"", http.StatusBadRequest)
 				return
 			}
-			// A toggle changes whether a stack deploys at all, and until now it
-			// left no trace: neither "who paused this" nor "did the write land"
-			// was answerable from the log. Logged after the controller accepted
-			// it, so the recorded effective value is the one that took.
+			// Logged after the controller accepted it, so the recorded value is the one that took.
 			slog.Info("autosync set",
 				"scope", req.Scope, "stack", req.Stack, "enabled", enabled,
 				"effective", effectiveAfter(ctrl, req))
