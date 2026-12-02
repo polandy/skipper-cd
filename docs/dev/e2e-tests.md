@@ -1068,6 +1068,9 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
   and `Unchanged since <sha>.` after the pushed change deployed, with no click
   in between. Without the re-open the panel is simply gone (the assertion fails
   on a missing element), which is what made UAJ1b flaky.
+- **UR7 — Arrow keys move between rows.** With three rows on Deploys and on
+  Stacks, `ArrowDown`/`ArrowUp` step the focus to the neighbouring row control,
+  `Home`/`End` jump to the first/last, and the ends do not wrap.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -2618,6 +2621,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR4** | the mobile popover "Search stacks" row reveals and focuses the filter | `ur-roster.spec.ts` |
 | **UR5** | the time-mode toggle switches roster times to absolute | `ur-roster.spec.ts` |
 | **UR6** | an open panel survives a roster republish and carries the new data | `ur-roster.spec.ts` |
+| **UR7** | arrow keys, Home and End move focus between rows on both views | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
