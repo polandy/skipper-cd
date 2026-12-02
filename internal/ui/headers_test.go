@@ -44,8 +44,6 @@ func TestSecurityHeaders_SetOnEveryResponse(t *testing.T) {
 	}
 }
 
-// A handler that sets its own, stricter policy (the sandboxed icon response)
-// keeps it: the middleware only supplies the default.
 func TestSecurityHeaders_HandlerPolicyWins(t *testing.T) {
 	const own = "default-src 'none'; sandbox"
 	h := ui.SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

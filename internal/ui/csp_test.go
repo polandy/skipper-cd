@@ -16,9 +16,7 @@ var (
 	inlineHandler = regexp.MustCompile(`(?i)<[^>]*\son[a-z]+\s*=`)
 )
 
-// The app shell's CSP allows script only from 'self' (headers.go), so the
-// shell must carry no inline script and no on*= handler attribute — either
-// would be refused by the browser and silently break the page.
+// The CSP refuses inline script and on*= handlers, which would silently break the page.
 func TestIndexHTML_HasNoInlineScript(t *testing.T) {
 	body := renderedIndex(t)
 	tags := scriptTag.FindAllString(body, -1)

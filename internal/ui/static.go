@@ -8,22 +8,13 @@ import (
 	"strings"
 )
 
-// Static asset handlers: the embedded UI shell and everything it loads.
-// Each is served from the embedded FS through staticAsset, so a gzip-capable
-// client gets the pre-compressed body (compress.go).
-
 //go:embed static/index.html static/app.css static/app-*.js static/manifest.webmanifest static/sw.js static/icons static/fonts
 var staticFS embed.FS
 
-// prepaintScript is the blocking <head> script that applies a saved theme before
-// first paint, so the CSP can forbid inline script (ADR-0067). It lives in
-// index.html's head, outside appScripts.
+// prepaintScript applies a saved theme before first paint, so the CSP can forbid inline script (ADR-0067).
 const prepaintScript = "app-prepaint"
 
-// appScripts is the one order of record for the app's plain scripts (without
-// .js): index.html loads them in this order, the service worker caches them,
-// and routes serve them. The pure layers come first, then the store, then the
-// views, then the SSE dispatcher/bootstrap last (ADR-0035 amendments).
+// appScripts is the one load order of the app scripts: index.html, the service worker and the routes all follow it.
 var appScripts = []string{
 	"app-helpers",
 	"app-render",
@@ -40,8 +31,7 @@ var appScripts = []string{
 	"app-stream",
 }
 
-// Scripts returns the app script names in load order for route registration;
-// each is served at /<name>.js by ScriptHandler (as is the prepaint script).
+// Scripts returns the app script names in load order, each served at /<name>.js.
 func Scripts() []string {
 	return slices.Clone(appScripts)
 }
@@ -64,14 +54,7 @@ func scriptPaths(names []string) []string {
 	return out
 }
 
-// IndexHandler serves the embedded UI HTML page, with the configured theme
-// (see internal/ui/theme.go) baked into the data-theme attribute, favicon and
-// PWA meta colours once at construction time — the same __PLACEHOLDER__
-// substitution ServiceWorkerHandler uses for __VERSION__. themeSwitcher gates
-// the in-UI theme picker: it is baked into data-theme-switcher, which the CSS
-// and pre-paint/picker JS read to show (or hide) the picker and honour (or
-// ignore) a saved per-browser override. Served via staticAsset, so a
-// gzip-capable client gets the pre-compressed body (see compress.go).
+// IndexHandler serves the UI page with the theme and theme switcher baked in once at construction.
 func IndexHandler(theme string, themeSwitcher bool) http.Handler {
 	data, err := staticFS.ReadFile("static/index.html")
 	if err != nil {
@@ -93,11 +76,7 @@ func IndexHandler(theme string, themeSwitcher bool) http.Handler {
 	return http.HandlerFunc(asset.ServeHTTP)
 }
 
-// ManifestHandler serves GET /manifest.webmanifest — the PWA web app manifest
-// that makes the UI installable. theme_color/background_color follow the
-// configured theme's dark palette (a manifest cannot respond to a
-// prefers-color-scheme media query, so it always reflects the dark variant,
-// same as before this was made theme-aware). See docs/user/pwa.md.
+// ManifestHandler serves the PWA manifest; its colours follow the theme's dark variant, as a manifest cannot use media queries.
 func ManifestHandler(theme string) http.Handler {
 	data, err := staticFS.ReadFile("static/manifest.webmanifest")
 	if err != nil {
@@ -114,20 +93,14 @@ func ManifestHandler(theme string) http.Handler {
 	})
 }
 
-// BuildInfo carries the build identity surfaced in the UI header and used to
-// cache-bust the service worker. Version is the release semver (or "dev");
-// Branch and Commit are empty when the build path does not know them — the Nix
-// flake, for instance, knows the commit but not the branch name.
+// BuildInfo is the build identity shown in the UI header; Branch and Commit may be empty.
 type BuildInfo struct {
 	Version string
 	Branch  string
 	Commit  string
 }
 
-// CacheID returns the identity baked into the service worker's cache name so a
-// new build changes the served bytes. It folds in Commit because two
-// feature-branch builds share the same release semver — without the commit
-// the app-shell cache would not bust between them.
+// CacheID is the service worker cache identity; it includes Commit since feature-branch builds share a semver.
 func (b BuildInfo) CacheID() string {
 	if b.Commit == "" {
 		return b.Version
@@ -135,10 +108,7 @@ func (b BuildInfo) CacheID() string {
 	return b.Version + "-" + b.Commit
 }
 
-// ServiceWorkerHandler serves GET /sw.js — the PWA service worker. The build
-// cache id is baked into the worker's cache name (replacing the __VERSION__
-// placeholder) so a new build changes the served bytes and the browser adopts
-// a fresh worker. Served no-cache so worker updates always propagate.
+// ServiceWorkerHandler serves /sw.js with the cache id baked in, no-cache so updates propagate.
 func ServiceWorkerHandler(b BuildInfo) http.Handler {
 	data, err := staticFS.ReadFile("static/sw.js")
 	if err != nil {
@@ -157,10 +127,7 @@ func ServiceWorkerHandler(b BuildInfo) http.Handler {
 	})
 }
 
-// ScriptHandler serves GET /<name>.js for a name in appScripts or the prepaint
-// script. Served no-cache so it stays in lockstep with the shell; the service
-// worker caches it for offline use. Served via staticAsset, so a gzip-capable
-// client gets the pre-compressed body (see compress.go).
+// ScriptHandler serves GET /<name>.js no-cache, in lockstep with the shell.
 func ScriptHandler(name string) http.Handler {
 	if name != prepaintScript && !slices.Contains(appScripts, name) {
 		panic("ui: unregistered script " + name)
@@ -176,12 +143,7 @@ func ScriptHandler(name string) http.Handler {
 	})
 }
 
-// AppCSSHandler serves GET /app.css — the app shell's stylesheet, extracted
-// from index.html (ADR-0035 amendment) so the markup and script stay readable
-// and diffs of styling changes don't interleave with unrelated ones. Served
-// no-cache so it stays in lockstep with the shell it styles; the service
-// worker caches it in the app shell for offline use. Served via staticAsset,
-// so a gzip-capable client gets the pre-compressed body (see compress.go).
+// AppCSSHandler serves GET /app.css no-cache, in lockstep with the shell.
 func AppCSSHandler() http.Handler {
 	data, err := staticFS.ReadFile("static/app.css")
 	if err != nil {
@@ -194,11 +156,7 @@ func AppCSSHandler() http.Handler {
 	})
 }
 
-// IconsHandler serves the embedded PWA icons under /icons/ (used by the manifest
-// and the apple-touch-icon link). Content types follow the file extension. The
-// file server is scoped to static/icons and mounted with StripPrefix so it can
-// only ever serve icons — it cannot reach the app-shell files (index.html,
-// sw.js, the manifest) regardless of how it is routed.
+// IconsHandler serves the PWA icons under /icons/, scoped to static/icons so it can never reach the app shell.
 func IconsHandler() http.Handler {
 	sub, err := fs.Sub(staticFS, "static/icons")
 	if err != nil {
@@ -207,13 +165,7 @@ func IconsHandler() http.Handler {
 	return http.StripPrefix("/icons/", http.FileServerFS(sub))
 }
 
-// FontsHandler serves the self-hosted web fonts (DM Sans + JetBrains Mono, woff2)
-// under /fonts/ from the embedded FS. Like IconsHandler it is scoped to
-// static/fonts and mounted with StripPrefix, so it can only ever serve fonts —
-// never the app-shell files. The woff2 content type is set explicitly because
-// Go's mime table does not include it, and the files are served immutable with a
-// long max-age: they are content-stable (a font change lands under a new name),
-// and the service worker caches them under a per-build cache name anyway.
+// FontsHandler serves the embedded fonts under /fonts/, scoped like IconsHandler; Go's mime table lacks woff2, and fonts are content-stable, so immutable.
 func FontsHandler() http.Handler {
 	sub, err := fs.Sub(staticFS, "static/fonts")
 	if err != nil {

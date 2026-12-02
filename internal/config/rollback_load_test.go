@@ -7,8 +7,6 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// TestLoad_RollbackValues covers every accepted spelling of rollback, at both
-// levels: the booleans of ADR-0050 and the patch_only policy of ADR-0074.
 func TestLoad_RollbackValues(t *testing.T) {
 	tests := []struct {
 		value string

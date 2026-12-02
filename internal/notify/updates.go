@@ -12,8 +12,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 )
 
-// UpdateFormatter builds the provider-specific HTTP request for an
-// image-update notification — the update-check counterpart of Formatter.
+// UpdateFormatter builds the provider request for an image-update notification.
 type UpdateFormatter interface {
 	Format(ctx context.Context, a updatecheck.Alert) (*http.Request, error)
 }
@@ -23,20 +22,13 @@ type updateTarget struct {
 	formatter UpdateFormatter
 }
 
-// UpdateAlerter fans image-update notifications (ADR-0054) out to the
-// configured notifications targets. Like the HealthAlerter it shares this
-// package's transport stance (fire-and-forget bounded queue, per-request
-// timeout, Doer) but stays separate from the deploy-event Notifier; targets'
-// `on:` filters deploy statuses only, so every target receives updates.
-// Dedup is the update checker's job — Fire delivers what it is handed.
+// UpdateAlerter delivers image-update notifications (ADR-0054) to every target (on: filters only deploy statuses); dedup is the checker's job.
 type UpdateAlerter struct {
 	*transport[updatecheck.Alert]
 	targets []updateTarget
 }
 
-// NewUpdateAlerter builds an UpdateAlerter from notification targets. A nil
-// doer uses http.DefaultClient; an empty target list yields a disabled
-// alerter whose Fire is a no-op.
+// NewUpdateAlerter builds an alerter from notification targets; with none, Fire is a no-op.
 func NewUpdateAlerter(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duration) (*UpdateAlerter, error) {
 	targets := make([]updateTarget, 0, len(cfgTargets))
 	for i, ct := range cfgTargets {
@@ -55,8 +47,7 @@ func NewUpdateAlerter(cfgTargets []config.NotificationTarget, doer Doer, timeout
 // Enabled reports whether any target is configured.
 func (a *UpdateAlerter) Enabled() bool { return a != nil && len(a.targets) > 0 }
 
-// Fire enqueues an update notification for asynchronous delivery. It never
-// blocks: a full buffer drops the alert (the update stays visible in the UI).
+// Fire enqueues without blocking; a full buffer drops the alert (the UI still shows it).
 func (a *UpdateAlerter) Fire(al updatecheck.Alert) {
 	if !a.Enabled() {
 		return
@@ -67,8 +58,7 @@ func (a *UpdateAlerter) Fire(al updatecheck.Alert) {
 // Run delivers queued alerts until ctx is cancelled, then drains what is left.
 func (a *UpdateAlerter) Run(ctx context.Context) { a.run(ctx, a.handle) }
 
-// handle delivers one alert to every target. A failing target is logged and
-// skipped; it never aborts the others.
+// handle delivers to every target; a failing one never aborts the others.
 func (a *UpdateAlerter) handle(ctx context.Context, al updatecheck.Alert) {
 	for _, t := range a.targets {
 		deliverOne(ctx, a.doer, a.timeout,
@@ -77,8 +67,7 @@ func (a *UpdateAlerter) handle(ctx context.Context, al updatecheck.Alert) {
 	}
 }
 
-// updateFormatterFor builds the UpdateFormatter for a validated notifications
-// target.
+// updateFormatterFor builds the formatter for a validated notifications target.
 func updateFormatterFor(t config.NotificationTarget) (UpdateFormatter, error) {
 	switch t.Format {
 	case config.NotifyFormatSignal:
@@ -115,8 +104,7 @@ type genericUpdateFormatter struct {
 }
 
 func (f genericUpdateFormatter) Format(ctx context.Context, a updatecheck.Alert) (*http.Request, error) {
-	// "type":"update" lets a receiver shared with the other notification kinds
-	// tell the payload shapes apart.
+	// "type":"update" lets a shared receiver tell the payload shapes apart.
 	payload := map[string]any{
 		"type":    "update",
 		"stack":   a.Stack,
@@ -128,9 +116,7 @@ func (f genericUpdateFormatter) Format(ctx context.Context, a updatecheck.Alert)
 	return jsonPost(ctx, f.url, payload, f.headers)
 }
 
-// renderUpdateMessage renders the human-readable one-liner for the signal
-// format. A non-empty prefix is prepended as "[<prefix>] " to label the
-// sending host, matching the other notification kinds.
+// renderUpdateMessage renders the signal one-liner with an optional "[prefix] ".
 func renderUpdateMessage(prefix string, a updatecheck.Alert) string {
 	if prefix != "" {
 		return "[" + prefix + "] " + renderUpdateMessage("", a)

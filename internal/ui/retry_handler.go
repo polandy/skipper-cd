@@ -11,11 +11,7 @@ type retryResponse struct {
 	Stack string `json:"stack"`
 }
 
-// RetryHandler serves POST /api/stacks/{stack}/retry: one more attempt at a
-// held stack's change (ADR-0062). request records the retry and reports whether
-// the stack was held; on acceptance trigger starts a run. Answers 202 Accepted,
-// or 409 Conflict when the stack has nothing held to retry. Guarded by
-// RequireSameOrigin at the mux.
+// RetryHandler serves POST /api/stacks/{stack}/retry (ADR-0062): 202 when the stack was held, else 409.
 func RetryHandler(request func(stack string) bool, trigger func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stack := r.PathValue("stack")
@@ -29,8 +25,7 @@ func RetryHandler(request func(stack string) bool, trigger func()) http.Handler 
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
-		// A failed body write cannot be reported to the client anymore; the
-		// retry is recorded either way.
+		// A failed body write cannot be reported; the retry is recorded either way.
 		_ = json.NewEncoder(w).Encode(retryResponse{Stack: stack})
 	})
 }

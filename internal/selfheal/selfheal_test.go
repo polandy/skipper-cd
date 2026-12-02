@@ -74,8 +74,6 @@ func TestEngine_PassesDegradedServicesAsDrift(t *testing.T) {
 	clk := &clock{t: time.Unix(1000, 0)}
 	eng := newEngine(h, clk, 1, 3, time.Minute, nil)
 
-	// A stack whose rollup is unhealthy: one service unhealthy, one stopped, one
-	// healthy. The heal should carry only the two degraded services, in order.
 	sh := health.StackHealth{
 		Status: health.Unhealthy,
 		Services: []health.ServiceHealth{
@@ -105,10 +103,7 @@ func TestEngine_DoesNotHealIdleOnDemandStack(t *testing.T) {
 	clk := &clock{t: time.Unix(1000, 0)}
 	eng := newEngine(h, clk, 1, 3, 0, nil)
 
-	// An on-demand stack after a deploy: skipper started its container then
-	// stopped it, so it reads as stopped. The rollup is Stopped, but the stopped
-	// service is the stack's on_demand_containers — intended idle, not drift, so
-	// self-heal must leave it alone (ADR-0029).
+	// Idle on-demand containers are intended, not drift (ADR-0029).
 	sh := health.StackHealth{
 		Status: health.Stopped,
 		Services: []health.ServiceHealth{
@@ -128,9 +123,6 @@ func TestEngine_HealsRealDriftAlongsideIdleOnDemand(t *testing.T) {
 	clk := &clock{t: time.Unix(1000, 0)}
 	eng := newEngine(h, clk, 1, 3, time.Minute, nil)
 
-	// A stack mixing a genuinely down service with an idle on-demand container:
-	// the real drift must still heal, but the on-demand-idle container must not
-	// appear in the drift list that describes what triggered the heal.
 	sh := health.StackHealth{
 		Status: health.Stopped,
 		Services: []health.ServiceHealth{
@@ -154,9 +146,6 @@ func TestEngine_HealsStoppedStackWithoutServiceDetail(t *testing.T) {
 	clk := &clock{t: time.Unix(1000, 0)}
 	eng := newEngine(h, clk, 1, 3, 0, nil)
 
-	// A normal stack that is fully down reports Stopped with no per-service
-	// detail (no containers for the project). With no services to inspect for
-	// on-demand markers, it must still heal as before.
 	eng.Observe(context.Background(), snap("web", health.Stopped))
 	if len(h.calls) != 1 {
 		t.Fatalf("a stopped stack with no service detail must still heal, got %d", len(h.calls))
@@ -265,8 +254,6 @@ func TestEngine_IgnoresStartingAndUnknown(t *testing.T) {
 	}
 }
 
-// unknownWith is a stack the poller could not fully read: one container
-// inspect printed nothing for beside the given one.
 func unknownWith(st health.Status) health.Snapshot {
 	return health.Snapshot{Stacks: map[string]health.StackHealth{"web": {
 		Status: health.Unknown,
@@ -355,10 +342,7 @@ func unhealthyAPI(stack string) health.Snapshot {
 	}}}
 }
 
-// A redeploy is reported healed only once a poll sees the stack healthy —
-// once, measured from the first redeploy, carrying what that one reacted to.
-// The two recorded redeploys are the positive signal that the silent attempts
-// in between were attempts, not skipped polls.
+// The two recorded redeploys prove the silent attempts were attempts, not skipped polls.
 func TestEngine_ReportsHealedOnlyOnObservedRecovery(t *testing.T) {
 	h := &fakeHealer{ran: true}
 	clk := &clock{t: time.Unix(1000, 0)}
@@ -391,9 +375,7 @@ func TestEngine_ReportsHealedOnlyOnObservedRecovery(t *testing.T) {
 	}
 }
 
-// Once self-heal gave up, a later recovery is someone else's doing and is not
-// reported as healed. The exhausted callback is the positive signal that the
-// engine reached the give-up state before the recovery.
+// The exhausted callback proves the give-up state was reached before the recovery.
 func TestEngine_DoesNotReportHealedAfterGivingUp(t *testing.T) {
 	h := &fakeHealer{ran: true}
 	clk := &clock{t: time.Unix(1000, 0)}
@@ -415,9 +397,7 @@ func TestEngine_DoesNotReportHealedAfterGivingUp(t *testing.T) {
 	}
 }
 
-// A stack that recovers before self-heal ever acted (a blip under the
-// debounce) is not a heal. The debounced engine's zero redeploys are the
-// positive signal.
+// Zero redeploys are the positive signal.
 func TestEngine_DoesNotReportHealedWithoutARedeploy(t *testing.T) {
 	h := &fakeHealer{ran: true}
 	clk := &clock{t: time.Unix(1000, 0)}
@@ -439,9 +419,7 @@ func TestEngine_DoesNotReportHealedWithoutARedeploy(t *testing.T) {
 	}
 }
 
-// One healthy poll between degraded ones does not end the outage: a flapping
-// stack keeps its budget and the breaker still trips (C11). Each heal call is
-// the positive signal that the cycle reached the trigger.
+// Each heal call proves the cycle reached the trigger.
 func TestEngine_FlappingStackKeepsItsAttemptBudget(t *testing.T) {
 	h := &fakeHealer{ran: true}
 	clk := &clock{t: time.Unix(1000, 0)}
@@ -461,8 +439,6 @@ func TestEngine_FlappingStackKeepsItsAttemptBudget(t *testing.T) {
 	}
 }
 
-// An outage ends after MinUnhealthyPolls healthy polls in a row; healed is
-// reported then, measured to the first of those polls.
 func TestEngine_OutageEndsAfterAsManyHealthyPollsAsTheDebounce(t *testing.T) {
 	h := &fakeHealer{ran: true}
 	clk := &clock{t: time.Unix(1000, 0)}
@@ -486,8 +462,7 @@ func TestEngine_OutageEndsAfterAsManyHealthyPollsAsTheDebounce(t *testing.T) {
 	}
 }
 
-// State of a stack the poller stops naming, or that is opted out, is dropped:
-// it returns with a fresh budget (C11). The second heal is the positive signal.
+// The second heal is the positive signal of a fresh budget.
 func TestEngine_PrunesStateOfStacksNoLongerObserved(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -520,8 +495,6 @@ func TestEngine_PrunesStateOfStacksNoLongerObserved(t *testing.T) {
 	}
 }
 
-// A heal the healer declines (ran=false with a reason) spends no budget and is
-// logged once per outage, not once per poll.
 func TestEngine_DeclinedHealSpendsNoBudgetAndLogsOnce(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()

@@ -5,30 +5,23 @@ import (
 	"time"
 )
 
-// DefaultPollInterval is the fan-in poll cadence used when the runtime health
-// poll — whose cadence the fan-in normally rides — is disabled.
+// DefaultPollInterval applies when the health poll the fan-in normally rides is disabled.
 const DefaultPollInterval = 30 * time.Second
 
-// Poller is the consumer-side seam the fan-in loop drives: one refresh pass
-// over every peer plus the merged state to publish afterwards. In production
-// it is the Registry; tests inject a fake.
+// Poller is one refresh pass over every peer plus the merged state.
 type Poller interface {
 	Poll(ctx context.Context)
 	State() State
 }
 
-// Loop refreshes a Poller on a fixed interval and hands the merged state to a
-// publish callback after every pass, until its context is cancelled. It knows
-// nothing about SSE — the callback is the only outbound edge.
+// Loop refreshes a Poller on an interval and publishes after every pass.
 type Loop struct {
 	poller   Poller
 	interval time.Duration
 	publish  func(State)
 }
 
-// NewLoop builds a Loop that polls p every interval. A non-positive interval
-// falls back to DefaultPollInterval — unlike the reconcile loop, the fan-in is
-// never disabled by cadence: with peers configured it must keep refreshing.
+// NewLoop falls back to DefaultPollInterval: with peers configured the fan-in must keep refreshing.
 func NewLoop(p Poller, interval time.Duration, publish func(State)) *Loop {
 	if interval <= 0 {
 		interval = DefaultPollInterval
@@ -36,13 +29,10 @@ func NewLoop(p Poller, interval time.Duration, publish func(State)) *Loop {
 	return &Loop{poller: p, interval: interval, publish: publish}
 }
 
-// Interval reports the effective poll cadence after the fallback is applied,
-// so the caller can narrate it at startup.
+// Interval reports the effective cadence after the fallback.
 func (l *Loop) Interval() time.Duration { return l.interval }
 
-// Run polls immediately — the UI gets a `peers` state at startup, not one
-// interval later — then once per tick, publishing after every pass, until ctx
-// is cancelled.
+// Run polls immediately, then every tick, publishing after each pass until ctx ends.
 func (l *Loop) Run(ctx context.Context) {
 	t := time.NewTicker(l.interval)
 	defer t.Stop()

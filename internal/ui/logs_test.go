@@ -53,9 +53,7 @@ func TestLogsSSEHandler_FiltersBacklogByLastEventID(t *testing.T) {
 
 func TestLogsSSEHandler_StreamsLiveEntries(t *testing.T) {
 	log := logbuf.New(10)
-	// Seed one entry: its replayed frame is the readiness signal that the
-	// backlog read — and the subscribe before it — is done, so the ChildLine
-	// below provably exercises the live path.
+	// The seed's replayed frame proves the subscribe is done, so the ChildLine below exercises the live path.
 	log.Append(time.Now(), "INFO", "seed", nil)
 
 	handler := LogsSSEHandler(log)

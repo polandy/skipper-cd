@@ -97,10 +97,7 @@ func TestSignalFormatter_EmptyPrefixIsOmitted(t *testing.T) {
 	}
 }
 
-// A digest-pinned reference whose tag did not move (a Renovate digest-only
-// bump) differs only in the digest — 71 characters per side when rendered
-// verbatim. The message shortens it to docker's 12-hex short form, like the
-// recorded running-image identity and the UI's version chip do.
+// A digest-only bump shortens to docker's 12-hex form instead of 71 characters per side.
 func TestGenericFormatter_CarriesHealthGated(t *testing.T) {
 	f := genericFormatter{url: "https://ntfy.example/skipper"}
 	ev := events.DeployEvent{Stack: "web", Status: events.StatusSuccess, HealthGated: true}
@@ -132,9 +129,7 @@ func TestIsTerminal_IncludesRolledBackUnhealthy(t *testing.T) {
 	}
 }
 
-// Every status a target may subscribe to in `on` must be deliverable. A value
-// accepted by config validation but rejected by notifiable is a silently dead
-// subscription — the shape the heal_exhausted alarm had.
+// A status config accepts but notifiable rejects is a silently dead subscription.
 func TestIsTerminal_CoversEveryNotifiableStatus(t *testing.T) {
 	for _, s := range []string{
 		config.NotifyOnFailed,

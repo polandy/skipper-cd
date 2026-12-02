@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// captureLogs routes the default slog output into a buffer for the test's
-// duration, so an emitted warning is a positive, assertable signal.
+// captureLogs routes slog into a buffer so a warning is an assertable signal.
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -161,8 +160,6 @@ func TestHistory_MissingFileIsOK(t *testing.T) {
 	}
 }
 
-// The persisted history feeds SSE reconnect recovery (EventsAfterID), so a
-// failed save must at least be visible in the logs, never silently dropped.
 func TestHistory_AddWarnsWhenSaveFails(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: the directory mode below would not deny the write")
@@ -190,8 +187,7 @@ func TestHistory_AddWarnsWhenSaveFails(t *testing.T) {
 	}
 }
 
-// A corrupt or unreadable history file warns (positive control), while the
-// normal first-run missing file stays silent.
+// A corrupt file warns (positive control); a missing first-run file stays silent.
 func TestNewHistory_WarnsOnUnreadableFileButNotOnMissingFile(t *testing.T) {
 	dir := t.TempDir()
 	// A directory at the file path makes the read fail deterministically.
@@ -368,8 +364,6 @@ func TestHistory_DoesNotCollapseAcrossAnotherOutcome(t *testing.T) {
 	}
 }
 
-// A collapsed repeat must be reachable through the reconnect replay, or a UI
-// that saw the earlier event would never learn the count moved.
 func TestHistory_CollapsedRepeatIsDeliveredOnReconnect(t *testing.T) {
 	h := NewHistory("")
 	const boom = "compose file missing"
@@ -383,8 +377,6 @@ func TestHistory_CollapsedRepeatIsDeliveredOnReconnect(t *testing.T) {
 	}
 }
 
-// A history written before the collapse existed (or by an older skipper) is
-// healed on load, so a past flood stops crowding the ring after one restart.
 func TestHistory_LoadCollapsesExistingRepeats(t *testing.T) {
 	dir := t.TempDir()
 	const boom = "compose file missing"
@@ -414,10 +406,7 @@ func TestHistory_LoadCollapsesExistingRepeats(t *testing.T) {
 	}
 }
 
-// The live path never emits two failures back to back: each reconcile emits
-// `deploying` first. Comparing against the newest event of the stack would
-// therefore never see the repeat — the collapse must look past the in-progress
-// phases of the run that produced it.
+// Each reconcile emits deploying first, so the collapse must look past in-progress phases.
 func TestHistory_CollapsesAcrossTheDeployingEventBetweenRepeats(t *testing.T) {
 	h := NewHistory("")
 	const boom = "docker compose up: exit status 1"
@@ -430,8 +419,7 @@ func TestHistory_CollapsesAcrossTheDeployingEventBetweenRepeats(t *testing.T) {
 	h.Add(repeatEvent(6, "wiki", boom, 10))
 
 	got := h.Events()
-	// The first deploying stays: it belongs to the run that first failed, and
-	// nothing has superseded it. Everything the repeats brought is gone.
+	// The first deploying stays: it belongs to the run that first failed.
 	if len(got) != 2 {
 		t.Fatalf("want the first deploying + one collapsed failure, got %d: %+v", len(got), got)
 	}
@@ -443,9 +431,6 @@ func TestHistory_CollapsesAcrossTheDeployingEventBetweenRepeats(t *testing.T) {
 	}
 }
 
-// A collapse must only touch its own stack: another stack deploying between two
-// repeats is unrelated history, and dropping it would trade one eviction bug
-// for a worse one.
 func TestHistory_CollapseKeepsInterleavedOtherStacks(t *testing.T) {
 	h := NewHistory("")
 	const boom = "docker compose up: exit status 1"

@@ -28,8 +28,6 @@ func TestWatcher_CurrentViewCarriesPhasesAndDerivedCorrelation(t *testing.T) {
 	if cur.Status != health.Unhealthy || cur.Commit != "a1b2c3d4e5f6" || !cur.DeployCorrelated {
 		t.Errorf("newest phase must be unhealthy, commit-stamped and deploy-correlated, got %+v", cur)
 	}
-	// The baseline began before the deploy — the same commit context question
-	// answered "no": it cannot be correlated with a later deploy.
 	if phases[1].DeployCorrelated {
 		t.Errorf("a phase beginning before the deploy must not be correlated, got %+v", phases[1])
 	}

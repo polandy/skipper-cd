@@ -9,17 +9,14 @@ import (
 
 // IconsConfig configures how the web UI resolves and caches stack icons.
 type IconsConfig struct {
-	// CacheDir is the on-disk directory where fetched icons are cached.
-	// Defaults to /var/lib/skipper/icons. Must be absolute — checked at Load.
+	// CacheDir is where fetched icons are cached; must be absolute.
 	CacheDir string `yaml:"cache_dir"`
 
-	// SourceURL is the icon-set base URL; icons are fetched from
-	// SourceURL/<slug>.svg. Defaults to the dashboard-icons CDN.
+	// SourceURL is the icon-set base URL.
 	SourceURL string `yaml:"source_url"`
 }
 
-// Defaults for the icons section. SourceURL is the icon-set root; icons are
-// fetched from <source_url>/<format>/<slug>.<format> (svg, then png, webp).
+// Icons are fetched from <source_url>/<format>/<slug>.<format> (svg, then png, webp).
 const (
 	defaultIconCacheDir  = "/var/lib/skipper/icons"
 	defaultIconSourceURL = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons"
@@ -37,8 +34,7 @@ func (ic *IconsConfig) applyDefaults() {
 
 // validate checks the icons section; defaults are applied first.
 func (ic *IconsConfig) validate() error {
-	// A relative override would resolve against skipper's own process cwd
-	// instead of the intended cache location.
+	// A relative path would resolve against skipper's cwd.
 	if !filepath.IsAbs(ic.CacheDir) {
 		return fmt.Errorf("icons.cache_dir %q must be an absolute path (start it with \"/\")", ic.CacheDir)
 	}

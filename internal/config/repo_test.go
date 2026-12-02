@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// writeRepo lays out a fake deploy-repo clone: keys are repo-relative paths,
-// values file contents. Returns the repo root.
+// writeRepo lays out a fake clone from repo-relative paths to contents and returns its root.
 func writeRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	repoDir := t.TempDir()
@@ -26,9 +25,7 @@ func writeRepo(t *testing.T, files map[string]string) string {
 
 const minimalCompose = "services:\n  app:\n    image: nginx:1.25\n"
 
-// rolloutReadyCompose defines service "app" with a healthcheck and no host
-// ports / container_name, so it passes the discovery-time rollout eligibility
-// check (ADR-0040).
+// rolloutReadyCompose passes the discovery-time rollout eligibility check (ADR-0040).
 const rolloutReadyCompose = "services:\n  app:\n    image: nginx:1.25\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n"
 
 func boolPtr(b bool) *bool { return &b }
@@ -127,9 +124,7 @@ func TestLoadRepoStacks_OverrideProjectDirectoryWinsOverBase(t *testing.T) {
 }
 
 func TestLoadRepoStacks_LeftoverRepoFileIsFileLevel(t *testing.T) {
-	// ADR-0043: the in-repo override file is no longer read. A leftover one is
-	// un-migrated config that would otherwise be silently ignored — it must fail
-	// loudly (file-level), so nothing deploys until the operator migrates it.
+	// A leftover in-repo override file must fail loudly, not be silently ignored (ADR-0043).
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/web/docker-compose.yml": minimalCompose,
 		"stacks/skipper.yaml":           "stacks:\n  web:\n    icon: nginx\n",
@@ -191,8 +186,6 @@ func TestLoadRepoStacks_AppliesOverrides(t *testing.T) {
 }
 
 func TestLoadRepoStacks_AppliesAutosyncOverride(t *testing.T) {
-	// ADR-0043: with overrides in the startup host config, a per-stack autosync
-	// override is available (default on; autosync: false opts a stack out).
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/web/docker-compose.yml": minimalCompose,
 	})
@@ -208,8 +201,6 @@ func TestLoadRepoStacks_AppliesAutosyncOverride(t *testing.T) {
 }
 
 func TestLoadRepoStacks_AppliesRollbackOverride(t *testing.T) {
-	// A per-stack rollback opt-out (ADR-0050) must survive discovery's
-	// override merge, not be silently dropped.
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/web/docker-compose.yml": minimalCompose,
 	})
@@ -388,8 +379,7 @@ func TestLoadRepoStacks_DependencyCycleReported(t *testing.T) {
 }
 
 func TestLoadRepoStacks_DependencyOnDisabledStackAllowed(t *testing.T) {
-	// A disabled dependency is hands-off, not broken: the dependent stays valid
-	// and the runtime gate treats the absent dependency as satisfied.
+	// A disabled dependency is hands-off, not broken.
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/app/docker-compose.yml": minimalCompose,
 		"stacks/db/docker-compose.yml":  minimalCompose,
@@ -428,13 +418,10 @@ func TestLoadRepoStacks_ConfigHashTracksDeployInputsOnly(t *testing.T) {
 	if again := hashFor(t, nil); again != base {
 		t.Error("ConfigHash must be stable across loads of the same config")
 	}
-	// env_files shape the deploy → hash changes. Absolute path so the input is
-	// identical across loads (the base dir is a fresh temp dir each time).
+	// Absolute path so the input is identical across loads (the base dir is a fresh temp dir).
 	if withEnv := hashFor(t, &Stack{EnvFiles: []string{"/etc/web.env"}}); withEnv == base {
 		t.Error("ConfigHash must change when env_files change")
 	}
-	// icon is display-only ("never hashed") and self_heal is runtime behaviour →
-	// the hash must not move.
 	if withIcon := hashFor(t, &Stack{Icon: "nginx", SelfHeal: boolPtr(true)}); withIcon != base {
 		t.Error("ConfigHash must ignore icon and self_heal")
 	}
@@ -442,13 +429,9 @@ func TestLoadRepoStacks_ConfigHashTracksDeployInputsOnly(t *testing.T) {
 	if withHooks := hashFor(t, &Stack{Hooks: Hooks{PreDeploy: []string{"pg_dump > /backup/x.sql"}}}); withHooks != base {
 		t.Error("ConfigHash must ignore hooks")
 	}
-	// rollout is a deploy-mechanism knob (ADR-0040): switching a service to/from
-	// rollout must not by itself redeploy an unchanged stack.
 	if withRollout := hashFor(t, &Stack{Rollout: &Rollout{Services: []string{"app"}}}); withRollout != base {
 		t.Error("ConfigHash must ignore rollout")
 	}
-	// An omitted timeout_seconds hashes as the 60 Load used to fill in, so the
-	// upgrade that stopped filling it in redeploys nothing (ADR-0072).
 	if omitted, legacy := hashFor(t, &Stack{DeployHealthCheck: &HealthCheck{}}), hashFor(t, &Stack{DeployHealthCheck: &HealthCheck{TimeoutSeconds: 60}}); omitted != legacy {
 		t.Error("ConfigHash must hash an omitted timeout_seconds like the former default 60")
 	}
@@ -459,21 +442,15 @@ func TestLoadRepoStacks_ConfigHashTracksDeployInputsOnly(t *testing.T) {
 	if withAutosync := hashFor(t, &Stack{Autosync: boolPtr(false)}); withAutosync != base {
 		t.Error("ConfigHash must ignore autosync")
 	}
-	// rollback is a runtime failure policy (ADR-0050) → never hashed; toggling
-	// the opt-out must not redeploy an otherwise-unchanged stack.
 	for _, p := range []RollbackPolicy{RollbackNever, RollbackPatchOnly} {
 		if withRollback := hashFor(t, &Stack{Rollback: policyPtr(p)}); withRollback != base {
 			t.Errorf("ConfigHash must ignore rollback: %s", p)
 		}
 	}
-	// update_check is a display policy (ADR-0054) → never hashed; opting a
-	// stack out of the update check must not redeploy it.
 	if withUpdateCheck := hashFor(t, &Stack{UpdateCheck: boolPtr(false)}); withUpdateCheck != base {
 		t.Error("ConfigHash must ignore update_check")
 	}
-	// deploy_health_check shapes the deploy (readiness gate) → hashed. An explicit
-	// off-switch (ADR-0049) must hash distinctly from absence, so toggling it
-	// deploys the stack once under the new gate policy.
+	// An explicit off-switch must hash distinctly from absence.
 	if withDisabled := hashFor(t, &Stack{DeployHealthCheck: &HealthCheck{Enabled: boolPtr(false)}}); withDisabled == base {
 		t.Error("ConfigHash must change when deploy_health_check is explicitly disabled")
 	}
@@ -537,9 +514,7 @@ func TestLoadRepoStacks_InvalidRolloutReported(t *testing.T) {
 }
 
 func TestLoadRepoStacks_RolloutUnknownServiceReported(t *testing.T) {
-	// A rollout naming a service not in the compose file is a typo we catch at
-	// discovery: rollout config is excluded from change detection (ADR-0040), so
-	// it would otherwise stay latent until an unrelated redeploy.
+	// Rollout is not hash-tracked, so a typo would otherwise stay latent until an unrelated redeploy.
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/web/docker-compose.yml": minimalCompose, // defines service "app"
 	})
@@ -634,8 +609,6 @@ func TestLoadRepoStacks_RolloutServiceContainerNameReported(t *testing.T) {
 }
 
 func TestLoadRepoStacks_UnparseableComposeReported(t *testing.T) {
-	// A broken docker-compose.yml is caught at discovery (parsed every sync),
-	// not only when the stack next deploys. The stack is excluded.
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/web/docker-compose.yml": "services: [not valid",
 	})
@@ -683,8 +656,7 @@ func TestLoadRepoStacks_MissingRelativeWatchDirReported(t *testing.T) {
 }
 
 func TestLoadRepoStacks_AbsoluteEnvFileNotRequiredToExist(t *testing.T) {
-	// Absolute paths are the host-secret escape hatch (may be produced
-	// out-of-band), so they are not existence-checked at discovery.
+	// Absolute paths may be produced out-of-band, so they are not existence-checked.
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/web/docker-compose.yml": minimalCompose,
 	})

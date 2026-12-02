@@ -5,25 +5,16 @@ import (
 	"net/url"
 )
 
-// The peers this instance federates read data in from (ADR-0048): their shape
-// and validation. The fan-in itself lives in internal/peers.
-
-// Peer is one other skipper instance this instance federates in (ADR-0048):
-// the primary reads the peer's read data over HTTP and renders it, tagged by
-// host, in one merged UI.
+// Peer is another skipper instance whose read data this one fans in (ADR-0048).
 type Peer struct {
-	// Name is the display label and identity key — it appears on the host
-	// badge/filter and drives the peer's per-host colour. Must be unique.
+	// Name is the display label and identity key the merged UI groups and colours by; must be unique.
 	Name string `yaml:"name"`
 
-	// URL is the peer's skipper base URL, reachable from this instance (its
-	// LAN address, e.g. http://host-b:8001).
+	// URL is the peer's skipper base URL, reachable from this instance.
 	URL string `yaml:"url"`
 }
 
-// validatePeers checks the peers list: each entry needs a unique name and a
-// valid http(s) URL. Names must be unique because the name is the identity key
-// the merged UI groups and colours by.
+// validatePeers requires a unique name and a valid http(s) URL per entry.
 func validatePeers(peers []Peer) error {
 	seen := make(map[string]bool, len(peers))
 	for i, p := range peers {

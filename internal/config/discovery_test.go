@@ -30,8 +30,6 @@ stacks_base_dir: stacks
 }
 
 func TestLoad_StackDiscoveryExplicitFalse(t *testing.T) {
-	// An explicit false opts into listing the stacks in the config (the probe
-	// must distinguish an omitted key from an explicit false).
 	cfg := loadFromString(t, `
 repo_url: ssh://git@gitea.example.com/user/deploy.git
 stack_discovery: false
@@ -45,9 +43,6 @@ stacks:
 }
 
 func TestLoad_StackDiscoveryAllowsStacksListAsOverrides(t *testing.T) {
-	// ADR-0043: under discovery the stacks: list is an optional per-stack
-	// override map (matched to discovered directories by name), so it no longer
-	// conflicts with stack_discovery.
 	cfg, err := loadStringToConfig(t, `
 repo_url: ssh://git@gitea.example.com/user/deploy.git
 stacks_base_dir: stacks
@@ -65,8 +60,6 @@ stacks:
 }
 
 func TestLoad_StackDiscoveryOmittedStacksBaseDirScansRepoRoot(t *testing.T) {
-	// Omitted stacks_base_dir means the repo root itself is the stacks base,
-	// so discovery scans the clone root. It resolves to the effective repo_dir.
 	cfg, err := loadStringToConfig(t, `
 repo_url: ssh://git@gitea.example.com/user/deploy.git
 repo_dir: /srv/clone
@@ -93,8 +86,7 @@ stacks:
 }
 
 func TestSelfHealActive_DiscoveryModeFollowsGlobalFlag(t *testing.T) {
-	// The stack set is unknown at startup in discovery mode, so activation
-	// (and thus headless polling) follows the global flag alone.
+	// The stack set is unknown at startup, so activation follows the global flag alone.
 	on := loadFromString(t, `
 repo_url: ssh://git@gitea.example.com/user/deploy.git
 stacks_base_dir: stacks

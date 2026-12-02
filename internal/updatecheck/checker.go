@@ -1,7 +1,4 @@
-// Package updatecheck periodically compares what a stack's containers run
-// against what their registries offer, and reports the answer — in the UI and
-// as an optional notification. It is read-only: acting on an update stays a
-// git commit (ADR-0054, complementing ADR-0030's delegation to Renovate).
+// Package updatecheck reports available image updates, read-only: acting on one stays a git commit (ADR-0054).
 package updatecheck
 
 import (
@@ -20,23 +17,17 @@ import (
 	"github.com/polandy/skipper-cd/internal/registry"
 )
 
-// ServiceUpdate is what the check concluded for one service that has an
-// update. Exactly one of Latest/Rebuilt is set: a newer same-shape tag, or the
-// running tag republished upstream (its digest moved).
+// ServiceUpdate is one service's update: exactly one of Latest (newer tag) or Rebuilt (digest moved) is set.
 type ServiceUpdate struct {
-	// Running is the tag the service currently runs, for messages and the UI
-	// tooltip.
+	// Running is the tag the service currently runs.
 	Running string `json:"running"`
 	// Latest is the newest same-shape tag upstream, when newer than Running.
 	Latest string `json:"latest,omitempty"`
-	// Rebuilt reports that the running tag itself points at a different digest
-	// upstream than the one running locally.
+	// Rebuilt reports the running tag points at a different digest upstream.
 	Rebuilt bool `json:"rebuilt,omitempty"`
 }
 
-// Snapshot is one completed check run: per stack, the services with an
-// available update (services without one are absent). It rides the `stacks`
-// SSE snapshot into the UI and the peer fan-in (ADR-0054).
+// Snapshot is one completed run: per stack, only the services with an update (ADR-0054).
 type Snapshot struct {
 	Stacks    map[string]map[string]ServiceUpdate `json:"stacks,omitempty"`
 	CheckedAt time.Time                           `json:"checked_at"`
@@ -51,8 +42,7 @@ type Alert struct {
 	Rebuilt bool
 }
 
-// Registry answers the two questions the check asks upstream; implemented by
-// internal/registry.Client, faked in tests.
+// Registry answers the check's two upstream questions.
 type Registry interface {
 	// Tags lists the tags of the reference's repository.
 	Tags(ctx context.Context, imageRef string) ([]string, error)
@@ -60,53 +50,41 @@ type Registry interface {
 	ManifestDigest(ctx context.Context, imageRef string) (string, error)
 }
 
-// Outputter runs a command and returns its captured stdout — the local half of
-// the digest comparison (docker image inspect). command.ShellRunner satisfies it.
+// Outputter returns a command's stdout, for docker image inspect.
 type Outputter interface {
 	Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
 }
 
-// Config wires a Checker. Registry and Running are required; everything else
-// degrades gracefully when absent.
+// Config wires a Checker; Registry and Running are required.
 type Config struct {
 	// Interval is the check cadence for Run. RunOnce ignores it.
 	Interval time.Duration
 	// Registry answers tag and digest questions.
 	Registry Registry
-	// Outputter reads local image digests; nil skips digest comparisons for
-	// references that do not carry their digest themselves.
+	// Outputter reads local digests; nil skips comparisons for references without their own digest.
 	Outputter Outputter
-	// Running returns the stack→service→running-image map to check
-	// (Deployer.CurrentRunningImages).
+	// Running returns the stack→service→image map to check.
 	Running func() map[string]map[string]string
-	// Include reports whether a stack takes part (effective set membership +
-	// per-stack update_check override); nil includes every stack.
+	// Include reports whether a stack takes part; nil includes all.
 	Include func(stack string) bool
-	// Notify receives each update's first appearance; nil disables
-	// notifications. Dedup is the Checker's job, not the receiver's.
+	// Notify receives each update's first appearance; nil disables. The Checker dedups.
 	Notify func(Alert)
-	// OnChange runs after every completed check, so the wiring can republish
-	// the stacks snapshot. nil disables it.
+	// OnChange runs after every completed check; nil disables.
 	OnChange func()
-	// StatePath persists the notification dedup across restarts (skipper
-	// self-updates routinely); "" keeps it in memory only.
+	// StatePath persists the dedup across restarts; "" keeps it in memory.
 	StatePath string
 	// Now is the clock used to stamp snapshots; nil uses time.Now.
 	Now func() time.Time
 }
 
-// Checker periodically compares running images against their registries and
-// publishes the result. Snapshot is safe for concurrent use; runMu serializes
-// the check itself, so the interval ticker (Run) and the post-deploy nudge
-// (RunOnceIfChanged) may fire concurrently.
+// Checker compares running images against registries; runMu serializes the ticker and the post-deploy nudge.
 type Checker struct {
 	cfg      Config
 	runMu    sync.Mutex
 	snapshot atomic.Pointer[Snapshot]
 	notified map[string]string // "stack/service" → advertised identity already alerted
 
-	// lastRunning is the running-images map the previous check ran over, so
-	// RunOnceIfChanged can tell a deploy that moved something from a no-op run.
+	// lastRunning is what the previous check ran over, for RunOnceIfChanged.
 	lastRunning map[string]map[string]string
 }
 
@@ -118,12 +96,10 @@ func New(cfg Config) *Checker {
 	return &Checker{cfg: cfg, notified: loadNotified(cfg.StatePath)}
 }
 
-// Snapshot returns the latest completed check (nil before the first). The
-// returned value is shared and must be treated as read-only.
+// Snapshot returns the latest check (nil before the first); treat it as read-only.
 func (c *Checker) Snapshot() *Snapshot { return c.snapshot.Load() }
 
-// Run checks once immediately, then on every Interval tick until ctx is
-// cancelled. Headless by design — the notification must fire with no UI open.
+// Run checks now, then every Interval until ctx ends; headless so notifications fire with no UI open.
 func (c *Checker) Run(ctx context.Context) {
 	c.RunOnce(ctx)
 	if c.cfg.Interval <= 0 {
@@ -141,12 +117,7 @@ func (c *Checker) Run(ctx context.Context) {
 	}
 }
 
-// RunOnceIfChanged checks only when the running images differ from what the
-// previous check ran over, and reports whether it ran. Called after every
-// deploy run: a deploy that applied an update clears its marker now — not at
-// the next tick, up to a full interval later, claiming an update the host
-// already runs — while the frequent no-op reconcile runs ask the registry
-// nothing.
+// RunOnceIfChanged checks only when running images moved, so an applied update clears now and no-op runs stay silent.
 func (c *Checker) RunOnceIfChanged(ctx context.Context) bool {
 	c.runMu.Lock()
 	unchanged := c.lastRunning != nil && runningEqual(c.lastRunning, c.cfg.Running())
@@ -158,8 +129,7 @@ func (c *Checker) RunOnceIfChanged(ctx context.Context) bool {
 	return true
 }
 
-// RunOnce performs one full check: every included stack's services, then
-// notification dedup maintenance, snapshot publication and OnChange.
+// RunOnce checks every included stack, then maintains dedup, publishes and calls OnChange.
 func (c *Checker) RunOnce(ctx context.Context) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
@@ -168,8 +138,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	changed := false
 
 	running := c.cfg.Running()
-	// Stored as a copy: the comparison must not depend on whether Running()
-	// hands out fresh maps or a shared one.
+	// Copied so the comparison never depends on Running() sharing its map.
 	c.lastRunning = make(map[string]map[string]string, len(running))
 	for stack, services := range running {
 		c.lastRunning[stack] = maps.Clone(services)
@@ -183,8 +152,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 			key := stack + "/" + service
 			upd, advertised, err := c.checkService(ctx, ref)
 			if err != nil {
-				// Skipped, not claimed — and the dedup record survives, so a
-				// registry outage does not re-page on recovery.
+				// Skipped, and the dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
 				failed[key] = true
 				continue
@@ -206,11 +174,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 		}
 	}
 
-	// A dedup record without a standing update is done: the update was applied,
-	// the advertised tag vanished, or the service is gone — and a future update,
-	// even to the same version string, is news again. An errored check keeps its
-	// record: it made no claim, and dropping it would re-page after every
-	// registry outage.
+	// A record without a standing update is done; an errored check keeps it, or every outage would re-page.
 	for key := range c.notified {
 		if failed[key] {
 			continue
@@ -240,11 +204,7 @@ func (c *Checker) updateFor(snap *Snapshot, key string) (ServiceUpdate, bool) {
 	return upd, ok
 }
 
-// checkService answers the two questions for one running reference: a newer
-// same-shape tag first (which, when found, already answers the check), else
-// whether the running tag's upstream digest moved. advertised identifies what
-// an update offers, for notification dedup. A nil update with nil error is a
-// clean "no update / no claim possible".
+// checkService tries a newer same-shape tag, else a moved digest; nil, nil means no claim possible.
 func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, advertised string, err error) {
 	parsed, err := registry.ParseReference(ref)
 	if err != nil {
@@ -268,8 +228,7 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 		return nil, "", err
 	}
 	if !ok {
-		// No local digest to compare — a locally-built image, or no Outputter
-		// wired. No truthful claim can be made.
+		// No local digest (locally built, or no Outputter): no truthful claim.
 		return nil, "", nil
 	}
 	upstream, err := c.cfg.Registry.ManifestDigest(ctx, ref)
@@ -283,10 +242,7 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 	return nil, "", nil
 }
 
-// localDigests resolves the digests the running image is known by locally: the
-// reference's own digest when it carries one, else the image's RepoDigests via
-// docker image inspect. ok=false means no digest exists to compare (a
-// locally-built image, or no Outputter).
+// localDigests returns the reference's own digest, else RepoDigests via inspect; ok=false when none exists.
 func (c *Checker) localDigests(ctx context.Context, ref string, parsed registry.Reference) ([]string, bool, error) {
 	if parsed.Digest != "" {
 		return []string{parsed.Digest}, true, nil
@@ -294,8 +250,7 @@ func (c *Checker) localDigests(ctx context.Context, ref string, parsed registry.
 	if c.cfg.Outputter == nil {
 		return nil, false, nil
 	}
-	// The inspectable name is the reference without the short-image-id suffix
-	// running_images appends to floating tags (ADR-0053).
+	// Strip the short-image-id suffix (ADR-0053) to get an inspectable name.
 	name, _, _ := strings.Cut(ref, "@")
 	out, err := c.cfg.Outputter.Output(ctx, "", "docker", "image", "inspect", "--format", "{{json .RepoDigests}}", name)
 	if err != nil {

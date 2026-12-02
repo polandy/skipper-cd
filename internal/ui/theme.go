@@ -6,12 +6,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/uitheme"
 )
 
-// themeIdentity carries the handful of raw colours needed *outside* the
-// page's own CSS custom properties: the favicon (an inlined SVG with no
-// access to the page's CSS) and the PWA meta/manifest colours (read by the
-// OS/browser chrome before the page's stylesheet is even parsed). The full
-// per-component palette lives only in index.html; this is intentionally a
-// much smaller, duplicated slice of it.
+// themeIdentity holds the few colours needed outside the page CSS: the favicon and the PWA meta/manifest colours.
 type themeIdentity struct {
 	darkMantle, darkBase, darkText, darkAccent, darkSuccess string
 	lightBase, lightText, lightAccent, lightSuccess         string
@@ -44,9 +39,7 @@ var themeIdentities = map[string]themeIdentity{
 	},
 }
 
-// themeIdentityFor returns the identity for name, falling back to Catppuccin
-// for an unrecognised value (config.Load rejects unknown names, so this only
-// guards handler construction against a caller that skipped validation).
+// themeIdentityFor falls back to Catppuccin for an unknown name.
 func themeIdentityFor(name string) themeIdentity {
 	if id, ok := themeIdentities[name]; ok {
 		return id
@@ -54,13 +47,7 @@ func themeIdentityFor(name string) themeIdentity {
 	return themeIdentities[uitheme.ThemeCatppuccin]
 }
 
-// faviconSVG renders the small-size ship mark for a theme: a light variant
-// (used by default) and a dark variant swapped in via a prefers-color-scheme
-// media query — this follows the OS preference, not the in-page toggle, the
-// same platform limitation the PWA theme-color metas have. The header keeps the
-// primary mark; this variant drops the wave and thickens the hull and boxes so
-// it still reads at 16 px, the box edges on a 4-unit grid (one pixel at 16 px).
-// static/pwa-icon*.svg repeat its shapes for the PWA icons.
+// faviconSVG renders the small ship mark, thickened to read at 16 px; its dark variant follows the OS preference, not the toggle.
 func faviconSVG(id themeIdentity) string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">` +
 		`<style>svg{color:` + id.lightText + `}.a{fill:` + id.lightAccent + `}.b{fill:` + id.lightSuccess + `}` +
@@ -72,8 +59,7 @@ func faviconSVG(id themeIdentity) string {
 		`</svg>`
 }
 
-// faviconDataURI returns the base64-encoded data: URI for the theme's
-// favicon, ready to substitute into the __FAVICON_URI__ placeholder.
+// faviconDataURI returns the theme's favicon as a base64 data: URI.
 func faviconDataURI(name string) string {
 	svg := faviconSVG(themeIdentityFor(name))
 	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))

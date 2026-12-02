@@ -9,8 +9,6 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// historyFrom builds the `history` lookup Build expects from a fixed map of
-// newest-first record slices.
 func historyFrom(recs map[string][]audit.Record) func(string) []audit.Record {
 	return func(name string) []audit.Record { return recs[name] }
 }
@@ -104,8 +102,6 @@ func TestBuild_NeverDeployedHasNoOutcome(t *testing.T) {
 
 func TestBuild_DisabledStacksAppendedAndParked(t *testing.T) {
 	ts := time.Date(2026, 7, 18, 12, 0, 0, 0, time.UTC)
-	// "experiments" is disabled — not in the deploy set — but has a historical
-	// record. It must still render as parked, with no live outcome.
 	got := Build(
 		stacks("traefik"),
 		[]string{"experiments"},
@@ -186,15 +182,11 @@ func TestBuild_CarriesWatchedFilesPerStack(t *testing.T) {
 	if got, want := len(byName["traefik"].Watched), 2; got != want {
 		t.Errorf("traefik watched = %d paths, want %d", got, want)
 	}
-	// A stack with nothing recorded (never deployed) carries no list, rather
-	// than an empty one the UI would have to special-case.
 	if w := byName["grafana"].Watched; len(w) != 0 {
 		t.Errorf("never-deployed stack should carry no watched files, got %v", w)
 	}
 }
 
-// A parked stack is not watched, whatever its last deploy recorded — showing
-// its old input list would claim skipper is still tracking it.
 func TestBuild_DisabledStacksCarryNoWatchedFiles(t *testing.T) {
 	got := Build(
 		stacks("traefik"),
@@ -211,8 +203,7 @@ func TestBuild_DisabledStacksCarryNoWatchedFiles(t *testing.T) {
 	}
 }
 
-// records builds a newest-first slice of n records, one hour apart, cycling
-// through the given statuses (newest gets statuses[0]).
+// records builds n newest-first records one hour apart, cycling statuses (newest gets statuses[0]).
 func records(n int, newest time.Time, statuses ...events.Status) []audit.Record {
 	out := make([]audit.Record, n)
 	for i := range out {
@@ -249,8 +240,6 @@ func TestBuild_RecentOutcomesCappedNewestFirst(t *testing.T) {
 }
 
 func TestBuild_LastIncidentSurvivesLaterSuccesses(t *testing.T) {
-	// The 2026-08-05 shape: a rollback, then a successful retry that takes the
-	// badge. The incident must stay named on the entry.
 	ts := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	rolledBackAt := ts.Add(-time.Hour)
 	got := Build(
@@ -273,8 +262,6 @@ func TestBuild_LastIncidentSurvivesLaterSuccesses(t *testing.T) {
 }
 
 func TestBuild_LastIncidentScansPastTheStripWindow(t *testing.T) {
-	// recentCap bounds the strip, not incident visibility: a rollback 12
-	// records back (beyond the 10-dot strip) must still surface.
 	ts := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	recs := records(12, ts, events.StatusSuccess)
 	recs = append(recs, audit.Record{Status: events.StatusRolledBack, Timestamp: ts.Add(-13 * time.Hour)})
@@ -305,8 +292,6 @@ func TestBuild_NoLastIncidentWhenBadgeAlreadySaysIt(t *testing.T) {
 	}
 }
 
-// The stack's deploy-shaping config is hashed under a synthetic key, not a
-// file — it travels as a flag so the UI never renders it as a path.
 func TestBuild_ConfigHashTravelsAsAFlagNotAPath(t *testing.T) {
 	got := Build(
 		stacks("traefik"),

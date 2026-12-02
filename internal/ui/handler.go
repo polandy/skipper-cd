@@ -1,5 +1,4 @@
-// Package ui provides HTTP handlers for the skipper-cd web interface,
-// including SSE-based real-time deploy event streaming.
+// Package ui provides the HTTP handlers of the skipper-cd web interface.
 package ui
 
 import (
@@ -11,11 +10,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// VersionHandler serves GET /api/version — the build identity injected via
-// -ldflags (and, for local builds, the commit stamped into the Go build info).
-// Returns {"version","branch","commit"}; branch/commit may be empty. The header
-// shows the branch for feature-branch builds, else the version, and appends the
-// commit when present.
+// VersionHandler serves GET /api/version: the version, branch and commit of the build.
 func VersionHandler(b BuildInfo) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{
@@ -28,13 +23,11 @@ func VersionHandler(b BuildInfo) http.Handler {
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	// The status header is written implicitly; a failed body write cannot be
-	// reported to the client anymore.
+	// A failed body write cannot be reported to the client anymore.
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// DiffHandler serves GET /api/events/{id}/diffs — returns the diff content
-// for a specific deploy event as JSON.
+// DiffHandler serves GET /api/events/{id}/diffs.
 func DiffHandler(history *events.History) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		idStr := r.PathValue("id")
@@ -49,8 +42,7 @@ func DiffHandler(history *events.History) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		// The status header is already written; a failed body write cannot
-		// be reported to the client anymore.
+		// A failed body write cannot be reported to the client anymore.
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"diffs":   evt.Diffs,
 			"commits": evt.Commits,
@@ -58,12 +50,7 @@ func DiffHandler(history *events.History) http.Handler {
 	})
 }
 
-// AuditHandler serves the durable per-stack deploy audit log (ADR-0033) as a
-// JSON array, newest first — registered on both GET /api/audit (the UI's
-// route) and its versioned alias GET /api/v1/audit, the stable contract the
-// multi-host fan-in polls (ADR-0039). With ?stack=<name> it returns that one
-// stack's history; without it, recent records across all stacks. An optional
-// ?limit=<n> caps the count.
+// AuditHandler serves the deploy audit log (ADR-0033) newest first on /api/audit and /api/v1/audit, with optional ?stack= and ?limit=.
 func AuditHandler(log *audit.Log) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := 0

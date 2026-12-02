@@ -83,8 +83,7 @@ func TestEffectiveUpdateCheck_PerStackOptOut(t *testing.T) {
 }
 
 func TestLoadRepoStacks_CarriesUpdateCheckOverride(t *testing.T) {
-	// The per-stack opt-out must survive the discovery merge — a dropped field
-	// here silently re-enables the check for an opted-out stack.
+	// A dropped field here would silently re-enable the check for an opted-out stack.
 	repoDir := t.TempDir()
 	stacksDir := filepath.Join(repoDir, "stacks")
 	if err := os.MkdirAll(filepath.Join(stacksDir, "lagging"), 0o755); err != nil {

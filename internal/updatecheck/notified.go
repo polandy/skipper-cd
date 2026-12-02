@@ -9,16 +9,12 @@ import (
 	"github.com/polandy/skipper-cd/internal/fsatomic"
 )
 
-// notifiedFile is the persisted notification dedup: which advertised update
-// each service was already alerted about. Report-only state — losing it costs
-// at most one repeated notification per standing update.
+// notifiedFile is the persisted dedup; losing it costs at most one repeated notification per update.
 type notifiedFile struct {
 	Notified map[string]string `yaml:"notified"`
 }
 
-// loadNotified reads the dedup map from path; a missing file or empty path is
-// a fresh start, a broken one is logged and treated the same (worst case: one
-// duplicate notification per standing update).
+// loadNotified reads the dedup map; missing or broken means a fresh start.
 func loadNotified(path string) map[string]string {
 	if path == "" {
 		return map[string]string{}
@@ -42,9 +38,7 @@ func loadNotified(path string) map[string]string {
 	return f.Notified
 }
 
-// saveNotified persists the dedup map atomically; an empty path skips
-// persistence. A write failure is logged — the process keeps its in-memory
-// dedup, only a restart would repeat notifications.
+// saveNotified persists atomically; a failure is logged and in-memory dedup continues.
 func saveNotified(path string, notified map[string]string) {
 	if path == "" {
 		return

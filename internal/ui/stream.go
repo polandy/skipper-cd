@@ -10,29 +10,13 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// The state surface, streamed and polled: the SSE stream the UI subscribes to,
-// and the one-shot snapshot built from the same collector (ADR-0039) so the two
-// cannot drift. Anything that changes the payload has to touch both.
+// The stream and the snapshot share one collector (ADR-0039), so a payload change touches both.
 
-// sseKeepaliveInterval is how often an idle SSE stream (deploy events, state
-// events, logs) sends a keepalive so intermediary proxies don't time out the
-// connection.
+// sseKeepaliveInterval keeps idle SSE streams alive through proxies.
 const sseKeepaliveInterval = 30 * time.Second
 
-// SSEHandler returns an HTTP handler that streams deploy events via
-// Server-Sent Events. On connect it subscribes to the live broadcasters,
-// replays deploy history, then sends the current UI state (autosync, stacks,
-// health, …) as one event per state name, then streams live deploy and state
-// events. Supports Last-Event-ID for reconnection of the deploy history. A
-// subscription that lags ends the stream, which makes the client reconnect.
-//
-// Subscribing and replaying are one ordered operation: both subscriptions are
-// established before the history snapshot and the state baseline are read, so
-// nothing published mid-connect falls into a gap (ADR-0039 amendment). A
-// deploy event both replayed and received live is sent once — the live copy
-// is dropped by its monotonic ID. collect is the same collector
-// GET /api/v1/snapshot serves, so the two cannot drift; a nil collect (or a
-// nil state broadcaster) sends no baseline.
+// SSEHandler streams deploy history and events plus the state baseline and its changes; a lagging subscription ends the stream.
+// Both subscriptions exist before history and baseline are read, so nothing falls into a gap; a duplicate live event is dropped by ID. A nil collect or state broadcaster sends no baseline.
 func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.Broadcaster[events.StateEvent], history *events.History, collect func() []events.StateEvent) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
@@ -46,10 +30,7 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 		w.Header().Set("Connection", "keep-alive")
 		w.Header().Set("X-Accel-Buffering", "no")
 
-		// Subscribe to live deploy events — and state events when available —
-		// before reading any snapshot, so an event published mid-connect queues
-		// on its channel instead of vanishing between snapshot and subscribe
-		// (ADR-0039 amendment; the logs stream follows the same rule).
+		// Subscribe before any snapshot so a mid-connect event queues instead of vanishing (ADR-0039).
 		dch, unsubD := deployB.Subscribe()
 		defer unsubD()
 		var sch <-chan events.StateEvent
@@ -59,10 +40,7 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 			defer unsubS()
 		}
 
-		// Replay history (optionally filtered by Last-Event-ID). lastSentID is
-		// the newest deploy event the client already has — from this replay or,
-		// on resume, its previous connection — so the live loop can drop channel
-		// events the replay already covered (IDs are monotonic).
+		// lastSentID lets the live loop drop events the replay already covered (IDs are monotonic).
 		var lastSentID int64
 		var historyEvents []events.DeployEvent
 		if lastID := r.Header.Get("Last-Event-ID"); lastID != "" {
@@ -82,19 +60,12 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 				lastSentID = evt.ID
 			}
 		}
-		// End-of-replay marker: the deploy history (above) is a separate channel
-		// from the /api/v1/snapshot baseline, so the UI cannot otherwise tell
-		// "still replaying" from "caught up with zero deploys". This lets it
-		// retire the loading skeleton and reveal the genuine-empty state only once
-		// the history is known to be empty (T4.17). Re-sent on every reconnect;
-		// the UI settles on it once.
+		// End-of-replay marker: tells "still replaying" from "caught up with zero deploys" (T4.17).
 		if _, err := fmt.Fprint(w, "event: synced\ndata: {}\n\n"); err != nil {
 			return
 		}
 		flusher.Flush()
 
-		// The baseline is read *after* subscribing, so a state change racing this
-		// connect is queued on sch rather than lost between the two.
 		if stateB != nil && collect != nil {
 			for _, se := range collect() {
 				if err := writeSSEState(w, se); err != nil {
@@ -163,15 +134,7 @@ func writeSSEState(w http.ResponseWriter, se events.StateEvent) error {
 	return err
 }
 
-// SnapshotHandler serves GET /api/v1/snapshot — the current UI state as one
-// JSON object keyed by state-event name, e.g.
-// {"stacks": {...}, "health": {...}, "autosync": {...}, ...}. The values are
-// the same payloads the SSE stream publishes under those event names, built
-// from the same collector, so the REST snapshot and the live stream cannot
-// drift (ADR-0039). It is the read surface external consumers poll — notably
-// the multi-host fan-in (ADR-0048) — and the UI's own initial paint, replacing
-// the former SSE initial-state burst. `collect` may refresh live subsystems as
-// a side effect (the same refresh a fresh SSE connection triggers).
+// SnapshotHandler serves GET /api/v1/snapshot: the state payloads keyed by name, from the same collector as the stream (ADR-0039).
 func SnapshotHandler(collect func() []events.StateEvent) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		snap := make(map[string]any, len(events.AllStateNames))
@@ -179,8 +142,7 @@ func SnapshotHandler(collect func() []events.StateEvent) http.Handler {
 			snap[se.Name] = se.Data
 		}
 		w.Header().Set("Content-Type", "application/json")
-		// The status header is implicitly 200; a failed body write cannot be
-		// reported to the client anymore.
+		// A failed body write cannot be reported to the client anymore.
 		_ = json.NewEncoder(w).Encode(snap)
 	})
 }

@@ -7,16 +7,12 @@ import (
 	"strings"
 )
 
-// Who can reach the main (webhook/UI) server: the address it binds to and the
-// Host names its UI answers (see ADR-0067). The enforcement lives in
-// internal/ui (RequireAllowedHost) and cmd/skipper (the bind).
+// Enforced in internal/ui (RequireAllowedHost) and cmd/skipper (the bind); see ADR-0067.
 
-// localhostName is the one non-IP listen_address accepted: it is what an
-// operator writes for "loopback only", and it never resolves off the host.
+// localhostName is the one accepted non-IP listen_address: it never resolves off the host.
 const localhostName = "localhost"
 
-// ListenAddr returns the main server's listen address: listen_address joined
-// with port, ":<port>" (every interface) when listen_address is empty.
+// ListenAddr returns listen_address joined with port, ":<port>" when empty.
 func (c *Config) ListenAddr() string {
 	return net.JoinHostPort(c.ListenAddress, strconv.Itoa(c.Port))
 }
@@ -41,8 +37,7 @@ func isBindableAddress(addr string) bool {
 	return addr == localhostName || net.ParseIP(addr) != nil
 }
 
-// validateAllowedHost checks one allowed_hosts entry: a host name or IP,
-// optionally with a :port, exactly as it appears in a browser's address bar.
+// validateAllowedHost checks one allowed_hosts entry: host or IP, optional :port, as in the address bar.
 func validateAllowedHost(h string) error {
 	switch {
 	case strings.TrimSpace(h) == "":

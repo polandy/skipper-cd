@@ -264,9 +264,7 @@ func TestHTTPClient_FetchCuratesAndToleratesUnknownFields(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/snapshot":
-			// Includes the states the merge curates (health, healthwatch,
-			// app_links — the containers/roster parity set), one it drops
-			// (autosync), and a future top-level key the primary must ignore.
+			// Curated states, a dropped one (autosync) and an unknown key the primary must ignore.
 			_, _ = w.Write([]byte(`{
 				"health": {"stacks": {"gitea": {"status": "healthy"}}},
 				"healthwatch": {"stacks": {"gitea": {"web": []}}},
@@ -376,8 +374,7 @@ func TestHTTPClient_AuditNon404FailureDoesNotFallBack(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"health": {"stacks": {}}}`))
 		case "/api/v1/audit":
-			// The route exists but errors — a peer problem, not a missing
-			// route; retrying it on the legacy path would just double the load.
+			// A route that errors is a peer problem; retrying on the legacy path would only double the load.
 			http.Error(w, "boom", http.StatusInternalServerError)
 		case "/api/audit":
 			legacyHits++

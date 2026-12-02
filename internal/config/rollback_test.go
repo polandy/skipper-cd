@@ -4,8 +4,6 @@ import "testing"
 
 func policyPtr(p RollbackPolicy) *RollbackPolicy { return &p }
 
-// TestRollbackPolicyFor covers the per-stack-over-global resolution, whose
-// default is RollbackAlways (ADR-0050, ADR-0074).
 func TestRollbackPolicyFor(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -34,8 +32,6 @@ func TestRollbackPolicyFor(t *testing.T) {
 	}
 }
 
-// TestRollbackPolicyFor_UnknownStackFallsBackToGlobal ensures a name not in the
-// set follows the global default (mirrors SelfHealEnabled).
 func TestRollbackPolicyFor_UnknownStackFallsBackToGlobal(t *testing.T) {
 	c := &Config{Rollback: policyPtr(RollbackPatchOnly), Stacks: []Stack{{Name: "web", Rollback: policyPtr(RollbackNever)}}}
 	if got := c.RollbackPolicyFor("missing"); got != RollbackPatchOnly {
@@ -48,8 +44,6 @@ func TestRollbackPolicyFor_UnknownStackFallsBackToGlobal(t *testing.T) {
 	}
 }
 
-// TestEffectiveRollback_DiscoveredStacks verifies resolution over an explicit
-// stack set, as used in stack-discovery mode where c.Stacks is empty.
 func TestEffectiveRollback_DiscoveredStacks(t *testing.T) {
 	c := &Config{Rollback: policyPtr(RollbackAlways)}
 	discovered := []Stack{{Name: "db", Rollback: policyPtr(RollbackPatchOnly)}}

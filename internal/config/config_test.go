@@ -158,9 +158,6 @@ stacks: []
 }
 
 func TestLoad_AllowsOmittedProjectDirectoryAndStacksBaseDir(t *testing.T) {
-	// With both omitted the stack's compose file is located at the repo root
-	// (<repo_dir>/<name>/docker-compose.yml) — a valid repo-root layout, no
-	// project_directory needed.
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
 stack_discovery: false
@@ -453,9 +450,7 @@ func loadFromString(t *testing.T, content string) *config.Config {
 
 func loadStringToConfig(t *testing.T, content string) (*config.Config, error) {
 	t.Helper()
-	// webhook_secret is optional, but most tests want a working push endpoint and
-	// aren't about it, so inject a default when absent; a test exercising the
-	// empty-secret behaviour sets webhook_secret explicitly (e.g. to "").
+	// Inject a default secret so most tests get a working push endpoint; empty-secret tests set it explicitly.
 	if !strings.Contains(content, "webhook_secret") {
 		content = "webhook_secret: test-secret\n" + content
 	}
@@ -473,8 +468,6 @@ webhook_secret: secret123
 `
 
 func TestLoad_AllowsEmptyWebhookSecretWhenReconcileConverges(t *testing.T) {
-	// An empty webhook_secret is valid: it disables the /webhook endpoint, and
-	// reconcile (on by default at 300s) remains the convergence baseline.
 	cfg, err := loadStringToConfig(t, `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
 stacks_base_dir: modules
@@ -492,8 +485,6 @@ webhook_secret: ""
 }
 
 func TestLoad_AllowsEmptyWebhookSecretWithExplicitReconcile(t *testing.T) {
-	// Empty secret paired with an explicit positive reconcile interval is the
-	// canonical reconcile-only setup and must load.
 	if _, err := loadStringToConfig(t, `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
 stacks_base_dir: modules
@@ -505,8 +496,7 @@ reconcile_interval_seconds: 120
 }
 
 func TestLoad_RejectsEmptyWebhookSecretWithReconcileDisabled(t *testing.T) {
-	// The dead combination: no webhook (empty secret disables the endpoint) AND
-	// reconcile off means nothing deploys past the startup sync — reject it.
+	// No webhook and no reconcile means nothing deploys past startup.
 	_, err := loadStringToConfig(t, `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
 stacks_base_dir: modules
@@ -987,9 +977,7 @@ stacks:
 }
 
 func TestLoad_AcceptsRelativeEnvFilesUnderDiscovery(t *testing.T) {
-	// Under discovery, relative env_files/watch_dirs are resolved against
-	// stacks_base_dir by LoadRepoStacks, not checked here — config.Load never
-	// sees the repo clone that would let it validate them.
+	// Under discovery LoadRepoStacks checks these paths; Load never sees the clone.
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
 stacks_base_dir: modules
@@ -1039,9 +1027,6 @@ stacks:
 }
 
 func TestLoad_NoSelfHealWarning_InHostListMode(t *testing.T) {
-	// Outside discovery, cfg.Stacks is the real stack set, so a per-stack
-	// self_heal override is a real, effective override — not the discovery-only
-	// footgun this warning targets.
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git
 stack_discovery: false
@@ -1076,8 +1061,7 @@ stacks:
 	}
 }
 
-// The gate's wait runs in skipper, outside any one command, so a long gate
-// timeout is no longer capped by command_timeout_seconds (ADR-0072).
+// The gate waits outside any one command, so command_timeout_seconds does not cap it (ADR-0072).
 func TestLoad_NoWarningForHealthCheckTimeoutAboveCommandTimeout(t *testing.T) {
 	content := `
 repo_url: ssh://git@gitea.example.com/user/nixos.git

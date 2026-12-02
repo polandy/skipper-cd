@@ -9,9 +9,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// loadStringErr writes content to a temp config file verbatim and returns
-// Load's error. Unlike loadStringToConfig it injects nothing, so a test can
-// exercise an empty document.
+// loadStringErr returns Load's error for content written verbatim, injecting nothing.
 func loadStringErr(t *testing.T, content string) error {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "skipper.yml")
@@ -97,9 +95,6 @@ health_poll_interval_seconds: 30
 	}
 }
 
-// A renamed key must be reported by name even when it sits next to an
-// otherwise-unknown key, so the operator gets the migration hint rather than a
-// bare unknown-field error.
 func TestLoad_RenamedKeyReportedBeforeUnknownKey(t *testing.T) {
 	err := loadStringErr(t, `
 repo_url: ssh://git@example.com/user/deploy.git
@@ -114,9 +109,7 @@ totally_unknown: yes
 	}
 }
 
-// An empty config file must keep loading (defaults only) — strict decoding
-// must not turn "nothing to decode" into a parse failure. It still fails
-// validation for the missing repo_url, which is the pre-existing behaviour.
+// Strict decoding must not turn an empty document into a parse failure.
 func TestLoad_EmptyFileFailsOnValidationNotParsing(t *testing.T) {
 	err := loadStringErr(t, "")
 	if err == nil {
@@ -127,9 +120,7 @@ func TestLoad_EmptyFileFailsOnValidationNotParsing(t *testing.T) {
 	}
 }
 
-// The shipped example is the first config most operators ever run. Loading it
-// here keeps it from drifting out of sync with the loader (a retired key, or a
-// value the validator rejects).
+// Keeps the shipped example in sync with the loader.
 func TestShippedExampleConfigLoads(t *testing.T) {
 	cfg, err := config.Load("../../skipper.yml.example")
 	if err != nil {

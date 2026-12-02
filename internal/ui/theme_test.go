@@ -10,11 +10,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/uitheme"
 )
 
-// A theme is only complete when three places agree: uitheme.ValidThemes (what
-// the config accepts), themeIdentities (the favicon + PWA colours) and the
-// stylesheet's palette blocks (everything the page itself renders). The config
-// accepting a name whose palette is missing would serve an unstyled UI, so each
-// side is asserted against ValidThemes rather than against a hand-kept list.
+// Each side is asserted against ValidThemes: a theme the config accepts without a palette would serve an unstyled UI.
 
 func TestThemeIdentityFor_CoversEveryBuiltInTheme(t *testing.T) {
 	for _, theme := range uitheme.ValidThemes {
@@ -44,15 +40,11 @@ func TestStylesheet_DefinesAPaletteForEveryBuiltInTheme(t *testing.T) {
 
 	for _, theme := range uitheme.ValidThemes {
 		t.Run(theme, func(t *testing.T) {
-			// Dark is each theme's stylesheet default, .light the toggle's
-			// variant; both must exist or the toggle lands on an unstyled page.
 			for _, variant := range []string{"", ".light"} {
 				if !declaresToken(sheet, theme, variant, "--raw-accent:") {
 					t.Errorf("app.css has no palette block declaring --raw-accent for %q%s", theme, variant)
 				}
-				// Per-host identity slots (ADR-0048) are per-theme too: without
-				// them every host chip renders unpainted in multi-host view.
-				// --host-5 is checked, so a truncated set fails as well.
+				// --host-5 is checked so a truncated host slot set fails too.
 				if !declaresToken(sheet, theme, variant, "--host-5:") {
 					t.Errorf("app.css defines no --host-0…5 slots for %q%s", theme, variant)
 				}
@@ -71,9 +63,7 @@ func TestIndexHTML_OffersEveryBuiltInThemeInThePicker(t *testing.T) {
 	}
 }
 
-// The favicon and the PWA icons draw the small-size ship mark, the header
-// keeps the primary one: the primary mark's thin hull and half-opacity wave
-// blur into mush at 16–32 px.
+// The primary mark's thin hull and wave blur into mush at 16-32 px.
 func TestFaviconSVG_DrawsTheSmallMarkNotTheHeaderLogo(t *testing.T) {
 	favicon := faviconSVG(themeIdentityFor(uitheme.ThemeCatppuccin))
 	_, header, found := strings.Cut(embeddedAsset(t, "static/index.html"), `<div class="brand-icon"`)
@@ -90,8 +80,6 @@ func TestFaviconSVG_DrawsTheSmallMarkNotTheHeaderLogo(t *testing.T) {
 	}
 }
 
-// The PWA icon sources are hand-kept copies of the favicon's shapes with fixed
-// colours; they must not drift into a third ship.
 func TestPWAIconSources_DrawTheFaviconMark(t *testing.T) {
 	want := markGeometry(faviconSVG(themeIdentityFor(uitheme.ThemeCatppuccin)))
 	for _, name := range []string{"static/pwa-icon.svg", "static/pwa-icon-maskable.svg"} {
@@ -110,8 +98,7 @@ var (
 	geometryAttrs = regexp.MustCompile(`\b(?:d|x|y|width|height|rx|stroke-width)="[^"]*"`)
 )
 
-// markGeometry lists each ship shape's geometry attributes, colour left out,
-// skipping a full-size background rect.
+// markGeometry lists each shape's geometry without colour, skipping a full-size background rect.
 func markGeometry(svg string) []string {
 	var shapes []string
 	for _, el := range markShape.FindAllString(svg, -1) {
@@ -132,10 +119,7 @@ func embeddedAsset(t *testing.T, name string) string {
 	return string(data)
 }
 
-// declaresToken reports whether any rule selecting the theme (and variant)
-// declares token. The palette is split across several such blocks — the base
-// colours and the per-host slots each have their own — so every matching block
-// is searched, not just the first.
+// declaresToken searches every rule selecting the theme, since the palette is split across several blocks.
 func declaresToken(sheet, theme, variant, token string) bool {
 	selector := `:root[data-theme="` + theme + `"]` + variant + ` {`
 	for i := 0; ; {

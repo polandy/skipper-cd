@@ -82,8 +82,7 @@ func TestSystemDerivation_Failures(t *testing.T) {
 	}
 }
 
-// noHostname fails the test if the evaluation asks for the host name: the
-// flake names its configuration.
+// noHostname fails the test if the evaluation asks for the host name.
 func noHostname(t *testing.T) func() (string, error) {
 	return func() (string, error) {
 		t.Error("the host name must only be read when the flake names no configuration")
@@ -144,9 +143,7 @@ func TestParseFlake(t *testing.T) {
 	}
 }
 
-// TestSystemDrvApplyExpr_MatchesFlakeCheck keeps the flake check
-// (nix/system-drv-check.nix), which proves the expression's revision
-// neutralization against a real nixosSystem, testing the expression skipper runs.
+// Keeps nix/system-drv-check.nix testing the expression skipper actually runs.
 func TestSystemDrvApplyExpr_MatchesFlakeCheck(t *testing.T) {
 	check, err := os.ReadFile(filepath.Join("..", "..", "nix", "system-drv-check.nix"))
 	if err != nil {

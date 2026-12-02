@@ -72,8 +72,6 @@ func TestBuildState_MergesNewestAuditRecordAndTrackedPaths(t *testing.T) {
 }
 
 func TestBuildState_OmitsRepoWebURLWhenNoneDerivable(t *testing.T) {
-	// A repo_url the forge URL cannot be derived from (a local path, say) leaves
-	// the key out entirely, so the UI renders plain SHAs instead of dead links.
 	state := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{Dir: "/var/lib/skipper/repo"}, nil)
 
 	body, err := json.Marshal(state)
@@ -110,8 +108,6 @@ func TestSplitTrackedPaths(t *testing.T) {
 			want:  []string{"modules/web/docker-compose.yml", "/run/secrets/compose.env"},
 		},
 		{
-			// A sibling of the clone must not be rendered as "../something" —
-			// that reads as a repo path when it is a host path.
 			name:  "a sibling of the clone stays absolute",
 			paths: []string{"/var/lib/skipper/state.yaml"},
 			want:  []string{"/var/lib/skipper/state.yaml"},
@@ -122,8 +118,6 @@ func TestSplitTrackedPaths(t *testing.T) {
 			want:  nil,
 		},
 		{
-			// The config hash rides a synthetic key, not a file anyone can
-			// open — it must be reported as a flag, never as a path.
 			name:       "the synthetic config key is split out",
 			paths:      []string{repoDir + "/modules/web/docker-compose.yml", repoDir + "/modules/skipper.yaml"},
 			want:       []string{"modules/web/docker-compose.yml"},
@@ -186,9 +180,7 @@ func TestBuildState_Incidents24hOmittedWhenClean(t *testing.T) {
 func TestBuildState_Incidents24hCapped(t *testing.T) {
 	now := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	auditLog := audit.NewLog(t.TempDir())
-	// Distinct failures, not a repeat: identical ones collapse into a single
-	// incident (ADR-0056), which is the point — the cap is about how many
-	// separate incidents a day can surface.
+	// Distinct failures: identical ones collapse into one incident (ADR-0056).
 	for i := range 60 {
 		auditLog.Record(events.DeployEvent{
 			Stack:     "web",
@@ -203,8 +195,6 @@ func TestBuildState_Incidents24hCapped(t *testing.T) {
 	}
 }
 
-// A standing failure re-emitted on every reconcile tick is one incident, not
-// hundreds — otherwise the badge reports the reconcile interval, not the day.
 func TestBuildState_Incidents24hCountsARepeatedFailureOnce(t *testing.T) {
 	now := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	auditLog := audit.NewLog(t.TempDir())
