@@ -48,6 +48,7 @@ nav:
       - Install as App (PWA): pwa.md
       - State File: state.md
       - Metrics: metrics.md
+      - Debugging with an agent (MCP): mcp.md
   - Deploying:
       - On NixOS: nixos.md
       - With Docker: docker.md
