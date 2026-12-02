@@ -23,6 +23,8 @@ A rollback or redeploy is never done here: skipper deploys only from Git, so a r
 type Options struct {
 	// Client reads the skipper API.
 	Client *Client
+	// Metrics reads skipper's metrics listener; nil leaves skipper_metrics out.
+	Metrics *Client
 	// Version is skipper-mcp's own version, reported next to skipper's.
 	Version string
 	// MaxBytes caps one marshaled answer, text and structured copy together; MaxDiffLines caps the diff lines of skipper_deploy.
@@ -55,8 +57,12 @@ func New(opts Options) *mcp.Server {
 	addTool(s, opts, auditTool, t.audit)
 	addTool(s, opts, healthTool, t.health)
 	addTool(s, opts, logsTool, t.logs)
+	addTool(s, opts, explainTool, t.explain)
 	if !opts.NoContainerLogs {
 		addTool(s, opts, containerLogsTool, t.containerLogs)
+	}
+	if opts.Metrics != nil {
+		addTool(s, opts, metricsTool, t.metrics)
 	}
 	addResources(s, t)
 	addPrompts(s, opts)

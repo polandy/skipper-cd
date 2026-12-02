@@ -32,10 +32,12 @@ type containerLogsIn struct {
 	Service string `json:"service,omitempty" jsonschema:"only this compose service; skipper_health lists them"`
 	Tail    int    `json:"tail,omitempty" jsonschema:"last lines to return, 1-200, default 100"`
 	Since   string `json:"since,omitempty" jsonschema:"only lines since this RFC3339 time or this long ago, e.g. 10m; the tail still caps the count"`
+	Host    string `json:"host,omitempty" jsonschema:"a peer host from skipper_overview hosts; empty means the instance skipper-mcp talks to"`
 }
 
 type containerLogsOut struct {
 	page
+	Host    *hostBrief `json:"host,omitempty"`
 	Stack   string     `json:"stack"`
 	Service string     `json:"service,omitempty"`
 	Lines   int        `json:"lines"`
@@ -70,23 +72,31 @@ func (t *tools) containerLogs(ctx context.Context, in containerLogsIn) (*contain
 		}
 		q.Set("since", since)
 	}
-	raw, cut, err := t.opts.Client.tailEvents(ctx, containerLogsPath(in.Stack), q, tail, maxRawLineBytes)
+	v, err := t.target(ctx, in.Host)
+	if err != nil {
+		return nil, "", err
+	}
+	path := containerLogsPath(in.Stack)
+	if v.isPeer() {
+		path = peerContainerLogsPath(v.peer.Name, in.Stack)
+	}
+	raw, cut, err := t.opts.Client.tailEvents(ctx, path, q, tail, maxRawLineBytes)
 	if errors.Is(err, errNotFound) {
-		return nil, "", t.noContainerLogs(ctx, in)
+		return nil, "", t.noContainerLogs(ctx, v, in)
 	}
 	if err != nil {
 		return nil, "", err
 	}
-	out := &containerLogsOut{Stack: ident(in.Stack), Service: ident(in.Service), Lines: len(raw), Cut: cut}
+	out := &containerLogsOut{Host: v.host, Stack: ident(in.Stack), Service: ident(in.Service), Lines: len(raw), Cut: cut}
 	if len(raw) == 0 {
-		return out, fmt.Sprintf("No container log lines of %s.", out.Stack), nil
+		return out, fmt.Sprintf("No container log lines of %s%s.", out.Stack, v.hostNote()), nil
 	}
 	lines := make([]string, len(raw))
 	for i, l := range raw {
 		lines[i] = clean(l)
 	}
 	out.Log = &Untrusted{Source: srcContainerLog, Text: strings.Join(lines, "\n")}
-	summary := fmt.Sprintf("%d lines of %s, oldest first.", len(lines), out.Stack)
+	summary := fmt.Sprintf("%d lines of %s%s, oldest first.", len(lines), out.Stack, v.hostNote())
 	if cut {
 		summary += " The stream broke off: these are the last lines before the break, maybe not the newest; narrow since or tail and retry."
 	}
@@ -94,8 +104,8 @@ func (t *tools) containerLogs(ctx context.Context, in containerLogsIn) (*contain
 }
 
 // noContainerLogs explains a 404: an unknown stack, an unknown service, or container logs being off.
-func (t *tools) noContainerLogs(ctx context.Context, in containerLogsIn) error {
-	if err := t.knownStack(ctx, in.Stack); err != nil {
+func (t *tools) noContainerLogs(ctx context.Context, v *view, in containerLogsIn) error {
+	if err := t.known(ctx, v, in.Stack); err != nil {
 		return err
 	}
 	if in.Service != "" {

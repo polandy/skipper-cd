@@ -12,6 +12,9 @@ import (
 // errStillStarting marks a readiness wait that ran out undecided; it never rolls back (ADR-0072).
 var errStillStarting = errors.New("still starting")
 
+// notRolledBackNote follows the cause in a still-starting deploy error; IsStillStarting reads it back.
+const notRolledBackNote = "; not rolled back — retry once it is healthy"
+
 // Compose `ps` states and health values the readiness wait decides on.
 const (
 	containerStateRunning = "running"
@@ -97,7 +100,12 @@ func stillStartingError(run stackRun, err error, shortfall string) error {
 	if shortfall != "" {
 		shortfall = "; " + shortfall
 	}
-	return fmt.Errorf("health check: %w; not rolled back — retry once it is healthy: POST /api/stacks/%s/retry%s%w", err, run.stack.Name, shortfall, errNewVersionMark)
+	return fmt.Errorf("health check: %w"+notRolledBackNote+": POST /api/stacks/%s/retry%s%w", err, run.stack.Name, shortfall, errNewVersionMark)
+}
+
+// IsStillStarting reports whether a deploy event error is a still-starting hold that was not rolled back.
+func IsStillStarting(msg string) bool {
+	return strings.Contains(msg, notRolledBackNote)
 }
 
 func firstNonEmpty(a, b string) string {

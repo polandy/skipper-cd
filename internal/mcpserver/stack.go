@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -34,10 +33,12 @@ const (
 
 type stackIn struct {
 	Stack string `json:"stack" jsonschema:"stack name as skipper_overview lists it"`
+	Host  string `json:"host,omitempty" jsonschema:"a peer host from skipper_overview hosts; empty means the instance skipper-mcp talks to"`
 }
 
 type stackOut struct {
 	page
+	Host          *hostBrief      `json:"host,omitempty"`
 	Name          string          `json:"name"`
 	Disabled      bool            `json:"disabled,omitempty"`
 	LastStatus    events.Status   `json:"last_status,omitempty"`
@@ -113,16 +114,17 @@ func (o *stackOut) shrink() bool {
 }
 
 func (t *tools) stack(ctx context.Context, in stackIn) (*stackOut, string, error) {
-	snap, err := t.opts.Client.snapshot(ctx)
+	v, err := t.view(ctx, in.Host)
 	if err != nil {
 		return nil, "", err
 	}
+	snap := v.snap
 	e, err := snap.entry(in.Stack)
 	if err != nil {
 		return nil, "", err
 	}
 	out := &stackOut{
-		Name: ident(e.Name), Disabled: e.Disabled, LastStatus: e.LastStatus, LastCommit: ident(e.LastCommit),
+		Host: v.host, Name: ident(e.Name), Disabled: e.Disabled, LastStatus: e.LastStatus, LastCommit: ident(e.LastCommit),
 		Held: heldOf(e.Held), Recent: outcomesOf(e.Recent), Autosync: autosyncStateOf(snap, e.Name),
 		InCurrentRun: snap.upcoming(e.Name), Watched: identAll(e.Watched), WatchedConfig: e.WatchedConfig,
 		Hooks: hooksOf(e.Hooks), Rollout: rolloutOf(e.Rollout),
@@ -143,15 +145,15 @@ func (t *tools) stack(ctx context.Context, in stackIn) (*stackOut, string, error
 			out.Health = healthOf("", h)
 		}
 	}
-	var evts []events.DeployEvent
-	if err := t.opts.Client.get(ctx, pathDeploys, url.Values{"stack": {e.Name}, "limit": {fmt.Sprint(stackRecentDeploys)}}, &evts); err != nil {
+	rows, err := t.rows(ctx, v, eventFilter{Stack: e.Name, Limit: stackRecentDeploys})
+	if err != nil {
 		return nil, "", err
 	}
-	for _, ev := range evts {
-		out.RecentDeploys = append(out.RecentDeploys, summaryOf(ev))
+	for _, r := range rows {
+		out.RecentDeploys = append(out.RecentDeploys, r.summary())
 	}
 	out.NextSteps = nextSteps(out)
-	return out, stackSummary(out), nil
+	return out, stackSummary(out) + v.hostNote(), nil
 }
 
 func autosyncStateOf(snap *snapshot, stack string) *autosyncState {

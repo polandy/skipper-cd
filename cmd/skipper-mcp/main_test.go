@@ -38,6 +38,17 @@ func TestParseFlags_NoContainerLogs(t *testing.T) {
 	}
 }
 
+func TestParseFlags_MetricsOnlyWhenGiven(t *testing.T) {
+	opts, err := parseFlags([]string{"--api", "http://h"}, io.Discard, noEnv)
+	if err != nil || opts.Metrics != nil {
+		t.Fatalf("without --metrics: metrics %v, err %v", opts.Metrics, err)
+	}
+	opts, err = parseFlags([]string{"--api", "http://h", "--metrics", "http://127.0.0.1:9120"}, io.Discard, noEnv)
+	if err != nil || opts.Metrics == nil {
+		t.Fatalf("with --metrics: metrics %v, err %v", opts.Metrics, err)
+	}
+}
+
 func TestParseFlags_RejectsBadInput(t *testing.T) {
 	tests := []struct {
 		name string
@@ -48,6 +59,7 @@ func TestParseFlags_RejectsBadInput(t *testing.T) {
 		{"api with path", []string{"--api", "http://h:1/api"}, "scheme and host only"},
 		{"not http", []string{"--api", "ftp://h"}, "http(s) base URL"},
 		{"zero budget", []string{"--api", "http://h", "--max-bytes", "0"}, "must be positive"},
+		{"metrics with path", []string{"--api", "http://h", "--metrics", "http://h:9120/metrics"}, "--metrics"},
 		{"positional", []string{"--api", "http://h", "extra"}, `unexpected argument "extra"`},
 	}
 	for _, tt := range tests {

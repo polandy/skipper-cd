@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -323,5 +324,23 @@ func TestAwaitReady_UngatedStackReadsNoContainerState(t *testing.T) {
 	}
 	if got := len(readinessReads(env.runner.outputCalls)); got != 0 {
 		t.Errorf("expected no readiness read, got %d", got)
+	}
+}
+
+func TestStillStartingError_ReadsBackAsStillStartingWithItsShortfall(t *testing.T) {
+	env := newReadinessEnv(t)
+	env.health(func(int) containerLine { return appContainer("running", "starting", 0) })
+
+	err := env.deploy(t, config.Stack{Name: "mystack", DeployHealthCheck: &config.HealthCheck{TimeoutSeconds: 30}})
+
+	if !IsStillStarting(err.Error()) {
+		t.Errorf("IsStillStarting(%q) = false", err)
+	}
+	want := []Shortfall{{Key: "deploy_health_check.timeout_seconds", Seconds: 30, Budget: 150}}
+	if got := ParseShortfalls(err.Error()); !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseShortfalls = %+v, want %+v", got, want)
+	}
+	if IsStillStarting("up: exit 1 (rolled back)") {
+		t.Error("IsStillStarting on a rollback error = true")
 	}
 }

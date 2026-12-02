@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +30,29 @@ func shortfall(key string, seconds, budget int, consequence string) string {
 	}
 	return fmt.Sprintf("%s: %d is below the compose healthcheck budget of %ds (start_period + (retries+1)×interval + timeout of the slowest service), so %s — remove the key to wait the budget, or set it to at least %d",
 		key, seconds, budget, consequence, budget)
+}
+
+// shortfallPattern reads back the head of what shortfall renders.
+var shortfallPattern = regexp.MustCompile(`([a-z_.]+): (\d+) is below the compose healthcheck budget of (\d+)s`)
+
+// Shortfall is one timeout key below the compose healthcheck budget.
+type Shortfall struct {
+	Key     string
+	Seconds int
+	Budget  int
+}
+
+// ParseShortfalls returns the shortfalls a deploy error or warning names, in order.
+func ParseShortfalls(msg string) []Shortfall {
+	var out []Shortfall
+	for _, m := range shortfallPattern.FindAllStringSubmatch(msg, -1) {
+		seconds, err1 := strconv.Atoi(m[2])
+		budget, err2 := strconv.Atoi(m[3])
+		if err1 == nil && err2 == nil {
+			out = append(out, Shortfall{Key: m[1], Seconds: seconds, Budget: budget})
+		}
+	}
+	return out
 }
 
 // healthCheckShortfall reports an explicit gate timeout below the budget.

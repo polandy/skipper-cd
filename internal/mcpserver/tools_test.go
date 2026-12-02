@@ -16,7 +16,7 @@ import (
 )
 
 var allTools = []string{"skipper_overview", "skipper_stack", "skipper_deploys", "skipper_deploy", "skipper_audit", "skipper_health",
-	"skipper_logs", "skipper_container_logs"}
+	"skipper_logs", "skipper_container_logs", "skipper_explain"}
 
 func TestToolsList_OnlyReadOnlyPrefixedTools(t *testing.T) {
 	h := connect(t, scenario(), nil)
