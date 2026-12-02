@@ -1183,7 +1183,14 @@ function detailActionHTML(action, testid, attrs, icon, label, extra) {
 
 // A head action is an icon button in the side column, so its name rides aria-label.
 function headActionHTML(action, testid, attrs, icon, label, extra) {
-  return detailActionHTML(action, testid, ` aria-label="${escapeAttr(label)}"${attrs}`, icon, label, extra);
+  return detailActionHTML(
+    action,
+    testid,
+    ` aria-label="${escapeAttr(label)}"${attrs}`,
+    icon,
+    label,
+    extra,
+  );
 }
 
 function detailAppLinkHTML(links) {
@@ -1403,13 +1410,12 @@ function deployFactsHTML(evt, o) {
   const head = opts.commits && opts.commits[0];
   let commit = '—';
   if (head) {
-    commit =
-      commitLinkHTML(head.sha, {
-        cls: 'dp-sha',
-        testid: 'commit-sha',
-        base: opts.repoBase,
-        title: head.sha,
-      });
+    commit = commitLinkHTML(head.sha, {
+      cls: 'dp-sha',
+      testid: 'commit-sha',
+      base: opts.repoBase,
+      title: head.sha,
+    });
   } else if (evt.commit_sha) {
     commit = commitLinkHTML(evt.commit_sha, {
       cls: 'dp-sha',

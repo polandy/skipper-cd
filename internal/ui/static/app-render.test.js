@@ -1416,7 +1416,10 @@ test('outcomeStripHTML carries a legend title naming the count and the order', (
     { status: 'success', at: '2026-08-05T11:00:00Z' },
     { status: 'failed', at: '2026-08-05T10:00:00Z' },
   ];
-  assert.match(r.outcomeStripHTML(recent, Date.parse('2026-08-05T12:00:00Z')), /class="outcome-strip"[^>]*title="Last 2 deploys, oldest to newest"/);
+  assert.match(
+    r.outcomeStripHTML(recent, Date.parse('2026-08-05T12:00:00Z')),
+    /class="outcome-strip"[^>]*title="Last 2 deploys, oldest to newest"/,
+  );
 });
 
 test('outcomeStripHTML is empty with fewer than two records — a lone dot only repeats the badge', () => {
@@ -2121,7 +2124,12 @@ test('deployFactsHTML: no subject, no message line', () => {
 });
 
 test('detailHeadHTML: every action carries an aria-label', () => {
-  const html = r.detailHeadHTML({ stack: 'web', logs: true, jump: true, links: ['a.example', 'b.example'] });
+  const html = r.detailHeadHTML({
+    stack: 'web',
+    logs: true,
+    jump: true,
+    links: ['a.example', 'b.example'],
+  });
   const buttons = html.match(/<(button|a) [^>]*class="dp-act[^>]*>/g);
   assert.ok(buttons.length >= 4);
   buttons.forEach((b) => assert.match(b, /aria-label="[^"]+"/));

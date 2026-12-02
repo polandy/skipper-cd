@@ -197,7 +197,8 @@ App.chrome = (function () {
     App.clog.close(); // a container-log panel belongs to its row; drop it on a view switch
     if (activeView !== 'logs') App.logs.exitLogFullscreen(); // it would overlay the new view
     const viewTitle = document.getElementById('view-title');
-    if (viewTitle) viewTitle.textContent = { stacks: 'Stacks', logs: 'Logs' }[activeView] || 'Deploys';
+    if (viewTitle)
+      viewTitle.textContent = { stacks: 'Stacks', logs: 'Logs' }[activeView] || 'Deploys';
     document.body.classList.toggle('view-logs', activeView === 'logs');
     document.body.classList.toggle('view-stacks', activeView === 'stacks');
     viewButtons.forEach(function (btn) {
