@@ -300,6 +300,7 @@ UI suite reuses.
 - **P5 — Wrong branch → 200 ignored.** The ignored push moves neither the stub
   docker log nor the deploy counters; a following valid push emits a second
   `success` (not `skipped`), proving the ignored one deployed nothing.
+- **Include/extends hashing and the later-canary rollout restore** have no pipeline case on purpose: the stub docker cannot run `include:` resolution or a multi-service canary, so both are covered at the unit layer (`TestHashStackInputs_TracksIncludedAndExtendedComposeFiles`, `TestRollout_SecondCanaryFailureRestoresAlreadySwitchedServices`) against the exact argv.
 - **P6 — `/healthz`** 200 on good sync, 503 with the error on a failing sync.
 - **P7 — `/metrics`** exposes `skipper_webhooks_received_total` and a
   deploy-triggered counter for the stack.

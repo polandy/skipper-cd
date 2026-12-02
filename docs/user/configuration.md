@@ -349,6 +349,10 @@ If the restored version is *also* unhealthy, the failure was probably not the ne
 | `timeout_seconds` | int | no | derived | Wait budget for the containers and deadline of the HTTP probe. Omitted or `0`: derived from the compose healthchecks as described above (at least 60). |
 | `url` | string | no | — | HTTP(S) URL probed **from the host** after a successful `up`; must answer 2xx within `timeout_seconds`. Omit to rely on the container's compose `healthcheck:` alone (the exposure-free path). |
 
+## Rollback and `include:` / `extends:`
+
+A rollback restores only the stack's compose file from the previous commit, into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly.
+
 ## Disabling rollback
 
 Rollback is on by default. For a **stateful stack that runs irreversible, forward-only migrations**, reverting the compose file over already-migrated data is usually worse than the failed deploy — so you can turn rollback off and have a failure **fail loud** instead:

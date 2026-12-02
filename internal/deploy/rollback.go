@@ -114,6 +114,7 @@ func (d *Deployer) rollForward(ctx context.Context, run stackRun) error {
 }
 
 // runAtCommit applies the compose file as of commit via a temp file, keeping --project-directory (Invariant 3) and dropping the build override (ADR-0057).
+// Relative include:/extends: files do not resolve from the temp copy, so such a stack's restore fails and is reported as a failed rollback.
 func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string) (stackRun, func(), error) {
 	content, err := d.commitReader.FileAtCommit(ctx, commit, run.composePath)
 	if err != nil {

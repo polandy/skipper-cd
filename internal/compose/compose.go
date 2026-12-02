@@ -121,7 +121,7 @@ func ReferencedFiles(path string) []string {
 		queue = queue[1:]
 		f, err := Parse(cur)
 		if err != nil {
-			continue
+			continue // compose itself reports an unparseable file at up
 		}
 		for _, ref := range f.references(filepath.Dir(cur)) {
 			if seen[ref] {
