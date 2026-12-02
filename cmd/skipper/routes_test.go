@@ -56,6 +56,22 @@ func TestRegisterEventRoutes_ServesVersionedDeploys(t *testing.T) {
 	}
 }
 
+func TestRegisterEventRoutes_ServesLogQuery(t *testing.T) {
+	ring := logbuf.New(8)
+	ring.Append(time.Now(), "ERROR", "deploy failed", map[string]string{"stack": "web"})
+	ring.Append(time.Now(), "INFO", "other", nil)
+
+	mux := http.NewServeMux()
+	snap := stateSnapshot{autosync: &autosyncDeps{stateB: events.NewStateBroadcaster()}}
+	registerEventRoutes(mux, events.NewBroadcaster(), events.NewHistory(t.TempDir()), audit.NewLog(""), ring, snap)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/logs?stack=web", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"msg":"deploy failed"`) || strings.Contains(rec.Body.String(), "other") {
+		t.Errorf("GET /api/v1/logs: status = %d body = %s, want 200 with the web line only", rec.Code, rec.Body)
+	}
+}
+
 func TestMainHandler_HostCheckGuardsOnlyTheUI(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	core := http.NewServeMux()

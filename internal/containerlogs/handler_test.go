@@ -257,3 +257,28 @@ func argHasPair(args []string, flag, val string) bool {
 	}
 	return false
 }
+
+func TestHandler_FollowFalseEndsAfterTheBacklog(t *testing.T) {
+	cases := map[string]bool{
+		"/api/container-logs/web?tail=20":              true,
+		"/api/container-logs/web?tail=20&follow=true":  true,
+		"/api/container-logs/web?tail=20&follow=maybe": true,
+		"/api/container-logs/web?tail=20&follow=false": false,
+	}
+	for target, follows := range cases {
+		fs := &fakeStreamer{lines: []string{"a", "b"}}
+		rec := serve(fs, okResolver("api"), target)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", target, rec.Code)
+		}
+		if got := argHas(fs.args, "--follow"); got != follows {
+			t.Errorf("%s: --follow present = %v, want %v (args %v)", target, got, follows, fs.args)
+		}
+		if !argHas(fs.args, "--tail") {
+			t.Errorf("%s: --tail missing: %v", target, fs.args)
+		}
+		if body := rec.Body.String(); body != "data: a\n\ndata: b\n\n" {
+			t.Errorf("%s: body %q", target, body)
+		}
+	}
+}

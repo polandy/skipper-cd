@@ -15,7 +15,8 @@ import (
 	"github.com/polandy/skipper-cd/internal/roster"
 )
 
-var allTools = []string{"skipper_overview", "skipper_stack", "skipper_deploys", "skipper_deploy", "skipper_audit", "skipper_health"}
+var allTools = []string{"skipper_overview", "skipper_stack", "skipper_deploys", "skipper_deploy", "skipper_audit", "skipper_health",
+	"skipper_logs", "skipper_container_logs"}
 
 func TestToolsList_OnlyReadOnlyPrefixedTools(t *testing.T) {
 	h := connect(t, scenario(), nil)
@@ -295,6 +296,8 @@ var scenarioCalls = []struct {
 	{"skipper_deploy", map[string]any{"id": 3}},
 	{"skipper_audit", nil},
 	{"skipper_health", nil},
+	{"skipper_logs", nil},
+	{"skipper_container_logs", map[string]any{"stack": "traefik"}},
 }
 
 // TestNoAnswerLeaksThePlantedSecret plants a secret in an error, an env diff and a hook command line.
@@ -336,8 +339,9 @@ func TestInjectionTextStaysInsideUntrustedFields(t *testing.T) {
 			}
 		})
 	}
-	if found["skipper_deploy"] < 2 || found["skipper_deploys"] == 0 || found["skipper_audit"] == 0 || found["skipper_stack"] == 0 {
-		t.Errorf("injection found %v, want it in the deploy error and commit subject, the list, the audit and the stack", found)
+	if found["skipper_deploy"] < 2 || found["skipper_deploys"] == 0 || found["skipper_audit"] == 0 || found["skipper_stack"] == 0 ||
+		found["skipper_logs"] == 0 || found["skipper_container_logs"] == 0 {
+		t.Errorf("injection found %v, want it in the deploy error and commit subject, the list, the audit, the stack and both logs", found)
 	}
 }
 
@@ -460,6 +464,8 @@ func TestOnlyGetRequestsReachTheAPI(t *testing.T) {
 		switch tool {
 		case "skipper_stack":
 			args["stack"] = "gitea"
+		case "skipper_container_logs":
+			args["stack"] = "traefik"
 		case "skipper_deploy":
 			args["id"] = 1
 		}
