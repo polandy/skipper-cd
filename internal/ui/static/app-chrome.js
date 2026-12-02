@@ -272,17 +272,9 @@ App.chrome = (function () {
     STATUS.ROLLED_BACK_UNHEALTHY,
     STATUS.HEAL_EXHAUSTED,
   ];
-  const incidentBadge = document.getElementById('incident-badge');
-  const incidentBadgeCount = document.getElementById('incident-badge-count');
-
+  // The header carries one Attention badge: unhealthy stacks now plus recent incidents, both listed in its popover.
   function renderIncidentBadge() {
-    const n = recentIncidentCount(S.incidentsSnap, Date.now());
-    incidentBadge.hidden = n === 0;
-    if (n === 0) return;
-    incidentBadgeCount.textContent = String(n);
-    const label = incidentBadgeLabel(n);
-    incidentBadge.title = label;
-    incidentBadge.setAttribute('aria-label', label);
+    renderAttentionBadge();
   }
 
   // Update badge (ADR-0054, UI_SPEC.md "Updates filter"): counts rendered roster rows so it matches the filter; a filter, never a trigger.
@@ -316,8 +308,10 @@ App.chrome = (function () {
     healthBeacon.setAttribute('aria-expanded', String(open));
   }
 
-  function renderHealthBeacon(att) {
-    const n = att.length;
+  function renderAttentionBadge() {
+    const att = attentionStacks(S.healthSnap);
+    const incidents = recentIncidentCount(S.incidentsSnap, Date.now());
+    const n = att.length + incidents;
     healthBeacon.hidden = n === 0;
     healthBeaconWrap.hidden = n === 0;
     if (n === 0) {
@@ -325,11 +319,11 @@ App.chrome = (function () {
       beaconPop.innerHTML = '';
       return;
     }
-    const label = attentionLabel(n);
+    const label = 'Attention ' + n + ': ' + attentionSummary(att.length, incidents);
     healthBeaconCount.textContent = String(n);
     healthBeacon.title = label;
     healthBeacon.setAttribute('aria-label', label);
-    beaconPop.innerHTML = beaconPopHTML(att);
+    beaconPop.innerHTML = beaconPopHTML(att, incidents);
   }
 
   function renderAttentionBand(att) {
@@ -347,7 +341,7 @@ App.chrome = (function () {
 
   function renderHealthAttention() {
     const att = attentionStacks(S.healthSnap);
-    renderHealthBeacon(att);
+    renderAttentionBadge();
     renderAttentionBand(att);
   }
 
@@ -562,8 +556,8 @@ App.chrome = (function () {
       });
     });
 
-    incidentBadge.addEventListener('click', function () {
-      // If its own preset is still the whole filter, a second click removes it.
+    function activateIncidentPreset() {
+      // If its own preset is still the whole filter, a second activation removes it.
       if (activeView === 'deploys' && App.deploys.incidentPresetIsActive(BAD_OUTCOME_STATUSES)) {
         App.deploys.clearDeployFilter(true);
         return;
@@ -575,7 +569,7 @@ App.chrome = (function () {
         applyView();
       }
       App.deploys.presetDeployStatusFilter(BAD_OUTCOME_STATUSES);
-    });
+    }
 
     updateBadge.addEventListener('click', function () {
       // If its own preset is still the whole filter, a second click removes it.
@@ -603,6 +597,10 @@ App.chrome = (function () {
       const item = e.target.closest('.beacon-item');
       if (!item) return;
       setBeaconPop(false);
+      if (item.dataset.action === 'incidents') {
+        activateIncidentPreset();
+        return;
+      }
       // Stay in the current list view when it has stack rows, else Deploys.
       jumpToStack(activeView === 'stacks' ? 'stacks' : 'deploys', item.dataset.stack);
     });

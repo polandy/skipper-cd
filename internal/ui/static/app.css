@@ -14,7 +14,7 @@
   /* Theme palettes: the server bakes ui_theme into <html data-theme>; the header toggle only flips .light on top. Each block defines the same raw slots; bare :root (Catppuccin dark) is the fallback if data-theme is missing. */
   :root {
     --crust: #11111b; --mantle: #181825; --base: #1e1e2e; --surface0: #313244;
-    --overlay1: #82879e; --overlay2: #9399b2; --subtext0: #a6adc8; --text: #cdd6f4;
+    --overlay1: #8b90a8; --overlay2: #9399b2; --subtext0: #a6adc8; --text: #cdd6f4;
     --raw-accent: #fab387; --raw-success: #94e2d5; --raw-danger: #f38ba8;
     --raw-rollback: #eba0ac; --raw-diffadd: #a6e3a1; --raw-queued: #f9e2af;
     color-scheme: dark;
@@ -22,14 +22,14 @@
 
   :root[data-theme="catppuccin"] {
     --crust: #11111b; --mantle: #181825; --base: #1e1e2e; --surface0: #313244;
-    --overlay1: #82879e; --overlay2: #9399b2; --subtext0: #a6adc8; --text: #cdd6f4;
+    --overlay1: #8b90a8; --overlay2: #9399b2; --subtext0: #a6adc8; --text: #cdd6f4;
     --raw-accent: #fab387; --raw-success: #94e2d5; --raw-danger: #f38ba8;
     --raw-rollback: #eba0ac; --raw-diffadd: #a6e3a1; --raw-queued: #f9e2af;
     color-scheme: dark;
   }
   :root[data-theme="catppuccin"].light {
     --crust: #dce0e8; --mantle: #e6e9ef; --base: #eff1f5; --surface0: #ccd0da;
-    --overlay1: #686c80; --overlay2: #7c7f93; --subtext0: #5c5f71; --text: #4c4f69;
+    --overlay1: #5e6275; --overlay2: #7c7f93; --subtext0: #555869; --text: #4c4f69;
     --raw-accent: #fe640b; --raw-success: #179299; --raw-danger: #d20f39;
     --raw-rollback: #e64553; --raw-diffadd: #40a02b; --raw-queued: #df8e1d;
     color-scheme: light;
@@ -192,8 +192,25 @@
     --r-chip: 5px;
   }
 
+  /* Text tones: on a dark ground the bright accent/success/add-green read fine as text; light themes darken them (below) and keep the bright ones for fills, borders and glyphs. */
+  :root {
+    --accent-text: var(--accent);
+    --success-text: var(--success);
+    --diff-add-text: var(--diff-add);
+  }
+  :root[data-theme]:not([data-theme="gruvbox"]).light {
+    --accent-text: color-mix(in srgb, var(--accent) 70%, #000);
+    --success-text: color-mix(in srgb, var(--success) 70%, #000);
+    --diff-add-text: color-mix(in srgb, var(--diff-add) 70%, #000);
+  }
+  :root[data-theme="catppuccin"].light {
+    --accent-text: #b4460a;
+    --success-text: #11747a;
+    --diff-add-text: #2c7a1f;
+  }
+
   /* Light themes: darken the queued amber used as text to clear WCAG AA (≥4.6:1) on the --queued-dim tint; bar/dot/glyph uses stay brighter (≥3:1). */
-  :root[data-theme="catppuccin"].light { --queued-text: #8d5a12; }
+  :root[data-theme="catppuccin"].light { --queued-text: #7d4f0e; }
   :root[data-theme="nord"].light       { --queued-text: #7d5b08; }
   :root[data-theme="solarized"].light  { --queued-text: #805f00; }
   :root[data-theme="gruvbox"].light    { --queued-text: #88590f; }
@@ -235,7 +252,7 @@
   /* `a.…:hover` on purpose: cells like `.diff-meta-line .m-sha` set their own colour at equal specificity later in the file, so a bare `.sha-link:hover` would lose the accent in some places. */
   a.sha-link:hover,
   a.sha-link:focus-visible {
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -303,7 +320,7 @@
   }
 
   .brand-name span {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .brand-version {
@@ -354,7 +371,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--success);
+    color: var(--success-text);
     filter: drop-shadow(0 0 5px color-mix(in srgb, var(--success) 45%, transparent));
     flex-shrink: 0;
   }
@@ -362,7 +379,7 @@
   .indicator-dot .ci-broken { display: none; }
 
   .indicator-dot.warn {
-    color: var(--accent);
+    color: var(--accent-text);
     filter: drop-shadow(0 0 5px var(--accent-glow));
     animation: breathe 2s ease-in-out infinite;
   }
@@ -395,9 +412,9 @@
     transition: color 0.3s;
   }
 
-  .deploy-status.active { color: var(--accent); }
+  .deploy-status.active { color: var(--accent-text); }
   .deploy-status.active .deploy-dot {
-    color: var(--accent);
+    color: var(--accent-text);
     filter: drop-shadow(0 0 5px var(--accent-glow));
     animation: breathe 2s ease-in-out infinite;
   }
@@ -433,7 +450,7 @@
   /* Mobile fallback: compact count chip, accent-tied to the active run (distinct from the yellow pending pill). */
   .ds-count {
     font-family: var(--font-mono); font-size: 11px; font-weight: 600; line-height: 1;
-    color: var(--accent); background: var(--accent-dim);
+    color: var(--accent-text); background: var(--accent-dim);
     border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
     padding: 3px 7px; border-radius: 999px;
   }
@@ -583,7 +600,7 @@
     font-weight: 700;
     letter-spacing: 0.4px;
     cursor: pointer;
-    color: color-mix(in srgb, var(--host-slot) 85%, var(--text));
+    color: color-mix(in srgb, var(--host-slot) 55%, var(--text));
     background: color-mix(in srgb, var(--host-slot) 18%, transparent);
   }
   .host-mono:hover { background: color-mix(in srgb, var(--host-slot) 30%, transparent); }
@@ -740,7 +757,7 @@
 
   .stack-icon.mono {
     background: var(--accent-dim);
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -799,8 +816,8 @@
   .badge-lbl { display: inline-flex; flex-direction: column; gap: 0; line-height: 1.15; }
 
   /* Settled and good: the icon carries the colour, the word stays body colour. */
-  .badge-success .badge-ico { color: var(--success); }
-  .badge-healed .badge-ico { color: var(--success); }
+  .badge-success .badge-ico { color: var(--success-text); }
+  .badge-healed .badge-ico { color: var(--success-text); }
 
   .badge-failed {
     background: var(--danger-dim);
@@ -808,7 +825,7 @@
   }
 
   .badge-deploying {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .badge-rolled_back {
@@ -906,27 +923,17 @@
   }
   @media (prefers-reduced-motion: reduce) { .health-beacon .hb-dot { animation: none; } }
 
-  /* Incident badge (UI_SPEC.md): recent-history counterpart of the beacon, rollback-tinted, no pulse (nothing wrong NOW); counts bad outcomes of the last 24h. */
-  .incident-badge {
-    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-    font: inherit; font-size: 12px; font-weight: 600; font-family: var(--font-mono);
-    color: var(--rollback); background: color-mix(in srgb, var(--rollback) 12%, transparent);
-    border: 0;
-    border-radius: 999px; padding: 4px 11px 4px 9px;
-    transition: background 0.16s;
-  }
-  .incident-badge:hover { background: color-mix(in srgb, var(--rollback) 20%, transparent); }
-  .incident-badge:focus-visible { outline: 2px solid var(--rollback); outline-offset: 2px; }
-  .incident-badge .ib-icon { font-size: 13px; line-height: 1; }
-  /* The component's display beats the UA [hidden] rule; hide at zero explicitly or an empty 46px pill shows. */
-  .incident-badge[hidden] { display: none; }
+  /* One Attention badge: the label word shows from 1200px; below it the pulsing dot and the count carry it. */
+  .health-beacon .hb-lbl { display: none; }
+  @media (min-width: 1200px) { .health-beacon .hb-lbl { display: inline; } }
+  .beacon-item .bi-ico { width: 7px; text-align: center; color: var(--rollback); font-size: 13px; line-height: 1; }
 
-  /* Update badge (UI_SPEC.md "Updates filter"): the incident badge's shape in the queued amber; counts STACKS (the rows that come back) and is a filter, never a trigger. */
+  /* Update badge (UI_SPEC.md "Updates filter"): a pill in the queued amber; counts STACKS (the rows that come back) and is a filter, never a trigger. */
   .update-badge {
     display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     font: inherit; font-size: 12px; font-weight: 600; font-family: var(--font-mono);
     color: var(--queued-text);
-    /* Not --queued-dim (14%): too faint on the light ground; matched by eye against .incident-badge. */
+    /* Not --queued-dim (14%): too faint on the light ground. */
     background: color-mix(in srgb, var(--queued) 22%, transparent);
     border: 0;
     border-radius: 999px; padding: 4px 11px 4px 9px;
@@ -1296,7 +1303,7 @@
     text-decoration-thickness: 1px;
   }
   .tag-delta .td-arr { color: var(--text-muted); }
-  .tag-delta .td-new { color: var(--diff-add); font-weight: 500; }
+  .tag-delta .td-new { color: var(--diff-add-text); font-weight: 500; }
   .tag-delta .td-gone { color: var(--danger); }
   .tag-delta .td-rebuilt { color: var(--text-secondary); font-weight: 600; }
   /* Current-value mode: neutral, since the add-green says "NEW version", which a standing fact must not claim. */
@@ -1427,7 +1434,7 @@
     margin-left: auto;
     display: inline-flex; align-items: center; gap: 5px;
     font-family: var(--font-mono); font-size: 11px; cursor: pointer;
-    background: transparent; color: var(--accent);
+    background: transparent; color: var(--accent-text);
     border: none; padding: 3px 5px; border-radius: 4px;
     text-decoration: underline; text-underline-offset: 2px;
   }
@@ -1509,7 +1516,7 @@
 
   .diff-add {
     background: color-mix(in srgb, var(--diff-add) 12%, transparent);
-    color: var(--diff-add);
+    color: var(--diff-add-text);
   }
 
   .diff-del {
@@ -1827,7 +1834,7 @@
     animation: ht-cap-in 0.22s ease;
   }
   .header-tour-seen .header-tour { display: none; }
-  .header-tour .ht-ico { width: 17px; height: 17px; flex-shrink: 0; color: var(--accent); }
+  .header-tour .ht-ico { width: 17px; height: 17px; flex-shrink: 0; color: var(--accent-text); }
   .header-tour .ht-text { color: var(--text-secondary); margin-right: auto; }
   .header-tour-dismiss {
     flex-shrink: 0;
@@ -1911,7 +1918,7 @@
     background: var(--accent);
   }
 
-  .filter-toggle.active { color: var(--accent); }
+  .filter-toggle.active { color: var(--accent-text); }
 
   /* Per-toggle glyph; colour follows the toggle via currentColor. */
   .tg-ico { display: block; width: 18px; height: 18px; flex-shrink: 0; }
@@ -1952,7 +1959,7 @@
   .view-toggle button:hover:not(.active) { color: var(--text-secondary); }
 
   .view-toggle button.active {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-dim);
   }
   /* Active view: a top bar (::before) marks it; a real .vt-caret child marks views with an options popover (::before is the bar, ::after the touch target) and flips up while open. Both absolutely positioned, so nothing shifts. */
@@ -2048,7 +2055,7 @@
     transition: color 0.15s, background 0.15s;
   }
   .stack-search-btn:hover { color: var(--text-secondary); }
-  .stack-search-btn.active { color: var(--accent); }
+  .stack-search-btn.active { color: var(--accent-text); }
   .stack-search-btn .ss-ico { display: block; width: 18px; height: 18px; }
 
   /* Icon-only; muted unless a real signal: queued = paused, accent = drawer open. */
@@ -2068,7 +2075,7 @@
   .autosync-btn:hover .as-ico { color: var(--text-secondary); }
   .autosync-btn.paused .as-ico { color: var(--queued); }
   .autosync-btn.paused:hover .as-ico { color: var(--queued); }
-  .autosync-btn.open .as-ico { color: var(--accent); }
+  .autosync-btn.open .as-ico { color: var(--accent-text); }
   .pending-count {
     display: none;
     align-items: center;
@@ -2100,7 +2107,7 @@
   .hosts-btn.enabled { display: inline-flex; }
   .hosts-btn .hb-ico { width: 18px; height: 18px; flex-shrink: 0; color: var(--text-muted); transition: color 0.15s; }
   .hosts-btn:hover .hb-ico { color: var(--text-secondary); }
-  .hosts-btn.open .hb-ico { color: var(--accent); }
+  .hosts-btn.open .hb-ico { color: var(--accent-text); }
   .hosts-btn .hb-count {
     display: inline-flex;
     align-items: center;
@@ -2116,7 +2123,7 @@
     line-height: 1.6;
   }
   .hosts-btn.filtered .hb-count {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-dim);
     border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   }
@@ -2149,7 +2156,7 @@
   .host-row.selected .host-check {
     background: var(--accent-dim);
     border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .host-check svg { width: 11px; height: 11px; }
   .host-row .hr-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
@@ -2169,14 +2176,14 @@
   .hr-reach.stale { color: var(--queued); }
   .hr-reach.down { color: var(--danger); }
   .host-link { color: var(--text-muted); display: inline-flex; }
-  .host-link:hover { color: var(--accent); }
+  .host-link:hover { color: var(--accent-text); }
   .host-link svg { width: 15px; height: 15px; }
   /* Fixed slot so the reachability dot lines up whether or not a row has an "open UI" link. */
   .host-link-slot { flex: none; width: 15px; display: inline-flex; justify-content: center; }
   .hosts-all-btn {
     font-family: var(--font-mono);
     font-size: 11px;
-    color: var(--accent);
+    color: var(--accent-text);
     background: none;
     border: none;
     cursor: pointer;
@@ -2311,7 +2318,7 @@
   }
   .status-chip.active[data-status="success"],
   .status-chip.active[data-status="healed"] {
-    color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent);
+    color: var(--success-text); background: color-mix(in srgb, var(--success) 12%, transparent);
     border-color: color-mix(in srgb, var(--success) 40%, transparent);
   }
   .status-chip.active[data-status="queued"],
@@ -2345,7 +2352,7 @@
   .dis-chip {
     font-family: var(--font-mono);
     font-size: 11.5px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     background: color-mix(in srgb, var(--text-muted) 9%, transparent);
     border: 1px dashed color-mix(in srgb, var(--text-muted) 35%, transparent);
     padding: 1px 7px;
@@ -2458,8 +2465,8 @@
   .stack-detail .warn { color: var(--queued-text); }
 
   .reason { font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; }
-  .reason-global { color: var(--accent); background: var(--accent-dim); border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent); }
-  .reason-stack { color: var(--success); background: var(--success-dim); border: 1px solid color-mix(in srgb, var(--success) 26%, transparent); }
+  .reason-global { color: var(--accent-text); background: var(--accent-dim); border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent); }
+  .reason-stack { color: var(--success-text); background: var(--success-dim); border: 1px solid color-mix(in srgb, var(--success) 26%, transparent); }
 
   .sw { width: 28px; height: 16px; border-radius: 8px; background: var(--bg-raised); border: 1px solid var(--border-lit); position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.2s, border-color 0.2s; }
   .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-muted); transition: transform 0.2s, background 0.2s; }
@@ -2467,7 +2474,7 @@
   .sw.on::after { transform: translateX(12px); background: var(--accent); }
 
   /* Shares the .drawer shell with the autosync drawer; rows are read-only and accent-tinted (active run), not queued-yellow. */
-  #run-count { color: var(--accent); }
+  #run-count { color: var(--accent-text); }
   .run-row {
     display: grid;
     grid-template-columns: 22px 1fr;
@@ -2479,7 +2486,7 @@
   .run-row.active { background: color-mix(in srgb, var(--accent) 9%, transparent); }
   .run-badge {
     font-family: var(--font-mono); font-size: 11px; font-weight: 600;
-    color: var(--accent); background: var(--accent-dim);
+    color: var(--accent-text); background: var(--accent-dim);
     border-radius: 5px; text-align: center; height: 20px;
     display: grid; place-items: center;
   }
@@ -2487,7 +2494,7 @@
   .run-badge .ds-ico { width: 13px; height: 13px; }
   .run-name { font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: -0.2px; color: var(--text-primary); }
   .run-detail { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); }
-  .run-row.active .run-detail { color: var(--accent); }
+  .run-row.active .run-detail { color: var(--accent-text); }
   .sw.lg { width: 34px; height: 19px; border-radius: 10px; }
   .sw.lg::after { width: 13px; height: 13px; }
   .sw.lg.on::after { transform: translateX(15px); }
@@ -2562,7 +2569,7 @@
   .clog-newpill {
     position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 2;
     font-family: var(--font-mono); font-size: 10px; font-weight: 600;
-    color: var(--accent); background: var(--bg-base);
+    color: var(--accent-text); background: var(--bg-base);
     border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
     border-radius: 20px; padding: 4px 12px; cursor: pointer;
     box-shadow: 0 4px 14px rgb(0 0 0 / 28%);
@@ -2589,6 +2596,10 @@
     align-items: center;
   }
   .roster-row .col-version { align-items: center; gap: 5px; overflow: hidden; }
+  /* The "+n" gets its own track: the chip shrinks (the new tag ellipsizes), the counter never does. */
+  .roster-row .col-version .tag-delta { min-width: 0; }
+  .col-version .td-new, .col-version .td-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .roster-row .col-version .ver-count { flex: none; }
   /* The roster chip stays on ONE line (a variable-height row would lose the inventory rhythm); under pressure the service name ellipsizes and the version survives. */
   .roster-row .col-version .tag-delta { flex-wrap: nowrap; }
   .roster-row .col-version .td-svc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -2607,7 +2618,8 @@
     transition: background 0.2s;
   }
   .roster-row:hover { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
-  .roster-row.disabled { opacity: 0.55; }
+  /* Dim the identity only: a row-wide opacity pushed the flag and host badge under WCAG AA. */
+  .roster-row.disabled .stack-icon, .roster-row.disabled .roster-name { opacity: 0.6; }
 
   /* Unhealthy row: the same severity idiom as a failed deploy row (red bar + faint tint); guarded so the jump flash and open-row bar win, and the extra :not() specificity keeps the tint through :hover. */
   .roster-row[data-health="unhealthy"]:not(.audit-open):not(.jump-target)::before {
@@ -2644,7 +2656,7 @@
     overflow: hidden; text-overflow: ellipsis;
   }
   .roster-flag {
-    font-size: 11px; color: var(--text-muted);
+    font-size: 11px; color: var(--text-secondary);
     padding: 2px 9px; border: 1px dashed var(--border); border-radius: 999px;
     white-space: nowrap;
   }
@@ -2694,10 +2706,10 @@
   .dp-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .dp-act svg { width: 14px; height: 14px; flex: none; }
   .dp-act[aria-pressed="true"], .link-wrap.open > .dp-act {
-    color: var(--accent); background: var(--accent-dim);
+    color: var(--accent-text); background: var(--accent-dim);
     border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   }
-  .dp-act[data-hook-active] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  .dp-act[data-hook-active] { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     animation: hookpulse 1.4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .dp-act[data-hook-active] { animation: none; } }
   .dp-close { padding: 5px 8px; }
@@ -2729,7 +2741,7 @@
   .dp-v[data-tone="warn"]     { background: var(--queued-dim); }
   .dp-v[data-tone="warn"]     .dp-v-ico { color: var(--queued-text); }
   .dp-v[data-tone="ok"]       { background: var(--success-dim); }
-  .dp-v[data-tone="ok"]       .dp-v-ico { color: var(--success); }
+  .dp-v[data-tone="ok"]       .dp-v-ico { color: var(--success-text); }
   .dp-v[data-tone="muted"]    { background: color-mix(in srgb, var(--bg-raised) 50%, transparent); color: var(--text-secondary); }
 
   .dp-facts {
@@ -2775,7 +2787,7 @@
   .dp-pane > .heal-drift-list, .dp-pane > .diff-commit-list, .dp-pane > .load-error { margin: 8px 14px; }
   .dp-pane > .diff-loading { padding: 10px 14px; }
   .df-stat { display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: 11px; }
-  .df-add { color: var(--success); }
+  .df-add { color: var(--success-text); }
   .df-del { color: var(--danger); }
   .dp-output {
     margin: 8px 14px 0; padding: 10px 12px; border-radius: var(--radius);
@@ -2786,7 +2798,7 @@
   .dp-output.clamped { max-height: calc(6 * 1.6em + 20px); overflow: hidden; }
   .dp-more-btn {
     margin: 6px 14px 0; padding: 2px 4px; font: inherit; font-size: 12px; cursor: pointer;
-    background: none; border: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px;
+    background: none; border: 0; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px;
   }
   .dp-more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -2843,7 +2855,7 @@
   }
 
   .log-stack {
-    color: var(--accent);
+    color: var(--accent-text);
     flex-shrink: 0;
   }
 
@@ -2860,12 +2872,12 @@
 
   /* Narrated lines: the glyph replaces the level badge and carries the status tone, at a fixed width so lines still align. */
   .log-glyph { flex-shrink: 0; width: 12px; text-align: center; color: var(--text-muted); }
-  .log-glyph.tone-ok { color: var(--success); }
+  .log-glyph.tone-ok { color: var(--success-text); }
   .log-glyph.tone-bad { color: var(--danger); }
   .log-glyph.tone-roll { color: var(--rollback); }
   .log-glyph.tone-warn { color: var(--queued-text); }
-  .log-glyph.tone-accent { color: var(--accent); }
-  .log-msg.tone-ok, .log-seg.tone-ok { color: var(--success); }
+  .log-glyph.tone-accent { color: var(--accent-text); }
+  .log-msg.tone-ok, .log-seg.tone-ok { color: var(--success-text); }
   .log-msg.tone-bad, .log-seg.tone-bad { color: var(--danger); }
   .log-msg.tone-roll, .log-seg.tone-roll { color: var(--rollback); }
   .log-msg.tone-warn, .log-seg.tone-warn { color: var(--queued-text); }
@@ -2983,10 +2995,9 @@
     #theme-toggle { display: none; }
     /* Hosts compacts to its glyph plus the red dot (state, not decoration); the count and chevron restate what the drawer says. */
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
-    /* Attention chips compact to one token + count so the beacon and incident badge fit the 48px row side by side. */
+    /* Attention chips compact to one token + count so the badges fit the 48px row side by side. */
     .health-beacon { padding: 3px 8px; gap: 5px; font-size: 11px; }
     .health-beacon .hb-icon { display: none; }
-    .incident-badge { padding: 3px 8px; gap: 4px; font-size: 11px; }
     .update-badge { padding: 3px 8px; gap: 4px; font-size: 11px; }
     /* The deploying stack name and look-ahead trail drop (still in title/aria, UI_SPEC §Responsive); the trail collapses to the +N count chip. */
     .deploy-status.active .ds-active,
@@ -3078,8 +3089,8 @@
     border: 0; border-radius: var(--r-chip);
     background: transparent; color: var(--text-muted); cursor: pointer;
   }
-  .clog-btn:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
-  .clog-btn.on { color: var(--accent); background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .clog-btn:hover { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .clog-btn.on { color: var(--accent-text); background: var(--accent-dim); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
   .clog-btn svg { width: 12px; height: 12px; }
 
   /* App-link icon (docs/dev/traefik-app-links-spec.md): a single host is a plain link, several open a popover; no host, no icon (never a disabled state). */
@@ -3091,10 +3102,10 @@
     background: transparent; color: var(--text-muted); cursor: pointer;
     text-decoration: none;
   }
-  .link-btn:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .link-btn:hover { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
   .link-btn svg { width: 12px; height: 12px; }
   .link-wrap.open .link-btn {
-    color: var(--accent); background: var(--accent-dim);
+    color: var(--accent-text); background: var(--accent-dim);
     border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   }
 
@@ -3113,15 +3124,15 @@
     font-family: var(--font-mono); font-size: 12px;
     color: var(--text-primary); text-decoration: none;
   }
-  .link-pop a:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .link-pop a:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text); }
   .link-pop a svg { width: 11px; height: 11px; flex: none; color: var(--text-muted); }
-  .link-pop a:hover svg { color: var(--accent); }
+  .link-pop a:hover svg { color: var(--accent-text); }
 
   .hooks-badge {
     appearance: none; display: inline-flex; align-items: center; gap: 3px;
     margin-left: 2px; padding: 1px 6px 1px 4px; flex: none; cursor: pointer;
     border-radius: 999px; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    line-height: 1.4; color: var(--accent);
+    line-height: 1.4; color: var(--accent-text);
     border: 0;
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     transition: background 0.15s;
@@ -3166,7 +3177,7 @@
   .hook-phase, .rollout-phase {
     display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: 0.2px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
   .hook-phase .hk-dot, .rollout-phase .hk-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent);
     animation: breathe 1.4s ease-in-out infinite; }
@@ -3189,13 +3200,13 @@
   .hooks-group + .hooks-group { border-top: 1px solid var(--border); }
   .hooks-group .hk-title { display: flex; align-items: center; gap: 8px; margin: 0 0 7px;
     font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 1px;
-    text-transform: uppercase; color: var(--accent); }
+    text-transform: uppercase; color: var(--accent-text); }
   .hooks-group .hk-num { color: var(--text-muted); font-weight: 500; }
   .hooks-cmd { font-family: var(--font-mono); font-size: 12px; color: var(--text-primary);
     background: color-mix(in srgb, var(--overlay2) 7%, transparent); border: 1px solid var(--border);
     border-radius: 6px; padding: 7px 10px; overflow-x: auto; white-space: pre; }
   .hooks-cmd + .hooks-cmd { margin-top: 6px; }
-  .hooks-cmd .hk-prompt { color: var(--accent); user-select: none; }
+  .hooks-cmd .hk-prompt { color: var(--accent-text); user-select: none; }
 
   .clog-panel {
     background: var(--crust); border: 1px solid var(--border-lit); border-radius: 10px;
@@ -3209,13 +3220,13 @@
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 6px;
     padding: 7px 10px 7px 12px; background: var(--mantle); border-bottom: 1px solid var(--border);
   }
-  .clog-title { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--accent);
+  .clog-title { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--accent-text);
     display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
   .clog-title svg { width: 13px; height: 13px; }
   .clog-title .clog-scope { color: var(--text-muted); font-weight: 500; }
   .clog-grow { margin-left: auto; }
   .clog-live { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: 8px;
-    font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--h-healthy);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--diff-add-text);
     padding: 2px 9px 2px 8px; border-radius: 20px;
     border: 1px solid color-mix(in srgb, var(--h-healthy) 30%, transparent);
     background: color-mix(in srgb, var(--h-healthy) 10%, transparent); }
@@ -3231,8 +3242,8 @@
   .clog-tool { display: inline-flex; align-items: center; justify-content: center;
     width: 26px; height: 26px; border-radius: 7px; border: 1px solid transparent;
     background: transparent; color: var(--text-muted); cursor: pointer; }
-  .clog-tool:hover { color: var(--accent); background: var(--accent-dim); }
-  .clog-tool.on { color: var(--accent); background: var(--accent-dim);
+  .clog-tool:hover { color: var(--accent-text); background: var(--accent-dim); }
+  .clog-tool.on { color: var(--accent-text); background: var(--accent-dim);
     border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
   .clog-tool svg { width: 15px; height: 15px; }
 
@@ -3248,8 +3259,8 @@
   .clog-chip { font-family: var(--font-mono); font-size: 10px; font-weight: 500; padding: 3px 10px;
     border-radius: 20px; border: 1px solid var(--border-lit); background: transparent; color: var(--text-muted);
     cursor: pointer; white-space: nowrap; }
-  .clog-chip:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
-  .clog-chip.active { color: var(--accent); background: var(--accent-dim);
+  .clog-chip:hover { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
+  .clog-chip.active { color: var(--accent-text); background: var(--accent-dim);
     border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 
   .clog-search { display: flex; align-items: center; gap: 8px; padding: 7px 12px;
@@ -3261,7 +3272,7 @@
   /* Restore a keyboard focus ring on the borderless search input (T2.6). */
   .clog-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
   .clog-search input::placeholder { color: var(--text-muted); }
-  .clog-search .clog-hits { font-family: var(--font-mono); font-size: 10px; color: var(--accent); white-space: nowrap; }
+  .clog-search .clog-hits { font-family: var(--font-mono); font-size: 10px; color: var(--accent-text); white-space: nowrap; }
 
   .clog-body { font-family: var(--font-mono); font-size: 11px; line-height: 1.6; padding: 9px 12px;
     max-height: 240px; overflow: auto; white-space: pre; scroll-behavior: smooth; }
@@ -3273,12 +3284,12 @@
   .clog-body mark, .log-line mark { background: color-mix(in srgb, var(--accent) 34%, transparent);
     color: var(--text-primary); border-radius: 3px; padding: 0 1px; }
   .clog-ts { color: var(--text-muted); }
-  .clog-svc { color: var(--accent); }
+  .clog-svc { color: var(--accent-text); }
   .clog-warn { color: var(--h-starting); }
   .clog-err { color: var(--h-unhealthy); }
   .clog-foot { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);
     padding: 5px 12px; border-top: 1px solid var(--border); background: var(--mantle); }
-  .clog-foot .clog-stat::before { content: "● "; color: var(--h-healthy); }
+  .clog-foot .clog-stat::before { content: "● "; color: var(--diff-add-text); }
   .clog-foot .clog-stat.paused::before { color: var(--text-muted); }
   .clog-foot .clog-stat.err::before { color: var(--h-unhealthy); }
   @media (prefers-reduced-motion: reduce) { .clog-live .clog-dot { animation: none; } .clog-body { scroll-behavior: auto; } }

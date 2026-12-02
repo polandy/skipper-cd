@@ -860,6 +860,28 @@ test('beaconPopHTML heads the popover with the shared label and lists each stack
   assert.match(html, /class="bi-dot" data-health="unhealthy"/);
 });
 
+test('beaconPopHTML adds one incident row under the stacks and folds both into the head', () => {
+  const html = r.beaconPopHTML([{ stack: 'web', status: 'unhealthy' }], 3);
+  assert.match(html, /class="bp-head">1 stack unhealthy · 3 rollbacks\/failures in the last 24h</);
+  assert.match(html, /data-testid="incident-item" data-action="incidents"/);
+  assert.equal([...html.matchAll(/data-testid="incident-item"/g)].length, 1);
+  assert.ok(
+    html.indexOf('health-beacon-item') < html.indexOf('incident-item'),
+    'incident row comes last',
+  );
+});
+
+test('beaconPopHTML with incidents only has no stack rows', () => {
+  const html = r.beaconPopHTML([], 1);
+  assert.match(html, /class="bp-head">1 rollback\/failure in the last 24h</);
+  assert.ok(!html.includes('health-beacon-item'));
+});
+
+test('beaconPopHTML without incidents has no incident row', () => {
+  const html = r.beaconPopHTML([{ stack: 'web', status: 'unhealthy' }], 0);
+  assert.ok(!html.includes('incident-item'));
+});
+
 test('beaconPopHTML escapes the stack name in both text and attributes', () => {
   const html = r.beaconPopHTML([{ stack: 'a<b&"c"', status: 'unhealthy' }]);
   assert.ok(!html.includes('a<b&"c"'), `raw name leaked: ${html}`);

@@ -781,6 +781,13 @@ test('deployStatusLabel spells out what the header trail shows as chips', () => 
   assert.equal(h.deployStatusLabel(['web'], ['db', 'cache']), 'deploying web · next db, cache');
 });
 
+test('attentionSummary joins the unhealthy and incident parts and skips an empty one', () => {
+  assert.equal(h.attentionSummary(0, 0), '');
+  assert.equal(h.attentionSummary(1, 0), '1 stack unhealthy');
+  assert.equal(h.attentionSummary(0, 2), '2 rollbacks/failures in the last 24h');
+  assert.equal(h.attentionSummary(2, 1), '2 stacks unhealthy · 1 rollback/failure in the last 24h');
+});
+
 test('attentionLabel pluralises the unhealthy-stack count', () => {
   assert.equal(h.attentionLabel(0), '0 stacks unhealthy');
   assert.equal(h.attentionLabel(1), '1 stack unhealthy');

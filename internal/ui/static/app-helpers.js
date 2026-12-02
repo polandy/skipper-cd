@@ -892,6 +892,14 @@ function attentionLabel(n) {
   return n === 1 ? '1 stack unhealthy' : n + ' stacks unhealthy';
 }
 
+// The one header badge's text: what is unhealthy now plus what went wrong in the last 24h; empty when neither.
+function attentionSummary(unhealthyN, incidentN) {
+  const parts = [];
+  if (unhealthyN > 0) parts.push(attentionLabel(unhealthyN));
+  if (incidentN > 0) parts.push(incidentBadgeLabel(incidentN));
+  return parts.join(' · ');
+}
+
 // Only unhealthy floats.
 function rosterAttentionRank(entry, healthSnap) {
   const h = (healthSnap || {})[entry.name];
@@ -1933,6 +1941,7 @@ if (typeof module !== 'undefined' && module.exports) {
     healthClass,
     attentionStacks,
     attentionLabel,
+    attentionSummary,
     rosterAttentionRank,
     rosterOrdered,
     resolvePeerView,
