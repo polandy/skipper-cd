@@ -1,32 +1,15 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
-// Maske AS: the rows line up on a phone. See docs/dev/e2e-tests.md §4.46.
-//
-// The 2026-08-10 report from a phone: the Stacks rows looked untidy. The cause
-// was the status column — an `auto` track whose contents were left-aligned, so
-// the widest element of each row set that row's width. The last-incident line
-// (`↺ rolled back · unhealthy · 8d21h ago`, nowrap) is by far the widest thing
-// the cell can hold: it grew the track to over half the row, which squeezed the
-// version cell to nothing and cut the version chip off mid-glyph. The mask
-// drives a real rollback-then-retry (the sequence that produces an incident
-// line) at phone width and asserts the row's geometry. The incident line has
-// since moved into the detail panel, so the row is two lines (UI_SPEC Responsive
-// — phone): health pill and last deploy share one right edge (UAS1), the
-// version cell keeps a real width beside the status on the second line (UAS2),
-// a long version chip stays on one line and gives up its label before the
-// change (UAS3), the Deploys row gets the same edge, since the two views are
-// one look (UAS4), and a live row's
-// entrance never replays when the view comes back (UAS5). Behaviour-only, no
-// snapshot.
+// Maske AS: rows line up on a phone (2026-08-10). See docs/dev/e2e-tests.md §4.46.
+// A wide `auto` status track squeezed the version cell; two-line row per UI_SPEC Responsive — phone: UAS1 right edge, UAS2 version width, UAS3 long chip, UAS4 Deploys row, UAS5 no entrance replay. Behaviour-only.
 
 const PHONE = { width: 448, height: 900 }; // Pixel 9 Pro, portrait
 
 const rosterRow = (page: Page, stack: string) =>
   page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
 
-// Rectangle of a locator that must be there: waits for it, so a missing
-// element fails as "not visible" rather than as a boundingBox timeout.
+// Rect of a locator that must exist, so a miss fails as "not visible", not a boundingBox timeout.
 async function rect(loc: ReturnType<Page["locator"]>) {
   await expect(loc).toBeVisible();
   const box = await loc.boundingBox();
@@ -36,9 +19,7 @@ async function rect(loc: ReturnType<Page["locator"]>) {
 
 type Box = { x: number; y: number; width: number; height: number };
 
-// Rectangles of a roster row and its parts ('' is the row itself), read in one
-// page task: a health poll or snapshot rebuilds the row, so parts read one call
-// apart can come from two different rows, or from one already detached.
+// Rects of a row and its parts ('' is the row), read in one page task: a rebuild between calls would mix rows.
 async function rowRects(
   page: Page,
   stack: string,
@@ -69,10 +50,7 @@ async function openStacksView(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
-// Drives the sequence that leaves a papered-over incident behind: a startup
-// success, a deploy that rolls back (STUB_DOCKER_FAIL_NTH_UP=2), then a
-// successful retry — after which the roster row shows a SUCCESS badge and the
-// detail panel the last-incident line naming the rollback.
+// Leaves a papered-over incident: startup success, rollback (STUB_DOCKER_FAIL_NTH_UP=2), successful retry.
 async function rollBackThenRetry(
   page: Page,
   skipper: import("../fixtures/harness").Skipper,
@@ -102,9 +80,7 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     startOptions: {
       stacks: ["web"],
       stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "2" },
-      // The status cell only reads as a column when it is fully lit: health
-      // seeds the pill, and the running image gives the row the version chip
-      // whose width the incident line used to take.
+      // The status cell is a column only when fully lit: health seeds the pill, the running image the version chip.
       healthPoll: 1,
       initialHealth: {
         web: [
@@ -120,10 +96,7 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     },
   });
 
-  // UAS1 — one right edge for the row's right-hand cells: the health pill on
-  // the first line and the last deploy (badge + time) on the second. Left-aligned, they only
-  // agreed when one happened to be as wide as the other, which is what made the
-  // column read as ragged.
+  // UAS1 — the health pill (first line) and last deploy (second) share one right edge.
   test("UAS1: health pill and last deploy share the row right edge", async ({
     page,
     skipper,
@@ -144,9 +117,7 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     ).toBeLessThanOrEqual(1);
   });
 
-  // UAS2 — the version keeps a real width on the second line, beside the last
-  // deploy rather than under it (it was squeezed to 0 when the incident line
-  // sized the status column), and the row's SHA gives up its place.
+  // UAS2 — the version keeps a real width beside the last deploy; the SHA gives up its place.
   test("UAS2: the version cell keeps its width beside the last deploy", async ({
     page,
     skipper,
@@ -173,10 +144,7 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     await expect(row.locator(".roster-sha")).toBeHidden();
   });
 
-  // UAS4 — the Deploys row gets the same edge: the time on the first line and
-  // the status cell (badge plus any note) on the second. The two views share one look
-  // (docs/dev/ui-design-concept.md), so fixing the roster alone would have left
-  // the sibling view ragged in exactly the way the report was about.
+  // UAS4 — the Deploys row gets the same edge (the views share one look, ui-design-concept.md).
   test("UAS4: the deploy row status cell shares the same right edge", async ({
     page,
     skipper,
@@ -191,8 +159,7 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
         '[data-testid="deploy-row"][data-stack="web"][data-status="success"]',
       )
       .first();
-    // The row's entrance scales it: badge and time, read one after the other
-    // while it runs, land on different frames (the edge moved by 1.7 px).
+    // The row's entrance scales it, so badge and time read mid-run land on different frames.
     await expect(row).not.toHaveClass(/\bnew-row\b/);
     const status = await rect(row.locator(".status-cell"));
     const time = await rect(row.locator('[data-testid="time-cell"]'));
@@ -202,9 +169,7 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     ).toBeLessThanOrEqual(1);
   });
 
-  // UAS5 — a live row makes its entrance once. The class that plays it used to
-  // stay on, so every return to the Deploys view slid all live rows in again,
-  // and a row mid-entrance has no stable geometry to line up (UAS4's flake).
+  // UAS5 — a live row's entrance plays once; a row mid-entrance has no stable geometry (UAS4's flake).
   test("UAS5: returning to the Deploys view does not replay a row's entrance", async ({
     page,
     skipper,
@@ -215,7 +180,6 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
       .click();
 
     const rows = page.locator('[data-testid="deploy-row"][data-stack="web"]');
-    // The rollback and the retry arrive live — the rows that carry an entrance.
     expect(await rows.count()).toBeGreaterThan(1);
     for (const row of await rows.all()) {
       await expect(row).not.toHaveClass(/\bnew-row\b/);
@@ -224,10 +188,7 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
   });
 });
 
-// UAS3 — a version chip too long for its cell stays on one line: the service
-// label ellipsises, never the change itself. The Deploys column is the narrow
-// one, so this drives it there: a long service name plus long tags at phone
-// width.
+// UAS3 — a too-long version chip ellipsises its service label, never the change; driven in the narrow Deploys column.
 test.describe("Maske AS: a long version chip keeps its change whole", () => {
   const LONG_SERVICE = "web-application-server";
   const LONG_TAG = "30.0.2-alpine-hardened-build";
@@ -270,13 +231,11 @@ test.describe("Maske AS: a long version chip keeps its change whole", () => {
     const group = await rect(chip.locator(".td-val"));
     const label = chip.locator(".td-svc");
 
-    // The label really is in the clipped case — otherwise the assertions below
-    // would hold trivially and prove nothing.
+    // Positive signal: the label really is clipped, else the assertions hold trivially.
     expect(
       await label.evaluate((el) => el.scrollWidth > el.clientWidth),
     ).toBe(true);
 
-    // One line, and the change ends inside the chip.
     expect(box.height).toBeLessThan(group.height * 1.5);
     expect(group.x + group.width).toBeLessThanOrEqual(box.x + box.width + 1);
     const tops = await chip

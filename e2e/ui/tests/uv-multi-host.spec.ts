@@ -1,18 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske V: Multi-host federated UI (docs/dev/multi-host-spec.md, ADR-0048).
-// See docs/dev/e2e-tests.md §4.23.
-//
-// The primary (host-a) fans in each peer's read data and renders one merged UI.
-// The harness stands up a reachable stub peer (host-b, serving its /api/v1
-// snapshot + audit) and an unreachable one (host-c, a dead port). Covers: the
-// merged deploy feed with per-row host dots (UV1), the dot as a click-to-filter
-// toggle (UV2), the Hosts drawer multi-select filter (UV3), an offline peer's
-// stale banner + reachability dot (UV4), the merged roster with read-only
-// peer rows (UV5), a peer row's detail panel (UV6), and the filter surviving a
-// reload (UV7). Behaviour-only (no snapshot); the host-colour assignment is
-// unit-tested (app-helpers.test.js).
+// Maske V: multi-host federated UI (UV1-UV7; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
+// The harness stands up a reachable stub peer (host-b) and an unreachable one (host-c, a dead port). Host-colour assignment is unit-tested (app-helpers.test.js).
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
 
@@ -58,39 +48,31 @@ const rowsFor = (page: Page, host: string) => page.locator(`[data-testid="deploy
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const rosterFor = (page: Page, host: string) => page.locator(`[data-testid="roster-row"][data-host="${host}"]`);
 
-/** openHostsDrawer opens the Hosts drawer and waits out its open transition:
- *  until data-settled the scroll box is still growing, so a click inside can
- *  land on the row above its target (UI_SPEC.md, T8). */
+/** openHostsDrawer opens the Hosts drawer and waits for data-settled: earlier a click can land on the row above (UI_SPEC.md, T8). */
 async function openHostsDrawer(page: Page) {
   await hostsBtn(page).click();
   await expect(drawer(page)).toHaveClass(/\bopen\b/);
   await expect(drawer(page)).toHaveAttribute('data-settled', 'true');
 }
 
-// UV1 — the Hosts control appears and the merged feed interleaves peer deploys,
-// each row tagged with its host's colour dot.
+// UV1 — the merged feed interleaves peer deploys, each row tagged with its host's colour dot.
 test('UV1: merged deploy feed shows peer rows with host dots', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
 
-  // The Hosts control is enabled and reports the host count (self + 2 peers).
   await expect(hostsBtn(page)).toBeVisible();
   await expect(hostsBtn(page)).toHaveClass(/enabled/);
   await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('3/3');
 
-  // Local rows (host-a) plus the reachable peer's rows (host-b) are merged in.
   await expect(rowsFor(page, 'host-a')).toHaveCount(2); // api, web startup deploys
   await expect(rowsFor(page, 'host-b')).toHaveCount(2); // gitea, forgejo
   await expect(page.locator('[data-testid="deploy-row"][data-host="host-b"][data-stack="gitea"]')).toBeVisible();
 
-  // Peer rows carry the host's colour dot.
   const gitea = page.locator('[data-testid="deploy-row"][data-host="host-b"][data-stack="gitea"]');
   await expect(gitea.locator('.host-mono')).toBeVisible();
 
-  // Local rows carry the dot too (dots are shown whenever peers are configured).
   await expect(rowsFor(page, 'host-a').first().locator('.host-mono')).toBeVisible();
 
-  // Two hosts must render as visibly different colours (the merged view's whole
-  // point): distinct palette slots and distinct computed dot colours.
+  // Two hosts must render visibly different colours: distinct palette slots and computed dot colours.
   const dotA = rowsFor(page, 'host-a').first().locator('.host-mono');
   const dotB = rowsFor(page, 'host-b').first().locator('.host-mono');
   const slotA = await dotA.getAttribute('data-host-color');
@@ -103,59 +85,49 @@ test('UV1: merged deploy feed shows peer rows with host dots', async ({ page, sk
   expect(colorA).not.toEqual(colorB);
 });
 
-// UV2 — clicking a host dot isolates the view to that host; clicking a dot again
-// clears the filter. While filtered, the table wears the active-filter state.
+// UV2 — clicking a host dot isolates to that host, again clears; the table wears the active-filter state.
 test('UV2: clicking a host dot filters to that host and toggles back', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await expect(rowsFor(page, 'host-b')).toHaveCount(2);
 
-  // Click host-b's dot → only host-b rows remain; local rows hidden.
   await rowsFor(page, 'host-b').first().locator('.host-mono').click();
   await expect(table(page)).toHaveClass(/host-filter-active/);
   await expect(rowsFor(page, 'host-a').first()).toBeHidden();
   await expect(rowsFor(page, 'host-b').first()).toBeVisible();
   await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('1/3');
 
-  // Click a (visible, host-b) dot again → filter cleared, everything back.
   await rowsFor(page, 'host-b').first().locator('.host-mono').click();
   await expect(table(page)).not.toHaveClass(/host-filter-active/);
   await expect(rowsFor(page, 'host-a').first()).toBeVisible();
   await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('3/3');
 });
 
-// UV3 — the Hosts drawer multi-select filters the merged feed; "Select all"
-// restores every host.
+// UV3 — the Hosts drawer multi-select filters the feed; "Select all" restores every host.
 test('UV3: the Hosts drawer multi-select filters the feed', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await expect(rowsFor(page, 'host-b')).toHaveCount(2);
 
   await openHostsDrawer(page);
-  // One row per host: self + 2 peers.
   await expect(page.locator('[data-testid="host-row"]')).toHaveCount(3);
 
-  // Deselect host-b → its rows drop out; local rows stay.
   await page.locator('[data-testid="host-row"][data-host="host-b"]').click();
   await expect(rowsFor(page, 'host-b').first()).toBeHidden();
   await expect(rowsFor(page, 'host-a').first()).toBeVisible();
 
-  // "Select all" clears the filter.
   await page.locator('[data-testid="hosts-all-btn"]').click();
   await expect(rowsFor(page, 'host-b').first()).toBeVisible();
 });
 
-// UV4 — an unreachable peer is flagged, not blanked: the Hosts control shows the
-// offline state, a stale banner names the peer, and its drawer row reads down.
+// UV4 — an unreachable peer is flagged, not blanked: offline control, stale banner, drawer row reads down.
 test('UV4: an unreachable peer shows the offline banner and a down dot', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await expect(hostsBtn(page)).toHaveClass(/enabled/);
 
-  // The control flags an offline peer; the stale banner names host-c.
   await expect(hostsBtn(page)).toHaveClass(/has-offline/);
   const banner = page.locator('[data-testid="host-stale-banner"]');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText('host-c');
 
-  // In the drawer, host-c's reachability dot reads down; host-b reads up.
   await hostsBtn(page).click();
   await expect(page.locator('[data-testid="host-row"][data-host="host-c"] .host-dot')).toHaveClass(/down/);
   await expect(page.locator('[data-testid="host-row"][data-host="host-b"] .host-dot')).toHaveClass(/up/);
@@ -175,7 +147,6 @@ test('UV5: the merged roster shows peer stacks, read-only', async ({ page, skipp
   await stacksBtn(page).click();
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
 
-  // Local stacks (host-a) and the reachable peer's stacks (host-b) both listed.
   await expect(rosterFor(page, 'host-a')).toHaveCount(2); // api, web
   await expect(rosterFor(page, 'host-b')).toHaveCount(2); // gitea, forgejo
 
@@ -193,10 +164,7 @@ test('UV5: the merged roster shows peer stacks, read-only', async ({ page, skipp
   await expect(gitea).toBeVisible();
 });
 
-// UV6 — a peer row is a read-only mirror, but a click never dead-ends: it opens
-// the same deploy detail a local row does (commit + file count facts) and loads
-// the peer's diff into its Changes tab via the primary's proxy. This is the case behind the "clicking the peer _nixos row does
-// nothing" report.
+// UV6 — a peer row is read-only but never dead-ends: it opens the deploy detail and loads the peer's diff via the primary's proxy.
 test('UV6: clicking a peer row opens a read-only detail with the peer diff inline', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   const peerRow = page.locator('[data-testid="deploy-row"][data-host="host-b"][data-stack="gitea"]');
@@ -214,31 +182,25 @@ test('UV6: clicking a peer row opens a read-only detail with the peer diff inlin
   await expect(detail.locator('[data-testid="diff-panel"]')).toBeVisible();
   await expect(detail.locator('[data-testid="diff-panel"]')).toContainText('gitea:1.22');
 
-  // Clicking again closes it.
   await peerRow.click();
   await expect(detail).toHaveCount(0);
 });
 
-// UV7 — the Hosts filter is persisted per browser and restores once the peers
-// snapshot re-arrives after a reload, reconciled against the current host set.
+// UV7 — the Hosts filter persists per browser and restores after the peers snapshot re-arrives, reconciled against the current host set.
 test('UV7: the host filter persists across a reload', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await expect(rowsFor(page, 'host-b')).toHaveCount(2);
 
-  // Isolate to host-b via its chip (the click-to-filter shortcut, see UV2) —
-  // a drawer row click toggles that host out of the full selection instead
-  // of isolating to it, which is not what this test wants.
+  // Isolate via the chip (UV2 shortcut): a drawer row click toggles that host out instead of isolating.
   await rowsFor(page, 'host-b').first().locator('.host-mono').click();
   await expect(rowsFor(page, 'host-a').first()).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem('hostFilter'))).toBe('host-b');
 
-  // The narrowed filter survives a reload once the peers snapshot re-arrives.
   await page.reload();
   await expect(rowsFor(page, 'host-b')).toHaveCount(2);
   await expect(rowsFor(page, 'host-a').first()).toBeHidden();
   await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('1/3');
 
-  // Clearing it ("Select all") also survives a reload — no stale narrow filter.
   await openHostsDrawer(page);
   await page.locator('[data-testid="hosts-all-btn"]').click();
   await expect(rowsFor(page, 'host-a').first()).toBeVisible();

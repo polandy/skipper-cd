@@ -1,17 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Locator, Page } from '@playwright/test';
 
-// Maske BF: the detail panel beside the list on a wide screen (ADR-0073). See
+// Maske BF: the detail panel beside the list on a wide screen (UBF1-UBF9, ADR-0073). See
 // docs/dev/e2e-tests.md §4.59 and internal/ui/UI_SPEC.md "Detail placement".
-//
-// At ≥1200 px an open detail sits in the view's side column, right of a list
-// narrowed to name + status (UBF1, UBF3); below that it stays inline under its
-// row (UBF2); a resize moves the open detail between the two without closing it
-// (UBF4), also while a filter hides its row (UBF6); and the panel's own actions
-// and Escape work from the side (UBF5). On a phone the same column is a
-// full-screen sheet over the list, and closing it returns to the list at its
-// scroll position (UBF7, UBF8); a resize moves the sheet inline and back (UBF9).
-// Behaviour-only (no snapshot).
 
 const WIDE = { width: 1280, height: 800 };
 const NARROW = { width: 1100, height: 800 };
@@ -41,8 +32,7 @@ async function nextSibling(row: Locator): Promise<string | null> {
 test.describe('Maske BF: the detail panel beside the list', () => {
   test.use({ startOptions: { stacks: ['web', 'api'] } });
 
-  // UBF1 — wide: the deploy detail opens in the side column, the list keeps
-  // each row's name and status and drops its Change and When read-outs.
+  // UBF1 — wide: the detail opens in the side column; rows keep name and status only.
   test('UBF1: at 1280 px the deploy detail opens beside the list', async ({ page, skipper }) => {
     await page.setViewportSize(WIDE);
     await page.goto(`${skipper.baseURL}/`);
@@ -104,9 +94,7 @@ test.describe('Maske BF: the detail panel beside the list', () => {
     await expect(row).toHaveClass(/audit-open/);
   });
 
-  // UBF5 — the side panel keeps the inline one's controls: Escape inside it
-  // closes it and hands the focus back to the row's toggle, and its Jump
-  // action reaches the Stacks detail.
+  // UBF5 — the side panel keeps the inline controls: Escape closes and refocuses the toggle, Jump reaches Stacks.
   test('UBF5: Jump and Escape work from the side panel', async ({ page, skipper }) => {
     await page.setViewportSize(WIDE);
     await page.goto(`${skipper.baseURL}/`);
@@ -124,8 +112,7 @@ test.describe('Maske BF: the detail panel beside the list', () => {
     await expect(sidePanels(page, 'stacks').and(panel(page, 'web'))).toHaveCount(1);
   });
 
-  // UBF6 — a detail hidden inline with its filtered-out row crosses into the
-  // side column hidden, and shows there once the filter clears.
+  // UBF6 — a detail hidden with its filtered-out row stays hidden in the side column until the filter clears.
   test('UBF6: a detail filtered out inline shows in the side column once the filter clears', async ({
     page,
     skipper,
@@ -150,8 +137,7 @@ test.describe('Maske BF: the detail panel beside the list', () => {
   });
 });
 
-// coversViewport reports whether the panel's sheet spans the whole viewport and
-// sits above the header there.
+// coversViewport reports whether the sheet spans the viewport above the header.
 async function coversViewport(page: Page, stack: string): Promise<boolean> {
   return page.evaluate((sel) => {
     const p = document.querySelector(sel);
@@ -166,8 +152,7 @@ async function coversViewport(page: Page, stack: string): Promise<boolean> {
 test.describe('Maske BF: the detail panel as a phone sheet', () => {
   test.use({ startOptions: { stacks: MANY } });
 
-  // UBF7 — the Stacks detail opens as a sheet over the scrolled roster; the
-  // page under it keeps its scroll, and closing lands on the same spot.
+  // UBF7 — the Stacks detail opens as a sheet; the page keeps its scroll and closing lands on the same spot.
   test('UBF7: on a phone the Stacks detail is a sheet and close keeps the scroll', async ({ page, skipper }) => {
     await page.setViewportSize(PHONE);
     await page.goto(`${skipper.baseURL}/`);
@@ -190,8 +175,7 @@ test.describe('Maske BF: the detail panel as a phone sheet', () => {
     expect(await page.evaluate(() => scrollY)).toBe(scrolled);
   });
 
-  // UBF8 — the Deploys detail takes the same sheet, which takes the focus off
-  // the covered row; Escape closes it and hands the focus back to the toggle.
+  // UBF8 — the Deploys detail takes the same sheet and the focus; Escape closes and refocuses the toggle.
   test('UBF8: on a phone the deploy sheet takes the focus and closes on Escape', async ({ page, skipper }) => {
     await page.setViewportSize(PHONE);
     await page.goto(`${skipper.baseURL}/`);
@@ -207,8 +191,7 @@ test.describe('Maske BF: the detail panel as a phone sheet', () => {
     await expect(toggle).toBeFocused();
   });
 
-  // UBF9 — widening past the phone breakpoint moves the sheet under its row,
-  // narrowing again turns it back into the sheet, without closing it.
+  // UBF9 — widening moves the sheet under its row, narrowing restores it, without closing.
   test('UBF9: a resize moves the open detail between sheet and inline', async ({ page, skipper }) => {
     await page.setViewportSize(PHONE);
     await page.goto(`${skipper.baseURL}/`);

@@ -1,15 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske AA: Accessibility sweep (Tier 2 — T2.5–T2.10). See docs/dev/e2e-tests.md §4.28.
-//
-// Covers the keyboard/AT-facing behaviours the a11y sweep added: a keyboard
-// focus ring on every control (T2.6), drawer focus management + trap (T2.7), an
-// off-screen live region announcing terminal deploy outcomes (T2.8), and the
-// host-row / host-mono keyboard operability + selection semantics (T2.10).
-// Behaviour-only (no snapshot). The contrast retune (T2.5) and the touch-target
-// overlays (T2.9) are pure CSS with no behavioural surface, so they are not
-// asserted here; the measurable 44px touch targets (UAA7) are.
+// Maske AA: accessibility sweep (T2.5–T2.10), behaviour-only. See docs/dev/e2e-tests.md §4.28.
+// Contrast (T2.5) and touch-target CSS (T2.9) have no behavioural surface; only the measurable 44px targets are asserted (UAA7).
 
 const autosyncBtn = (page: Page) => page.locator('[data-testid="autosync-btn"]');
 const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-drawer"]');
@@ -18,18 +11,13 @@ const announce = (page: Page) => page.locator('[data-testid="a11y-announce"]');
 const activeTestId = (page: Page) =>
   page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null);
 
-// UAA1 — Keyboard focus ring. Every interactive control carries a visible
-// :focus-visible ring; the first keyboard Tab lands on a header control that
-// must show an outline (the ring is suppressed for mouse focus, so this proves
-// the keyboard path specifically). Guards against the pre-sweep state where
-// glyph-only controls had no focus indicator at all.
+// UAA1 — Keyboard focus ring: the first Tab lands on a header control with a visible outline (mouse focus suppresses the ring).
 test('UAA1: keyboard focus paints a visible ring on the focused control', async ({
   page,
   skipper,
 }) => {
   await page.goto(`${skipper.baseURL}/`);
 
-  // Move focus into the page by keyboard so :focus-visible engages.
   await page.keyboard.press('Tab');
 
   const outline = await page.evaluate(() => {
@@ -43,10 +31,7 @@ test('UAA1: keyboard focus paints a visible ring on the focused control', async 
   expect(parseFloat(outline!.width)).toBeGreaterThan(0);
 });
 
-// UAA2 — Drawer focus management (T2.7). Opening the autosync drawer from the
-// keyboard pulls focus inside it (onto the first control); Escape closes it and
-// returns focus to the opener. The three role="dialog" drawers also declare
-// aria-modal so AT treats them as modal.
+// UAA2 — Drawer focus management (T2.7): opening pulls focus in, Escape returns it; the dialog drawers are aria-modal.
 test('UAA2: opening a drawer moves focus in and Escape returns it to the opener', async ({
   page,
   skipper,
@@ -55,24 +40,18 @@ test('UAA2: opening a drawer moves focus in and Escape returns it to the opener'
 
   await expect(autosyncDrawer(page)).toHaveAttribute('aria-modal', 'true');
 
-  // Open via the keyboard (Enter on the focused control).
   await autosyncBtn(page).focus();
   await page.keyboard.press('Enter');
   await expect(autosyncDrawer(page)).toBeVisible();
 
-  // Focus is pulled into the drawer — onto its first control, the global switch.
   await expect.poll(() => activeTestId(page)).toBe('global-switch');
 
-  // Escape closes the drawer and hands focus back to the opener.
   await page.keyboard.press('Escape');
   await expect(autosyncDrawer(page)).toBeHidden();
   await expect.poll(() => activeTestId(page)).toBe('autosync-btn');
 });
 
-// UAA3 — Live region (T2.8). Terminal deploy outcomes are announced through an
-// off-screen polite live region as they land live — but never on the history
-// replay (which would read a backlog on every reconnect). The region is empty
-// at boot (the startup deploy is history), then a live webhook deploy fills it.
+// UAA3 — Live region (T2.8): live terminal outcomes are announced, never the history replay (no backlog read on reconnect).
 test('UAA3: terminal deploy outcomes are announced live, not from history', async ({
   page,
   skipper,
@@ -80,27 +59,21 @@ test('UAA3: terminal deploy outcomes are announced live, not from history', asyn
   await page.goto(`${skipper.baseURL}/`);
   await expect(page.locator('[data-testid="deploy-row"][data-stack="web"]')).toHaveCount(1);
 
-  // Reload so the settled startup deploy now arrives as history: the replay must
-  // be silent (announcing a backlog on every reconnect would be noise).
+  // Reload so the settled startup deploy arrives as history: the replay must be silent.
   await page.reload();
   await expect(page.locator('[data-testid="deploy-row"][data-stack="web"]')).toHaveCount(1);
   await expect(announce(page)).toHaveText('');
 
-  // Wait for the gate to actually open rather than sleeping past its timer: the
-  // live region publishes its state, so this is an assertion on the condition
-  // the test depends on, not a guess at how long it takes.
+  // Wait for the gate to open via the live region's published state, not a sleep.
   await expect(announce(page)).toHaveAttribute('data-announce-ready', '1');
 
-  // A live change deploys `web` and the outcome is voiced.
   skipper.setStackImage('web', '1.26');
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
 
   await expect(announce(page)).toHaveText('web deployed successfully');
 });
 
-// UAA6 — Drawer close button (UX-7). Each drawer names a visible close button,
-// so touch and screen-reader users have a target besides Escape/backdrop. Open
-// focus still lands on the first real control, and closing returns it.
+// UAA6 — Drawer close button (UX-7): each drawer has a visible close button; open focus and return still work.
 test('UAA6: a drawer closes from its close button and returns focus', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   const close = autosyncDrawer(page).locator('[data-testid="drawer-close"]');
@@ -116,8 +89,7 @@ test('UAA6: a drawer closes from its close button and returns focus', async ({ p
   await expect.poll(() => activeTestId(page)).toBe('autosync-btn');
 });
 
-// UAA7 — Touch targets (UX-6). On a touch screen the deploy detail's actions
-// and tabs and the drawer close button are full 44px targets.
+// UAA7 — Touch targets (UX-6): detail actions, tabs and the drawer close button are 44px on touch.
 test.describe('UAA7: touch targets', () => {
   test.use({ hasTouch: true });
 
@@ -150,7 +122,6 @@ test.describe('UAA7: touch targets', () => {
   });
 });
 
-// --- Multi-host host operability (T2.10) ---------------------------------
 const hostB = {
   name: 'host-b',
   snapshot: {
@@ -179,10 +150,7 @@ test.describe('host operability (multi-host)', () => {
     page.locator(`[data-testid="host-row"][data-host="${name}"]`);
   const table = (page: Page) => page.locator('[data-testid="deploys-table"]');
 
-  // UAA4 — Host-row selection semantics + keyboard. Each drawer host row is a
-  // keyboard-operable checkbox: role="checkbox", aria-checked reflects whether
-  // the host is in view, and Space toggles it (deselecting host-b narrows the
-  // merged feed). Focus stays on the same host's row across the toggle rebuild.
+  // UAA4 — Host rows are keyboard-operable checkboxes: aria-checked tracks in-view, Space toggles, focus survives the rebuild.
   test('UAA4: host rows are keyboard-operable checkboxes with aria-checked', async ({
     page,
     skipper,
@@ -190,26 +158,21 @@ test.describe('host operability (multi-host)', () => {
     await page.goto(`${skipper.baseURL}/`);
     await hostsBtn(page).click();
     await expect(hostsDrawer(page)).toHaveClass(/\bopen\b/);
-    // The drawer auto-focuses its first host row on open (T2.7). Focus is placed
-    // deterministically on open, so this asserts directly — no settle poll.
+    // Focus is placed deterministically on open (T2.7), so no settle poll.
     await expect(hostsDrawer(page).locator('[data-testid="host-row"]').first()).toBeFocused();
 
     const b = hostRow(page, 'host-b');
     await expect(b).toHaveAttribute('role', 'checkbox');
-    await expect(b).toHaveAttribute('aria-checked', 'true'); // all hosts in view at boot
+    await expect(b).toHaveAttribute('aria-checked', 'true');
 
-    // Space on the focused row toggles it off — the peer's rows leave the feed.
     await b.focus();
     await page.keyboard.press(' ');
     await expect(hostRow(page, 'host-b')).toHaveAttribute('aria-checked', 'false');
     await expect(table(page)).toHaveClass(/host-filter-active/);
-    // Focus was restored onto the rebuilt host-b row.
     await expect(hostRow(page, 'host-b')).toBeFocused();
   });
 
-  // UAA5 — Host-mono chip keyboard. The per-row identity chip doubles as a
-  // quick host filter and is now a keyboard-operable button (role/tabindex);
-  // Enter on a focused chip isolates the view to that host, like a click.
+  // UAA5 — The host-mono chip is a keyboard-operable button: Enter isolates the view to that host.
   test('UAA5: the host-mono chip filters from the keyboard', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     const chip = page

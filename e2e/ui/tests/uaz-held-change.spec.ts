@@ -1,18 +1,8 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
-// Maske AZ: a held change and its retry on the Stacks view (ADR-0062).
-// See docs/dev/e2e-tests.md §4.53.
-//
-// A deploy that rolls back (STUB_DOCKER_FAIL_NTH_UP=2: up#1 startup ok, up#2
-// fails, up#3 rollback ok) holds its change: the roster row carries the held
-// chip, and its detail panel a retry button. The retry deploys the same change once more (up#4
-// succeeds), and the next roster snapshot drops the chip.
-// A pushed revert puts the inputs back at the recorded ones: the run converges
-// with one plain up (up#4) and releases the hold, or keeps it when that up
-// fails (STUB_DOCKER_FAIL_NTH_UP=2,4; ADR-0068).
-// A failing post_deploy hook holds its change like a failed up (UAZ5).
-// Behaviour-only (no snapshot).
+// Maske AZ: a held change and its retry on the Stacks view (ADR-0062). See docs/dev/e2e-tests.md §4.53.
+// STUB_DOCKER_FAIL_NTH_UP=2: up#1 startup ok, up#2 fails, up#3 rollback ok, retry is up#4. A revert converges with a plain up (ADR-0068, fails with =2,4); a failing post_deploy hook holds too (UAZ5). Behaviour-only.
 
 const stacksBtn = (page: Page) =>
   page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
@@ -58,8 +48,7 @@ test.describe("Maske AZ: held change", () => {
     },
   });
 
-  // UAZ1 — the chip explains the hold, and retry deploys the change once more:
-  // a second success row and the chip gone from the next snapshot.
+  // UAZ1 — the chip explains the hold; retry deploys once more and the next snapshot drops the chip.
   test("UAZ1: the held chip names the failure and retry releases it", async ({
     page,
     skipper,
@@ -86,9 +75,7 @@ test.describe("Maske AZ: held change", () => {
     await expect(deployRow(page, "success")).toHaveCount(2);
   });
 
-  // UAZ2 — a refused retry shows its reason and hands the button back, so a dead
-  // click is never mistaken for a pending one. The announcement is the signal
-  // the enabled-again assertion is checked against.
+  // UAZ2 — a refused retry shows its reason and re-enables the button; the announcement is the positive signal.
   test("UAZ2: a refused retry shows why and re-enables the button", async ({
     page,
     skipper,

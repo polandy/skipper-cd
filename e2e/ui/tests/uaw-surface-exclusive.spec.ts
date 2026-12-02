@@ -2,11 +2,7 @@ import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
 // Maske AW: one open header pop-out at a time. See docs/dev/e2e-tests.md §4.50.
-//
-// The drawers (autosync, hosts, run) and the popovers (view options, health
-// beacon) all park under the header at the same anchor, so two open at once is
-// never a layout the UI means to show. Sibling to Maske L, which pins the same
-// rule one level down, on a deploy row's panels. Behaviour-only (no snapshot).
+// Drawers and popovers share one anchor under the header; sibling to Maske L (deploy row panels). Behaviour-only.
 
 const autosyncBtn = (page: Page) =>
   page.locator('[data-testid="autosync-btn"]');
@@ -19,10 +15,7 @@ const hostsBtn = (page: Page) => page.locator('[data-testid="hosts-btn"]');
 const hostsDrawer = (page: Page) =>
   page.locator('[data-testid="hosts-drawer"]');
 
-// UAW1/UAW2 — the health beacon against a drawer, in both directions. The
-// beacon's own click stops propagation so that the header click never reaches
-// the shared outside-click dismissal, which is what makes this pair the one
-// that has to be closed by the surface itself.
+// UAW1/UAW2 — beacon vs drawer, both directions. The beacon's click stops propagation, so the surface itself must close the drawer.
 test.describe("UAW1: the beacon popover and a drawer never sit open together", () => {
   test.use({
     startOptions: {
@@ -48,8 +41,7 @@ test.describe("UAW1: the beacon popover and a drawer never sit open together", (
 
     await beacon(page).click();
 
-    // The popover the click asked for is showing, and the drawer it replaced
-    // has both closed and stopped claiming it is expanded.
+    // The requested popover shows; the drawer has closed and dropped aria-expanded.
     await expect(beaconPop(page)).toBeVisible();
     await expect(beacon(page)).toHaveAttribute("aria-expanded", "true");
     await expect(autosyncDrawer(page)).not.toHaveClass(/\bopen\b/);
@@ -74,8 +66,7 @@ test.describe("UAW1: the beacon popover and a drawer never sit open together", (
   });
 });
 
-// UAW3 — the two header drawers against each other, both orders. Neither named
-// the other before the registry, so this pins the pair that must keep working.
+// UAW3 — the two header drawers against each other, both orders.
 test.describe("UAW3: the hosts and autosync drawers never sit open together", () => {
   const hostB = {
     name: "host-b",
@@ -112,7 +103,6 @@ test.describe("UAW3: the hosts and autosync drawers never sit open together", ()
   }) => {
     await page.goto(`${skipper.baseURL}/`);
 
-    // Hosts first, then autosync.
     await hostsBtn(page).click();
     await expect(hostsDrawer(page)).toHaveClass(/\bopen\b/);
     await autosyncBtn(page).click();
@@ -120,7 +110,6 @@ test.describe("UAW3: the hosts and autosync drawers never sit open together", ()
     await expect(hostsDrawer(page)).not.toHaveClass(/\bopen\b/);
     await expect(hostsBtn(page)).toHaveAttribute("aria-expanded", "false");
 
-    // Autosync first, then hosts.
     await hostsBtn(page).click();
     await expect(hostsDrawer(page)).toHaveClass(/\bopen\b/);
     await expect(autosyncDrawer(page)).not.toHaveClass(/\bopen\b/);

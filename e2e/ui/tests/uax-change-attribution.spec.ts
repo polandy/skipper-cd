@@ -1,15 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page, Locator } from '@playwright/test';
 
-// Maske AX: which containers a deploy's change reached. See docs/dev/e2e-tests.md
-// §4.51.
-//
-// A deploy that moves no image still redeploys the whole stack, and the row used
-// to be able to say only "1 file". The event now carries `file_changes` — per
-// changed file its kind and the services it reached (ADR-0059) — and the Changes
-// column renders a chip per kind. Every case here is driven by a real webhook
-// push, so the attribution comes out of the backend's own comparison of the
-// deployed revision against the pushed one, not a fixture.
+// Maske AX: which containers a deploy's change reached. See docs/dev/e2e-tests.md §4.51.
+// `file_changes` (ADR-0059) drives a chip per kind in the Changes column; each case is a real webhook push, so attribution comes from the backend's own comparison.
 
 const WEB_COMPOSE = `services:
   app:
@@ -20,9 +13,7 @@ const WEB_COMPOSE = `services:
       - BACKUP_CRON=0 4 * * *
 `;
 
-// The same compose with two variables added to the sidecar only — the change
-// that started this: no image moves, and only one of the two containers is
-// touched.
+// Two variables added to the sidecar only: no image moves and one of two containers is touched.
 const WEB_COMPOSE_SIDECAR_ENV = `services:
   app:
     image: nginx:1.25
@@ -38,8 +29,7 @@ test.use({
   startOptions: {
     stacks: ['web', 'api'],
     initialCompose: { web: WEB_COMPOSE },
-    // A shared env file both stacks read: compose passes it project-wide, so a
-    // change to it reaches every service and must read as stack-wide.
+    // A shared env file both stacks read: compose passes it project-wide, so it reads stack-wide.
     repoFiles: { 'shared.env': 'TZ=Europe/Berlin\n' },
     envFiles: { web: ['shared.env'], api: ['shared.env'] },
   },
@@ -51,18 +41,14 @@ const successRow = (page: Page, stack: string): Locator =>
 const changes = (page: Page, stack: string): Locator =>
   successRow(page, stack).locator('[data-testid="svc-delta"]');
 
-// Every stack already has its startup deploy row, so the pushed one is the
-// stack's second — waiting for that count is what makes `.first()` the row this
-// push produced, rather than racing the feed with a timing assumption.
+// The pushed row is the stack's second after startup; waiting for that count makes `.first()` it without racing the feed.
 async function pushedRowSettled(page: Page, stack: string): Promise<void> {
   await expect(
     page.locator(`[data-testid="deploy-row"][data-stack="${stack}"][data-status="success"]`),
   ).toHaveCount(2);
 }
 
-// UAX1 — the case the feature exists for: a sidecar gains two environment
-// variables, the whole stack redeploys, and the row names the one container the
-// change actually reached.
+// UAX1 — a sidecar gains two env vars: the row names only the container the change reached.
 test.describe('UAX1: a change with no new image', () => {
   test('the row names the container the compose change reached', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
@@ -77,21 +63,16 @@ test.describe('UAX1: a change with no new image', () => {
     await expect(chip.locator('.td-kind')).toHaveText('compose');
     await expect(chip.locator('.td-svc')).toHaveText('web-restic');
     await expect(chip).toHaveAttribute('aria-label', 'compose changed for web-restic');
-    // The untouched service is not named — that is the whole point of the chip.
     await expect(chip).not.toContainText('app');
-    // It lives in the row's own Changes column, aligned with its header.
     const chipBox = await chip.boundingBox();
     const headBox = await page.locator('.event-list-header .col-version').boundingBox();
     expect(chipBox && headBox).toBeTruthy();
     expect(Math.abs(chipBox!.x - headBox!.x)).toBeLessThan(4);
-    // One change, one chip: no "+N" overflow count beside it.
     await expect(row.locator('[data-testid="change-more"]')).toHaveCount(0);
   });
 });
 
-// UAX2 — a project-wide input names no container, and says so. The shared env
-// file is passed to compose for the whole project, so claiming two of the
-// services would be a guess.
+// UAX2 — a project-wide input names no container: claiming services would be a guess.
 test.describe('UAX2: a project-wide input', () => {
   test('a changed env file reads stack-wide, not as a service', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
@@ -109,9 +90,7 @@ test.describe('UAX2: a project-wide input', () => {
   });
 });
 
-// UAX3 — an image bump must look exactly as it did before this feature: the
-// compose file changed, but the version chip already names that service, and a
-// second chip repeating it would cost a line and say nothing.
+// UAX3 — an image bump looks as before: the version chip already names the service, so no second chip.
 test.describe('UAX3: an image bump grows no second chip', () => {
   test('the version chip stands alone on a bump row', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
@@ -121,19 +100,16 @@ test.describe('UAX3: an image bump grows no second chip', () => {
     await pushedRowSettled(page, 'web');
 
     const cell = changes(page, 'web');
-    // Positive signal that the cell rendered at all — without it, "no kind chip"
-    // would pass on an empty column.
+    // Positive signal that the cell rendered, else "no kind chip" passes on an empty column.
     const version = cell.locator('.tag-delta', { has: page.locator('.td-new') });
     await expect(version.locator('.td-svc')).toHaveText('app');
     await expect(version.locator('.td-new')).toHaveText('1.26');
-    // …and no change chip beside it: one chip in the cell, the version one.
     await expect(cell.locator('.tag-delta')).toHaveCount(1);
     await expect(cell.locator('.td-kind')).toHaveCount(0);
   });
 });
 
-// UAX4 — the same attribution one level down, beside the file it belongs to, so
-// a reader in the diff never has to carry the row's chip in their head.
+// UAX4 — the same attribution beside its file in the diff.
 test.describe('UAX4: the panel attributes each file', () => {
   test('the diff file header names the services that file reached', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);

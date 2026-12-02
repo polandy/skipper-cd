@@ -1,15 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske Z: unhealthy-stack visibility — the header health beacon and the Deploys
-// attention band (ADR-0027 extension). Both read the same live health snapshot
-// via attentionStacks(): a stack that rolls up to `unhealthy` is lifted out of
-// the chronological deploy log, where its row-bound pill can sit far down or age
-// out entirely. The health poller is enabled (`healthPoll: 1`) and each stack's
-// `docker compose ps` output is scripted via the stub, so these are deterministic
-// and offline. Behaviour-only: both surfaces are hidden whenever nothing is
-// unhealthy, so no existing snapshot baseline changes. See docs/dev/e2e-tests.md
-// §4.26.
+// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ4, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
+// Both read attentionStacks() over the live health snapshot (`healthPoll: 1`, ps output scripted via the stub); hidden when nothing is unhealthy, so no baseline changes.
 
 const beacon = (page: Page) => page.locator('[data-testid="health-beacon"]');
 const beaconCount = (page: Page) => page.locator('[data-testid="health-beacon-count"]');
@@ -21,8 +14,7 @@ const deployRow = (page: Page, stack: string) =>
 const viewBtn = (page: Page, view: string) =>
   page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`);
 
-// UZ1 — with two stacks unhealthy the beacon shows a pulsing count of 2, and its
-// popover lists exactly those stacks; a healthy stack contributes nothing.
+// UZ1 — two unhealthy stacks give a pulsing beacon count of 2 and a popover listing exactly those; a healthy stack adds nothing.
 test.describe('UZ1: header beacon counts unhealthy stacks', () => {
   test.use({
     startOptions: {
@@ -43,7 +35,6 @@ test.describe('UZ1: header beacon counts unhealthy stacks', () => {
     await expect(beaconCount(page)).toHaveText('2');
     await expect(beacon(page)).toHaveAttribute('aria-label', '2 stacks unhealthy');
 
-    // The popover opens on click and lists exactly the two unhealthy stacks.
     await expect(beaconPop(page)).toBeHidden();
     await beacon(page).click();
     await expect(beaconPop(page)).toBeVisible();
@@ -55,8 +46,7 @@ test.describe('UZ1: header beacon counts unhealthy stacks', () => {
   });
 });
 
-// UZ2 — the attention band lists the unhealthy stack above the log and, on click,
-// jumps to that stack's newest deploy row (the same jump the compass button does).
+// UZ2 — the attention band lists the unhealthy stack above the log; a click jumps to its newest deploy row (like the compass button).
 test.describe('UZ2: attention band jumps to the stack', () => {
   test.use({
     startOptions: {
@@ -81,7 +71,6 @@ test.describe('UZ2: attention band jumps to the stack', () => {
     await expect(apiRow).toHaveCount(1);
     await expect(apiRow.locator('.health-pill')).toHaveAttribute('data-health', 'unhealthy');
 
-    // Clicking a band row jumps to that stack's newest deploy row (temporary flash).
     await apiRow.click();
     const target = deployRow(page, 'api');
     await expect(target).toHaveClass(/jump-target/);
@@ -89,8 +78,7 @@ test.describe('UZ2: attention band jumps to the stack', () => {
   });
 });
 
-// UZ3 — the beacon lives in the header (present in every view); the band belongs
-// to the Deploys view. When the last unhealthy stack recovers, both disappear.
+// UZ3 — the beacon lives in the header (every view), the band in Deploys; both vanish once the last unhealthy stack recovers.
 test.describe('UZ3: cross-view presence and recovery', () => {
   test.use({
     startOptions: {
@@ -111,13 +99,11 @@ test.describe('UZ3: cross-view presence and recovery', () => {
     await expect(beacon(page)).toBeVisible();
     await expect(band(page)).toBeVisible();
 
-    // Switch to Stacks: the header beacon stays, the Deploys-scoped band hides.
     await viewBtn(page, 'stacks').click();
     await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
     await expect(beacon(page)).toBeVisible();
     await expect(band(page)).toBeHidden();
 
-    // Back to Deploys, then api recovers → nothing unhealthy → both vanish.
     await viewBtn(page, 'deploys').click();
     skipper.setStackHealth('api', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
     await expect(beacon(page)).toBeHidden();
@@ -125,9 +111,7 @@ test.describe('UZ3: cross-view presence and recovery', () => {
   });
 });
 
-// UZ4 — the Stacks view has no band; instead the roster floats the unhealthy
-// stack to the top (a stable sort keeps the rest alphabetical), and a beacon
-// jump lands on that roster row rather than yanking the user over to Deploys.
+// UZ4 — Stacks has no band: the roster floats the unhealthy stack to the top (stable sort) and a beacon jump lands on its row.
 test.describe('UZ4: Stacks roster floats unhealthy first', () => {
   test.use({
     startOptions: {
@@ -149,15 +133,13 @@ test.describe('UZ4: Stacks roster floats unhealthy first', () => {
     await viewBtn(page, 'stacks').click();
     await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
 
-    // Alphabetical would be alpha, mid, omega — but unhealthy `omega` floats up,
-    // and the healthy remainder keeps its alphabetical order.
+    // Alphabetical would be alpha, mid, omega; unhealthy `omega` floats up and the rest keeps order.
     const rosterRows = page.locator('[data-testid="roster-row"]');
     await expect(rosterRows.nth(0)).toHaveAttribute('data-stack', 'omega');
     await expect(rosterRows.nth(1)).toHaveAttribute('data-stack', 'alpha');
     await expect(rosterRows.nth(2)).toHaveAttribute('data-stack', 'mid');
 
-    // The unhealthy row wears the severity marker (drives the bar + tint); a
-    // healthy row carries none.
+    // The unhealthy row wears the severity marker; a healthy row carries none.
     await expect(rosterRows.nth(0)).toHaveAttribute('data-health', 'unhealthy');
     await expect(page.locator('[data-testid="roster-row"][data-stack="alpha"]')).not.toHaveAttribute(
       'data-health',
