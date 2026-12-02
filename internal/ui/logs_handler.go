@@ -3,6 +3,8 @@ package ui
 import (
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/logbuf"
@@ -17,6 +19,9 @@ const (
 // logStackAttr is the attr the deploy path tags a stack's log lines with.
 const logStackAttr = "stack"
 
+// logLevelNames are the minimum levels ?level= accepts; slog's offsets such as info+2 are not.
+var logLevelNames = []string{"debug", "info", "warn", "error"}
+
 // LogsHandler serves GET /api/v1/logs: the newest captured lines, oldest first, filtered by ?stack, ?level, ?since, ?limit.
 func LogsHandler(log *logbuf.Log) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -29,7 +34,7 @@ func LogsHandler(log *logbuf.Log) http.Handler {
 		limit = min(limit, maxLogsLimit)
 		minLevel := slog.LevelDebug
 		if v := q.Get("level"); v != "" {
-			if err := minLevel.UnmarshalText([]byte(v)); err != nil {
+			if !slices.Contains(logLevelNames, strings.ToLower(v)) || minLevel.UnmarshalText([]byte(v)) != nil {
 				writeError(w, http.StatusBadRequest, "level: want debug, info, warn or error")
 				return
 			}

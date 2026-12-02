@@ -86,7 +86,7 @@ func TestLogsHandler_EmptyIsArray(t *testing.T) {
 }
 
 func TestLogsHandler_RejectsBadParams(t *testing.T) {
-	for _, q := range []string{"limit=0", "limit=-1", "limit=x", "level=loud", "since=yesterday", "since=" + strconv.Itoa(1700000000)} {
+	for _, q := range []string{"limit=0", "limit=-1", "limit=x", "level=loud", "level=info%2B2", "since=yesterday", "since=" + strconv.Itoa(1700000000)} {
 		t.Run(q, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			LogsHandler(logbuf.New(10)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/logs?"+q, nil))

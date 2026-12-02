@@ -39,6 +39,7 @@ type containerLogsOut struct {
 	Stack   string     `json:"stack"`
 	Service string     `json:"service,omitempty"`
 	Lines   int        `json:"lines"`
+	Cut     bool       `json:"cut,omitempty"`
 	Log     *Untrusted `json:"log,omitempty"`
 }
 
@@ -56,7 +57,7 @@ func (t *tools) containerLogs(ctx context.Context, in containerLogsIn) (*contain
 	}
 	tail, err := pageLimit(in.Tail, defaultContainerTail, maxContainerTail)
 	if err != nil {
-		return nil, "", fmt.Errorf("tail: %w", err)
+		return nil, "", fmt.Errorf("tail %d: give 1 to %d", in.Tail, maxContainerTail)
 	}
 	q := url.Values{"follow": {"false"}, "tail": {strconv.Itoa(tail)}}
 	if in.Service != "" {
@@ -69,14 +70,14 @@ func (t *tools) containerLogs(ctx context.Context, in containerLogsIn) (*contain
 		}
 		q.Set("since", since)
 	}
-	raw, err := t.opts.Client.tailEvents(ctx, containerLogsPath(in.Stack), q, tail, maxRawLineBytes)
+	raw, cut, err := t.opts.Client.tailEvents(ctx, containerLogsPath(in.Stack), q, tail, maxRawLineBytes)
 	if errors.Is(err, errNotFound) {
 		return nil, "", t.noContainerLogs(ctx, in)
 	}
 	if err != nil {
 		return nil, "", err
 	}
-	out := &containerLogsOut{Stack: ident(in.Stack), Service: ident(in.Service), Lines: len(raw)}
+	out := &containerLogsOut{Stack: ident(in.Stack), Service: ident(in.Service), Lines: len(raw), Cut: cut}
 	if len(raw) == 0 {
 		return out, fmt.Sprintf("No container log lines of %s.", out.Stack), nil
 	}
@@ -85,7 +86,11 @@ func (t *tools) containerLogs(ctx context.Context, in containerLogsIn) (*contain
 		lines[i] = clean(l)
 	}
 	out.Log = &Untrusted{Source: srcContainerLog, Text: strings.Join(lines, "\n")}
-	return out, fmt.Sprintf("%d lines of %s, oldest first.", len(lines), out.Stack), nil
+	summary := fmt.Sprintf("%d lines of %s, oldest first.", len(lines), out.Stack)
+	if cut {
+		summary += " The stream broke off: these are the last lines before the break, maybe not the newest; narrow since or tail and retry."
+	}
+	return out, summary, nil
 }
 
 // noContainerLogs explains a 404: an unknown stack, an unknown service, or container logs being off.

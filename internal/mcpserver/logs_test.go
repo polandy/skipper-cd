@@ -250,3 +250,11 @@ func TestNoContainerLogsLeavesTheToolOut(t *testing.T) {
 		t.Errorf("container logs were read: %v", args)
 	}
 }
+
+func TestContainerLogs_StackNameIsEscapedOnce(t *testing.T) {
+	h := connect(t, scenario(), nil)
+	h.call(t, "skipper_container_logs", map[string]any{"stack": "a%41 b"})
+	if got := h.fake.paths(); !slices.Contains(got, "GET "+pathContainerLogs+"a%41 b") {
+		t.Errorf("requests %v, want the stack name to arrive unchanged", got)
+	}
+}

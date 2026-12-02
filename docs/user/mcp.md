@@ -62,7 +62,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 | `skipper_audit` | The durable outcome record, with repeat counts: since when a stack fails the same way. |
 | `skipper_health` | Container health per stack and service. |
 | `skipper_logs` | skipper's own log lines, oldest first, filtered by stack, minimum level (`debug`, `info`, `warn`, `error`) and `since` (an RFC3339 time or a duration such as `30m`); up to 500, default 100. |
-| `skipper_container_logs` | The last lines of a stack's container logs (`docker compose logs`), optionally one service and `since`; up to 200, default 100. It ends after these lines, never follows. Needs [health polling](configuration.md#stack-health), like the logs in the web UI. |
+| `skipper_container_logs` | The last lines of a stack's container logs (`docker compose logs`), optionally one service and `since`; up to 200, default 100. It ends after these lines, never follows; if the stream breaks off first (a long `since` on a chatty stack), the answer carries the lines read so far with `cut: true`. Needs [health polling](configuration.md#stack-health), like the logs in the web UI. |
 
 ## Resources and prompt
 

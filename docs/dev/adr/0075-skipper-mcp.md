@@ -87,7 +87,10 @@ the new `GET /api/v1/logs` (stack, minimum level, `since`, at most 500 lines).
 returns; skipper-mcp keeps only the last `tail` lines (at most 200, a tenth of
 the UI's cap) even when `since` replaces the tail on the server. Each raw line
 is cut to 16 KB before redaction, so a long line cannot hold the stream, and
-then cleaned like every other free text. Both answers are framed untrusted
+then cleaned like every other free text (a secret straddling that cut can
+leave an unrecognized fragment; accepted, as the tool is opt-out). A stream
+that breaks off after some lines (the 15 s request timeout on a long `since`)
+returns those lines with `cut: true` rather than nothing. Both answers are framed untrusted
 (`skipper_log`, `container_log`) and shrink by dropping their oldest half.
 Rejected: a JSON endpoint for container logs in the daemon — the stream
 already does the resolving and the concurrency limit, and `follow=false` makes

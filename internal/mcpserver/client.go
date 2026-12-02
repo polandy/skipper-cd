@@ -106,11 +106,12 @@ func (c *Client) open(ctx context.Context, path string, query url.Values, accept
 	return resp, nil
 }
 
-// tailEvents returns the data of the last n events of the finite SSE stream at GET path?query, each cut to maxBytes.
-func (c *Client) tailEvents(ctx context.Context, path string, query url.Values, n, maxBytes int) ([]string, error) {
+// tailEvents returns the data of the last n events of the finite SSE stream at GET path?query, each cut to maxBytes;
+// cut reports a stream that broke off (a timeout, a dropped connection) after some events, which it still returns.
+func (c *Client) tailEvents(ctx context.Context, path string, query url.Values, n, maxBytes int) (events []string, cut bool, err error) {
 	resp, err := c.open(ctx, path, query, "text/event-stream")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	r := bufio.NewReader(resp.Body)
@@ -123,11 +124,13 @@ func (c *Client) tailEvents(ctx context.Context, path string, query url.Values, 
 			}
 			ring = append(ring, data)
 		}
-		if errors.Is(err, io.EOF) {
-			return ring, nil
-		}
-		if err != nil {
-			return nil, fmt.Errorf("GET %s: reading the stream: %w", path, err)
+		switch {
+		case errors.Is(err, io.EOF):
+			return ring, false, nil
+		case err != nil && len(ring) > 0 && ctx.Err() == nil:
+			return ring, true, nil
+		case err != nil:
+			return nil, false, fmt.Errorf("GET %s: reading the stream: %w", path, err)
 		}
 	}
 }
@@ -165,8 +168,8 @@ func statusError(path string, status int, body string) error {
 	return fmt.Errorf("GET %s: HTTP %d: %s", path, status, msg)
 }
 
-// containerLogsPath is the container-log stream of one stack.
-func containerLogsPath(stack string) string { return pathContainerLogs + url.PathEscape(stack) }
+// containerLogsPath is the unescaped container-log stream path of one stack; open escapes it.
+func containerLogsPath(stack string) string { return pathContainerLogs + stack }
 
 // deployPath is the path of one deploy event.
 func deployPath(id int64) string { return pathDeploys + "/" + strconv.FormatInt(id, 10) }
