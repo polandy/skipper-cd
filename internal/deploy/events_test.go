@@ -56,9 +56,7 @@ func TestDeployStack_EmitsDeployingAndSuccessEvents(t *testing.T) {
 	}
 }
 
-// A success that redeploys a stack whose previous terminal outcome was a
-// rollback marks itself follows_rollback, carrying the rollback's event ID —
-// the UI's "retry note" pairing (UI_SPEC.md "Rollback linkage").
+// A success after a rollback carries follows_rollback and the rollback's event ID (UI_SPEC.md "Rollback linkage").
 func TestDeployStack_SuccessAfterRollbackMarksFollowsRollback(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -123,8 +121,7 @@ func TestDeployStack_SuccessAfterRollbackMarksFollowsRollback(t *testing.T) {
 			if success.RollbackEventID != tc.wantEventID {
 				t.Errorf("RollbackEventID = %d, want %d", success.RollbackEventID, tc.wantEventID)
 			}
-			// The deploying event must never carry the pairing — only the
-			// settled success answers "what did this retry supersede".
+			// Only the settled success carries the pairing, never the deploying event.
 			if emitted[0].FollowsRollback || emitted[0].RollbackEventID != 0 {
 				t.Errorf("deploying event must not carry follows_rollback: %+v", emitted[0])
 			}
@@ -177,9 +174,7 @@ func TestDeployAllStacks_EmitsFailedEventOnError(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), composeWithImage("nginx:1.25"))
 
-	// `up`, not `pull`: this is a first run over an empty state, and a
-	// bootstrap run deliberately skips the pull (ADR-0051). The test is about
-	// a failing docker command producing a failed event, whichever it is.
+	// `up`, not `pull`: a first run over empty state is a bootstrap run and skips the pull (ADR-0051).
 	runner := &recordingRunner{errOnCommand: "up"}
 	var emitted []events.DeployEvent
 	d := New(Config{Runner: runner, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
@@ -313,9 +308,7 @@ func TestCollectDiffs_ReturnsDiffs(t *testing.T) {
 	}
 }
 
-// The console renders the diff under the file name (internal/prettylog); it is
-// the one surface that cannot fetch it on demand the way the web UI does. That
-// only works if the record carries it, so the attr is part of the contract.
+// The console renders the diff from the log record (internal/prettylog), so the attr is part of the contract.
 func TestCollectDiffs_FileChangedLogCarriesTheDiff(t *testing.T) {
 	cr := &fakeCommitReader{
 		diffs: map[string]string{
@@ -336,8 +329,7 @@ func TestCollectDiffs_FileChangedLogCarriesTheDiff(t *testing.T) {
 	}
 }
 
-// A file whose diff was truncated logs the truncated form, so what the console
-// prints is exactly what the deploy event stored — never more.
+// A truncated diff logs the truncated form: the console prints exactly what the event stored.
 func TestCollectDiffs_LoggedDiffMatchesTheStoredOne(t *testing.T) {
 	big := strings.Repeat("+x\n", maxDiffPerFile) // well past the per-file cap
 	cr := &fakeCommitReader{diffs: map[string]string{"/repo/big.yml": big}}
@@ -348,9 +340,7 @@ func TestCollectDiffs_LoggedDiffMatchesTheStoredOne(t *testing.T) {
 		stored = d.collectDiffs(context.Background(), []string{"/repo/big.yml"}, "old-sha", nil)
 	})
 
-	// Both the stored diff and the logged one end at the cap: the console
-	// prints exactly what the event kept, so a huge file cannot flood the
-	// journal past the limit the event already enforces.
+	// Both end at the cap, so a huge file cannot flood the journal.
 	if !strings.HasSuffix(stored["/repo/big.yml"], "... (truncated)") {
 		t.Fatal("expected the stored diff to be truncated at the per-file cap")
 	}
@@ -359,8 +349,7 @@ func TestCollectDiffs_LoggedDiffMatchesTheStoredOne(t *testing.T) {
 	}
 }
 
-// A secret rotated in a committed env file must not reach UI viewers or log
-// readers: the stored and the logged diff keep the key, not the value.
+// A rotated secret in an env file must not reach UI viewers or logs: the key stays, the value is masked.
 func TestCollectDiffs_MasksEnvFileValues(t *testing.T) {
 	cr := &fakeCommitReader{diffs: map[string]string{
 		"/repo/app.env":            "-TOKEN=old-secret\n+TOKEN=new-secret\n",
@@ -571,10 +560,7 @@ func TestDeployStack_SuccessEventNamesChangedServiceVersions(t *testing.T) {
 	}
 }
 
-// outputRunningImage answers the two reads runningImages makes for a
-// single-service stack (service `app`, container `stack-app-1`): `ps` carries
-// the reference the container runs, `images` the image id behind it — compose
-// reports no service on the latter, which is why they have to be joined.
+// outputRunningImage answers runningImages' `ps` (reference) and `images` (image id) reads for service app in container stack-app-1.
 func outputRunningImage(ref, id string) func(int, []string) ([]byte, error) {
 	const container = "stack-app-1"
 	return func(_ int, args []string) ([]byte, error) {
@@ -588,9 +574,7 @@ func outputRunningImage(ref, id string) func(int, []string) ([]byte, error) {
 	}
 }
 
-// A floating tag keeps its compose reference across a re-pull, so the compose
-// file alone reports no version change on exactly the deploys that move it.
-// The running images do see it.
+// A floating tag keeps its compose reference across a re-pull; only the running images show the move.
 func TestDeployStack_SuccessEventReportsMovedFloatingTag(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "cloud")
@@ -648,8 +632,7 @@ func TestDeployStack_WithoutRunningBaselineKeepsComposeReferenceDelta(t *testing
 		}
 	}})
 
-	// No running_images recorded yet — the first deploy after an upgrade. Every
-	// service would otherwise read as newly added.
+	// No running_images yet (first deploy after an upgrade): every service would read as newly added.
 	state := &persistedState{
 		Stacks: map[string]stackFileHashes{"gitea": {"old": "oldhash"}},
 		Images: map[string]serviceImageByName{"gitea": {"app": "nginx:1.25"}},
@@ -691,16 +674,13 @@ func TestDeployStack_FailedRunningImageReadKeepsPreviousBaseline(t *testing.T) {
 	if err := d.deployStackIfChanged(context.Background(), config.Stack{Name: "gitea"}, baseDir, "", nil, state); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// Clearing it would claim the stack runs nothing and cost the next deploy its
-	// version delta; the stale baseline is corrected by the next successful read.
+	// Clearing it would cost the next deploy its version delta; the next successful read corrects it.
 	if got := state.runningImagesFor("gitea")["app"]; got != "nginx:1.25@a1b2c3d4e5f6" {
 		t.Errorf("recorded running image = %q, want the previous baseline kept", got)
 	}
 }
 
-// A declared service can have no container — a profile that is not active, a
-// scale of zero — and then `ps` does not list it although the baseline does.
-// The success event must not claim it was removed.
+// A service with no container (inactive profile, scale zero) is not listed by `ps` and must not be reported removed.
 func TestDeployStack_ServiceWithoutContainerIsNotReportedRemoved(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "cloud")
@@ -793,10 +773,7 @@ func TestDeployStack_UnparseableComposeReportsNoImageRemovals(t *testing.T) {
 	if err := os.MkdirAll(stackDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Invalid YAML: the compose file fails to parse, so the deploy degrades
-	// gracefully (pull all, no build tracking). currentImages is nil here — the
-	// image diff must be skipped rather than reporting every prior service as
-	// removed, which would produce a misleading "svc: old (removed)" notification.
+	// Invalid YAML leaves currentImages nil: the image diff is skipped instead of reporting every prior service removed.
 	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), "services: [this is not valid compose")
 
 	runner := &recordingRunner{}

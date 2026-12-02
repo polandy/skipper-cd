@@ -13,8 +13,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// removeStackDir deletes a discovered stack's directory, the operator gesture
-// that removes it from the deploy repo.
+// removeStackDir deletes a discovered stack's directory, as removing it from the repo does.
 func removeStackDir(t *testing.T, cfg *config.Config, name string) {
 	t.Helper()
 	if err := os.RemoveAll(filepath.Join(cfg.StacksBaseDir, name)); err != nil {
@@ -22,10 +21,7 @@ func removeStackDir(t *testing.T, cfg *config.Config, name string) {
 	}
 }
 
-// deployedThenRemoved runs one full deploy of the given stacks, then removes
-// the named directories and returns a deployer sharing the same state dir plus
-// the events of a second run. Both runs share the state dir, so the second run
-// sees the first run's recorded stacks — the situation a removal creates.
+// deployedThenRemoved deploys stacks, removes the named directories and returns the second run's events over the same state dir.
 func deployedThenRemoved(t *testing.T, stacks []string, remove []string, overrides []config.Stack) (*Deployer, *config.Config, *recordingRunner, *[]events.DeployEvent) {
 	t.Helper()
 	repoDir, cfg := discoveryRepo(t, stacks, overrides)
@@ -55,13 +51,11 @@ func TestDeployAllStacks_RemovedStackEmitsRemovedEvent(t *testing.T) {
 	if got := eventsWithStatus(*recorded, events.StatusRemoved); len(got) != 1 || got[0] != "beta" {
 		t.Errorf("removed events = %v, want [beta]", got)
 	}
-	// The remaining stack is still evaluated — the positive signal that the run
-	// reached its normal decision point rather than aborting on the removal.
+	// Positive signal: the remaining stack is still evaluated.
 	if got := eventsWithStatus(*recorded, events.StatusSkipped); len(got) != 1 || got[0] != "alpha" {
 		t.Errorf("skipped events = %v, want [alpha]", got)
 	}
-	// A removal is a report, never an action: skipper does not tear the stack
-	// down (ADR-0036 discarded prune).
+	// A removal is reported, never acted on (ADR-0036 discarded prune).
 	assertCommandNotCalled(t, runner.calls, "down")
 	assertCommandNotCalled(t, runner.calls, "up")
 }
@@ -72,8 +66,7 @@ func TestDeployAllStacks_RemovedStackEmitsOnlyOnce(t *testing.T) {
 		t.Fatalf("first run after removal: removed events = %v, want [beta]", got)
 	}
 
-	// A third run over the same state must not re-announce the removal — the
-	// skipped event proves the run happened and reached the same decision point.
+	// The skipped event proves the third run reached the same decision point.
 	*recorded = (*recorded)[:0]
 	d.DeployAllStacks(context.Background(), cfg)
 
@@ -98,8 +91,7 @@ func TestDeployAllStacks_RemovedStackDropsHashesButKeepsProjectDir(t *testing.T)
 	if _, ok := state.Images["beta"]; ok {
 		t.Error("a removed stack's images must be dropped")
 	}
-	// The project dir stays: it is how orphan detection recognizes the still
-	// running project as formerly managed rather than unmanaged (ADR-0036).
+	// The project dir stays so orphan detection still sees the project as formerly managed (ADR-0036).
 	if _, ok := state.ProjectDirs["beta"]; !ok {
 		t.Error("a removed stack's project dir must be kept for orphan classification")
 	}
@@ -149,8 +141,7 @@ func TestDeployAllStacks_RemovedStackCarriesChangeContext(t *testing.T) {
 	}
 }
 
-// A removed stack's config — and with it which files were env files — is gone,
-// so every deleted file but the compose file is masked.
+// The removed stack's config is gone, so every deleted file but the compose file is masked.
 func TestDeployAllStacks_RemovedStackMasksNonComposeDiffs(t *testing.T) {
 	repoDir, cfg := discoveryRepo(t, []string{"alpha", "beta"}, nil)
 	envFile := filepath.Join(cfg.StacksBaseDir, "beta", "app.env")
@@ -194,8 +185,7 @@ func TestDeployAllStacks_RemovedStackMasksNonComposeDiffs(t *testing.T) {
 }
 
 func TestDeployAllStacks_DisabledStackEmitsNoRemovedEvent(t *testing.T) {
-	// disabled: true parks a stack — its directory is still in the repo, so it
-	// was not removed.
+	// A disabled stack's directory is still in the repo, so it was not removed.
 	repoDir, cfg := discoveryRepo(t, []string{"alpha", "wip"}, nil)
 	stateDir := t.TempDir()
 	first := New(Config{Runner: &recordingRunner{}, RepoDir: repoDir, StateDir: stateDir})
@@ -220,8 +210,7 @@ func TestDeployAllStacks_DisabledStackEmitsNoRemovedEvent(t *testing.T) {
 }
 
 func TestDeployAllStacks_BrokenStackEmitsNoRemovedEvent(t *testing.T) {
-	// An entry-level error excludes a stack from the deployable set, but its
-	// directory is still there — it is broken, not gone.
+	// An entry-errored stack is broken, not gone: its directory is still there.
 	repoDir, cfg := discoveryRepo(t, []string{"alpha", "bad"}, nil)
 	stateDir := t.TempDir()
 	first := New(Config{Runner: &recordingRunner{}, RepoDir: repoDir, StateDir: stateDir})
@@ -246,8 +235,7 @@ func TestDeployAllStacks_BrokenStackEmitsNoRemovedEvent(t *testing.T) {
 }
 
 func TestDeployAllStacks_EmptyStackSetEmitsNoRemovedEvents(t *testing.T) {
-	// Every directory gone at once reads far more like a broken clone than like
-	// an operator deleting their whole fleet — announce nothing and say why.
+	// Every directory gone at once reads like a broken clone: announce nothing and say why.
 	logged := captureLogAt(t, slog.LevelWarn, func(t *testing.T) {
 		_, _, _, recorded := deployedThenRemoved(t, []string{"alpha", "beta"}, []string{"alpha", "beta"}, nil)
 		if got := eventsWithStatus(*recorded, events.StatusRemoved); len(got) != 0 {
@@ -260,8 +248,7 @@ func TestDeployAllStacks_EmptyStackSetEmitsNoRemovedEvents(t *testing.T) {
 }
 
 func TestDeployAllStacks_EmptyStackSetKeepsRecordedHashes(t *testing.T) {
-	// The guard must also leave state alone: dropping the hashes would redeploy
-	// every stack once the clone is readable again.
+	// Dropping the hashes would redeploy every stack once the clone is readable again.
 	d, _, _, _ := deployedThenRemoved(t, []string{"alpha", "beta"}, []string{"alpha", "beta"}, nil)
 
 	state, err := loadPersistedDeployState(d.stateDir)
@@ -274,8 +261,7 @@ func TestDeployAllStacks_EmptyStackSetKeepsRecordedHashes(t *testing.T) {
 }
 
 func TestDeployAllStacks_RemovedFromHostConfigEmitsRemovedEvent(t *testing.T) {
-	// Without discovery the host config's stacks: list is the set, so dropping
-	// an entry from it is the same removal.
+	// Without discovery the stacks: list is the set, so dropping an entry is a removal.
 	repoDir, cfg := discoveryRepo(t, []string{"alpha", "beta"}, nil)
 	stateDir := t.TempDir()
 	full := &config.Config{
@@ -297,8 +283,7 @@ func TestDeployAllStacks_RemovedFromHostConfigEmitsRemovedEvent(t *testing.T) {
 }
 
 func TestDeployAllStacks_ReservedStateKeysNeverReadAsRemoved(t *testing.T) {
-	// _nixos and _config are state/event keys, not stacks: they are never
-	// discovered, so a naive comparison would announce them removed every run.
+	// _nixos and _config are never discovered; a naive comparison would announce them removed every run.
 	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, nil)
 	stateDir := t.TempDir()
 	first := New(Config{Runner: &recordingRunner{}, RepoDir: repoDir, StateDir: stateDir})
@@ -324,8 +309,7 @@ func TestDeployAllStacks_ReservedStateKeysNeverReadAsRemoved(t *testing.T) {
 	}
 }
 
-// recordReservedKeys adds the _nixos and _config pseudo-stacks to the state in
-// stateDir, the way a host that rebuilds NixOS or hit a config error has them.
+// recordReservedKeys adds the _nixos and _config pseudo-stacks to the state in stateDir.
 func recordReservedKeys(t *testing.T, stateDir string) {
 	t.Helper()
 	state, err := loadPersistedDeployState(stateDir)
@@ -340,16 +324,13 @@ func recordReservedKeys(t *testing.T, stateDir string) {
 }
 
 const (
-	// emptySetWarning is the guard's log line; runStartedLog is logged right
-	// after the removal check, the positive signal that a run got past it.
+	// runStartedLog follows the removal check: the positive signal a run got past it.
 	emptySetWarning = "not reporting the recorded stacks as removed"
 	runStartedLog   = "starting deploy run"
 )
 
 func TestDeployAllStacks_OnlyReservedKeysRecordedEmitsNoEmptySetWarning(t *testing.T) {
-	// A host that only rebuilds NixOS records nothing but _nixos: an empty
-	// stack set there has nothing that could be reported removed, so the
-	// guard has nothing to warn about — in either mode.
+	// A NixOS-only host records only _nixos, so the guard has nothing to warn about in either mode.
 	for _, discovery := range []bool{true, false} {
 		t.Run(map[bool]string{true: "discovery", false: "list"}[discovery], func(t *testing.T) {
 			repoDir, cfg := discoveryRepo(t, nil, nil)
@@ -389,8 +370,7 @@ func TestDeployAllStacks_OnlyReservedKeysRecordedEmitsNoEmptySetWarning(t *testi
 }
 
 func TestDeployAllStacks_EmptyDiscoveredSetWarningCountsOnlyRealStacks(t *testing.T) {
-	// The broken-clone guard still holds back real recorded stacks, and its
-	// count names only those — not the pseudo-stack keys beside them.
+	// The guard still holds back real stacks, and its count excludes the pseudo-stack keys.
 	logged := captureLogAt(t, slog.LevelWarn, func(t *testing.T) {
 		repoDir, cfg := discoveryRepo(t, []string{"alpha", "beta"}, nil)
 		stateDir := t.TempDir()
@@ -422,9 +402,7 @@ func TestDeployAllStacks_EmptyDiscoveredSetWarningCountsOnlyRealStacks(t *testin
 }
 
 func TestDeployAllStacks_EmptyHostConfigListRemovesRecordedStacks(t *testing.T) {
-	// Without discovery the set is the operator's own stacks: list, which a
-	// broken clone cannot empty — an empty list is a decision, so the stacks it
-	// no longer names are removed like any single dropped entry.
+	// Without discovery an empty stacks: list is the operator's decision, so its stacks are removed.
 	repoDir, cfg := discoveryRepo(t, []string{"alpha", "beta"}, nil)
 	stateDir := t.TempDir()
 	full := &config.Config{
@@ -459,10 +437,7 @@ func TestDeployAllStacks_EmptyHostConfigListRemovesRecordedStacks(t *testing.T) 
 }
 
 func TestDeployAllStacks_RemovedStackLeavesNothingPending(t *testing.T) {
-	// A stack removed while its change waits behind paused autosync must drop
-	// out of the pending registry too: nothing will ever deploy it, and a stuck
-	// entry pins last_deployed_commit for every other stack (finishRun holds the
-	// base back while anything is queued).
+	// A removed stack leaves the pending registry too, or the stuck entry pins last_deployed_commit for every stack.
 	repoDir, cfg := discoveryRepo(t, []string{"alpha", "beta"}, nil)
 	stateDir := t.TempDir()
 	queue := autosync.NewQueue()
@@ -487,13 +462,11 @@ func TestDeployAllStacks_RemovedStackLeavesNothingPending(t *testing.T) {
 	if queue.Has("beta") {
 		t.Error("a removed stack must not stay pending")
 	}
-	// It is still announced: a deferred change records no hashes, so the removal
-	// has to be recognised from the pending entry alone.
+	// A deferred change records no hashes, so the removal is recognised from the pending entry alone.
 	if got := eventsWithStatus(recorded, events.StatusRemoved); len(got) != 1 || got[0] != "beta" {
 		t.Errorf("removed events = %v, want [beta]", got)
 	}
-	// alpha is still queued, so the base stays pinned for it — the positive
-	// signal that only the removed stack was dropped.
+	// Positive signal: alpha is still queued, so only the removed stack was dropped.
 	if !queue.Has("alpha") {
 		t.Error("the surviving stack must keep its pending entry")
 	}

@@ -57,8 +57,7 @@ func TestDeployAllStacks_AbortsStacksWhenNixOSFails(t *testing.T) {
 	}
 }
 
-// nixosRebuildCalled reports whether a nixos-rebuild was dispatched
-// (wrapped in its systemd-run transient unit).
+// nixosRebuildCalled reports whether a nixos-rebuild was dispatched via systemd-run.
 func nixosRebuildCalled(calls []runCall) bool {
 	for _, c := range calls {
 		if c.name == "systemd-run" && slices.Contains(c.args, "nixos-rebuild") {
@@ -68,9 +67,7 @@ func nixosRebuildCalled(calls []runCall) bool {
 	return false
 }
 
-// shutdownAwareRunner blocks the nixos-rebuild call until its context is
-// canceled — like a real `systemd-run --wait` would while switch-to-
-// configuration waits for the skipper unit to stop.
+// shutdownAwareRunner blocks the rebuild until its context is canceled, like systemd-run --wait while the switch stops skipper.
 type shutdownAwareRunner struct {
 	calls          []runCall
 	rebuildStarted chan struct{}
@@ -123,8 +120,7 @@ func TestDeployAllStacks_ShutdownDuringRebuildAbortsStackDeploys(t *testing.T) {
 		t.Fatal("deploy run did not return after shutdown — rebuild wait was not canceled")
 	}
 
-	// The rebuild counts as failed for this run: no stacks deploy; the
-	// startup sync after the restart picks them up.
+	// The rebuild counts as failed for this run; the startup sync after the restart deploys the stacks.
 	for _, c := range runner.calls {
 		if c.name == "docker" {
 			t.Errorf("expected no docker calls after shutdown, got %v", c.args)
@@ -173,10 +169,7 @@ func TestDeployAllStacks_NixOSSuccessContinuesToDockerStacks(t *testing.T) {
 	}
 }
 
-// A rebuild that fails while skipper stays alive (e.g. a broken derivation or
-// a switch-to-configuration error) must not leave its nix hashes recorded as
-// deployed — otherwise the never-applied rebuild is silently marked done and
-// the next sync skips it. The hashes are reverted so the rebuild retries.
+// A rebuild that fails while skipper lives reverts its pre-saved hashes so it retries (ADR-0015).
 func TestDeployAllStacks_RetriesNixOSRebuildAfterSurvivingFailure(t *testing.T) {
 	baseDir := t.TempDir()
 	writeFile(t, filepath.Join(baseDir, "flake.nix"), "{ }")
@@ -223,9 +216,7 @@ func TestDeployAllStacks_RetriesNixOSRebuildAfterSurvivingFailure(t *testing.T) 
 	}
 }
 
-// When the rebuild's switch is restarting skipper (shutdown requested), the
-// pre-saved hashes must be kept so the startup sync does not rebuild again
-// (ADR-0005, ADR-0014). This is the counterpart to the surviving-failure case.
+// A rebuild abandoned on shutdown keeps its pre-saved hashes so startup does not rebuild again (ADR-0014).
 func TestDeployAllStacks_KeepsNixHashesWhenRebuildAbandonedOnShutdown(t *testing.T) {
 	baseDir := t.TempDir()
 	writeFile(t, filepath.Join(baseDir, "flake.nix"), "{ }")
@@ -273,10 +264,7 @@ func TestDeployAllStacks_KeepsNixHashesWhenRebuildAbandonedOnShutdown(t *testing
 	}
 }
 
-// A rebuild the switch interrupts by restarting skipper-cd (shutdown requested)
-// is a normal outcome, not a failure: it must not emit a _nixos failed event,
-// and it must leave an in-flight marker so the next startup can reconcile it
-// into a success (ADR-0025).
+// A self-restart during the rebuild is not a failure: no _nixos failed event, an in-flight marker instead (ADR-0025).
 func TestDeployAllStacks_ShutdownDuringRebuildDoesNotEmitFailure(t *testing.T) {
 	baseDir := t.TempDir()
 	writeFile(t, filepath.Join(baseDir, "flake.nix"), "{ }")
@@ -288,8 +276,7 @@ func TestDeployAllStacks_ShutdownDuringRebuildDoesNotEmitFailure(t *testing.T) {
 
 	stateDir := t.TempDir()
 	runner := &shutdownAwareRunner{rebuildStarted: make(chan struct{})}
-	// All emits happen in the deploy goroutine before it closes done, so reading
-	// the slice after <-done is race-free (the channel establishes happens-before).
+	// All emits happen before done closes, so reading after <-done is race-free.
 	var nixStatuses []events.Status
 	shutdownCtx, requestShutdown := context.WithCancel(context.Background())
 	defer requestShutdown()
@@ -341,10 +328,7 @@ func TestDeployAllStacks_ShutdownDuringRebuildDoesNotEmitFailure(t *testing.T) {
 	}
 }
 
-// On the next startup after a self-restart interrupted a rebuild, the in-flight
-// marker is reconciled into a _nixos success event (the rebuild applied in its
-// transient unit) and cleared, so the UI stops showing the stale failure and no
-// redundant rebuild runs (ADR-0025).
+// The next startup reconciles the in-flight marker into a _nixos success without rebuilding (ADR-0025).
 func TestRebuildNixOS_ReconcilesInterruptedRebuildIntoSuccess(t *testing.T) {
 	baseDir := t.TempDir()
 	nixFile := filepath.Join(baseDir, "flake.nix")
@@ -358,8 +342,7 @@ func TestRebuildNixOS_ReconcilesInterruptedRebuildIntoSuccess(t *testing.T) {
 		}
 	}})
 
-	// State left by a rebuild the switch interrupted: hashes were pre-saved (so
-	// they match the current files) and the in-flight marker survived the restart.
+	// Left by an interrupted rebuild: pre-saved hashes and the in-flight marker.
 	currentHashes, _ := nixos.HashFiles(baseDir)
 	state := newEmptyState()
 	state.recordStack(NixosStateKey, currentHashes)
@@ -383,11 +366,7 @@ func TestRebuildNixOS_ReconcilesInterruptedRebuildIntoSuccess(t *testing.T) {
 	}
 }
 
-// A reconciled _nixos success must carry the diffs of the reconciled files, not
-// just their names: the interrupted run never advanced LastDeployedCommit, so the
-// pre-restart baseline is still the right one to diff against. Without this the UI
-// shows the changed-file list but no diff for every self-restarting rebuild
-// (ADR-0025).
+// The reconciled success carries diffs: the interrupted run never advanced LastDeployedCommit, so it is still the right baseline (ADR-0025).
 func TestRebuildNixOS_ReconciledSuccessCarriesDiffs(t *testing.T) {
 	baseDir := t.TempDir()
 	nixFile := filepath.Join(baseDir, "flake.nix")
@@ -404,9 +383,7 @@ func TestRebuildNixOS_ReconciledSuccessCarriesDiffs(t *testing.T) {
 		}
 	}})
 
-	// State left by a switch-interrupted rebuild: hashes pre-saved, in-flight
-	// marker survived, and LastDeployedCommit still points at the pre-change commit
-	// because the interrupted run never reached the end-of-run update.
+	// Left by an interrupted rebuild: pre-saved hashes, the marker, and LastDeployedCommit at the pre-change commit.
 	currentHashes, _ := nixos.HashFiles(baseDir)
 	state := newEmptyState()
 	state.recordStack(NixosStateKey, currentHashes)
@@ -428,11 +405,7 @@ func TestRebuildNixOS_ReconciledSuccessCarriesDiffs(t *testing.T) {
 	}
 }
 
-// TestDeployAllStacks_UnhashableNixFilesFailsInsteadOfSkipping covers the
-// nixos phase's own failure path: when the repo's nix files cannot be hashed,
-// skipper cannot tell whether the host config changed. Reporting the phase as
-// skipped and deploying the stacks anyway would mark a rebuild that never ran
-// as done — the silent no-op ADR-0015 exists to prevent.
+// Unhashable nix files fail the phase: skipping would mark a never-run rebuild as done (ADR-0015).
 func TestDeployAllStacks_UnhashableNixFilesFailsInsteadOfSkipping(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "modules", "gitea")
@@ -461,9 +434,7 @@ func TestDeployAllStacks_UnhashableNixFilesFailsInsteadOfSkipping(t *testing.T) 
 
 	d.DeployAllStacks(context.Background(), cfg)
 
-	// Positive signal that the phase reported the condition rather than
-	// swallowing it: exactly one _nixos event, and it is a failure naming the
-	// hash error.
+	// Positive signal: exactly one _nixos event, a failure naming the hash error.
 	var nixEvents []events.DeployEvent
 	for _, e := range emitted {
 		if e.Stack == NixosStateKey {
@@ -520,8 +491,7 @@ func TestDeployAllStacks_PassesNixOSRebuildTimeoutToTheUnit(t *testing.T) {
 	t.Fatalf("expected a nixos-rebuild unit to start, got calls=%v", runner.calls)
 }
 
-// failedUnitRunner models a rebuild unit that ended failed with exit status
-// mainStatus; everything else behaves like recordingRunner.
+// failedUnitRunner models a rebuild unit that ended failed with mainStatus.
 type failedUnitRunner struct {
 	recordingRunner
 	mainStatus string
@@ -547,10 +517,7 @@ func (r *failedUnitRunner) Output(ctx context.Context, dir string, name string, 
 	return r.recordingRunner.Output(ctx, dir, name, args...)
 }
 
-// A switch that activated the new configuration but left units failed (exit
-// status 4) is applied: rebuilding again cannot help, and aborting the stack
-// phase deadlocks a host unit that waits on a stack (ADR-0071). Any other
-// failed status still reverts the hashes and aborts.
+// Exit status 4 (applied, units failed) keeps the hashes and deploys the stacks (ADR-0071); any other status reverts and aborts.
 func TestDeployAllStacks_RebuildWithFailedUnitsKeepsHashesAndDeploysStacks(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -628,8 +595,7 @@ func TestDeployAllStacks_RebuildWithFailedUnitsKeepsHashesAndDeploysStacks(t *te
 	}
 }
 
-// A paused _nixos queues the change without rebuilding or pre-saving its hashes,
-// and still lets the stack deploys run this pass.
+// A paused _nixos queues without rebuilding or pre-saving hashes; the stacks still deploy.
 func TestRebuildNixOS_PausedQueuesWithoutRebuilding(t *testing.T) {
 	baseDir := t.TempDir()
 	writeFile(t, filepath.Join(baseDir, "flake.nix"), "{ }")
@@ -665,8 +631,6 @@ func TestRebuildNixOS_PausedQueuesWithoutRebuilding(t *testing.T) {
 	}
 }
 
-// A reconciled interrupted rebuild with nothing new to apply emits only the
-// reconciled success, not an extra skipped event.
 func TestRebuildNixOS_ReconcileWithoutChangeEmitsNoSkipped(t *testing.T) {
 	baseDir := t.TempDir()
 	nixFile := filepath.Join(baseDir, "flake.nix")
@@ -693,8 +657,6 @@ func TestRebuildNixOS_ReconcileWithoutChangeEmitsNoSkipped(t *testing.T) {
 	}
 }
 
-// A change that arrived after the interrupted rebuild is rebuilt fresh once the
-// interrupted one is reconciled.
 func TestRebuildNixOS_ReconcileThenRebuildsANewerChange(t *testing.T) {
 	baseDir := t.TempDir()
 	nixFile := filepath.Join(baseDir, "flake.nix")

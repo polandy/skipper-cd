@@ -51,8 +51,7 @@ func TestOrderStacks_DeploysDependencyBeforeDependent(t *testing.T) {
 }
 
 func TestOrderStacks_StableAmongIndependentStacks(t *testing.T) {
-	// Ties keep config order: only the app→db edge reorders; the independent
-	// stacks stay where the config put them.
+	// Ties keep config order; only the app→db edge reorders.
 	stacks := []config.Stack{
 		{Name: "monitoring"},
 		{Name: "app", DependsOn: []string{"db"}},
@@ -104,8 +103,7 @@ func TestDepGate_QueuesOnQueuedDependency(t *testing.T) {
 }
 
 func TestDepGate_BlockWinsOverQueue(t *testing.T) {
-	// A stack depending on both a queued and a failed dependency must block:
-	// it cannot deploy regardless, and blocking is the safe leave-dirty outcome.
+	// A queued plus a failed dependency blocks: the safe leave-dirty outcome.
 	g := newDepGate()
 	g.record("cache", depQueued)
 	g.record("db", depBlocked)
@@ -117,8 +115,7 @@ func TestDepGate_BlockWinsOverQueue(t *testing.T) {
 
 // --- deploy-run edges (blocked / queued / satisfied) ---
 
-// orderingEnv is a DeployAllStacks test fixture: one compose dir per stack, a
-// recording runner, autosync on for every stack, and captured events.
+// orderingEnv is a DeployAllStacks fixture: one compose dir per stack, a recording runner and captured events.
 type orderingEnv struct {
 	d       *Deployer
 	runner  *recordingRunner
@@ -128,8 +125,7 @@ type orderingEnv struct {
 	emitted *[]events.DeployEvent
 }
 
-// newOrderingEnv builds the fixture with autosync on for every stack; a test
-// needing a different policy passes its own controller as ctrl.
+// newOrderingEnv enables autosync for every stack unless ctrl is passed.
 func newOrderingEnv(t *testing.T, stacks []config.Stack, ctrl ...*autosync.Controller) *orderingEnv {
 	t.Helper()
 	baseDir := t.TempDir()
@@ -260,8 +256,7 @@ func TestDeployAllStacks_BlocksDependentWhenDependencyFails(t *testing.T) {
 		t.Error("blocked stack must not have its hashes recorded")
 	}
 
-	// The pending registry carries the blocked stack, which also pins the
-	// diff/rollback base at the last fully-deployed commit.
+	// The blocked stack stays pending, which pins the diff/rollback base at the last fully-deployed commit.
 	items := env.queue.Snapshot([]string{"db", "app"})
 	if len(items) != 1 || items[0].Stack != "app" {
 		t.Fatalf("expected app in the pending registry, got %+v", items)
@@ -358,9 +353,7 @@ func TestDeployAllStacks_BlockedStackDeploysWhenDependencyRecovers(t *testing.T)
 		t.Fatal("precondition: app should be blocked in the first run")
 	}
 
-	// The dependency recovers; both stacks are still dirty and deploy in order.
-	// db's change failed after it started, so it is held until retried
-	// (ADR-0062).
+	// db's change failed after it started, so it is held until retried (ADR-0062).
 	if !env.d.RequestRetry("db") {
 		t.Fatal("precondition: db should be held after its failed start")
 	}
@@ -390,12 +383,7 @@ func TestDeployAllStacks_BlockedStackDeploysWhenDependencyRecovers(t *testing.T)
 	}
 }
 
-// TestPendingChanges_HashesTheSameInputsAsTheDeployPath pins Invariant 2's
-// input list to a single definition: the run-plan look-ahead must hash exactly
-// what the deploy path hashes. If the two lists drift apart, a stack deploys
-// that the look-ahead never predicted — or the plan announces one that never
-// deploys — because changedFiles only ever sees the inputs its own caller
-// hashed.
+// The look-ahead must hash exactly what the deploy path hashes (Invariant 2), or the plan and the deploys drift apart.
 func TestPendingChanges_HashesTheSameInputsAsTheDeployPath(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "app")
@@ -403,9 +391,7 @@ func TestPendingChanges_HashesTheSameInputsAsTheDeployPath(t *testing.T) {
 	if err := os.MkdirAll(watchDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// A stack exercising every hashed input kind at once: compose file, a
-	// build: service's Dockerfile, env_files, vars_file, watch_dirs and the
-	// stack's deploy-shaping config hash.
+	// Every hashed input kind at once: compose, a build Dockerfile, env_files, vars_file, watch_dirs and ConfigHash.
 	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), "services:\n  app:\n    build: \".\"\n")
 	writeFile(t, filepath.Join(stackDir, "Dockerfile"), "FROM alpine\n")
 	writeFile(t, filepath.Join(watchDir, "app.conf"), "key = value\n")
@@ -427,8 +413,7 @@ func TestPendingChanges_HashesTheSameInputsAsTheDeployPath(t *testing.T) {
 		t.Fatalf("prepareStackRun: %v", err)
 	}
 
-	// Against an empty state every tracked input reads as changed, so the paths
-	// the look-ahead reports are exactly the set it hashes.
+	// Against empty state every input reads as changed, so the reported paths are the hashed set.
 	changed, _, pending := d.pendingChanges(context.Background(), stack, baseDir, varsFile, newEmptyState())
 	if !pending {
 		t.Fatal("pendingChanges reported no pending change against an empty state")

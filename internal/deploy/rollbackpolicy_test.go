@@ -53,10 +53,7 @@ func upArgs(calls []runCall) [][]string {
 	return ups
 }
 
-// TestDeployAllStacks_RollbackPatchOnly drives a failed start through a full
-// run per update level: only a digest or patch step may restore the previous
-// version; anything larger or unclassifiable leaves the failed one running and
-// held, with the reason in the event error (ADR-0074).
+// Only a digest or patch step restores; a larger or unclassifiable step stays failed and held, the reason in the error (ADR-0074).
 func TestDeployAllStacks_RollbackPatchOnly(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -175,8 +172,7 @@ func TestDeployAllStacks_RollbackPatchOnly(t *testing.T) {
 	}
 }
 
-// policyEnv is one stack "mystack" whose last settled version ran old and whose
-// compose file now declares new; its deploy `up` fails.
+// policyEnv is stack "mystack": last settled on old, compose now on new, deploy `up` failing.
 type policyEnv struct {
 	d       *Deployer
 	cfg     *config.Config

@@ -15,22 +15,16 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// recordingRunner is a fake Runner that records every command it receives
-// instead of executing it.
+// recordingRunner is a fake Runner that records every command instead of executing it.
 type recordingRunner struct {
 	calls        []runCall
 	errOnCommand string
 	failFn       func(dir string, args []string) error // optional per-call failure hook, e.g. to fail one stack's up
 
-	// onRunStart, when set, is called at the entry of every Run call — a
-	// deterministic seam for tests that must know a deploy goroutine has
-	// started executing commands (i.e. holds the deploy lock). It may block
-	// to hold a command in flight until the test releases it.
+	// onRunStart is called on entry of every Run: a seam to know the deploy goroutine holds the lock; it may block to hold the command in flight.
 	onRunStart func(args []string)
 
-	// outputFn drives Output (rollout's `docker compose ps` reads): it receives
-	// the zero-based Output call index so a test can return a changing snapshot
-	// (old only, then old+canary). nil returns empty output.
+	// outputFn drives Output with the zero-based call index, so a test can serve a changing snapshot; nil returns empty output.
 	outputFn    func(call int, args []string) ([]byte, error)
 	outputCalls []runCall
 }
@@ -47,11 +41,7 @@ func (r *recordingRunner) Run(_ context.Context, dir string, env []string, name 
 		r.onRunStart(args)
 	}
 	r.calls = append(r.calls, runCall{dir: dir, name: name, args: args, env: env})
-	// The nixos-rebuild runs fire-and-forget and is polled via `systemctl
-	// is-active`/`is-failed` exit codes (see internal/nixos.Rebuild). Model the
-	// unit as already finished successfully so the poll returns at once: not
-	// active (exit non-zero) and not failed (exit non-zero). A rebuild *failure*
-	// is instead simulated via errOnCommand:"switch" on the systemd-run start.
+	// Model the polled rebuild unit (internal/nixos.Rebuild) as finished successfully; a failure is errOnCommand:"switch".
 	if name == "systemctl" && len(args) > 0 {
 		switch args[0] {
 		case "is-active":
@@ -69,9 +59,7 @@ func (r *recordingRunner) Run(_ context.Context, dir string, env []string, name 
 	return nil
 }
 
-// Output records the call and returns canned stdout via outputFn, letting
-// rollout tests serve a changing `docker compose ps` snapshot. It makes
-// recordingRunner satisfy the Outputter interface too.
+// Output records the call and returns canned stdout via outputFn.
 func (r *recordingRunner) Output(_ context.Context, dir string, name string, args ...string) ([]byte, error) {
 	call := len(r.outputCalls)
 	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
@@ -119,8 +107,7 @@ func (f *fakeCommitReader) DiffSinceCommit(_ context.Context, _, filePath string
 	return "", nil
 }
 
-// CommitsSinceCommit returns the union of canned commits for the given files,
-// de-duplicated by SHA (mirroring one git-log call over several pathspecs).
+// CommitsSinceCommit returns the canned commits for the files, de-duplicated by SHA like one git log over several pathspecs.
 func (f *fakeCommitReader) CommitsSinceCommit(_ context.Context, _ string, filePaths []string) ([]events.CommitInfo, error) {
 	if f.commitErr != nil {
 		return nil, f.commitErr
@@ -152,9 +139,7 @@ func (f *fakeCommitReader) FileAtCommit(_ context.Context, commitSHA, filePath s
 
 // --- helpers ---
 
-// newDeployerWithRunner builds a Deployer with only a (fake) runner wired.
-// Tests needing more collaborators call New(Config{...}) directly — all
-// wiring happens at construction, exactly like production.
+// newDeployerWithRunner builds a Deployer with only a runner wired; other tests call New directly.
 func newDeployerWithRunner(r Runner) *Deployer {
 	return New(Config{Runner: r})
 }
@@ -170,8 +155,7 @@ func composeWithImage(image string) string {
 	return fmt.Sprintf("services:\n  app:\n    image: %s\n", image)
 }
 
-// composeWithHealthcheck is composeWithImage plus a Docker healthcheck on the
-// service, for tests of the automatic deploy_health_check gate (ADR-0046).
+// composeWithHealthcheck is composeWithImage plus a Docker healthcheck on the service.
 func composeWithHealthcheck(image string) string {
 	return fmt.Sprintf("services:\n  app:\n    image: %s\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n", image)
 }
@@ -206,11 +190,7 @@ func assertCommandNotCalled(t *testing.T, calls []runCall, subcommand string) {
 // boolPtr returns a pointer to b, for optional *bool config fields in tests.
 func boolPtr(b bool) *bool { return &b }
 
-// captureLogAt runs fn with the default logger swapped for one writing to a
-// buffer at the given threshold, and returns what was logged. Both the *level*
-// a line is emitted at and the attrs it carries are behaviour here, not
-// implementation detail: the level decides whether an idle run stays quiet,
-// and the console renders a changed file's diff straight from the record.
+// captureLogAt runs fn with the default logger writing to a buffer at level and returns the output; level and attrs are behaviour here.
 func captureLogAt(t *testing.T, level slog.Level, fn func(*testing.T)) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -221,8 +201,7 @@ func captureLogAt(t *testing.T, level slog.Level, fn func(*testing.T)) string {
 	return buf.String()
 }
 
-// testSyncRetryDelay keeps the sync retry backoff out of the wall clock:
-// tests assert the attempt count, never how long a wait took.
+// testSyncRetryDelay keeps the sync retry backoff off the wall clock.
 const testSyncRetryDelay = time.Nanosecond
 
 // flakyRepoSyncer fails its first failCount Sync calls and succeeds after.

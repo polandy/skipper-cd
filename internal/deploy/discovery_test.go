@@ -10,10 +10,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// discoveryRepo lays out a fake deploy-repo clone with the given stacks under
-// <repo>/stacks and returns the config pointing at it in stack-discovery mode.
-// overrides are the host config's per-stack override entries (ADR-0043),
-// matched to discovered directories by name.
+// discoveryRepo lays out a deploy-repo clone with stacks under <repo>/stacks and a discovery-mode config.
 func discoveryRepo(t *testing.T, stackNames []string, overrides []config.Stack) (repoDir string, cfg *config.Config) {
 	t.Helper()
 	repoDir = t.TempDir()
@@ -31,8 +28,7 @@ func discoveryRepo(t *testing.T, stackNames []string, overrides []config.Stack) 
 	}
 }
 
-// discoveryDeployer builds a deployer wired for discovery tests: fake runner,
-// repo dir, temp state dir, and an event recorder.
+// discoveryDeployer builds a deployer with a fake runner, temp state dir and event recorder.
 func discoveryDeployer(t *testing.T, repoDir string) (*Deployer, *recordingRunner, *[]events.DeployEvent) {
 	t.Helper()
 	runner := &recordingRunner{}
@@ -85,8 +81,7 @@ func TestDeployAllStacks_DiscoveryConfigEditRedeploysOnlyThatStack(t *testing.T)
 	d := New(Config{Runner: &recordingRunner{}, RepoDir: repoDir, StateDir: stateDir})
 	d.DeployAllStacks(context.Background(), cfg)
 
-	// Edit alpha's config in the host config: a new watch_dirs entry changes its
-	// effective config (ConfigHash), so exactly alpha must redeploy.
+	// A new watch_dirs entry changes alpha's ConfigHash, so exactly alpha redeploys.
 	if err := os.MkdirAll(filepath.Join(repoDir, "stacks", "alpha", "conf"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +106,7 @@ func TestDeployAllStacks_DiscoveryConfigEditRedeploysOnlyThatStack(t *testing.T)
 }
 
 func TestDeployAllStacks_DiscoveryLeftoverRepoFileEmitsConfigFailed(t *testing.T) {
-	// ADR-0043: a leftover in-repo skipper.yaml is no longer read and fails the
-	// whole stack phase loudly (file-level), so nothing deploys until migrated.
+	// ADR-0043: a leftover in-repo skipper.yaml fails the whole stack phase until migrated.
 	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, nil)
 	writeFile(t, filepath.Join(repoDir, "stacks", "skipper.yaml"), "stacks:\n  alpha:\n    icon: nginx\n")
 	d, runner, recorded := discoveryDeployer(t, repoDir)
@@ -196,10 +190,7 @@ func TestHealStack_DiscoveryUsesDiscoveredStacks(t *testing.T) {
 	}
 }
 
-// The roster reads tracked files out of band, so they must be known as soon as
-// the deployer exists: a failed git sync returns before the deploy phase, and
-// an empty view would tell the operator that a long-running stack has never
-// deployed — the one wrong answer that surface exists to prevent.
+// Tracked files must be known from construction: a failed git sync never reaches the deploy phase, and an empty view would claim a running stack never deployed.
 func TestNew_SeedsTrackedFilesFromPersistedState(t *testing.T) {
 	stateDir := t.TempDir()
 	writeFile(t, filepath.Join(stateDir, "state.yaml"), `
@@ -222,9 +213,7 @@ stacks:
 	}
 }
 
-// The accessors hand the snapshot to concurrent out-of-run consumers, so each
-// call must return its own copy — a mutating caller must never corrupt the
-// shared snapshot behind other readers.
+// Concurrent readers share the snapshot, so each call must return its own copy.
 func TestCurrentProjectDirs_ReturnsAPerCallCopy(t *testing.T) {
 	d := New(Config{Runner: &recordingRunner{}, StateDir: t.TempDir()})
 	dirs := map[string]string{"web": "/srv/web"}
@@ -255,8 +244,7 @@ func TestCurrentTrackedFiles_ReturnsAPerCallCopy(t *testing.T) {
 	}
 }
 
-// A brand-new install has no state file; that is not an error and must not
-// leave the accessor nil.
+// A fresh install has no state file; that is not an error and the accessor must not be nil.
 func TestNew_TrackedFilesEmptyWithoutState(t *testing.T) {
 	d := New(Config{Runner: &recordingRunner{}, StateDir: t.TempDir()})
 	if got := d.CurrentTrackedFiles(); len(got) != 0 {
@@ -264,10 +252,7 @@ func TestNew_TrackedFilesEmptyWithoutState(t *testing.T) {
 	}
 }
 
-// The effective stack set is unknown until a run discovers it, so every
-// stack-derived UI surface (the roster, and with it each row's hooks badge)
-// stays empty until it is published. Publishing it only at the end of the run
-// leaves that gap open for as long as the run's deploys take.
+// The stack set is published before the deploys, or the roster stays empty for the whole run.
 func TestDeployAllStacks_PublishesTheStackSetBeforeDeploying(t *testing.T) {
 	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, nil)
 	runner := &recordingRunner{}
@@ -295,8 +280,7 @@ func TestDeployAllStacks_PublishesTheStackSetBeforeDeploying(t *testing.T) {
 	if upsAtPublish != 0 {
 		t.Errorf("the stack set must be published before any stack deploys; %d up(s) had already run", upsAtPublish)
 	}
-	// Published means published *with* the set resolved — announcing an empty
-	// set would leave the roster just as blank as not announcing at all.
+	// Published with the set resolved: an empty set would leave the roster just as blank.
 	if len(setAtPublish) != 1 || setAtPublish[0].Name != "alpha" {
 		t.Errorf("CurrentStacks() at publish time = %+v, want the discovered set", setAtPublish)
 	}
@@ -313,8 +297,7 @@ func countComposeUps(calls []runCall) int {
 	return n
 }
 
-// Without discovery the set comes from the host config and never changes, so
-// there is nothing to announce mid-run.
+// Without discovery the set never changes, so nothing is announced mid-run.
 func TestDeployAllStacks_NoStackSetPublishWithoutDiscovery(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "web")

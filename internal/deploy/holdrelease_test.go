@@ -10,14 +10,11 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// psHeldVersion is a `compose ps --all --format json` snapshot of the signal
-// stack still running a held signal:3: left by `rollback: false`, or applied
-// by hand.
+// psHeldVersion is the signal stack still running a held signal:3.
 const psHeldVersion = `{"ID":"id-app","Name":"signal-app-1","Service":"app","State":"running","Image":"signal:3"}
 `
 
-// psWithOrphan is the snapshot after a hand-applied held change that also
-// added a service the reverted compose file no longer has.
+// psWithOrphan adds a service the reverted compose file no longer has.
 const psWithOrphan = `{"ID":"id-app","Name":"signal-app-1","Service":"app","State":"running","Image":"signal:2"}
 {"ID":"id-runner","Name":"gitea_act_runner","Service":"act_runner","State":"running","Image":"gitea/act_runner:0.2.11"}
 `
@@ -26,8 +23,7 @@ const psWithOrphan = `{"ID":"id-app","Name":"signal-app-1","Service":"app","Stat
 const psRecorded = `{"ID":"id-app","Name":"signal-app-1","Service":"app","State":"running","Image":"signal:2"}
 `
 
-// holdThenRevert deploys signal:2, holds a failed signal:3 and writes signal:2
-// back, so the next run finds the recorded inputs with a hold standing.
+// holdThenRevert deploys signal:2, holds a failed signal:3 and writes signal:2 back.
 func holdThenRevert(t *testing.T, env *heldEnv) {
 	t.Helper()
 	env.run("signal")
@@ -41,8 +37,7 @@ func holdThenRevert(t *testing.T, env *heldEnv) {
 	writeFile(t, env.composePath, composeWithImage("signal:2"))
 }
 
-// serveContainers answers `ps` reads with before until an `up` runs from now
-// on, and with after once one has; every other read answers empty.
+// serveContainers answers `ps` with before until an `up` runs, then with after; other reads answer empty.
 func serveContainers(env *heldEnv, before, after string, err error) {
 	from := len(env.runner.calls)
 	env.runner.outputFn = func(_ int, args []string) ([]byte, error) {
@@ -56,8 +51,7 @@ func serveContainers(env *heldEnv, before, after string, err error) {
 	}
 }
 
-// upsSince returns the argv of every `up` the runner has seen since call index
-// from.
+// upsSince returns the argv of every `up` since call index from.
 func upsSince(env *heldEnv, from int) [][]string {
 	var out [][]string
 	for _, c := range env.runner.calls[from:] {
@@ -90,13 +84,10 @@ func psReads(env *heldEnv, from int) int {
 	return n
 }
 
-// convergeUp is the release's one compose call: a plain up of the recorded
-// version, with no health gate.
+// convergeUp is the release's one compose call: a plain up with no health gate.
 var convergeUp = []string{"compose", "up", "-d", "--remove-orphans"}
 
-// With rollback off the failed version keeps running while held. Reverting it
-// must bring the containers back to the recorded version, not just release the
-// hold over a stack that still runs the failed one.
+// With rollback off the failed version keeps running; a revert must bring the containers back, not just release the hold.
 func TestDeployAllStacks_RevertOfHeldChangeConvergesToRecordedVersion(t *testing.T) {
 	env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(config.RollbackNever)})
 	holdThenRevert(t, env)
@@ -123,9 +114,6 @@ func TestDeployAllStacks_RevertOfHeldChangeConvergesToRecordedVersion(t *testing
 	}
 }
 
-// A hand-applied held change can leave a service the reverted compose file no
-// longer declares; the converge's --remove-orphans removes it and the event
-// names it as removed.
 func TestDeployAllStacks_RevertOfHeldChangeRemovesOrphanedService(t *testing.T) {
 	env := newHeldEnv(t)
 	holdThenRevert(t, env)
@@ -149,8 +137,6 @@ func TestDeployAllStacks_RevertOfHeldChangeRemovesOrphanedService(t *testing.T) 
 	}
 }
 
-// The rollback already restored the recorded version: the converge's up
-// changes nothing and the release reports the plain skip it always did.
 func TestDeployAllStacks_RevertOfRolledBackChangeIsSkipped(t *testing.T) {
 	env := newHeldEnv(t)
 	holdThenRevert(t, env)
@@ -170,8 +156,7 @@ func TestDeployAllStacks_RevertOfRolledBackChangeIsSkipped(t *testing.T) {
 	}
 }
 
-// An unchanged stack with no hold is skipped without an up or a container
-// read: the converge is tied to releasing a hold, not paid every tick.
+// The converge is tied to releasing a hold, not paid every tick.
 func TestDeployAllStacks_UnheldSkipMakesNoUp(t *testing.T) {
 	env := newHeldEnv(t)
 	env.run("signal")
@@ -191,8 +176,7 @@ func TestDeployAllStacks_UnheldSkipMakesNoUp(t *testing.T) {
 	}
 }
 
-// A failed converge keeps the hold, so the next tick tries again — releasing
-// it would leave the held version running for good.
+// Releasing on a failed converge would leave the held version running for good.
 func TestDeployAllStacks_FailedConvergeKeepsHold(t *testing.T) {
 	env := newHeldEnv(t)
 	holdThenRevert(t, env)
@@ -218,8 +202,6 @@ func TestDeployAllStacks_FailedConvergeKeepsHold(t *testing.T) {
 	}
 }
 
-// A failed container read cannot tell what the up changed, but the up itself
-// still runs and the hold is released; the release reports a plain skip.
 func TestDeployAllStacks_FailedContainerReadStillConverges(t *testing.T) {
 	env := newHeldEnv(t)
 	holdThenRevert(t, env)
@@ -239,8 +221,6 @@ func TestDeployAllStacks_FailedContainerReadStillConverges(t *testing.T) {
 	}
 }
 
-// The converge's up starts stopped on-demand containers like any up; they are
-// stopped again right after it.
 func TestDeployAllStacks_ConvergeStopsOnDemandContainersAgain(t *testing.T) {
 	env := newHeldEnv(t, config.Stack{Name: "signal", OnDemandContainers: []string{"signal-worker"}})
 	holdThenRevert(t, env)
@@ -259,9 +239,7 @@ func TestDeployAllStacks_ConvergeStopsOnDemandContainersAgain(t *testing.T) {
 	}
 }
 
-// A stack that builds its images rebuilds them in the converge: the held
-// version's build carries the same tag, so a plain up would keep running it.
-// No --pull, so no base image moves.
+// The held build carries the same tag, so a plain up would keep running it; no --pull, so no base image moves.
 func TestDeployAllStacks_ConvergeRebuildsBuiltImages(t *testing.T) {
 	env := newHeldEnv(t)
 	dir := filepath.Dir(env.composePath)

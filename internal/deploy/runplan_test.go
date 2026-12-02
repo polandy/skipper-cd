@@ -11,8 +11,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// makeStacks creates a stack directory with a compose file for each name under
-// baseDir, so every stack looks changed against an empty state.
+// makeStacks creates a compose file per name under baseDir, so every stack reads as changed.
 func makeStacks(t *testing.T, baseDir string, names ...string) {
 	t.Helper()
 	for _, name := range names {
@@ -34,8 +33,7 @@ func TestComputeRunPlan_ChangedUnpausedStacksInDeployOrder(t *testing.T) {
 		Stacks:        []config.Stack{{Name: "alpha"}, {Name: "beta"}, {Name: "gamma"}},
 	}
 
-	// Record beta as already deployed so it is unchanged and must be excluded;
-	// alpha and gamma stay changed and keep their config order.
+	// beta is recorded as deployed and must be excluded; alpha and gamma keep config order.
 	betaHashes, err := computePerFileHashes(context.Background(), filepath.Join(baseDir, "beta"), nil, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -118,8 +116,7 @@ func TestDeployAllStacks_ClearsRunPlanAtEnd(t *testing.T) {
 }
 
 func TestComputeRunPlan_SkippedWhenNoSink(t *testing.T) {
-	// With no run-plan sink installed (UI off), a deploy run must still work and
-	// leave an empty current plan — the upfront hashing pass is skipped entirely.
+	// Without a run-plan sink (UI off) the run works and the upfront hashing pass is skipped.
 	baseDir := t.TempDir()
 	makeStacks(t, baseDir, "alpha")
 
