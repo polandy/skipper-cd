@@ -11,7 +11,7 @@ A `held` map records each stack whose change is [held](configuration.md#held-cha
 The file carries a `version` field (currently `1`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
 
 - A file without `version` (written by an older skipper) is migrated on load: nothing redeploys, and the next save rewrites it in the current format.
-- A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper logs the reason, deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
+- A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
 
 ```yaml
 version: 1

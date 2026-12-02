@@ -448,7 +448,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
 	if errors.Is(err, ErrStateIncompatible) {
 		// Deploying on an empty state would overwrite what a newer skipper recorded.
-		slog.Error("deploy state refused, no stack deploys this run", "err", err)
+		d.reportConfigError(ConfigStateKey, fmt.Errorf("no stack deploys this run: %w", err))
 		return
 	}
 	if err != nil {

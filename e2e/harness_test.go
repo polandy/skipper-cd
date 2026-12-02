@@ -38,7 +38,7 @@ type skipper struct {
 	base       string // temp root holding origin, state, config
 	origin     string // local git origin repo (bare-less working tree)
 	repoDir    string // where skipper clones the repo
-	stateDir   string // where state.yaml is written (parent of repoDir)
+	stateDir   string // where state.yaml is written (default state_dir: parent of repoDir)
 	dockerLog  string // stub docker invocation log
 	secret     string // webhook HMAC secret
 	baseURL    string // http://127.0.0.1:<port> (webhook + UI)

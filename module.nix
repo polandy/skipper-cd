@@ -62,8 +62,9 @@ in
       default = "/var/lib/skipper";
       description = ''
         Directory the service may write: deploy state and the repository
-        clone. skipper keeps its state next to `repo_dir`, so a non-default
-        value must match `repo_dir` in skipper.yml (e.g. `<stateDir>/repo`).
+        clone. skipper keeps its state in `state_dir` (default: the parent of
+        `repo_dir`), so a non-default value must match one of the two in
+        skipper.yml (e.g. `state_dir: <stateDir>`).
       '';
     };
 

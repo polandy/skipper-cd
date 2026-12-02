@@ -225,7 +225,7 @@ binary):
 - **Config file** (`e2e.yml`, temp dir): `repo_url` → local origin,
   `repo_dir`/`stacks_base_dir` → temp dirs, `ui_enabled: true`, free
   `port`/`metrics_port`, known `webhook_secret`, small
-  `command_timeout_seconds`. State dir is `filepath.Dir(repo_dir)`.
+  `command_timeout_seconds`. State dir is `state_dir`, defaulting to `filepath.Dir(repo_dir)`.
 - **Binary**: built once (`go build -o` a temp path), launched with
   `-config e2e.yml`; readiness gated by polling `/healthz`; torn down with
   SIGTERM + wait.

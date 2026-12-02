@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/nixos"
 	"maps"
 	"os"
@@ -408,9 +409,21 @@ func TestDeployAllStacks_NewerStateVersionDeploysNothingAndKeepsTheFile(t *testi
 	path := writeRawState(t, stateDir, body)
 
 	runner := &recordingRunner{}
-	d := New(Config{Runner: runner, CommitReader: &fakeCommitReader{head: "head-sha"}, StateDir: stateDir})
-	d.DeployAllStacks(context.Background(), &config.Config{StacksBaseDir: baseDir, Stacks: []config.Stack{{Name: "alpha"}}})
+	var evts []events.DeployEvent
+	d := New(Config{Runner: runner, CommitReader: &fakeCommitReader{head: "head-sha"}, StateDir: stateDir, EventSink: func(e events.DeployEvent) { evts = append(evts, e) }})
+	cfg := &config.Config{StacksBaseDir: baseDir, Stacks: []config.Stack{{Name: "alpha"}}}
+	d.DeployAllStacks(context.Background(), cfg)
+	d.DeployAllStacks(context.Background(), cfg)
 
+	var refusals int
+	for _, e := range evts {
+		if e.Stack == ConfigStateKey && e.Status == events.StatusFailed && strings.Contains(e.Error, "version 99") {
+			refusals++
+		}
+	}
+	if refusals != 1 {
+		t.Errorf("refusal reported %d times over two runs, want once as a _config failure: %+v", refusals, evts)
+	}
 	if len(runner.calls) != 0 {
 		t.Errorf("a refused state must deploy nothing, ran %v", runner.calls)
 	}
