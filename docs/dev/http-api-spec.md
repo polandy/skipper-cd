@@ -208,8 +208,7 @@ as a JSON array, newest first. `?stack={name}` filters to one stack's history
 (omit for recent records across all stacks); `?limit={n}` caps the count. An
 empty history returns `[]`. Same handler as the pre-existing `/api/audit`
 (which stays for the UI), so the two cannot diverge; the multi-host fan-in
-(ADR-0048) polls this versioned route, falling back to `/api/audit` only on a
-404 from an older peer.
+(ADR-0048) polls this versioned route only; a peer without it shows no deploy rows.
 
 ### `GET /api/v1/logs`
 

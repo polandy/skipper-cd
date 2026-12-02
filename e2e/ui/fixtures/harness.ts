@@ -227,7 +227,7 @@ export interface PeerSpec {
   name: string;
   /** The JSON served at `/api/v1/snapshot`, curated to the keys the fan-in reads. */
   snapshot?: Record<string, unknown>;
-  /** The audit records the stub serves at `/api/audit` (the peer's deploys). */
+  /** The audit records the stub serves at `/api/v1/audit` (the peer's deploys). */
   audit?: Array<Record<string, unknown>>;
   /** Diffs served at `/api/events/{id}/diffs`, keyed by event id (the peer-diff proxy). */
   diffs?: Record<string, unknown>;
@@ -476,7 +476,7 @@ async function startPeerStubs(
         res.setHeader("Content-Type", "application/json");
         if (path === "/api/v1/snapshot")
           return void res.end(JSON.stringify(spec.snapshot ?? {}));
-        if (path === "/api/audit")
+        if (path === "/api/v1/audit")
           return void res.end(JSON.stringify(spec.audit ?? []));
         const diffMatch = path.match(/^\/api\/events\/([^/]+)\/diffs$/);
         if (diffMatch) {
