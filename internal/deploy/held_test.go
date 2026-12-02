@@ -22,6 +22,7 @@ type heldEnv struct {
 	d           *Deployer
 	cfg         *config.Config
 	runner      *recordingRunner
+	reader      *fakeCommitReader
 	stateDir    string
 	composePath string
 	emitted     []events.DeployEvent
@@ -77,10 +78,11 @@ func newHeldEnv(t *testing.T, stacks ...config.Stack) *heldEnv {
 
 // newDeployer builds a deployer over the env's state, runner and clock; calling it again stands in for a restart.
 func (env *heldEnv) newDeployer(files map[string][]byte, repoDir string) *Deployer {
+	env.reader = &fakeCommitReader{files: files}
 	return New(Config{
 		Runner:       env.runner,
 		Outputter:    env.runner,
-		CommitReader: &fakeCommitReader{files: files},
+		CommitReader: env.reader,
 		RepoDir:      repoDir,
 		StateDir:     env.stateDir,
 		EventSink: func(e events.DeployEvent) {
@@ -497,6 +499,28 @@ func TestDeployAllStacks_ShutdownDuringDeployIsNotAnAttempt(t *testing.T) {
 	env.d.DeployAllStacks(ctx, env.cfg)
 	if h, ok := env.state().Held["signal"]; ok {
 		t.Errorf("a deploy cut short by shutdown must not be counted, got %+v", h)
+	}
+}
+
+// An up cut short by shutdown (tagged ErrNewVersionFailed) must not store a hold: the change rolls out after restart.
+func TestDeployAllStacks_ShutdownDuringUpStoresNoHold(t *testing.T) {
+	env := newHeldEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	var ups int
+	env.runner.failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "up") {
+			ups++
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	}
+	env.d.DeployAllStacks(ctx, env.cfg)
+	if ups == 0 {
+		t.Fatal("up never ran, so the shutdown path was not reached")
+	}
+	if h, ok := env.state().Held["signal"]; ok {
+		t.Errorf("a shutdown during up must not store a hold, got %+v", h)
 	}
 }
 

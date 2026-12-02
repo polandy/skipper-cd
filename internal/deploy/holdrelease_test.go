@@ -114,6 +114,32 @@ func TestDeployAllStacks_RevertOfHeldChangeConvergesToRecordedVersion(t *testing
 	}
 }
 
+// A failed converge keeps the hold and must not move the stack's base commit; a successful one does.
+func TestDeployAllStacks_FailedReleaseConvergeLeavesStackUnsettled(t *testing.T) {
+	env := newHeldEnv(t)
+	holdThenRevert(t, env)
+	base := env.state().StackCommits["signal"]
+	env.reader.head = "newer-sha"
+
+	env.failStart = true
+	statuses, _ := env.run("signal")
+	if !slices.Equal(statuses, []events.Status{events.StatusFailed}) {
+		t.Fatalf("statuses %v, want exactly [failed] for the converge", statuses)
+	}
+	if _, ok := env.state().Held["signal"]; !ok {
+		t.Error("a failed converge must keep the hold")
+	}
+	if got := env.state().StackCommits["signal"]; got != base {
+		t.Errorf("stack base = %q after a failed converge, want unchanged %q", got, base)
+	}
+
+	env.failStart = false
+	env.run("signal")
+	if got := env.state().StackCommits["signal"]; got != "newer-sha" {
+		t.Errorf("stack base = %q after the converge succeeded, want newer-sha", got)
+	}
+}
+
 func TestDeployAllStacks_RevertOfHeldChangeRemovesOrphanedService(t *testing.T) {
 	env := newHeldEnv(t)
 	holdThenRevert(t, env)
