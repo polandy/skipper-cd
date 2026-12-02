@@ -239,6 +239,41 @@ func TestRollService_CanaryStartFailureRemovesStrayCanaryKeepsOld(t *testing.T) 
 }
 
 // If the re-read fails, the start error reaches the caller unchanged and nothing is blindly removed.
+// cancelAwareRunner fails every command whose context is already cancelled, like os/exec does.
+type cancelAwareRunner struct{ *recordingRunner }
+
+func (r cancelAwareRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.recordingRunner.Run(ctx, dir, env, name, args...)
+}
+
+// A shutdown during the canary start must still remove the stray canary, on a context that outlives the cancelled run.
+func TestRollService_CancelledRunStillRemovesStrayCanary(t *testing.T) {
+	d, runner, run := rolloutSetup(t, rolloutCompose)
+	d.runner = cancelAwareRunner{runner}
+	ctx, cancel := context.WithCancel(context.Background())
+	runner.outputFn = func(call int, _ []string) ([]byte, error) {
+		if call == 0 {
+			return psArray(cl("old1", "web", "healthy")), nil
+		}
+		cancel() // shutdown lands while the canary is half started
+		return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "starting")), nil
+	}
+	runner.errOnCommand = "--no-recreate"
+
+	if err := d.rollService(ctx, run, "web", time.Second); err == nil {
+		t.Fatal("expected the canary start failure to be returned")
+	}
+	if !dockerArgvContains(runner.calls, "stop", "--", "new1") || !dockerArgvContains(runner.calls, "rm", "--", "new1") {
+		t.Errorf("stray canary new1 must be removed despite the cancelled run; docker calls=%v", dockerArgv(runner.calls))
+	}
+	if dockerArgvContains(runner.calls, "rm", "--", "old1") {
+		t.Errorf("old container old1 must survive; docker calls=%v", dockerArgv(runner.calls))
+	}
+}
+
 func TestRollService_CanaryStartFailureCleanupUnreadableStateStillReturnsStartError(t *testing.T) {
 	d, runner, run := rolloutSetup(t, rolloutCompose)
 	runner.errOnCommand = "--no-recreate"
