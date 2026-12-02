@@ -294,8 +294,12 @@ UI suite reuses.
   `up -d`; SSE event `skipped`.
 - **P3 — Startup sync.** A pending change present at boot deploys on startup
   without any webhook.
-- **P4 — Invalid signature → 401**, stub log empty.
-- **P5 — Wrong branch → 200 ignored**, no deploy.
+- **P4 — Invalid signature → 401.** `skipper_webhooks_rejected_total{reason="signature"}`
+  rises and `skipper_webhooks_received_total` does not; a valid push afterwards
+  deploys exactly once.
+- **P5 — Wrong branch → 200 ignored.** The ignored push moves neither the stub
+  docker log nor the deploy counters; a following valid push emits a second
+  `success` (not `skipped`), proving the ignored one deployed nothing.
 - **P6 — `/healthz`** 200 on good sync, 503 with the error on a failing sync.
 - **P7 — `/metrics`** exposes `skipper_webhooks_received_total` and a
   deploy-triggered counter for the stack.
