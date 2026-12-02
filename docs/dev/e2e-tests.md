@@ -2381,6 +2381,25 @@ snapshot).
 - **UBG4 — Container log.** A service's log opened from the Containers tab
   is still open, once, inside the panel after a health change re-renders it.
 
+### 4.61 UI — Maske BH: a reopened stream does not repeat deploy rows
+
+A browser that reopens `/api/events` itself after a proxy `502` sends no
+`Last-Event-ID`, so the server replays the whole history. The page keeps the
+newest id it saw and sends it as `?lastEventId=` when it opens a stream, and the
+server treats the parameter like the header; the row ingest also skips an event
+whose id is already on screen, which is what covers the browser's own retry.
+
+A pass-through proxy in the test fronts skipper. It destroys the stream's
+sockets and serves every later stream request without the resume header and
+query, which is the replay the real outage causes. (UAP2 reconnects from an
+empty page and cannot see the repeat.)
+
+- **UBH1 — One row per deploy.** Three stacks give three rows; after the cut and
+  the replay the indicator is `connected` again and there are still three rows.
+- **UBH2 — The page's own retry resumes.** The proxy answers the next stream
+  request `502` (fatal to `EventSource`), so the page reopens the stream itself;
+  the request it makes carries `?lastEventId=<n>` and the rows stay at three.
+
 ### 5.1 Docs screenshots — rendered, never committed
 
 The two images the docs landing page embeds
@@ -2741,6 +2760,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBG2** | the open deploy detail picks up a health change | `ubg-detail-live.spec.ts` |
 | **UBG3** | a live re-render keeps the focused tab focused | `ubg-detail-live.spec.ts` |
 | **UBG4** | a live re-render keeps the open container log | `ubg-detail-live.spec.ts` |
+| **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
+| **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 
 ### 6.3 Known gaps
 

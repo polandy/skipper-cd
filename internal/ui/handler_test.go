@@ -550,6 +550,24 @@ func TestSSEHandler_FiltersHistoryByLastEventID(t *testing.T) {
 	}
 }
 
+// A reconnect the browser opens itself carries no header; the query parameter resumes the same way.
+func TestSSEHandler_FiltersHistoryByLastEventIDQuery(t *testing.T) {
+	history := events.NewHistory("")
+	history.Add(events.DeployEvent{ID: 1, Stack: "old"})
+	history.Add(events.DeployEvent{ID: 2, Stack: "new"})
+
+	handler := SSEHandler(events.NewBroadcaster(), nil, history, nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/events?lastEventId=1", nil)
+	body := serveSSE(t, handler, req, "", nil).Body()
+
+	if strings.Contains(body, `"stack":"old"`) {
+		t.Error("should not replay events at or before lastEventId")
+	}
+	if !strings.Contains(body, `"stack":"new"`) {
+		t.Error("expected event with ID > lastEventId")
+	}
+}
+
 func TestSSEHandler_SendsStateBaselineOnConnect(t *testing.T) {
 	collect := func() []events.StateEvent {
 		return []events.StateEvent{{Name: events.StateQueue, Data: map[string]any{"count": 2}}}

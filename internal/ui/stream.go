@@ -43,7 +43,7 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 		// lastSentID lets the live loop drop events the replay already covered (IDs are monotonic).
 		var lastSentID int64
 		var historyEvents []events.DeployEvent
-		if lastID := r.Header.Get("Last-Event-ID"); lastID != "" {
+		if lastID := resumeID(r); lastID != "" {
 			if id, err := strconv.ParseInt(lastID, 10, 64); err == nil {
 				lastSentID = id
 				historyEvents = history.EventsAfterID(id)
@@ -145,4 +145,12 @@ func SnapshotHandler(collect func() []events.StateEvent) http.Handler {
 		// A failed body write cannot be reported to the client anymore.
 		_ = json.NewEncoder(w).Encode(snap)
 	})
+}
+
+// resumeID is the id to resume after: the Last-Event-ID header, else the lastEventId query parameter a browser-opened reconnect lacks the header for.
+func resumeID(r *http.Request) string {
+	if id := r.Header.Get("Last-Event-ID"); id != "" {
+		return id
+	}
+	return r.URL.Query().Get("lastEventId")
 }

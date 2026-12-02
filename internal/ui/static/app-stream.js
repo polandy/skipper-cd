@@ -174,6 +174,7 @@ App.stream = (function () {
 
   // Module-level so the wake-up path (resumeStreams) can tell a surviving stream from a dead one.
   let eventsSource = null;
+  let lastEventId = 0; // resumes a stream the page reopens; a browser-opened reconnect sends no header
 
   const STREAM_OFFLINE_MSG = "Can't reach skipper — the deploy stream is offline.";
 
@@ -212,7 +213,9 @@ App.stream = (function () {
   function openStream() {
     // Drop any previous stream first: one a suspension left behind can still hold a connection, and reopening over it would leak one.
     if (eventsSource) eventsSource.close();
-    const es = new EventSource('/api/events');
+    const es = new EventSource(
+      lastEventId ? '/api/events?lastEventId=' + lastEventId : '/api/events',
+    );
     eventsSource = es; // the wake-up path reads its readyState; handlers keep `es`
 
     es.onopen = function () {
@@ -226,6 +229,7 @@ App.stream = (function () {
 
     es.addEventListener('deploy', function (e) {
       const evt = JSON.parse(e.data);
+      if (evt.id > lastEventId) lastEventId = evt.id;
       handleEvent(evt, false);
       refilterDeploys();
       schedulePeerReflow();
