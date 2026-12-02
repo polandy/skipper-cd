@@ -89,3 +89,21 @@ test('docs duty: a doc prefix entry and one report per rule', () => {
   assert.equal(p.length, 2);
   assert.match(p[0], /\(\+1\)/);
 });
+
+test('docs duty: every mapped code prefix and document exists', async () => {
+  const { existsSync, statSync } = await import('node:fs');
+  const { loadRules } = await import('./docs-duty.mjs');
+  const root = new URL('../', import.meta.url);
+  for (const rule of loadRules()) {
+    for (const entry of [...rule.code, ...rule.docs]) {
+      const path = new URL(entry, root);
+      assert.ok(existsSync(path), `${entry} does not exist; fix docs/dev/docs-duty.json`);
+      assert.equal(statSync(path).isDirectory(), entry.endsWith('/'), entry);
+    }
+  }
+});
+
+test('docs duty: an unrelated doc does not satisfy the deploy rule', () => {
+  assert.equal(run({ files: ['internal/deploy/held.go', 'docs/dev/ui-preview.md'] }).length, 1);
+  assert.deepEqual(run({ files: ['internal/deploy/held.go', 'docs/user/state.md'] }), []);
+});
