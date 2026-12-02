@@ -400,6 +400,66 @@ func TestE2E_BootstrapRunSkipsPull(t *testing.T) {
 	}
 }
 
+// TestE2E_RefusedStateFileDeploysNothing (P38): a state.yaml written by a newer skipper is
+// refused as a `_config` failure; nothing deploys and the file stays byte-identical.
+func TestE2E_RefusedStateFileDeploysNothing(t *testing.T) {
+	s := startSkipper(t, "web")
+	statePath := filepath.Join(s.stateDir, "state.yaml")
+	recorded, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatalf("read state: %v", err)
+	}
+	newer := []byte(strings.Replace(string(recorded), "version: 1", "version: 99", 1))
+	if string(newer) == string(recorded) {
+		t.Fatalf("state.yaml carries no `version: 1` line:\n%s", recorded)
+	}
+	if err := os.WriteFile(statePath, newer, 0o644); err != nil {
+		t.Fatalf("write state: %v", err)
+	}
+	ups := s.dockerUps("web")
+
+	s.restart(nil)
+	es := s.openEvents()
+	es.waitEvent("_config", "failed")
+
+	if errs := es.errors("_config", "failed"); !strings.Contains(errs[0], "version 99") {
+		t.Errorf("_config error = %q, want it to name version 99", errs[0])
+	}
+	if got := s.dockerUps("web"); got != ups {
+		t.Errorf("refused state still deployed: ups = %d, want %d", got, ups)
+	}
+	after, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatalf("re-read state: %v", err)
+	}
+	if string(after) != string(newer) {
+		t.Errorf("refused state.yaml was rewritten:\n%s", after)
+	}
+}
+
+// TestE2E_MovedRepoDirDoesNotRedeploy (P39): moving repo_dir (state_dir set explicitly) keeps
+// the repo-relative hashes valid, so the restart deploys nothing.
+func TestE2E_MovedRepoDirDoesNotRedeploy(t *testing.T) {
+	s := startSkipper(t, "web")
+	ups := s.dockerUps("web")
+	moved := filepath.Join(s.base, "elsewhere", "repo")
+
+	s.restart(func(cfg string) string {
+		cfg = strings.Replace(cfg, fmt.Sprintf("repo_dir: %q", s.repoDir), fmt.Sprintf("repo_dir: %q", moved), 1)
+		return cfg + fmt.Sprintf("state_dir: %q\n", s.stateDir)
+	})
+	s.waitFor("the startup run to skip web", func() bool {
+		return strings.Contains(s.stderr.String(), "run complete  1 skipped")
+	})
+
+	if _, err := os.Stat(filepath.Join(moved, "web", "docker-compose.yml")); err != nil {
+		t.Fatalf("skipper did not clone into the moved repo_dir: %v", err)
+	}
+	if got := s.dockerUps("web"); got != ups {
+		t.Errorf("moved repo_dir redeployed web: ups = %d, want %d", got, ups)
+	}
+}
+
 // readinessReads counts `compose ps --all` reads (the gate's readiness wait, not the
 // `ps --format json --all` running-image read).
 func (s *skipper) readinessReads(stack string) int {
