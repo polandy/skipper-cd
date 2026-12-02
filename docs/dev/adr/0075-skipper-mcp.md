@@ -1,0 +1,82 @@
+# ADR-0075: skipper-mcp, a read-only MCP server for debugging deploys
+
+Status: accepted
+Date: 2026-12-02
+
+## Context
+
+When a deploy fails, the operator reads the same few things in the UI: which
+stacks need attention, the failed event's error and diff, whether the change
+is held, the container health. An AI agent can do that triage and suggest the
+fix commit, if it can read the data. The data is already published, read-only,
+by skipper's HTTP API (ADR-0039). What is missing is a transport an agent
+speaks (MCP) and a guard against two risks specific to that reader: secrets in
+free text, and text the deploy repo controls being read as instructions
+(prompt injection through a commit subject, an error message or a diff).
+
+## Decision
+
+**A separate binary, `cmd/skipper-mcp`, with the logic in
+`internal/mcpserver`.** It speaks MCP over stdio using the official Go SDK
+(`github.com/modelcontextprotocol/go-sdk`, vendored) and reads skipper only
+through its HTTP API, with `GET` on fixed paths (`/api/version`,
+`/api/v1/snapshot`, `/api/v1/deploys[/{id}]`, `/api/v1/audit`). The skipper
+daemon is unchanged apart from the additive deploy endpoints the API spec
+already described. Rejected: an MCP endpoint inside the daemon — it would put a
+new network-facing protocol and its auth into the process that runs `docker`
+as root-equivalent, and tie MCP SDK upgrades to daemon releases.
+
+**Transport: ssh with a forced command and an unprivileged user.** The agent
+runs `ssh skipper-mcp@host`; `authorized_keys` pins the key to
+`restrict,command="skipper-mcp --api http://127.0.0.1:<port>"`. ssh supplies
+authentication, encryption and key revocation, so skipper-mcp has no auth code
+of its own. The user needs no docker group and no file access. Rejected:
+MCP over HTTP with a bearer token — a second credential store and a listening
+socket for a read-only debugging aid.
+
+**Read-only tools in this slice:** `skipper_overview`, `skipper_stack`,
+`skipper_deploys`, `skipper_deploy`, `skipper_audit`, `skipper_health`, each
+annotated `readOnlyHint` with a structured output schema. Mutations (retry a
+held change, the autosync override) come later behind `--allow-mutations` and
+elicitation; a rollback or redeploy tool never comes, since skipper deploys
+only from Git (the scope rule in CLAUDE.md).
+
+**A second redaction line.** skipper masks env values and URL credentials in
+what it publishes (ADR-0070). skipper-mcp runs every free-text field through
+`redact.FreeText` again: URL userinfo, private-key PEM blocks, `Bearer`/`Basic`
+credentials, known token formats and `key=value` pairs whose key names a
+secret. A non-secret pair does not hide a secret pair inside its value
+(`failed: DB_PASSWORD=…`). It covers text skipper never parsed as env, such as
+a compose error echoing a variable, or a hook's command line.
+
+**Untrusted framing.** Text the deploy repo or a container controls — deploy
+errors, commit subjects and authors, diffs — is returned as
+`{"untrusted": "<source>", "text": "…"}`, never as a bare string, and the
+server instructions tell the client that such text is data. Before framing,
+ANSI/OSC escapes and control characters are dropped and Unicode format
+characters (bidi overrides, zero-width) are rendered as `<U+XXXX>`, so the
+model and a human reviewing its transcript see the same text. Identifiers
+(stack, file, service and image names) are cleaned the same way but not
+framed; they are short, schema-shaped and needed as tool arguments.
+
+**Size limits.** One answer is at most `--max-bytes` (32 KiB) of JSON: the
+largest list is halved until it fits and the answer says `"truncated": true`.
+Diff lines share one budget per event (`--max-diff-lines`, 300); lines over
+1000 runes and untrusted texts over 4000 runes are cut with a marker.
+
+**Audit line on stderr.** Each call writes one JSON line: time, client
+(`--client` plus the key fingerprint sshd exposes with `ExposeAuthInfo`), tool,
+arguments, status, error, answer size, duration — never the answer.
+
+## Consequences
+
+- The agent sees exactly what the API publishes; the roster carries no
+  deploy-shaping config (`deploy_health_check`, `depends_on`), so
+  `skipper_stack` cannot explain those yet.
+- A secret shape `FreeText` does not know still passes; the redaction is a
+  second line, not a guarantee. Keep secrets in env files, which skipper masks
+  at the source.
+- Tests run the real API handlers (`ui.SnapshotHandler`, `ui.DeploysHandler`,
+  `ui.AuditHandler`, the `allowed_hosts` check) over fixtures built from
+  skipper's own types, so a renamed JSON field breaks the build or a test
+  rather than the agent.

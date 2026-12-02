@@ -135,6 +135,7 @@ Deploy-event history as paginated JSON. Query params:
 | Param | Meaning | Default |
 |-------|---------|---------|
 | `stack` | filter to one stack | all |
+| `status` | filter to one event status (`failed`, `held`, …) | all |
 | `limit` | max events, 1–500 | 100 |
 | `before` | return events with `id <` this (page backwards) | newest |
 
@@ -165,7 +166,10 @@ service definition changed).
 
 One deploy event **including** `diffs` and `commits` (the on-demand detail the UI
 loads via `/api/events/{id}/diffs`). `404` if the id is unknown or aged out of
-history.
+history; `400` for an id that is not a positive integer.
+
+Both deploy endpoints are implemented (`ui.DeploysHandler`/`ui.DeployHandler`);
+skipper-mcp reads them (ADR-0075).
 
 ### `GET /api/v1/health`
 

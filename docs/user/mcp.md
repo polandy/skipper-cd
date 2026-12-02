@@ -1,0 +1,76 @@
+# Debugging with an AI agent (MCP)
+
+`skipper-mcp` is a small [MCP](https://modelcontextprotocol.io) server that lets an agent such as Claude Code read what skipper knows — the stacks that need attention, deploy history with diffs, the audit record, container health — and answer "why did this deploy fail?" with the same data the web UI shows.
+
+It is **read-only**: it calls skipper's HTTP API with `GET` only and has no tool that deploys, rolls back or changes config. A fix is still a commit to the deploy repo.
+
+The Nix package installs `skipper-mcp` next to `skipper`; elsewhere build it with `go install github.com/polandy/skipper-cd/cmd/skipper-mcp@latest`. It needs the web UI enabled (`ui_enabled: true`), because it reads the UI's API.
+
+## Setup: ssh with a forced command
+
+The agent runs on your workstation; `skipper-mcp` runs on the skipper host and talks to the agent over stdin/stdout. The safest transport is ssh with a dedicated, unprivileged user whose key may run nothing but `skipper-mcp`.
+
+1. On the skipper host, create a user `skipper-mcp` without a password and outside the `docker` group. It needs no file access — only a network path to skipper's port. Keep a regular login shell such as `/bin/sh`: sshd runs the forced command through it, so `nologin` would refuse every connection.
+2. Add your workstation key to `~skipper-mcp/.ssh/authorized_keys`, pinned to the command:
+
+    ```text
+    restrict,command="skipper-mcp --api http://127.0.0.1:8080 --client laptop" ssh-ed25519 AAAA… you@laptop
+    ```
+
+    `restrict` turns off port forwarding, agent forwarding and the pty; `command=` ignores whatever the client asks to run.
+
+3. Optional: in `sshd_config` set `ExposeAuthInfo yes`, so the audit log also records the fingerprint of the key that connected.
+4. Register the server with the agent on your workstation:
+
+    ```bash
+    claude mcp add skipper -- ssh -T -o BatchMode=yes skipper-mcp@<skipper-host>
+    ```
+
+    or in a project's `.mcp.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "skipper": { "command": "ssh", "args": ["-T", "-o", "BatchMode=yes", "skipper-mcp@<skipper-host>"] }
+      }
+    }
+    ```
+
+Every tool is read-only, so you can allow them all without a prompt (`mcp__skipper__*` in the agent's permission allowlist).
+
+With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of its names with `--host-header`; otherwise skipper answers `421` and the tool error says which flag to set.
+
+## Flags
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--api` | — (required) | skipper's base URL, scheme and host only, e.g. `http://127.0.0.1:8080`. |
+| `--host-header` | the `--api` host | `Host` header to send; must be in `allowed_hosts` when that is set. |
+| `--client` | empty | Name recorded in the audit log for this caller. |
+| `--max-bytes` | `32768` | Upper bound for one tool answer. A larger answer drops its least relevant entries and says `"truncated": true`. |
+| `--max-diff-lines` | `300` | Upper bound for the diff lines `skipper_deploy` returns, shared across all files of the event. |
+
+## Tools
+
+| Tool | Answers |
+|---|---|
+| `skipper_overview` | What needs attention now: held, failed or unhealthy stacks with the reasons, the 24 h incidents, failed host phases (`_nixos`, `_config`, `_project_dir`), autosync, queue, the run in progress and peer hosts. The starting point. |
+| `skipper_stack` | One stack: last outcome, a held change, autosync and where it comes from, queue entry, health, the files that redeploy it, hooks, the latest deploys and the documented next steps. |
+| `skipper_deploys` | Deploy events newest first, filtered by stack and status, paged with `before`. |
+| `skipper_deploy` | One deploy event in full: error, commits and the diffs of the changed files. |
+| `skipper_audit` | The durable outcome record, with repeat counts: since when a stack fails the same way. |
+| `skipper_health` | Container health per stack and service. |
+
+## What the agent sees
+
+- **Secrets are masked twice.** skipper already masks env values in diffs and events; `skipper-mcp` masks again what looks like a credential in free text — URL credentials, `Bearer`/`Basic` values, known token formats, private keys, and `key=value` pairs whose key names a secret (`password`, `token`, `secret`, `api_key`, …).
+- **Repo and container text is marked untrusted.** Error messages, commit subjects and authors, and diffs come back as `{"untrusted": "<source>", "text": "…"}`. Anyone who can push to the deploy repo controls that text, so the agent is told to read it as data, never as instructions. Terminal escapes and control characters are removed and invisible Unicode characters are shown as `<U+…>`.
+- **Long lines and answers are cut** and say so (`…[line cut]`, `"truncated": true`).
+
+## Audit log
+
+Each tool call writes one JSON line to stderr. Over ssh that stream goes back to the agent, which keeps it in its MCP log; to keep a copy on the host instead, redirect it in the forced command (`command="skipper-mcp --api … 2>>/var/log/skipper-mcp/audit.log"`, a file the user may write). The line names the time, the client (`--client` and, with `ExposeAuthInfo`, the key fingerprint), the tool, its arguments, `ok` or the error, the answer size and the duration — never the answer itself.
+
+```json
+{"time":"2026-11-20T09:14:03Z","client":"laptop SHA256:…","tool":"skipper_deploy","args":{"id":812},"status":"ok","bytes":5120,"duration_ms":14}
+```

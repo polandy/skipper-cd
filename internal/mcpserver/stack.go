@@ -1,0 +1,224 @@
+package mcpserver
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/polandy/skipper-cd/internal/autosync"
+	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/health"
+	"github.com/polandy/skipper-cd/internal/roster"
+)
+
+var stackTool = mcp.Tool{
+	Name: "skipper_stack",
+	Description: "Everything skipper publishes about one stack: last outcome, a held change (since, status, commit, attempts, retry_at), " +
+		"autosync and its source, queue entry, container health, the input files whose change redeploys it, hooks, rollout, " +
+		"the latest deploy events and the documented next steps. Errors are framed as untrusted data.",
+}
+
+// stackRecentDeploys is how many of the stack's newest deploy events skipper_stack includes.
+const stackRecentDeploys = 5
+
+// Where a stack's effective autosync comes from.
+const (
+	autosyncFromOverride = "ui_override"
+	autosyncFromStack    = "stack_config"
+	autosyncFromGlobal   = "global"
+)
+
+type stackIn struct {
+	Stack string `json:"stack" jsonschema:"stack name as skipper_overview lists it"`
+}
+
+type stackOut struct {
+	page
+	Name          string          `json:"name"`
+	Disabled      bool            `json:"disabled,omitempty"`
+	LastStatus    events.Status   `json:"last_status,omitempty"`
+	LastAt        *time.Time      `json:"last_at,omitempty"`
+	LastCommit    string          `json:"last_commit,omitempty"`
+	Held          *heldOut        `json:"held,omitempty"`
+	LastIncident  *outcome        `json:"last_incident,omitempty"`
+	Recent        []outcome       `json:"recent,omitempty"`
+	Autosync      *autosyncState  `json:"autosync,omitempty"`
+	Queued        *queuedOut      `json:"queued,omitempty"`
+	InCurrentRun  bool            `json:"in_current_run,omitempty"`
+	Health        *stackHealth    `json:"health,omitempty"`
+	Watched       []string        `json:"watched,omitempty"`
+	WatchedConfig bool            `json:"watched_config,omitempty"`
+	Hooks         *roster.Hooks   `json:"hooks,omitempty"`
+	Rollout       *roster.Rollout `json:"rollout,omitempty"`
+	RecentDeploys []deploySummary `json:"recent_deploys,omitempty"`
+	NextSteps     []string        `json:"next_steps,omitempty"`
+}
+
+type autosyncState struct {
+	Effective bool   `json:"effective"`
+	Source    string `json:"source"`
+}
+
+type queuedOut struct {
+	Position     int       `json:"position"`
+	Since        time.Time `json:"since"`
+	Reason       string    `json:"reason,omitempty"`
+	ChangedFiles []string  `json:"changed_files,omitempty"`
+}
+
+type stackHealth struct {
+	Stack    string                 `json:"stack,omitempty"`
+	Status   health.Status          `json:"status"`
+	Services []health.ServiceHealth `json:"services,omitempty"`
+}
+
+func (o *stackOut) shrink() bool {
+	switch longest(len(o.RecentDeploys), len(o.Recent), len(o.Watched)) {
+	case 0:
+		return halve(&o.RecentDeploys)
+	case 1:
+		return halve(&o.Recent)
+	case 2:
+		return halve(&o.Watched)
+	}
+	return false
+}
+
+func (t *tools) stack(ctx context.Context, in stackIn) (*stackOut, string, error) {
+	snap, err := t.opts.Client.snapshot(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	e, err := snap.entry(in.Stack)
+	if err != nil {
+		return nil, "", err
+	}
+	out := &stackOut{
+		Name: plain(e.Name), Disabled: e.Disabled, LastStatus: e.LastStatus, LastCommit: plain(e.LastCommit),
+		Held: heldOf(e.Held), Recent: outcomesOf(e.Recent), Autosync: autosyncStateOf(snap, e.Name),
+		InCurrentRun: snap.upcoming(e.Name), Watched: plainAll(e.Watched), WatchedConfig: e.WatchedConfig,
+		Hooks: hooksOf(e.Hooks), Rollout: rolloutOf(e.Rollout),
+	}
+	if e.LastAt != nil {
+		at := e.LastAt.UTC()
+		out.LastAt = &at
+	}
+	if e.LastIncident != nil {
+		inc := outcomeOf(*e.LastIncident)
+		out.LastIncident = &inc
+	}
+	if q := snap.queued(e.Name); q != nil {
+		out.Queued = queuedOf(q)
+	}
+	if snap.Health != nil {
+		if h, ok := snap.Health.Stacks[e.Name]; ok {
+			out.Health = healthOf("", h)
+		}
+	}
+	var evts []events.DeployEvent
+	if err := t.opts.Client.get(ctx, pathDeploys, url.Values{"stack": {e.Name}, "limit": {fmt.Sprint(stackRecentDeploys)}}, &evts); err != nil {
+		return nil, "", err
+	}
+	for _, ev := range evts {
+		out.RecentDeploys = append(out.RecentDeploys, summaryOf(ev))
+	}
+	out.NextSteps = nextSteps(out)
+	return out, stackSummary(out), nil
+}
+
+func autosyncStateOf(snap *snapshot, stack string) *autosyncState {
+	st := snap.autosyncOf(stack)
+	if st == nil {
+		return nil
+	}
+	source := autosyncFromGlobal
+	switch {
+	case st.Overridden:
+		source = autosyncFromOverride
+	case st.Config != nil:
+		source = autosyncFromStack
+	}
+	return &autosyncState{Effective: st.Effective, Source: source}
+}
+
+func queuedOf(q *autosync.QueuePending) *queuedOut {
+	return &queuedOut{Position: q.Position, Since: q.Since.UTC(), Reason: plain(q.Reason), ChangedFiles: plainAll(q.ChangedFiles)}
+}
+
+func healthOf(stack string, h health.StackHealth) *stackHealth {
+	out := &stackHealth{Stack: plain(stack), Status: h.Status}
+	for _, s := range h.Services {
+		s.Name, s.Image, s.State, s.Health = plain(s.Name), plain(s.Image), plain(s.State), plain(s.Health)
+		out.Services = append(out.Services, s)
+	}
+	return out
+}
+
+// hooksOf cleans the hook command lines, which may carry inline credentials.
+func hooksOf(h *roster.Hooks) *roster.Hooks {
+	if h == nil {
+		return nil
+	}
+	out := &roster.Hooks{}
+	for _, c := range h.PreDeploy {
+		out.PreDeploy = append(out.PreDeploy, clean(c))
+	}
+	for _, c := range h.PostDeploy {
+		out.PostDeploy = append(out.PostDeploy, clean(c))
+	}
+	return out
+}
+
+func rolloutOf(r *roster.Rollout) *roster.Rollout {
+	if r == nil {
+		return nil
+	}
+	return &roster.Rollout{Services: plainAll(r.Services)}
+}
+
+// nextSteps names the documented ways out of the stack's current state.
+func nextSteps(s *stackOut) []string {
+	var steps []string
+	switch {
+	case s.Disabled:
+		steps = append(steps, "The stack is parked with disabled: true; it deploys again once that is removed from its config.")
+	case s.Held != nil && s.Held.RetryAt != nil:
+		steps = append(steps, fmt.Sprintf("The change failed before any container changed (attempt %d); skipper tries it again on its own at %s. A new commit also releases it.",
+			s.Held.Attempts, s.Held.RetryAt.Format(time.RFC3339)))
+	case s.Held != nil:
+		steps = append(steps, "The change is held because its new version failed after it started. A new commit with a fix, or a revert of "+
+			commitOrChange(s.Held.Commit)+" in the deploy repo, releases it; an operator retry in the UI tries the same change once more.")
+	}
+	if s.Queued != nil {
+		steps = append(steps, "The change waits in the queue while autosync is paused; it deploys once autosync is resumed.")
+	}
+	return steps
+}
+
+func commitOrChange(commit string) string {
+	if commit == "" {
+		return "the change"
+	}
+	return "commit " + commit
+}
+
+func stackSummary(s *stackOut) string {
+	parts := []string{"stack " + s.Name}
+	if s.LastStatus != "" {
+		parts = append(parts, "last "+string(s.LastStatus))
+	}
+	if s.Held != nil {
+		parts = append(parts, "held since "+s.Held.Since.Format(time.RFC3339))
+	}
+	if s.Health != nil {
+		parts = append(parts, "health "+string(s.Health.Status))
+	}
+	if s.Autosync != nil && !s.Autosync.Effective {
+		parts = append(parts, "autosync paused ("+s.Autosync.Source+")")
+	}
+	return strings.Join(parts, ", ") + "."
+}
