@@ -41,8 +41,7 @@ type call = struct {
 	args map[string]any
 }
 
-// Scenario 1: "why did my image update not go live?" A held change still starting with a timeout below the budget,
-// an image bump in its diff and a secret in its hook.
+// Scenario 1: "why did my image update not go live?" A held still-starting change, an image bump and a hook secret.
 func TestAcceptance_HeldStillStartingImageUpdate(t *testing.T) {
 	at := t0.Add(time.Minute)
 	f := fleet(roster.Entry{Name: "app", LastStatus: events.StatusFailed, LastAt: &at, LastCommit: "4f1c2a9e",

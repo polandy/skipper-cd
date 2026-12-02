@@ -417,6 +417,7 @@ UI suite reuses.
   attention, `skipper_explain` leads with `held_after_start` saying `not rolled
   back` and names `POST /api/stacks/web/retry` in its next steps, and
   `skipper_metrics` reads `skipper_stack_held{web}` = 1 from the metrics port.
+  The `host` argument and explain's other rules are covered by unit tests over fakes only.
 - **P10 — Health watch journey** (ADR-0031, `STUB_DOCKER_HEALTH_FILE`): with a
   `health_watch` block and a local generic target, the baseline observation
   never alerts; flipping the stub's health table to `unhealthy` POSTs a

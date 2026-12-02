@@ -13,8 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// TestE2E_MCPExplainsAHeldChange (P37): skipper-mcp, started over stdio against a real skipper, finds the held stack
-// in the overview, explains it as held after start and not rolled back, and reads the held gauge from /metrics.
+// TestE2E_MCPExplainsAHeldChange (P37): skipper-mcp over stdio finds, explains and measures a held change of a real skipper.
 func TestE2E_MCPExplainsAHeldChange(t *testing.T) {
 	readiness := filepath.Join(t.TempDir(), "readiness.json")
 	s := newSkipper(t, map[string]string{"STUB_DOCKER_READINESS_FILE": readiness}, "", []string{"web"})

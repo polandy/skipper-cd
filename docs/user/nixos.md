@@ -133,6 +133,8 @@ The agent then starts it with `ssh -T skipper-mcp@<host>`.
 | `mcp.hostHeader` | string or null | `null` | `Host` header to send; set it to a name in `allowed_hosts` when `skipper.yml` sets that list. |
 | `mcp.extraArgs` | list of strings | `[ ]` | Further flags, e.g. `[ "--no-container-logs" ]`. |
 
+Keep `mcp.api` and `mcp.metrics` in step with `port` and `metrics_port` in `skipper.yml`; the module does not read that file. A host whose `sshd_config` sets `AllowUsers` or `AllowGroups` must list `skipper-mcp` there too.
+
 The service's systemd sandboxing does not apply here: sshd starts skipper-mcp as the `skipper-mcp` user, which can reach skipper's ports and nothing it needs a group for.
 
 ### Host Without Docker

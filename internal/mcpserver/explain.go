@@ -172,7 +172,8 @@ func (t *tools) explainOn(ctx context.Context, v *view, stack string) (*explainO
 	if err != nil {
 		return nil, err
 	}
-	explainShortfalls(failure, since(logs, newestSuccess(rows)), x)
+	logs = since(logs, newestSuccess(rows))
+	explainShortfalls(failure, logs, x)
 	explainLastRow(e, rows, x)
 	explainAutosync(v.snap, e.Name, x)
 	explainBootstrap(logs, x)
@@ -217,7 +218,23 @@ func (t *tools) discoveryFailed(ctx context.Context, v *view) (bool, *row, error
 			return false, nil, nil
 		}
 	}
+	for _, e := range v.snap.Stacks.Roster {
+		if e.LastAt != nil && e.LastAt.After(r.Timestamp) {
+			return false, nil, nil
+		}
+	}
 	return true, r, nil
+}
+
+// proseNames keeps the names that fit proseNamePattern.
+func proseNames(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if p := proseName(n); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // newestSuccess returns the time of the newest success among rows, zero when there is none.
@@ -260,8 +277,8 @@ func (t *tools) explainNixOS(ctx context.Context, v *view, x *explanation) error
 	}
 	if units, ok := nixos.ParseUnitsFailed(r.Error); ok {
 		failed := "units failed"
-		if len(units) > 0 {
-			failed = "these units failed: " + strings.Join(identAll(units), ", ")
+		if names := proseNames(units); len(names) > 0 {
+			failed = "these units failed: " + strings.Join(names, ", ")
 		}
 		x.add(codeNixOSUnitsFailed, "The last nixos-rebuild switch activated the new configuration, but "+failed+".", eventError(*r))
 		x.step("The stack phase ran despite the failed units; check them with journalctl on the host. The next change to the nix files rebuilds again.")
@@ -312,7 +329,7 @@ func (t *tools) explainHold(e roster.Entry, failure *row, x *explanation) {
 	}
 	retry := "an operator retry (the stack's retry in the UI, or POST /api/stacks/" + url.PathEscape(e.Name) + "/retry) " +
 		"deploys the same change once more; skipper-mcp never retries."
-	commit := commitOrChange(ident(e.Held.Commit))
+	commit := commitOrChange(proseName(e.Held.Commit))
 	if e.Held.Attempts > 0 {
 		held = append(held, evidence{Source: sourceRoster, Field: "held.attempts", Value: strconv.Itoa(e.Held.Attempts)})
 		x.add(codeHeldBeforeStart, fmt.Sprintf("The change failed before any container changed (pre_deploy, pull or build) %d times in a row, so skipper stopped backing off and holds it.",
@@ -370,12 +387,12 @@ func explainLastRow(e roster.Entry, rows []row, x *explanation) {
 	r := rows[0]
 	switch {
 	case r.Status == events.StatusBlocked:
-		dep, ok := deploy.BlockedBy(r.Error)
-		if !ok {
+		dep, _ := deploy.BlockedBy(r.Error)
+		if dep = proseName(dep); dep == "" {
 			x.add(codeBlocked, "The last run blocked this stack because a dependency failed.", eventError(r))
+			x.step("The event error names the dependency; explain that stack first. This stack deploys with the next run once it succeeds.")
 			return
 		}
-		dep = ident(dep)
 		x.add(codeBlocked, "The last run blocked this stack because its dependency "+dep+" failed.", eventError(r))
 		x.step(`Explain the dependency first: skipper_explain with stack "` + dep + `". This stack deploys with the next run once it succeeds.`)
 	case e.Held == nil && events.Repeatable(r.Status):
@@ -427,13 +444,13 @@ func explainHealth(snap *snapshot, e roster.Entry, x *explanation) {
 		return
 	}
 	h, ok := snap.Health.Stacks[e.Name]
-	if !ok || (h.Status != health.Unhealthy && h.Status != health.Starting) {
+	if !ok || h.Status != health.Unhealthy {
 		return
 	}
 	var bad []string
 	for _, s := range h.Services {
-		if s.Status != health.Healthy {
-			bad = append(bad, ident(s.Name)+" "+string(s.Status))
+		if name := proseName(s.Name); name != "" && s.Status != health.Healthy {
+			bad = append(bad, name+" "+string(s.Status))
 		}
 	}
 	reason := "Health is " + string(h.Status)
@@ -467,8 +484,12 @@ func logEvidence(l logbuf.Entry) evidence {
 
 // explainSummary names the stack and its most decisive finding.
 func explainSummary(o *explainOut) string {
-	if len(o.Findings) == 0 {
-		return "stack " + o.Stack + ": no findings"
+	stack := "the stack"
+	if name := proseName(o.Stack); name != "" {
+		stack = "stack " + name
 	}
-	return fmt.Sprintf("stack %s: %s (%d findings)", o.Stack, strings.TrimSuffix(o.Findings[0].Reason, "."), len(o.Findings))
+	if len(o.Findings) == 0 {
+		return stack + ": no findings"
+	}
+	return fmt.Sprintf("%s: %s (%d findings)", stack, strings.TrimSuffix(o.Findings[0].Reason, "."), len(o.Findings))
 }
