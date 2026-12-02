@@ -97,8 +97,6 @@ func TestUpdateAlerter_RunDeliversFiredAlerts(t *testing.T) {
 
 	a.Fire(updatecheck.Alert{Stack: "gitea", Service: "server", Running: "1.22.3", Latest: "1.22.6"})
 
-	// Cancelled ctx drains what is queued and returns — same contract as the
-	// deploy Notifier.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	a.Run(ctx)

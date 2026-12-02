@@ -34,8 +34,6 @@ func TestSpanAbsorbInto(t *testing.T) {
 			want: Span{Count: 2, FirstSeen: at(0), Latest: at(5)},
 		},
 		{
-			// A reloaded log can hold occurrences out of order, so the run must
-			// keep the oldest start and the newest recurrence either way.
 			name: "an occurrence older than the run moves the start, not the latest",
 			prev: Span{Count: 2, FirstSeen: at(10), Latest: at(20)},
 			next: Span{Latest: at(5)},

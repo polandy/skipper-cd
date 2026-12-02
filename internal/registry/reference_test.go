@@ -42,14 +42,11 @@ func TestParseReference(t *testing.T) {
 			},
 		},
 		{
-			// The short-image-id suffix running_images appends (ADR-0053) is not
-			// a digest and is dropped.
+			// The short-image-id suffix (ADR-0053) is not a digest and is dropped.
 			in:   "nextcloud:34-ghostscript@40c2d6f1d8f0",
 			want: Reference{Host: "registry-1.docker.io", Repo: "library/nextcloud", Tag: "34-ghostscript"},
 		},
 		{
-			// A host:port registry: the colon before the first slash is a port,
-			// not a tag separator.
 			in:   "registry.example.com:5000/team/app:1.2.3",
 			want: Reference{Host: "registry.example.com:5000", Repo: "team/app", Tag: "1.2.3"},
 		},

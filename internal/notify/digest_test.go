@@ -24,8 +24,7 @@ func signalTarget(digest string) config.NotificationTarget {
 	}
 }
 
-// runItems feeds items through the worker's dispatch in queue order, exactly
-// as Run would, and returns the delivered signal messages.
+// runItems feeds items through dispatch in queue order, as Run would, returning the signal messages.
 func runItems(t *testing.T, n *Notifier, doer *fakeDoer, items ...queueItem) []string {
 	t.Helper()
 	for _, it := range items {

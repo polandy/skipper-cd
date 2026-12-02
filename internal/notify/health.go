@@ -13,8 +13,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// HealthFormatter builds the provider-specific HTTP request for a health
-// alert — the health counterpart of Formatter.
+// HealthFormatter builds the provider request for a health alert.
 type HealthFormatter interface {
 	Format(ctx context.Context, a healthwatch.Alert) (*http.Request, error)
 }
@@ -24,18 +23,13 @@ type healthTarget struct {
 	formatter HealthFormatter
 }
 
-// HealthAlerter fans health alerts out to its configured targets. It shares
-// this package's transport stance (fire-and-forget bounded queue, per-request
-// timeout, Doer) but is fully separate from the deploy-event Notifier
-// (ADR-0031). It satisfies healthwatch.Alerter.
+// HealthAlerter delivers health alerts, separate from the deploy Notifier (ADR-0031); it satisfies healthwatch.Alerter.
 type HealthAlerter struct {
 	*transport[healthwatch.Alert]
 	targets []healthTarget
 }
 
-// NewHealthAlerter builds a HealthAlerter from health_watch targets. A nil
-// doer uses http.DefaultClient; an empty target list yields a disabled
-// alerter whose Fire is a no-op.
+// NewHealthAlerter builds an alerter from health_watch targets; with none, Fire is a no-op.
 func NewHealthAlerter(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duration) (*HealthAlerter, error) {
 	targets := make([]healthTarget, 0, len(cfgTargets))
 	for i, ct := range cfgTargets {
@@ -54,9 +48,7 @@ func NewHealthAlerter(cfgTargets []config.NotificationTarget, doer Doer, timeout
 // Enabled reports whether any target is configured.
 func (a *HealthAlerter) Enabled() bool { return a != nil && len(a.targets) > 0 }
 
-// Fire enqueues a health alert for asynchronous delivery. It never blocks: a
-// full buffer drops the alert (the transition is still journaled and persisted
-// by the watcher).
+// Fire enqueues without blocking; a full buffer drops the alert (the watcher still journals it).
 func (a *HealthAlerter) Fire(al healthwatch.Alert) {
 	if !a.Enabled() {
 		return
@@ -67,8 +59,7 @@ func (a *HealthAlerter) Fire(al healthwatch.Alert) {
 // Run delivers queued alerts until ctx is cancelled, then drains what is left.
 func (a *HealthAlerter) Run(ctx context.Context) { a.run(ctx, a.handle) }
 
-// handle delivers one alert to every target. A failing target is logged and
-// skipped; it never aborts the others.
+// handle delivers to every target; a failing one never aborts the others.
 func (a *HealthAlerter) handle(ctx context.Context, al healthwatch.Alert) {
 	for _, t := range a.targets {
 		a.deliver(ctx, t, al)
@@ -81,8 +72,7 @@ func (a *HealthAlerter) deliver(ctx context.Context, t healthTarget, al healthwa
 		metrics.HealthAlertsSent, t.format, "health alert", "stack", al.Stack, "service", al.Service)
 }
 
-// healthFormatterFor builds the HealthFormatter for a validated health_watch
-// target.
+// healthFormatterFor builds the formatter for a validated health_watch target.
 func healthFormatterFor(t config.NotificationTarget) (HealthFormatter, error) {
 	switch t.Format {
 	case config.NotifyFormatSignal:
@@ -119,8 +109,7 @@ type genericHealthFormatter struct {
 }
 
 func (f genericHealthFormatter) Format(ctx context.Context, a healthwatch.Alert) (*http.Request, error) {
-	// "type":"health" lets a receiver shared with deploy notifications tell
-	// the two payload shapes apart.
+	// "type":"health" lets a receiver shared with deploy notifications tell the shapes apart.
 	payload := map[string]any{
 		"type":              "health",
 		"stack":             a.Stack,
@@ -135,9 +124,7 @@ func (f genericHealthFormatter) Format(ctx context.Context, a healthwatch.Alert)
 	return jsonPost(ctx, f.url, payload, f.headers)
 }
 
-// renderHealthMessage renders the human-readable one-liner for the signal
-// format. A non-empty prefix is prepended as "[<prefix>] " to label the
-// sending host, matching the deploy notifications.
+// renderHealthMessage renders the signal one-liner with an optional "[prefix] ".
 func renderHealthMessage(prefix string, a healthwatch.Alert) string {
 	if prefix != "" {
 		return "[" + prefix + "] " + renderHealthMessage("", a)

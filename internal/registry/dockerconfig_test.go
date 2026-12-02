@@ -34,8 +34,7 @@ func TestDockerConfigCredentials(t *testing.T) {
 	}{
 		{"ghcr.io", "alice", "s3cret", true},
 		{"registry.example.com:5000", "bob", "pw", true},
-		// Docker Hub credentials live under the legacy index URL key, but the
-		// API host the client asks for is registry-1.docker.io.
+		// Hub credentials live under the legacy index key, but the client asks for registry-1.docker.io.
 		{"registry-1.docker.io", "hub", "hubpw", true},
 		{"unknown.example.com", "", "", false},
 	}
@@ -63,8 +62,7 @@ func TestDockerConfigCredentials_MissingOrBroken(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_MalformedAuthEntries(t *testing.T) {
-	// A single unusable entry means anonymous, not an error — the host is
-	// simply asked without credentials.
+	// An unusable entry means anonymous, not an error.
 	tests := []struct {
 		name   string
 		config string
@@ -111,8 +109,6 @@ func TestDockerConfigPath(t *testing.T) {
 			want: "/home/me/.docker/config.json",
 		},
 		{
-			// No home directory gives no path — the caller reports that
-			// instead of guessing a config location.
 			name: "no home means no path",
 			home: "",
 			want: "",

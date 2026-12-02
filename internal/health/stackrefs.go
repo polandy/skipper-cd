@@ -7,9 +7,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// StackRefs maps each effective stack to the compose identity the poller
-// probes: the compose file from the repo clone plus project_directory (if any)
-// as --project-directory — the same identity the deploy path uses.
+// StackRefs maps each stack to the compose identity the deploy path uses.
 func StackRefs(cfg *config.Config, stacks []config.Stack) []StackRef {
 	refs := make([]StackRef, 0, len(stacks))
 	for _, s := range stacks {

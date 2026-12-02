@@ -63,9 +63,6 @@ func TestBroadcaster_UnsubscribeStopsDelivery(t *testing.T) {
 	}
 }
 
-// A subscriber that falls a full buffer behind is closed rather than silently
-// missing values, so its reader can reconnect and resync (the SSE client
-// resumes via Last-Event-ID). The buffered values still drain before the close.
 func TestBroadcaster_ClosesLaggingSubscriber(t *testing.T) {
 	b := NewBroadcaster()
 	ch, unsub := b.Subscribe()
@@ -163,8 +160,6 @@ func TestSSEPayload_StripsCommits(t *testing.T) {
 }
 
 func TestSSEPayload_KeepsHealDrift(t *testing.T) {
-	// A heal has no diff to fetch on demand, so its drift detail must survive the
-	// SSE payload (unlike Diffs/Commits) — the healed row renders it directly.
 	evt := DeployEvent{
 		ID:        3,
 		Stack:     "cyberchef",
@@ -236,8 +231,6 @@ func TestBroadcaster_HasSubscribers(t *testing.T) {
 }
 
 func TestSSEPayload_KeepsFileChanges(t *testing.T) {
-	// The Changes column renders the attribution straight from the payload —
-	// there is no on-demand endpoint for it, so it must survive like HealDrift.
 	evt := DeployEvent{
 		ID:     4,
 		Stack:  "mealie",

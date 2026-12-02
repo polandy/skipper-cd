@@ -17,8 +17,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// counterValue reads a counter's current value. The metrics are global and
-// accumulate across tests, so assertions measure a before/after delta.
+// counterValue reads a counter; metrics are global, so tests assert a delta.
 func counterValue(t *testing.T, c prometheus.Counter) float64 {
 	t.Helper()
 	var m dto.Metric
@@ -28,13 +27,10 @@ func counterValue(t *testing.T, c prometheus.Counter) float64 {
 	return m.GetCounter().GetValue()
 }
 
-// fakeDoer records every request it is handed and returns a configurable status.
-// deliverySignalCap bounds the delivery signal buffer; a test never awaits
-// more deliveries than this.
+// deliverySignalCap bounds the delivery signal buffer.
 const deliverySignalCap = 64
 
-// failTimeout only keeps a broken test from hanging forever. No assertion
-// depends on it elapsing: awaitDeliveries blocks on a signal Do sends.
+// failTimeout only stops a broken test hanging; no assertion waits on it.
 const failTimeout = 5 * time.Second
 
 type fakeDoer struct {
@@ -46,8 +42,7 @@ type fakeDoer struct {
 	delivered chan struct{} // one send per Do, so a test can await a delivery
 }
 
-// signals returns the delivery channel, creating it on first use so the
-// zero-value &fakeDoer{} literals throughout these tests keep working.
+// signals creates the channel lazily so zero-value fakeDoer literals work.
 func (d *fakeDoer) signals() chan struct{} {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -61,8 +56,7 @@ func (d *fakeDoer) signalsLocked() chan struct{} {
 	return d.delivered
 }
 
-// awaitDeliveries blocks until n requests have been delivered, so a test
-// observes asynchronous delivery instead of sleeping and hoping.
+// awaitDeliveries blocks until n requests were delivered.
 func (d *fakeDoer) awaitDeliveries(t *testing.T, n int) {
 	t.Helper()
 	ch := d.signals()
@@ -163,14 +157,11 @@ func TestNotifier_NotifyEnqueuesTerminalOnly(t *testing.T) {
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusDeploying})
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusSkipped})
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusQueued})
-	// blocked is deliberately not a notification: the failed dependency already
-	// pages, and a blocked event recurs on every reconcile tick (ADR-0032).
+	// blocked recurs every tick and the dependency already paged (ADR-0032).
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusBlocked})
-	// held recurs every tick too; the failure that caused it already paged
-	// (ADR-0062).
+	// held recurs every tick too; its cause already paged (ADR-0062).
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusHeld})
-	// A removed stack is a UI/history record, not an alert: nothing broke and
-	// nothing is running that was not running before (ADR-0036 amendment).
+	// removed is a history record, not an alert (ADR-0036).
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusRemoved})
 	if len(n.items) != 0 {
 		t.Fatalf("non-terminal statuses must not enqueue, got %d", len(n.items))
@@ -258,8 +249,7 @@ func TestNotifier_EmptyIsDisabled(t *testing.T) {
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusFailed})
 }
 
-// ctxProbeKey tags a context so a fakeDoer can assert a delivered request's
-// context derives from a specific ctx value, not an unrelated context.Background().
+// ctxProbeKey lets a fakeDoer assert a request's context derives from a given ctx.
 type ctxProbeKey struct{}
 
 func TestNotifier_RunThreadsRunCtxIntoLiveDelivery(t *testing.T) {

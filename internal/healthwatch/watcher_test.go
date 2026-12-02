@@ -51,8 +51,7 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-// testEnv bundles a Watcher over one stack "app" whose snapshot content is
-// swapped between Observe calls — the poller feed, minus the poller.
+// testEnv is a Watcher over stack "app" whose snapshot is swapped between Observe calls.
 type testEnv struct {
 	watcher   *Watcher
 	alerter   *fakeAlerter
@@ -100,8 +99,7 @@ func (e *testEnv) tick() {
 	e.watcher.Observe(snap)
 }
 
-// newTestEnv builds a Watcher with debounce 2 and a 5-minute attribution
-// window, persisting to a temp state file.
+// newTestEnv uses debounce 2, a 5-minute attribution window and a temp state file.
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	env := &testEnv{
@@ -114,8 +112,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	return env
 }
 
-// newWatcherFor builds a fresh Watcher over env's fakes — used both at setup
-// and to simulate a skipper restart against the same state file.
+// newWatcherFor also simulates a restart against the same state file.
 func newWatcherFor(env *testEnv, debounce int) *Watcher {
 	return New(Config{
 		Alerter:           env.alerter,
@@ -126,8 +123,7 @@ func newWatcherFor(env *testEnv, debounce int) *Watcher {
 	})
 }
 
-// newWatcherWithCooldown builds a Watcher whose per-service alert cooldown is
-// active (ADR-0031 amendment); debounce 1 keeps the flap sequences short.
+// newWatcherWithCooldown uses debounce 1 to keep flap sequences short.
 func newWatcherWithCooldown(env *testEnv, cooldown time.Duration) *Watcher {
 	return New(Config{
 		Alerter:           env.alerter,
@@ -458,8 +454,6 @@ func TestWatcher_NonSuccessAndCommitlessEventsAreHandled(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("expected one alert, got %+v", got)
 	}
-	// The failed event is ignored; the commitless success still dates the
-	// deploy for correlation but carries no SHA.
 	if got[0].Commit != "" || !got[0].DeployCorrelated {
 		t.Errorf("expected correlated alert without commit, got %+v", got[0])
 	}
@@ -523,8 +517,7 @@ func TestWatcher_CooldownStillDeliversFirstFailAndRecovery(t *testing.T) {
 	env.watcher = newWatcherWithCooldown(env, 30*time.Minute)
 	env.tick() // baseline healthy
 
-	// One ordinary incident: fail + recover two minutes apart. The cooldown is
-	// per direction, so the all-clear is never delayed by the unhealthy alert.
+	// The cooldown is per direction, so the all-clear is never delayed.
 	flapOnce(env)
 
 	got := env.alerter.all()
@@ -565,8 +558,6 @@ func TestWatcher_CooldownCatchesUpWhenFlapSettlesUnhealthy(t *testing.T) {
 		t.Fatalf("the repeat unhealthy within the cooldown must not page, got %+v", got)
 	}
 
-	// Once the cooldown expires the owed alert is delivered late: the operator
-	// last heard "recovered" but the service is still down.
 	env.clock.advance(31 * time.Minute)
 	env.tick()
 	got := env.alerter.all()
@@ -621,8 +612,7 @@ func TestWatcher_CooldownSuppressionSurvivesRestart(t *testing.T) {
 	env.set(health.Unhealthy) // suppressed; service stays down
 	env.tick()
 
-	// Restart within the cooldown: the suppression state is persisted, so the
-	// unchanged unhealthy status must not re-page early…
+	// Suppression is persisted, so a restart must not re-page early.
 	env.watcher = newWatcherWithCooldown(env, 30*time.Minute)
 	env.tick()
 	if got := env.alerter.all(); len(got) != 2 {
@@ -647,8 +637,6 @@ func TestWatcher_CooldownSettledStoppedResolvesSilently(t *testing.T) {
 	env.set(health.Unhealthy) // suppressed
 	env.tick()
 
-	// The service is then taken down intentionally: stopped never alerts, so
-	// the pending catch-up resolves silently at expiry.
 	env.clock.advance(time.Minute)
 	env.set(health.Stopped)
 	env.tick()

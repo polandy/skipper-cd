@@ -11,8 +11,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// maxDigestEvents bounds one run's buffered successes; past it a stack is only
-// counted, and the digest says how many it could not name.
+// maxDigestEvents bounds one run's buffered successes; beyond it stacks are only counted.
 const maxDigestEvents = 4 * notifyBufferSize
 
 // maxDigestImageLines caps the image-change lines of a digest message.
@@ -42,8 +41,7 @@ func (b *digestBuffer) add(ev events.DeployEvent) {
 	b.events = append(b.events, ev)
 }
 
-// take returns the run's digest and empties the buffer; false when the run
-// had no success.
+// take returns and empties the run's digest; false when the run had no success.
 func (b *digestBuffer) take(end time.Time) (runDigest, bool) {
 	if len(b.events) == 0 && b.overflow == 0 {
 		return runDigest{}, false
@@ -62,8 +60,7 @@ type runDigest struct {
 	end      time.Time // when the run ended
 }
 
-// single reports whether the digest stands for exactly one success, which is
-// sent as its ordinary message instead.
+// single reports whether the digest is one success, sent as its ordinary message.
 func (d runDigest) single() bool { return len(d.events) == 1 && d.overflow == 0 }
 
 func (d runDigest) count() int { return len(d.events) + d.overflow }
@@ -76,8 +73,7 @@ func (d runDigest) stacks() []string {
 	return names
 }
 
-// span is the run's wall-clock time from the earliest deploy start to the end
-// of the run — not the sum of the deploys.
+// span is wall-clock from the earliest deploy start to run end, not the sum of deploys.
 func (d runDigest) span() time.Duration {
 	start := d.end
 	for _, ev := range d.events {
@@ -116,8 +112,7 @@ func (d runDigest) gated() int {
 	return n
 }
 
-// imageLines is one "• stack/service: from → to" line per moved image, in the
-// same reduction as a single message, capped at maxDigestImageLines.
+// imageLines is one "stack/service: from → to" line per moved image, capped at maxDigestImageLines.
 func (d runDigest) imageLines() []string {
 	var lines []string
 	for _, ev := range d.events {
@@ -147,8 +142,7 @@ func (f ntfyFormatter) FormatDigest(ctx context.Context, d runDigest) (*http.Req
 	return ntfyPost(ctx, f.url, f.headers, ntfyMessage{title: prefixed(f.prefix, m.Title), body: m.Body, tag: ntfyTagOK, priority: ntfyPrioLow})
 }
 
-// genericDigest is the generic format's digest body: every buffered event in
-// full, so a downstream consumer loses nothing.
+// genericDigest carries every buffered event in full.
 type genericDigest struct {
 	Kind     string               `json:"kind"`
 	Stacks   []string             `json:"stacks"`

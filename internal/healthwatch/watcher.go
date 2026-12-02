@@ -1,9 +1,4 @@
-// Package healthwatch is skipper-cd's own-stack health watchdog (ADR-0031):
-// it consumes the shared health poller's snapshot feed — the same seam
-// self-heal uses (ADR-0029) — detects per-service health transitions, records
-// a bounded per-service phase history, and alerts on newly-failed and
-// recovered services. It watches only the compose stacks skipper deploys;
-// host-wide watching and incident state machines are out of scope.
+// Package healthwatch detects per-service health transitions of skipper's stacks, keeps their history and alerts (ADR-0031).
 package healthwatch
 
 import (
@@ -17,29 +12,23 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// Alert is one alert-worthy health transition: a service turning unhealthy or
-// recovering from it.
+// Alert is a service turning unhealthy or recovering.
 type Alert struct {
 	Stack   string
 	Service string
 	From    health.Status
 	To      health.Status
-	// Since is when the new status was first observed (not when the debounce
-	// confirmed it).
+	// Since is when the status was first observed, not when the debounce confirmed it.
 	Since time.Time
 	// PrevDuration is how long the previous status held.
 	PrevDuration time.Duration
-	// Commit is the newest commit that had touched the stack when the new
-	// status began; empty when unknown. Context, not a causal claim.
+	// Commit is the stack's newest commit when the status began; context, not a cause.
 	Commit string
-	// DeployCorrelated reports whether the transition began within the
-	// attribution window after the stack's last successful deploy.
+	// DeployCorrelated reports whether the transition began within the attribution window.
 	DeployCorrelated bool
 }
 
-// Alerter delivers an alert. Implementations must not block: the watcher calls
-// Fire inline from the poller's snapshot goroutine. notify.HealthAlerter
-// satisfies it.
+// Alerter must not block: Fire runs inline on the poller's goroutine.
 type Alerter interface {
 	Fire(Alert)
 }
@@ -49,29 +38,19 @@ type Config struct {
 	// Alerter receives alert-worthy transitions; nil means log + persist only.
 	Alerter   Alerter
 	StatePath string
-	// DebouncePolls is how many consecutive snapshots a new status must persist
-	// before it is accepted; values below 1 default to 2.
+	// DebouncePolls is how many snapshots a new status must persist; below 1 means 2.
 	DebouncePolls int
-	// AttributionWindow is how long after a deploy a transition still counts
-	// as deploy-correlated.
+	// AttributionWindow is how long after a deploy a transition counts as deploy-correlated.
 	AttributionWindow time.Duration
-	// AlertCooldown is the minimum gap between delivered alerts of the same
-	// service and direction (unhealthy / recovered); 0 disables it. Within the
-	// cooldown an alert-worthy transition is recorded but not delivered; once
-	// it expires, a still-diverged service gets the owed alert late (catch-up),
-	// so a flap never settles silently down (ADR-0031 amendment).
+	// AlertCooldown is the minimum gap per service and direction, 0 disables; a still-diverged service gets the owed alert late.
 	AlertCooldown time.Duration
 	// Now overrides the clock in tests; nil uses time.Now.
 	Now func() time.Time
-	// Publish, when set, receives the fresh View after every accepted change
-	// (baseline, transition, or a service appearing/vanishing) — the UI's
-	// healthwatch SSE feed. Called on the poller goroutine, outside the lock.
+	// Publish receives the fresh View after every accepted change, outside the lock.
 	Publish func(View)
 }
 
-// Watcher turns the health poller's snapshots into accepted per-service status
-// phases, journal lines, and alerts. It owns no poll loop: main wires Observe
-// into the poller's OnSnapshot feed (AlwaysPoll keeps that feed headless).
+// Watcher turns poller snapshots into phases, journal lines and alerts; main wires Observe into OnSnapshot.
 type Watcher struct {
 	alerter   Alerter
 	statePath string
@@ -87,16 +66,14 @@ type Watcher struct {
 	dirty   bool
 }
 
-// pendingStatus tracks a not-yet-accepted status change of one service through
-// the debounce window. It is in-memory only — never persisted.
+// pendingStatus tracks a status change through the debounce; in memory only.
 type pendingStatus struct {
 	status health.Status
 	count  int
 	since  time.Time
 }
 
-// New builds a Watcher from cfg and loads its persisted state; a missing or
-// corrupt state file starts clean (silent baseline).
+// New builds a Watcher and loads its persisted state.
 func New(cfg Config) *Watcher {
 	debounce := cfg.DebouncePolls
 	if debounce < 1 {
@@ -119,9 +96,7 @@ func New(cfg Config) *Watcher {
 	}
 }
 
-// ObserveDeploy records a stack's last successful deploy from the deploy event
-// feed — the isolated seam for commit context; the watcher never reads deploy
-// state. Registered as one more deploy-event sink in main.
+// ObserveDeploy records a stack's last successful deploy from the event feed; the watcher never reads deploy state.
 func (w *Watcher) ObserveDeploy(e events.DeployEvent) {
 	if e.Status != events.StatusSuccess {
 		return
@@ -136,17 +111,13 @@ func (w *Watcher) ObserveDeploy(e events.DeployEvent) {
 	w.dirty = true
 }
 
-// Observe feeds one poller snapshot through the transition detector,
-// persisting the state once when anything was accepted and publishing the
-// fresh View to the UI feed. It runs on the poller's goroutine (the OnSnapshot
-// contract).
+// Observe feeds one snapshot through the detector, saving and publishing on change; runs on the poller goroutine.
 func (w *Watcher) Observe(snap health.Snapshot) {
 	w.mu.Lock()
 	now := normalizeTime(w.now())
 	for name, sh := range snap.Stacks {
 		if sh.Status == health.Unknown {
-			// A failed probe holds the last known state: no transition, no
-			// alert, never a false unhealthy (ADR-0027 stance).
+			// A failed probe holds the last known state: never a false unhealthy.
 			slog.Debug("healthwatch probe unknown, holding state", "stack", name)
 			continue
 		}
@@ -155,8 +126,7 @@ func (w *Watcher) Observe(snap health.Snapshot) {
 			seen[svc.Name] = true
 			w.observe(name, svc.Name, svc.Status, now)
 		}
-		// A known service missing from ps output has no container anymore:
-		// observe it as stopped.
+		// A known service missing from ps has no container: observe it as stopped.
 		if ss := w.state.stacks[name]; ss != nil {
 			for svcName := range ss.Services {
 				if !seen[svcName] {
@@ -183,15 +153,12 @@ func (w *Watcher) Observe(snap health.Snapshot) {
 	}
 }
 
-// observe feeds one service's currently probed status through debounce and, on
-// an accepted change, records the phase, logs it, and fires an alert when the
-// transition is alert-worthy. Callers hold w.mu.
+// observe debounces one service's status and records, logs and alerts on an accepted change; callers hold w.mu.
 func (w *Watcher) observe(stack, svc string, status health.Status, now time.Time) {
 	ss := w.state.ensure(stack)
 	hist := ss.Services[svc]
 
-	// First sight of a service establishes its baseline silently — a fresh
-	// state file or a new compose service is never a transition.
+	// First sight establishes a silent baseline, never a transition.
 	if len(hist) == 0 {
 		ss.Services[svc] = []Phase{{Status: status, Since: now, Commit: w.commitFor(ss)}}
 		w.dirty = true
@@ -239,8 +206,7 @@ func (w *Watcher) observe(stack, svc string, status health.Status, now time.Time
 		"since", pd.since.Format(time.RFC3339), "commit", phase.Commit,
 		"deploy_correlated", correlated)
 
-	// Only newly-failed and recovered page; starting/stopped transitions are
-	// recorded and logged but stay silent (an intentional down must not page).
+	// Only failures and recoveries page; an intentional stop must not.
 	alertWorthy := status == health.Unhealthy || (cur == health.Unhealthy && status == health.Healthy)
 	if w.alerter == nil || !alertWorthy {
 		return
@@ -264,9 +230,7 @@ func (w *Watcher) observe(stack, svc string, status health.Status, now time.Time
 	}, now)
 }
 
-// inCooldown reports whether delivering an alert with the given target status
-// would violate the service's per-direction cooldown. A disabled cooldown or a
-// never-alerted direction is never in cooldown. Callers hold w.mu.
+// inCooldown reports whether alerting toward status would break the per-direction cooldown; callers hold w.mu.
 func (w *Watcher) inCooldown(ss *stackState, svc string, to health.Status, now time.Time) bool {
 	if w.cooldown <= 0 {
 		return false
@@ -282,9 +246,7 @@ func (w *Watcher) inCooldown(ss *stackState, svc string, to health.Status, now t
 	return !last.IsZero() && now.Sub(last) < w.cooldown
 }
 
-// deliver fires an alert and, when the cooldown is enabled, records the
-// delivery so later transitions of the same direction are rate-limited and a
-// pending catch-up is settled. Callers hold w.mu.
+// deliver fires an alert and records it for the cooldown; callers hold w.mu.
 func (w *Watcher) deliver(svc string, ss *stackState, a Alert, now time.Time) {
 	if w.cooldown > 0 {
 		rec := ss.ensureAlert(svc)
@@ -299,12 +261,7 @@ func (w *Watcher) deliver(svc string, ss *stackState, a Alert, now time.Time) {
 	w.alerter.Fire(a)
 }
 
-// catchUpStack delivers alerts owed from cooldown suppression: once the
-// direction's cooldown has expired, a service whose current accepted status
-// still diverges alert-worthily from the last delivered alert gets that alert
-// late — so a flap that settles down-state never stays silently down. A
-// converged or silent (starting/stopped) service resolves without paging.
-// Callers hold w.mu.
+// catchUpStack delivers an alert owed after the cooldown, so a flap never stays silently down; callers hold w.mu.
 func (w *Watcher) catchUpStack(stack string, now time.Time) {
 	if w.cooldown <= 0 || w.alerter == nil {
 		return
@@ -322,8 +279,7 @@ func (w *Watcher) catchUpStack(stack string, now time.Time) {
 			continue
 		}
 		cur := hist[0].Status
-		// The operator's picture is the status of the most recent delivered
-		// alert; only a still-diverged service owes a catch-up.
+		// Only a service diverged from its last delivered alert owes a catch-up.
 		lastAlertedUnhealthy := rec.UnhealthyAt.After(rec.RecoveredAt)
 		owesUnhealthy := cur == health.Unhealthy && !lastAlertedUnhealthy
 		owesRecovered := cur == health.Healthy && lastAlertedUnhealthy
@@ -363,8 +319,7 @@ func (w *Watcher) phases(stack, svc string) []Phase {
 	return append([]Phase(nil), ss.Services[svc]...)
 }
 
-// commitFor is the commit context stamped on a new phase: the stack's last
-// successful deploy's newest commit, empty when no deploy was observed yet.
+// commitFor is the last deploy's newest commit, empty before any deploy.
 func (w *Watcher) commitFor(ss *stackState) string {
 	if ss.LastDeploy == nil {
 		return ""
@@ -372,9 +327,7 @@ func (w *Watcher) commitFor(ss *stackState) string {
 	return ss.LastDeploy.Commit
 }
 
-// deployCorrelated reports whether a phase beginning at since falls within the
-// attribution window after the stack's last successful deploy — derived at use,
-// never stored (ADR-0031).
+// deployCorrelated reports whether since falls in the attribution window after the last deploy.
 func (w *Watcher) deployCorrelated(ss *stackState, since time.Time) bool {
 	if ss.LastDeploy == nil {
 		return false
