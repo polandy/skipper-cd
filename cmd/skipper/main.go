@@ -143,7 +143,7 @@ func main() {
 
 	repoSync := git.NewRepoSync(cfg.RepoURL, cfg.RepoDir, cfg.Branch, timeout, sink)
 	repoReader := git.NewRepoReader(repoSync.RepoDir(), timeout, sink)
-	stateDir := filepath.Dir(repoSync.RepoDir())
+	stateDir := cfg.StateDir
 	// Derived from repo_url so credentials in it never reach the UI.
 	repo := roster.RepoRef{Dir: repoSync.RepoDir(), WebURL: cfg.EffectiveRepoWebURL()}
 

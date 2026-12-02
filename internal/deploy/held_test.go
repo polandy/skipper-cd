@@ -134,7 +134,7 @@ func (env *heldEnv) run(stack string) (statuses []events.Status, deployUps int) 
 
 func (env *heldEnv) state() *persistedState {
 	env.t.Helper()
-	s, err := loadPersistedDeployState(env.stateDir)
+	s, err := loadPersistedDeployState(env.stateDir, "")
 	if err != nil {
 		env.t.Fatal(err)
 	}

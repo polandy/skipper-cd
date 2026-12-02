@@ -295,7 +295,7 @@ func TestDeployAllStacks_RollbackDisabled_EmitsFailedNotRolledBack(t *testing.T)
 				Stacks:        []config.Stack{{Name: "mystack", Rollback: tt.perStack}},
 			}
 
-			state, _ := loadPersistedDeployState(d.stateDir)
+			state, _ := loadPersistedDeployState(d.stateDir, "")
 			state.Stacks["mystack"] = stackFileHashes{"old": "oldhash"}
 			state.LastDeployedCommit = "old-sha"
 			_ = saveDeployState(d.stateDir, state)
@@ -358,7 +358,7 @@ func TestDeployAllStacks_EmitsRolledBackEvent(t *testing.T) {
 	}
 
 	// Pre-seed state with old hashes and commit.
-	state, _ := loadPersistedDeployState(d.stateDir)
+	state, _ := loadPersistedDeployState(d.stateDir, "")
 	state.Stacks["mystack"] = stackFileHashes{"old": "oldhash"}
 	state.LastDeployedCommit = "old-sha"
 	_ = saveDeployState(d.stateDir, state)
@@ -418,7 +418,7 @@ func TestDeployAllStacks_EmitsRolledBackUnhealthyEvent(t *testing.T) {
 		Stacks:        []config.Stack{{Name: "mystack", DeployHealthCheck: &config.HealthCheck{TimeoutSeconds: 45}}},
 	}
 
-	state, _ := loadPersistedDeployState(d.stateDir)
+	state, _ := loadPersistedDeployState(d.stateDir, "")
 	state.Stacks["mystack"] = stackFileHashes{"old": "oldhash"}
 	state.LastDeployedCommit = "old-sha"
 	_ = saveDeployState(d.stateDir, state)

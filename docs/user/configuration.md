@@ -40,6 +40,7 @@ skipper clones the repo and deploys every discovered stack, then keeps it conver
 ```yaml
 repo_url: ssh://git@gitea.example.com/user/nixos-config.git
 repo_dir: /var/lib/skipper/repo        # optional, this is the default
+state_dir: /var/lib/skipper             # optional, default: parent of repo_dir
 repo_web_url: https://gitea.example.com/user/nixos-config   # optional; derived from repo_url when omitted
 branch: main                            # optional, default: main
 vars_file: /etc/skipper/vars.env        # optional
@@ -97,6 +98,7 @@ nixos_rebuild:
 | `vars_file` | string | no | — | Path to a `KEY=VALUE` env file containing non-secret values available during every `docker compose` invocation (see [vars_file](#vars_file)). Changes to this file trigger redeployment of all stacks. When set, it must exist and be readable. |
 | `command_timeout_seconds` | int | no | `300` | Maximum number of seconds a single shell command (`docker compose pull/up`, `git clone/fetch`, the `nixos-rebuild` evaluation) is allowed to run before being killed. Applies per command; a deploy run has no overall deadline. The rebuild itself is bounded by [`nixos_rebuild.timeout_seconds`](nixos.md#nixos-rebuild) instead. Must be ≥ 0. |
 | `log_format` | string | no | `pretty` | Log output format: `pretty` (colored, icon-led console narration — see [Pretty console output](#pretty-console-output)), `text` (logfmt), or `json` (structured logs, e.g. for Loki ingestion). |
+| `state_dir` | string | no | parent of `repo_dir` (`/var/lib/skipper`) | Directory holding `state.yaml` and the other persisted files (audit log, event history, health-watch and update-check state). Must be absolute when set. Moving it without moving the files starts from an empty state (see [state](state.md)). |
 | `stacks_base_dir` | string | no | repo root | Base directory holding one subdirectory per stack (`<stacks_base_dir>/<name>/docker-compose.yml`); always the source of the compose file and change detection. Relative to `repo_dir` (the clone) — e.g. `stacks`, not `/var/lib/skipper/repo/stacks`. Omit it for the repo root itself. An absolute value, or one escaping the clone via `../`, is rejected at startup. |
 | `project_directory_base` | string | no | — | Base directory a stack's `project_directory` is derived from as `<project_directory_base>/<name>` when the stack does not set its own `project_directory` (see [project_directory and Docker Compose project identity](nixos.md#project_directory-and-docker-compose-project-identity)). Avoids repeating a common prefix (e.g. a NixOS modules directory) across stacks. Must be absolute — checked at startup. |
 | `project_directory_sync` | bool | no | `false` | Fast-forward the `project_directory_base` checkout once per run, before any stack deploys, so a stack's relative bind mounts serve current content (see [Keeping the project directory current](#keeping-the-project-directory-current)). Requires `project_directory_base` — setting it without one is rejected at startup. |

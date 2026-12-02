@@ -22,6 +22,9 @@ type Config struct {
 	// RepoDir is the local clone directory; must be absolute, since internal/git uses it verbatim.
 	RepoDir string `yaml:"repo_dir"`
 
+	// StateDir holds state.yaml and the other persisted files; defaults to the parent of RepoDir.
+	StateDir string `yaml:"state_dir"`
+
 	// RepoWebURL is the forge page commit SHAs link to; derived from RepoURL when empty, must be http(s) since the browser follows it.
 	RepoWebURL string `yaml:"repo_web_url"`
 

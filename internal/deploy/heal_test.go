@@ -185,7 +185,7 @@ func TestHealStack_PausedStackWithQueuedChangeRestoresDeployedVersion(t *testing
 
 	// A merge lands while paused: the change is queued, not deployed.
 	writeFile(t, composePath, composeWithImage("nginx:1.27"))
-	state, err := loadPersistedDeployState(d.stateDir)
+	state, err := loadPersistedDeployState(d.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestHealStack_HeldStackRestoresDeployedVersion(t *testing.T) {
 		}
 		return nil
 	}
-	state, err := loadPersistedDeployState(d.stateDir)
+	state, err := loadPersistedDeployState(d.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}

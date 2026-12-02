@@ -194,7 +194,7 @@ func TestDeployAllStacks_RetriesNixOSRebuildAfterSurvivingFailure(t *testing.T) 
 	// First run: the rebuild fails while skipper is still running.
 	d.DeployAllStacks(context.Background(), cfg)
 
-	state, err := loadPersistedDeployState(stateDir)
+	state, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestDeployAllStacks_KeepsNixHashesWhenRebuildAbandonedOnShutdown(t *testing
 		t.Fatal("deploy run did not return after shutdown")
 	}
 
-	state, err := loadPersistedDeployState(stateDir)
+	state, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestDeployAllStacks_ShutdownDuringRebuildDoesNotEmitFailure(t *testing.T) {
 		t.Errorf("shutdown-abandoned rebuild must not emit a _nixos failed event, got %v", nixStatuses)
 	}
 
-	state, err := loadPersistedDeployState(stateDir)
+	state, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,7 +564,7 @@ func TestDeployAllStacks_RebuildWithFailedUnitsKeepsHashesAndDeploysStacks(t *te
 			if len(nixEvents) != 1 || nixEvents[0].Status != events.StatusFailed || !strings.Contains(nixEvents[0].Error, tc.wantInFailed) {
 				t.Fatalf("expected one _nixos failed event naming %q, got %+v", tc.wantInFailed, nixEvents)
 			}
-			state, err := loadPersistedDeployState(stateDir)
+			state, err := loadPersistedDeployState(stateDir, "")
 			if err != nil {
 				t.Fatal(err)
 			}

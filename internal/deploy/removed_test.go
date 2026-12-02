@@ -81,7 +81,7 @@ func TestDeployAllStacks_RemovedStackEmitsOnlyOnce(t *testing.T) {
 func TestDeployAllStacks_RemovedStackDropsHashesButKeepsProjectDir(t *testing.T) {
 	d, _, _, _ := deployedThenRemoved(t, []string{"alpha", "beta"}, []string{"beta"}, nil)
 
-	state, err := loadPersistedDeployState(d.stateDir)
+	state, err := loadPersistedDeployState(d.stateDir, "")
 	if err != nil {
 		t.Fatalf("load state: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestDeployAllStacks_EmptyStackSetKeepsRecordedHashes(t *testing.T) {
 	// Dropping the hashes would redeploy every stack once the clone is readable again.
 	d, _, _, _ := deployedThenRemoved(t, []string{"alpha", "beta"}, []string{"alpha", "beta"}, nil)
 
-	state, err := loadPersistedDeployState(d.stateDir)
+	state, err := loadPersistedDeployState(d.stateDir, "")
 	if err != nil {
 		t.Fatalf("load state: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestDeployAllStacks_ReservedStateKeysNeverReadAsRemoved(t *testing.T) {
 	first := New(Config{Runner: &recordingRunner{}, RepoDir: repoDir, StateDir: stateDir})
 	first.DeployAllStacks(context.Background(), cfg)
 
-	state, err := loadPersistedDeployState(stateDir)
+	state, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatalf("load state: %v", err)
 	}
@@ -312,7 +312,7 @@ func TestDeployAllStacks_ReservedStateKeysNeverReadAsRemoved(t *testing.T) {
 // recordReservedKeys adds the _nixos and _config pseudo-stacks to the state in stateDir.
 func recordReservedKeys(t *testing.T, stateDir string) {
 	t.Helper()
-	state, err := loadPersistedDeployState(stateDir)
+	state, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatalf("load state: %v", err)
 	}
@@ -358,7 +358,7 @@ func TestDeployAllStacks_OnlyReservedKeysRecordedEmitsNoEmptySetWarning(t *testi
 			if got := eventsWithStatus(recorded, events.StatusRemoved); len(got) != 0 {
 				t.Errorf("reserved state keys must never read as removed, got %v", got)
 			}
-			state, err := loadPersistedDeployState(stateDir)
+			state, err := loadPersistedDeployState(stateDir, "")
 			if err != nil {
 				t.Fatalf("load state: %v", err)
 			}
@@ -388,7 +388,7 @@ func TestDeployAllStacks_EmptyDiscoveredSetWarningCountsOnlyRealStacks(t *testin
 		if got := eventsWithStatus(recorded, events.StatusRemoved); len(got) != 0 {
 			t.Errorf("an empty discovered set must announce no removals, got %v", got)
 		}
-		state, err := loadPersistedDeployState(stateDir)
+		state, err := loadPersistedDeployState(stateDir, "")
 		if err != nil {
 			t.Fatalf("load state: %v", err)
 		}
@@ -427,7 +427,7 @@ func TestDeployAllStacks_EmptyHostConfigListRemovesRecordedStacks(t *testing.T) 
 	if strings.Contains(logged, emptySetWarning) {
 		t.Errorf("an empty host config list is not a broken clone, got %q", logged)
 	}
-	state, err := loadPersistedDeployState(stateDir)
+	state, err := loadPersistedDeployState(stateDir, "")
 	if err != nil {
 		t.Fatalf("load state: %v", err)
 	}
