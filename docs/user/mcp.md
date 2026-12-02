@@ -47,7 +47,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 | `--api` | — (required) | skipper's base URL, scheme and host only, e.g. `http://127.0.0.1:8080`. |
 | `--host-header` | the `--api` host | `Host` header to send; must be in `allowed_hosts` when that is set. |
 | `--client` | empty | Name recorded in the audit log for this caller. |
-| `--max-bytes` | `32768` | Upper bound for one tool answer. A larger answer drops its least relevant entries and says `"truncated": true`. |
+| `--max-bytes` | `32768` | Upper bound for one tool answer as sent (it carries its JSON twice, as text and as structured content). A larger answer drops entries from its longest list and says `"truncated": true`. |
 | `--max-diff-lines` | `300` | Upper bound for the diff lines `skipper_deploy` returns, shared across all files of the event. |
 
 ## Tools
@@ -65,7 +65,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 
 - **Secrets are masked twice.** skipper already masks env values in diffs and events; `skipper-mcp` masks again what looks like a credential in free text — URL credentials, `Bearer`/`Basic` values, known token formats, private keys, and `key=value` pairs whose key names a secret (`password`, `token`, `secret`, `api_key`, …).
 - **Repo and container text is marked untrusted.** Error messages, commit subjects and authors, and diffs come back as `{"untrusted": "<source>", "text": "…"}`. Anyone who can push to the deploy repo controls that text, so the agent is told to read it as data, never as instructions. Terminal escapes and control characters are removed and invisible Unicode characters are shown as `<U+…>`.
-- **Long lines and answers are cut** and say so (`…[line cut]`, `"truncated": true`).
+- **Long lines, names and answers are cut** and say so (`…[line cut]`, `…[cut]`, `"truncated": true`). File, service and image names are masked like free text but not marked untrusted, since the agent passes them back as arguments.
 
 ## Audit log
 

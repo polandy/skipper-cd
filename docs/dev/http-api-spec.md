@@ -168,8 +168,7 @@ One deploy event **including** `diffs` and `commits` (the on-demand detail the U
 loads via `/api/events/{id}/diffs`). `404` if the id is unknown or aged out of
 history; `400` for an id that is not a positive integer.
 
-Both deploy endpoints are implemented (`ui.DeploysHandler`/`ui.DeployHandler`);
-skipper-mcp reads them (ADR-0075).
+skipper-mcp reads both deploy endpoints (ADR-0075).
 
 ### `GET /api/v1/health`
 

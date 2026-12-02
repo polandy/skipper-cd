@@ -47,6 +47,9 @@ type deploysOut struct {
 }
 
 func (o *deploysOut) shrink() bool {
+	if len(o.Deploys) == 1 && o.Deploys[0].shrink() {
+		return true
+	}
 	if !halve(&o.Deploys) {
 		return false
 	}
@@ -143,10 +146,13 @@ type diffOut struct {
 }
 
 func (o *deployOut) shrink() bool {
-	if longest(len(o.Diffs), len(o.Commits)) == 1 {
+	switch longest(len(o.Diffs), len(o.Commits), len(o.FileChanges), len(o.ChangedFiles), len(o.ImageChanges)) {
+	case 0:
+		return halve(&o.Diffs)
+	case 1:
 		return halve(&o.Commits)
 	}
-	return halve(&o.Diffs)
+	return o.deploySummary.shrink()
 }
 
 func (t *tools) deploy(ctx context.Context, in deployIn) (*deployOut, string, error) {
@@ -167,7 +173,7 @@ func (t *tools) deploy(ctx context.Context, in deployIn) (*deployOut, string, er
 	out := &deployOut{deploySummary: summaryOf(e), Diffs: diffsOf(e.Diffs, budget)}
 	for _, c := range e.Commits {
 		out.Commits = append(out.Commits, commitOut{
-			SHA: plain(c.SHA), Date: c.Date.UTC(),
+			SHA: ident(c.SHA), Date: c.Date.UTC(),
 			Subject: untrusted(srcCommitSubject, c.Subject), Author: untrusted(srcCommitAuthor, c.Author),
 		})
 	}
@@ -187,7 +193,7 @@ func diffsOf(diffs map[string]string, budget int) []diffOut {
 		lines := strings.Split(strings.TrimSuffix(diffs[f], "\n"), "\n")
 		shown := min(len(lines), budget)
 		budget -= shown
-		d := diffOut{File: plain(f), Lines: len(lines), Shown: shown}
+		d := diffOut{File: ident(f), Lines: len(lines), Shown: shown}
 		if shown > 0 {
 			d.Diff = &Untrusted{Source: srcDiff, Text: clean(strings.Join(lines[:shown], "\n"))}
 		}

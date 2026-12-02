@@ -1,5 +1,4 @@
-// Command skipper-mcp is a read-only MCP server over stdio that lets an agent
-// debug a skipper-cd instance through its HTTP API (ADR-0075).
+// Command skipper-mcp is a read-only MCP server over stdio for debugging skipper-cd (ADR-0075).
 package main
 
 import (

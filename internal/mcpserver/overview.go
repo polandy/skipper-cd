@@ -101,7 +101,7 @@ func (t *tools) overview(ctx context.Context, _ overviewIn) (*overviewOut, strin
 		return nil, "", err
 	}
 	out := &overviewOut{
-		SkipperVersion: plain(version.Version), MCPVersion: t.opts.Version,
+		SkipperVersion: ident(version.Version), MCPVersion: t.opts.Version,
 		Stacks:       stackCounts{ByStatus: map[string]int{}},
 		Incidents24h: outcomesOf(snap.Stacks.Incidents24h),
 		Autosync:     autosyncBriefOf(snap),
@@ -126,11 +126,11 @@ func (t *tools) overview(ctx context.Context, _ overviewIn) (*overviewOut, strin
 	}
 	if snap.Queue != nil {
 		for _, p := range snap.Queue.Pending {
-			out.Queue = append(out.Queue, plain(p.Stack))
+			out.Queue = append(out.Queue, ident(p.Stack))
 		}
 	}
 	if snap.Upcoming != nil {
-		out.Upcoming = plainAll(snap.Upcoming.Upcoming)
+		out.Upcoming = identAll(snap.Upcoming.Upcoming)
 	}
 	out.Hosts = hostsOf(snap)
 	if out.System, err = t.systemEvents(ctx); err != nil {
@@ -143,7 +143,7 @@ func (t *tools) overview(ctx context.Context, _ overviewIn) (*overviewOut, strin
 
 // briefOf returns why an enabled stack needs attention; false when nothing stands out.
 func briefOf(snap *snapshot, e roster.Entry) (stackBrief, bool) {
-	b := stackBrief{Name: plain(e.Name), LastStatus: e.LastStatus, Held: heldOf(e.Held)}
+	b := stackBrief{Name: ident(e.Name), LastStatus: e.LastStatus, Held: heldOf(e.Held)}
 	if e.LastAt != nil {
 		at := e.LastAt.UTC()
 		b.LastAt = &at
@@ -176,7 +176,7 @@ func autosyncBriefOf(snap *snapshot) *autosyncBrief {
 	b := &autosyncBrief{Global: snap.Autosync.Global, GlobalOverridden: snap.Autosync.GlobalOverridden}
 	for _, s := range snap.Autosync.Stacks {
 		if !s.Effective {
-			b.Paused = append(b.Paused, plain(s.Name))
+			b.Paused = append(b.Paused, ident(s.Name))
 		}
 	}
 	return b
@@ -186,9 +186,9 @@ func hostsOf(snap *snapshot) []hostBrief {
 	if snap.Peers == nil {
 		return nil
 	}
-	hosts := []hostBrief{{Name: plain(snap.Peers.Self), Self: true, Reachable: true}}
+	hosts := []hostBrief{{Name: ident(snap.Peers.Self), Self: true, Reachable: true}}
 	for _, p := range snap.Peers.Peers {
-		h := hostBrief{Name: plain(p.Name), Reachable: p.Reachable, Stale: p.Stale}
+		h := hostBrief{Name: ident(p.Name), Reachable: p.Reachable, Stale: p.Stale}
 		if p.LastSeen != nil {
 			at := p.LastSeen.UTC()
 			h.LastSeen = &at

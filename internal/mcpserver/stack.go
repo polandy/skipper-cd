@@ -77,13 +77,30 @@ type stackHealth struct {
 }
 
 func (o *stackOut) shrink() bool {
-	switch longest(len(o.RecentDeploys), len(o.Recent), len(o.Watched)) {
+	var queued, services []string
+	var svcHealth []health.ServiceHealth
+	if o.Queued != nil {
+		queued = o.Queued.ChangedFiles
+	}
+	if o.Rollout != nil {
+		services = o.Rollout.Services
+	}
+	if o.Health != nil {
+		svcHealth = o.Health.Services
+	}
+	switch longest(len(o.RecentDeploys), len(o.Recent), len(o.Watched), len(queued), len(services), len(svcHealth)) {
 	case 0:
 		return halve(&o.RecentDeploys)
 	case 1:
 		return halve(&o.Recent)
 	case 2:
 		return halve(&o.Watched)
+	case 3:
+		return halve(&o.Queued.ChangedFiles)
+	case 4:
+		return halve(&o.Rollout.Services)
+	case 5:
+		return halve(&o.Health.Services)
 	}
 	return false
 }
@@ -98,9 +115,9 @@ func (t *tools) stack(ctx context.Context, in stackIn) (*stackOut, string, error
 		return nil, "", err
 	}
 	out := &stackOut{
-		Name: plain(e.Name), Disabled: e.Disabled, LastStatus: e.LastStatus, LastCommit: plain(e.LastCommit),
+		Name: ident(e.Name), Disabled: e.Disabled, LastStatus: e.LastStatus, LastCommit: ident(e.LastCommit),
 		Held: heldOf(e.Held), Recent: outcomesOf(e.Recent), Autosync: autosyncStateOf(snap, e.Name),
-		InCurrentRun: snap.upcoming(e.Name), Watched: plainAll(e.Watched), WatchedConfig: e.WatchedConfig,
+		InCurrentRun: snap.upcoming(e.Name), Watched: identAll(e.Watched), WatchedConfig: e.WatchedConfig,
 		Hooks: hooksOf(e.Hooks), Rollout: rolloutOf(e.Rollout),
 	}
 	if e.LastAt != nil {
@@ -146,13 +163,13 @@ func autosyncStateOf(snap *snapshot, stack string) *autosyncState {
 }
 
 func queuedOf(q *autosync.QueuePending) *queuedOut {
-	return &queuedOut{Position: q.Position, Since: q.Since.UTC(), Reason: plain(q.Reason), ChangedFiles: plainAll(q.ChangedFiles)}
+	return &queuedOut{Position: q.Position, Since: q.Since.UTC(), Reason: ident(q.Reason), ChangedFiles: identAll(q.ChangedFiles)}
 }
 
 func healthOf(stack string, h health.StackHealth) *stackHealth {
-	out := &stackHealth{Stack: plain(stack), Status: h.Status}
+	out := &stackHealth{Stack: ident(stack), Status: h.Status}
 	for _, s := range h.Services {
-		s.Name, s.Image, s.State, s.Health = plain(s.Name), plain(s.Image), plain(s.State), plain(s.Health)
+		s.Name, s.Image, s.State, s.Health = ident(s.Name), ident(s.Image), ident(s.State), ident(s.Health)
 		out.Services = append(out.Services, s)
 	}
 	return out
@@ -177,7 +194,7 @@ func rolloutOf(r *roster.Rollout) *roster.Rollout {
 	if r == nil {
 		return nil
 	}
-	return &roster.Rollout{Services: plainAll(r.Services)}
+	return &roster.Rollout{Services: identAll(r.Services)}
 }
 
 // nextSteps names the documented ways out of the stack's current state.

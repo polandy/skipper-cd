@@ -19,10 +19,7 @@ var (
 	keyWordSep = regexp.MustCompile(`[_.-]`)
 )
 
-// FreeText masks secret-shaped content in text skipper did not mask itself,
-// such as container logs: URL credentials, secret key/value pairs (the
-// isSecret word rule), authorization headers, known token formats and
-// private-key PEM blocks. It is the second redaction line of skipper-mcp.
+// FreeText masks URL credentials, secret key=value pairs, auth headers, token formats and PEM keys (ADR-0075).
 func FreeText(text string) string {
 	text = maskURLUserinfo(text)
 	text = pemPrivate.ReplaceAllString(text, "${1}"+Mask+"${2}")
@@ -31,8 +28,7 @@ func FreeText(text string) string {
 	return maskKeyValues(text)
 }
 
-// maskKeyValues masks secret pairs; after a non-secret pair it rescans from the
-// value, so "failed: DB_PASSWORD=x" still finds the inner pair.
+// maskKeyValues masks secret pairs, rescanning a non-secret pair's value for an inner one.
 func maskKeyValues(text string) string {
 	var b strings.Builder
 	pos := 0

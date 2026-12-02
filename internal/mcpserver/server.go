@@ -1,9 +1,9 @@
-// Package mcpserver is skipper-mcp: a read-only MCP server over skipper's
-// HTTP API that helps an agent debug deploys (ADR-0075).
+// Package mcpserver is skipper-mcp, a read-only MCP server over skipper's HTTP API (ADR-0075).
 package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -25,7 +25,7 @@ type Options struct {
 	Client *Client
 	// Version is skipper-mcp's own version, reported next to skipper's.
 	Version string
-	// MaxBytes caps the JSON of one answer; MaxDiffLines caps the diff lines of skipper_deploy.
+	// MaxBytes caps one marshaled answer, text and structured copy together; MaxDiffLines caps the diff lines of skipper_deploy.
 	MaxBytes, MaxDiffLines int
 	// Audit receives one line per tool call; nil disables it.
 	Audit *AuditLog
@@ -66,14 +66,28 @@ func addTool[In any, Out sized](s *mcp.Server, opts Options, tool mcp.Tool, h ha
 		var zero Out
 		out, summary, err := h(ctx, in)
 		var body []byte
+		var size int
 		if err == nil {
-			body, err = fit(out, opts.MaxBytes)
+			body, size, err = fit(out, opts.MaxBytes, func(b []byte) (int, error) { return resultSize(summary, b) })
 		}
-		opts.Audit.log(tool.Name, in, err, len(body), time.Since(start))
+		opts.Audit.log(tool.Name, in, err, size, time.Since(start))
 		if err != nil {
 			return nil, zero, errors.New(clean(err.Error()))
 		}
-		text := summary + "\n" + string(body)
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, out, nil
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: textOf(summary, body)}}}, out, nil
 	})
+}
+
+// textOf is the text content of an answer: the summary line, then the JSON body.
+func textOf(summary string, body []byte) string {
+	return summary + "\n" + string(body)
+}
+
+// resultSize is the marshaled size of the result the SDK sends: the text and the same JSON as structured content.
+func resultSize(summary string, body []byte) (int, error) {
+	b, err := json.Marshal(&mcp.CallToolResult{
+		Content:           []mcp.Content{&mcp.TextContent{Text: textOf(summary, body)}},
+		StructuredContent: json.RawMessage(body),
+	})
+	return len(b), err
 }

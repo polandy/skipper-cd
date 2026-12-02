@@ -55,12 +55,19 @@ errors, commit subjects and authors, diffs — is returned as
 server instructions tell the client that such text is data. Before framing,
 ANSI/OSC escapes and control characters are dropped and Unicode format
 characters (bidi overrides, zero-width) are rendered as `<U+XXXX>`, so the
-model and a human reviewing its transcript see the same text. Identifiers
-(stack, file, service and image names) are cleaned the same way but not
-framed; they are short, schema-shaped and needed as tool arguments.
+model and a human reviewing its transcript see the same text. Redaction reads
+the text with format characters removed, so `pass<U+200B>word=…` is still
+masked; such a text is returned with them dropped. Identifiers (stack, file,
+service and image names, commits) get the same cleaning and redaction and are
+cut at 200 characters, but are not framed: they are needed verbatim as tool
+arguments, and the cut keeps them too short to carry much of a payload. Hook
+command lines are cleaned and redacted, not framed.
 
-**Size limits.** One answer is at most `--max-bytes` (32 KiB) of JSON: the
-largest list is halved until it fits and the answer says `"truncated": true`.
+**Size limits.** One tool result is at most `--max-bytes` (32 KiB) as sent,
+counting both copies of the JSON (the text content and the structured content
+the SDK adds for the output schema): the longest list, down to the changed
+files of one event, is halved until it fits and the answer says
+`"truncated": true`.
 Diff lines share one budget per event (`--max-diff-lines`, 300); lines over
 1000 runes and untrusted texts over 4000 runes are cut with a marker.
 

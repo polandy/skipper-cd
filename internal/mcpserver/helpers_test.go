@@ -37,8 +37,7 @@ var (
 	boolOff = false
 )
 
-// fakeSkipper serves skipper's real API handlers over fixtures built from
-// skipper's own types, behind the real allowed_hosts check.
+// fakeSkipper serves the real API handlers and allowed_hosts check over fixtures of skipper's own types.
 type fakeSkipper struct {
 	history *events.History
 	audit   *audit.Log

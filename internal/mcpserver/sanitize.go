@@ -9,17 +9,17 @@ import (
 	"github.com/polandy/skipper-cd/internal/redact"
 )
 
-// Limits on one text value: a line longer than maxLineRunes is cut, and an
-// untrusted text longer than maxUntrustedRunes is cut as a whole.
+// Rune limits on one value: a line, an untrusted text and an identifier.
 const (
 	maxLineRunes      = 1000
 	maxUntrustedRunes = 4000
+	maxIdentRunes     = 200
 	lineCutMarker     = "…[line cut]"
 	textCutMarker     = "…[text cut]"
+	identCutMarker    = "…[cut]"
 )
 
-// Sources of untrusted text: whoever can push to the deploy repo or make a
-// container log controls these, so a client must read them as data only.
+// Sources of untrusted text, which a client must read as data only.
 const (
 	srcError         = "deploy_error"
 	srcCommitSubject = "commit_subject"
@@ -44,21 +44,48 @@ func untrusted(source, text string) *Untrusted {
 	return &Untrusted{Source: source, Text: capRunes(clean(text), maxUntrustedRunes, textCutMarker)}
 }
 
-// clean makes text safe to hand to a model: terminal escapes and control
-// characters removed, invisible characters made visible, secrets masked and
-// long lines cut.
+// clean masks secrets, neutralizes hidden characters and cuts long lines.
 func clean(text string) string {
-	text = redact.FreeText(plain(text))
-	lines := strings.Split(text, "\n")
+	lines := strings.Split(redacted(text), "\n")
 	for i, l := range lines {
 		lines[i] = capRunes(l, maxLineRunes, lineCutMarker)
 	}
 	return strings.Join(lines, "\n")
 }
 
-// plain strips terminal escapes and control characters and shows invisible
-// formatting characters (bidi, tags, zero width) as <U+XXXX>.
+// ident cleans a short repo-controlled name (file, service, image) and caps its length.
+func ident(text string) string {
+	return capRunes(redacted(text), maxIdentRunes, identCutMarker)
+}
+
+// identAll applies ident to every element; nil stays nil.
+func identAll(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = ident(v)
+	}
+	return out
+}
+
+// redacted is plain text with secrets masked; a format character hiding a secret is dropped instead of shown.
+func redacted(text string) string {
+	bare := strip(text, false)
+	if masked := redact.FreeText(bare); masked != bare {
+		return masked
+	}
+	return redact.FreeText(plain(text))
+}
+
+// plain strips terminal escapes and control characters and shows format characters (bidi, tags, zero width) as <U+XXXX>.
 func plain(text string) string {
+	return strip(text, true)
+}
+
+// strip removes terminal escapes and control characters; format characters are shown or dropped.
+func strip(text string, showFormat bool) string {
 	text = ansiSeq.ReplaceAllString(text, "")
 	var b strings.Builder
 	for _, r := range text {
@@ -67,7 +94,9 @@ func plain(text string) string {
 			b.WriteRune(r)
 		case unicode.IsControl(r):
 		case unicode.Is(unicode.Cf, r):
-			fmt.Fprintf(&b, "<U+%04X>", r)
+			if showFormat {
+				fmt.Fprintf(&b, "<U+%04X>", r)
+			}
 		default:
 			b.WriteRune(r)
 		}

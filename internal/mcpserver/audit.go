@@ -19,8 +19,7 @@ const (
 	maxAuditErrorRunes = 300
 )
 
-// AuditLog writes one JSON line per tool call: who, which tool, which
-// arguments, the outcome and the answer size, never the answer itself.
+// AuditLog writes one JSON line per tool call, never the answer itself.
 type AuditLog struct {
 	mu     sync.Mutex
 	w      io.Writer
@@ -63,8 +62,7 @@ func (a *AuditLog) log(tool string, args any, err error, bytes int, took time.Du
 	_, _ = a.w.Write(append(b, '\n')) // stderr is the only sink; nowhere left to report a failed write
 }
 
-// SSHKeyFingerprint returns the SHA256 fingerprint of the first public key in
-// an SSH_USER_AUTH file (sshd ExposeAuthInfo), empty when there is none.
+// SSHKeyFingerprint returns the SHA256 fingerprint of the first key in an SSH_USER_AUTH file, or empty.
 func SSHKeyFingerprint(path string) string {
 	if path == "" {
 		return ""

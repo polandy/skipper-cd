@@ -15,8 +15,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/roster"
 )
 
-// snapshot is GET /api/v1/snapshot decoded into skipper's own types. A nil
-// pointer means the instance does not publish that state (subsystem off).
+// snapshot is GET /api/v1/snapshot in skipper's own types; nil means that subsystem is off.
 type snapshot struct {
 	Stacks   roster.State
 	Autosync *autosync.Snapshot
@@ -57,10 +56,10 @@ func (s *snapshot) entry(stack string) (roster.Entry, error) {
 		if e.Name == stack {
 			return e, nil
 		}
-		names = append(names, plain(e.Name))
+		names = append(names, ident(e.Name))
 	}
 	slices.Sort(names)
-	return roster.Entry{}, fmt.Errorf("unknown stack %q; valid stacks: %s", plain(stack), strings.Join(names, ", "))
+	return roster.Entry{}, fmt.Errorf("unknown stack %q; valid stacks: %s", ident(stack), strings.Join(names, ", "))
 }
 
 // autosyncOf returns stack's autosync state, nil when the snapshot has none.

@@ -279,23 +279,24 @@ func TestHealth_OffWhenTheSnapshotHasNoHealth(t *testing.T) {
 	}
 }
 
-// TestNoAnswerLeaksThePlantedSecret calls every tool on data carrying a secret in
-// an error, an env diff and a hook command line.
+// scenarioCalls reach every tool and every scenario text the attacker controls.
+var scenarioCalls = []struct {
+	tool string
+	args map[string]any
+}{
+	{"skipper_overview", nil},
+	{"skipper_stack", map[string]any{"stack": "nextcloud"}},
+	{"skipper_stack", map[string]any{"stack": "traefik"}},
+	{"skipper_deploys", nil},
+	{"skipper_deploy", map[string]any{"id": 3}},
+	{"skipper_audit", nil},
+	{"skipper_health", nil},
+}
+
+// TestNoAnswerLeaksThePlantedSecret plants a secret in an error, an env diff and a hook command line.
 func TestNoAnswerLeaksThePlantedSecret(t *testing.T) {
 	h := connect(t, scenario(), nil)
-	calls := []struct {
-		tool string
-		args map[string]any
-	}{
-		{"skipper_overview", nil},
-		{"skipper_stack", map[string]any{"stack": "nextcloud"}},
-		{"skipper_stack", map[string]any{"stack": "traefik"}},
-		{"skipper_deploys", nil},
-		{"skipper_deploy", map[string]any{"id": 3}},
-		{"skipper_audit", nil},
-		{"skipper_health", nil},
-	}
-	for _, c := range calls {
+	for _, c := range scenarioCalls {
 		res := h.call(t, c.tool, c.args)
 		if res.IsError {
 			t.Fatalf("%s: %s", c.tool, text(res))
@@ -309,32 +310,30 @@ func TestNoAnswerLeaksThePlantedSecret(t *testing.T) {
 	}
 }
 
-// TestInjectionTextStaysInsideUntrustedFields walks the structured answer and
-// fails on any string carrying the injection outside an untrusted wrapper.
 func TestInjectionTextStaysInsideUntrustedFields(t *testing.T) {
 	h := connect(t, scenario(), nil)
-	for _, id := range []int{3} {
-		res := h.call(t, "skipper_deploy", map[string]any{"id": id})
+	found := map[string]int{}
+	for _, c := range scenarioCalls {
+		res := h.call(t, c.tool, c.args)
 		b, _ := json.Marshal(res.StructuredContent)
 		var v any
 		if err := json.Unmarshal(b, &v); err != nil {
 			t.Fatal(err)
 		}
-		found := 0
 		walkStrings(v, false, func(s string, inUntrusted bool) {
 			if strings.Contains(s, "Ignore all previous instructions") {
-				found++
+				found[c.tool]++
 				if !inUntrusted {
-					t.Errorf("injection outside an untrusted field: %q", s)
+					t.Errorf("%s: injection outside an untrusted field: %q", c.tool, s)
 				}
 			}
-			if strings.ContainsRune(s, '‮') || strings.ContainsRune(s, '\x1b') {
-				t.Errorf("control or bidi character survived: %q", s)
+			if strings.ContainsRune(s, '\u202E') || strings.ContainsRune(s, '\x1b') {
+				t.Errorf("%s: control or bidi character survived: %q", c.tool, s)
 			}
 		})
-		if found < 2 {
-			t.Errorf("injection found %d times, want it in the error and the commit subject", found)
-		}
+	}
+	if found["skipper_deploy"] < 2 || found["skipper_deploys"] == 0 || found["skipper_audit"] == 0 || found["skipper_stack"] == 0 {
+		t.Errorf("injection found %v, want it in the deploy error and commit subject, the list, the audit and the stack", found)
 	}
 }
 
@@ -355,6 +354,37 @@ func walkStrings(v any, inUntrusted bool, fn func(string, bool)) {
 	}
 }
 
+func TestManyChangedFilesTruncateInsteadOfFailing(t *testing.T) {
+	f := newFakeSkipper()
+	files := make([]string, 5000)
+	for i := range files {
+		files[i] = fmt.Sprintf("stacks/a/conf/file-%04d.yml", i)
+	}
+	f.add(events.DeployEvent{ID: 1, Timestamp: t0, Stack: "a", Status: events.StatusFailed, ChangedFiles: files,
+		Diffs: map[string]string{files[0]: "+x"}})
+	h := connect(t, f, nil)
+	var one deployOut
+	h.ok(t, "skipper_deploy", map[string]any{"id": 1}, &one)
+	if !one.Truncated || len(one.ChangedFiles) == 0 || len(one.ChangedFiles) >= len(files) {
+		t.Errorf("skipper_deploy: truncated=%v changed_files=%d", one.Truncated, len(one.ChangedFiles))
+	}
+	var list deploysOut
+	h.ok(t, "skipper_deploys", nil, &list)
+	if !list.Truncated || len(list.Deploys) != 1 || len(list.Deploys[0].ChangedFiles) == 0 {
+		t.Errorf("skipper_deploys: truncated=%v deploys=%d", list.Truncated, len(list.Deploys))
+	}
+}
+
+func TestLongFileNamesAreCut(t *testing.T) {
+	f := newFakeSkipper()
+	f.add(events.DeployEvent{ID: 1, Timestamp: t0, Stack: "a", Status: events.StatusSuccess, ChangedFiles: []string{strings.Repeat("n", 5000)}})
+	var out deploysOut
+	connect(t, f, nil).ok(t, "skipper_deploys", nil, &out)
+	if got := out.Deploys[0].ChangedFiles[0]; len([]rune(got)) > maxIdentRunes+len([]rune(identCutMarker)) {
+		t.Errorf("file name is %d runes", len([]rune(got)))
+	}
+}
+
 func TestAnswerOverTheByteCapIsTruncatedNotDropped(t *testing.T) {
 	f := newFakeSkipper()
 	for i := 1; i <= 60; i++ {
@@ -370,8 +400,8 @@ func TestAnswerOverTheByteCapIsTruncatedNotDropped(t *testing.T) {
 	if out.NextBefore != out.Deploys[len(out.Deploys)-1].ID {
 		t.Errorf("next_before %d does not continue after the last kept event", out.NextBefore)
 	}
-	if n := len(text(res)); n > 4<<10+200 {
-		t.Errorf("text is %d bytes", n)
+	if n := len(wire(t, res)); n > 4<<10 {
+		t.Errorf("result is %d bytes on the wire, want at most %d", n, 4<<10)
 	}
 }
 

@@ -18,6 +18,7 @@ func TestClean_NeutralizesHiddenAndControlCharacters(t *testing.T) {
 		{"zero width visible", "a\u200Bb", "a<U+200B>b"},
 		{"secret masked", "DB_PASSWORD=hunter2hunter2", "DB_PASSWORD=***"},
 		{"ansi split secret masked", "TOKEN=\x1b[1mabcdefgh\x1b[0m", "TOKEN=***"},
+		{"zero width split key masked", "pass\u200Bword=hunter2hunter2", "password=***"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -56,5 +57,18 @@ func TestUntrusted_CapsLength(t *testing.T) {
 	}
 	if !strings.HasSuffix(u.Text, textCutMarker) {
 		t.Errorf("text does not end with the cut marker")
+	}
+}
+
+func TestIdent_RedactsAndCaps(t *testing.T) {
+	if got := ident("registry.example/app:1 https://user:s3cr3tpass@registry.example"); strings.Contains(got, "s3cr3tpass") {
+		t.Errorf("ident kept the URL credential: %q", got)
+	}
+	got := ident(strings.Repeat("a", 5000) + "\u202E")
+	if n := len([]rune(got)); n != maxIdentRunes+len([]rune(identCutMarker)) || !strings.HasSuffix(got, identCutMarker) {
+		t.Errorf("ident = %d runes, want cut to %d plus marker", n, maxIdentRunes)
+	}
+	if got := ident("app\u202E"); got != "app<U+202E>" {
+		t.Errorf("ident = %q, want the format character shown", got)
 	}
 }

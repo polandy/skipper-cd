@@ -71,8 +71,8 @@ func (t *tools) audit(ctx context.Context, in auditIn) (*auditOut, string, error
 	out := &auditOut{Records: make([]auditRecord, 0, len(recs))}
 	for _, r := range recs {
 		rec := auditRecord{
-			ID: r.ID, Stack: plain(r.Stack), Timestamp: r.Timestamp.UTC(), Status: r.Status, DurationMs: r.DurationMs,
-			CommitSHA: plain(r.CommitSHA), ChangedFiles: r.ChangedFiles, Error: untrusted(srcError, r.Error), RepeatCount: r.RepeatCount,
+			ID: r.ID, Stack: ident(r.Stack), Timestamp: r.Timestamp.UTC(), Status: r.Status, DurationMs: r.DurationMs,
+			CommitSHA: ident(r.CommitSHA), ChangedFiles: r.ChangedFiles, Error: untrusted(srcError, r.Error), RepeatCount: r.RepeatCount,
 		}
 		if !r.FirstSeen.IsZero() {
 			fs := r.FirstSeen.UTC()

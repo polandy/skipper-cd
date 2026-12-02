@@ -9,16 +9,13 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// Deploy history paging (docs/dev/http-api-spec.md): a missing limit returns
-// defaultDeploysLimit, a larger one is clamped to maxDeploysLimit.
+// Deploy history page sizes (docs/dev/http-api-spec.md).
 const (
 	defaultDeploysLimit = 100
 	maxDeploysLimit     = 500
 )
 
-// DeploysHandler serves GET /api/v1/deploys: the deploy history newest first,
-// diffs and commits stripped, filtered by optional ?stack, ?status, ?before
-// (ids below it) and capped by ?limit.
+// DeploysHandler serves GET /api/v1/deploys: newest first without diffs, filtered by ?stack, ?status, ?before, ?limit.
 func DeploysHandler(history *events.History) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -39,10 +36,10 @@ func DeploysHandler(history *events.History) http.Handler {
 		slices.Reverse(all)
 		out := []events.DeployEvent{}
 		for _, e := range all {
-			if len(out) == limit {
+			if int64(len(out)) == limit {
 				break
 			}
-			if (stack != "" && e.Stack != stack) || (status != "" && e.Status != status) || (before > 0 && e.ID >= int64(before)) {
+			if (stack != "" && e.Stack != stack) || (status != "" && e.Status != status) || (before > 0 && e.ID >= before) {
 				continue
 			}
 			out = append(out, e.SSEPayload())
@@ -55,7 +52,7 @@ func DeploysHandler(history *events.History) http.Handler {
 func DeployHandler(history *events.History) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		if err != nil {
+		if err != nil || id <= 0 {
 			writeError(w, http.StatusBadRequest, "invalid event id")
 			return
 		}
@@ -69,11 +66,11 @@ func DeployHandler(history *events.History) http.Handler {
 }
 
 // positiveParam parses an optional positive integer query value; empty yields def.
-func positiveParam(v string, def int) (int, error) {
+func positiveParam(v string, def int64) (int64, error) {
 	if v == "" {
 		return def, nil
 	}
-	n, err := strconv.Atoi(v)
+	n, err := strconv.ParseInt(v, 10, 64)
 	if err != nil || n <= 0 {
 		return 0, strconv.ErrSyntax
 	}

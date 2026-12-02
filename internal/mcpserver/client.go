@@ -21,8 +21,7 @@ const (
 	pathAudit    = "/api/v1/audit"
 )
 
-// Client limits: a request gives up after requestTimeout, and a body larger
-// than maxResponseBytes is refused rather than decoded.
+// Client limits per request: a timeout and a refused body size.
 const (
 	requestTimeout   = 15 * time.Second
 	maxResponseBytes = 16 << 20
@@ -38,9 +37,7 @@ type Client struct {
 	http *http.Client
 }
 
-// NewClient returns a client for the skipper API at api (scheme and host
-// only). hostHeader is sent as the Host header, so an instance behind
-// allowed_hosts answers; empty means the host of api.
+// NewClient returns a client for the API at api (scheme and host only) sending hostHeader, default the api host.
 func NewClient(api, hostHeader string) (*Client, error) {
 	u, err := url.Parse(api)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

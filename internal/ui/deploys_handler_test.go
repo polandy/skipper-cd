@@ -122,7 +122,7 @@ func TestDeployHandler_NotFoundAndBadID(t *testing.T) {
 	tests := []struct {
 		id   string
 		want int
-	}{{"999", http.StatusNotFound}, {"abc", http.StatusBadRequest}}
+	}{{"999", http.StatusNotFound}, {"abc", http.StatusBadRequest}, {"0", http.StatusBadRequest}, {"-3", http.StatusBadRequest}}
 	for _, tt := range tests {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/deploys/"+tt.id, nil)
 		req.SetPathValue("id", tt.id)
