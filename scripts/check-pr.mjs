@@ -1,0 +1,66 @@
+// Checks a PR's title and body against the repo's conventions (CLAUDE.md); run in CI and via `make check-pr`.
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const TYPES = ['feat', 'fix', 'docs', 'chore', 'refactor', 'test', 'ci'];
+const TITLE_RE = new RegExp(`^(${TYPES.join('|')})(\\([a-z0-9][a-z0-9._/-]*\\))?(!)?: \\S`);
+const MIN_BODY = 20;
+const IMAGE_RE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i;
+// Shipped UI sources whose change is visible; tests, docs and lockfiles are not.
+const UI_SOURCE_RE = /^internal\/ui\/static\/[^/]+\.(css|html|js)$/;
+const UI_TEST_RE = /\.test\.[cm]?js$/;
+
+const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
+const stripComments = (s) => (s ?? '').replace(/<!--[\s\S]*?-->/g, '').trim();
+const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
+
+/** Returns one message per violated rule; empty when the PR is fine. */
+export function checkPR({ title, body, files = [], comments = [], author }) {
+  if (isBot(author)) return [];
+  const problems = [];
+  const m = TITLE_RE.exec(title ?? '');
+  if (!m) {
+    problems.push(`title: "${title}" is not a Conventional Commit; use "<type>(<scope>): <description>" with type one of ${TYPES.join(', ')}`);
+  }
+  const text = stripComments(body);
+  if (text.length < MIN_BODY) {
+    problems.push(`body: write what the PR does and how it was verified (at least ${MIN_BODY} characters outside HTML comments)`);
+  }
+  if (m?.[3] && !/^BREAKING CHANGE: \S/m.test(body ?? '')) {
+    problems.push('trailer: a "!" title needs a "BREAKING CHANGE: <what breaks>" line in the body');
+  }
+  if (touchesUI(files) && ![body ?? '', ...comments].some((t) => IMAGE_RE.test(t))) {
+    problems.push('screenshots: a UI source changed; show the rendered change as an image in the body or a PR comment (CLAUDE.md "UI changes")');
+  }
+  return problems;
+}
+
+function main() {
+  const args = ['pr', 'view', ...process.argv.slice(2), '--json', 'title,body,files,comments,author'];
+  let pr;
+  try {
+    pr = JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  } catch (e) {
+    if (!process.env.CI && /no pull requests found/i.test(String(e.stderr))) {
+      console.log('OK: no PR for this branch yet; nothing to check.');
+      return;
+    }
+    console.error(`ERROR: could not read the PR: ${e.stderr || e.message}`);
+    process.exit(1);
+  }
+  const problems = checkPR({
+    title: pr.title,
+    body: pr.body,
+    files: pr.files.map((f) => f.path),
+    comments: pr.comments.map((c) => c.body),
+    author: pr.author?.login,
+  });
+  if (problems.length) {
+    console.error('ERROR: PR title/body check failed:');
+    for (const p of problems) console.error(`  - ${p}`);
+    process.exit(1);
+  }
+  console.log('OK: PR title and body follow the conventions.');
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();
