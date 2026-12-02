@@ -138,7 +138,7 @@ check-e2e-trace:
 ## --- check-pr (the pr-meta workflow) --------------------------------------
 # Unit tests of the rules, then the open PR of this branch (skipped while there is none).
 check-pr:
-	@node --test scripts/
+	@node --test scripts/check-pr.test.mjs
 	@node scripts/check-pr.mjs
 
 ## --- e2e-ui-lint (part of the ui-unit job) ---------------------------------
