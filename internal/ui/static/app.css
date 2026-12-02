@@ -600,7 +600,7 @@
     font-weight: 700;
     letter-spacing: 0.4px;
     cursor: pointer;
-    color: color-mix(in srgb, var(--host-slot) 55%, var(--text));
+    color: color-mix(in srgb, var(--host-slot) 30%, var(--text));
     background: color-mix(in srgb, var(--host-slot) 18%, transparent);
   }
   .host-mono:hover { background: color-mix(in srgb, var(--host-slot) 30%, transparent); }
