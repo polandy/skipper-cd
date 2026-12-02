@@ -172,7 +172,7 @@ test.describe('host operability (multi-host)', () => {
     await expect(hostRow(page, 'host-b')).toBeFocused();
   });
 
-  // UAA5 — The host-mono chip is a keyboard-operable button: Enter isolates the view to that host.
+  // UAA5 — The host-mono chip is out of the tab order but still a button: Enter on it isolates the view to that host.
   test('UAA5: the host-mono chip filters from the keyboard', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     const chip = page

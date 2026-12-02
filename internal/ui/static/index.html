@@ -72,18 +72,21 @@
     </span>
     <div class="view-switch" id="view-switch">
       <div class="view-toggle" id="view-toggle" data-testid="view-toggle">
-        <button data-view="deploys" class="active" title="Deploys" aria-label="Deploys" aria-haspopup="true" aria-expanded="false">
+        <button data-view="deploys" class="active" title="Deploys" aria-label="Deploys">
           <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3.5 9.5h17M9 9.5V19" stroke="currentColor" stroke-width="2"/></svg>
-          <span class="vt-lbl">Deploys</span><span class="vt-caret" aria-hidden="true"></span>
+          <span class="vt-lbl">Deploys</span>
         </button>
-        <button data-view="stacks" title="Stacks" aria-label="Stacks" aria-haspopup="true" aria-expanded="false">
+        <button data-view="stacks" title="Stacks" aria-label="Stacks">
           <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l8 4-8 4-8-4 8-4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 12l8 4 8-4M4 16.5l8 4 8-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="vt-lbl">Stacks</span><span class="vt-caret" aria-hidden="true"></span>
+          <span class="vt-lbl">Stacks</span>
         </button>
-        <button data-view="logs" title="Logs" aria-label="Logs" aria-haspopup="true" aria-expanded="false">
+        <button data-view="logs" title="Logs" aria-label="Logs">
           <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h4l2-6 3 12 2-8 2 4h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="vt-lbl">Logs</span>
         </button>
       </div>
+      <button class="view-options-btn" id="view-options-btn" data-testid="view-options-btn" type="button" title="View options" aria-label="View options" aria-haspopup="true" aria-expanded="false">
+        <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
       <div class="view-options" id="view-options" data-testid="view-options" role="menu" aria-label="View options">
         <div class="vo-group" data-view="deploys">
           <button class="filter-toggle vo-search" id="deploy-search-open" data-testid="deploy-search" type="button" title="Search stacks">
@@ -122,10 +125,19 @@
             <span>Light theme</span>
           </button>
         </div>
+        <div class="vo-palette" data-testid="theme-menu" role="group" aria-label="Palette (this browser only)">
+          <div class="vo-label" title="UI palette (this browser only — does not change the deployed environment's theme)">Palette</div>
+          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="catppuccin" data-testid="theme-option-catppuccin">Catppuccin</button>
+          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="nord" data-testid="theme-option-nord">Nord</button>
+          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="solarized" data-testid="theme-option-solarized">Solarized</button>
+          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="gruvbox" data-testid="theme-option-gruvbox">Gruvbox</button>
+          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="rose-pine" data-testid="theme-option-rose-pine">Rosé Pine</button>
+          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="flake" data-testid="theme-option-flake">Flake</button>
+        </div>
       </div>
     </div>
     <span class="ht-cap ht-cap-hosts">
-    <button class="hosts-btn" id="hosts-btn" data-testid="hosts-btn" type="button" aria-expanded="false" aria-haspopup="dialog" title="Hosts">
+    <button class="hosts-btn" id="hosts-btn" data-testid="hosts-btn" type="button" aria-expanded="false" aria-haspopup="dialog" title="Hosts" aria-label="Hosts">
       <svg class="hb-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="4" y="14" width="16" height="6" rx="1.5" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="7" r="1" fill="currentColor"/><circle cx="8" cy="17" r="1" fill="currentColor"/></svg>
       <span class="hb-warn" aria-hidden="true"></span>
       <span class="hb-count"><span id="hosts-count">1/1</span></span>
@@ -142,20 +154,6 @@
       <span class="ht-lbl" aria-hidden="true">Autosync</span>
     </span>
     <span class="hdr-sep" aria-hidden="true"></span>
-    <span class="ht-cap">
-    <div class="theme-picker" title="UI theme (this browser only — does not change the deployed environment's theme)">
-      <svg class="tp-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-3.9-4-6.6-9-6.6Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="12" r="1.1" fill="currentColor"/><circle cx="9.5" cy="7.8" r="1.1" fill="currentColor"/><circle cx="14" cy="7.3" r="1.1" fill="currentColor"/><circle cx="17" cy="10.5" r="1.1" fill="currentColor"/></svg>
-      <select class="theme-select" id="theme-select" data-testid="theme-select" title="UI theme (this browser only — does not change the deployed environment's theme)">
-        <option value="catppuccin">Catppuccin</option>
-        <option value="nord">Nord</option>
-        <option value="solarized">Solarized</option>
-        <option value="gruvbox">Gruvbox</option>
-        <option value="rose-pine">Rosé Pine</option>
-        <option value="flake">Flake</option>
-      </select>
-    </div>
-      <span class="ht-lbl" aria-hidden="true">Theme</span>
-    </span>
     <span class="ht-cap">
     <button class="filter-toggle" id="theme-toggle" data-testid="theme-toggle" title="Switch to light theme">
       <div class="toggle-track"><div class="toggle-thumb"></div></div>
@@ -215,6 +213,7 @@
       <button class="drawer-close" data-testid="drawer-close" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="drawer-sub" id="autosync-sub">All stacks in sync.</div>
+    <div class="drawer-note" data-testid="autosync-drawer-note">Changes here last until skipper restarts. Set autosync in the config to keep them.</div>
 
     <div class="global-row">
       <div>
@@ -250,6 +249,7 @@
 </div>
 
 <main>
+<h1 class="sr-only" id="view-title" data-testid="view-title">Deploys</h1>
   <!-- Skeleton until the first snapshot settles (T4.17), so "connecting" never reads as "no deployments"; decorative, the connection indicator carries the state. -->
   <div class="deploy-skeleton" id="loading-state" data-testid="loading-state" aria-hidden="true">
     <div class="sk-status"><span class="sk-spin"></span>Connecting to deployment stream…</div>

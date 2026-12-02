@@ -2707,3 +2707,19 @@ test('createStore: a refused write still reads back within the session', () => {
   s.set('k', 'fresh');
   assert.equal(s.get('k'), 'fresh');
 });
+
+test('rowKeyIndex steps one row, stops at the ends and jumps with Home/End', () => {
+  assert.equal(h.rowKeyIndex('ArrowDown', 0, 3), 1);
+  assert.equal(h.rowKeyIndex('ArrowUp', 2, 3), 1);
+  assert.equal(h.rowKeyIndex('ArrowDown', 2, 3), 2);
+  assert.equal(h.rowKeyIndex('ArrowUp', 0, 3), 0);
+  assert.equal(h.rowKeyIndex('Home', 2, 3), 0);
+  assert.equal(h.rowKeyIndex('End', 0, 3), 2);
+});
+
+test('rowKeyIndex ignores other keys, an empty list and a row outside it', () => {
+  assert.equal(h.rowKeyIndex('Enter', 0, 3), -1);
+  assert.equal(h.rowKeyIndex('ArrowDown', 0, 0), -1);
+  assert.equal(h.rowKeyIndex('ArrowDown', -1, 3), -1);
+  assert.equal(h.rowKeyIndex('ArrowDown', 3, 3), -1);
+});

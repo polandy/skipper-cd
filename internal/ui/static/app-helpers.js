@@ -78,6 +78,23 @@ function detailTabClick(open, lastTab, clicked, pseudo) {
   return { want: pseudo && open === clicked ? strip : clicked, lastTab: strip };
 }
 
+// List navigation: arrows step one row and stop at the ends, Home/End jump; -1 for any other key.
+function rowKeyIndex(key, index, count) {
+  if (index < 0 || index >= count) return -1;
+  switch (key) {
+    case 'ArrowDown':
+      return Math.min(index + 1, count - 1);
+    case 'ArrowUp':
+      return Math.max(index - 1, 0);
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return -1;
+  }
+}
+
 // ARIA tabs pattern: arrows wrap, Home/End jump; -1 for a non-tab-strip key.
 function tabKeyIndex(key, index, count) {
   if (index < 0 || index >= count) return -1;
@@ -1906,6 +1923,7 @@ if (typeof module !== 'undefined' && module.exports) {
     retryRefusalText,
     stackTabs,
     tabKeyIndex,
+    rowKeyIndex,
     detailSelection,
     detailMatchesRow,
     stackDeepLink,

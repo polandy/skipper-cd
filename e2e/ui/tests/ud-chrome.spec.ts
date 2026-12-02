@@ -66,8 +66,8 @@ test.describe('UD4: responsive ≤700px', () => {
 
 });
 
-// UD8 — View-options popover opens from the active view button; logs has no group (its tools are inline, UB8).
-test('UD8: view-specific options live in a popover opened from the active view button', async ({
+// UD8 — View-options popover opens from its own button beside the tabs; logs has no group (its tools are inline, UB8).
+test('UD8: view-specific options live in a popover opened from the options button, not the tab', async ({
   page,
   skipper,
 }) => {
@@ -75,14 +75,19 @@ test('UD8: view-specific options live in a popover opened from the active view b
   const timeMode = page.locator('[data-testid="time-mode"]');
   const deploysBtn = page.locator('[data-testid="view-toggle"] button[data-view="deploys"]');
   const logsBtn = page.locator('[data-testid="view-toggle"] button[data-view="logs"]');
+  const optionsBtn = page.locator('[data-testid="view-options-btn"]');
 
   await page.goto(`${skipper.baseURL}/`);
 
   await expect(options).toBeHidden();
   await expect(timeMode).toBeHidden();
 
+  // The tab only navigates: clicking the active one opens nothing.
   await deploysBtn.click();
+  await expect(options).toBeHidden();
+  await optionsBtn.click();
   await expect(options).toBeVisible();
+  await expect(optionsBtn).toHaveAttribute('aria-expanded', 'true');
   await expect(timeMode).toBeVisible();
 
   await expect(timeMode).not.toHaveClass(/\bactive\b/);
@@ -93,11 +98,12 @@ test('UD8: view-specific options live in a popover opened from the active view b
 
   await logsBtn.click();
   await expect(options).toBeHidden();
+  await expect(optionsBtn).toBeHidden();
   await logsBtn.click();
   await expect(options).toBeHidden();
 
   await deploysBtn.click();
-  await deploysBtn.click();
+  await optionsBtn.click();
   await expect(options).toBeVisible();
   await page.locator('header .brand').click();
   await expect(options).toBeHidden();
@@ -193,18 +199,17 @@ test.describe('UD13: light/dark follows the OS until a choice is saved', () => {
 // UD14 — At ≤700px the view-options popover carries a "Light theme" row instead of the header toggle.
 test('UD14: on mobile the view-options popover carries the light/dark toggle', async ({ page, skipper }) => {
   const isLight = () => page.evaluate(() => document.documentElement.classList.contains('light'));
-  const deploysBtn = page.locator('[data-testid="view-toggle"] button[data-view="deploys"]');
   const row = page.locator('[data-testid="deploy-theme-toggle"]');
 
   await page.goto(`${skipper.baseURL}/`);
-  await deploysBtn.click();
+  await page.locator('[data-testid="view-options-btn"]').click();
   await expect(page.locator('[data-testid="view-options"]')).toBeVisible();
   await expect(row).toBeHidden();
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('[data-testid="theme-toggle"]')).toBeHidden();
-  await deploysBtn.click();
+  await page.locator('[data-testid="view-options-btn"]').click();
   await expect(row).toBeVisible();
   await row.click();
   expect(await isLight()).toBe(true);
@@ -216,12 +221,18 @@ test('UD14: on mobile the view-options popover carries the light/dark toggle', a
 test.describe('theme switcher enabled', () => {
   test.use({ startOptions: { stacks: ['web'], themeSwitcher: true } });
 
-  // UD6 — `theme-select` is a local-only override: persists across reload, never touches `data-server-theme`, shows a dismissible mismatch notice.
+  // UD6 — the `theme-option-*` rows in the view-options popover are a local-only override: persists across reload, never touches `data-server-theme`, shows a dismissible mismatch notice.
   test('UD6: theme picker switches live, persists a local override, and surfaces a mismatch notice', async ({
     page,
     skipper,
   }) => {
-    const themeSelect = page.locator('[data-testid="theme-select"]');
+    const optionsBtn = page.locator('[data-testid="view-options-btn"]');
+    const themeOption = (id: string) => page.locator(`[data-testid="theme-option-${id}"]`);
+    const pick = async (id: string) => {
+      await optionsBtn.click();
+      await themeOption(id).click();
+      await page.keyboard.press('Escape');
+    };
     const notice = page.locator('[data-testid="theme-notice"]');
     const noticeClose = page.locator('[data-testid="theme-notice-close"]');
     const effectiveTheme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
@@ -232,11 +243,13 @@ test.describe('theme switcher enabled', () => {
     const configured = await serverTheme();
 
     expect(await effectiveTheme()).toBe(configured);
-    expect(await themeSelect.inputValue()).toBe(configured);
+    await optionsBtn.click();
+    await expect(themeOption(configured as string)).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
     await expect(notice).toBeHidden();
 
     const other = configured === 'nord' ? 'gruvbox' : 'nord';
-    await themeSelect.selectOption(other);
+    await pick(other);
     expect(await effectiveTheme()).toBe(other);
     expect(await storedOverride()).toBe(other);
     await expect(notice).toBeVisible();
@@ -244,14 +257,16 @@ test.describe('theme switcher enabled', () => {
 
     await page.reload();
     expect(await effectiveTheme()).toBe(other);
-    expect(await themeSelect.inputValue()).toBe(other);
+    await optionsBtn.click();
+    await expect(themeOption(other)).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
     await expect(notice).toBeVisible();
 
     await noticeClose.click();
     await expect(notice).toBeHidden();
     expect(await storedOverride()).toBe(other);
 
-    await themeSelect.selectOption(configured);
+    await pick(configured as string);
     expect(await effectiveTheme()).toBe(configured);
     expect(await storedOverride()).toBe(null);
     await expect(notice).toBeHidden();
@@ -264,14 +279,14 @@ test.describe('theme switcher enabled', () => {
   }) => {
     await page.clock.install();
 
-    const themeSelect = page.locator('[data-testid="theme-select"]');
     const notice = page.locator('[data-testid="theme-notice"]');
 
     await page.goto(`${skipper.baseURL}/`);
     const configured = await page.evaluate(() => document.documentElement.getAttribute('data-server-theme'));
     const other = configured === 'nord' ? 'gruvbox' : 'nord';
 
-    await themeSelect.selectOption(other);
+    await page.locator('[data-testid="view-options-btn"]').click();
+    await page.locator(`[data-testid="theme-option-${other}"]`).click();
     await expect(notice).toBeVisible();
 
     await page.clock.fastForward('00:07');
@@ -279,19 +294,20 @@ test.describe('theme switcher enabled', () => {
   });
 });
 
-// UD7 — Switcher off (default): picker absent and a saved override stays dormant.
+// UD7 — Switcher off (default): palette menu absent and a saved override stays dormant.
 test('UD7: with the switcher off, the picker is hidden and a saved override is ignored', async ({
   page,
   skipper,
 }) => {
-  const themeSelect = page.locator('[data-testid="theme-select"]');
+  const themeMenu = page.locator('[data-testid="theme-menu"]');
   const notice = page.locator('[data-testid="theme-notice"]');
   const effectiveTheme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
 
   await page.goto(`${skipper.baseURL}/`);
+  await page.locator('[data-testid="view-options-btn"]').click();
   const configured = await page.evaluate(() => document.documentElement.getAttribute('data-server-theme'));
 
-  await expect(themeSelect).toBeHidden();
+  await expect(themeMenu).toBeHidden();
   expect(await effectiveTheme()).toBe(configured);
   await expect(notice).toBeHidden();
 
@@ -301,7 +317,8 @@ test('UD7: with the switcher off, the picker is hidden and a saved override is i
   await page.reload();
 
   expect(await effectiveTheme()).toBe(configured);
-  await expect(themeSelect).toBeHidden();
+  await page.locator('[data-testid="view-options-btn"]').click();
+  await expect(themeMenu).toBeHidden();
   await expect(notice).toBeHidden();
 });
 

@@ -652,7 +652,7 @@ UI suite reuses.
   with the default config (theme switcher off), so the snapshots capture the
   fixed-theme header. *Snapshots: dark + light.*
 - **UD6 — Theme picker + per-browser override.** With `ui_theme_switcher`
-  enabled, `theme-select` switches the active palette instantly (a plain
+  enabled, a `theme-option-<id>` in the options popover switches the active palette instantly (a plain
   `data-theme` attribute change, no reload) and persists a non-default choice as
   a local `themeOverride`; the choice survives a reload, `data-server-theme`
   (the configured value) is never touched, and picking the configured theme
@@ -662,7 +662,7 @@ UI suite reuses.
   (`page.clock`) fast-forwards past the notice's 6s timer to assert it hides
   itself, deterministically and without a real wait. Switcher enabled.
 - **UD7 — Theme switcher off (default).** With `ui_theme_switcher` unset the
-  `theme-select` is absent and a `themeOverride` seeded in `localStorage` stays
+  the `theme-menu` is hidden and a `themeOverride` seeded in `localStorage` stays
   dormant: after a reload `data-theme` remains on the configured theme and no
   notice appears, so a locked-down deployment keeps its at-a-glance colour.
 - **UD2 — Connection indicator.** `conn-indicator` shows `connecting`→
@@ -1379,27 +1379,18 @@ discoverable — before this it was type-to-search only, an easter egg. Behaviou
 
 ### 4.30 UI — Maske AC: View-toggle active-bar + options caret (T3.12)
 
-The two cues on the active view button. A **top bar** (an intentional `::before`
-rectangle) marks the active view on every view, Logs included — it replaces the
-earlier accidental bar, where the a11y sweep's touch-target `::after` box had
-reshaped a caret's `border-top` into a full-width bar. A **caret** (the real
-`.vt-caret` child) marks that the view has an options popover: present only on
-views that have one (deploys/stacks, not Logs) and flipped up while open.
+The cues on the view bar. A **top bar** (an intentional `::before`
+rectangle) marks the active view on every view, Logs included. The options
+popover opens from its own `view-options-btn` (hidden on Logs), whose
+`aria-expanded` follows it; the tabs carry no popover cue.
 Behaviour + computed-style only (no snapshot).
 
-- **UAC1 — Both cues on the active view only.** On default deploys the active
-  button shows the bar (`::before`, 3px) and a visible caret; the inactive
-  stacks button shows neither (no bar, caret hidden).
-- **UAC2 — Logs bar-only.** The active Logs button shows the bar (it is a valid
-  active view) but no caret (it has no popover — the false-affordance fix),
-  while the active Stacks button shows both; the caret gate is Logs-specific.
-- **UAC3 — Flip on open.** Opening the popover flips the caret (transform
-  `matrix(1,…)` → `matrix(-1,…)`), keyed off the active button's
-  `aria-expanded`; closing returns it to rest. The flip transition is disabled
-  in-test so the transform reads at its settled value, never mid-tween.
-- **UAC4 — Honest `aria-expanded`.** Opening on Deploys then switching to Stacks
-  closes the popover and leaves both buttons `aria-expanded="false"` (no stale
-  `true`, so the caret never reads open on a non-active button).
+- **UAC1 — Bar on the active view only.** The active button shows the bar
+  (`::before`, 3px); inactive ones none; tabs carry no `aria-haspopup`.
+- **UAC2 — Logs.** Logs shows the bar but no options button; Stacks shows both.
+- **UAC3 — `aria-expanded`.** The options button's `aria-expanded` follows the popover.
+- **UAC4 — Honest `aria-expanded`.** Switching views closes the popover and
+  resets it to `false`.
 
 ### 4.31 UI — Maske AD: deploy-row ⋯ overflow menu (retired)
 
@@ -2673,9 +2664,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAB2** | the magnifier opens the stacks (roster) filter | `uab-search-trigger.spec.ts` |
 | **UAB3** | the magnifier opens the in-log search on the Logs view | `uab-search-trigger.spec.ts` |
 | **UAB4** | type-to-search still reveals the bar and the magnifier shows open | `uab-search-trigger.spec.ts` |
-| **UAC1** | the active view shows the bar and the caret; inactive views show neither | `uac-view-caret.spec.ts` |
-| **UAC2** | Logs shows the bar but no caret; Stacks shows both | `uac-view-caret.spec.ts` |
-| **UAC3** | the caret flips while the popover is open | `uac-view-caret.spec.ts` |
+| **UAC1** | the active view shows the bar; tabs carry no popover cue | `uac-view-caret.spec.ts` |
+| **UAC2** | Logs shows the bar but no options button; Stacks shows both | `uac-view-caret.spec.ts` |
+| **UAC3** | the options button's aria-expanded follows the popover | `uac-view-caret.spec.ts` |
 | **UAC4** | switching views leaves no button stuck aria-expanded | `uac-view-caret.spec.ts` |
 | **UAE7** | tablet — an over-long name ellipsises instead of taking a line | `uae-roster-identity.spec.ts` |
 | **UAF1** | success badge carries an icon | `uaf-status-icons.spec.ts` |

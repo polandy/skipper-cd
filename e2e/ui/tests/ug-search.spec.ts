@@ -14,8 +14,6 @@ const wrap = (page: Page) => page.locator('[data-testid="deploy-filter-wrap"]');
 const input = (page: Page) => page.locator('[data-testid="deploy-filter"]');
 const emptyNote = (page: Page) => page.locator('[data-testid="deploy-filter-empty"]');
 const searchRow = (page: Page) => page.locator('[data-testid="deploy-search"]');
-const deploysBtn = (page: Page) =>
-  page.locator('[data-testid="view-toggle"] button[data-view="deploys"]');
 
 // UG1 — Desktop type-to-search: a printable key reveals the bar and seeds it, filtering rows by stack name; Esc clears, then folds the bar.
 test('UG1: typing reveals the filter, narrows the rows, and Esc folds it away', async ({
@@ -67,7 +65,7 @@ test('UG3: the mobile popover "Search stacks" row reveals and focuses the filter
   await page.goto(`${skipper.baseURL}/`);
   await expect(rows(page)).toHaveCount(3);
 
-  await deploysBtn(page).click();
+  await page.locator('[data-testid="view-options-btn"]').click();
   await expect(page.locator('[data-testid="view-options"]')).toHaveClass(/\bopen\b/);
   await expect(searchRow(page)).toBeHidden();
   await page.keyboard.press('Escape');
@@ -75,7 +73,7 @@ test('UG3: the mobile popover "Search stacks" row reveals and focuses the filter
 
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(wrap(page)).toBeHidden();
-  await deploysBtn(page).click();
+  await page.locator('[data-testid="view-options-btn"]').click();
   await expect(searchRow(page)).toBeVisible();
 
   await searchRow(page).click();
