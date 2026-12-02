@@ -5,18 +5,15 @@ Date: 2026-07-15
 
 ## Context
 
-skipper persists two things to `stateDir` (`/var/lib/skipper`):
+skipper persists five files to `stateDir` (`/var/lib/skipper`), all YAML except the JSONL audit log:
 
-- **`state.yaml`** — the current deploy truth: per-stack tracked-file hashes,
-  per-stack image references, `last_deployed_commit`, and the transient
-  `nixos_rebuild_in_flight` marker ([ADR-0025](0025-reconcile-self-restart-interrupted-nixos-rebuild.md)).
-  A few KB for a couple dozen stacks.
-- **`deploy-history.yaml`** — a bounded ring buffer of the last 100 deploy
-  events, rendered for the web UI.
+- **`state.yaml`** — the current deploy truth: per-stack tracked-file hashes, image references, commits, held changes and the transient `nixos_rebuild_in_flight` marker ([ADR-0025](0025-reconcile-self-restart-interrupted-nixos-rebuild.md), [ADR-0076](0076-versioned-state-file.md)). A few KB for a couple dozen stacks.
+- **`deploy-history.yaml`** — a bounded ring of recent deploy events, rendered for the web UI.
+- **`deploy-audit.jsonl`** — the durable per-stack audit log ([ADR-0033](0033-durable-per-stack-deploy-audit-log.md)); append-only, compacted in place.
+- **`healthwatch.yaml`** — per-service health phases ([ADR-0031](0031-notify-on-own-stack-health-change.md)).
+- **`update-check.yaml`** — which updates were already notified ([ADR-0054](0054-read-only-registry-update-check.md)).
 
-Both are read whole at startup, mutated in memory, and written whole via a
-temp-file + `rename` (atomic; survives a `nixos-rebuild` that kills the process
-mid-write). All deploys serialize on one mutex, so there is a single writer.
+Each is read whole at startup, mutated in memory and written via temp file + `rename` (atomic; survives a `nixos-rebuild` that kills the process mid-write). All deploys serialize on one mutex, so `state.yaml` has a single writer.
 
 The question periodically comes up: should this move to SQLite (or another
 embedded database) instead of YAML files?

@@ -40,7 +40,7 @@ One file per decision, numbered sequentially (see
 | [0033](0033-durable-per-stack-deploy-audit-log.md) | Durable per-stack deploy audit log (append-only NDJSON, terminal outcomes) |
 | [0034](0034-stack-discovery-from-repo.md) | Stack definitions come from the deploy repo (auto-discovery + central overrides) |
 | [0035](0035-ui-assets-same-origin-from-embed.md) | UI assets served same-origin from embed.FS (self-contained UI) |
-| [0036](0036-orphan-detection-and-prune.md) | Orphan detection and optional prune (working_dir identity, health-poll cadence) |
+| [0036](0036-orphan-detection.md) | Orphan detection (working_dir identity, health-poll cadence) |
 | [0037](0037-container-logs-in-ui.md) | Container logs in the UI (live-streamed via SSE, one follow-child per viewer) |
 | [0038](0038-pre-post-deploy-hooks.md) | Pre-/post-deploy hooks (backup-before-update) |
 | [0039](0039-read-only-http-json-api.md) | Read-only HTTP JSON API (snapshot + stream; proposed) |
