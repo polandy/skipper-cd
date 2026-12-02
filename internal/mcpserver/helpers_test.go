@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +52,8 @@ type fakeSkipper struct {
 	version string
 	// containers maps stack to service to the lines `docker compose logs` would print, oldest first.
 	containers map[string]map[string][]string
+	// peerURLs maps a peer name to its base URL for the primary's peer proxies.
+	peerURLs map[string]string
 
 	mu       sync.Mutex
 	requests []*http.Request
@@ -59,7 +62,7 @@ type fakeSkipper struct {
 
 func newFakeSkipper() *fakeSkipper {
 	return &fakeSkipper{history: events.NewHistory(""), audit: audit.NewLog(""), logs: logbuf.New(100),
-		states: map[string]any{}, containers: map[string]map[string][]string{}, version: "0.31.2"}
+		states: map[string]any{}, containers: map[string]map[string][]string{}, peerURLs: map[string]string{}, version: "0.31.2"}
 }
 
 // Resolve implements containerlogs.Resolver over the fake's containers; Dir carries the stack name.
@@ -122,15 +125,7 @@ func (f *fakeSkipper) collect() []events.StateEvent {
 
 func (f *fakeSkipper) start(t *testing.T) *httptest.Server {
 	t.Helper()
-	mux := http.NewServeMux()
-	mux.Handle("GET /api/version", ui.VersionHandler(ui.BuildInfo{Version: f.version}))
-	mux.Handle("GET /api/v1/snapshot", ui.SnapshotHandler(f.collect))
-	mux.Handle("GET /api/v1/deploys", ui.DeploysHandler(f.history))
-	mux.Handle("GET /api/v1/deploys/{id}", ui.DeployHandler(f.history))
-	mux.Handle("GET /api/v1/audit", ui.AuditHandler(f.audit))
-	mux.Handle("GET /api/v1/logs", ui.LogsHandler(f.logs))
-	mux.Handle("GET /api/container-logs/{stack}", containerlogs.Handler(f, f))
-	guarded := ui.RequireAllowedHost([]string{testHost}, mux)
+	guarded := ui.RequireAllowedHost([]string{testHost}, f.mux())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.requests = append(f.requests, r.Clone(context.Background()))
@@ -139,6 +134,63 @@ func (f *fakeSkipper) start(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// mux serves the real handlers, the peer proxies to f.peerURLs included.
+func (f *fakeSkipper) mux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/version", ui.VersionHandler(ui.BuildInfo{Version: f.version}))
+	mux.Handle("GET /api/v1/snapshot", ui.SnapshotHandler(f.collect))
+	mux.Handle("GET /api/v1/deploys", ui.DeploysHandler(f.history))
+	mux.Handle("GET /api/v1/deploys/{id}", ui.DeployHandler(f.history))
+	mux.Handle("GET /api/v1/audit", ui.AuditHandler(f.audit))
+	mux.Handle("GET /api/v1/logs", ui.LogsHandler(f.logs))
+	mux.Handle("GET /api/container-logs/{stack}", containerlogs.Handler(f, f))
+	mux.Handle("GET /api/events/{id}/diffs", ui.DiffHandler(f.history))
+	mux.Handle("GET /api/peers/{name}/events/{id}/diffs", ui.PeerDiffsHandler(func(name string, id int64) (string, bool) {
+		u, ok := f.peerURLs[name]
+		return u + "/api/events/" + strconv.FormatInt(id, 10) + "/diffs", ok
+	}, http.DefaultClient))
+	mux.Handle("GET /api/peers/{name}/container-logs/{stack}", ui.PeerContainerLogsHandler(func(name, stack string) (string, bool) {
+		u, ok := f.peerURLs[name]
+		return u + "/api/container-logs/" + url.PathEscape(stack), ok
+	}, http.DefaultClient))
+	return mux
+}
+
+// withEdge serves a reachable peer "edge" with one held stack and makes it f's only peer, as the fan-in would carry it.
+func withEdge(t *testing.T, f *fakeSkipper) *fakeSkipper {
+	t.Helper()
+	edge := newFakeSkipper()
+	edge.add(events.DeployEvent{ID: 7, Timestamp: t0, Stack: "web", Status: events.StatusSuccess})
+	edge.add(events.DeployEvent{ID: 8, Timestamp: t0.Add(time.Minute), Stack: "web", Status: events.StatusRolledBack,
+		Error: "up failed: DB_PASSWORD=" + plantedSecret, ChangedFiles: []string{"web/docker-compose.yml", "web/.env"},
+		Commits: []events.CommitInfo{{SHA: "9e8d7c6b", Subject: "bump web", Author: "Alice", Date: t0}},
+		Diffs:   map[string]string{"web/docker-compose.yml": "-image: web:1\n+image: web:2\n"}})
+	edge.add(events.DeployEvent{ID: 9, Timestamp: t0.Add(2 * time.Minute), Stack: "_nixos", Status: events.StatusFailed, Error: "nixos-rebuild failed: exit status 1"})
+	at := t0.Add(time.Minute)
+	stacks := roster.State{Roster: []roster.Entry{{Name: "web", LastStatus: events.StatusRolledBack, LastAt: &at, LastCommit: "9e8d7c6b",
+		Held: &roster.Held{Since: at, Status: events.StatusRolledBack, Commit: "9e8d7c6b"}}}}
+	hs := health.Snapshot{Stacks: map[string]health.StackHealth{"web": {Status: health.Unhealthy}}}
+	edge.containers["web"] = map[string][]string{"app": {"edge line 1", "edge line 2"}}
+	srv := httptest.NewServer(edge.mux())
+	t.Cleanup(srv.Close)
+	f.peerURLs["edge"] = srv.URL
+	f.states[events.StatePeers] = peers.State{Self: "primary", Peers: []peers.PeerView{{
+		Name: "edge", URL: srv.URL, Reachable: true, LastSeen: &at,
+		State:   map[string]json.RawMessage{events.StateStacks: mustJSON(t, stacks), events.StateHealth: mustJSON(t, hs)},
+		Deploys: edge.audit.Recent(100),
+	}}}
+	return edge
+}
+
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // paths returns the method and path of every request the fake received.

@@ -8,7 +8,7 @@ The Nix package installs `skipper-mcp` next to `skipper`; elsewhere build it wit
 
 ## Setup: ssh with a forced command
 
-The agent runs on your workstation; `skipper-mcp` runs on the skipper host and talks to the agent over stdin/stdout. The safest transport is ssh with a dedicated, unprivileged user whose key may run nothing but `skipper-mcp`.
+The agent runs on your workstation; `skipper-mcp` runs on the skipper host and talks to the agent over stdin/stdout. The safest transport is ssh with a dedicated, unprivileged user whose key may run nothing but `skipper-mcp`. On NixOS, [`services.skipper-cd.mcp`](nixos.md#mcp-over-ssh) sets up steps 1–3; continue with step 4.
 
 1. On the skipper host, create a user `skipper-mcp` without a password and outside the `docker` group. It needs no file access — only a network path to skipper's port. Keep a regular login shell such as `/bin/sh`: sshd runs the forced command through it, so `nologin` would refuse every connection.
 2. Add your workstation key to `~skipper-mcp/.ssh/authorized_keys`, pinned to the command:
@@ -49,6 +49,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 | `--client` | empty | Name recorded in the audit log for this caller. |
 | `--max-bytes` | `32768` | Upper bound for one tool answer as sent (it carries its JSON twice, as text and as structured content). A larger answer drops entries from its longest list and says `"truncated": true`. |
 | `--max-diff-lines` | `300` | Upper bound for the diff lines `skipper_deploy` returns, shared across all files of the event. |
+| `--metrics` | off | skipper's metrics base URL, e.g. `http://127.0.0.1:9120` (its `metrics_port`). Adds `skipper_metrics`. |
 | `--no-container-logs` | off | Leave out `skipper_container_logs` (and its step in the `debug-stack` prompt), so no container output reaches the agent. |
 
 ## Tools
@@ -63,6 +64,12 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 | `skipper_health` | Container health per stack and service. |
 | `skipper_logs` | skipper's own log lines, oldest first, filtered by stack, minimum level (`debug`, `info`, `warn`, `error`) and `since` (an RFC3339 time or a duration such as `30m`); up to 500, default 100. |
 | `skipper_container_logs` | The last lines of a stack's container logs (`docker compose logs`), optionally one service and `since`; up to 200, default 100. It ends after these lines, never follows; if the stream breaks off first (a long `since` on a chatty stack), the answer carries the lines read so far with `cut: true`. Needs [health polling](configuration.md#stack-health), like the logs in the web UI. |
+| `skipper_explain` | Why a stack is in its state, by fixed rules rather than guesswork: held before or after start, still starting and not rolled back, a health-gate timeout below the compose healthcheck budget, a failed dependency, paused autosync, a queued change, a config error, a failed `nixos-rebuild`. Each finding cites its evidence (roster fields, event ids, log lines) and `next_steps` say what releases it. |
+| `skipper_metrics` | skipper's own Prometheus metrics: the standing conditions (`skipper_stack_held`, `skipper_stack_config_error`, `skipper_project_dir_sync_error`), error and rollback counters, and whether a run is in progress. Filter by `stack` or part of the `name`. Only with `--metrics`. |
+
+### Peer hosts
+
+With [`peers:`](configuration.md#multi-host) configured, `skipper_overview` lists the hosts, and `skipper_overview`, `skipper_stack`, `skipper_deploys`, `skipper_deploy`, `skipper_health`, `skipper_container_logs` and `skipper_explain` take a `host` argument to read a peer through the primary — no ssh to the peer needed. A peer's data is what the primary last polled, so the answer says when that was; a peer carries no autosync, queue or run plan, and `skipper_explain` reads no log lines there. `skipper_logs`, `skipper_audit` and `skipper_metrics` cover only the instance skipper-mcp talks to.
 
 ## Resources and prompt
 
@@ -76,7 +83,7 @@ Besides the tools, the server offers reference text the agent can read when it n
 | `skipper://stack/{name}` | The `skipper_stack` answer for one stack. |
 | `skipper://deploy/{id}` | The `skipper_deploy` answer for one deploy event. |
 
-The prompt `debug-stack` (argument `stack`) walks the tools in order — the stack, its newest failed deploy, its health, its container logs — and asks for a hypothesis with evidence and the fix as a commit to the deploy repo. In Claude Code it is `/mcp__skipper__debug-stack <stack>`.
+The prompt `debug-stack` (argument `stack`) walks the tools in order — the explanation, the stack, its newest failed deploy, its health, its container logs — and asks for a hypothesis with evidence and the fix as a commit to the deploy repo. In Claude Code it is `/mcp__skipper__debug-stack <stack>`.
 
 ## What the agent sees
 

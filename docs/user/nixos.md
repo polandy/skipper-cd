@@ -110,6 +110,33 @@ The sandbox depends on `nixosRebuild`:
 | `autoRecover` | bool | `true` | Install a timer that restarts the service whenever it is in a `failed` state, self-healing a self-update whose stop was force-killed. An intentional `systemctl stop` (unit goes `inactive`, not `failed`) is left alone. |
 | `recoverInterval` | string | `2min` | How often the `autoRecover` timer checks for a failed service. Ignored when `autoRecover` is `false`. |
 
+### MCP Over SSH
+
+`services.skipper-cd.mcp` sets up [skipper-mcp](mcp.md) for an AI agent on your workstation: a system user `skipper-mcp` with no extra groups, each key forced to run `skipper-mcp` (`restrict,command=…`), and a `Match User skipper-mcp` block in `sshd_config` with the same `ForceCommand`, `ExposeAuthInfo yes` for the audit log, public-key authentication only, no TTY and no forwarding. It needs `services.openssh.enable = true`.
+
+```nix
+services.skipper-cd.mcp = {
+  enable = true;
+  authorizedKeys = [ "ssh-ed25519 AAAA… you@laptop" ];
+  # hostHeader = "skipper.example.org";  # when skipper.yml sets allowed_hosts
+};
+```
+
+The agent then starts it with `ssh -T skipper-mcp@<host>`.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `mcp.enable` | bool | `false` | Create the `skipper-mcp` user and the sshd rules. |
+| `mcp.authorizedKeys` | list of strings | `[ ]` | ssh public keys allowed to start skipper-mcp; at least one is required. |
+| `mcp.api` | string | `http://127.0.0.1:8080` | skipper's base URL on its `port`. |
+| `mcp.metrics` | string or null | `http://127.0.0.1:9120` | skipper's metrics base URL on its `metrics_port`; `null` leaves out `skipper_metrics`. |
+| `mcp.hostHeader` | string or null | `null` | `Host` header to send; set it to a name in `allowed_hosts` when `skipper.yml` sets that list. |
+| `mcp.extraArgs` | list of strings | `[ ]` | Further flags, e.g. `[ "--no-container-logs" ]`. |
+
+Keep `mcp.api` and `mcp.metrics` in step with `port` and `metrics_port` in `skipper.yml`; the module does not read that file. A host whose `sshd_config` sets `AllowUsers` or `AllowGroups` must list `skipper-mcp` there too.
+
+The service's systemd sandboxing does not apply here: sshd starts skipper-mcp as the `skipper-mcp` user, which can reach skipper's ports and nothing it needs a group for.
+
 ### Host Without Docker
 
 A host that has no Docker Compose stacks and only rebuilds itself through `nixos_rebuild` sets:

@@ -21,8 +21,12 @@ const (
 	pathDeploys  = "/api/v1/deploys"
 	pathAudit    = "/api/v1/audit"
 	pathLogs     = "/api/v1/logs"
+	// pathMetrics is on skipper's separate metrics listener.
+	pathMetrics = "/metrics"
 	// pathContainerLogs is followed by the stack name.
 	pathContainerLogs = "/api/container-logs/"
+	// pathPeers is followed by the peer name and a proxied route (ADR-0048).
+	pathPeers = "/api/peers/"
 )
 
 // Client limits per request: a timeout and a refused body size.
@@ -44,12 +48,22 @@ type Client struct {
 
 // NewClient returns a client for the API at api (scheme and host only) sending hostHeader, default the api host.
 func NewClient(api, hostHeader string) (*Client, error) {
-	u, err := url.Parse(api)
+	return newClient("--api", api, "http://127.0.0.1:8080", hostHeader)
+}
+
+// NewMetricsClient returns a client for skipper's metrics listener at base (scheme and host only).
+func NewMetricsClient(base string) (*Client, error) {
+	return newClient("--metrics", base, "http://127.0.0.1:9120", "")
+}
+
+// newClient validates raw, given as flag, and names example in its errors.
+func newClient(flag, raw, example, hostHeader string) (*Client, error) {
+	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("--api %q: want an http(s) base URL such as http://127.0.0.1:8080", api)
+		return nil, fmt.Errorf("%s %q: want an http(s) base URL such as %s", flag, raw, example)
 	}
 	if strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.User != nil {
-		return nil, fmt.Errorf("--api %q: give scheme and host only, no path, query or credentials", api)
+		return nil, fmt.Errorf("%s %q: give scheme and host only, no path, query or credentials", flag, raw)
 	}
 	u.Path = ""
 	if hostHeader == "" {
@@ -70,17 +84,36 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	body, err := readAnswer(resp.Body, path)
 	if err != nil {
-		return fmt.Errorf("GET %s: reading the answer: %w", path, err)
-	}
-	if len(body) > maxResponseBytes {
-		return fmt.Errorf("GET %s: answer exceeds %d bytes", path, maxResponseBytes)
+		return err
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("GET %s: decoding the answer: %w", path, err)
 	}
 	return nil
+}
+
+// read returns the raw answer of GET path.
+func (c *Client) read(ctx context.Context, path, accept string) ([]byte, error) {
+	resp, err := c.open(ctx, path, nil, accept)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return readAnswer(resp.Body, path)
+}
+
+// readAnswer reads the body of GET path, refused beyond maxResponseBytes.
+func readAnswer(r io.Reader, path string) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, maxResponseBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("GET %s: reading the answer: %w", path, err)
+	}
+	if len(body) > maxResponseBytes {
+		return nil, fmt.Errorf("GET %s: answer exceeds %d bytes", path, maxResponseBytes)
+	}
+	return body, nil
 }
 
 // open sends GET path?query and returns a 200 response; any other status becomes a statusError.
@@ -170,6 +203,16 @@ func statusError(path string, status int, body string) error {
 
 // containerLogsPath is the unescaped container-log stream path of one stack; open escapes it.
 func containerLogsPath(stack string) string { return pathContainerLogs + stack }
+
+// peerDiffsPath is the primary's proxy of one peer event's diffs and commits.
+func peerDiffsPath(peer string, id int64) string {
+	return pathPeers + peer + "/events/" + strconv.FormatInt(id, 10) + "/diffs"
+}
+
+// peerContainerLogsPath is the primary's proxy of a peer stack's container-log stream.
+func peerContainerLogsPath(peer, stack string) string {
+	return pathPeers + peer + "/container-logs/" + stack
+}
 
 // deployPath is the path of one deploy event.
 func deployPath(id int64) string { return pathDeploys + "/" + strconv.FormatInt(id, 10) }

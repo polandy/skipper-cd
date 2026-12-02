@@ -129,6 +129,9 @@ type deploySummary struct {
 	RepeatCount     int                         `json:"repeat_count,omitempty"`
 	FirstSeen       *time.Time                  `json:"first_seen,omitempty"`
 	HasDiffs        bool                        `json:"has_diffs,omitempty"`
+	// Commit and ChangedFileCount come from a peer's audit record, which lists no files.
+	Commit           string `json:"commit,omitempty"`
+	ChangedFileCount int    `json:"changed_file_count,omitempty"`
 }
 
 // shrink halves the longest of the event's lists.

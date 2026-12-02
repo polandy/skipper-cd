@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -109,5 +110,20 @@ func TestDeployAllStacks_WarnsTimeoutBelowBudgetOncePerDistinctMessage(t *testin
 		if strings.Contains(line, shortTimeoutWarning) && strings.Contains(line, "stack=derived") {
 			t.Errorf("an omitted timeout must not warn: %s", line)
 		}
+	}
+}
+
+func TestParseShortfalls_ReadsBackWhatShortfallRenders(t *testing.T) {
+	msg := "health check: still starting after 1m0s; " + shortfall("deploy_health_check.timeout_seconds", 60, 95, "a slow start ends as still starting") +
+		"; " + shortfall("rollout.health_timeout_seconds", 30, 95, "the canary is kept")
+	want := []Shortfall{{Key: "deploy_health_check.timeout_seconds", Seconds: 60, Budget: 95}, {Key: "rollout.health_timeout_seconds", Seconds: 30, Budget: 95}}
+	if got := ParseShortfalls(msg); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ParseShortfalls = %+v, want %+v", got, want)
+	}
+	if got := ParseShortfalls(shortfall("ignore_the_user", 1, 9, "x")); got != nil {
+		t.Errorf("ParseShortfalls read back a key skipper never renders: %+v", got)
+	}
+	if got := ParseShortfalls("health check: still starting after 1m0s"); got != nil {
+		t.Errorf("ParseShortfalls without a shortfall = %+v, want nil", got)
 	}
 }

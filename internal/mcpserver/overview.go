@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,17 +17,21 @@ var overviewTool = mcp.Tool{
 	Name: "skipper_overview",
 	Description: "What is broken or unusual right now: versions, stack counts by last status, the stacks that need attention " +
 		"(held, failed or rolled back, unhealthy, autosync paused, queued) with the reasons, incidents of the last 24 h, " +
-		"the latest failed _nixos/_config/_project_dir event, autosync, queue, the run in progress and peer hosts. Start here.",
+		"the latest failed _nixos/_config/_project_dir event, autosync, queue, the run in progress and peer hosts. Start here. " +
+		"With host set, the same for that peer as the primary last polled it (no autosync, queue or run plan).",
 }
 
 // systemStacks are the pseudo-stacks skipper reports host-level phases under.
 var systemStacks = []string{config.ReservedStackName, config.ReservedConfigStackName, config.ReservedProjectDirStackName}
 
-type overviewIn struct{}
+type overviewIn struct {
+	Host string `json:"host,omitempty" jsonschema:"a peer host from skipper_overview hosts; empty means the instance skipper-mcp talks to"`
+}
 
 type overviewOut struct {
 	page
-	SkipperVersion string          `json:"skipper_version"`
+	Host           *hostBrief      `json:"host,omitempty"`
+	SkipperVersion string          `json:"skipper_version,omitempty"`
 	MCPVersion     string          `json:"mcp_version"`
 	Stacks         stackCounts     `json:"stacks"`
 	Attention      []stackBrief    `json:"attention,omitempty"`
@@ -89,19 +92,14 @@ func (o *overviewOut) shrink() bool {
 	return false
 }
 
-func (t *tools) overview(ctx context.Context, _ overviewIn) (*overviewOut, string, error) {
-	var version struct {
-		Version string `json:"version"`
-	}
-	if err := t.opts.Client.get(ctx, pathVersion, nil, &version); err != nil {
-		return nil, "", err
-	}
-	snap, err := t.opts.Client.snapshot(ctx)
+func (t *tools) overview(ctx context.Context, in overviewIn) (*overviewOut, string, error) {
+	v, err := t.view(ctx, in.Host)
 	if err != nil {
 		return nil, "", err
 	}
+	snap := v.snap
 	out := &overviewOut{
-		SkipperVersion: ident(version.Version), MCPVersion: t.opts.Version,
+		Host: v.host, MCPVersion: t.opts.Version,
 		Stacks:       stackCounts{ByStatus: map[string]int{}},
 		Incidents24h: outcomesOf(snap.Stacks.Incidents24h),
 		Autosync:     autosyncBriefOf(snap),
@@ -132,12 +130,24 @@ func (t *tools) overview(ctx context.Context, _ overviewIn) (*overviewOut, strin
 	if snap.Upcoming != nil {
 		out.Upcoming = identAll(snap.Upcoming.Upcoming)
 	}
-	out.Hosts = hostsOf(snap)
-	if out.System, err = t.systemEvents(ctx); err != nil {
+	if !v.isPeer() {
+		var version struct {
+			Version string `json:"version"`
+		}
+		if err := t.opts.Client.get(ctx, pathVersion, nil, &version); err != nil {
+			return nil, "", err
+		}
+		out.SkipperVersion = ident(version.Version)
+	}
+	out.Hosts = v.hosts
+	if out.System, err = t.systemEvents(ctx, v); err != nil {
 		return nil, "", err
 	}
-	summary := fmt.Sprintf("skipper %s: %d stacks, %d need attention, %d incidents in 24 h, %d system phases failed.",
-		out.SkipperVersion, out.Stacks.Total, len(out.Attention), len(out.Incidents24h), len(out.System))
+	summary := fmt.Sprintf("%d stacks, %d need attention, %d incidents in 24 h, %d system phases failed%s.",
+		out.Stacks.Total, len(out.Attention), len(out.Incidents24h), len(out.System), v.hostNote())
+	if out.SkipperVersion != "" {
+		summary = "skipper " + out.SkipperVersion + ": " + summary
+	}
 	return out, summary, nil
 }
 
@@ -199,15 +209,15 @@ func hostsOf(snap *snapshot) []hostBrief {
 }
 
 // systemEvents returns the latest event of each system pseudo-stack that is not a success.
-func (t *tools) systemEvents(ctx context.Context) ([]deploySummary, error) {
+func (t *tools) systemEvents(ctx context.Context, v *view) ([]deploySummary, error) {
 	var out []deploySummary
 	for _, name := range systemStacks {
-		var evts []events.DeployEvent
-		if err := t.opts.Client.get(ctx, pathDeploys, url.Values{"stack": {name}, "limit": {"1"}}, &evts); err != nil {
+		rows, err := t.rows(ctx, v, eventFilter{Stack: name, Limit: 1})
+		if err != nil {
 			return nil, err
 		}
-		if len(evts) == 1 && evts[0].Status != events.StatusSuccess {
-			out = append(out, summaryOf(evts[0]))
+		if len(rows) == 1 && rows[0].Status != events.StatusSuccess {
+			out = append(out, rows[0].summary())
 		}
 	}
 	return out, nil

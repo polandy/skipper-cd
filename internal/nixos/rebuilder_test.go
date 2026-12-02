@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -418,5 +419,25 @@ func TestDiffHashes_IgnoresReservedDrvKey(t *testing.T) {
 	prev := map[string]string{"/repo/flake.nix": "abc", SystemDrvKey: "/nix/store/old.drv"}
 	if changed := DiffHashes(current, prev); changed != nil {
 		t.Errorf("the reserved derivation key must never read as a changed file, got %v", changed)
+	}
+}
+
+func TestParseUnitsFailed_ReadsBackTheError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  UnitsFailedError
+	}{
+		{"named", UnitsFailedError{Unit: "skipper-nixos-rebuild-1.service", Units: []string{"nginx.service", "acme-x.service"}}},
+		{"unnamed", UnitsFailedError{Unit: "skipper-nixos-rebuild-1.service"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			units, ok := ParseUnitsFailed("nixos-rebuild: " + tc.err.Error())
+			if !ok || !reflect.DeepEqual(units, tc.err.Units) {
+				t.Fatalf("ParseUnitsFailed = %v, %v; want %v, true", units, ok, tc.err.Units)
+			}
+		})
+	}
+	if _, ok := ParseUnitsFailed("nixos-rebuild switch failed: exit status 1"); ok {
+		t.Error("ParseUnitsFailed on a plain failure = true")
 	}
 }

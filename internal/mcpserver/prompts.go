@@ -29,6 +29,7 @@ func addPrompts(s *mcp.Server, opts Options) {
 func debugStackText(stack string, containerLogs bool) string {
 	q := fmt.Sprintf("%q", stack)
 	steps := []string{
+		"Call skipper_explain with stack " + q + ": the findings skipper's rules draw, with their evidence and next steps.",
 		"Call skipper_stack with stack " + q + ": its last outcome, a held change and what releases it, autosync and the queue.",
 		"Call skipper_deploys with stack " + q + " to find the newest failed, rolled_back or rolled_back_unhealthy event, then skipper_deploy with its id: the error, the commits and the diffs.",
 		"Call skipper_health with stack " + q + ": which services are unhealthy, starting or stopped, and the images they run.",

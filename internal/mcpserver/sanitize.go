@@ -55,6 +55,17 @@ func clean(text string) string {
 	return strings.Join(lines, "\n")
 }
 
+// proseNamePattern is the character set of a name that may stand in trusted prose: a compose project, service, unit or commit.
+var proseNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$`)
+
+// proseName returns a repo-controlled name when it fits proseNamePattern, else empty, so prose never carries free text.
+func proseName(name string) string {
+	if proseNamePattern.MatchString(name) {
+		return name
+	}
+	return ""
+}
+
 // ident cleans a short repo-controlled name (file, service, image) and caps its length.
 func ident(text string) string {
 	return capRunes(redacted(text), maxIdentRunes, identCutMarker)
