@@ -387,13 +387,13 @@ async function scaffoldWorkspace(opts: StartOptions): Promise<Workspace> {
   const stubDir = join(base, "stub-bin");
   mkdirSync(stubDir, { recursive: true });
   writeFileSync(join(stubDir, "docker"), stubDockerScript, { mode: 0o755 });
-  // Stub the nixos-rebuild transition (ADR-0014) as an instant success: systemd-run returns, the unit reads as gone and not failed.
+  // Stub the nixos-rebuild transition (ADR-0014) as an instant success: systemd-run returns, the unit reads as inactive with Result=success.
   writeFileSync(join(stubDir, "systemd-run"), "#!/bin/sh\nexit 0\n", {
     mode: 0o755,
   });
   writeFileSync(
     join(stubDir, "systemctl"),
-    '#!/bin/sh\ncase " $* " in\n  *" is-active "*) exit 1 ;;\n  *" is-failed "*) exit 1 ;;\n  *) exit 0 ;;\nesac\n',
+    '#!/bin/sh\ncase " $* " in\n  *" ActiveState "*) printf "ActiveState=inactive\\nResult=success\\n" ;;\nesac\nexit 0\n',
     { mode: 0o755 },
   );
 

@@ -31,7 +31,7 @@ func TestDeployAllStacks_AbortsStacksWhenNixOSFails(t *testing.T) {
 	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), composeWithImage("nginx:1.25"))
 
 	runner := &recordingRunner{errOnCommand: "switch"}
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir()})
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir()})
 
 	enabled := true
 	cfg := &config.Config{
@@ -83,6 +83,10 @@ func (r *shutdownAwareRunner) Run(ctx context.Context, dir string, _ []string, n
 	return nil
 }
 
+func (r *shutdownAwareRunner) Output(context.Context, string, string, ...string) ([]byte, error) {
+	return nil, nil
+}
+
 func TestDeployAllStacks_ShutdownDuringRebuildAbortsStackDeploys(t *testing.T) {
 	baseDir := t.TempDir()
 	writeFile(t, filepath.Join(baseDir, "flake.nix"), "{ }")
@@ -95,7 +99,7 @@ func TestDeployAllStacks_ShutdownDuringRebuildAbortsStackDeploys(t *testing.T) {
 	runner := &shutdownAwareRunner{rebuildStarted: make(chan struct{})}
 	shutdownCtx, requestShutdown := context.WithCancel(context.Background())
 	defer requestShutdown()
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir(), ShutdownCtx: shutdownCtx})
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), ShutdownCtx: shutdownCtx})
 
 	enabled := true
 	cfg := &config.Config{
@@ -142,7 +146,7 @@ func TestDeployAllStacks_NixOSSuccessContinuesToDockerStacks(t *testing.T) {
 	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), composeWithImage("nginx:1.25"))
 
 	runner := &recordingRunner{}
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir()})
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir()})
 
 	enabled := true
 	cfg := &config.Config{
@@ -181,7 +185,8 @@ func TestDeployAllStacks_RetriesNixOSRebuildAfterSurvivingFailure(t *testing.T) 
 
 	stateDir := t.TempDir()
 	runner := &recordingRunner{errOnCommand: "switch"}
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: stateDir})
+	clock := newTestClock()
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: stateDir, Now: clock.Now})
 
 	enabled := true
 	cfg := &config.Config{
@@ -202,7 +207,8 @@ func TestDeployAllStacks_RetriesNixOSRebuildAfterSurvivingFailure(t *testing.T) 
 		t.Fatalf("expected _nixos hashes to be reverted after a surviving rebuild failure, got %v", got)
 	}
 
-	// Second run with unchanged nix files must attempt the rebuild again.
+	// Second run with unchanged nix files must attempt the rebuild again once the backoff is over.
+	clock.Advance(preStartBackoffBase)
 	d.DeployAllStacks(context.Background(), cfg)
 
 	attempts := 0
@@ -230,7 +236,7 @@ func TestDeployAllStacks_KeepsNixHashesWhenRebuildAbandonedOnShutdown(t *testing
 	runner := &shutdownAwareRunner{rebuildStarted: make(chan struct{})}
 	shutdownCtx, requestShutdown := context.WithCancel(context.Background())
 	defer requestShutdown()
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: stateDir, ShutdownCtx: shutdownCtx})
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: stateDir, ShutdownCtx: shutdownCtx})
 
 	enabled := true
 	cfg := &config.Config{
@@ -282,6 +288,7 @@ func TestDeployAllStacks_ShutdownDuringRebuildDoesNotEmitFailure(t *testing.T) {
 	defer requestShutdown()
 	d := New(Config{
 		Runner:      runner,
+		Outputter:   runner,
 		RepoDir:     baseDir,
 		StateDir:    stateDir,
 		ShutdownCtx: shutdownCtx,
@@ -336,7 +343,7 @@ func TestRebuildNixOS_ReconcilesInterruptedRebuildIntoSuccess(t *testing.T) {
 
 	runner := &recordingRunner{}
 	var nixStatuses []events.Status
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey {
 			nixStatuses = append(nixStatuses, e.Status)
 		}
@@ -377,7 +384,7 @@ func TestRebuildNixOS_ReconciledSuccessCarriesDiffs(t *testing.T) {
 		nixFile: "diff --git a/flake.nix b/flake.nix\n+changed",
 	}}
 	var reconciled events.DeployEvent
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir(), CommitReader: reader, EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), CommitReader: reader, EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey && e.Status == events.StatusSuccess {
 			reconciled = e
 		}
@@ -468,7 +475,7 @@ func TestDeployAllStacks_PassesNixOSRebuildTimeoutToTheUnit(t *testing.T) {
 	writeFile(t, filepath.Join(baseDir, "flake.nix"), "{ }")
 
 	runner := &recordingRunner{}
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir()})
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir()})
 	enabled := true
 	cfg := &config.Config{
 		RepoURL:       "ssh://git@example.com/repo.git",
@@ -497,15 +504,10 @@ type failedUnitRunner struct {
 	mainStatus string
 }
 
-func (r *failedUnitRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
-	if name == "systemctl" && len(args) > 0 && args[0] == "is-failed" {
-		r.calls = append(r.calls, runCall{dir: dir, name: name, args: args, env: env})
-		return nil // exit 0 == unit is in failed state
-	}
-	return r.recordingRunner.Run(ctx, dir, env, name, args...)
-}
-
 func (r *failedUnitRunner) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	if name == "systemctl" && slices.Contains(args, "ActiveState") {
+		return []byte("ActiveState=failed\nResult=exit-code\n"), nil
+	}
 	switch name {
 	case "systemctl":
 		r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
@@ -540,11 +542,13 @@ func TestDeployAllStacks_RebuildWithFailedUnitsKeepsHashesAndDeploysStacks(t *te
 			stateDir := t.TempDir()
 			runner := &failedUnitRunner{mainStatus: tc.mainStatus}
 			var nixEvents []events.DeployEvent
+			clock := newTestClock()
 			d := New(Config{
 				Runner:    runner,
 				Outputter: runner,
 				RepoDir:   baseDir,
 				StateDir:  stateDir,
+				Now:       clock.Now,
 				EventSink: func(e events.DeployEvent) {
 					if e.Stack == NixosStateKey {
 						nixEvents = append(nixEvents, e)
@@ -580,7 +584,8 @@ func TestDeployAllStacks_RebuildWithFailedUnitsKeepsHashesAndDeploysStacks(t *te
 				t.Errorf("stack phase reached = %v, want %v; calls=%v", deployed, tc.wantApplied, runner.calls)
 			}
 
-			// The next sync rebuilds again only when the switch did not apply.
+			// The next sync rebuilds again only when the switch did not apply, once the backoff is over.
+			clock.Advance(preStartBackoffBase)
 			d.DeployAllStacks(context.Background(), cfg)
 			attempts := 0
 			for _, c := range runner.calls {
@@ -603,7 +608,7 @@ func TestRebuildNixOS_PausedQueuesWithoutRebuilding(t *testing.T) {
 	runner := &recordingRunner{}
 	q := autosync.NewQueue()
 	var nixStatuses []events.Status
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir(), Autosync: autosync.NewController(off(), nil), Queue: q,
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), Autosync: autosync.NewController(off(), nil), Queue: q,
 		EventSink: func(e events.DeployEvent) {
 			if e.Stack == NixosStateKey {
 				nixStatuses = append(nixStatuses, e.Status)
@@ -664,7 +669,7 @@ func TestRebuildNixOS_ReconcileThenRebuildsANewerChange(t *testing.T) {
 
 	runner := &recordingRunner{}
 	var nixStatuses []events.Status
-	d := New(Config{Runner: runner, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey {
 			nixStatuses = append(nixStatuses, e.Status)
 		}

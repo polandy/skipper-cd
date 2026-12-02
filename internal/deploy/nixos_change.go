@@ -12,8 +12,8 @@ import (
 	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
-// errNoOutputter: derivation change detection needs an Outputter for the evaluation's stdout.
-var errNoOutputter = errors.New("nixos_rebuild.change_detection: derivation needs an output-capturing runner (deploy.Config.Outputter)")
+// errNoOutputter: the nixos phase needs an Outputter to evaluate the derivation and to read the rebuild unit's state.
+var errNoOutputter = errors.New("nixos_rebuild: needs an output-capturing runner (deploy.Config.Outputter)")
 
 // systemDrvCache is the last evaluated system derivation and its commit; locked inputs make one evaluation per commit enough (ADR-0065).
 type systemDrvCache struct {

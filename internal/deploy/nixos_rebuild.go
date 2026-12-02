@@ -18,7 +18,7 @@ const NixosStateKey = config.ReservedStackName
 // rebuildNixOSIfChanged runs nixos-rebuild when the host config changed (ADR-0065), pre-saving state since the switch may restart skipper.
 // Returns false when the phase failed and the stack deploys must abort; units failed after an applied switch do not abort.
 func (d *Deployer) rebuildNixOSIfChanged(ctx context.Context, cfg *config.Config, state *persistedState) bool {
-	startTime := time.Now()
+	startTime := d.now()
 
 	sys, ok := d.measureNixSystem(ctx, cfg, state, startTime)
 	if !ok {
@@ -29,13 +29,20 @@ func (d *Deployer) rebuildNixOSIfChanged(ctx context.Context, cfg *config.Config
 		d.skipUnchangedSystem(cfg, state, sys, !reconciled)
 		return true
 	}
+	fingerprint := sys.current.fingerprint()
 
 	// LastDeployedCommit only advances at the end of the run, so it is still the diff base.
 	cs := d.collectChange(ctx, sys.changedFiles, state.LastDeployedCommit, nil)
 	if !d.gateRebuild(sys, cs) {
 		return true
 	}
-	return d.runRebuildRecorded(ctx, cfg, state, sys, cs, startTime)
+	if d.isHeld(NixosStateKey, fingerprint, state, d.now()) {
+		// Live-only like a held stack; the stacks stay aborted, since the host config never applied.
+		logHeld(NixosStateKey, state)
+		d.emit(events.StatusHeld, NixosStateKey, 0, "", cs)
+		return false
+	}
+	return d.runRebuildRecorded(ctx, cfg, state, sys, fingerprint, cs, startTime)
 }
 
 // nixSystem is the host configuration as measured against the recorded state.
@@ -87,6 +94,7 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, state *persi
 // skipUnchangedSystem settles a phase with nothing to rebuild, without a skipped event after a reconciled success.
 func (d *Deployer) skipUnchangedSystem(cfg *config.Config, state *persistedState, sys nixSystem, reportSkipped bool) {
 	d.clearQueued(NixosStateKey)
+	state.release(NixosStateKey) // a reverted config leaves nothing to hold
 	if reportSkipped {
 		metrics.DeploysSkipped.WithLabelValues(NixosStateKey).Inc()
 		d.emit(events.StatusSkipped, NixosStateKey, 0, "", changeSet{})
@@ -108,7 +116,7 @@ func (d *Deployer) gateRebuild(sys nixSystem, cs changeSet) bool {
 }
 
 // runRebuildRecorded pre-saves hashes with an in-flight marker (ADR-0005, ADR-0025), rebuilds and records the outcome; false aborts the stack deploys.
-func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, state *persistedState, sys nixSystem, cs changeSet, startTime time.Time) bool {
+func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, state *persistedState, sys nixSystem, fingerprint string, cs changeSet, startTime time.Time) bool {
 	state.recordStack(NixosStateKey, sys.current)
 	state.markNixOSRebuildInFlight(inFlightMarker(sys.changedFiles))
 	if err := saveDeployState(d.stateDir, state); err != nil {
@@ -116,11 +124,12 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 	}
 
 	if err := d.runNixOSRebuild(ctx, cfg.NixOSRebuild); err != nil {
-		return d.recordFailedRebuild(state, sys, cs, startTime, err)
+		return d.recordFailedRebuild(state, sys, fingerprint, cs, startTime, err)
 	}
 
-	// The marker clear is persisted by the run's end-of-run save.
+	// The marker clear and the hold's release are persisted by the run's end-of-run save.
 	state.clearNixOSRebuildInFlight()
+	state.release(NixosStateKey)
 	metrics.DeploysTriggered.WithLabelValues(NixosStateKey).Inc()
 	metrics.LastDeployTimestamp.WithLabelValues(NixosStateKey).Set(float64(time.Now().Unix()))
 	d.emit(events.StatusSuccess, NixosStateKey, time.Since(startTime), "", cs)
@@ -133,7 +142,7 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 }
 
 // recordFailedRebuild settles a failed rebuild and reports whether the stack deploys may still run.
-func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, cs changeSet, startTime time.Time, err error) bool {
+func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, fingerprint string, cs changeSet, startTime time.Time, err error) bool {
 	if d.shutdownRequested() {
 		// A self-restart, not a failure: keep hashes and marker for the next startup (ADR-0014, ADR-0025).
 		slog.Warn("shutdown during nixos-rebuild: the rebuild keeps running in its transient unit; stack deploys abort and reconcile on the next sync", "err", err)
@@ -142,11 +151,16 @@ func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, cs 
 	appliedWithFailedUnits := errors.Is(err, nixos.ErrActivatedUnitsFailed)
 	if appliedWithFailedUnits {
 		// Applied: keep the hashes; a rebuild cannot fix the units, and one waiting on a stack needs the stack phase (ADR-0071).
+		state.release(NixosStateKey)
 		slog.Error("nixos-rebuild activated the new configuration but units failed; continuing with the stack deploys", "err", err)
 	} else {
 		// Never applied: revert so the next sync retries (ADR-0015).
 		slog.Error("nixos-rebuild failed, aborting all stack deploys", "err", err)
 		state.revertStack(NixosStateKey, sys.recorded)
+		// Back off like a pre-start stack failure, so a broken config is not rebuilt on every tick (ADR-0064).
+		h := state.recordPreStartFailure(NixosStateKey, fingerprint, startTime, d.now(), newestCommit(cs))
+		logPreStartFailure(NixosStateKey, h)
+		d.publishHeld(state)
 	}
 	state.clearNixOSRebuildInFlight()
 	if err := saveDeployState(d.stateDir, state); err != nil {
@@ -179,6 +193,9 @@ func (d *Deployer) runNixOSRebuild(ctx context.Context, rebuild *config.NixOSReb
 		ctx, cancel = context.WithCancel(ctx)
 		defer cancel()
 		defer context.AfterFunc(d.shutdownCtx, cancel)()
+	}
+	if d.outputter == nil {
+		return errNoOutputter
 	}
 	return nixos.New(d.runner, d.outputter).Rebuild(ctx, d.repoDir, rebuild.Flake, rebuild.Timeout())
 }

@@ -813,7 +813,8 @@ func TestRebuildNixOS_SuccessEventIncludesDiffs(t *testing.T) {
 		},
 	}
 	var successEvt *events.DeployEvent
-	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
+	nixRunner := &recordingRunner{}
+	d := New(Config{Runner: nixRunner, Outputter: nixRunner, CommitReader: cr, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey && e.Status == events.StatusSuccess {
 			successEvt = &e
 		}

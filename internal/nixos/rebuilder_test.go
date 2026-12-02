@@ -8,18 +8,23 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
-// fakeUnitRunner scripts the unit lifecycle: active for activePolls probes, then is-failed reports unitFailed.
+// fakeUnitRunner scripts the unit lifecycle: active for activePolls state reads, then ended failed or inactive.
 type fakeUnitRunner struct {
 	calls       []runCall
 	failStart   bool // make the systemd-run start fail
-	activePolls int  // how many is-active probes report "active" before inactive
-	unitFailed  bool // is-failed result once the unit is inactive
+	activePolls int  // how many state reads report "active" before the unit ends
+	unitFailed  bool // the unit ends failed instead of inactive
 	activeSeen  int
 	onCall      func(name string, args []string)
+	endState    string // overrides the ended unit's state read, e.g. a different Result
+	stateErr    error  // fails every state read
 
 	unitShow    string // `systemctl show` stdout for the ended unit
 	journal     string // `journalctl` stdout for the unit's invocation
@@ -38,30 +43,17 @@ func (r *fakeUnitRunner) Run(_ context.Context, dir string, _ []string, name str
 	if r.onCall != nil {
 		r.onCall(name, args)
 	}
-	switch {
-	case name == "systemd-run":
-		if r.failStart {
-			return errors.New("simulated systemd-run start failure")
-		}
-		return nil
-	case name == "systemctl" && len(args) > 0 && args[0] == "is-active":
-		r.activeSeen++
-		if r.activeSeen <= r.activePolls {
-			return nil // still active
-		}
-		return errors.New("inactive")
-	case name == "systemctl" && len(args) > 0 && args[0] == "is-failed":
-		if r.unitFailed {
-			return nil // exit 0 == unit is in failed state
-		}
-		return errors.New("not failed")
-	default: // reset-failed and anything else succeed silently
-		return nil
+	if name == "systemd-run" && r.failStart {
+		return errors.New("simulated systemd-run start failure")
 	}
+	return nil // reset-failed and anything else succeed silently
 }
 
 // Output serves a failed unit's properties and journal.
 func (r *fakeUnitRunner) Output(_ context.Context, dir string, name string, args ...string) ([]byte, error) {
+	if slices.Contains(args, "ActiveState") {
+		return r.readState(name, args)
+	}
 	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
 	if r.outputErr != nil {
 		return nil, r.outputErr
@@ -73,6 +65,27 @@ func (r *fakeUnitRunner) Output(_ context.Context, dir string, name string, args
 		return []byte(r.journal), nil
 	}
 	return nil, errors.New("unexpected output command " + name)
+}
+
+// readState serves the unit-state poll and records it as a call.
+func (r *fakeUnitRunner) readState(name string, args []string) ([]byte, error) {
+	r.calls = append(r.calls, runCall{name: name, args: args})
+	if r.onCall != nil {
+		r.onCall(name, args)
+	}
+	if r.stateErr != nil {
+		return nil, r.stateErr
+	}
+	r.activeSeen++
+	switch {
+	case r.activeSeen <= r.activePolls:
+		return []byte("ActiveState=active\nResult=success\n"), nil
+	case r.endState != "":
+		return []byte(r.endState), nil
+	case r.unitFailed:
+		return []byte("ActiveState=failed\nResult=exit-code\n"), nil
+	}
+	return []byte("ActiveState=inactive\nResult=success\n"), nil
 }
 
 // callNames returns the command names in call order, for asserting sequence.
@@ -128,6 +141,19 @@ func TestHashFiles_IgnoresNonNixFiles(t *testing.T) {
 
 	if len(hashes) != 1 {
 		t.Errorf("expected 1 hashed file (flake.nix only), got %d: %v", len(hashes), hashes)
+	}
+}
+
+func TestHashFiles_FailsOnANixFileThatIsNotRegular(t *testing.T) {
+	dir := t.TempDir()
+	if err := syscall.Mkfifo(filepath.Join(dir, "trap.nix"), 0o644); err != nil {
+		t.Skipf("no FIFO support: %v", err)
+	}
+
+	_, err := HashFiles(dir)
+
+	if !errors.Is(err, regularfile.ErrNotRegular) {
+		t.Fatalf("expected ErrNotRegular instead of a hang or a hash, got %v", err)
 	}
 }
 
@@ -205,8 +231,8 @@ func TestRebuild_StartsFireAndForgetTransientUnitThenReportsSuccess(t *testing.T
 		t.Errorf("expected dir %s, got %s", dir, c.dir)
 	}
 	// It actually polled the unit before returning success.
-	if !runner.hasCall("systemctl", "is-active") {
-		t.Errorf("expected is-active polling, got calls=%v", runner.calls)
+	if !runner.hasCall("systemctl", "ActiveState") {
+		t.Errorf("expected unit state polling, got calls=%v", runner.calls)
 	}
 }
 
@@ -219,8 +245,8 @@ func TestRebuild_ReturnsErrorWhenUnitFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when the rebuild unit ends failed")
 	}
-	if !runner.hasCall("systemctl", "is-failed") {
-		t.Errorf("expected an is-failed probe, got calls=%v", runner.calls)
+	if !runner.hasCall("systemctl", "ActiveState") {
+		t.Errorf("expected a unit state read, got calls=%v", runner.calls)
 	}
 }
 
@@ -362,15 +388,128 @@ func TestRebuild_UnreadableUnitStatusStaysARebuildFailure(t *testing.T) {
 	}
 }
 
-func TestRebuild_WithoutAnOutputterAFailedUnitStaysARebuildFailure(t *testing.T) {
-	runner := &fakeUnitRunner{activePolls: 1, unitFailed: true, unitShow: "ExecMainStatus=4\n"}
+func TestRebuild_WithoutAnOutputterTheUnitStateCannotBeRead(t *testing.T) {
+	runner := &fakeUnitRunner{}
 	r := New(runner, nil)
 	r.pollInterval = 0
 
 	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
 
-	if err == nil || errors.Is(err, ErrActivatedUnitsFailed) {
-		t.Fatalf("expected a plain rebuild failure, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "no output-capturing runner") {
+		t.Fatalf("expected the missing outputter named, got %v", err)
+	}
+}
+
+func TestRebuild_UnitStateReadsDecideTheOutcome(t *testing.T) {
+	for name, tc := range map[string]struct {
+		endState string
+		wantErr  bool
+	}{
+		"inactive with success":            {endState: "ActiveState=inactive\nResult=success\n"},
+		"inactive after a timeout":         {endState: "ActiveState=inactive\nResult=timeout\n", wantErr: true},
+		"inactive after a signal":          {endState: "ActiveState=inactive\nResult=signal\n", wantErr: true},
+		"failed":                           {endState: "ActiveState=failed\nResult=exit-code\n", wantErr: true},
+		"failed without a result":          {endState: "ActiveState=failed\n", wantErr: true},
+		"inactive without a result (gc'd)": {endState: "ActiveState=inactive\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runner := &fakeUnitRunner{activePolls: 1, endState: tc.endState}
+			r := New(runner, runner)
+			r.pollInterval = 0
+
+			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestRebuild_KeepsWaitingWhileTheUnitIsActivatingOrStopping(t *testing.T) {
+	states := []string{"activating", "active", "reloading", "deactivating"}
+	runner := &fakeUnitRunner{}
+	reads := 0
+	out := &stateSequence{fakeUnitRunner: runner, states: states, reads: &reads}
+	r := New(out, out)
+	r.pollInterval = 0
+
+	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err != nil {
+		t.Fatalf("expected success once the unit ended inactive, got %v", err)
+	}
+	if reads != len(states)+1 {
+		t.Errorf("state reads = %d, want %d (every transitional state waited out)", reads, len(states)+1)
+	}
+}
+
+// stateSequence serves the listed ActiveStates in order, then the unit ended inactive.
+type stateSequence struct {
+	*fakeUnitRunner
+	states []string
+	reads  *int
+}
+
+func (s *stateSequence) Output(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+	if !slices.Contains(args, "ActiveState") {
+		return s.fakeUnitRunner.Output(ctx, dir, name, args...)
+	}
+	i := *s.reads
+	*s.reads++
+	if i < len(s.states) {
+		return []byte("ActiveState=" + s.states[i] + "\nResult=success\n"), nil
+	}
+	return []byte("ActiveState=inactive\nResult=success\n"), nil
+}
+
+func TestRebuild_AToleratedBlipInTheStateReadDoesNotFailTheRebuild(t *testing.T) {
+	runner := &fakeUnitRunner{}
+	flaky := &flakyState{fakeUnitRunner: runner, failures: maxUnreadablePolls - 1}
+	r := New(flaky, flaky)
+	r.pollInterval = 0
+
+	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err != nil {
+		t.Fatalf("expected success after a few unreadable polls, got %v", err)
+	}
+}
+
+type flakyState struct {
+	*fakeUnitRunner
+	failures int
+}
+
+func (f *flakyState) Output(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+	if slices.Contains(args, "ActiveState") && f.failures > 0 {
+		f.failures--
+		return nil, errors.New("systemctl show failed")
+	}
+	return f.fakeUnitRunner.Output(ctx, dir, name, args...)
+}
+
+func TestRebuild_PersistentlyUnreadableUnitStateFailsInsteadOfLookingFinished(t *testing.T) {
+	runner := &fakeUnitRunner{stateErr: errors.New("systemctl show failed")}
+	r := New(runner, runner)
+	r.pollInterval = 0
+
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+
+	if err == nil || !strings.Contains(err.Error(), "systemctl show failed") {
+		t.Fatalf("expected the read failure surfaced, got %v", err)
+	}
+	if runner.activeSeen != 0 || len(runner.calls) < maxUnreadablePolls {
+		t.Errorf("expected %d state read attempts, got calls=%v", maxUnreadablePolls, runner.calls)
+	}
+}
+
+func TestRebuild_AnAnswerWithoutActiveStateIsNotFinished(t *testing.T) {
+	runner := &fakeUnitRunner{endState: "\n"}
+	runner.activePolls = 0
+	r := New(runner, runner)
+	r.pollInterval = 0
+
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+
+	if err == nil || !strings.Contains(err.Error(), "no ActiveState") {
+		t.Fatalf("expected an unreadable state error, got %v", err)
 	}
 }
 
@@ -379,7 +518,7 @@ func TestRebuild_AbandonsWaitOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	runner := &fakeUnitRunner{activePolls: 1 << 30} // never goes inactive on its own
 	runner.onCall = func(name string, args []string) {
-		if name == "systemctl" && len(args) > 0 && args[0] == "is-active" {
+		if slices.Contains(args, "ActiveState") {
 			cancel() // simulate shutdown arriving during the rebuild
 		}
 	}
@@ -411,6 +550,17 @@ func TestDiffHashes_DetectsChangedAndNewFiles(t *testing.T) {
 	changed := DiffHashes(current, prev)
 	if len(changed) != 2 {
 		t.Fatalf("expected 2 changed files (modified + new), got %d: %v", len(changed), changed)
+	}
+}
+
+func TestDiffHashes_DetectsDeletedFiles(t *testing.T) {
+	current := map[string]string{"/repo/flake.nix": "abc"}
+	prev := map[string]string{"/repo/flake.nix": "abc", "/repo/hosts/old.nix": "gone", SystemDrvKey: "/nix/store/old.drv"}
+
+	changed := DiffHashes(current, prev)
+
+	if !reflect.DeepEqual(changed, []string{"/repo/hosts/old.nix"}) {
+		t.Errorf("a deleted nix file must read as changed (and the drv key never), got %v", changed)
 	}
 }
 
