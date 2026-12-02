@@ -405,6 +405,9 @@ App.deploys = (function () {
     // Skipped is live-only noise; held repeats the failure row every tick, the roster carries the hold (ADR-0062).
     if (evt.status === STATUS.SKIPPED || evt.status === STATUS.HELD) return;
 
+    // A replay after a reconnect without Last-Event-ID repeats rows already on screen.
+    if (tbody.querySelector('.event-row:not(.peer-row)[data-event-id="' + evt.id + '"]')) return;
+
     showTable();
 
     // Voiced to screen readers only after the replay gate opens (T2.8).
