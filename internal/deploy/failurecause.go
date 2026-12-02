@@ -1,6 +1,4 @@
-// Failure cause: the few stderr lines that say why a command failed, condensed
-// into the deploy error so the event, the notification and the audit log name
-// the cause instead of only "exit status 1" (ADR-0063).
+// Failure cause: the stderr lines that say why a command failed, condensed into the deploy error (ADR-0063).
 
 package deploy
 
@@ -15,8 +13,7 @@ import (
 const (
 	// maxCausePart caps each line the cause is built from.
 	maxCausePart = 160
-	// maxCauseCommand caps the command BuildKit quotes in its verdict
-	// (`process "/bin/sh -c …"`): its start identifies it, the rest is noise.
+	// maxCauseCommand caps the command BuildKit quotes in its verdict; its start identifies it.
 	maxCauseCommand = 60
 	// causeSeparator joins the process's own error line to BuildKit's verdict.
 	causeSeparator = " — "
@@ -25,35 +22,26 @@ const (
 var (
 	// ansiEscape matches a CSI escape sequence (colours, cursor movement).
 	ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
-	// buildkitStep matches the step prefix of BuildKit's plain progress
-	// output ("#6 "), capturing the step number.
+	// buildkitStep matches BuildKit's plain-progress step prefix ("#6 ").
 	buildkitStep = regexp.MustCompile(`^#(\d+) `)
-	// elapsedPrefix matches the seconds-since-step-start stamp BuildKit puts
-	// before a step's output ("4.640 "). It differs on every run, so it must
-	// never reach the error text: ADR-0056 collapses a repeat only when the
-	// text is identical.
+	// elapsedPrefix matches BuildKit's per-run elapsed stamp ("4.640 "), stripped so a repeat collapses (ADR-0056).
 	elapsedPrefix = regexp.MustCompile(`^\d+\.\d+ `)
-	// errorLine matches a line that announces an error in the usual spellings
-	// (apt's "E:", "ERROR", "Error response from daemon", "fatal:", …).
+	// errorLine matches a line that announces an error in the usual spellings.
 	errorLine = regexp.MustCompile(`^(E:|ERROR|Error|error|fatal|FATAL|panic:|npm ERR!|failed to solve)`)
 	// quotedCommand matches the command inside BuildKit's verdict.
 	quotedCommand = regexp.MustCompile(`process "(.*)" did not complete`)
 )
 
-// buildkitVerdict is how BuildKit prefixes its one-line verdict on a failed
-// step, after the step number: "#6 ERROR: process … exit code: 100".
+// buildkitVerdict prefixes BuildKit's verdict on a failed step: "#6 ERROR: process … exit code: 100".
 const buildkitVerdict = "ERROR: "
 
-// causeLine is one stderr line with its BuildKit step (empty when the line
-// carries none) split off.
+// causeLine is one stderr line with its BuildKit step split off.
 type causeLine struct {
 	step string
 	text string
 }
 
-// withFailureCause appends the cause a failed command's stderr names to its
-// error. An error that carries no stderr tail (a fake runner, a command that
-// printed nothing) is returned unchanged.
+// withFailureCause appends the cause from a failed command's stderr to its error; without a stderr tail it is unchanged.
 func withFailureCause(err error) error {
 	cause := failureCause(command.StderrTail(err))
 	if cause == "" {
@@ -62,11 +50,7 @@ func withFailureCause(err error) error {
 	return fmt.Errorf("%w: %s", err, cause)
 }
 
-// failureCause condenses a failed command's last stderr lines into one line.
-// For a failed BuildKit step it is the step's first error line plus BuildKit's
-// verdict; otherwise the last line that announces an error, else the last
-// line. Escape sequences, progress redraws and per-run timestamps are removed,
-// so the same failure always yields the same text. "" when nothing is left.
+// failureCause condenses stderr into one stable line: a failed BuildKit step's first error plus the verdict, else the last error line, else the last line.
 func failureCause(tail []string) string {
 	lines := normalizeCauseLines(tail)
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -91,10 +75,7 @@ func failureCause(tail []string) string {
 	return shortenCause(lines[len(lines)-1].text)
 }
 
-// normalizeCauseLines strips escape sequences, all but the last redraw of a
-// carriage-return progress line, the BuildKit step and elapsed-time prefixes,
-// and drops lines left empty or made only of dashes (BuildKit's excerpt
-// frames).
+// normalizeCauseLines strips escapes, progress redraws, step and elapsed prefixes, and drops empty or dash-only lines.
 func normalizeCauseLines(tail []string) []causeLine {
 	out := make([]causeLine, 0, len(tail))
 	for _, raw := range tail {
@@ -115,10 +96,7 @@ func normalizeCauseLines(tail []string) []causeLine {
 	return out
 }
 
-// firstStepError returns the first error line the given BuildKit step's own
-// process printed, or "". The first one, not the last: tools such as apt
-// state the problem first and follow it with "additional context" lines that
-// match the same pattern.
+// firstStepError returns the step's first error line: tools like apt state the problem first, then add context lines.
 func firstStepError(lines []causeLine, step string) string {
 	for _, l := range lines {
 		if l.step == step && errorLine.MatchString(l.text) {
@@ -128,8 +106,7 @@ func firstStepError(lines []causeLine, step string) string {
 	return ""
 }
 
-// shortenQuotedCommand cuts the command BuildKit quotes in its verdict to
-// maxCauseCommand runes.
+// shortenQuotedCommand cuts the quoted command to maxCauseCommand runes.
 func shortenQuotedCommand(s string) string {
 	m := quotedCommand.FindStringSubmatchIndex(s)
 	if m == nil {

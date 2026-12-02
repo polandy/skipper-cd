@@ -19,10 +19,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 )
 
-// The UI has no notion of the repo clone dir, so events must carry repo-relative
-// paths, not the absolute filesystem paths the hashing/diff layers use
-// internally. Both changed_files and the diff-map keys are shortened; paths
-// outside the repo are left untouched.
+// Events carry repo-relative paths (changed_files and diff keys); paths outside the repo stay as they are.
 func TestEmit_ShortensPathsToRepoRelative(t *testing.T) {
 	repoDir := "/var/lib/skipper/repo"
 	inside := repoDir + "/system/host-b/default.nix"
@@ -110,11 +107,7 @@ func TestDeployStack_SkipsWhenUnchanged(t *testing.T) {
 	}
 }
 
-// An unchanged stack must stay off the log at the default level: with the
-// reconcile loop running every few minutes, one line per stack per tick is
-// what buries the lines that matter (and evicts them from the UI's ring).
-// The information is not lost: the skip is still a `skipped` deploy event,
-// is counted in the run summary, and shows in the UI's per-stack state.
+// An unchanged stack logs only at debug: one line per stack per tick would bury the lines that matter.
 func TestDeployStack_SkipIsLoggedAtDebugLevel(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "gitea")
@@ -262,8 +255,7 @@ func TestDeployStack_NoProjectDirectoryRunsFromRepoClone(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Without project_directory, docker compose should run from the repo clone dir
-	// without -f or --project-directory flags.
+	// Without project_directory compose runs in the clone dir with no -f or --project-directory.
 	for _, c := range runner.calls {
 		if c.name != "docker" || !slices.Contains(c.args, "compose") {
 			continue
@@ -638,8 +630,7 @@ func TestTrySyncAndDeployAll_SkipsWhenDeployInProgress(t *testing.T) {
 		Stacks:        []config.Stack{},
 	}
 
-	// Simulate an in-flight deploy by holding the deploy lock, as a running
-	// SyncAndDeployAll would. A reconcile tick must skip, not queue behind it.
+	// Holding the deploy lock stands in for a running deploy; a reconcile tick must skip, not queue.
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -737,10 +728,7 @@ func TestWaitIdle_BlocksUntilRunningDeployFinishes(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), composeWithImage("nginx:1.25"))
 
-	// Deterministic seam instead of a sleep: the runner signals when the deploy
-	// goroutine executes its first command — proof it holds the deploy lock —
-	// and holds every command in flight until the test releases it, so WaitIdle
-	// verifiably starts waiting while the deploy is mid-run.
+	// The runner signals the first command (lock held) and holds it until released, so WaitIdle provably waits mid-run.
 	started := make(chan struct{})
 	proceed := make(chan struct{})
 	var startOnce sync.Once
@@ -771,8 +759,7 @@ func TestWaitIdle_BlocksUntilRunningDeployFinishes(t *testing.T) {
 	go func() {
 		defer close(waitIdleReturned)
 		d.WaitIdle()
-		// WaitIdle must only return after the running deploy released the
-		// lock — by then docker compose up has completed.
+		// WaitIdle returns only after the deploy released the lock, so up has completed.
 		if !upCompleted.Load() {
 			t.Error("WaitIdle returned before the in-flight deploy finished its up")
 		}
@@ -982,8 +969,7 @@ func TestBaseEnv_NoVarsFileReturnsProcessEnvironment(t *testing.T) {
 }
 
 func TestBaseEnv_VarsFileOverridesProcessEnvironment(t *testing.T) {
-	// Invariant 6: vars_file > os.Environ(). exec.Cmd resolves duplicate keys
-	// last-wins, so the vars_file entry must appear after the inherited one.
+	// Invariant 6: exec.Cmd resolves duplicate keys last-wins, so vars_file must come after the inherited entry.
 	t.Setenv("SKIPPER_TEST_VAR", "from-env")
 	varsPath := filepath.Join(t.TempDir(), "vars.env")
 	writeFile(t, varsPath, "# global vars\n\nSKIPPER_TEST_VAR=from-vars\nSKIPPER_TEST_EXTRA=added\n")

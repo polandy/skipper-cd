@@ -8,18 +8,10 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// ConfigStateKey is the reserved event key for repo stack-config failures in
-// stack-discovery mode (ADR-0034), mirroring NixosStateKey. It is exported so
-// the UI wiring can recognize the pseudo-stack. Aliases
-// config.ReservedConfigStackName, the single source of truth for the reserved
-// value.
+// ConfigStateKey is the reserved event key for repo stack-config failures (ADR-0034).
 const ConfigStateKey = config.ReservedConfigStackName
 
-// CurrentStacks returns the most recently discovered stack set (stack
-// discovery, ADR-0034): nil before the first successful discovery and when the
-// stacks are listed explicitly. Out-of-run consumers — the health poller,
-// self-heal, the UI wiring — read the effective stacks through this. Safe for
-// concurrent use.
+// CurrentStacks returns the last discovered stack set, nil before it and when stacks are listed explicitly; concurrent-safe.
 func (d *Deployer) CurrentStacks() []config.Stack {
 	if p := d.discoveredStacks.Load(); p != nil {
 		return p.Stacks
@@ -27,9 +19,7 @@ func (d *Deployer) CurrentStacks() []config.Stack {
 	return nil
 }
 
-// CurrentDisabledStacks returns the names parked via disabled: true in the
-// most recently discovered set, for the UI's disabled line. nil before the
-// first discovery and when the stacks are listed explicitly. Safe for concurrent use.
+// CurrentDisabledStacks returns the stacks parked via disabled: true in the last discovered set; concurrent-safe.
 func (d *Deployer) CurrentDisabledStacks() []string {
 	if p := d.discoveredStacks.Load(); p != nil {
 		return p.Disabled
@@ -37,10 +27,7 @@ func (d *Deployer) CurrentDisabledStacks() []string {
 	return nil
 }
 
-// CurrentProjectDirs returns the recorded stack→project-dir map, for orphan
-// detection (ADR-0036) — it recognizes a removed stack's project even when its
-// dir lay outside stacks_base_dir. Empty before the first run; concurrent-safe.
-// Returns a per-call copy the caller may mutate freely.
+// CurrentProjectDirs returns a copy of the recorded stack→project-dir map, for orphan detection (ADR-0036); concurrent-safe.
 func (d *Deployer) CurrentProjectDirs() map[string]string {
 	if p := d.projectDirs.Load(); p != nil {
 		return maps.Clone(*p)
@@ -48,12 +35,7 @@ func (d *Deployer) CurrentProjectDirs() map[string]string {
 	return map[string]string{}
 }
 
-// CurrentTrackedFiles returns the recorded stack→hashed-path map: for each
-// stack, the input files whose hashes decide whether it redeploys. It answers
-// the roster's "what does skipper watch here, and why has nothing happened"
-// from the same state the decision reads. Paths are as recorded (absolute);
-// empty before the first run. Concurrent-safe. Returns a per-call copy the
-// caller may mutate freely.
+// CurrentTrackedFiles returns a copy of the recorded stack→hashed-path map (absolute paths); concurrent-safe.
 func (d *Deployer) CurrentTrackedFiles() map[string][]string {
 	p := d.trackedFiles.Load()
 	if p == nil {
@@ -66,12 +48,7 @@ func (d *Deployer) CurrentTrackedFiles() map[string][]string {
 	return out
 }
 
-// CurrentRunningImages returns the recorded stack→service→running-image map:
-// what each stack's containers ran after its last successful deploy
-// (ADR-0053), for the out-of-run update check (ADR-0054). Seeded from the
-// persisted state at construction, refreshed after every run. Empty before
-// any deploy has recorded one. Concurrent-safe; returns a per-call copy the
-// caller may mutate freely.
+// CurrentRunningImages returns a copy of the recorded stack→service→running-image map (ADR-0053), for the update check; concurrent-safe.
 func (d *Deployer) CurrentRunningImages() map[string]map[string]string {
 	p := d.runningImagesNow.Load()
 	if p == nil {
@@ -84,8 +61,7 @@ func (d *Deployer) CurrentRunningImages() map[string]map[string]string {
 	return out
 }
 
-// effectiveStack resolves a stack by name from the effective set: the
-// discovered stacks in discovery mode, else the host config's list.
+// effectiveStack resolves a stack by name from the discovered set, else the host config's list.
 func (d *Deployer) effectiveStack(cfg *config.Config, name string) (config.Stack, bool) {
 	if !cfg.StackDiscovery {
 		return cfg.StackByName(name)
@@ -98,10 +74,7 @@ func (d *Deployer) effectiveStack(cfg *config.Config, name string) (config.Stack
 	return config.Stack{}, false
 }
 
-// addStackConfigHash records the stack's effective-config hash under a synthetic
-// per-stack key so a config edit is detected and redeploys that stack. The key
-// is a label, not a file read: as of ADR-0043 the config is host-side, so no git
-// diff exists for it. A stack without a ConfigHash adds nothing.
+// addStackConfigHash records the stack's config hash under a synthetic key so a config edit redeploys it; the key is a label, not a file.
 func (d *Deployer) addStackConfigHash(hashes stackFileHashes, stack config.Stack, stacksBaseDir string) {
 	if stack.ConfigHash == "" {
 		return

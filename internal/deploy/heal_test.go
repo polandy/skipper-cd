@@ -14,8 +14,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// healConfig writes a stack's compose file under a temp base dir and returns a
-// config pointing at it.
+// healConfig writes a stack's compose file under a temp base dir and returns its config.
 func healConfig(t *testing.T, stack string) *config.Config {
 	t.Helper()
 	base := t.TempDir()
@@ -27,8 +26,7 @@ func healConfig(t *testing.T, stack string) *config.Config {
 	return &config.Config{StacksBaseDir: base, Stacks: []config.Stack{{Name: stack}}}
 }
 
-// recordDeployed persists the clone's current inputs of stack as its deployed
-// version at commit, the way a successful deploy leaves the state.
+// recordDeployed persists the clone's current inputs as the deployed version at commit.
 func recordDeployed(t *testing.T, d *Deployer, cfg *config.Config, stack, commit string) {
 	t.Helper()
 	st, _ := d.effectiveStack(cfg, stack)
@@ -44,9 +42,7 @@ func recordDeployed(t *testing.T, d *Deployer, cfg *config.Config, stack, commit
 	}
 }
 
-// composeAtUp records the content of the compose file each `up` applied: the
-// -f argument when given, else the compose file in the call's directory.
-// Read during the call, since a restored file is removed afterwards.
+// composeAtUp records the compose file each `up` applied, read during the call since a restored file is removed afterwards.
 func composeAtUp(t *testing.T, r *recordingRunner) *[]string {
 	t.Helper()
 	applied := &[]string{}
@@ -94,9 +90,7 @@ func TestHealStack_RunsCorrectiveUpWithoutClaimingRecovery(t *testing.T) {
 	}
 	assertCommandNotCalled(t, r.calls, "--wait")
 
-	// An up that exits 0 says nothing about recovery: the healed event waits
-	// for the engine to see the stack healthy (EmitHealed). The recorded up
-	// above is the positive signal that the heal did run.
+	// The healed event waits for EmitHealed; the recorded up above is the positive signal that the heal ran.
 	if len(got) != 0 {
 		t.Fatalf("HealStack must not emit an event of its own, got %+v", got)
 	}
@@ -158,8 +152,7 @@ func TestHealStack_ReturnsErrorWithoutHealedEventOnUpFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error when the corrective up fails")
 	}
-	// A single failed up must not emit a misleading healed (or failed) event —
-	// the engine counts the attempt and only heal_exhausted is terminal.
+	// A failed up emits nothing: the engine counts attempts and only heal_exhausted is terminal.
 	for _, e := range got {
 		if e.Status == events.StatusHealed {
 			t.Fatalf("no healed event expected on a failed up, got %+v", got)
@@ -181,9 +174,7 @@ func TestHealStack_UnknownStack(t *testing.T) {
 	}
 }
 
-// A paused stack with a queued change is healed back to the version it runs,
-// never forward to the queued one (S2, ADR-0029): pause governs git changes,
-// self-heal restores what was last deployed.
+// A paused stack heals back to the version it runs, never forward to the queued one (S2, ADR-0029).
 func TestHealStack_PausedStackWithQueuedChangeRestoresDeployedVersion(t *testing.T) {
 	d, r, q, _ := pausedDeployer(t)
 	d.stateDir = t.TempDir()
@@ -215,8 +206,7 @@ func TestHealStack_PausedStackWithQueuedChangeRestoresDeployedVersion(t *testing
 	}
 }
 
-// A change that failed and was rolled back is held (ADR-0062); a heal must
-// restore the rolled-back version, not re-apply the failing one (S2).
+// A held change (ADR-0062) is not re-applied by a heal; the rolled-back version is restored (S2).
 func TestHealStack_HeldStackRestoresDeployedVersion(t *testing.T) {
 	r := &recordingRunner{}
 	cfg := healConfig(t, "web")
@@ -257,8 +247,7 @@ func TestHealStack_HeldStackRestoresDeployedVersion(t *testing.T) {
 	}
 }
 
-// A pending change outside the compose file cannot be undone by restoring one
-// file, so the heal is deferred: ran=false (no attempt spent), no docker call.
+// A pending change outside the compose file defers the heal: ran=false, no docker call.
 func TestHealStack_DefersWhenAnotherInputHasAPendingChange(t *testing.T) {
 	r := &recordingRunner{}
 	cfg := healConfig(t, "web")
@@ -310,8 +299,7 @@ func TestHealStack_DefersWithoutADeployedVersionToRestore(t *testing.T) {
 	}
 }
 
-// A base commit that cannot be read is a failed attempt, not a deferral: the
-// state says a version exists, so the budget runs and heal_exhausted reports it.
+// An unreadable base commit is a failed attempt, not a deferral, so heal_exhausted can report it.
 func TestHealStack_CountsAnUnreadableBaseCommitAsAFailedAttempt(t *testing.T) {
 	r := &recordingRunner{}
 	cfg := healConfig(t, "web")

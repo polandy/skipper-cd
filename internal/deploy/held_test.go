@@ -16,8 +16,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// heldEnv is one stack ("signal", optionally a dependent "app") wired for full
-// runs whose new version can be made to fail after it started.
+// heldEnv is stack "signal" (optionally a dependent "app") whose new version can fail after it started.
 type heldEnv struct {
 	t           *testing.T
 	d           *Deployer
@@ -26,15 +25,13 @@ type heldEnv struct {
 	stateDir    string
 	composePath string
 	emitted     []events.DeployEvent
-	// failStart fails the deploy's own `up` (the one carrying --remove-orphans);
-	// the rollback's `up` still succeeds.
+	// failStart fails the deploy's own `up` (the one with --remove-orphans); the rollback's still succeeds.
 	failStart bool
 	// failPull fails `pull`, a failure before any container is touched.
 	failPull bool
 	// clock is what the deployer reads as now; advance moves it.
 	clock time.Time
-	// heldAtEmit records, per emitted signal status, whether HeldStacks()
-	// already listed the stack when the event went out.
+	// heldAtEmit records per signal status whether HeldStacks() listed the stack at emit time.
 	heldAtEmit map[events.Status]bool
 }
 
@@ -78,8 +75,7 @@ func newHeldEnv(t *testing.T, stacks ...config.Stack) *heldEnv {
 	return env
 }
 
-// newDeployer builds a deployer over the env's state dir, runner and clock —
-// called again to stand in for a restart.
+// newDeployer builds a deployer over the env's state, runner and clock; calling it again stands in for a restart.
 func (env *heldEnv) newDeployer(files map[string][]byte, repoDir string) *Deployer {
 	return New(Config{
 		Runner:       env.runner,
@@ -104,8 +100,7 @@ func (env *heldEnv) newDeployer(files map[string][]byte, repoDir string) *Deploy
 // advance moves the deployer's clock forward.
 func (env *heldEnv) advance(d time.Duration) { env.clock = env.clock.Add(d) }
 
-// pulls counts the `pull` calls the runner has seen for a stack: the attempt
-// signal for a change that fails before it starts.
+// pulls counts a stack's `pull` calls: the attempt signal for a failure before start.
 func (env *heldEnv) pulls(stack string) int {
 	n := 0
 	for _, c := range env.runner.calls {
@@ -116,8 +111,7 @@ func (env *heldEnv) pulls(stack string) int {
 	return n
 }
 
-// run performs one full run and returns the stack's statuses in emit order,
-// plus how many `up` calls it made for the stack's own deploy.
+// run performs one full run and returns the stack's statuses in order and its deploy `up` count.
 func (env *heldEnv) run(stack string) (statuses []events.Status, deployUps int) {
 	env.t.Helper()
 	env.emitted = nil
@@ -145,8 +139,6 @@ func (env *heldEnv) state() *persistedState {
 	return s
 }
 
-// A change whose new version failed after it started is not retried on the
-// next tick: the run reports it held and never touches the containers.
 func TestDeployAllStacks_HoldsChangeThatRolledBack(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failStart = true
@@ -174,8 +166,7 @@ func TestDeployAllStacks_HoldsChangeThatRolledBack(t *testing.T) {
 	}
 }
 
-// A reader reacting to the failure event (the UI's retry button) must already
-// see the hold, or its retry is rejected as "nothing held".
+// A reader reacting to the failure event (the UI's retry) must already see the hold, or the retry is rejected.
 func TestDeployAllStacks_PublishesHoldBeforeTheFailureEvent(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -221,8 +212,7 @@ func TestDeployAllStacks_NewCommitReleasesHold(t *testing.T) {
 	}
 }
 
-// A retry request deploys the held change once more; failing again holds it
-// again, so one click is one attempt.
+// One retry is one attempt: failing again holds the change again.
 func TestDeployAllStacks_RetryRequestDeploysHeldChangeOnce(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failStart = true
@@ -272,9 +262,7 @@ func TestDeployAllStacks_SuccessfulRetryClearsHold(t *testing.T) {
 	}
 }
 
-// A failure before any container was touched (here: the pull) is usually
-// transient: the change is retried once its backoff has passed, and a retry
-// that succeeds leaves nothing held (ADR-0064).
+// A failure before start is retried after its backoff (ADR-0064); a successful retry leaves nothing held.
 func TestDeployAllStacks_TransientFailureBeforeStartHealsOnRetry(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failPull = true
@@ -297,15 +285,12 @@ func TestDeployAllStacks_TransientFailureBeforeStartHealsOnRetry(t *testing.T) {
 	}
 }
 
-// The incident: a deterministic build failure was rebuilt on every reconcile
-// tick for five hours. Now each attempt waits twice as long as the last, and
-// the third failure holds the change like ADR-0062 does.
+// Each attempt waits twice as long as the last, and the third failure holds the change.
 func TestDeployAllStacks_BacksOffThenHoldsFailureBeforeStart(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failPull = true
 
-	// tick is one reconcile run after advancing the clock by by; it returns the
-	// stack's statuses and how many pull attempts the run made.
+	// tick advances the clock and runs once, returning the statuses and pull attempts.
 	tick := func(by time.Duration) ([]events.Status, int) {
 		env.advance(by)
 		before := env.pulls("signal")
@@ -347,9 +332,8 @@ func TestDeployAllStacks_BacksOffThenHoldsFailureBeforeStart(t *testing.T) {
 	waited("a day after the hold", s, p)
 }
 
-// A backoff is a hold in waiting: the alerting gauge is raised only once the
-// change is held for good.
-// Its own stack name: the gauge is process-global and other tests hold signal.
+// The alerting gauge is raised only once a backoff turns into a final hold.
+// Own stack name: the gauge is process-global and other tests hold signal.
 func TestDeployAllStacks_HeldGaugeOnlyForAHoldThatNeedsAnOperator(t *testing.T) {
 	const stack = "gauge-backoff"
 	metrics.StackHeld.DeleteLabelValues(stack) // process-global: a repeat run starts clean
@@ -425,8 +409,6 @@ func TestDeployAllStacks_RetryRequestSkipsTheBackoff(t *testing.T) {
 	}
 }
 
-// A change held after its attempts were used up is released by a retry like
-// any hold, and a retry that fails again holds it again.
 func TestDeployAllStacks_RetryOfHoldAfterFailuresBeforeStart(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failPull = true
@@ -478,9 +460,7 @@ func TestDeployAllStacks_RevertReleasesBackoff(t *testing.T) {
 	}
 }
 
-// The backoff survives a restart: the attempt count and the next attempt are
-// in state.yaml, so a restarted skipper neither retries early nor forgets
-// how many attempts were made.
+// Attempts and the next attempt live in state.yaml, so a restart neither retries early nor resets the count.
 func TestDeployAllStacks_BackoffSurvivesRestart(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failPull = true
@@ -503,8 +483,7 @@ func TestDeployAllStacks_BackoffSurvivesRestart(t *testing.T) {
 	}
 }
 
-// A build cut short by shutdown says nothing about the change: it is not
-// counted as an attempt.
+// A build cut short by shutdown is not counted as an attempt.
 func TestDeployAllStacks_ShutdownDuringDeployIsNotAnAttempt(t *testing.T) {
 	env := newHeldEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -521,9 +500,7 @@ func TestDeployAllStacks_ShutdownDuringDeployIsNotAnAttempt(t *testing.T) {
 	}
 }
 
-// With rollback disabled the failed version is left running and the event is
-// a plain failed — but the new version did fail after it started, so the change
-// is held all the same.
+// With rollback off the event is a plain failed, but the change is held all the same.
 func TestDeployAllStacks_HoldsFailedStartWithRollbackDisabled(t *testing.T) {
 	env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(config.RollbackNever)})
 	env.failStart = true
@@ -551,8 +528,6 @@ func TestDeployAllStacks_HeldStackBlocksChangedDependents(t *testing.T) {
 	}
 }
 
-// The hold survives a restart: it lives in state.yaml, and a new Deployer
-// seeds its held view from it before any run.
 func TestNew_SeedsHeldViewFromState(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failStart = true

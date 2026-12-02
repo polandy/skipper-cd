@@ -1,7 +1,4 @@
-// Deploy events: turning what a run did into the events the UI, the audit log
-// and the notifications read. Emission, the change context each event carries
-// (diffs and commits since the last deployed commit), and the repo-relative
-// path shortening those events need — the UI has no notion of the clone dir.
+// Deploy events: emission, the change context they carry, and repo-relative paths for display.
 
 package deploy
 
@@ -17,28 +14,19 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// changeSet carries what a deploy is applying: the changed tracked files and
-// their git context (diffs and commits since the last deployed commit). The
-// zero value means "no change context" (e.g. a skipped stack).
+// changeSet carries the changed tracked files and their git context; the zero value means no change context.
 type changeSet struct {
 	files        []string
 	diffs        map[string]string
 	commits      []events.CommitInfo
 	imageChanges []events.ServiceImageChange
-	// fileChanges attributes each changed file to the services it reaches
-	// (attribution.go, ADR-0059).
+	// fileChanges attributes each changed file to the services it reaches (ADR-0059).
 	fileChanges []events.FileChange
-	// healthGated records that the deploy ran under an effective
-	// deploy_health_check (explicit or inferred from a compose healthcheck), so a
-	// success event says the stack was verified healthy, not just applied.
+	// healthGated marks a deploy run under an effective deploy_health_check, so a success says verified healthy.
 	healthGated bool
 }
 
-// collectChange gathers the full change context for the given changed files:
-// their diffs and the commits that produced them, both against
-// lastDeployedCommit. Diffs and commits are nil when no CommitReader is
-// configured or no previous commit is known. The diffs of files in envFiles
-// carry their keys only (maskEnvDiff).
+// collectChange gathers diffs and commits since lastDeployedCommit; env-file diffs carry keys only.
 func (d *Deployer) collectChange(ctx context.Context, changedFiles []string, lastDeployedCommit string, envFiles map[string]bool) changeSet {
 	return changeSet{
 		files:   changedFiles,
@@ -47,9 +35,7 @@ func (d *Deployer) collectChange(ctx context.Context, changedFiles []string, las
 	}
 }
 
-// emit sends a deploy event to the sink and returns its ID (0 when no
-// sink is configured). The ID lets log lines reference the event, e.g.
-// for diff lookups via /api/events/{id}/diffs.
+// emit sends a deploy event to the sink and returns its ID, 0 without a sink.
 func (d *Deployer) emit(status events.Status, stack string, duration time.Duration, errMsg string, cs changeSet) int64 {
 	if d.eventSink == nil {
 		return 0
@@ -76,12 +62,7 @@ func (d *Deployer) emit(status events.Status, stack string, duration time.Durati
 	return id
 }
 
-// followsRollback reports whether a success event is the retry of a rollback:
-// the stack's newest terminal audit outcome is rolled_back /
-// rolled_back_unhealthy. It runs while emit builds the event — before any sink
-// records this success — so "newest" is exactly the outcome the retry
-// supersedes. The returned event ID is the rollback's (0 once evicted from
-// the bounded history), letting the UI jump to its row.
+// followsRollback reports whether a success retries a rollback, and that rollback's event ID; it runs before any sink records the success.
 func (d *Deployer) followsRollback(stack string) (bool, int64) {
 	if d.lastOutcome == nil {
 		return false, 0
@@ -93,12 +74,7 @@ func (d *Deployer) followsRollback(stack string) (bool, int64) {
 	return true, eventID
 }
 
-// emitDeployFailure counts the error and emits the terminal event that matches
-// how the deploy ended: rolled_back_unhealthy when the restored version also
-// failed its health gate, rolled_back when the rollback recovered, else a plain
-// failed. It carries the same change set a success does, so the UI can show
-// what the failed deploy was applying and render its diff — not just the file
-// paths left over from the deploying row.
+// emitDeployFailure counts the error and emits failed, rolled_back or rolled_back_unhealthy with the change set the deploy was applying.
 func (d *Deployer) emitDeployFailure(stack string, duration time.Duration, err error, cs changeSet) {
 	metrics.DeployErrors.WithLabelValues(stack).Inc()
 	status := failureStatus(err)
@@ -125,8 +101,7 @@ func failureStatus(err error) events.Status {
 	}
 }
 
-// RelToDir returns path relative to dir and whether it lies inside it. An empty
-// dir never matches.
+// RelToDir returns path relative to dir and whether it lies inside it; an empty dir never matches.
 func RelToDir(repoDir, path string) (string, bool) {
 	if repoDir == "" {
 		return "", false
@@ -138,10 +113,7 @@ func RelToDir(repoDir, path string) (string, bool) {
 	return rel, true
 }
 
-// insideRepo reports whether path lies inside the repo clone, for excluding
-// out-of-repo files (e.g. env files under /etc) from git diff/log lookups.
-// With no repo dir configured every path counts as inside — there is nothing
-// to exclude against.
+// insideRepo reports whether path is inside the clone, to keep out-of-repo files out of git lookups; without a repo dir everything is inside.
 func (d *Deployer) insideRepo(path string) bool {
 	if d.repoDir == "" {
 		return true
@@ -150,10 +122,7 @@ func (d *Deployer) insideRepo(path string) bool {
 	return inside
 }
 
-// repoRelative shortens an absolute path under the repo clone to a repo-relative
-// path for display: the hashing and diff layers work in absolute filesystem
-// paths, but the UI has no notion of the repo dir. Paths outside the repo (or
-// when the repo dir is unknown) are returned unchanged.
+// repoRelative shortens a path under the clone for display; other paths are returned unchanged.
 func (d *Deployer) repoRelative(path string) string {
 	if rel, inside := RelToDir(d.repoDir, path); inside {
 		return rel
@@ -161,8 +130,7 @@ func (d *Deployer) repoRelative(path string) string {
 	return path
 }
 
-// repoRelativePaths returns a copy of files with each path shortened to
-// repo-relative for display; nil in, nil out (leaves the caller's slice intact).
+// repoRelativePaths returns a repo-relative copy of files; nil in, nil out.
 func (d *Deployer) repoRelativePaths(files []string) []string {
 	if files == nil {
 		return nil
@@ -186,13 +154,7 @@ func (d *Deployer) publishedDiffs(diffs map[string]string) map[string]string {
 	return out
 }
 
-// EmitHealed records that self-heal restored a stack: its corrective redeploys
-// ran and a later health poll found it healthy again (ADR-0029 amendment).
-// duration is the time from the first redeploy to that recovery. A heal has no
-// changed files, diffs, or commits (the desired version is unchanged), so it
-// carries only the drift that triggered it — the services the UI shows the heal
-// reacted to. Its own path rather than emit's, whose diff/commit params never
-// apply here.
+// EmitHealed records that self-heal restored a stack (ADR-0029 amendment); a heal carries only the drift that triggered it.
 func (d *Deployer) EmitHealed(stack string, duration time.Duration, drift []events.DriftedService) {
 	if d.eventSink == nil {
 		return
@@ -207,11 +169,7 @@ func (d *Deployer) EmitHealed(stack string, duration time.Duration, drift []even
 	})
 }
 
-// EmitHealExhausted records that self-heal gave up on a stack it could not
-// restore after repeated corrective redeploys (ADR-0029). It is routed through
-// the deploy event pipeline so it lands in history, the SSE stream, and
-// notifications like any other terminal outcome, and counts a deploy error for
-// metrics/alerting.
+// EmitHealExhausted records that self-heal gave up on a stack (ADR-0029), through the deploy event pipeline.
 func (d *Deployer) EmitHealExhausted(stack string) {
 	metrics.DeployErrors.WithLabelValues(stack).Inc()
 	d.emit(events.StatusHealExhausted, stack, 0, "self-heal exhausted: still unhealthy after repeated corrective redeploys", changeSet{})
@@ -222,10 +180,7 @@ const (
 	maxDiffTotal   = 50 * 1024 // 50 KB total per event
 )
 
-// collectDiffs collects git diffs for each changed file inside the repo and
-// returns them as a map of file path to diff content. The values in a file of
-// envFiles are masked. Large diffs are truncated. Returns nil when no
-// CommitReader is configured or no previous commit is known.
+// collectDiffs returns file→diff for changed files inside the repo, env files masked, large diffs truncated; nil without a commit reader or base.
 func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, lastDeployedCommit string, envFiles map[string]bool) map[string]string {
 	if d.commitReader == nil || lastDeployedCommit == "" {
 		return nil
@@ -250,9 +205,7 @@ func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, 
 		if len(diff) > maxDiffPerFile {
 			diff = diff[:maxDiffPerFile] + "\n... (truncated)"
 		}
-		// The diff rides along so the console can print it (internal/prettylog):
-		// it is the one surface that cannot fetch it the way the UI does. See
-		// the ADR-0042 amendment for what each sink then makes of it.
+		// The diff rides along for the console, which cannot fetch it like the UI (ADR-0042 amendment).
 		slog.Info("file changed", "file", d.repoRelative(filePath), "diff", diff)
 		if totalSize+len(diff) > maxDiffTotal {
 			remaining := maxDiffTotal - totalSize
@@ -271,11 +224,7 @@ func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, 
 	return result
 }
 
-// collectCommits returns the commits in the range lastDeployedCommit..HEAD that
-// touched the event's changed files (repo-relative story of what shipped), for
-// the diff panel's commit header. Returns nil when no CommitReader is configured,
-// no previous commit is known, or no changed file lives inside the repo clone —
-// mirroring collectDiffs so the header and the diffs stay in lockstep.
+// collectCommits returns the commits since lastDeployedCommit that touched the changed files; nil under the same conditions as collectDiffs.
 func (d *Deployer) collectCommits(ctx context.Context, changedFilePaths []string, lastDeployedCommit string) []events.CommitInfo {
 	if d.commitReader == nil || lastDeployedCommit == "" {
 		return nil

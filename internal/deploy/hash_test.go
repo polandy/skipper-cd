@@ -100,8 +100,7 @@ func TestComputePerFileHashes_RejectsDeviceInWatchDir(t *testing.T) {
 	}
 }
 
-// A FIFO in a watched dir would block the hash, and with it the deploy mutex,
-// forever: a hang here is the bug.
+// A FIFO would block the hash and with it the deploy mutex: a hang here is the bug.
 func TestComputePerFileHashes_RejectsFIFOInWatchDir(t *testing.T) {
 	workDir := makeStackDir(t)
 	watchDir := t.TempDir()

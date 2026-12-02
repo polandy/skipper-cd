@@ -13,11 +13,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
-// hashStackInputs hashes a stack's tracked inputs (Invariant 2). It is their
-// single definition: the deploy path and the run-plan look-ahead both resolve
-// here, so neither can track an input the other misses. cf is nil for an
-// unparseable compose file — no Dockerfile is tracked then. The Dockerfile
-// paths come back because the deploy path needs them again to decide on a build.
+// hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; cf is nil for an unparseable compose file.
 func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (stackFileHashes, []string, error) {
 	var dockerfilePaths []string
 	if cf != nil {
@@ -31,15 +27,10 @@ func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, base
 	return hashes, dockerfilePaths, nil
 }
 
-// maxHashedFileBytes caps one hashed input — far above any plausible compose
-// file, env file, Dockerfile or watched config, low enough that hashing
-// cannot stall the deploy mutex (Invariant 7) on a giant file.
+// maxHashedFileBytes caps one hashed input so a giant file cannot stall the deploy mutex.
 const maxHashedFileBytes = 64 << 20
 
-// computePerFileHashes returns a SHA-256 hash for each tracked file in the stack.
-// Any change to any of these files triggers a new deployment.
-// When varsFile is non-empty, it is included in the hash set so that changes
-// to global variables also trigger redeployment.
+// computePerFileHashes returns a SHA-256 per tracked file, vars_file included when set.
 func computePerFileHashes(ctx context.Context, workDir string, envFiles []string, watchDirs []string, varsFile string, extraFiles []string) (stackFileHashes, error) {
 	filePaths := append([]string{filepath.Join(workDir, compose.FileName)}, envFiles...)
 	if varsFile != "" {
@@ -86,9 +77,7 @@ func changedFiles(current, last stackFileHashes) []string {
 	return changed
 }
 
-// hashFile hashes a regular file of at most maxHashedFileBytes. A symlink is
-// followed (an absolute env file may be a host secret behind one), but its
-// target must be regular too: a FIFO or a device would block or never end.
+// hashFile follows a symlink (an env file may be a host secret behind one) but requires a regular target: a FIFO or device would block.
 func hashFile(ctx context.Context, path string) (string, error) {
 	file, err := regularfile.Open(path, regularfile.FollowLinks)
 	if err != nil {
@@ -107,8 +96,7 @@ func hashFile(ctx context.Context, path string) (string, error) {
 	return fmt.Sprintf("%x", hasher.Sum(nil)), nil
 }
 
-// ctxReader stops a read between chunks once ctx is done, so a shutdown is
-// not held up by a large hash.
+// ctxReader stops between chunks once ctx is done, so shutdown is not held up by a large hash.
 type ctxReader struct {
 	ctx context.Context
 	r   io.Reader

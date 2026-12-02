@@ -11,9 +11,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// The case the feature exists for: a backup sidecar gains two environment
-// variables, which redeploys the whole stack — the row must be able to say only
-// the sidecar moved.
+// A sidecar gaining env vars redeploys the whole stack; only the sidecar may be named.
 func TestDiffComposeServices_NamesOnlyTheServiceWhoseBlockChanged(t *testing.T) {
 	before := `services:
   app:
@@ -71,9 +69,7 @@ func TestDiffComposeServices_IgnoresAnUnchangedFile(t *testing.T) {
 	}
 }
 
-// A change outside the service blocks reaches services this comparison cannot
-// name — an anchor a service only aliases is the classic one — so it must
-// report unattributable rather than name nothing at all.
+// A change outside the service blocks (an aliased anchor) must report unattributable, not name nothing.
 func TestDiffComposeServices_UnattributableWhenSomethingOutsideTheServicesChanged(t *testing.T) {
 	before := `x-common: &common
   restart: unless-stopped
@@ -111,8 +107,7 @@ func TestDiffComposeServices_UnattributableWhenARevisionDoesNotParse(t *testing.
 	}
 }
 
-// attributionFixture builds a stack whose tracked inputs cover every change
-// kind, and returns the deployer, the attribution value and the paths by kind.
+// attributionFixture builds a stack whose tracked inputs cover every change kind.
 type attributionFixture struct {
 	deployer    *Deployer
 	att         attribution
@@ -283,8 +278,7 @@ func TestDockerfileServices_NamesEveryServiceBuildingFromTheFile(t *testing.T) {
 	}
 }
 
-// The whole point of attribution is what a terminal event carries, so assert it
-// through a real deploy rather than only through the helper.
+// Asserted through a real deploy: what matters is what the terminal event carries.
 func TestDeployStack_SuccessEventAttributesTheChangeToItsService(t *testing.T) {
 	repoDir := t.TempDir()
 	stackDir := filepath.Join(repoDir, "mealie")
@@ -326,8 +320,7 @@ func TestDeployStack_SuccessEventAttributesTheChangeToItsService(t *testing.T) {
 	}
 }
 
-// A comment-only edit changes the file but no service definition: the row must
-// not blame a container, and must not claim the change reached every one either.
+// A comment-only compose edit names no service and is not stack-wide either.
 func TestAttributeChanges_ComposeCommentEditNamesNoServiceAndIsNotStackWide(t *testing.T) {
 	f := newAttributionFixture(t, "services:\n  app:\n    image: nginx:1.26\n  builder:\n    build:\n      context: .\n      dockerfile: Dockerfile\n# routine converge\n")
 
@@ -341,9 +334,7 @@ func TestAttributeChanges_ComposeCommentEditNamesNoServiceAndIsNotStackWide(t *t
 	}
 }
 
-// The change set comes from a map walk, so the attribution must impose an order
-// of its own: an unordered one would rewrite the persisted history on every
-// identical run.
+// The change set comes from a map walk; an unordered attribution would rewrite history on every identical run.
 func TestAttributeChanges_IsOrderedByFile(t *testing.T) {
 	f := newAttributionFixture(t, "")
 

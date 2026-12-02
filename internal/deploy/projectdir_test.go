@@ -13,16 +13,13 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// fakeProjectDirSyncer records every fast-forward attempt and answers from a
-// scripted outcome. The call count is the positive signal the ordering and
-// report-once tests assert against.
+// fakeProjectDirSyncer records every fast-forward attempt; the call count is the positive signal.
 type fakeProjectDirSyncer struct {
 	dir      string
 	from, to string
 	err      error
 	calls    int
-	// onCall runs before each answer, so a test can observe what the rest of
-	// the run had done by the time the phase ran.
+	// onCall runs before each answer, to observe the run's progress at that point.
 	onCall func()
 }
 
@@ -36,8 +33,7 @@ func (f *fakeProjectDirSyncer) FastForward(_ context.Context) (string, string, e
 	return f.from, f.to, f.err
 }
 
-// projectDirEnv is a deployer over one real stack with a project-directory
-// syncer wired in.
+// projectDirEnv is a deployer over one stack with a project-directory syncer.
 type projectDirEnv struct {
 	d       *Deployer
 	syncer  *fakeProjectDirSyncer
@@ -97,8 +93,7 @@ func TestSyncProjectDirectory_FastForwardsBeforeAnyStackDeploys(t *testing.T) {
 	var composeCallsAtSync int
 	syncer := &fakeProjectDirSyncer{dir: "/srv/modules", from: "aaa", to: "bbb"}
 	env := newProjectDirEnv(t, syncer)
-	// The whole point of the phase is its position: a container recreated by
-	// this run must read the fast-forwarded file, not the stale one.
+	// A container recreated by this run must read the fast-forwarded file, so the phase runs first.
 	syncer.onCall = func() { composeCallsAtSync = len(env.runner.calls) }
 
 	env.run(t)
@@ -204,9 +199,7 @@ func TestSyncProjectDirectory_LeavesTheCheckoutAloneWhileAutosyncIsPausedGloball
 
 	env.run(t)
 
-	// The run itself still happened — the stacks queue rather than deploy — so
-	// "the fast-forward did not run" is measured against a pass that reached the
-	// phase, not against a run that never started.
+	// The run reached the phase (the stacks queue), so zero calls is a real absence.
 	if syncer.calls != 0 {
 		t.Fatalf("expected the checkout untouched while paused, got %d fast-forwards", syncer.calls)
 	}

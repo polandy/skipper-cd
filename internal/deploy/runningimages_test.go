@@ -15,10 +15,7 @@ import (
 // errFakeOutput stands in for a failing docker read.
 var errFakeOutput = errors.New("docker unavailable")
 
-// The fixtures below are verbatim shapes from a real host (Docker Compose
-// 5.1.4), trimmed to the fields skipper reads. They are the reason this read
-// takes two calls: `images` reports no Service at all, and its Tag is empty for
-// every digest-pinned image — only `ps` knows the service and the reference.
+// Real Docker Compose 5.1.4 shapes: `images` has no Service and an empty Tag for digest-pinned images, hence two reads.
 const (
 	realPSJSON = `[{"Command":"\"/entrypoint.sh\"","Health":"healthy","ID":"098172bde26c","Image":"traefik:v3.7.9@sha256:652929a140a32d7cafafb13c6cdfab5376cfeff800f51397b87b524501ed02a8","Name":"traefik","Service":"app","State":"running"},
 	                {"ID":"aa11bb22cc33","Image":"nextcloud:34-ghostscript","Name":"nextcloud-app","Service":"web","State":"running"}]`
@@ -26,8 +23,7 @@ const (
 	                   {"ID":"sha256:40c2d6f1d8f0aabbccddeeff00112233445566778899aabbccddeeff00112233","ContainerName":"nextcloud-app","Repository":"nextcloud","Tag":"","Platform":"linux/amd64","Size":1024}]`
 )
 
-// outputComposeReads answers the two reads runningImages makes; anything else
-// gets empty output.
+// outputComposeReads answers runningImages' two reads; anything else gets empty output.
 func outputComposeReads(ps, images string) func(int, []string) ([]byte, error) {
 	return func(_ int, args []string) ([]byte, error) {
 		switch {
@@ -48,8 +44,7 @@ func TestRunningImage(t *testing.T) {
 		want string
 	}{
 		{
-			// Already exact: appending an id would bury the tag bump the reference
-			// itself reports.
+			// Already exact: an id would bury the tag bump.
 			name: "digest-pinned reference is kept verbatim",
 			ref:  "traefik:v3.7.9@sha256:652929a140a3",
 			id:   "sha256:0b9520b5460c9c4d",
@@ -63,8 +58,7 @@ func TestRunningImage(t *testing.T) {
 			want: "nextcloud:34-ghostscript@40c2d6f1d8f0",
 		},
 		{
-			// A docker reporting the short id must normalize to the same value as
-			// one reporting the full sha256, or an upgrade reads as a rebuild.
+			// Short and full ids must normalize alike, or an upgrade reads as a rebuild.
 			name: "short id form normalizes to the same value",
 			ref:  "nextcloud:34-ghostscript",
 			id:   "40c2d6f1d8f0",
@@ -112,9 +106,7 @@ func TestRunningImages_JoinsServicesToImageIDs(t *testing.T) {
 	}
 }
 
-// Compose reports no Service on `images`, so a container that `ps` does not
-// account for cannot be attributed to one — it must be dropped, not guessed at
-// from the container name.
+// An image `ps` does not account for cannot be attributed: dropped, not guessed from the container name.
 func TestRunningImages_IgnoresImagesWithoutAMatchingService(t *testing.T) {
 	runner := &recordingRunner{outputFn: outputComposeReads(
 		`[{"Name":"web-app-1","Service":"app","Image":"nginx:1.27"}]`,
@@ -130,8 +122,6 @@ func TestRunningImages_IgnoresImagesWithoutAMatchingService(t *testing.T) {
 	}
 }
 
-// A service whose image id compose did not report still has its reference —
-// which is all a digest-pinned stack needs.
 func TestRunningImages_ServiceWithoutAnImageIDKeepsItsReference(t *testing.T) {
 	runner := &recordingRunner{outputFn: outputComposeReads(
 		`[{"Name":"web-app-1","Service":"app","Image":"nginx:1.27@sha256:abcd"}]`,
@@ -178,8 +168,7 @@ func TestRunningImages_UnavailableReadYieldsNoKnowledge(t *testing.T) {
 			}
 			return []byte(realPSJSON), nil
 		})
-		// Half an answer is worse than none: every floating-tag service would
-		// look like it had just moved to a reference with no id.
+		// Half an answer is worse than none: floating tags would look moved to a reference with no id.
 		if got := read(t, d); got != nil {
 			t.Errorf("a failed images read must report no knowledge, got %v", got)
 		}
@@ -209,8 +198,7 @@ func TestRunningImageDelta_NeedsBothSides(t *testing.T) {
 	})
 
 	t.Run("no baseline", func(t *testing.T) {
-		// Every service would read as newly added, which says nothing about what
-		// this deploy changed — the caller keeps the compose-reference delta.
+		// Every service would read as added; the caller keeps the compose-reference delta.
 		if _, ok := runningImageDelta(current, nil, nil); ok {
 			t.Error("without a recorded baseline the running images must not answer")
 		}
@@ -223,11 +211,7 @@ func TestRunningImageDelta_NeedsBothSides(t *testing.T) {
 	})
 }
 
-// A service can legitimately have no container — a compose profile that is not
-// active, a service scaled to zero — and then `ps` does not list it even though
-// the baseline does. That is not a removal, and reporting "<old> (removed)" for
-// it would be a false claim. A removal is only real when the service is also
-// gone from the compose file.
+// A service without a container (inactive profile, scale zero) is only removed when also gone from the compose file.
 func TestRunningImageDelta_ServiceWithoutContainerIsNotRemoved(t *testing.T) {
 	current := serviceImageByName{"app": "nginx:latest@bbbb"}
 	previous := serviceImageByName{
@@ -266,8 +250,7 @@ func TestRunningImageDelta_ServiceWithoutContainerIsNotRemoved(t *testing.T) {
 	})
 
 	t.Run("no compose parse: the raw delta stands", func(t *testing.T) {
-		// Without the compose file there is no way to tell the two cases apart;
-		// suppressing removals blindly would hide the real ones.
+		// Without the compose file the cases cannot be told apart; hiding removals blindly would hide real ones.
 		got, ok := runningImageDelta(current, previous, nil)
 		if !ok {
 			t.Fatal("expected the running images to answer")

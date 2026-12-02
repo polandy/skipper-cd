@@ -20,8 +20,7 @@ const twoRolledCompose = `services:
     image: postgres:16
 `
 
-// The rolling indicator names each rolled service as its cutover starts — after
-// the in-place up of the rest — and clears to the zero value when the rollout ends.
+// Each rolled service is published as its cutover starts, after the in-place up; the end clears it.
 func TestRollout_PublishesRolloutRunPerService(t *testing.T) {
 	var runs []RolloutRun
 	var callsAtPublish []int
@@ -97,8 +96,7 @@ func TestRollout_NoSinkRecordsNoRolloutRun(t *testing.T) {
 	}
 }
 
-// probeCommitReader records the rolling state the moment the rollback reads the
-// restored compose file — the positive signal that the rollback leg ran.
+// probeCommitReader records the rolling state when the rollback reads the restored compose: the positive signal.
 type probeCommitReader struct {
 	fakeCommitReader
 	d      *Deployer
@@ -110,8 +108,7 @@ func (p *probeCommitReader) FileAtCommit(ctx context.Context, sha, path string) 
 	return p.fakeCommitReader.FileAtCommit(ctx, sha, path)
 }
 
-// A cutover failure that falls back to the git-restore rollback clears the
-// indicator first, so the rollback leg does not read as "rolling".
+// The indicator clears before the git-restore rollback, so it does not read as "rolling".
 func TestRollout_ClearsRolloutRunBeforeGitRestoreRollback(t *testing.T) {
 	cr := &probeCommitReader{}
 	d, runner, run := rolloutSetup(t, rolloutCompose, func(c *Config) {

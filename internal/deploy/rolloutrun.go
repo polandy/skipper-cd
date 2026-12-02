@@ -1,8 +1,6 @@
 package deploy
 
-// RolloutRun is the SSE snapshot of the service a zero-downtime rollout is
-// cutting over (ADR-0040), the zero value when none. Deploys serialize, so at
-// most one runs at a time.
+// RolloutRun is the SSE snapshot of the service a rollout is cutting over (ADR-0040); the zero value means none.
 type RolloutRun struct {
 	Stack   string `json:"stack"`
 	Service string `json:"service"`
@@ -10,8 +8,7 @@ type RolloutRun struct {
 	Total   int    `json:"total"` // number of rolled services
 }
 
-// CurrentRolloutRun returns the last published state so a client connecting
-// mid-rollout sees it. Safe for concurrent use.
+// CurrentRolloutRun returns the last published state, for a client connecting mid-rollout; concurrent-safe.
 func (d *Deployer) CurrentRolloutRun() RolloutRun {
 	if r := d.currentRolloutRun.Load(); r != nil {
 		return *r
@@ -19,8 +16,7 @@ func (d *Deployer) CurrentRolloutRun() RolloutRun {
 	return RolloutRun{}
 }
 
-// publishRolloutRun records the state for late joiners and forwards it to the
-// sink; a no-op without one. The zero value clears the indicator.
+// publishRolloutRun records the state for late joiners and forwards it; the zero value clears it.
 func (d *Deployer) publishRolloutRun(r RolloutRun) {
 	if d.rolloutRunSink == nil {
 		return

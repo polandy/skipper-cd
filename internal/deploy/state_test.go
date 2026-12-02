@@ -70,9 +70,7 @@ func TestSaveDeployState_RoundTripsProjectDirs(t *testing.T) {
 	}
 }
 
-// advanceCommitBases pins a stack that failed this run (recorded, not settled,
-// no base yet) to the global base it had, before that global moves on; settled
-// stacks move to HEAD; reserved run-phase keys never get a base.
+// A stack failing this run is pinned to its prior global base; settled stacks move to HEAD; reserved keys get none.
 func TestAdvanceCommitBases_PinsUnsettledAndAdvancesSettled(t *testing.T) {
 	state := newEmptyState()
 	state.LastDeployedCommit = "old-sha"
@@ -108,8 +106,6 @@ func TestBaseCommitFor_FallsBackToGlobal(t *testing.T) {
 	}
 }
 
-// The per-stack base survives a save/load, and forgetStack drops it with the
-// rest of a removed stack's record.
 func TestStackCommits_RoundTripAndForget(t *testing.T) {
 	dir := t.TempDir()
 	state := newEmptyState()
@@ -132,9 +128,7 @@ func TestStackCommits_RoundTripAndForget(t *testing.T) {
 	}
 }
 
-// A run that dies after one stack must not redeploy it next time: the state
-// on disk already records that stack's hashes and base while the next stack
-// runs, and the stack not yet reached stays unrecorded.
+// A run that dies after one stack must not redeploy it: its hashes and base are on disk before the next stack runs.
 func TestDeployAllStacks_SavesStateAfterEachStack(t *testing.T) {
 	baseDir := t.TempDir()
 	stateDir := t.TempDir()
@@ -178,8 +172,7 @@ func TestDeployAllStacks_SavesStateAfterEachStack(t *testing.T) {
 	}
 }
 
-// Checkpoints write only when the state changed, so an unchanged reconcile
-// tick does not rewrite state.yaml once per stack.
+// An unchanged tick does not rewrite state.yaml once per stack.
 func TestStateCheckpoint_WritesOnlyOnChange(t *testing.T) {
 	dir := t.TempDir()
 	state := newEmptyState()
@@ -206,8 +199,7 @@ func TestStateCheckpoint_WritesOnlyOnChange(t *testing.T) {
 	}
 }
 
-// A bootstrap run is not checkpointed: a kill midway must leave the state
-// empty, so the resumed run is a bootstrap run too and pulls nothing (ADR-0051).
+// A bootstrap run kill must leave state empty, so the resumed run pulls nothing either (ADR-0051).
 func TestDeployAllStacks_BootstrapRunSavesOnlyAtTheEnd(t *testing.T) {
 	baseDir := t.TempDir()
 	stateDir := t.TempDir()

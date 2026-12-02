@@ -25,9 +25,7 @@ func readTail(t *testing.T, name string) []string {
 	return strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 }
 
-// The tails are the build output of the same broken apt pin on two reconcile
-// ticks, as the host journal recorded them: they differ only in BuildKit's
-// per-run elapsed stamps (4.640 vs 4.220).
+// The same broken apt pin on two ticks; the tails differ only in BuildKit's elapsed stamps.
 const aptPinCause = `E: Unable to correct problems, you have held broken packages.` +
 	` — process "/bin/sh -c apt-get update && apt-get install -y ghostscript…" did not complete successfully: exit code: 100`
 
@@ -37,8 +35,7 @@ func TestFailureCause_BuildKitStepNamesProcessErrorAndVerdict(t *testing.T) {
 	}
 }
 
-// ADR-0056 collapses a repeat only when the error text is identical, so the
-// per-run timestamps must not survive into the cause.
+// ADR-0056 collapses only identical error text, so per-run timestamps must not survive into the cause.
 func TestFailureCause_SameFailureOnAnotherRunYieldsSameText(t *testing.T) {
 	first := failureCause(readTail(t, "buildkit-apt-pin-run1.txt"))
 	second := failureCause(readTail(t, "buildkit-apt-pin-run2.txt"))
@@ -132,8 +129,6 @@ func TestWithFailureCause_LeavesErrorsWithoutTailUnchanged(t *testing.T) {
 	}
 }
 
-// The incident this exists for: the event of a failed build named only the
-// exit status, the cause stood in the journal alone.
 func TestDeployStack_FailedBuildEventNamesTheCause(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "nextcloud")

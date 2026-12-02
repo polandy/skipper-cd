@@ -2,14 +2,7 @@ package deploy
 
 import "github.com/polandy/skipper-cd/internal/config"
 
-// LogComposeInvocation returns the working directory, resolved environment, and
-// the leading `docker compose` args (project selection) needed to run a compose
-// subcommand — such as `logs` — against a currently-known stack. It reuses the
-// deploy path's stackRun, env resolution and project selection so a logs read
-// targets exactly the project a deploy would (Invariants 1 and 6). ok is false
-// when the stack is not currently known; the lookup is discovery-aware
-// (Invariant 8). The container-logs handler owns the streaming; this only
-// supplies the invocation.
+// LogComposeInvocation returns the dir, env and leading compose args for a known stack, exactly as a deploy would target it (Invariants 1, 6); ok is false for an unknown stack.
 func (d *Deployer) LogComposeInvocation(cfg *config.Config, name string) (dir string, env, composeArgs []string, ok bool, err error) {
 	stack, ok := d.effectiveStack(cfg, name)
 	if !ok {

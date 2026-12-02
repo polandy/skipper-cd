@@ -1,6 +1,4 @@
-// Package deploy handles pulling updated Docker images and applying
-// docker-compose stacks. Stacks are skipped when their configuration
-// files have not changed since the last deployment.
+// Package deploy applies docker compose stacks whose tracked files changed since the last deployment.
 package deploy
 
 import (
@@ -21,9 +19,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/redact"
 )
 
-// CommitReader retrieves git commit information from the repository.
-// It is used to log file diffs between the last deployed commit and HEAD,
-// and to retrieve old compose files for rollback.
+// CommitReader reads git commits for diffs and for the old compose file on rollback.
 type CommitReader interface {
 	HeadCommitSHA(ctx context.Context) (string, error)
 	DiffSinceCommit(ctx context.Context, fromSHA, filePath string) (string, error)
@@ -31,150 +27,101 @@ type CommitReader interface {
 	FileAtCommit(ctx context.Context, commitSHA, filePath string) ([]byte, error)
 }
 
-// RepoSyncer abstracts the git sync operation so the deployer can
-// coordinate sync + deploy under a single lock.
+// RepoSyncer syncs the clone so sync and deploy run under one lock.
 type RepoSyncer interface {
 	Sync(ctx context.Context) error
 }
 
-// Outputter runs a command and returns its captured stdout — rollout uses it to
-// read `docker compose ps` (the plain Runner is fire-and-forget). command.ShellRunner
-// implements it; nil disables rollout.
+// Outputter runs a command and returns its stdout, for rollout's `docker compose ps` reads.
 type Outputter interface {
 	Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
 }
 
-// Config wires a Deployer. Runner is the only required field; every other
-// nil/zero field disables the corresponding feature, as documented per field.
-// All wiring happens at construction — a built Deployer is immutable apart
-// from its run state, so there is no setup-before-first-deploy ordering to
-// get wrong.
+// Config wires a Deployer; Runner is required, every nil/zero field disables its feature.
 type Config struct {
 	// Runner executes docker/git/nixos commands; tests inject a fake.
 	Runner Runner
 
-	// Outputter captures command stdout for rollout's `docker compose ps` reads;
-	// nil disables rollout. Wire it to a command.ShellRunner.
+	// Outputter feeds rollout's `docker compose ps` reads; nil disables rollout.
 	Outputter Outputter
 
-	// CommitReader enables diff/commit logging and compose-file rollback;
-	// nil disables both.
+	// CommitReader enables diff logging and rollback; nil disables both.
 	CommitReader CommitReader
 
-	// Syncer syncs the repo clone at the start of SyncAndDeployAll; nil when
-	// using DeployAllStacks directly.
+	// Syncer syncs the clone in SyncAndDeployAll; nil when calling DeployAllStacks directly.
 	Syncer RepoSyncer
 
-	// ProjectDirSyncer fast-forwards the project_directory checkout once per
-	// run, before any stack deploys (ADR-0060); nil disables the phase.
+	// ProjectDirSyncer fast-forwards the project_directory checkout once per run (ADR-0060); nil disables it.
 	ProjectDirSyncer ProjectDirSyncer
 
-	// RepoDir is the repo clone directory, used to skip diffs for files
-	// outside the repo and to shorten event paths to repo-relative.
+	// RepoDir is the clone; diffs skip files outside it and event paths are relative to it.
 	RepoDir string
 
-	// StateDir is the directory for state.yaml persistence; "" uses
-	// /var/lib/skipper.
+	// StateDir holds state.yaml; "" uses /var/lib/skipper.
 	StateDir string
 
-	// ShutdownCtx is the process shutdown context. When it fires while a
-	// nixos-rebuild is in flight, the deployer stops waiting for the rebuild —
-	// the rebuild itself keeps running in its transient systemd unit — so a
-	// switch that restarts the skipper service cannot deadlock against the
-	// graceful shutdown (ADR-0014). nil means rebuild waits are never
-	// abandoned.
+	// ShutdownCtx abandons the wait for an in-flight nixos-rebuild on shutdown, so a self-restarting switch cannot deadlock (ADR-0014); nil never abandons.
 	ShutdownCtx context.Context
 
 	// Secrets collects the run's secret env values and masks them out of every event (ADR-0070).
 	Secrets *redact.Secrets
 
-	// EventSink is invoked on every deploy status change; nil disables event
-	// tracking.
+	// EventSink receives every deploy status change; nil disables events.
 	EventSink func(events.DeployEvent)
 
 	// StartEventID seeds the event ID counter (e.g. from persisted history).
 	StartEventID int64
 
-	// Autosync and Queue install the autosync controller and the pending
-	// registry. A nil Autosync means autosync is always on; a nil Queue
-	// disables pending tracking. See docs/user/autosync.md.
+	// Autosync and Queue: a nil Autosync means always on, a nil Queue disables pending tracking.
 	Autosync *autosync.Controller
 	Queue    *autosync.Queue
 
-	// PostRunHook runs once at the end of every deploy run (after state is
-	// saved), e.g. to publish autosync/queue snapshots and refresh gauges.
+	// PostRunHook runs at the end of every completed run, after state is saved.
 	PostRunHook func()
 
-	// RunEndHook runs once when a deploy run ends by any path — after
-	// PostRunHook on a completed run, and also on a run aborted before it
-	// (vars_file, nixos phase, stack discovery), which PostRunHook never sees.
+	// RunEndHook runs when a run ends by any path, including an abort PostRunHook never sees.
 	RunEndHook func()
 
-	// StackSetSink runs as soon as a run has resolved the effective stack set
-	// from the repo (stack-discovery mode only), before any stack deploys. The
-	// set is unknown until then, so without this the UI's roster — and with it
-	// every per-stack affordance derived from the stack config, such as the
-	// hooks badge — would stay empty for the whole first run, however long its
-	// deploys take. nil disables it.
+	// StackSetSink runs once discovery resolved the stack set, before any deploy, so the roster is not empty for the whole first run; nil disables it.
 	StackSetSink func()
 
-	// RunPlanSink receives the run plan whenever it changes: as each stack
-	// begins deploying (carrying the stacks still to come) and once more with
-	// an empty plan when the run ends. nil disables run-plan tracking, so the
-	// upfront planning pass is skipped entirely when the UI is off.
+	// RunPlanSink receives the run plan as each stack begins and an empty plan at the end; nil skips planning.
 	RunPlanSink func(RunPlan)
 
-	// HookRunSink receives the currently-executing deploy hook (ADR-0038), and
-	// the zero value when a phase finishes. nil disables publishing (UI off).
+	// HookRunSink receives the executing deploy hook, the zero value when a phase ends (ADR-0038); nil disables it.
 	HookRunSink func(HookRun)
 
-	// RolloutRunSink receives the service a rollout is cutting over, and the
-	// zero value when the rollout ends. nil disables publishing (UI off).
+	// RolloutRunSink receives the service a rollout is cutting over, the zero value at the end; nil disables it.
 	RolloutRunSink func(RolloutRun)
 
-	// LastOutcome returns a stack's newest terminal audit outcome plus that
-	// outcome's event ID (0 when the event has left the bounded history). A
-	// success event consults it to mark itself as the retry of a rollback
-	// (follows_rollback — UI_SPEC.md "Rollback linkage"). nil disables the
-	// annotation; the field only feeds the UI payload.
+	// LastOutcome returns a stack's newest terminal outcome and its event ID (0 once evicted), so a success can mark a rollback retry; nil disables that.
 	LastOutcome func(stack string) (status events.Status, eventID int64, ok bool)
 
-	// The fields below are timing/probe seams. Zero values use the production
-	// defaults; tests set fakes and small values so waits resolve
-	// deterministically instead of racing wall-clock time.
+	// Timing and probe seams: zero values use production defaults; tests set small ones for deterministic waits.
 
-	// ProbeClient issues the deploy_health_check URL probe requests (ADR-0022);
-	// nil uses a default http.Client.
+	// ProbeClient issues deploy_health_check URL probes (ADR-0022); nil uses an http.Client.
 	ProbeClient HTTPDoer
 
-	// ProbeInterval is the pause between two probe attempts; 0 uses the
-	// 2-second default.
+	// ProbeInterval is the pause between probe attempts; 0 uses 2s.
 	ProbeInterval time.Duration
 
-	// RolloutPollInterval is the pause between `docker compose ps` polls while
-	// waiting for a rollout canary (ADR-0040) or a gated deploy (ADR-0072) to
-	// turn ready; 0 uses the 2-second default.
+	// RolloutPollInterval is the pause between `docker compose ps` polls for a canary or gated deploy; 0 uses 2s.
 	RolloutPollInterval time.Duration
 
-	// RolloutTimeoutOverride forces the canary health-wait deadline; 0 derives
-	// it from the stack's rollout/deploy_health_check config.
+	// RolloutTimeoutOverride forces the canary health deadline; 0 derives it from config.
 	RolloutTimeoutOverride time.Duration
 
-	// RolloutDrainOverride forces the wait between a healthy canary and
-	// draining the old container; 0 uses the stack's rollout.drain_seconds.
+	// RolloutDrainOverride forces the wait before draining the old container; 0 uses rollout.drain_seconds.
 	RolloutDrainOverride time.Duration
 
-	// SyncRetryDelay is the base backoff between two git sync attempts
-	// (ADR-0058); 0 uses defaultSyncRetryDelay.
+	// SyncRetryDelay is the base git sync backoff (ADR-0058); 0 uses defaultSyncRetryDelay.
 	SyncRetryDelay time.Duration
 
-	// Now is the clock the backoff of a change that failed before it started
-	// is measured on (ADR-0064); nil uses time.Now.
+	// Now is the clock for the pre-start failure backoff (ADR-0064); nil uses time.Now.
 	Now func() time.Time
 }
 
-// Deployer orchestrates deployments for all configured stacks. Construct it
-// with New; the Config doc comments describe each collaborator.
+// Deployer orchestrates deployments for all stacks; construct it with New.
 type Deployer struct {
 	// Collaborators fixed at construction, read-only afterwards (see Config).
 	runner           Runner
@@ -205,8 +152,7 @@ type Deployer struct {
 	syncRetryDelay         time.Duration
 	now                    func() time.Time
 
-	// mu serializes deploy runs (Invariant 7); the fields below it are only
-	// touched while it is held.
+	// mu serializes deploy runs (Invariant 7) and guards the fields below.
 	mu             sync.Mutex
 	plan           []string        // stacks planned to deploy this run, in order
 	bootstrapRun   bool            // nothing was recorded yet: converge without force-refreshing images (ADR-0051)
@@ -214,10 +160,7 @@ type Deployer struct {
 	unpinnedImages *configErrorLog // unpinned image references already warned about, per stack
 	shortTimeouts  *configErrorLog // timeouts below the healthcheck budget already warned about, per stack
 	configErrors   *configErrorLog // entry-level config errors already reported, so an unchanged one stays quiet (ADR-0055)
-	// projectDirErrors remembers the project_directory fast-forward's standing
-	// condition under the same report-once rule. Deliberately its own log:
-	// configErrors is cleared against each run's stack-error set, and this
-	// phase runs before that set exists.
+	// projectDirErrors is its own log: configErrors is cleared against a stack-error set this phase runs before.
 	projectDirErrors *configErrorLog
 
 	// Read/written from any goroutine without holding mu.
@@ -286,11 +229,7 @@ func New(cfg Config) *Deployer {
 	}
 	d.nextEventID.Store(cfg.StartEventID)
 
-	// Seed the tracked-file view from the persisted state, so the roster can
-	// answer "what is watched here" from the moment the UI is up rather than
-	// only after a run completes. A failed git sync returns before the deploy
-	// phase, and every stack would otherwise read as never deployed — the one
-	// wrong answer that surface exists to prevent.
+	// Seed the tracked-file view from state so the roster is right before the first run completes, even if the sync fails.
 	if state, err := loadPersistedDeployState(stateDir); err != nil {
 		slog.Warn("could not read deploy state to seed the tracked-file view", "err", err)
 	} else {
@@ -303,23 +242,18 @@ func New(cfg Config) *Deployer {
 	return d
 }
 
-// stackRun bundles the per-stack values resolved once at the start of a
-// stack's deploy (or heal) and threaded through every docker compose
-// invocation, so they travel together instead of as parallel parameters.
+// stackRun bundles the per-stack values resolved once and threaded through every compose call.
 type stackRun struct {
 	stack       config.Stack
 	composePath string   // compose file, always from the repo clone
 	projectDir  string   // --project-directory; "" = compose file's own dir
 	baseEnv     []string // os.Environ() + vars_file (env_files are added per call)
 
-	// extraComposeFiles are layered on top of composePath as further -f files.
-	// Only the apply pipeline sets one, to pin build contexts to the clone.
+	// extraComposeFiles are further -f files; only the apply sets one, to pin build contexts.
 	extraComposeFiles []string
 }
 
-// effectiveProjectDir returns the directory docker compose uses as the project's
-// working_dir label: --project-directory when set, else the compose file's dir
-// (Invariant 1). It is what orphan detection matches against.
+// effectiveProjectDir is compose's working_dir label (Invariant 1), which orphan detection matches.
 func (r stackRun) effectiveProjectDir() string {
 	if r.projectDir != "" {
 		return r.projectDir
@@ -327,8 +261,7 @@ func (r stackRun) effectiveProjectDir() string {
 	return filepath.Dir(r.composePath)
 }
 
-// newStackRun resolves the run values for a stack: the compose file from the
-// repo clone (Invariant 1) and project_directory as the compose project directory.
+// newStackRun resolves the compose file from the clone and project_directory (Invariant 1).
 func newStackRun(stack config.Stack, baseDir string, baseEnv []string) stackRun {
 	return stackRun{
 		stack:       stack,
@@ -338,13 +271,7 @@ func newStackRun(stack config.Stack, baseDir string, baseEnv []string) stackRun 
 	}
 }
 
-// composeInvocation returns the working directory and the leading `compose …`
-// args (project selection) shared by every docker compose call for this stack.
-// A non-empty projectDir is passed as --project-directory so compose uses it
-// for project identity and .env loading; when empty and nothing is layered on,
-// compose runs from the compose file's directory and discovers it there.
-// extraComposeFiles are layered after the stack's own compose file, so their
-// values win — see withClonedBuildContexts.
+// composeInvocation returns the dir and leading `compose` args shared by every call; extra files follow the stack's own, so they win.
 func (r stackRun) composeInvocation() (dir string, args []string) {
 	dir = filepath.Dir(r.composePath)
 	args = []string{"compose"}
@@ -362,8 +289,7 @@ func (r stackRun) composeInvocation() (dir string, args []string) {
 	return dir, args
 }
 
-// resolveEnv returns baseEnv extended with this stack's env_files (Invariant 6:
-// env_files win over vars_file and os.Environ, which baseEnv already holds).
+// resolveEnv returns baseEnv plus the stack's env_files, which win (Invariant 6).
 func (r stackRun) resolveEnv() ([]string, error) {
 	env := make([]string, len(r.baseEnv))
 	copy(env, r.baseEnv)
@@ -386,15 +312,12 @@ func (d *Deployer) resolveEnv(run stackRun) ([]string, error) {
 	return env, err
 }
 
-// isPaused reports whether autosync is currently not effective for the stack.
-// With no controller installed, autosync is always on.
+// isPaused reports whether autosync is not effective for the stack; no controller means always on.
 func (d *Deployer) isPaused(stack string) bool {
 	return d.autosync != nil && !d.autosync.Effective(stack)
 }
 
-// markQueued records a deferred deploy in the pending registry (when
-// installed). It is only reachable after isPaused reported true, which
-// implies d.autosync is non-nil — hence the asymmetric nil-handling.
+// markQueued records a deferred deploy; only reached after isPaused, so d.autosync is non-nil.
 func (d *Deployer) markQueued(stack string, changed []string) string {
 	reason := d.autosync.Reason(stack)
 	if d.queue != nil {
@@ -410,8 +333,7 @@ func (d *Deployer) clearQueued(stack string) {
 	}
 }
 
-// SyncAndDeployAll acquires the deploy lock, syncs the repository, and
-// deploys all stacks. Concurrent callers wait for their turn.
+// SyncAndDeployAll takes the deploy lock, syncs and deploys all stacks; concurrent callers wait.
 func (d *Deployer) SyncAndDeployAll(ctx context.Context, cfg *config.Config) {
 	if !d.mu.TryLock() {
 		slog.Info("deploy already in progress, waiting")
@@ -423,11 +345,7 @@ func (d *Deployer) SyncAndDeployAll(ctx context.Context, cfg *config.Config) {
 	d.syncAndDeployLocked(ctx, cfg)
 }
 
-// TrySyncAndDeployAll runs a sync + deploy only if no deploy is already in
-// progress; otherwise it returns false immediately without waiting. It is the
-// reconcile loop's entry point (ADR-0028): a periodic tick carries no unique
-// information, so it is dropped rather than queued behind an in-flight deploy
-// (ADR-0010). Returns true when the run happened.
+// TrySyncAndDeployAll runs only if no deploy is in progress and reports whether it ran; a dropped reconcile tick loses nothing (ADR-0028).
 func (d *Deployer) TrySyncAndDeployAll(ctx context.Context, cfg *config.Config) bool {
 	if !d.mu.TryLock() {
 		return false
@@ -438,13 +356,7 @@ func (d *Deployer) TrySyncAndDeployAll(ctx context.Context, cfg *config.Config) 
 	return true
 }
 
-// BaseEnv returns the process environment extended with the entries of the
-// optional global vars_file (Invariant 6: env_files > vars_file > environ,
-// with env_files appended later per compose call). Read-only compose callers
-// outside this package use it too: the health poller probes the same compose
-// file and --project-directory the deploy path uses (Invariant 1), so it must
-// resolve ${VAR} interpolation from the same environment — otherwise compose
-// warns about every unset variable on every poll.
+// BaseEnv returns the environment plus vars_file entries (Invariant 6); the health poller uses it so its compose reads interpolate the same.
 func BaseEnv(varsFile string) ([]string, error) {
 	baseEnv := os.Environ()
 	if varsFile == "" {
@@ -457,8 +369,7 @@ func BaseEnv(varsFile string) ([]string, error) {
 	return append(baseEnv, varsEnv...), nil
 }
 
-// syncAndDeployLocked syncs the repository and deploys all stacks. The caller
-// must hold d.mu.
+// syncAndDeployLocked syncs and deploys all stacks; the caller must hold d.mu.
 func (d *Deployer) syncAndDeployLocked(ctx context.Context, cfg *config.Config) {
 	metrics.RunStartedTimestamp.Set(float64(time.Now().Unix()))
 	defer metrics.RunStartedTimestamp.Set(0)
@@ -473,20 +384,13 @@ func (d *Deployer) syncAndDeployLocked(ctx context.Context, cfg *config.Config) 
 	d.DeployAllStacks(ctx, cfg)
 }
 
-// syncAttempts is how often one run tries the git sync before it gives up,
-// and defaultSyncRetryDelay the base of the linear backoff between two
-// attempts — so the last attempt happens ~15s in, well inside a reconcile
-// interval (ADR-0058).
+// Linear backoff: the last attempt lands ~15s in, inside one reconcile interval (ADR-0058).
 const (
 	syncAttempts          = 3
 	defaultSyncRetryDelay = 5 * time.Second
 )
 
-// syncRepository syncs the repo clone, retrying a failed sync a few times
-// before the run gives up. A remote that is briefly unreachable right after
-// a restart — a reverse proxy in front of it still loading its routes, a
-// network not fully up at boot — would otherwise leave the host unconverged
-// until the next reconcile tick (ADR-0058).
+// syncRepository retries a failed sync, so a remote briefly down after boot does not wait for the next tick (ADR-0058).
 func (d *Deployer) syncRepository(ctx context.Context) error {
 	delay := d.syncRetryDelay
 	if delay <= 0 {
@@ -500,8 +404,7 @@ func (d *Deployer) syncRepository(ctx context.Context) error {
 		if attempt == syncAttempts {
 			break
 		}
-		// Checked before the select: with both cases ready, select picks at
-		// random — an already-cancelled context must stop, not flip a coin.
+		// Checked first: select picks at random when both cases are ready.
 		if ctx.Err() != nil {
 			return err
 		}
@@ -516,10 +419,7 @@ func (d *Deployer) syncRepository(ctx context.Context) error {
 	return err
 }
 
-// Health reports the outcome of the most recent repository sync: nil while
-// no run has happened yet (still starting up) or when the last sync
-// succeeded, and the sync error otherwise. Individual stack failures do not
-// make the service unhealthy — they are reported per stack via events.
+// Health returns the last sync error, nil before the first run; stack failures do not count.
 func (d *Deployer) Health() error {
 	if outcome := d.lastSyncErr.Load(); outcome != nil {
 		return outcome.err
@@ -527,18 +427,13 @@ func (d *Deployer) Health() error {
 	return nil
 }
 
-// WaitIdle blocks until no deploy run is in progress. It is used during
-// shutdown to let an in-flight deploy finish instead of interrupting
-// docker compose mid-run.
+// WaitIdle blocks until no deploy runs, so shutdown does not interrupt compose mid-run.
 func (d *Deployer) WaitIdle() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 }
 
-// DeployAllStacks runs one full sync-and-deploy pass: it loads persisted
-// state, runs the NixOS rebuild first if configured (aborting all stack
-// deploys on failure), then deploys every changed stack in dependency order.
-// Callers serialize on SyncAndDeployAll — this method does not lock itself.
+// DeployAllStacks runs one pass: nixos first (its failure aborts the stacks), then changed stacks in dependency order; the caller holds the lock.
 func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	if d.runEndHook != nil {
 		defer d.runEndHook()
@@ -555,14 +450,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 		state = newEmptyState()
 	}
 
-	// Bootstrap run (ADR-0051): nothing is recorded, so every input reads as
-	// changed and every stack is deployed. `up` converges what actually
-	// differs, but a forced `pull` would also move every floating tag on the
-	// host at once — so images are left as they are and only the missing ones
-	// are fetched (compose does that itself when it creates a container).
-	// Decided here, before the nixos phase, which records its own hashes into
-	// the state and would otherwise make an empty state look non-empty by the
-	// time the stacks are reached.
+	// Bootstrap run (ADR-0051): decided before the nixos phase, whose hashes would make the state non-empty.
 	d.bootstrapRun = state.isEmpty()
 	if d.bootstrapRun {
 		slog.Info("no deploy state recorded: converging every stack without refreshing images already on the host")
@@ -572,36 +460,27 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 		return
 	}
 
-	// Before the stack phase reads it: compose serves a stack's relative bind
-	// mounts out of the project_directory checkout, which is not the clone the
-	// sync above advanced (ADR-0060). A refusal is reported, not fatal.
+	// Before the stack phase: relative bind mounts resolve in the project_directory checkout (ADR-0060); a refusal is not fatal.
 	d.syncProjectDirectory(ctx)
 
 	cfg, stackErrs, err := d.resolveStackSet(cfg)
 	if err != nil {
-		// The consequence rides on the error itself, so the event and the
-		// notification carry it too. Earlier stack errors stay remembered: this
-		// run never evaluated the stacks, so none of them is known to be fixed.
+		// Earlier stack errors stay remembered: this run never evaluated them.
 		d.reportConfigError(ConfigStateKey, fmt.Errorf("stack discovery failed, no stacks deploy this run: %w", err))
 		return
 	}
 
-	// The set is resolved: a stack recorded in state that is no longer in it has
-	// left the repo — report it before this run's deploys, so the history reads
-	// in the order the push happened.
+	// Report removed stacks before the deploys, so history follows the push order.
 	d.announceRemovedStacks(ctx, cfg, state)
 
-	// Debug: a header per reconcile tick outweighs what it says; the run's
-	// outcome is the summary line the caller logs at the end (ADR-0042
-	// amendment).
+	// Debug: the run outcome is logged at the end (ADR-0042 amendment).
 	slog.Debug("starting deploy run", "stacks", len(cfg.Stacks))
 	head := d.headCommit(ctx)
 	d.deployStacksGated(ctx, cfg, baseEnv, state, stackErrs, head)
 	d.finishRun(state, head)
 }
 
-// headCommit returns the clone's HEAD the run deploys, or "" when there is no
-// commit reader or it cannot be read.
+// headCommit returns the clone's HEAD, or "" without a commit reader or on error.
 func (d *Deployer) headCommit(ctx context.Context) string {
 	if d.commitReader == nil {
 		return ""
@@ -614,14 +493,7 @@ func (d *Deployer) headCommit(ctx context.Context) string {
 	return sha
 }
 
-// resolveStackSet returns the effective config for this run. With stack
-// discovery (ADR-0034) the repo declares the stack set each sync, with the
-// host config's overrides merged in; entry-level errors (bad override, broken
-// compose, …) come back as stackErrs so only the affected stacks and their
-// dependents fail. A file-level error (unparseable skipper.yaml, unreadable
-// base dir) is returned instead — nothing about the set can be trusted, so the
-// caller aborts the stack phase; the nixos phase is host-config-driven and has
-// already run by then.
+// resolveStackSet returns the effective config (ADR-0034); entry errors come back as stackErrs, a file-level error aborts the stack phase.
 func (d *Deployer) resolveStackSet(cfg *config.Config) (*config.Config, []config.StackError, error) {
 	if !cfg.StackDiscovery {
 		return cfg, nil, nil
@@ -631,8 +503,7 @@ func (d *Deployer) resolveStackSet(cfg *config.Config) (*config.Config, []config
 		return nil, nil, err
 	}
 	d.discoveredStacks.Store(&repo)
-	// The set is now known — let the UI show it before the run's deploys start,
-	// not only once they finish.
+	// The set is known: let the UI show it before the deploys start.
 	if d.stackSetSink != nil {
 		d.stackSetSink()
 	}
@@ -641,26 +512,16 @@ func (d *Deployer) resolveStackSet(cfg *config.Config) (*config.Config, []config
 	return &effective, errs, nil
 }
 
-// deployStacksGated deploys every stack in dependency order (ADR-0032, a
-// stable topological sort that keeps config order among stacks not otherwise
-// constrained) behind the dependency gate, and maintains the UI's run-plan
-// look-ahead while doing so.
+// deployStacksGated deploys every stack in dependency order (ADR-0032) behind the dependency gate and keeps the run plan current.
 func (d *Deployer) deployStacksGated(ctx context.Context, cfg *config.Config, baseEnv []string, state *persistedState, stackErrs []config.StackError, head string) {
-	// Look-ahead for the UI: hash every stack upfront to learn which will deploy
-	// this run, so the header can show what is coming next. Skipped when the UI
-	// is off (no sink). The loop below re-evaluates each stack independently and
-	// remains the source of truth for what actually deploys.
+	// UI look-ahead only: the loop below re-evaluates each stack and stays the source of truth.
 	if d.runPlanSink != nil {
 		d.plan = d.computeRunPlan(ctx, cfg, state)
 	} else {
 		d.plan = nil
 	}
 
-	// The gate records each stack's outcome so a dependent can block (dependency
-	// failed) or queue (dependency queued) before it deploys. deployStackGated
-	// emits every stack's own terminal event — success, skipped, queued, blocked,
-	// or (via emitDeployFailure) failed / rolled_back / rolled_back_unhealthy —
-	// so each carries its change context; we only track the outcome here.
+	// deployStackGated emits each stack's terminal event with its change context; the gate only tracks outcomes for dependents.
 	gate := newDepGate()
 	d.reportConfigErrors(stackErrs)
 	d.warnUnpinnedImages(cfg.Stacks, cfg.StacksBaseDir)
@@ -670,8 +531,7 @@ func (d *Deployer) deployStacksGated(ctx context.Context, cfg *config.Config, ba
 	}
 	checkpoint := newStateCheckpoint(d.stateDir, state)
 	for _, stack := range orderStacks(cfg.Stacks) {
-		// Resolve the effective rollback policy here, where the global default is
-		// in scope, so rollBackFailedDeploy needs no global config (ADR-0050).
+		// Resolved here, where the global default is in scope (ADR-0050).
 		rollback := cfg.RollbackPolicyFor(stack.Name)
 		stack.Rollback = &rollback
 		outcome := d.deployStackGated(ctx, stack, cfg.StacksBaseDir, cfg.VarsFile, baseEnv, state, gate.decide(stack.DependsOn))
@@ -686,8 +546,7 @@ func (d *Deployer) deployStacksGated(ctx context.Context, cfg *config.Config, ba
 	d.publishRunPlan(nil)
 }
 
-// checkpointState saves the state between two stacks, with the settled
-// stacks' bases already at head; last_deployed_commit waits for finishRun.
+// checkpointState saves state between two stacks; last_deployed_commit waits for finishRun.
 func (d *Deployer) checkpointState(checkpoint *stateCheckpoint, state *persistedState, head string) {
 	if head != "" {
 		state.advanceCommitBases(head)
@@ -699,15 +558,7 @@ func (d *Deployer) checkpointState(checkpoint *stateCheckpoint, state *persisted
 
 // finishRun persists the run's results and publishes the post-run views.
 func (d *Deployer) finishRun(state *persistedState, head string) {
-	// Record the current HEAD commit so future deploys can diff against it — but
-	// only when nothing is still queued. A change deferred by paused autosync has
-	// not deployed yet; advancing the base past it would make its eventual deploy
-	// (or a self-restart reconcile) diff HEAD..HEAD and show no diff at all. The
-	// base is also what rollback restores, so keeping it at the last fully-deployed
-	// commit is the correct behaviour, not just a display fix.
-	//
-	// A stack's own base (ADR-0061) advances regardless of the queue: it only
-	// moves for the stacks this run left at their desired state.
+	// Advance last_deployed_commit only with nothing queued: a deferred change would otherwise diff HEAD..HEAD, and rollback restores from this base. A stack's own base advances regardless (ADR-0061).
 	if head != "" {
 		state.advanceCommitBases(head)
 		if d.queue == nil || d.queue.Count() == 0 {
@@ -723,8 +574,7 @@ func (d *Deployer) finishRun(state *persistedState, head string) {
 	dirs := state.projectDirs()
 	d.projectDirs.Store(&dirs)
 
-	// Publish the hashed input paths so the roster can show what change
-	// detection actually watches per stack.
+	// Publish the hashed input paths, for the roster's "what is watched".
 	tracked := state.trackedFiles()
 	d.trackedFiles.Store(&tracked)
 
@@ -734,8 +584,7 @@ func (d *Deployer) finishRun(state *persistedState, head string) {
 
 	d.publishHeld(state)
 
-	// After the run, let the wiring publish autosync/queue snapshots and refresh
-	// gauges (queue depth may have changed via defer/clear this run).
+	// Queue depth may have changed this run.
 	if d.postRunHook != nil {
 		d.postRunHook()
 	}

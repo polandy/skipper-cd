@@ -11,8 +11,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// bootstrapEnv is a deployer over two real stack dirs with a fresh state dir,
-// so the first run is always a bootstrap run (nothing recorded).
+// bootstrapEnv is a deployer over two stack dirs with a fresh state dir, so the first run is a bootstrap run.
 type bootstrapEnv struct {
 	d        *Deployer
 	runner   *recordingRunner
@@ -76,8 +75,7 @@ func (e *bootstrapEnv) statusesFor(stack string) []events.Status {
 	return out
 }
 
-// The host is still converged: every stack is deployed, so a stack that is not
-// actually running (or no longer matches the repo) is brought up by `up`.
+// A bootstrap run still deploys every stack, so `up` converges the host.
 func TestDeployAllStacks_BootstrapStillDeploysEveryStack(t *testing.T) {
 	env := newBootstrapEnv(t)
 
@@ -93,9 +91,7 @@ func TestDeployAllStacks_BootstrapStillDeploysEveryStack(t *testing.T) {
 	}
 }
 
-// …but it does not force-refresh images. With nothing recorded every image
-// reads as changed, so an unsuppressed pull would move every floating tag on
-// the host at once — unattended, and never asked for.
+// No pull on a bootstrap run: every image reads as changed, so a pull would move every floating tag unattended.
 func TestDeployAllStacks_BootstrapDoesNotPull(t *testing.T) {
 	env := newBootstrapEnv(t)
 
@@ -106,8 +102,7 @@ func TestDeployAllStacks_BootstrapDoesNotPull(t *testing.T) {
 	}
 }
 
-// Suppression lasts exactly one run: once state exists, a changed image tag
-// pulls normally.
+// Suppression lasts one run: once state exists, a changed tag pulls.
 func TestDeployAllStacks_PullsAgainAfterTheBootstrapRun(t *testing.T) {
 	env := newBootstrapEnv(t)
 	env.d.DeployAllStacks(context.Background(), env.cfg)
@@ -128,8 +123,7 @@ func TestDeployAllStacks_PullsAgainAfterTheBootstrapRun(t *testing.T) {
 	}
 }
 
-// A build: service's --pull refreshes its Dockerfile base image, which is the
-// same unasked-for jump on a bootstrap run.
+// A bootstrap build drops --pull, which would refresh the Dockerfile base image unasked.
 func TestDeployAllStacks_BootstrapBuildsWithoutPull(t *testing.T) {
 	baseDir := t.TempDir()
 	dir := filepath.Join(baseDir, "app")
