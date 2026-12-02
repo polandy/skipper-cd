@@ -126,3 +126,11 @@ rather than the same one retuned, when the source palette's accent cannot
 clear contrast on both grounds — `flake` is the first to do so. Nothing in the
 token design prevents this; it is worth naming because the other five made the
 opposite choice and it could otherwise read as an inconsistency.
+
+## Amendment 2026-12-02: the switcher lives in the view-options popover
+
+The opt-in switcher is no longer a header `<select>`: it is a **Palette**
+group of `theme-option-<id>` buttons in the view-options popover, opened from
+the dedicated options button next to the tabs. Nothing else changes: the
+`data-theme-switcher` gate (CSS hides the group when off), the `themeOverride`
+semantics and the mismatch notice stay as decided above.
