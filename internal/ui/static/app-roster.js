@@ -1,14 +1,5 @@
-// app-roster.js — the Stacks view (docs/dev/stack-roster-spec.md): the roster
-// of every declared stack with its last outcome and live health, the peer
-// roster rows, the disabled-stacks strip, the row-click detail panel, and the stack
-// search with its updates-only preset. Cut out of the app script by view (ADR-0035
-// amendment) and attached as App.roster.
-//
-// Loads after app-panels.js and app-hosts.js (imported at load) and before
-// the stream, so what it needs from the chrome, the deploys table and the stream
-// (App.chrome, App.deploys, App.stream) is read at call time. The bootstrap calls
-// init() at the spot the view's listeners used to register, so the stacks
-// type-to-search keeps its place behind the deploys one.
+// app-roster.js — the Stacks view (docs/dev/stack-roster-spec.md), attached as App.roster (ADR-0035 amendment).
+// App.chrome, App.deploys and App.stream are read at call time; init() order keeps the stacks type-to-search behind the deploys one.
 App.roster = (function () {
   const S = App.state;
   const { repoWebURLFor, stackUpdatesFor, stackHealthFor, appLinksMapFor } = App.resolve;
@@ -25,8 +16,6 @@ App.roster = (function () {
   const { hostChip, hostChipKeydown, applyHostFilter, toggleHostFilterTo } = App.hosts;
   const detail = App.detail;
   const VIEW = DETAIL_VIEW.stacks;
-
-  // ── Disabled-stacks strip (ADR-0034) ──
 
   function renderDisabledStacks() {
     const wrap = document.getElementById('disabled-stacks');
@@ -45,15 +34,11 @@ App.roster = (function () {
     wrap.classList.add('shown');
   }
 
-  // ── Stacks roster rendering ──
-
   function renderRoster() {
     const list = document.getElementById('roster-list');
     list.textContent = '';
-    closeAppLinkPopover(); // rebuilt rows drop any open app-link popover too
-    // Attention-ranked, stable (rosterOrdered, app-helpers.js): unhealthy first,
-    // backend order kept within each group. Applied only here, at full render —
-    // never on a live health poll — so rows never jump under an open panel.
+    closeAppLinkPopover();
+    // Attention-ranked; applied only at full render, never on a live health poll, so rows don't jump under an open panel.
     rosterOrdered(S.rosterSnap, S.healthSnap).forEach(function (entry) {
       const deploying = App.deploys.isDeploying(entry.name);
       const last = rosterLastDeploy(entry, deploying);
@@ -61,13 +46,10 @@ App.roster = (function () {
       row.className = entry.disabled ? 'roster-row disabled' : 'roster-row';
       row.dataset.testid = 'roster-row';
       row.dataset.stack = entry.name;
-      row.dataset.host = S.selfHost; // local stacks belong to the primary host
-      // The updates-only filter's flag (UI_SPEC.md "Updates filter") — the
-      // check rides the same 'stacks' snapshot that rebuilds these rows.
+      row.dataset.host = S.selfHost;
+      // UI_SPEC.md "Updates filter": the flag rides the same 'stacks' snapshot.
       if (stackHasUpdate(stackUpdatesFor(entry.name, ''))) row.dataset.updates = '1';
-      // Mark the row with its live health so CSS can give an unhealthy row the
-      // same severity bar + tint as a failed deploy row (kept in sync live by
-      // updateRosterHealth). Only enabled locals — disabled stacks aren't polled.
+      // Health marker for the severity bar + tint; disabled stacks aren't polled.
       const rowHealth = entry.disabled ? null : S.healthSnap[entry.name];
       if (rowHealth && rowHealth.status) row.dataset.health = rowHealth.status;
       row.innerHTML = tableRowHTML(ROW_KIND.roster, {
@@ -89,31 +71,25 @@ App.roster = (function () {
       populateIcon(row.querySelector('.stack-icon'), entry.name);
       list.appendChild(row);
     });
-    renderPeerRosterRows(list); // append each peer's stacks, host-tagged + read-only
-    // A `stacks` snapshot lands after every run — exactly when the open panel
-    // has something new to say (a history record, a commit) — so the selection
-    // re-opens on its rebuilt row, from the new snapshot.
+    renderPeerRosterRows(list);
+    // A 'stacks' snapshot lands after every run, so re-open the selection on its rebuilt row.
     detail.reapply(VIEW, list.querySelectorAll('.roster-row'));
     App.clog.reattach();
-    applyHostFilter(); // dots + host filtering on the rebuilt roster
-    refilterRoster(); // a re-render replaces the rows; re-apply any active filter
-    App.stream.applyRunPhase(); // re-paint a running hook or rollout phase on the rebuilt roster rows
-    App.chrome.renderUpdateBadge(); // the badge counts these rows, so it follows them
+    applyHostFilter();
+    refilterRoster();
+    App.stream.applyRunPhase();
+    App.chrome.renderUpdateBadge();
     openPendingLink();
   }
 
-  // renderPeerRosterRows appends every peer's stacks to the roster, one row each
-  // in the local rows' shape. A click opens the same detail panel, read-only
-  // (no retry, no jump), from the peer's fanned-in state. Rows are grouped per
-  // host after the local set.
+  // Peer rows open the same detail panel read-only, grouped per host after the local set.
   function renderPeerRosterRows(list) {
     if (!S.peersSnap) return;
     (S.peersSnap.peers || []).forEach(function (p) {
       const roster = (p.state && p.state.stacks && p.state.stacks.roster) || [];
       const peerRepo = repoWebURLFor(p.name); // a peer's commits live on its own forge
       roster.forEach(function (entry) {
-        // deploying=false: deployingRows is the primary's own in-flight set,
-        // never a peer's.
+        // deploying=false: deployingRows is the primary's own in-flight set.
         const last = rosterLastDeploy(entry, false);
         const health = stackHealthFor(entry.name, p.name);
         const row = document.createElement('div');
@@ -149,9 +125,7 @@ App.roster = (function () {
     });
   }
 
-  // refreshPeerRosterRows rebuilds only the peer roster rows, leaving local rows
-  // and an open local panel intact — the roster's equivalent of renderPeerRows
-  // for the deploy feed. An open peer panel is rebuilt from the new snapshot.
+  // Rebuilds only the peer rows, leaving local rows and an open local panel intact.
   function refreshPeerRosterRows() {
     const list = document.getElementById('roster-list');
     const openRow = detail.openRow(VIEW);
@@ -165,7 +139,6 @@ App.roster = (function () {
     openPendingLink();
   }
 
-  // ── Stacks view: click-a-row-for-history + search (mirrors the deploys filter) ──
   const rosterList = document.getElementById('roster-list');
   const stacksView = document.getElementById('stacks-view');
   const rosterFilterWrap = document.getElementById('roster-filter-wrap');
@@ -175,37 +148,26 @@ App.roster = (function () {
   const rosterFilterEmpty = document.getElementById('roster-filter-empty');
   const rosterUpdateFilterEl = document.getElementById('roster-update-filter');
 
-  // Updates-only narrowing (UI_SPEC.md "Updates filter"). One toggle, not a
-  // chip per status: an update is a single yes/no fact about a stack. Like the
-  // Deploys status chips it is deliberately NOT persisted — a sticky filter
-  // hiding rows across sessions is the failure mode the Logs view's persisted
-  // severity chips demonstrated.
+  // UI_SPEC.md "Updates filter": one toggle, deliberately not persisted (a sticky filter hides rows across sessions).
   let rosterUpdatesOnly = false;
 
-  // updateAppLinks re-renders the open local panel's head when the stack's
-  // app links changed — app_links updates on the health-poll cadence, far more
-  // often than the 'stacks' snapshot that rebuilds the panel.
+  // app_links change on the health-poll cadence, far more often than the 'stacks' snapshot that rebuilds the panel.
   function updateAppLinks() {
     const panel = stacksView.querySelector('.detail-panel:not(.peer-panel)');
     if (!panel || panel.dataset.links === linksKey(panel.dataset.stack, '')) return;
     const c = detailContext(panel.dataset.stack, '');
     if (!c) return;
     renderHead(panel, c, panel.dataset.tab);
-    App.stream.applyRunPhase(); // the head was re-rendered — re-mark a running hook
+    App.stream.applyRunPhase();
   }
 
-  // updateRosterHealth patches each local roster row's Health and Version cells
-  // in place from the health snapshot (peer rows refresh via
-  // refreshPeerRosterRows), so a health change — or the first poll after the
-  // roster rendered — shows without a full re-render, which at poll cadence
-  // would tear down and refetch an open panel (see renderRoster).
+  // Patches health/version cells in place; a full re-render at poll cadence would refetch an open panel.
   function updateRosterHealth() {
     rosterList.querySelectorAll('.roster-row[data-stack]:not(.peer-row)').forEach(function (row) {
       if (row.classList.contains('disabled')) return;
       const h = S.healthSnap[row.dataset.stack];
       const verCell = row.querySelector('.col-version');
-      // The versions ride the health snapshot, so the cell is refreshed here
-      // rather than only at render — on connect the roster arrives first.
+      // Versions ride the health snapshot; on connect the roster arrives first.
       if (verCell)
         verCell.innerHTML = rosterVersionInnerHTML(
           row.dataset.stack,
@@ -214,18 +176,15 @@ App.roster = (function () {
         );
       const healthCell = row.querySelector('.roster-health');
       if (healthCell) healthCell.innerHTML = rosterHealthHTML(h);
-      // Keep the row's health marker (drives the severity bar + tint) in sync
-      // in place — no re-sort, so a row never jumps out from under an open panel.
+      // No re-sort, so a row never jumps out from under an open panel.
       if (h && h.status) row.dataset.health = h.status;
       else row.removeAttribute('data-health');
     });
   }
 
-  // ── Detail panel (docs/dev/ui-redesign-plan.md §3.2) ──
+  // Detail panel: docs/dev/ui-redesign-plan.md §3.2
 
-  // detailContext resolves what a stack's detail panel shows on a host ('' for
-  // local): its roster entry, health and updates, and for a peer its fanned-in
-  // history and forge. null once the stack left the snapshot.
+  // detailContext: a stack's roster entry, health and updates on host ('' = local); null once it left the snapshot.
   function detailContext(stack, host) {
     const byName = function (r) {
       return r.name === stack;
@@ -264,9 +223,7 @@ App.roster = (function () {
     return JSON.stringify(appLinksMapFor(host)[stack] || []);
   }
 
-  // resolveTab keeps the wanted tab while the panel still offers it (the
-  // Containers tab goes when the host stops reporting health), else falls back
-  // to the stack's default, else to Triggers, which is always there.
+  // Falls back to the stack's default tab, else Triggers (always there).
   function resolveTab(c, tabs, want) {
     const offered = function (t) {
       return (
@@ -299,7 +256,6 @@ App.roster = (function () {
     populateIcon(panel.querySelector('.dp-head .stack-icon'), c.stack);
   }
 
-  // paneBody builds the open tab's content from the shared panel builders.
   function paneBody(c, tab) {
     switch (tab) {
       case STACK_TAB.containers:
@@ -315,13 +271,9 @@ App.roster = (function () {
     }
   }
 
-  // STACK_DETAIL_ID prefixes the Stacks detail's tab and pane ids; the view
-  // keeps one detail open at a time.
   const STACK_DETAIL_ID = 'stack-detail';
 
-  // showTab points the panel's head, tab strip and pane at tab. Hooks and
-  // Rollout are pseudo-tabs the head's actions toggle; they select no strip
-  // tab. body, when given, is kept instead of building the pane anew.
+  // Hooks and Rollout are pseudo-tabs toggled by the head's actions; body, when given, is kept instead of rebuilt.
   function showTab(panel, c, tabs, tab, body) {
     panel.dataset.tab = tab;
     renderHead(panel, c, tab);
@@ -335,7 +287,6 @@ App.roster = (function () {
     panel.querySelector('.dp-pane').appendChild(body || paneBody(c, tab));
   }
 
-  // fillPanel renders the whole Stacks detail of c into panel on tab.
   function fillPanel(panel, c, tabs, tab, body) {
     panel.innerHTML =
       '<div class="dp-head"></div>' +
@@ -351,8 +302,7 @@ App.roster = (function () {
     showTab(panel, c, tabs, tab, body);
   }
 
-  // panelInputs is what a Stacks detail renders from, so a live refresh that
-  // changes none of it leaves the panel (and its focus and scroll) alone.
+  // A live refresh that changes none of these leaves the panel (focus, scroll) alone.
   function panelInputs(c, tab) {
     return JSON.stringify([
       c.entry,
@@ -363,9 +313,7 @@ App.roster = (function () {
     ]);
   }
 
-  // The Stacks detail: a row's head, verdict, facts and one tab — local rows
-  // and peer rows alike, a peer's read-only. opts.tab survives the rebuild a
-  // new snapshot triggers, so the reader stays on the tab they picked.
+  // opts.tab survives the rebuild a new snapshot triggers.
   detail.registerPane(DETAIL_TAB.overview, {
     openClass: 'audit-open',
     build: function (row, slot, opts) {
@@ -381,8 +329,7 @@ App.roster = (function () {
       opts.tab = resolveTab(c, tabs, opts.tab);
       fillPanel(panel, c, tabs, opts.tab);
       let inputs = panelInputs(c, opts.tab);
-      // A live update re-renders from the new snapshots; the History pane
-      // keeps its fetched records (the 'stacks' snapshot after a run reapplies).
+      // The History pane keeps its fetched records across a live re-render.
       slot.onRefresh(function () {
         const fresh = detailContext(c.stack, host);
         if (!fresh) return;
@@ -411,26 +358,22 @@ App.roster = (function () {
         opts.tab = next;
         inputs = panelInputs(c, next);
         showTab(panel, c, tabs, next);
-        App.stream.applyRunPhase(); // the head was re-rendered — re-mark a running hook
+        App.stream.applyRunPhase();
         syncDeepLink();
       });
       panel.addEventListener('keydown', function (e) {
         detail.tabKeydown(panel, e);
       });
       slot.set(panel);
-      App.stream.applyRunPhase(); // a panel opened mid-hook carries the pulse at once
+      App.stream.applyRunPhase();
     },
   });
 
-  // toggleRosterDetail toggles a row's tab pane; a freshly opened panel obeys
-  // an active filter.
   function toggleRosterDetail(row, tab) {
     detail.toggle(VIEW, row, tab);
     refilterRoster();
   }
 
-  // showDetail opens a stack's Stacks detail on host ('' or the self host for
-  // a local stack) — where the Deploys detail's Show in Stacks lands.
   function showDetail(stack, host, tab) {
     const row = findRow(stack, host);
     if (!row || detail.isOpen(VIEW, row, tab)) return;
@@ -445,10 +388,9 @@ App.roster = (function () {
     });
   }
 
-  // ── Deep link (docs/dev/ui-redesign-plan.md Q5) ──
-  let pendingLink = null; // a linked stack whose row has not arrived yet
+  // Deep link: docs/dev/ui-redesign-plan.md Q5
+  let pendingLink = null;
 
-  // syncDeepLink mirrors the open Stacks detail (tab only if non-default) into the hash, without a history entry.
   function syncDeepLink() {
     if (pendingLink) return; // the hash still names what is about to open
     const row = detail.openRow(VIEW);
@@ -465,7 +407,6 @@ App.roster = (function () {
     history.replaceState(history.state, '', hash || location.pathname + location.search);
   }
 
-  // followDeepLink switches to Stacks for a #stacks/ hash and opens its stack, now or once the row arrives.
   function followDeepLink() {
     const link = parseStackDeepLink(location.hash);
     if (!link) return;
@@ -486,9 +427,7 @@ App.roster = (function () {
     syncDeepLink();
   }
 
-  // countRosterUpdates counts the roster rows a registry update is waiting on,
-  // skipping rows a host filter has taken out of view — the badge and the chip
-  // must both promise exactly the rows the filter can hand back.
+  // Skips rows a host filter hides, so the badge and chip promise exactly what the filter returns.
   function countRosterUpdates() {
     return rosterList.querySelectorAll('.roster-row[data-updates="1"]:not(.host-hidden)').length;
   }
@@ -508,8 +447,6 @@ App.roster = (function () {
       const el = kids[i];
       if (el.dataset && el.dataset.testid === 'roster-row') {
         total++;
-        // The name query and the updates toggle narrow independently; a row
-        // shows only when it passes both.
         visible =
           el.dataset.stack.toLowerCase().indexOf(q) !== -1 &&
           (!rosterUpdatesOnly || el.dataset.updates === '1');
@@ -521,8 +458,7 @@ App.roster = (function () {
     const narrowing = q.length > 0 || rosterUpdatesOnly;
     rosterFilterCount.textContent = narrowing ? shown + '/' + total : '';
     rosterFilterEmpty.classList.toggle('show', narrowing && total > 0 && shown === 0);
-    // With the updates toggle on, "no stack matches <query>" would blame the
-    // name for rows the toggle hid.
+    // 'No stack matches' would blame the name for rows the updates toggle hid.
     if (rosterUpdatesOnly) {
       rosterFilterEmpty.textContent = q
         ? 'Nothing matches the active filters.'
@@ -533,9 +469,8 @@ App.roster = (function () {
     }
     renderRosterUpdateChip();
     App.chrome.renderUpdateBadge();
-    detail.relayout(); // a side panel follows its row out of view
+    detail.relayout();
   }
-  // Re-run after the roster re-renders (a new snapshot) so new stacks obey it too.
   function refilterRoster() {
     if (rosterFilterWrap.classList.contains('has-value') || rosterUpdatesOnly) {
       applyRosterFilter();
@@ -550,7 +485,7 @@ App.roster = (function () {
   }
   function clearRosterFilter(hide) {
     rosterFilter.value = '';
-    rosterUpdatesOnly = false; // Esc/clear drops the toggle with the query
+    rosterUpdatesOnly = false;
     applyRosterFilter();
     if (hide) {
       revealRosterFilter(false);
@@ -558,9 +493,7 @@ App.roster = (function () {
     }
   }
 
-  // presetRosterUpdateFilter is the update badge's landing (UI_SPEC.md
-  // "Updates filter"): reveal the bar with the toggle on and the name query
-  // cleared, so the click lands on exactly the stacks the count promised.
+  // The update badge's landing (UI_SPEC.md "Updates filter"): toggle on, query cleared.
   function presetRosterUpdateFilter() {
     rosterFilter.value = '';
     rosterUpdatesOnly = true;
@@ -568,11 +501,7 @@ App.roster = (function () {
     applyRosterFilter();
   }
 
-  // retryHeld asks the server to deploy a held stack's change once more. The
-  // button disables itself until the next roster snapshot rebuilds the panel: the run
-  // it starts either clears the hold or records it again. A refusal is shown in
-  // the line's retry-msg (and left as a UI note) and the button re-enabled, so a
-  // dead click is never mistaken for a pending one.
+  // A refusal shows in retry-msg and re-enables the button; otherwise it stays disabled until the next snapshot rebuilds the panel.
   const RETRY_LABEL = 'Retry once';
   function retryHeld(btn) {
     const stack = btn.dataset.retryStack;
@@ -606,8 +535,7 @@ App.roster = (function () {
       });
   }
 
-  // Live update of a single roster row's status (in-flight → settled) without a
-  // full re-render, so an open history panel survives a deploy event.
+  // Live in-flight → settled update of one row; keeps an open history panel alive.
   function refreshRosterRow(name) {
     const row = rosterList.querySelector(
       `.roster-row[data-stack="${window.CSS && CSS.escape ? CSS.escape(name) : name}"]:not(.peer-row)`,
@@ -618,11 +546,10 @@ App.roster = (function () {
     });
     const cell = row.querySelector('.roster-status');
     if (entry && cell) cell.innerHTML = rosterStatusHTML(entry, App.deploys.isDeploying(name));
-    App.stream.applyRunPhase(); // the cell was replaced — re-paint a running hook or rollout phase
+    App.stream.applyRunPhase();
   }
 
-  // The three questions the header chrome asks the filter — kept as calls so
-  // the chrome never reads this view's elements or state directly.
+  // Kept as calls so the chrome never reads this view's elements or state.
   function filterRevealed() {
     return rosterFilterWrap.classList.contains('revealed');
   }
@@ -634,12 +561,10 @@ App.roster = (function () {
     return updatePresetActive(rosterUpdatesOnly, rosterFilter.value);
   }
 
-  // onListClick is the click delegation of the roster list and its side column.
   function onListClick(e) {
-    if (e.target.closest('.sha-link')) return; // the commit link opens the forge; no panel toggle
+    if (e.target.closest('.sha-link')) return;
 
-    // Host chip: quick-filter the merged view to this row's host (toggle). Before
-    // the panel logic so it works on every row's chip and on the panel head's.
+    // Host chip: toggle quick-filter; before the panel logic so it works on panel heads too.
     const hostChip = e.target.closest('.host-mono');
     if (hostChip) {
       const r = hostChip.closest('[data-host]');
@@ -647,7 +572,6 @@ App.roster = (function () {
       return;
     }
 
-    // Panel head and verdict actions. Tabs and Hooks are the panel's own listener.
     const act = e.target.closest('[data-action]');
     if (act) {
       switch (act.dataset.action) {
@@ -693,8 +617,6 @@ App.roster = (function () {
     if (!row || !rosterList.contains(row)) return;
     toggleRosterDetail(row, DETAIL_TAB.overview);
   }
-  // init wires the roster list, the search bar and the stacks type-to-search —
-  // everything the view ran at load.
   function init() {
     detail.onChange(function (view) {
       if (view !== VIEW) return;
@@ -703,17 +625,15 @@ App.roster = (function () {
     });
     window.addEventListener('hashchange', followDeepLink);
 
-    // The side column holds the open detail on a wide screen; it takes the
-    // list's delegation so the panel works the same in either place.
+    // The side column takes the list's delegation so the panel works in either place.
     [rosterList, document.getElementById('roster-side')].forEach(function (host) {
-      host.addEventListener('keydown', hostChipKeydown); // T2.10 keyboard host chip
+      host.addEventListener('keydown', hostChipKeydown);
       host.addEventListener('keydown', function (e) {
         detail.rowKeydown(VIEW, e);
       });
       host.addEventListener('click', onListClick);
     });
 
-    // Chip click: the single updates-only toggle.
     rosterUpdateFilterEl.addEventListener('click', function (e) {
       if (!e.target.closest('.status-chip')) return;
       rosterUpdatesOnly = !rosterUpdatesOnly;
@@ -730,16 +650,14 @@ App.roster = (function () {
         else {
           revealRosterFilter(false);
           rosterFilter.blur();
-        } // second Esc folds away
+        }
       }
     });
 
     rosterFilter.addEventListener('blur', function (e) {
-      // A click on the chip blurs the input BEFORE the click lands; folding here
-      // would collapse the bar mid-click and take the chip with it.
+      // A chip click blurs the input before it lands; folding here would collapse the bar mid-click.
       if (e.relatedTarget && rosterUpdateFilterEl.contains(e.relatedTarget)) return;
-      // Fold away only when nothing narrows — folding with the toggle on would
-      // leave rows hidden by a filter that is no longer on screen.
+      // Fold only when nothing narrows; folding with the toggle on leaves rows hidden by an invisible filter.
       if (!rosterFilter.value && !rosterUpdatesOnly) revealRosterFilter(false);
     });
 
@@ -748,14 +666,12 @@ App.roster = (function () {
       rosterFilter.focus();
     });
 
-    // Mobile entry point: the "Search stacks" row in the stacks view-options popover.
     document.getElementById('roster-search-open').addEventListener('click', function () {
       App.chrome.setViewOptions(false);
       revealRosterFilter(true);
       rosterFilter.focus();
     });
 
-    // Type-to-search on the stacks view, matching the deploys behaviour.
     document.addEventListener('keydown', function (e) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target && e.target.tagName) || '';

@@ -1,49 +1,24 @@
-// app-hosts.js — the multi-host surface (ADR-0048, docs/dev/multi-host-spec.md):
-// peer rows merged into the deploy feed, host chips and colours, the Hosts
-// drawer and filter. Cut out of the app script by view
-// (ADR-0035 amendment) and attached as App.hosts.
-//
-// A peer instance's read data, merged into the local views and tagged by host.
-// Everything here is inert on a single-host instance (S.peersSnap null): the
-// Hosts control, Host column and peer rows never appear.
-//
-// Loads after app-panels.js (imported at load) and before the stream, so what it
-// needs from the chrome, the deploys table and the roster (App.chrome,
-// App.deploys, App.roster) is read at call time. The bootstrap calls
-// init() at the spot the drawer wiring used to run, and applyPeers() after it
-// has stored a peers snapshot.
+// app-hosts.js — multi-host surface (ADR-0048, docs/dev/multi-host-spec.md): peer rows, host chips/colours, Hosts drawer and filter. Attached as App.hosts (ADR-0035 amendment).
+// Inert on a single-host instance (S.peersSnap null). App.chrome/deploys/roster are read at call time; applyPeers() runs after the dispatcher stores a peers snapshot.
 App.hosts = (function () {
   const S = App.state;
   const { repoWebURLFor } = App.resolve;
   const { CHECK_ICON, populateIcon } = App.panels;
-  // Peer rows live in the deploys table, so the feed is addressed directly.
   const tbody = document.getElementById('tbody');
 
-  // hostColors maps each host name to its palette slot (assignHostColors,
-  // collision-avoiding). hostSelected is the set of in-view host names (the
-  // Hosts filter); null means all hosts. Persisted per browser (localStorage
-  // key hostFilter) and restored once, the first time the peers snapshot
-  // arrives (see applyPeers) — the host set isn't known any earlier —
-  // reconciled against it via reconcileHostFilter so a saved host that no
-  // longer exists can't strand the view.
+  // hostSelected: in-view host names, null = all; persisted (localStorage hostFilter), restored once on the first peers snapshot and reconciled so a vanished host can't strand the view.
   let hostColors = {};
   let hostSelected = null;
   let hostFilterRestored = false;
 
-  // hostList is the effective host set: the primary (self) first, then each
-  // peer — buildHostList (app-helpers.js) with the live peers snapshot bound.
   function hostList() {
     return buildHostList(S.peersSnap, S.selfHost);
   }
 
-  // isHostSelected reports whether a host is in view. hostSelected null means the
-  // filter is off (all hosts shown); otherwise it is the selected-name set.
   function isHostSelected(name) {
     return hostSelected === null || hostSelected.has(name);
   }
 
-  // recomputeHostColors reassigns palette slots whenever the host set changes,
-  // keeping the no-two-hosts-share-a-colour guarantee (assignHostColors).
   function recomputeHostColors() {
     if (!S.peersSnap) {
       hostColors = {};
@@ -56,13 +31,10 @@ App.hosts = (function () {
     );
   }
 
-  // hostChip supplies hostChipHTML (app-render.js) with the host's colour slot
-  // from the live assignment.
   function hostChip(hostName) {
     return hostChipHTML(hostName, hostColors[hostName]);
   }
-  // hostChipKeydown activates a focused host chip from the keyboard (T2.10),
-  // mirroring the click delegation on the deploy feed and roster.
+  // Keyboard activation of a focused host chip (T2.10).
   function hostChipKeydown(e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const chip = e.target.closest && e.target.closest('.host-mono');
@@ -72,10 +44,8 @@ App.hosts = (function () {
     if (r) toggleHostFilterTo(r.dataset.host);
   }
 
-  // peerRecords keeps each peer row's audit record for its deploy detail.
   const peerRecords = new WeakMap();
 
-  // createPeerRow builds a read-only deploy row from a peer's audit record.
   function createPeerRow(rec, hostName, stale) {
     const row = document.createElement('div');
     row.className = rowClass(true) + ' peer-row' + (stale ? ' peer-stale' : '');
@@ -83,7 +53,7 @@ App.hosts = (function () {
     row.dataset.stack = rec.stack;
     row.dataset.status = rec.status;
     row.dataset.host = hostName;
-    if (rec.id) row.dataset.eventId = String(rec.id); // keys the open detail
+    if (rec.id) row.dataset.eventId = String(rec.id);
     row.innerHTML = tableRowHTML(ROW_KIND.deploy, {
       host: hostChip(hostName),
       stack: rec.stack,
@@ -92,8 +62,7 @@ App.hosts = (function () {
       absolute: S.absoluteTime,
       // Audit records carry no changes; the empty cell keeps the grid aligned.
       version: '',
-      // A peer's record collapses repeats the same way ours does (ADR-0056), and
-      // without the count its one row would read as a one-off incident.
+      // A peer's record collapses repeats like ours (ADR-0056); without the count its row reads as a one-off.
       state: badgeHTML(rec.status) + repeatNoteHTML(rec),
       durationMs: rec.duration_ms,
       commit: rec.commit_sha || '',
@@ -104,14 +73,11 @@ App.hosts = (function () {
     return row;
   }
 
-  // peerRecord is the audit record a peer row was built from.
   function peerRecord(row) {
     return peerRecords.get(row);
   }
 
-  // renderPeerRows rebuilds every peer row from the current snapshot, interleaved
-  // into the local rows by timestamp. Local rows and their panels are never
-  // touched; an open peer detail re-opens on its rebuilt row.
+  // Peer rows interleave into the local rows by timestamp; an open peer detail re-opens on its rebuilt row.
   function renderPeerRows() {
     const openRow = App.detail.openRow(DETAIL_VIEW.deploys);
     const peerOpen = !!openRow && openRow.classList.contains('peer-row');
@@ -121,7 +87,7 @@ App.hosts = (function () {
     const items = [];
     ((S.peersSnap && S.peersSnap.peers) || []).forEach(function (p) {
       (p.deploys || []).forEach(function (rec) {
-        if (rec.status === STATUS.SKIPPED) return; // an unchanged stack is not shown, as locally
+        if (rec.status === STATUS.SKIPPED) return;
         items.push({ rec: rec, host: p.name, stale: !!p.stale });
       });
     });
@@ -137,16 +103,13 @@ App.hosts = (function () {
     App.clog.reattach();
   }
 
-  // setLeadingChip replaces (or clears) a stack cell's leading host chip in place.
   function setLeadingChip(cell, hostName) {
     const existing = cell.querySelector('.host-mono');
     if (existing) existing.remove();
     if (hostName) cell.insertAdjacentHTML('afterbegin', hostChip(hostName));
   }
 
-  // retagLocalRows fills in the host dot + data-host on local rows created before
-  // the first peers snapshot set S.selfHost (deploy history and the roster are both
-  // painted just before it), across both merged views.
+  // Local rows painted before the first peers snapshot lack the host dot/data-host; fill them in.
   function retagLocalRows() {
     tbody.querySelectorAll('.event-row[data-stack]:not(.peer-row)').forEach(function (row) {
       row.dataset.host = S.selfHost;
@@ -158,15 +121,12 @@ App.hosts = (function () {
       .querySelectorAll('.roster-row[data-stack]:not(.peer-row)')
       .forEach(function (row) {
         row.dataset.host = S.selfHost;
-        // The chip leads the identity group, not the cell — the cell's first
-        // child is that group.
+        // The chip leads the identity group, the cell's first child.
         const cell = row.querySelector('.roster-ident');
         if (cell) setLeadingChip(cell, S.selfHost);
       });
   }
 
-  // renderHosts paints the Hosts control (header badge + drawer list). Hidden
-  // entirely when no peers are configured.
   function renderHosts() {
     const btn = document.getElementById('hosts-btn');
     const hosts = hostList();
@@ -195,8 +155,7 @@ App.hosts = (function () {
       row.className = 'host-row' + (isHostSelected(h.name) ? ' selected' : '');
       row.dataset.host = h.name;
       row.dataset.testid = 'host-row';
-      // Multi-select filter row: a keyboard-operable checkbox (T2.10). The
-      // check glyph is decorative; aria-checked carries the selection state.
+      // Keyboard-operable checkbox (T2.10); the check glyph is decorative.
       row.setAttribute('role', 'checkbox');
       row.tabIndex = 0;
       row.setAttribute('aria-checked', String(isHostSelected(h.name)));
@@ -247,9 +206,7 @@ App.hosts = (function () {
     });
   }
 
-  // hostHideRows hides deselected-host rows in one container (the deploy feed or
-  // the roster), carrying each row's visibility onto its trailing panel(s) — the
-  // same carry-over the stack filter uses, so host + stack filters compose.
+  // Carries each row's visibility onto its trailing panels, like the stack filter.
   function hostHideRows(container) {
     let visible = true;
     Array.prototype.forEach.call(container.children, function (el) {
@@ -259,9 +216,6 @@ App.hosts = (function () {
     });
   }
 
-  // applyHostFilter shows/hides rows by their host across both merged views,
-  // toggles the per-row host dots, and raises the stale banner for any in-view
-  // peer that is unreachable.
   function applyHostFilter() {
     const table = document.getElementById('deploy-table');
     const stacksView = document.getElementById('stacks-view');
@@ -273,14 +227,11 @@ App.hosts = (function () {
       banner.classList.remove('show');
       return;
     }
-    // Dots stay visible whenever peers are configured — with a single host in
-    // view they are redundant as an indicator, but they double as the click
-    // target to clear the filter, so hiding them would strand the user.
+    // Dots stay visible with peers configured: they are the click target to clear the filter.
     table.classList.add('show-hosts');
     stacksView.classList.add('show-hosts');
 
-    // While a filter is narrowing the view, highlight the (now single-host) dots
-    // so it is visible that a filter is on and re-clicking a dot clears it.
+    // While filtering, highlight the single-host dots so a re-click clears it.
     const hosts = hostList();
     const active = hostFilterActive(
       hosts.filter(function (h) {
@@ -295,7 +246,7 @@ App.hosts = (function () {
     hostHideRows(roster);
     App.detail.relayout();
     App.deploys.scheduleRefold();
-    App.chrome.renderUpdateBadge(); // a host taken out of view takes its updates with it
+    App.chrome.renderUpdateBadge();
 
     const staleSel = (S.peersSnap.peers || []).filter(function (p) {
       return isHostSelected(p.name) && (p.stale || !p.reachable);
@@ -314,17 +265,13 @@ App.hosts = (function () {
     } else {
       banner.classList.remove('show');
     }
-    renderHosts(); // keep the header badge counts in step with the filter
+    renderHosts();
 
-    // Persist the selection per browser; "all hosts" clears the key so a later
-    // reload with no saved value behaves the same as a fresh instance.
+    // "All hosts" clears the key so a reload behaves like a fresh instance.
     if (hostSelected === null) localStorage.removeItem('hostFilter');
     else localStorage.setItem('hostFilter', Array.from(hostSelected).join(','));
   }
 
-  // toggleHostFilterTo is the dot-click shortcut: isolate the merged view to one
-  // host, or — if that host is already the only one in view — clear the filter
-  // back to all. Complements the multi-select Hosts drawer.
   function toggleHostFilterTo(name) {
     if (!name) return;
     const isolated = hostSelected !== null && hostSelected.size === 1 && hostSelected.has(name);
@@ -336,11 +283,7 @@ App.hosts = (function () {
     App.roster.refilterRoster();
   }
 
-  // schedulePeerReflow re-interleaves peer rows after local deploy rows land.
-  // Local rows are inserted at the top (newest first); a burst of replayed
-  // history — or a fresh live deploy — therefore lands above the peer rows that
-  // were already merged in, so the peer rows must be re-slotted by timestamp
-  // afterwards. Coalesced to one pass per frame so a history replay reflows once.
+  // Local rows insert at the top, so replayed or live deploys land above merged peer rows; re-slot by timestamp, coalesced to one pass per frame.
   let peerReflowScheduled = false;
   function schedulePeerReflow() {
     if (!S.peersSnap || peerReflowScheduled) return;
@@ -353,9 +296,6 @@ App.hosts = (function () {
     }, 0);
   }
 
-  // applyPeers applies the 'peers' snapshot the dispatcher (app-stream.js) has just
-  // stored in S.peersSnap / S.selfHost: restores the saved host filter once,
-  // recolours, retags and re-renders, then re-filters both views.
   function applyPeers() {
     if (!hostFilterRestored && S.peersSnap) {
       hostFilterRestored = true; // once only — later refreshes must not override interactive picks
@@ -370,11 +310,11 @@ App.hosts = (function () {
     }
     recomputeHostColors();
     retagLocalRows();
-    renderPeerRows(); // deploy feed peer rows
-    App.roster.refreshPeerRosterRows(); // roster peer rows (local roster rows + panels untouched)
-    applyHostFilter(); // dots + host filtering across both views; also renderHosts
-    App.deploys.refilterDeploys(); // re-apply any active stack search to the new peer rows
-    App.roster.refilterRoster(); // and to the new peer roster rows
+    renderPeerRows();
+    App.roster.refreshPeerRosterRows();
+    applyHostFilter();
+    App.deploys.refilterDeploys();
+    App.roster.refilterRoster();
   }
 
   const hostsBtn = document.getElementById('hosts-btn');
@@ -389,26 +329,24 @@ App.hosts = (function () {
     App.chrome.manageSurfaceFocus(hostsDrawer, hostsBtn, open);
   }
 
-  // Toggling a host: the filter is the set of in-view hosts. Deselecting the last
-  // host is a no-op (an empty merged feed is never useful) — one host stays on.
+  // Deselecting the last host is a no-op: an empty merged feed is never useful.
   function toggleHost(name) {
     const hosts = hostList().map(function (h) {
       return h.name;
     });
-    if (hostSelected === null) hostSelected = new Set(hosts); // materialize "all" before narrowing
+    if (hostSelected === null) hostSelected = new Set(hosts);
     if (hostSelected.has(name)) {
-      if (hostSelected.size <= 1) return; // keep at least one host in view
+      if (hostSelected.size <= 1) return;
       hostSelected.delete(name);
     } else {
       hostSelected.add(name);
     }
-    if (hostSelected.size === hosts.length) hostSelected = null; // back to "all"
-    renderPeerRows(); // membership unchanged, but keeps rows consistent after refilter
+    if (hostSelected.size === hosts.length) hostSelected = null;
+    renderPeerRows();
     applyHostFilter();
     App.deploys.refilterDeploys();
   }
 
-  // init wires the Hosts drawer — everything the block ran at load.
   function init() {
     App.chrome.trackDrawerSettle(hostsDrawer);
     App.chrome.trapFocus(hostsDrawer);
@@ -418,13 +356,12 @@ App.hosts = (function () {
     });
 
     hostsDrawer.addEventListener('click', function (e) {
-      if (e.target.closest('.host-link')) return; // the external link opens normally
+      if (e.target.closest('.host-link')) return;
       const row = e.target.closest('.host-row');
       if (row) toggleHost(row.dataset.host);
     });
 
-    // Keyboard-operate the host-row checkboxes (T2.10). toggleHost rebuilds the
-    // list, so re-focus the same host's fresh row afterwards to keep the caret put.
+    // toggleHost rebuilds the list; re-focus the host's fresh row (T2.10).
     hostsDrawer.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       if (e.target.closest('.host-link')) return;

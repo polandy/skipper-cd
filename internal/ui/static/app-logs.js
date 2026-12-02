@@ -1,51 +1,28 @@
-// app-logs.js — the Logs view (the skipper log stream, its bounded buffer and
-// sliding window, quick filters, the "N new lines" pill, follow mode and the
-// inline search/wrap/fullscreen controls), cut out of the app script by view
-// (ADR-0035 amendment) and attached as App.logs.
-//
-// The log stream connects lazily on first activation and stays open;
-// the connection indicator remains bound to /api/events.
-//
-// Loads before the stream, so what it needs from the chrome, the panels and the
-// stream (App.chrome, App.panels, App.stream) is read at call time, never
-// imported at load. The bootstrap calls init() and initControls() at the two spots
-// the wiring used to run, so listener registration order is unchanged.
+// app-logs.js — the Logs view (skipper log stream, bounded buffer with sliding window, quick filters, "N new lines" pill, follow mode, inline search/wrap/fullscreen), attached as App.logs (ADR-0035 amendment).
+// The stream connects lazily on first activation and stays open; the connection indicator stays bound to /api/events.
+// Loads before the stream: App.chrome, App.panels and App.stream are read at call time; init()/initControls() order keeps listener registration order.
 App.logs = (function () {
-  // Hooks into the Logs panel's own wiring, which is set up further down the
-  // file. Declared here, ahead of their first use, so no earlier call can hit
-  // them uninitialised; each is inert until then.
+  // Hooks into the Logs panel's wiring set up further down; declared first so no earlier call hits them uninitialised.
   let logSearchIsOpen = function () {
     return false;
   };
   let logSearchToggle = function () {};
-  // Re-applies the in-log filter after a re-render, so fresh lines obey it.
   let logSearchApply = function () {};
-  // Drops the Logs panel out of fullscreen. A view switch calls it because
-  // fullscreen is a viewport-filling overlay: left on, it covers whichever view
-  // the viewer moved to.
+  // A view switch calls this: fullscreen is a viewport-filling overlay that would cover whichever view the viewer moved to.
   let exitLogFullscreen = function () {};
 
   const logPane = document.getElementById('log-pane');
   const followBtn = document.getElementById('follow-logs');
 
-  // The log view keeps a bounded client-side buffer (the backend replays at
-  // most its own ring on connect) and renders a sliding window of it. The
-  // order is chronological — newest line at the bottom, like `journalctl -f`
-  // and like the container-log panel this view borrows its chrome from, so
-  // "auto-scroll" points at the edge the tail is actually on. The window
-  // starts at logPageSize lines and grows by logPageSize each time the user
-  // scrolls to the older (top) edge.
+  // Bounded client-side buffer (the backend replays at most its own ring on connect) with a sliding render window, chronological with the newest line at the bottom like `journalctl -f`; the window starts at logPageSize and grows by it on each scroll to the top edge.
   const logPageSize = 500;
   const maxLogBuffer = 2000;
-  // Outcome lines kept past buffer eviction (mirrors internal/logbuf's pinned
-  // set), so a busy run's child output can never push the line that says how a
-  // deploy ended out of the pane before it was read.
+  // Outcome lines kept past buffer eviction (mirrors internal/logbuf's pinned set), so a busy run can't push a deploy's outcome line out before it is read.
   const maxPinnedLog = 50;
   const logEntries = []; // chronological, oldest → newest
   const pinnedLogEntries = []; // narrated outcome lines, exempt from eviction
 
-  // The render window reads this merged view — evicted outcome lines back in
-  // chronological position ahead of the ring — never logEntries directly.
+  // The render window reads this merged view (evicted outcome lines back in chronological position), never logEntries directly.
   function logView() {
     return mergeLogView(pinnedLogEntries, logEntries);
   }
@@ -53,14 +30,10 @@ App.logs = (function () {
   let followLogs = localStorage.getItem('followLogs') !== 'false';
   let logSource = null;
 
-  // ── Logs-view quick filters ──
-  // Severity threshold + kind set + stack set, persisted per browser so a
-  // narrowed view survives a reload (and a PWA relaunch). Kept in one object
-  // so persisting is one write and the pure predicate takes one argument.
+  // Severity threshold + kind set + stack set, persisted per browser so a narrowed view survives reload and PWA relaunch.
   const LOG_FILTERS_KEY = 'logQuickFilters';
   let logFilters = parseLogFilters(localStorage.getItem(LOG_FILTERS_KEY));
-  // Lines that arrived while auto-scroll was off, so the "N new lines" pill
-  // can offer to jump without moving the viewport under the reader.
+  // Lines that arrived while auto-scroll was off, so the pill can offer a jump without moving the viewport.
   let pendingLogLines = 0;
 
   function renderLogLine(entry) {
@@ -68,26 +41,20 @@ App.logs = (function () {
     line.className = 'log-line';
     line.dataset.testid = 'log-line';
     line.dataset.level = logLineLevel(entry);
-    // The quick filters test these three facets; stashing them here keeps a
-    // re-filter a DOM walk instead of a second pass over the buffer.
+    // The quick filters test these facets; stashing them makes a re-filter a DOM walk, not a second pass over the buffer.
     const facets = logFacets(entry);
     line.dataset.sev = facets.level;
     line.dataset.kind = facets.kind;
     if (facets.stack) line.dataset.stack = facets.stack;
     if (!logMatchesFilters(facets, logFilters)) line.classList.add('log-out');
     line.innerHTML = logLineHTML(entry);
-    // A changed file carries its diff on the record (the console prints it the
-    // same way); render it under the line so the two surfaces read alike. The
-    // capture layer has already clamped it, so the block is bounded.
+    // A changed file carries its diff on the record (as the console prints it); the capture layer already clamped it.
     const attrs = entry.attrs || {};
     if (attrs.diff) line.insertAdjacentHTML('beforeend', logDiffBlockHTML(attrs.diff));
     return line;
   }
 
-  // handleDiffToggle handles the two collapse/expand controls every diff panel
-  // carries — the per-file header and the multi-commit "N commits" pill —
-  // wherever the panel is rendered (deploy table or log view). Returns true when
-  // it consumed the click so the caller stops. Shared by both click handlers.
+  // Handles the per-file header and "N commits" pill collapse controls of every diff panel (deploy table or log view); returns true when it consumed the click.
   function handleDiffToggle(target) {
     const fileHeader = target.closest('.diff-file-header');
     if (fileHeader) {
@@ -104,14 +71,11 @@ App.logs = (function () {
     return false;
   }
 
-  // The newest line lives at the bottom; "follow" and fresh renders pin the
-  // view to that edge.
   function scrollToNewest() {
     logPane.scrollTop = logPane.scrollHeight;
     clearPendingLines();
   }
 
-  // ── Quick filters ──
   const logQuickBar = document.getElementById('log-quick-bar');
   const logQuickCount = document.getElementById('log-quick-count');
   const logStackChips = document.getElementById('log-stack-chips');
@@ -126,10 +90,7 @@ App.logs = (function () {
     }
   }
 
-  // Hide or reveal every rendered line for the current filters, then refresh
-  // the count. `.log-out` is the quick filters' own hide class, separate from
-  // the in-log search's — the two narrow independently and a line must stay
-  // hidden while either one excludes it.
+  // `.log-out` is the quick filters' own hide class, separate from the in-log search's: a line stays hidden while either excludes it.
   function applyLogQuickFilters() {
     logPane.querySelectorAll('.log-line').forEach(function (line) {
       const facets = {
@@ -182,9 +143,7 @@ App.logs = (function () {
     logStackSep.hidden = logFilters.stacks.length === 0;
   }
 
-  // One entry point for every filter change: persist, repaint the chips,
-  // re-filter what is rendered. Following the tail keeps following it — the
-  // pane's position should not depend on which filter was last touched.
+  // One entry point for every filter change; following the tail keeps following it.
   function setLogFilters(next) {
     logFilters = next;
     persistLogFilters();
@@ -201,7 +160,6 @@ App.logs = (function () {
     setLogFilters(Object.assign({}, logFilters, { stacks: stacks }));
   }
 
-  // ── "N new lines" pill ──
   function countPendingLine() {
     pendingLogLines++;
     logNewPill.textContent =
@@ -214,10 +172,7 @@ App.logs = (function () {
     logNewPill.hidden = true;
   }
 
-  // setFollowLogs is the one place follow changes: it persists the choice and
-  // repaints the control. keepScroll is for the scroll handler itself — it
-  // already knows where the pane is, and jumping there again from inside a
-  // scroll event would fight the user's own scrolling.
+  // The one place follow changes. keepScroll is for the scroll handler itself: re-jumping from inside a scroll event would fight the user.
   function setFollowLogs(on, opts) {
     if (followLogs === on) return;
     followLogs = on;
@@ -225,14 +180,13 @@ App.logs = (function () {
     if (opts && opts.keepScroll) {
       followBtn.classList.toggle('on', followLogs);
       followBtn.setAttribute('aria-pressed', String(followLogs));
-      clearPendingLines(); // reaching the tail by scrolling settles the pill too
+      clearPendingLines();
       return;
     }
     applyFollow();
   }
 
-  // Remove a rendered line together with any diff/files panel opened below it,
-  // so trimming the window never leaves an orphaned panel behind.
+  // Also removes any diff/files panel opened below the line, so trimming never orphans a panel.
   function removeLogLine(line) {
     const next = line.nextElementSibling;
     if (next && (next.classList.contains('diff-panel') || next.classList.contains('files-list'))) {
@@ -241,9 +195,7 @@ App.logs = (function () {
     line.remove();
   }
 
-  // Keep at most logVisible rendered lines, dropping from the older (top)
-  // edge. The dropped entries stay in the buffer, so scrolling back can
-  // reveal them again.
+  // Drops from the older (top) edge; dropped entries stay in the buffer so scrolling back reveals them.
   function trimLogDom() {
     const lines = logPane.querySelectorAll('.log-line');
     const over = lines.length - logVisible;
@@ -252,8 +204,6 @@ App.logs = (function () {
     }
   }
 
-  // Rebuild the pane from the buffer for the current order and window size.
-  // Used on view activation, sort toggle and other non-incremental changes.
   function renderLogWindow() {
     logPane.innerHTML = '';
     const view = logView();
@@ -266,7 +216,7 @@ App.logs = (function () {
       return;
     }
     const count = Math.min(logVisible, view.length);
-    const slice = view.slice(view.length - count); // oldest → newest
+    const slice = view.slice(view.length - count);
     const frag = document.createDocumentFragment();
     slice.forEach(function (e) {
       frag.appendChild(renderLogLine(e));
@@ -277,8 +227,7 @@ App.logs = (function () {
     logSearchApply();
   }
 
-  // Reveal another page of older entries at the older (top) edge, preserving
-  // the reading position. No-op once the whole buffer is rendered.
+  // Preserves the reading position; no-op once the whole buffer is rendered.
   function loadMoreLogs() {
     const view = logView();
     const have = Math.min(logVisible, view.length);
@@ -289,7 +238,7 @@ App.logs = (function () {
     const frag = document.createDocumentFragment();
     older.forEach(function (e) {
       frag.appendChild(renderLogLine(e));
-    }); // oldest → newest
+    });
     const prevHeight = logPane.scrollHeight,
       prevTop = logPane.scrollTop;
     logPane.insertBefore(frag, logPane.firstChild);
@@ -297,20 +246,17 @@ App.logs = (function () {
     applyLogQuickFilters();
   }
 
-  // A single fresh (newest) line arrived over the stream.
   function appendNewestToDom(entry) {
     const empty = logPane.querySelector('.log-empty');
     if (empty) empty.remove();
     const node = renderLogLine(entry);
     logPane.appendChild(node);
     trimLogDom();
-    logSearchApply(); // a fresh line obeys an active in-log filter
+    logSearchApply();
     if (followLogs) {
       scrollToNewest();
     } else if (!node.classList.contains('log-out')) {
-      // Reading history: don't move the viewport, but say what landed. Only
-      // lines that survive the quick filters count — offering to jump to
-      // arrivals the pane would not show is worse than staying quiet.
+      // Reading history: don't move the viewport, but count lines that survive the quick filters (offering a jump to hidden arrivals is worse than silence).
       countPendingLine();
     }
     updateLogQuickCount();
@@ -320,8 +266,7 @@ App.logs = (function () {
     logEntries.push(entry);
     const overflow = logEntries.length - maxLogBuffer;
     if (overflow > 0) logEntries.splice(0, overflow);
-    // A reconnect can replay lines already held; the ID guard keeps the pinned
-    // set strictly increasing so nothing is pinned twice.
+    // A reconnect can replay held lines; the ID guard keeps the pinned set strictly increasing.
     if (
       isLogOutcome(entry) &&
       (!pinnedLogEntries.length || pinnedLogEntries[pinnedLogEntries.length - 1].id < entry.id)
@@ -330,14 +275,11 @@ App.logs = (function () {
       const over = pinnedLogEntries.length - maxPinnedLog;
       if (over > 0) pinnedLogEntries.splice(0, over);
     }
-    // While the logs view is hidden, or its live pill is paused, we only
-    // buffer; the pane is rebuilt from the buffer on reactivation or unpause.
+    // While hidden or paused we only buffer; the pane is rebuilt on reactivation or unpause.
     if (App.chrome.activeView() === 'logs' && !logsPaused) appendNewestToDom(entry);
   }
 
-  // Live/pause pill (clog-live), matching the container-log panel's: pausing
-  // freezes the pane without dropping anything — pushLog keeps buffering, and
-  // unpausing rebuilds the window to catch up in one go.
+  // Pausing freezes the pane without dropping anything: pushLog keeps buffering and unpausing rebuilds the window.
   const logsLive = document.getElementById('logs-live');
   const logsStat = document.getElementById('logs-stat');
   let logsPaused = false;
@@ -347,17 +289,10 @@ App.logs = (function () {
     logsStat.className = 'clog-stat' + (cls ? ' ' + cls : '');
   }
 
-  // SCROLL_EDGE_PX is how close to an edge counts as being at it — one line
-  // height's worth of slack, so a pane sitting a pixel off the bottom after a
-  // render still reads as "at the tail".
+  // One line height of slack, so a pane a pixel off the bottom still reads as at the tail.
   const SCROLL_EDGE_PX = 40;
 
-  // The log stream has no connection indicator (see the events indicator for
-  // that), so a fatal error must recover silently. Like /api/events, EventSource
-  // auto-reconnects after a transient drop but gives up for good on a fatal error
-  // (non-2xx / bad content-type, readyState CLOSED); without our own retry the
-  // pane would then stop receiving lines with nothing on screen to explain it.
-  // Backoff is the same mechanism the events stream uses, with its own state.
+  // Like /api/events, EventSource gives up for good on a fatal error (non-2xx / bad content-type, readyState CLOSED); this stream has no connection indicator, so recover silently with our own capped backoff.
   const logsReconnect = makeReconnector(
     function () {
       connectLogs();
@@ -373,13 +308,11 @@ App.logs = (function () {
       pushLog(JSON.parse(e.data));
     });
     logSource.onopen = function () {
-      logsReconnect.reset(); // a good connection resets the backoff
+      logsReconnect.reset();
       setLogsStat(logsPaused ? 'paused' : 'live · streaming', logsPaused ? 'paused' : '');
     };
     logSource.onerror = function () {
-      // CONNECTING: the browser is retrying itself (Last-Event-ID replays the
-      // gap on reconnect), so leave it. CLOSED: it gave up — clear the guard and
-      // retry ourselves with a capped backoff.
+      // CONNECTING: the browser is retrying (Last-Event-ID replays the gap); CLOSED: it gave up, so retry ourselves.
       if (logSource.readyState === EventSource.CLOSED) {
         logSource = null;
         setLogsStat('reconnecting…', 'err');
@@ -395,12 +328,7 @@ App.logs = (function () {
     else clearPendingLines(); // the pill only speaks for an armed-then-disarmed follow
   }
 
-  // resume rebuilds the log stream after a tab suspension (the stream wake-up
-  // in app-stream.js calls it). Drop a stream the suspension killed even when the
-  // Logs view is not active: connectLogs takes a non-null handle as "already
-  // connected", so one left behind dead would make the view come up silent
-  // when it is next opened. Reconnecting is what stays view-gated — that view
-  // is what opens the stream, and applyView connects it on arrival.
+  // Drops a stream a tab suspension killed even when Logs is inactive: connectLogs treats a non-null handle as connected, so a dead one would leave the view silent. Reconnecting stays view-gated (applyView connects on arrival).
   function resume() {
     const open = App.stream.streamIsOpen;
     if (logSource && !open(logSource)) {
@@ -410,11 +338,8 @@ App.logs = (function () {
     if (App.chrome.activeView() === 'logs') logsReconnect.resume(open(logSource));
   }
 
-  // init wires the pane, the quick-filter bar, the pill, the live toggle and
-  // the follow button — everything the view ran at load.
   function init() {
-    // Diff pill in the log view — same fetch/render/toggle behaviour as the
-    // files pill in the deploy table, but anchored below the log line.
+    // Diff pill: same fetch/render/toggle as the deploy table's files pill, anchored below the log line.
     logPane.addEventListener('click', function (e) {
       if (handleDiffToggle(e.target)) return;
 
@@ -434,8 +359,7 @@ App.logs = (function () {
       function openLogDiff() {
         App.panels.fetchDiffs(pill.dataset.eventId, function (diffs, commits, err) {
           if (err) {
-            // Fetch failed — surface it instead of the genuine "No diff recorded"
-            // line, with a retry that re-runs just this fetch (T4.16).
+            // Fetch failed: show a load-error with a retry instead of the genuine "No diff recorded" line (T4.16).
             line.after(
               App.panels.createLoadError("Couldn't load the diff.", function (le) {
                 le.remove();
@@ -473,11 +397,10 @@ App.logs = (function () {
       if (chip.dataset.stack) toggleLogStackFilter(chip.dataset.stack);
     });
 
-    // A stack prefix in a line is the fastest way to narrow to that stack.
     logPane.addEventListener('click', function (e) {
       const prefix = e.target.closest('.log-stack');
       if (!prefix) return;
-      e.stopPropagation(); // never also toggle the line's diff panel
+      e.stopPropagation();
       toggleLogStackFilter(prefix.dataset.stack);
     });
 
@@ -502,7 +425,7 @@ App.logs = (function () {
         return;
       }
       setLogsStat('live · streaming');
-      renderLogWindow(); // catch up everything buffered while paused
+      renderLogWindow();
     });
 
     logsLive.addEventListener('keydown', function (e) {
@@ -516,10 +439,7 @@ App.logs = (function () {
       if (logPane.scrollTop <= SCROLL_EDGE_PX) loadMoreLogs();
       const atTail =
         logPane.scrollTop + logPane.clientHeight >= logPane.scrollHeight - SCROLL_EDGE_PX;
-      // Scrolling away from the tail disengages follow: without this, every
-      // arriving line yanks the viewport back and reading history is impossible.
-      // Scrolling back to the tail re-arms it, so the control matches where the
-      // pane actually is rather than needing to be toggled by hand.
+      // Scrolling away from the tail disengages follow (else every line yanks the viewport back); scrolling back re-arms it.
       if (atTail !== followLogs) setFollowLogs(atTail, { keepScroll: true });
     });
 
@@ -528,13 +448,7 @@ App.logs = (function () {
     });
   }
 
-  // ── skipper Logs view controls: the view is styled as one big clog-panel
-  // (like the Stacks/Deploys container-log panel, just page-sized), so its
-  // search/wrap/auto-scroll/fullscreen tools live inline in its own header —
-  // not in the view-options popover, which no longer carries a logs group.
-  // Search reveals the same filter bar the deploys/stacks views use (seeded by
-  // type-to-search on desktop). Fullscreen fills below the header so it stays
-  // reachable to toggle back off.
+  // The view is one big clog-panel with search/wrap/auto-scroll/fullscreen inline in its header (no logs group in the view-options popover); fullscreen fills below the header so it stays reachable.
   function initControls() {
     const view = document.getElementById('log-view');
     const wrapBtn = document.getElementById('log-wrap');
@@ -580,9 +494,7 @@ App.logs = (function () {
           line.classList.add('clog-out');
           return;
         }
-        // A line the quick filters exclude is not on screen, so it must not be
-        // counted as a hit — the two filters narrow independently and the count
-        // has to describe what a viewer can actually see.
+        // A line the quick filters exclude isn't on screen, so it must not count as a hit.
         if (q && !line.classList.contains('log-out')) {
           n++;
           highlightLine(line, q);
@@ -603,7 +515,6 @@ App.logs = (function () {
         input.blur();
       }
     }
-    // Re-apply after the log window re-renders (new lines) so they obey the filter.
     logSearchApply = function () {
       if (wrap.classList.contains('revealed') && input.value.trim()) applyLogSearch();
     };
@@ -621,9 +532,7 @@ App.logs = (function () {
     input.addEventListener('blur', function () {
       if (!input.value) revealLogFilter(false);
     });
-    // Clicking again closes it (and clears the query), matching the
-    // container-log panel's search tool. The header magnifier drives the same
-    // toggle on this view, so both read and leave the one state.
+    // Clicking again closes it and clears the query; the header magnifier drives the same toggle.
     function toggleLogSearch() {
       if (wrap.classList.contains('revealed')) {
         clearLogFilter(true);
@@ -653,9 +562,7 @@ App.logs = (function () {
       setLogFullscreen(!view.classList.contains('clog-fullscreen'));
     });
 
-    // Type-to-search: a printable key while viewing logs reveals the filter and
-    // seeds it (mirrors the deploys/stacks type-to-search); Esc exits fullscreen
-    // then the filter.
+    // Type-to-search: a printable key reveals and seeds the filter; Esc exits fullscreen, then the filter.
     document.addEventListener('keydown', function (e) {
       if (
         App.chrome.activeView() !== 'logs' ||
