@@ -600,7 +600,7 @@
     font-weight: 700;
     letter-spacing: 0.4px;
     cursor: pointer;
-    color: color-mix(in srgb, var(--host-slot) 55%, var(--text));
+    color: color-mix(in srgb, var(--host-slot) 30%, var(--text));
     background: color-mix(in srgb, var(--host-slot) 18%, transparent);
   }
   .host-mono:hover { background: color-mix(in srgb, var(--host-slot) 30%, transparent); }
@@ -1683,36 +1683,6 @@
     border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   }
 
-  /* The native <select> keeps its behaviour, laid transparently over an 18px palette icon. */
-  .theme-picker {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    color: var(--text-muted);
-    transition: color 0.2s;
-  }
-  .theme-picker:hover { color: var(--text-secondary); }
-  .tp-ico { display: block; width: 18px; height: 18px; pointer-events: none; }
-  .theme-select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    border: none;
-    opacity: 0;
-    cursor: pointer;
-    -webkit-appearance: none;
-    appearance: none;
-  }
-  .theme-picker:focus-within { color: var(--text-primary); }
-  .theme-select:focus-visible { outline: none; }
-  .theme-picker:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-  /* Opt-in (ui_theme_switcher); hidden when the deployed theme is fixed. */
-  html[data-theme-switcher="off"] .theme-picker { display: none; }
-
   /* Tap-reveal label: touch has no hover tooltips, so a tap briefly shows the control's title (the action still fires). */
   .tap-tip {
     position: fixed;
@@ -1962,7 +1932,7 @@
     color: var(--accent-text);
     background: var(--accent-dim);
   }
-  /* Active view: a top bar (::before) marks it; a real .vt-caret child marks views with an options popover (::before is the bar, ::after the touch target) and flips up while open. Both absolutely positioned, so nothing shifts. */
+  /* Active view: a top bar (::before) marks it. The tabs only navigate; the options popover has its own button. */
   .view-toggle button { position: relative; }
   .view-toggle button.active::before {
     content: "";
@@ -1975,26 +1945,25 @@
     opacity: 0.6;
     border-radius: 2px;
   }
-  .vt-caret {
-    position: absolute;
-    left: 50%;
-    bottom: -1px;
-    width: 0;
-    height: 0;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 4px solid currentColor;
-    opacity: 0;
-    transform: translateX(-50%);
-    transition: transform 0.18s ease;
+  .view-options-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 6px;
+    padding: 0 8px;
+    color: var(--text-secondary);
+    background: var(--bg-sunken);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    cursor: pointer;
+    transition: color 0.15s, background 0.15s;
   }
-  body:not(.view-logs) .view-toggle button.active .vt-caret { opacity: 0.9; }
-  .view-toggle button.active[aria-expanded="true"] .vt-caret {
-    transform: translateX(-50%) rotate(180deg);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .vt-caret { transition: none; }
-  }
+  .view-options-btn:hover { color: var(--text-primary); }
+  .view-options-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .view-options-btn[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-dim); }
+  /* Logs has no view options (its controls live inline); only the palette can still fill the popover. */
+  body.view-logs .view-options-btn { display: none; }
+  html[data-theme-switcher="on"] body.view-logs .view-options-btn { display: flex; }
 
   /* Splits controls that report instance activity from the two that are only this browser's preference. */
   .hdr-sep { width: 1px; height: 20px; flex: none; background: var(--border); margin: 0 2px; }
@@ -2038,6 +2007,20 @@
   .view-options .filter-toggle .toggle-track { display: block; order: 2; }
   /* Mobile-only entry point (desktop uses type-to-search); shown via the responsive media query. */
   .view-options .vo-search { display: none; }
+  /* Palette choice (ui_theme_switcher): one row per palette, a dot marks the active one. */
+  .view-options .vo-palette { display: none; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  html[data-theme-switcher="on"] .view-options .vo-palette { display: block; }
+  .vo-label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); padding: 6px 10px 4px; }
+  .vo-theme-opt {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 7px 10px; border: none; border-radius: 7px; background: none;
+    font: inherit; font-size: 12px; color: var(--text-secondary); text-align: left; cursor: pointer;
+  }
+  .vo-theme-opt::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-muted); flex: none; }
+  .vo-theme-opt:hover { background: var(--bg-raised); color: var(--text-primary); }
+  .vo-theme-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .vo-theme-opt[aria-checked="true"] { color: var(--accent-text); }
+  .vo-theme-opt[aria-checked="true"]::before { background: var(--accent); border-color: var(--accent); }
   /* Mobile-only light/dark row: the header toggle is dropped there (below). */
   .view-options .vo-theme { display: none; }
 
@@ -2240,6 +2223,7 @@
   .drawer-title { font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: 0.3px; color: var(--text-primary); text-transform: uppercase; }
   .drawer-sub { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
   .drawer-sub b { color: var(--queued-text); font-weight: 600; }
+  .drawer-note { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
 
   .global-row {
     display: flex;
@@ -2760,6 +2744,8 @@
   }
   .dp-fv .tag-delta, .dp-fv .tag-delta .td-val { flex-wrap: wrap; max-width: 100%; }
   .dp-fv .td-svc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dp-fact-wide { grid-column: 1 / -1; }
+  .dp-fact-wide .dp-subject { white-space: normal; overflow-wrap: anywhere; }
   .dp-sha { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
   .dp-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
   .dp-meta { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); white-space: nowrap; }
@@ -2930,6 +2916,8 @@
     }
     /* The list's open row is the binding; the inline accent bar would repeat it. */
     .detail-side .detail-panel { box-shadow: none; }
+    /* The side column's actions are icon buttons; aria-label and title carry the name. */
+    .detail-side .dp-lbl { display: none; }
   }
 
   /* On a phone the column is a full-screen sheet; the page underneath is locked so closing finds the list where it was. */
@@ -3003,8 +2991,6 @@
     .deploy-status.active .ds-active,
     .deploy-status.active .ds-next { display: none; }
     .deploy-status.active .ds-count:not(:empty) { display: inline-flex; align-items: center; }
-    /* The theme picker doesn't fit the compact row; the configured theme still applies. */
-    .theme-picker { display: none; }
     /* Nothing left on its right-hand side to separate from. */
     .hdr-sep { display: none; }
     main { margin: 16px auto; padding: 0 12px; }

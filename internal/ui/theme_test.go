@@ -53,12 +53,12 @@ func TestStylesheet_DefinesAPaletteForEveryBuiltInTheme(t *testing.T) {
 	}
 }
 
-func TestIndexHTML_OffersEveryBuiltInThemeInThePicker(t *testing.T) {
+func TestIndexHTML_OffersEveryBuiltInThemeInThePaletteMenu(t *testing.T) {
 	html := embeddedAsset(t, "static/index.html")
 
 	for _, theme := range uitheme.ValidThemes {
-		if !strings.Contains(html, `<option value="`+theme+`">`) {
-			t.Errorf("the theme picker has no <option> for built-in theme %q", theme)
+		if !strings.Contains(html, `data-theme-choice="`+theme+`"`) {
+			t.Errorf("the palette menu has no data-theme-choice for built-in theme %q", theme)
 		}
 	}
 }

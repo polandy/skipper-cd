@@ -196,6 +196,9 @@ App.chrome = (function () {
   function applyView() {
     App.clog.close(); // a container-log panel belongs to its row; drop it on a view switch
     if (activeView !== 'logs') App.logs.exitLogFullscreen(); // it would overlay the new view
+    const viewTitle = document.getElementById('view-title');
+    if (viewTitle)
+      viewTitle.textContent = { stacks: 'Stacks', logs: 'Logs' }[activeView] || 'Deploys';
     document.body.classList.toggle('view-logs', activeView === 'logs');
     document.body.classList.toggle('view-stacks', activeView === 'stacks');
     viewButtons.forEach(function (btn) {
@@ -211,22 +214,17 @@ App.chrome = (function () {
     syncStackSearchBtn(); // the trigger is view-aware + logs-hidden (T3.11)
   }
 
-  // Clicking the active view button toggles its options popover; the other button switches views.
+  // The view tabs only navigate; the options button next to them toggles the popover.
   const viewSwitch = document.getElementById('view-switch');
   const viewOptions = document.getElementById('view-options');
+  const viewOptionsBtn = document.getElementById('view-options-btn');
 
   function setViewOptions(open) {
     if (open) closeOtherSurfaces(viewOptions);
     viewOptions.classList.toggle('open', open);
-    let activeBtn = null;
-    viewButtons.forEach(function (btn) {
-      // Only the active button can be open; the CSS caret cue keys off aria-expanded.
-      const isActive = btn.dataset.view === activeView;
-      btn.setAttribute('aria-expanded', String(isActive && open));
-      if (isActive) activeBtn = btn;
-    });
-    // Focus first option on open, back to the view button on keyboard close (T2.7).
-    manageSurfaceFocus(viewOptions, activeBtn, open);
+    viewOptionsBtn.setAttribute('aria-expanded', String(open));
+    // Focus first option on open, back to the options button on keyboard close (T2.7).
+    manageSurfaceFocus(viewOptions, viewOptionsBtn, open);
   }
 
   // Switch to targetView, then scroll to and flash the stack's newest row; does nothing past the switch if the view has no row.
@@ -468,12 +466,18 @@ App.chrome = (function () {
         flake: 'Flake',
       };
       const serverTheme = document.documentElement.getAttribute('data-server-theme');
-      const themeSelect = document.getElementById('theme-select');
+      const themeOptions = document.querySelectorAll('.vo-theme-opt');
       const themeNotice = document.getElementById('theme-notice');
       const themeNoticeText = document.getElementById('theme-notice-text');
       let themeNoticeTimer = null;
 
-      themeSelect.value = document.documentElement.getAttribute('data-theme');
+      function markTheme() {
+        const current = document.documentElement.getAttribute('data-theme');
+        themeOptions.forEach(function (opt) {
+          opt.setAttribute('aria-checked', String(opt.dataset.themeChoice === current));
+        });
+      }
+      markTheme();
 
       function updateThemeNotice() {
         clearTimeout(themeNoticeTimer);
@@ -494,15 +498,18 @@ App.chrome = (function () {
         }, 6000);
       }
 
-      themeSelect.addEventListener('change', function () {
-        const chosen = themeSelect.value;
-        document.documentElement.setAttribute('data-theme', chosen);
-        if (chosen === serverTheme) {
-          store.remove('themeOverride');
-        } else {
-          store.set('themeOverride', chosen);
-        }
-        updateThemeNotice();
+      themeOptions.forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          const chosen = opt.dataset.themeChoice;
+          document.documentElement.setAttribute('data-theme', chosen);
+          if (chosen === serverTheme) {
+            store.remove('themeOverride');
+          } else {
+            store.set('themeOverride', chosen);
+          }
+          markTheme();
+          updateThemeNotice();
+        });
       });
 
       document.getElementById('theme-notice-close').addEventListener('click', function () {
@@ -538,17 +545,16 @@ App.chrome = (function () {
 
     viewButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
-        if (btn.dataset.view === activeView) {
-          if (document.querySelector(`.vo-group[data-view="${activeView}"]`)) {
-            setViewOptions(!viewOptions.classList.contains('open'));
-          }
-          return;
-        }
+        if (btn.dataset.view === activeView) return;
         activeView = btn.dataset.view;
         store.set('activeView', activeView);
         setViewOptions(false);
         applyView();
       });
+    });
+
+    viewOptionsBtn.addEventListener('click', function () {
+      setViewOptions(!viewOptions.classList.contains('open'));
     });
 
     function activateIncidentPreset() {

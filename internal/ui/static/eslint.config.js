@@ -107,6 +107,7 @@ module.exports = [
         App: 'readonly',
         detailMatchesRow: 'readonly',
         tabKeyIndex: 'readonly',
+        rowKeyIndex: 'readonly',
         detailSelection: 'readonly',
       },
     },

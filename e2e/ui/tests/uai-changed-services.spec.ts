@@ -65,7 +65,7 @@ test.describe('UAI2: service always labelled', () => {
 
 // UAI6 — the view-options toggle hides the delta; the off state persists in localStorage.
 test.describe('UAI6: view-options toggle', () => {
-  const openDeploysMenu = (page: Page) => page.locator('#view-toggle button[data-view="deploys"]').click();
+  const openDeploysMenu = (page: Page) => page.locator('[data-testid="view-options-btn"]').click();
   const anyDelta = (page: Page) => page.locator('[data-testid="svc-delta"]');
 
   test('the toggle hides the delta and the off choice persists across reload', async ({ page, skipper }) => {

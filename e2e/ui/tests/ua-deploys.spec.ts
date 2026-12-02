@@ -168,11 +168,11 @@ test.describe('UA4: time mode', () => {
     page.locator('[data-testid="time-cell"]').first();
   const timeMode = (page: import('@playwright/test').Page) =>
     page.locator('[data-testid="time-mode"]');
-  // time-mode lives in the deploys view-options popover, opened by clicking the active Deploys button.
+  // time-mode lives in the deploys view-options popover, opened by the options button next to the view tabs.
   const openDeploysOptions = async (page: import('@playwright/test').Page) => {
     const opts = page.locator('[data-testid="view-options"]');
     if (await opts.evaluate((el) => el.classList.contains('open'))) return;
-    await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
+    await page.locator('[data-testid="view-options-btn"]').click();
   };
 
   test('toggling switches Time cells relative ↔ absolute', async ({ page, skipper }) => {

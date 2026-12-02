@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 // The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
+const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
 const rows = (page: Page) => page.locator('[data-testid="roster-row"]');
 const visibleRows = (page: Page) => page.locator('[data-testid="roster-row"]:visible');
 const row = (page: Page, stack: string) => page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
@@ -125,7 +126,7 @@ test('UR4: the mobile popover "Search stacks" row reveals and focuses the filter
   await expect(searchRow(page)).toBeHidden();
 
   await page.setViewportSize({ width: 390, height: 800 });
-  await stacksBtn(page).click();
+  await optionsBtn(page).click();
   await expect(page.locator('[data-testid="view-options"]')).toHaveClass(/\bopen\b/);
   await expect(searchRow(page)).toBeVisible();
   await searchRow(page).click();
@@ -147,7 +148,7 @@ test('UR5: the time-mode toggle switches roster times to absolute', async ({ pag
   const when = row(page, 'api').locator('.roster-when');
   await expect(when).not.toContainText(':');
 
-  await stacksBtn(page).click();
+  await optionsBtn(page).click();
   const toggle = page.locator('[data-testid="roster-time-mode"]');
   await toggle.click();
   await expect(toggle).toHaveClass(/active/);
@@ -180,4 +181,38 @@ test('UR6: an open panel survives a roster republish and carries the new data', 
   await expect(apiRow).toHaveClass(/audit-open/);
   await expect(panel).toHaveAttribute('data-stack', 'api');
   await expect(panel).toHaveAttribute('data-tab', 'triggers');
+});
+
+// UR7 — arrow keys move focus between the row controls of the list, on Stacks and on Deploys.
+test.describe('three deployed stacks', () => {
+test.use({ startOptions: { stacks: ['api', 'web', 'db'] } });
+
+test('UR7: arrow keys, Home and End move focus between rows on both views', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+
+  const lists = [
+    { view: 'deploys', toggles: page.locator('[data-testid="deploy-row"] .row-toggle:visible') },
+    { view: 'stacks', toggles: page.locator('[data-testid="roster-row"] .row-toggle:visible') },
+  ];
+  for (const { view, toggles } of lists) {
+    await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+    await expect(toggles).toHaveCount(3);
+    const focusedIndex = () =>
+      toggles.evaluateAll((els) => els.indexOf(document.activeElement as Element));
+
+    await toggles.nth(0).focus();
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedIndex(), `${view}: ArrowDown`).toBe(1);
+    await page.keyboard.press('End');
+    expect(await focusedIndex(), `${view}: End`).toBe(2);
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedIndex(), `${view}: ArrowDown stops at the last row`).toBe(2);
+    await page.keyboard.press('ArrowUp');
+    expect(await focusedIndex(), `${view}: ArrowUp`).toBe(1);
+    await page.keyboard.press('Home');
+    expect(await focusedIndex(), `${view}: Home`).toBe(0);
+    await page.keyboard.press('ArrowUp');
+    expect(await focusedIndex(), `${view}: ArrowUp stops at the first row`).toBe(0);
+  }
+});
 });

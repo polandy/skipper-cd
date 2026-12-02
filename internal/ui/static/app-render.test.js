@@ -558,7 +558,7 @@ test('hookCount sums pre- and post-deploy commands, tolerating absent groups', (
 
 test('hostChipHTML renders the monogram chip with the supplied colour slot', () => {
   const html = r.hostChipHTML('nuc', 3);
-  assert.match(html, /^<span class="host-mono" role="button" tabindex="0"/);
+  assert.match(html, /^<span class="host-mono" role="button" tabindex="-1"/);
   assert.match(html, /aria-label="Filter view to host nuc"/);
   assert.match(html, /data-host-color="3"/);
   assert.match(html, /title="nuc">NUC<\/span>$/);
@@ -733,11 +733,11 @@ test('autosyncPosText numbers a queue row and dots a queued all-stacks row', () 
 test('autosyncReasonChipHTML prefers the queue item reason over the snapshot', () => {
   assert.equal(
     r.autosyncReasonChipHTML({ effective: false }, { reason: 'stack' }),
-    '<span class="reason reason-stack">stack</span>',
+    '<span class="reason reason-stack">paused in config</span>',
   );
   assert.equal(
     r.autosyncReasonChipHTML({ effective: false, overridden: true }, undefined),
-    '<span class="reason reason-stack">stack</span>',
+    '<span class="reason reason-stack">paused here</span>',
   );
   assert.equal(
     r.autosyncReasonChipHTML({ effective: false }, undefined),
@@ -1409,6 +1409,17 @@ test('outcomeStripHTML renders one dot per record, oldest → newest', () => {
   const statuses = [...html.matchAll(/data-status="([a-z_]+)"/g)].map((m) => m[1]);
   assert.deepEqual(statuses, ['success', 'rolled_back', 'success']);
   assert.match(html, /title="rolled back · 2h ago · e5f6a7b"/);
+});
+
+test('outcomeStripHTML carries a legend title naming the count and the order', () => {
+  const recent = [
+    { status: 'success', at: '2026-08-05T11:00:00Z' },
+    { status: 'failed', at: '2026-08-05T10:00:00Z' },
+  ];
+  assert.match(
+    r.outcomeStripHTML(recent, Date.parse('2026-08-05T12:00:00Z')),
+    /class="outcome-strip"[^>]*title="Last 2 deploys, oldest to newest"/,
+  );
 });
 
 test('outcomeStripHTML is empty with fewer than two records — a lone dot only repeats the badge', () => {
@@ -2101,7 +2112,27 @@ test('deployFactsHTML: the landed commit shows its SHA and subject', () => {
     repoBase: 'https://forge/r',
   });
   assert.match(facts, /href="https:\/\/forge\/r\/commit\/abcdef1234567"[^>]*>abcdef1</);
-  assert.match(facts, /<span class="dp-subject">bump &lt;nginx&gt;<\/span>/);
+  assert.match(
+    facts,
+    /<div class="dp-fact dp-fact-wide"><div class="dp-k">Message<\/div><div class="dp-fv"><span class="dp-subject">bump &lt;nginx&gt;<\/span>/,
+  );
+});
+
+test('deployFactsHTML: no subject, no message line', () => {
+  const facts = r.deployFactsHTML(FAILED_EVT, { commits: [{ sha: 'abcdef1234567' }] });
+  assert.doesNotMatch(facts, /dp-fact-wide/);
+});
+
+test('detailHeadHTML: every action carries an aria-label', () => {
+  const html = r.detailHeadHTML({
+    stack: 'web',
+    logs: true,
+    jump: true,
+    links: ['a.example', 'b.example'],
+  });
+  const buttons = html.match(/<(button|a) [^>]*class="dp-act[^>]*>/g);
+  assert.ok(buttons.length >= 4);
+  buttons.forEach((b) => assert.match(b, /aria-label="[^"]+"/));
 });
 
 test('deployFactsHTML: nothing changed reads none, a peer count reads as files', () => {

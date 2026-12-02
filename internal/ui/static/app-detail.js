@@ -212,6 +212,20 @@ App.detail = (function () {
     if (toggle) toggle.setAttribute('aria-expanded', String(expanded));
   }
 
+  // Arrow keys move focus between the visible rows' controls of the list the control sits in.
+  function moveRowFocus(toggle, e) {
+    const list = toggle.closest('#tbody, #roster-list');
+    if (!list) return false;
+    const toggles = Array.prototype.filter.call(list.querySelectorAll('.row-toggle'), function (t) {
+      return t.offsetParent !== null;
+    });
+    const next = rowKeyIndex(e.key, toggles.indexOf(toggle), toggles.length);
+    if (next < 0) return false;
+    e.preventDefault();
+    toggles[next].focus();
+    return true;
+  }
+
   // The container-logs panel keeps its own Escape.
   function rowKeydown(view, e) {
     if (e.defaultPrevented) return;
@@ -221,6 +235,7 @@ App.detail = (function () {
       toggle.click();
       return;
     }
+    if (toggle && moveRowFocus(toggle, e)) return;
     if (e.key !== 'Escape' || e.target.closest('.clog-panel')) return;
     const entry = entryFor(view);
     if (!entry) return;

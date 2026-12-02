@@ -490,9 +490,9 @@ function rosterRowCellsHTML(m) {
 function hostChipHTML(hostName, slot) {
   if (!hostName) return '';
   const attr = slot === undefined ? '' : ' data-host-color="' + slot + '"';
-  // title for hover, data-taptip for touch; role/tabindex/aria-label make the chip keyboard-operable (T2.10, hostChipKeydown).
+  // title for hover, data-taptip for touch; role/aria-label name it; it stays out of the tab order (the Hosts drawer filters by keyboard).
   return (
-    '<span class="host-mono" role="button" tabindex="0" aria-label="Filter view to host ' +
+    '<span class="host-mono" role="button" tabindex="-1" aria-label="Filter view to host ' +
     escapeAttr(hostName) +
     '"' +
     attr +
@@ -607,7 +607,7 @@ function outcomeStripHTML(recent, nowMs) {
       return `<span class="outcome-dot" data-testid="outcome-dot" data-status="${escapeAttr(r.status)}" title="${escapeAttr(title)}"></span>`;
     })
     .join('');
-  return `<span class="outcome-strip" data-testid="outcome-strip" aria-hidden="true">${dots}</span>`;
+  return `<span class="outcome-strip" data-testid="outcome-strip" aria-hidden="true" title="${escapeAttr('Last ' + recs.length + ' deploys, oldest to newest')}">${dots}</span>`;
 }
 
 // Newest bad outcome when later successes took the badge; the server omits last_incident when the badge already says it.
@@ -690,12 +690,18 @@ function autosyncPosText(pos, queued) {
 
 const AUTOSYNC_REASONS = ['global', 'stack'];
 
+// A per-stack pause reads as where it was set: the config, or this session's override.
+function autosyncReasonLabel(reason, entry) {
+  if (reason !== 'stack') return reason;
+  return entry.overridden ? 'paused here' : 'paused in config';
+}
+
 // An unknown reason is escaped onto the neutral reason-unknown class.
 function autosyncReasonChipHTML(entry, item) {
   const reason = item ? item.reason : reasonFromSnap(entry);
   if (entry.effective || !reason) return '';
   const cls = AUTOSYNC_REASONS.indexOf(reason) !== -1 ? reason : 'unknown';
-  return `<span class="reason reason-${cls}">${escapeHtml(reason)}</span>`;
+  return `<span class="reason reason-${cls}">${escapeHtml(autosyncReasonLabel(reason, entry))}</span>`;
 }
 
 // Names the action the click performs, not the current state.
@@ -1175,17 +1181,29 @@ function detailActionHTML(action, testid, attrs, icon, label, extra) {
   return `<button class="dp-act" type="button" data-action="${action}" data-testid="${testid}"${attrs}>${icon}<span class="dp-lbl">${label}</span>${extra || ''}</button>`;
 }
 
+// A head action is an icon button in the side column, so its name rides aria-label.
+function headActionHTML(action, testid, attrs, icon, label, extra) {
+  return detailActionHTML(
+    action,
+    testid,
+    ` aria-label="${escapeAttr(label)}"${attrs}`,
+    icon,
+    label,
+    extra,
+  );
+}
+
 function detailAppLinkHTML(links) {
   if (!links || !links.length) return '';
   if (links.length === 1) {
-    return `<span class="link-wrap"><a class="dp-act" data-action="app" data-testid="app-link-btn" href="${escapeAttr('https://' + links[0])}" target="_blank" rel="noopener" title="${escapeAttr('Open ' + links[0])}">${LINK_ICON}<span class="dp-lbl">Open app</span></a></span>`;
+    return `<span class="link-wrap"><a class="dp-act" data-action="app" data-testid="app-link-btn" href="${escapeAttr('https://' + links[0])}" target="_blank" rel="noopener" title="${escapeAttr('Open ' + links[0])}" aria-label="Open app">${LINK_ICON}<span class="dp-lbl">Open app</span></a></span>`;
   }
   const items = links
     .map(function (h) {
       return `<a href="${escapeAttr('https://' + h)}" target="_blank" rel="noopener">${LINK_ICON}${escapeHtml(h)}</a>`;
     })
     .join('');
-  return `<span class="link-wrap">${detailActionHTML('app', 'app-link-btn', ` title="${links.length} app links"`, LINK_ICON, links.length + ' apps')}<div class="link-pop" data-testid="app-link-pop">${items}</div></span>`;
+  return `<span class="link-wrap">${headActionHTML('app', 'app-link-btn', ` title="${links.length} app links"`, LINK_ICON, links.length + ' apps')}<div class="link-pop" data-testid="app-link-pop">${items}</div></span>`;
 }
 
 const JUMP_LABEL = Object.freeze({ deploys: 'Show in Deploys', stacks: 'Show in Stacks' });
@@ -1197,7 +1215,7 @@ function detailHeadHTML(m) {
   let actions = detailAppLinkHTML(m.links);
   if (m.logs) {
     const host = m.logHost ? ` data-clog-host="${escapeAttr(m.logHost)}"` : '';
-    actions += detailActionHTML(
+    actions += headActionHTML(
       'logs',
       'clog-btn',
       ` data-clog-stack="${stack}" data-clog-service=""${host} title="Container logs of every service"`,
@@ -1208,7 +1226,7 @@ function detailHeadHTML(m) {
   if (m.hooks && hookCount(m.hooks) > 0) {
     const pre = (m.hooks.pre_deploy || []).length,
       post = (m.hooks.post_deploy || []).length;
-    actions += detailActionHTML(
+    actions += headActionHTML(
       'hooks',
       'hooks-badge',
       ` data-hooks-stack="${stack}" aria-pressed="${m.hooksOpen ? 'true' : 'false'}" title="${escapeAttr(`pre-deploy hooks: ${pre}, post-deploy hooks: ${post}`)}"`,
@@ -1219,7 +1237,7 @@ function detailHeadHTML(m) {
   }
   if (rolloutCount(m.rollout) > 0) {
     const n = rolloutCount(m.rollout);
-    actions += detailActionHTML(
+    actions += headActionHTML(
       'rollout',
       'rollout-badge',
       ` aria-pressed="${m.rolloutOpen ? 'true' : 'false'}" title="${escapeAttr(n + ' rollout service' + (n === 1 ? '' : 's'))}"`,
@@ -1230,10 +1248,10 @@ function detailHeadHTML(m) {
   }
   if (m.jump) {
     const view = m.jumpView || 'deploys';
-    actions += detailActionHTML(
+    actions += headActionHTML(
       'jump',
       'jump-btn',
-      ` data-jump-view="${escapeAttr(view)}" data-jump-stack="${stack}"`,
+      ` data-jump-view="${escapeAttr(view)}" data-jump-stack="${stack}" title="${JUMP_LABEL[view]}"`,
       JUMP_ICON,
       JUMP_LABEL[view],
     );
@@ -1295,7 +1313,7 @@ function verdictHTML(lines, stack, opts) {
 function factsHTML(facts) {
   const cells = facts
     .map(function (f) {
-      return `<div class="dp-fact"><div class="dp-k">${escapeHtml(f.label)}</div><div class="dp-fv">${f.html}</div></div>`;
+      return `<div class="dp-fact${f.wide ? ' dp-fact-wide' : ''}"><div class="dp-k">${escapeHtml(f.label)}</div><div class="dp-fv">${f.html}</div></div>`;
     })
     .join('');
   return `<div class="dp-facts" data-testid="detail-facts">${cells}</div>`;
@@ -1392,13 +1410,12 @@ function deployFactsHTML(evt, o) {
   const head = opts.commits && opts.commits[0];
   let commit = '—';
   if (head) {
-    commit =
-      commitLinkHTML(head.sha, {
-        cls: 'dp-sha',
-        testid: 'commit-sha',
-        base: opts.repoBase,
-        title: head.sha,
-      }) + (head.subject ? `<span class="dp-subject">${escapeHtml(head.subject)}</span>` : '');
+    commit = commitLinkHTML(head.sha, {
+      cls: 'dp-sha',
+      testid: 'commit-sha',
+      base: opts.repoBase,
+      title: head.sha,
+    });
   } else if (evt.commit_sha) {
     commit = commitLinkHTML(evt.commit_sha, {
       cls: 'dp-sha',
@@ -1413,12 +1430,21 @@ function deployFactsHTML(evt, o) {
   // Every chip: the row shows one plus "+N" and points here for the rest.
   const change = chips.length ? chips.join('') : 'none';
   const files = changedFileCount(evt);
-  return factsHTML([
+  const facts = [
     { label: 'Commit', html: commit },
     { label: 'Change', html: change },
     { label: 'Duration', html: escapeHtml(formatDuration(evt.duration_ms)) },
     { label: 'Files', html: files ? files + (files === 1 ? ' file' : ' files') : 'none' },
-  ]);
+  ];
+  // The message gets a full line of its own; the Commit cell is too narrow for it.
+  if (head && head.subject) {
+    facts.push({
+      label: 'Message',
+      html: `<span class="dp-subject">${escapeHtml(head.subject)}</span>`,
+      wide: true,
+    });
+  }
+  return factsHTML(facts);
 }
 
 // o: host, logs, logHost, jump, nowMs, repoBase, commits (the loaded diff's), queueReason, hold (HOLD.*), tab.

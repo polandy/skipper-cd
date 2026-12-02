@@ -89,6 +89,21 @@ test('UAA6: a drawer closes from its close button and returns focus', async ({ p
   await expect.poll(() => activeTestId(page)).toBe('autosync-btn');
 });
 
+// UAA8 — Head actions: the icon-only side-panel buttons are named through aria-label.
+test('UAA8: every detail head action carries an aria-label', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await page.locator('[data-testid="deploy-row"][data-stack="web"] .row-toggle').click();
+  const acts = page.locator('[data-testid="detail-panel"][data-kind="deploy"] .dp-head .dp-act');
+  await expect(acts.first()).toBeVisible();
+  const labels = await acts.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  expect(labels.length).toBeGreaterThanOrEqual(2);
+  for (const l of labels) expect(l).toBeTruthy();
+  await expect(page.locator('[data-testid="detail-panel"] .dp-head [data-testid="jump-btn"]')).toHaveAttribute(
+    'aria-label',
+    /^Show in /,
+  );
+});
+
 // UAA7 — Touch targets (UX-6): detail actions, tabs and the drawer close button are 44px on touch.
 test.describe('UAA7: touch targets', () => {
   test.use({ hasTouch: true });
@@ -172,7 +187,7 @@ test.describe('host operability (multi-host)', () => {
     await expect(hostRow(page, 'host-b')).toBeFocused();
   });
 
-  // UAA5 — The host-mono chip is a keyboard-operable button: Enter isolates the view to that host.
+  // UAA5 — The host-mono chip is out of the tab order but still a button: Enter on it isolates the view to that host.
   test('UAA5: the host-mono chip filters from the keyboard', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     const chip = page
