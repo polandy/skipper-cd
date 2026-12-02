@@ -57,22 +57,27 @@ test('UBI2: the version chip shrinks, the +n counter does not, at 820 px', async
   await openStacks(page, skipper.baseURL);
 
   const cell = page.locator('[data-testid="roster-row"][data-stack="immich"] [data-testid="roster-version"]');
-  const chip = cell.locator('.tag-delta');
-  const count = cell.locator('.ver-count');
-  await expect(count).toHaveText('+2');
+  await expect(cell.locator('.ver-count')).toHaveText('+2');
+  await expect(cell.locator('.td-cur')).toHaveText(LONG_TAG);
 
-  const [cellBox, chipBox, countBox] = await Promise.all([
-    cell.boundingBox(),
-    chip.boundingBox(),
-    count.boundingBox(),
-  ]);
-  expect(chipBox!.x + chipBox!.width).toBeLessThanOrEqual(countBox!.x);
-  expect(countBox!.x + countBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width + 0.5);
-  expect(await count.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-
-  const newTag = chip.locator('.td-cur');
-  await expect(newTag).toHaveText(LONG_TAG);
-  expect(await newTag.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  // One in-page read, polled: a roster re-render detaches nodes between separate reads (they come back null or 0).
+  const layout = () =>
+    cell.evaluate((c) => {
+      const chip = c.querySelector('.tag-delta')!.getBoundingClientRect();
+      const count = c.querySelector<HTMLElement>('.ver-count')!;
+      const cur = c.querySelector<HTMLElement>('.td-cur')!;
+      const cellBox = c.getBoundingClientRect();
+      const countBox = count.getBoundingClientRect();
+      return {
+        chipClearsCount: chip.right <= countBox.left,
+        countInsideCell: countBox.right <= cellBox.right + 0.5,
+        countKeepsWidth: count.clientWidth > 0 && count.scrollWidth <= count.clientWidth,
+        tagEllipsized: cur.scrollWidth > cur.clientWidth,
+      };
+    });
+  await expect
+    .poll(layout)
+    .toEqual({ chipClearsCount: true, countInsideCell: true, countKeepsWidth: true, tagEllipsized: true });
 
   await visualSnapshot(page.locator('[data-testid="roster-row"][data-stack="immich"]'), 'tablet-version-chip.png');
 });

@@ -2857,6 +2857,14 @@ already pins actions:
   worker's next test then failed in `browser.newContext` before its body ran.
   The baselines render identically with the flag; they are software-rasterised
   either way.
+  The flag does not remove the GPU process (the headless shell still starts one
+  for software compositing), and the browser process itself has crashed with a
+  SIGSEGV (null dereference) after about 60 contexts in one worker, between two
+  tests; the next test failed in `browser.newContext`. It did not reproduce in
+  twelve full container runs, and the stack is unsymbolised, so the cause is a
+  Chromium bug. The suite therefore never shares a browser: the `context`
+  fixture (`fixtures/test.ts`) launches one Chromium per test and closes it
+  with the test, so a dead browser fails at most the test that was running.
 
 - **baselines**: fetches the LFS-tracked visual baselines on a runner that has
   git-lfs and uploads them as an artifact, which `e2e-ui` unpacks over the pointer
