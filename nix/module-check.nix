@@ -85,6 +85,7 @@ let
       noExtraGroups = (user.extraGroups or [ "unset" ]) == [ ];
       keyRestricted = lib.hasPrefix "restrict,command=\"${bin} --api " key && lib.hasSuffix mcpKey key;
       metricsFlag = lib.hasInfix "--metrics" key;
+      mutationsFlag = lib.hasInfix "--allow-mutations" key && lib.hasInfix "--allow-mutations" sshd;
       forceCommand = lib.hasInfix "Match User skipper-mcp" sshd && lib.hasInfix "ForceCommand ${bin}" sshd;
       exposeAuthInfo = lib.hasInfix "ExposeAuthInfo yes" sshd;
       keysOnly = lib.hasInfix "AuthenticationMethods publickey" sshd && lib.hasInfix "PasswordAuthentication no" sshd;
@@ -118,8 +119,9 @@ let
     defaultStateDir = { stateDirectoryMatches = true; writable = true; home = true; createdByTmpfiles = false; };
     stateDirUnderVarLib = { stateDirectoryMatches = true; writable = true; home = true; createdByTmpfiles = false; };
     stateDirElsewhere = { stateDirectoryMatches = false; writable = true; home = true; createdByTmpfiles = true; };
-    mcpOn = allOn (mcpFacts { });
-    mcpWithoutMetrics = (allOn (mcpFacts { })) // { metricsFlag = false; };
+    mcpOn = (allOn (mcpFacts { })) // { mutationsFlag = false; };
+    mcpWithoutMetrics = (allOn (mcpFacts { })) // { metricsFlag = false; mutationsFlag = false; };
+    mcpWithMutations = allOn (mcpFacts { allowMutations = true; });
     mcpOff = { noUser = true; noMatchBlock = true; sshdOn = true; };
   };
 
@@ -133,6 +135,7 @@ let
     stateDirElsewhere = stateDirFacts { stateDir = "/srv/skipper"; };
     mcpOn = mcpFacts { };
     mcpWithoutMetrics = mcpFacts { metrics = null; };
+    mcpWithMutations = mcpFacts { allowMutations = true; };
     mcpOff = mcpOffFacts;
   };
 

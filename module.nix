@@ -26,9 +26,10 @@ let
 
   mcp = cfg.mcp;
   mcpUser = "skipper-mcp";
-  # Every key and the Match block run exactly this; skipper-mcp only reads skipper's API (ADR-0075).
+  # Every key and the Match block run exactly this; skipper-mcp only reads skipper's API unless allowMutations (ADR-0075).
   mcpCommand = lib.escapeShellArgs ([ "${cfg.package}/bin/skipper-mcp" "--api" mcp.api ]
     ++ lib.optionals (mcp.metrics != null) [ "--metrics" mcp.metrics ]
+    ++ lib.optionals mcp.allowMutations [ "--allow-mutations" ]
     ++ lib.optionals (mcp.hostHeader != null) [ "--host-header" mcp.hostHeader ]
     ++ mcp.extraArgs);
   # authorized_keys quotes command="..." itself, so an inner double quote needs a backslash.
@@ -118,7 +119,7 @@ in
 
     mcp = {
       enable = lib.mkEnableOption ''
-        skipper-mcp over ssh: a read-only MCP server an AI client starts with
+        skipper-mcp over ssh: an MCP server, read-only unless allowMutations, an AI client starts with
         `ssh skipper-mcp@<host>`. It gets its own system user with no extra
         groups, and every key is forced to run skipper-mcp
       '';
@@ -145,6 +146,16 @@ in
         type = lib.types.nullOr lib.types.str;
         default = null;
         description = "Host header skipper-mcp sends; set it to a name in `allowed_hosts` when skipper.yml sets that list.";
+      };
+
+      allowMutations = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Add skipper_retry and skipper_autosync, which ask skipper for one more
+          attempt at a held change and set the non-persistent autosync override.
+          The client must offer elicitation: the user confirms every call.
+        '';
       };
 
       extraArgs = lib.mkOption {
@@ -178,7 +189,7 @@ in
     users.users.${mcpUser} = lib.mkIf mcp.enable {
       isSystemUser = true;
       group = mcpUser;
-      description = "skipper-mcp, read-only MCP over ssh";
+      description = "skipper-mcp, MCP over ssh";
       # sshd runs the forced command through the login shell.
       useDefaultShell = true;
       openssh.authorizedKeys.keys = map (k: "restrict,command=\"${mcpKeyCommand}\" ${k}") mcp.authorizedKeys;

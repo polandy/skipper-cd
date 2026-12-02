@@ -418,6 +418,9 @@ UI suite reuses.
   back` and names `POST /api/stacks/web/retry` in its next steps, and
   `skipper_metrics` reads `skipper_stack_held{web}` = 1 from the metrics port.
   The `host` argument and explain's other rules are covered by unit tests over fakes only.
+  The mutating tools (`skipper_retry`, `skipper_autosync`) stay at the unit layer:
+  their confirmation needs an elicitation-capable client, and the in-process
+  tests already drive the real SDK client against skipper's own handlers.
 - **P10 — Health watch journey** (ADR-0031, `STUB_DOCKER_HEALTH_FILE`): with a
   `health_watch` block and a local generic target, the baseline observation
   never alerts; flipping the stub's health table to `unhealthy` POSTs a

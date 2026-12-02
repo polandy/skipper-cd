@@ -54,15 +54,22 @@ type fakeSkipper struct {
 	containers map[string]map[string][]string
 	// peerURLs maps a peer name to its base URL for the primary's peer proxies.
 	peerURLs map[string]string
+	// retryable is what the deployer's RequestRetry answers per stack; autosync is the real override controller.
+	retryable map[string]bool
+	autosync  *autosync.Controller
 
 	mu       sync.Mutex
 	requests []*http.Request
 	logArgs  [][]string
+	retries  []string
+	// failPosts answers every POST with 500, as a skipper whose write failed.
+	failPosts bool
 }
 
 func newFakeSkipper() *fakeSkipper {
 	return &fakeSkipper{history: events.NewHistory(""), audit: audit.NewLog(""), logs: logbuf.New(100),
-		states: map[string]any{}, containers: map[string]map[string][]string{}, peerURLs: map[string]string{}, version: "0.31.2"}
+		states: map[string]any{}, containers: map[string]map[string][]string{}, peerURLs: map[string]string{}, version: "0.31.2",
+		retryable: map[string]bool{}, autosync: autosync.NewController(nil, nil)}
 }
 
 // Resolve implements containerlogs.Resolver over the fake's containers; Dir carries the stack name.
@@ -109,6 +116,33 @@ func (f *fakeSkipper) lastLogArgs() []string {
 	return f.logArgs[len(f.logArgs)-1]
 }
 
+// requestRetry stands in for Deployer.RequestRetry and records each accepted retry.
+func (f *fakeSkipper) requestRetry(stack string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.retryable[stack] {
+		f.retries = append(f.retries, stack)
+	}
+	return f.retryable[stack]
+}
+
+// retried returns the stacks whose retry skipper accepted.
+func (f *fakeSkipper) retried() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.retries)
+}
+
+// order lists the roster's stack names, as skipper orders the autosync snapshot.
+func (f *fakeSkipper) order() []string {
+	st, _ := f.states[events.StateStacks].(roster.State)
+	names := make([]string, 0, len(st.Roster))
+	for _, e := range st.Roster {
+		names = append(names, e.Name)
+	}
+	return names
+}
+
 // add records a deploy event in the history and, when terminal, the audit log.
 func (f *fakeSkipper) add(e events.DeployEvent) {
 	f.history.Add(e)
@@ -129,7 +163,12 @@ func (f *fakeSkipper) start(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.requests = append(f.requests, r.Clone(context.Background()))
+		failing := f.failPosts && r.Method == http.MethodPost
 		f.mu.Unlock()
+		if failing {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
 		guarded.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -147,6 +186,10 @@ func (f *fakeSkipper) mux() *http.ServeMux {
 	mux.Handle("GET /api/v1/logs", ui.LogsHandler(f.logs))
 	mux.Handle("GET /api/container-logs/{stack}", containerlogs.Handler(f, f))
 	mux.Handle("GET /api/events/{id}/diffs", ui.DiffHandler(f.history))
+	mux.Handle("POST /api/stacks/{stack}/retry", ui.RequireSameOrigin(ui.RetryHandler(f.requestRetry, nil)))
+	autosyncH := ui.RequireSameOrigin(ui.AutosyncHandler(f.autosync, f.order, nil, nil))
+	mux.Handle("GET /api/autosync", autosyncH)
+	mux.Handle("POST /api/autosync", autosyncH)
 	mux.Handle("GET /api/peers/{name}/events/{id}/diffs", ui.PeerDiffsHandler(func(name string, id int64) (string, bool) {
 		u, ok := f.peerURLs[name]
 		return u + "/api/events/" + strconv.FormatInt(id, 10) + "/diffs", ok
@@ -262,6 +305,7 @@ func scenario() *fakeSkipper {
 	}}
 	f.containers["nextcloud"] = map[string][]string{"app": {"app line 1", "app line 2"}, "db": {"db line"}}
 	f.states[events.StatePeers] = peers.State{Self: "primary", Peers: []peers.PeerView{{Name: "edge", Reachable: false, Stale: true}}}
+	f.retryable["nextcloud"] = true
 	return f
 }
 
@@ -269,6 +313,33 @@ type harness struct {
 	fake    *fakeSkipper
 	session *mcp.ClientSession
 	audit   *bytes.Buffer
+	asker   *asker
+}
+
+// asker is a client's elicitation handler that answers every request with action and records the messages it was shown.
+type asker struct {
+	action string
+	// version is the protocol version the client asks for; empty means the latest.
+	version string
+	// manual turns off the client's multi round-trip middleware, so the test answers input requests itself.
+	manual bool
+
+	mu       sync.Mutex
+	messages []string
+}
+
+func (a *asker) elicit(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.messages = append(a.messages, req.Params.Message)
+	return &mcp.ElicitResult{Action: a.action}, nil
+}
+
+// asked returns the messages the user was asked to confirm.
+func (a *asker) asked() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.messages)
 }
 
 // connect starts the fake, a skipper-mcp server against it and an in-memory MCP client.
@@ -278,16 +349,32 @@ func connect(t *testing.T, f *fakeSkipper, tweak func(*Options)) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return serve(t, f, client, tweak)
+	return serve(t, f, client, tweak, nil)
+}
+
+// connectAsking is connect with mutations allowed and a client that answers each confirmation with action; nil a means a client without elicitation.
+func connectAsking(t *testing.T, f *fakeSkipper, a *asker) *harness {
+	t.Helper()
+	return connectAskingAt(t, f, a, nil)
+}
+
+// connectAskingAt is connectAsking with skipper-mcp's clock set to now; nil keeps time.Now.
+func connectAskingAt(t *testing.T, f *fakeSkipper, a *asker, now func() time.Time) *harness {
+	t.Helper()
+	client, err := NewClient(f.start(t).URL, testHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return serve(t, f, client, func(o *Options) { o.AllowMutations, o.Now = true, now }, a)
 }
 
 // connectClient is connect over a client the test built itself.
 func connectClient(t *testing.T, f *fakeSkipper, client *Client) *harness {
 	t.Helper()
-	return serve(t, f, client, nil)
+	return serve(t, f, client, nil, nil)
 }
 
-func serve(t *testing.T, f *fakeSkipper, client *Client, tweak func(*Options)) *harness {
+func serve(t *testing.T, f *fakeSkipper, client *Client, tweak func(*Options), a *asker) *harness {
 	t.Helper()
 	var auditBuf bytes.Buffer
 	opts := Options{Client: client, Version: "test", Audit: NewAuditLog(&auditBuf, "test-client")}
@@ -301,12 +388,18 @@ func serve(t *testing.T, f *fakeSkipper, client *Client, tweak func(*Options)) *
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ss.Close() })
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+	var clientOpts *mcp.ClientOptions
+	var sessionOpts *mcp.ClientSessionOptions
+	if a != nil {
+		clientOpts = &mcp.ClientOptions{ElicitationHandler: a.elicit, MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: a.manual}}
+		sessionOpts = &mcp.ClientSessionOptions{ProtocolVersion: a.version}
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, clientOpts).Connect(ctx, ct, sessionOpts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cs.Close() })
-	return &harness{fake: f, session: cs, audit: &auditBuf}
+	return &harness{fake: f, session: cs, audit: &auditBuf, asker: a}
 }
 
 // call invokes a tool and returns its result, failing the test on a protocol error.
