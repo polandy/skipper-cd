@@ -665,7 +665,7 @@ UI suite reuses.
 - **UD6b — Mismatch notice auto-hide.** Playwright's virtual clock
   (`page.clock`) fast-forwards past the notice's 6s timer to assert it hides
   itself, deterministically and without a real wait. Switcher enabled.
-- **UD7 — Theme switcher off (default).** With `ui_theme_switcher` unset the
+- **UD7 — Theme switcher off (default).** With `ui_theme_switcher` unset
   the `theme-menu` is hidden and a `themeOverride` seeded in `localStorage` stays
   dormant: after a reload `data-theme` remains on the configured theme and no
   notice appears, so a locked-down deployment keeps its at-a-glance colour.

@@ -696,7 +696,7 @@ Every palette drives the whole UI, including the PWA install identity (favicon, 
 
 ### Theme switcher
 
-By default the deployed `ui_theme` is fixed: there is no way to change it from the browser, which keeps the per-instance colour a reliable at-a-glance marker. Set `ui_theme_switcher: true` to add a small palette picker to the header — handy for trying the built-in themes out before committing one to the config.
+By default the deployed `ui_theme` is fixed: there is no way to change it from the browser, which keeps the per-instance colour a reliable at-a-glance marker. Set `ui_theme_switcher: true` to add a Palette group to the view-options menu (the options button next to the tabs) — handy for trying the built-in themes out before committing one to the config.
 
 ```yaml
 ui_theme_switcher: true   # optional, default: false
