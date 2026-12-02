@@ -2396,6 +2396,9 @@ empty page and cannot see the repeat.)
 
 - **UBH1 — One row per deploy.** Three stacks give three rows; after the cut and
   the replay the indicator is `connected` again and there are still three rows.
+- **UBH2 — The page's own retry resumes.** The proxy answers the next stream
+  request `502` (fatal to `EventSource`), so the page reopens the stream itself;
+  the request it makes carries `?lastEventId=<n>` and the rows stay at three.
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -2758,6 +2761,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBG3** | a live re-render keeps the focused tab focused | `ubg-detail-live.spec.ts` |
 | **UBG4** | a live re-render keeps the open container log | `ubg-detail-live.spec.ts` |
 | **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
+| **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 
 ### 6.3 Known gaps
 
