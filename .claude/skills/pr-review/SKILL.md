@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Thorough quality review of a pull request — docs/ADR sync, conformance to the project coding guidelines (CLAUDE.md invariants, engineering principles, Go conventions), implementation quality, test coverage, UI docs + e2e tests, CI status (fix failures), and merging the target branch in if the PR is behind. Posts the verdict as a PR comment when done. Use when asked to review a PR by number or branch.
+description: Thorough quality review of a pull request — docs/ADR sync, conformance to the project coding guidelines (CLAUDE.md invariants, engineering principles, Go conventions), implementation quality, test coverage, UI docs + e2e tests, CI status and branch freshness (reported as findings; the reviewer never edits the branch). Posts the verdict as a PR comment when done. Use when asked to review a PR by number or branch, or a `local diff`.
 argument-hint: <PR number, branch, or "local diff">
 context: fork
 agent: general-purpose
