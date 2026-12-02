@@ -18,8 +18,7 @@ import (
 
 // --- test fixtures -----------------------------------------------------------
 
-// rolloutCompose is a stack with a rollable web service (no host ports, has a
-// healthcheck) and a non-rollable db (no healthcheck — it is never rolled).
+// rolloutCompose has a rollable web (no host ports, healthcheck) and a never-rolled db (no healthcheck).
 const rolloutCompose = `services:
   web:
     image: nginx:1.25
@@ -29,8 +28,7 @@ const rolloutCompose = `services:
     image: postgres:16
 `
 
-// rolloutSetup lays out a one-stack repo with the given compose file and returns
-// a Deployer whose runner also serves `docker compose ps`, plus the stackRun.
+// rolloutSetup returns a one-stack Deployer whose runner also serves `docker compose ps`, plus the stackRun.
 func rolloutSetup(t *testing.T, composeYAML string, opts ...func(*Config)) (*Deployer, *recordingRunner, stackRun) {
 	t.Helper()
 	baseDir := t.TempDir()
@@ -58,8 +56,7 @@ func rolloutSetup(t *testing.T, composeYAML string, opts ...func(*Config)) (*Dep
 	return d, runner, run
 }
 
-// steppingClock is a fake clock that moves forward by step on every reading,
-// so a wait deadline runs out after a known number of polls with no real waiting.
+// steppingClock advances by step on every reading, so a deadline runs out after a known number of polls.
 func steppingClock(step time.Duration) func() time.Time {
 	var ticks atomic.Int64
 	start := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
@@ -154,8 +151,7 @@ func TestRollService_WaitsDrainDelayThenDrainsOld(t *testing.T) {
 	if err := d.rollService(context.Background(), run, "web", time.Second); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// The old container is still drained — the delay only defers it, so the proxy
-	// can switch over first.
+	// The delay only defers the drain, so the proxy can switch over first.
 	if !dockerArgvContains(runner.calls, "stop", "--", "old1") || !dockerArgvContains(runner.calls, "rm", "--", "old1") {
 		t.Errorf("old container must still be drained after the delay; docker calls=%v", dockerArgv(runner.calls))
 	}
@@ -212,10 +208,7 @@ func TestRollService_UnhealthyCanaryRemovedOldKept(t *testing.T) {
 
 // --- cleanupCanary: recovery when starting the canary itself failed ----------
 
-// When the scale-up command errors, the canary's state is unknown: it may not
-// exist, or it may have half-started. cleanupCanary re-reads the container set
-// and removes any stray canary so the service is back to exactly the old
-// version before the git-restore rollback path takes over.
+// After a failed scale-up the canary's state is unknown, so cleanupCanary re-reads and removes any stray before the git-restore path.
 func TestRollService_CanaryStartFailureRemovesStrayCanaryKeepsOld(t *testing.T) {
 	d, runner, run := rolloutSetup(t, rolloutCompose)
 	runner.errOnCommand = "--no-recreate" // fail the scale-up up (only it carries this flag)
@@ -231,8 +224,7 @@ func TestRollService_CanaryStartFailureRemovesStrayCanaryKeepsOld(t *testing.T) 
 	if err == nil {
 		t.Fatal("expected the canary start failure to be returned")
 	}
-	// A start error is not the unhealthy-canary outcome: it must fall through to
-	// the caller's git-restore path, not be classified as errCanaryUnhealthy.
+	// A start error falls through to the git-restore path, not errCanaryUnhealthy.
 	if errors.Is(err, errCanaryUnhealthy) {
 		t.Errorf("a canary start error must not classify as errCanaryUnhealthy; got %v", err)
 	}
@@ -246,8 +238,7 @@ func TestRollService_CanaryStartFailureRemovesStrayCanaryKeepsOld(t *testing.T) 
 	}
 }
 
-// Cleanup is best-effort: if even the container re-read fails, the start error
-// still reaches the caller unchanged and nothing is blindly stopped/removed.
+// If the re-read fails, the start error reaches the caller unchanged and nothing is blindly removed.
 func TestRollService_CanaryStartFailureCleanupUnreadableStateStillReturnsStartError(t *testing.T) {
 	d, runner, run := rolloutSetup(t, rolloutCompose)
 	runner.errOnCommand = "--no-recreate"
@@ -273,8 +264,6 @@ func TestRollService_CanaryStartFailureCleanupUnreadableStateStillReturnsStartEr
 
 // --- removeContainers: best-effort drain --------------------------------------
 
-// A stop/rm failure is logged, not fatal: the loop still tries the remaining
-// steps and containers, and empty IDs are skipped entirely.
 func TestRemoveContainers_FailuresAreBestEffort(t *testing.T) {
 	d, runner, run := rolloutSetup(t, rolloutCompose)
 	runner.failFn = func(_ string, args []string) error {
@@ -300,8 +289,7 @@ func TestRemoveContainers_FailuresAreBestEffort(t *testing.T) {
 	}
 }
 
-// The drain of the old container after a healthy canary is best-effort too: a
-// stop failure must not fail the cutover — the new version is already serving.
+// The new version already serves, so a failed drain must not fail the cutover.
 func TestRollService_DrainFailureDoesNotFailTheCutover(t *testing.T) {
 	d, runner, run := rolloutSetup(t, rolloutCompose)
 	runner.outputFn = func(call int, _ []string) ([]byte, error) {
@@ -328,8 +316,7 @@ func TestRollService_DrainFailureDoesNotFailTheCutover(t *testing.T) {
 
 // --- rolloutTimeout: the canary health-wait deadline ---------------------------
 
-// slowHealthcheckCompose has a rollable web service whose healthcheck needs
-// 4×60s + 30s = 270s to decide.
+// slowHealthcheckCompose's healthcheck needs 4×60s + 30s = 270s to decide.
 const slowHealthcheckCompose = `services:
   web:
     image: nginx:1.25
@@ -405,8 +392,7 @@ func TestRolloutTimeout_FallbackChain(t *testing.T) {
 	}
 }
 
-// startingCanary answers the first ps with the old container alone and every
-// later one with the canary still starting beside it.
+// startingCanary answers the first ps with old alone, every later one with the canary still starting.
 func startingCanary(call int, _ []string) ([]byte, error) {
 	if call == 0 {
 		return psArray(cl("old1", "web", "healthy")), nil
@@ -541,8 +527,7 @@ func TestRollout_CanaryFailureWrapsErrRolledBack(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when the canary turns unhealthy")
 	}
-	// A failed rollout leaves the stack on the old version — reported as
-	// rolled_back, with no git-restore leg (the old container never left).
+	// The old container never left: rolled_back with no git-restore leg.
 	if !errors.Is(err, ErrRolledBack) {
 		t.Errorf("canary failure must map to ErrRolledBack; got %v", err)
 	}
@@ -641,11 +626,7 @@ func TestParseComposeJSON_ContainerLines(t *testing.T) {
 	})
 }
 
-// The caller branches on errCanaryUnhealthy to choose the recovery path — leave
-// the old container running, report rolled_back without a git restore. Every way
-// the canary wait can end must therefore carry that sentinel, not just the
-// unhealthy-canary case covered above. The diagnosis differs per cause and rides
-// along via %w; the classification must not.
+// The caller picks recovery by errCanaryUnhealthy, so every cause must carry it; the diagnosis rides along via %w.
 func TestWaitCanaryHealthy_EveryFailureCauseStillClassifiesAsUnhealthy(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -683,8 +664,7 @@ func TestWaitCanaryHealthy_EveryFailureCauseStillClassifiesAsUnhealthy(t *testin
 			if !errors.Is(err, errCanaryUnhealthy) {
 				t.Errorf("error must wrap errCanaryUnhealthy so the caller keeps the old container; got %v", err)
 			}
-			// The cause is diagnosis: it must survive into the message, or an
-			// operator cannot tell a broken canary from a broken docker.
+			// The cause must reach the message, or a broken canary looks like a broken docker.
 			if !strings.Contains(err.Error(), tc.wantMsg) {
 				t.Errorf("error should name the cause %q; got %v", tc.wantMsg, err)
 			}

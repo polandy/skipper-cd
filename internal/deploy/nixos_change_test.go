@@ -22,8 +22,7 @@ const (
 	testDrvB = "/nix/store/bbbb-nixos-system-host-a-26.05.drv"
 )
 
-// derivationPhase wires a Deployer whose recordingRunner also serves the
-// evaluation through Output, plus an event recorder for the _nixos stack.
+// derivationPhase wires a Deployer whose runner also serves the evaluation, plus a _nixos event recorder.
 type derivationPhase struct {
 	t        *testing.T
 	repoDir  string
@@ -84,8 +83,7 @@ func (p *derivationPhase) currentHashes() stackFileHashes {
 	return h
 }
 
-// stateWith returns a state whose _nixos entry holds the given file hashes
-// and, unless drv is "", the given derivation.
+// stateWith returns a state whose _nixos entry holds files and, unless empty, drv.
 func stateWith(files stackFileHashes, drv string) *persistedState {
 	entry := stackFileHashes{}
 	for k, v := range files {
@@ -214,8 +212,7 @@ func TestNixOSPhase_Derivation_RebuildsWhenOnlyNonNixInputChanged(t *testing.T) 
 	p.evalOut = testDrvB
 	state := stateWith(p.currentHashes(), testDrvA)
 
-	// Read the persisted marker when the rebuild starts: that is what a
-	// self-restart would leave behind (ADR-0025).
+	// The marker at rebuild start is what a self-restart would leave behind (ADR-0025).
 	var markerAtRebuild []string
 	p.runner.onRunStart = func(args []string) {
 		if slices.Contains(args, "nixos-rebuild") {
@@ -325,8 +322,7 @@ func TestNixOSPhase_Derivation_EvalFailureAbortsStacks(t *testing.T) {
 		t.Errorf("nothing may be persisted after an evaluation failure, got %v", got)
 	}
 
-	// The failure must not have filled the per-commit cache: the same HEAD
-	// evaluates again.
+	// A failure must not fill the per-commit cache: the same HEAD evaluates again.
 	p.evalErr = nil
 	p.evalOut = testDrvA
 	p.d.DeployAllStacks(context.Background(), cfg)

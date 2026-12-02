@@ -13,9 +13,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// readinessEnv is a gated stack whose readiness polls step a fake clock by
-// tickPerRead, so a gate timeout runs out after a known number of reads with
-// no real waiting.
+// readinessEnv steps a fake clock by tickPerRead per readiness poll, so a timeout runs out after a known number of reads.
 type readinessEnv struct {
 	baseDir string
 	runner  *recordingRunner
@@ -46,8 +44,7 @@ func newReadinessEnv(t *testing.T) *readinessEnv {
 	}
 }
 
-// health answers every readiness read with the app container's health as the
-// given function decides for the n-th read (0-based) of the whole deploy.
+// health answers the n-th readiness read (0-based) of the deploy with fn's container line.
 func (env *readinessEnv) health(fn func(read int) containerLine) {
 	reads := 0
 	env.runner.outputFn = func(_ int, args []string) ([]byte, error) {
@@ -76,8 +73,7 @@ func (env *readinessEnv) deploy(t *testing.T, stack config.Stack) error {
 	return d.deployStackIfChanged(context.Background(), stack, env.baseDir, "", nil, env.state)
 }
 
-// isReadinessRead tells the readiness wait's `ps --all` from the running-images
-// read (`ps --format json --all`).
+// isReadinessRead tells the readiness `ps --all` from the running-images `ps --format json --all`.
 func isReadinessRead(args []string) bool {
 	i := slices.Index(args, "ps")
 	return i >= 0 && i+1 < len(args) && args[i+1] == "--all"

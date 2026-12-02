@@ -8,8 +8,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/imageref"
 )
 
-// rollbackPolicyOf is the stack's resolved rollback policy; nil (unresolved,
-// as in direct unit-test calls) means RollbackAlways.
+// rollbackPolicyOf is the resolved policy; nil (unresolved) means RollbackAlways.
 func rollbackPolicyOf(stack config.Stack) config.RollbackPolicy {
 	if stack.Rollback == nil {
 		return config.RollbackAlways
@@ -17,10 +16,7 @@ func rollbackPolicyOf(stack config.Stack) config.RollbackPolicy {
 	return *stack.Rollback
 }
 
-// updateBeyondPatch says why the step from the last settled images (previous)
-// to the compose file's goes further than a patch bump or a pinned digest, or
-// "" when it does not. The largest step across services decides; anything
-// that cannot be classified counts as too far (ADR-0074).
+// updateBeyondPatch says why the image step exceeds a patch or pinned digest, or ""; the largest step decides, unclassifiable counts as too far (ADR-0074).
 func updateBeyondPatch(cf *composeFile, previous serviceImageByName) string {
 	if cf == nil {
 		return "the compose file could not be parsed, so its update level is unknown"
@@ -40,8 +36,7 @@ func updateBeyondPatch(cf *composeFile, previous serviceImageByName) string {
 	return reason
 }
 
-// describeUpdate renders one service's step for the log and the event error:
-// "postgres 15 -> 16 is a major update".
+// describeUpdate renders one step: "postgres 15 -> 16 is a major update".
 func describeUpdate(service, oldRef, newRef string, level imageref.Level) string {
 	switch {
 	case oldRef == "":

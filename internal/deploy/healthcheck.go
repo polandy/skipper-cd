@@ -10,11 +10,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// probeHealthURL runs the gate's optional HTTP probe, which verifies the stack
-// from the outside after a successful up (ADR-0022). A stack without a gate or
-// without a probe URL passes. Callers wrap the failure themselves: the same
-// unhealthy result means "roll back" on a deploy and "rolled back but still
-// unhealthy" on a rollback.
+// probeHealthURL runs the gate's optional HTTP probe (ADR-0022); no gate or no URL passes.
 func (d *Deployer) probeHealthURL(ctx context.Context, hc *config.HealthCheck) error {
 	if hc == nil || hc.URL == "" {
 		return nil
@@ -22,23 +18,8 @@ func (d *Deployer) probeHealthURL(ctx context.Context, hc *config.HealthCheck) e
 	return d.prober.waitHealthy(ctx, hc.URL, time.Duration(hc.TimeoutSeconds)*time.Second)
 }
 
-// resolveHealthCheck returns the stack's effective deploy gate, a copy whose
-// TimeoutSeconds is resolved (readinessTimeoutSeconds), so the stack's own
-// field stays unresolved for ConfigHash. An explicit deploy_health_check wins:
-// a mapping is used as given, and the scalar deploy_health_check: false
-// (ADR-0049) suppresses any gate — the one way to keep a compose healthcheck:
-// for external monitoring without letting skipper wait on it.
-//
-// With no explicit config, the gate is inferred:
-//   - A stack with on_demand_containers gets NO gate, even if its compose file
-//     declares a healthcheck: — skipper stops those containers right after up,
-//     so waiting would cold-start them only to be stopped again, and a slow
-//     warm-up would time out into a spurious failure (ADR-0049). An operator
-//     who really wants a gate here must set deploy_health_check explicitly.
-//   - Otherwise, when the compose file declares a healthcheck: for at least one
-//     service, an automatic gate applies with no URL probe (ADR-0046).
-//   - A stack with no compose healthcheck anywhere, or whose compose file
-//     failed to parse, stays ungated.
+// resolveHealthCheck returns the effective deploy gate with its timeout resolved, leaving the stack's own field for ConfigHash.
+// Explicit config wins (false suppresses); otherwise a compose healthcheck: infers a gate (ADR-0046), except with on_demand_containers (ADR-0049).
 func resolveHealthCheck(stack config.Stack, cf *composeFile) *config.HealthCheck {
 	if explicit := stack.DeployHealthCheck; explicit != nil {
 		if explicit.IsDisabled() {
@@ -57,9 +38,7 @@ func resolveHealthCheck(stack config.Stack, cf *composeFile) *config.HealthCheck
 	return &config.HealthCheck{TimeoutSeconds: readinessTimeoutSeconds(0, cf)}
 }
 
-// readinessTimeoutSeconds is the gate's budget: an explicit timeout_seconds,
-// else what the compose healthchecks' own timing needs (ADR-0072), never
-// below config.MinHealthCheckTimeoutSeconds.
+// readinessTimeoutSeconds is the explicit timeout, else what the compose healthchecks need (ADR-0072), at least MinHealthCheckTimeoutSeconds.
 func readinessTimeoutSeconds(explicit int, cf *composeFile) int {
 	if explicit > 0 {
 		return explicit
@@ -67,9 +46,7 @@ func readinessTimeoutSeconds(explicit int, cf *composeFile) int {
 	return max(budgetSeconds(cf), config.MinHealthCheckTimeoutSeconds)
 }
 
-// HTTPDoer is the minimal HTTP client surface the deploy_health_check probe
-// needs. Config.ProbeClient accepts it so tests inject a fake instead of a
-// real *http.Client.
+// HTTPDoer is the HTTP client surface the probe needs, so tests inject a fake.
 type HTTPDoer interface {
 	Do(req *http.Request) (*http.Response, error)
 }
@@ -77,17 +54,13 @@ type HTTPDoer interface {
 // defaultProbeInterval is the pause between two HTTP probe attempts.
 const defaultProbeInterval = 2 * time.Second
 
-// httpHealthProber GET-polls a URL until it answers 2xx, retrying every
-// interval until a deadline expires. It implements the optional second stage
-// of a stack's deploy_health_check gate (ADR-0022); the first stage is the
-// readiness wait (awaitReady).
+// httpHealthProber GET-polls a URL until 2xx or a deadline, the gate's second stage after awaitReady (ADR-0022).
 type httpHealthProber struct {
 	doer     HTTPDoer
 	interval time.Duration
 }
 
-// newHealthProber builds the prober from the Config probe seams, substituting
-// the production defaults for zero values (New calls it exactly once).
+// newHealthProber builds the prober, substituting defaults for zero values.
 func newHealthProber(client HTTPDoer, interval time.Duration) *httpHealthProber {
 	if client == nil {
 		client = &http.Client{}
@@ -98,9 +71,7 @@ func newHealthProber(client HTTPDoer, interval time.Duration) *httpHealthProber 
 	return &httpHealthProber{doer: client, interval: interval}
 }
 
-// waitHealthy polls url until a 2xx response and returns nil, or returns the
-// last probe error once timeout elapses. Each attempt shares the overall
-// deadline, so a hanging request cannot outlive it.
+// waitHealthy polls url until 2xx or returns the last error at timeout; every attempt shares the deadline.
 func (p *httpHealthProber) waitHealthy(ctx context.Context, url string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

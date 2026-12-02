@@ -47,9 +47,7 @@ func TestBuildContextOverride_PinsRelativeContextsToClone(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// tool: an omitted context defaults to "." — it must be pinned exactly like
-	// an explicit one, or it would keep resolving against the project directory
-	// while the hashed Dockerfile comes from the clone.
+	// tool: an omitted context defaults to "." and must be pinned like an explicit one.
 	want := map[string]string{
 		"app":    repoDir,
 		"worker": filepath.Join(repoDir, "worker"),
@@ -87,10 +85,7 @@ func TestBuildContextOverride_EmptyWhenNothingToPin(t *testing.T) {
 	}
 }
 
-// The regression this whole file exists for: with project_directory pointing at
-// a tree that is not the clone, compose resolves a relative build context there
-// — so the build reads a Dockerfile skipper never hashed, produces the very same
-// image, and the run reports a success that changed nothing (ADR-0057).
+// With project_directory outside the clone, an unpinned build reads an unhashed Dockerfile and reports a no-op success (ADR-0057).
 func TestDeployStack_BuildsFromCloneNotProjectDirectory(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "myapp")
@@ -110,8 +105,7 @@ func TestDeployStack_BuildsFromCloneNotProjectDirectory(t *testing.T) {
 	writeFile(t, filepath.Join(projectDir, "Dockerfile"), "FROM nginx:1.25\n")
 
 	runner := &recordingRunner{}
-	// The override file is removed once the build returns, so capture it while
-	// the build call is in flight.
+	// The override is removed after the build, so capture it while the build is in flight.
 	var override []byte
 	runner.failFn = func(_ string, args []string) error {
 		if slices.Contains(args, "build") {
@@ -134,19 +128,14 @@ func TestDeployStack_BuildsFromCloneNotProjectDirectory(t *testing.T) {
 		t.Errorf("override file %s not cleaned up after the deploy (stat err: %v)", overridePath, err)
 	}
 
-	// Project identity is untouched: the build still runs against the same
-	// --project-directory, so the image it tags is the one `up` then starts.
+	// The build keeps --project-directory, so it tags the image `up` starts.
 	build := findCall(t, runner.calls, "build")
 	if !slices.Contains(build.args, "--project-directory") || !slices.Contains(build.args, projectDir) {
 		t.Errorf("build lost the project directory: %v", build.args)
 	}
 }
 
-// The same divergence one step later: a service with `pull_policy: build` makes
-// `docker compose up` build again. Unpinned, that second build resolves the
-// context against the project directory and re-tags the stale image over the one
-// the pinned build just produced — a green deploy that changed nothing, exactly
-// the ADR-0057 no-op the build-only override left open.
+// `pull_policy: build` makes `up` build again; unpinned, it re-tags the stale image over the pinned one (ADR-0057).
 func TestDeployStack_UpBuildsFromCloneToo(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "myapp")
@@ -164,8 +153,7 @@ func TestDeployStack_UpBuildsFromCloneToo(t *testing.T) {
 	writeFile(t, filepath.Join(projectDir, "Dockerfile"), "FROM nginx:1.25\n")
 
 	runner := &recordingRunner{}
-	// The override is a temp file removed when the apply returns, so read it
-	// while the up call is in flight.
+	// The override is removed after the apply, so read it while up is in flight.
 	var override []byte
 	runner.failFn = func(_ string, args []string) error {
 		if slices.Contains(args, "up") {
@@ -182,17 +170,14 @@ func TestDeployStack_UpBuildsFromCloneToo(t *testing.T) {
 
 	assertOverrideContexts(t, override, map[string]string{"app": stackDir})
 
-	// The project directory still governs identity, .env and bind mounts on the
-	// very call that now reads the clone for its build inputs.
+	// The project directory still governs identity, .env and bind mounts on that up.
 	up := findCall(t, runner.calls, "up")
 	if !slices.Contains(up.args, "--project-directory") || !slices.Contains(up.args, projectDir) {
 		t.Errorf("up lost the project directory: %v", up.args)
 	}
 }
 
-// A rollback restores the previous compose file but not the previous Dockerfile.
-// Carrying the override there would point the restored version's build at the
-// clone — the failed version — and can name services the old file does not have.
+// A rollback restores the old compose file but not the old Dockerfile, so it must not carry the override.
 func TestRollback_DropsTheBuildContextOverride(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "myapp")
@@ -239,9 +224,7 @@ func TestRollback_DropsTheBuildContextOverride(t *testing.T) {
 	}
 }
 
-// When the override cannot be written, the deploy must fail — building anyway
-// would read the project directory's tree, the exact silent divergence the
-// override exists to prevent (ADR-0057).
+// An unwritable override must fail the deploy: building anyway reads the project directory's tree (ADR-0057).
 func TestDeployStack_FailsWhenBuildOverrideCannotBeWritten(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "myapp")
@@ -292,8 +275,7 @@ func TestDeployStack_NoBuildOverrideWithoutProjectDirectory(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Without a project directory compose already resolves the context against
-	// the compose file's own directory in the clone — nothing to pin.
+	// Without a project directory compose already resolves the context in the clone.
 	build := findCall(t, runner.calls, "build")
 	if countArg(build.args, "-f") != 0 {
 		t.Errorf("expected no compose file selection, got: %v", build.args)
@@ -303,8 +285,7 @@ func TestDeployStack_NoBuildOverrideWithoutProjectDirectory(t *testing.T) {
 	}
 }
 
-// parseComposeString parses compose YAML written to a temp file, the same path
-// the deploy code takes.
+// parseComposeString parses compose YAML via a temp file, the same path the deploy takes.
 func parseComposeString(t *testing.T, content string) *composeFile {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "docker-compose.yml")
@@ -316,8 +297,7 @@ func parseComposeString(t *testing.T, content string) *composeFile {
 	return cf
 }
 
-// assertOverrideContexts checks that the override YAML pins exactly the given
-// services to the given absolute build contexts.
+// assertOverrideContexts checks that the override pins exactly the given services to the given contexts.
 func assertOverrideContexts(t *testing.T, override []byte, want map[string]string) {
 	t.Helper()
 	if override == nil {
@@ -337,8 +317,7 @@ func assertOverrideContexts(t *testing.T, override []byte, want map[string]strin
 	}
 }
 
-// overrideFilePath finds the override compose file in a recorded build argv:
-// it is the second -f, the one that is not the stack's compose file.
+// overrideFilePath returns the override from a recorded argv: the -f that is not the stack's compose file.
 func overrideFilePath(t *testing.T, args []string) string {
 	t.Helper()
 	var path string
@@ -353,8 +332,7 @@ func overrideFilePath(t *testing.T, args []string) string {
 	return path
 }
 
-// readOverrideFile reads the override compose file back from a recorded build
-// argv — only possible while the build call is in flight, before cleanup.
+// readOverrideFile reads the override from a recorded argv; only possible while the call is in flight.
 func readOverrideFile(t *testing.T, args []string) []byte {
 	t.Helper()
 	path := overrideFilePath(t, args)

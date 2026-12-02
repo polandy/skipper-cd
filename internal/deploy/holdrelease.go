@@ -12,12 +12,7 @@ import (
 // errReleaseConverge wraps a failed converge of a released hold (ADR-0068).
 var errReleaseConverge = errors.New("converge to the recorded version")
 
-// convergeToRecorded runs one plain up of the recorded version — the clone is
-// back at the recorded inputs — and returns what it changed, measured from the
-// running images before and after, plus what now runs (nil when unreadable).
-// No hooks, pull, health gate or rollback: it restores a version that already
-// deployed (ADR-0068). Built images are rebuilt, without --pull, because the
-// held version's build carries the same tag.
+// convergeToRecorded runs one plain up of the recorded version (ADR-0068) and returns what changed and what now runs; built images rebuild without --pull since the held build carries the same tag.
 func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]events.ServiceImageChange, serviceImageByName, error) {
 	run, cleanup, err := prep.run.withClonedBuildContexts(prep.compose)
 	if err != nil {
@@ -39,12 +34,7 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 	return changes, after, nil
 }
 
-// settleReleasedHold finishes an unchanged run of a stack that is still held:
-// its inputs are back at the recorded ones (a revert), but its containers may
-// still run the held version — left by `rollback: false`, or applied by hand.
-// It converges them before releasing the hold; a failed converge keeps the
-// hold, so the next tick retries. It reports whether it emitted the stack's
-// terminal event.
+// settleReleasedHold converges a reverted but still held stack before releasing the hold; a failed converge keeps it. Reports whether it emitted the terminal event.
 func (d *Deployer) settleReleasedHold(ctx context.Context, prep stackPrep, state *persistedState) (emitted bool, err error) {
 	name := prep.run.stack.Name
 	changes, running, err := d.convergeToRecorded(ctx, prep)

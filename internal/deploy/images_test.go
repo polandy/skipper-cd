@@ -89,8 +89,7 @@ func TestComposeFile_DockerfilePaths_MapFormWithoutContext(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("expected 1 path, got %d: %v", len(paths), paths)
 	}
-	// An omitted context defaults to "." — the same normalization the build
-	// override pins, so hashing and building read the same tree.
+	// An omitted context defaults to "." like the build override, so hashing and building read the same tree.
 	if paths[0] != filepath.Join(workDir, "Dockerfile.custom") {
 		t.Errorf("unexpected path: %s", paths[0])
 	}

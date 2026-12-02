@@ -14,8 +14,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// gaugeValue reads the current value of one labelled gauge. A label that was
-// deleted reads as 0, which is what a cleared config error must look like.
+// gaugeValue reads one labelled gauge; a deleted label reads 0, as a cleared error must.
 func gaugeValue(t *testing.T, stack string) float64 {
 	t.Helper()
 	var m dto.Metric
@@ -70,8 +69,7 @@ func TestConfigErrorLog_ForgetOthersClearsGoneErrors(t *testing.T) {
 }
 
 func TestDeployAllStacks_ReportsStandingConfigErrorOnce(t *testing.T) {
-	// An override without a stack directory is a standing config error: it reads
-	// identically on every reconcile, so it is announced once (ADR-0055).
+	// An override without a stack directory is a standing error, announced once (ADR-0055).
 	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, []config.Stack{{Name: "ghost-once"}})
 	d, _, recorded := discoveryDeployer(t, repoDir)
 
@@ -81,8 +79,7 @@ func TestDeployAllStacks_ReportsStandingConfigErrorOnce(t *testing.T) {
 	if got := failedEvents(*recorded, "ghost-once"); len(got) != 1 {
 		t.Errorf("failed events for ghost-once = %d, want 1", len(got))
 	}
-	// Positive signal that the second run did reach the stack phase and read the
-	// error again, rather than not running at all.
+	// Positive signal that the second run reached the stack phase.
 	if got := eventsWithStatus(*recorded, events.StatusSkipped); len(got) != 1 || got[0] != "alpha" {
 		t.Errorf("skipped events = %v, want [alpha] from the second run", got)
 	}
@@ -97,8 +94,7 @@ func TestDeployAllStacks_ReportsConfigErrorAgainWhenMessageChanges(t *testing.T)
 
 	d.DeployAllStacks(context.Background(), cfg)
 
-	// The directory appears, but its compose file does not parse: same stack,
-	// a different reason to exclude it — the operator must hear about it.
+	// The compose file appears but does not parse: a new reason, so it is announced.
 	dir := filepath.Join(repoDir, "stacks", "ghost-changed")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -136,8 +132,7 @@ func TestDeployAllStacks_ReportsConfigErrorAgainAfterItCleared(t *testing.T) {
 		t.Errorf("skipper_stack_config_error{stack=ghost-cleared} = %v, want 0 once the error cleared", got)
 	}
 
-	// And it breaks again the same way: a cleared error is not remembered, so
-	// the return must be announced.
+	// It breaks again the same way: a cleared error is not remembered, so it is announced again.
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -156,8 +151,7 @@ func TestDeployAllStacks_ClearsDiscoveryFailureOnceItIsMigrated(t *testing.T) {
 
 	d.DeployAllStacks(context.Background(), cfg)
 
-	// The leftover file is deleted: discovery succeeds, so the standing _config
-	// error is gone and must be forgotten along with its gauge.
+	// Deleting the leftover file clears the _config error and its gauge.
 	if err := os.Remove(repoConfig); err != nil {
 		t.Fatal(err)
 	}
@@ -177,8 +171,7 @@ func TestDeployAllStacks_ClearsDiscoveryFailureOnceItIsMigrated(t *testing.T) {
 }
 
 func TestDeployAllStacks_ReportsStandingDiscoveryFailureOnce(t *testing.T) {
-	// A leftover in-repo skipper.yaml fails the whole stack phase (ADR-0043).
-	// It too stands until someone migrates it, so it is announced once.
+	// A leftover in-repo skipper.yaml is a standing _config error, announced once (ADR-0043).
 	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, nil)
 	writeFile(t, filepath.Join(repoDir, "stacks", config.RepoConfigFileName), "stacks:\n  alpha:\n    icon: nginx\n")
 	d, _, recorded := discoveryDeployer(t, repoDir)
@@ -193,8 +186,7 @@ func TestDeployAllStacks_ReportsStandingDiscoveryFailureOnce(t *testing.T) {
 	if !strings.Contains(got[0].Error, "no stacks deploy this run") {
 		t.Errorf("message = %q, want the consequence of the abort spelled out", got[0].Error)
 	}
-	// Positive signal that the second run reached the same decision point: the
-	// gauge is (re)set there on every run, event or no event.
+	// Positive signal: the gauge is set at the same decision point every run.
 	if got := gaugeValue(t, ConfigStateKey); got != 1 {
 		t.Errorf("skipper_stack_config_error{stack=%s} = %v, want 1 while discovery keeps failing", ConfigStateKey, got)
 	}

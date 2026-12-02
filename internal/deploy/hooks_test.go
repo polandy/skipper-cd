@@ -163,8 +163,7 @@ func TestDeployStack_PostDeployFailureRollsBack(t *testing.T) {
 	if got.Status != events.StatusRolledBack {
 		t.Errorf("event status = %q, want rolled_back", got.Status)
 	}
-	// The hook validated the new version; it must not re-run against the
-	// restored old version — it appears exactly once across the whole sequence.
+	// The hook must not re-run against the restored version: exactly once across the sequence.
 	var hookRuns int
 	for _, c := range runner.calls {
 		if c.name == "sh" && slices.Contains(c.args, smoke) {
@@ -176,8 +175,7 @@ func TestDeployStack_PostDeployFailureRollsBack(t *testing.T) {
 	}
 }
 
-// The running-hook indicator publishes {stack,phase,index,total} as each hook
-// starts and clears to the zero value when a phase's hooks finish (ADR-0038).
+// ADR-0038: each hook start publishes {stack,phase,index,total}; the end of a phase clears it.
 func TestRunHooks_PublishesHookRunPhases(t *testing.T) {
 	baseDir, _ := hookStackDir(t, "web")
 	var runs []HookRun
@@ -222,9 +220,7 @@ func TestDeployStack_NoHooksRunNoShell(t *testing.T) {
 	}
 }
 
-// deadlineCapturingRunner records whether the context of each `sh` hook call
-// carried a deadline, proving runHooks applies its per-hook timeout via the
-// context only when timeout_seconds > 0.
+// deadlineCapturingRunner records whether each `sh` hook context carried a deadline.
 type deadlineCapturingRunner struct {
 	hookHadDeadline bool
 	sawHook         bool

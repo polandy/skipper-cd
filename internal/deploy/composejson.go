@@ -6,14 +6,10 @@ import (
 	"encoding/json"
 )
 
-// composeJSONLineCap bounds one line of a `--format json` read. Compose emits
-// one object per line, so this only has to hold a single record.
+// composeJSONLineCap bounds one line of a `--format json` read; compose emits one object per line.
 const composeJSONLineCap = 1024 * 1024
 
-// containerLine is the subset of `docker compose ps --format json` the deploy
-// package reads: rollout tracks a canary by ID/State/Health, and the
-// running-image read needs Service plus the Image reference the container runs.
-// One type per command, not per reader, so the field names are declared once.
+// containerLine is the subset of `docker compose ps --format json` that rollout and the running-image read use.
 type containerLine struct {
 	ID      string `json:"ID"`
 	Name    string `json:"Name"`
@@ -25,10 +21,7 @@ type containerLine struct {
 	ExitCode int `json:"ExitCode"`
 }
 
-// parseComposeJSON parses the output of a `docker compose … --format json` read
-// into T. Compose emits either a JSON array or newline-delimited objects
-// depending on its version, so both are accepted. Empty output (nothing to
-// report) yields no lines and no error.
+// parseComposeJSON parses `--format json` output, a JSON array or newline-delimited objects depending on the compose version.
 func parseComposeJSON[T any](out []byte) ([]T, error) {
 	trimmed := bytes.TrimSpace(out)
 	if len(trimmed) == 0 {

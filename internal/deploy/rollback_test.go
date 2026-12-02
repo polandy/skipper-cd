@@ -67,9 +67,7 @@ func TestDeployStack_RollbackOnUpFailure(t *testing.T) {
 		t.Fatal("expected error from failed deploy")
 	}
 
-	// The rollback also calls "up", so it will also fail. Let's test the
-	// case where rollback succeeds instead — need a smarter runner.
-	// This test verifies the error message format when rollback also fails.
+	// The rollback's own up fails too, so the error must name both failures.
 	if !strings.Contains(err.Error(), "rollback also failed") {
 		t.Errorf("expected 'rollback also failed' in error, got: %s", err.Error())
 	}
@@ -117,9 +115,7 @@ func TestDeployStack_RollbackAlsoFailsPreservesUnderlyingError(t *testing.T) {
 		},
 	}
 
-	// 1st "up" is the failed deploy, 2nd is the rollback's own "up" — make it
-	// fail with a distinguishable sentinel so the test can prove the wrap
-	// chain is errors.Is-unwrappable end to end (this is what %v vs %w changes).
+	// The rollback's up (second call) fails with a sentinel, proving the chain unwraps with errors.Is (%w, not %v).
 	runner := &failUpCallsRunner{errs: map[int]error{
 		1: errors.New("initial deploy failed"),
 		2: errSimulatedRollbackFailure,
@@ -217,10 +213,7 @@ func TestDeployStack_RollbackSkippedWithoutPreviousCommit(t *testing.T) {
 	}
 }
 
-// TestDeployStack_RollbackDisabled_NoRestoreOnUpFailure proves the opt-out
-// (ADR-0050): with rollback off, a failed `up` is not restored to the previous
-// compose version — no second `up` runs, the error stays a plain failure (never
-// wraps ErrRolledBack), and state is not advanced.
+// With rollback off (ADR-0050) a failed up runs no restore, never wraps ErrRolledBack and does not advance state.
 func TestDeployStack_RollbackDisabled_NoRestoreOnUpFailure(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "mystack")
@@ -230,9 +223,7 @@ func TestDeployStack_RollbackDisabled_NoRestoreOnUpFailure(t *testing.T) {
 	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), composeWithImage("nginx:1.26"))
 
 	composePath := filepath.Join(stackDir, "docker-compose.yml")
-	// A commit reader with the old compose present: if the code wrongly rolled
-	// back it would find it and succeed, so ErrRolledBack would leak — the test
-	// would catch that regression.
+	// The old compose is readable, so a wrong rollback would succeed and leak ErrRolledBack.
 	cr := &fakeCommitReader{
 		diffs: map[string]string{},
 		files: map[string][]byte{
@@ -266,9 +257,7 @@ func TestDeployStack_RollbackDisabled_NoRestoreOnUpFailure(t *testing.T) {
 	}
 }
 
-// TestDeployAllStacks_RollbackDisabled_EmitsFailedNotRolledBack proves the
-// global and per-stack opt-out flow through DeployAllStacks' resolution: a
-// failed up emits `failed`, never `rolled_back`, and no restore up runs.
+// The global and per-stack opt-out flow through DeployAllStacks: failed, never rolled_back, no restore up.
 func TestDeployAllStacks_RollbackDisabled_EmitsFailedNotRolledBack(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -389,9 +378,7 @@ func TestDeployAllStacks_EmitsRolledBackEvent(t *testing.T) {
 	if rolledBack.Stack != "mystack" {
 		t.Errorf("expected stack 'mystack', got %q", rolledBack.Stack)
 	}
-	// A rolled-back deploy must carry the same change context a success does, so
-	// the UI can show what was being deployed (not just the file path retained
-	// from the deploying row) and render its diff.
+	// A rolled-back deploy carries the change context a success does, so the UI can show and diff it.
 	if len(rolledBack.ChangedFiles) == 0 {
 		t.Error("rolled_back event should carry changed_files")
 	}
@@ -482,8 +469,7 @@ func (r *countingErrRunner) Run(_ context.Context, dir string, _ []string, name 
 	return nil
 }
 
-// failNewUpRunner fails the deploy's own `up` (the only one carrying
-// --remove-orphans) and lets the rollback's `up` succeed.
+// failNewUpRunner fails the deploy's own `up` (with --remove-orphans) and lets the rollback's succeed.
 type failNewUpRunner struct{}
 
 func (failNewUpRunner) Run(_ context.Context, _ string, _ []string, _ string, args ...string) error {
@@ -495,11 +481,7 @@ func (failNewUpRunner) Run(_ context.Context, _ string, _ []string, _ string, ar
 	return nil
 }
 
-// A retry of a change that rolled back must restore the stack's own last good
-// version. The run that failed still advances last_deployed_commit to HEAD, so
-// restoring from it would re-apply the broken compose file and report
-// "restored version did not come up healthy" on every later retry — the
-// signal-api loop seen in prod.
+// A retry restores the stack's own last good commit; restoring from HEAD would re-apply the broken compose file (ADR-0061).
 func TestDeployAllStacks_RetryRollsBackToStacksLastGoodCommit(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "signal")
@@ -517,8 +499,7 @@ func TestDeployAllStacks_RetryRollsBackToStacksLastGoodCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Only the last good commit holds a restorable compose file: a rollback
-	// from HEAD (abc123) fails outright and surfaces as `failed`.
+	// Only the last good commit holds a restorable compose file; a rollback from HEAD fails as `failed`.
 	cr := &fakeCommitReader{files: map[string][]byte{
 		"old-sha:" + composePath: []byte(composeWithImage("signal:0.100")),
 	}}

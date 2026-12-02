@@ -16,8 +16,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// fakeDoer is a fake httpDoer returning canned status codes: one per attempt,
-// with the last repeating. A non-nil err is returned instead on every attempt.
+// fakeDoer returns one status per attempt, the last repeating, or err on every attempt.
 type fakeDoer struct {
 	statuses []int
 	err      error
@@ -174,8 +173,7 @@ func TestResolveHealthCheck_ExplicitDisableOverridesAutoDetect(t *testing.T) {
 	}
 }
 
-// An on-demand stack is stopped right after up, so it is never auto-gated even
-// when its compose file declares a healthcheck: (ADR-0049).
+// An on-demand stack is stopped right after up, so it is never auto-gated (ADR-0049).
 func TestResolveHealthCheck_OnDemandStackSuppressesAutoGate(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "docker-compose.yml")
@@ -188,8 +186,6 @@ func TestResolveHealthCheck_OnDemandStackSuppressesAutoGate(t *testing.T) {
 	}
 }
 
-// An explicit deploy_health_check still wins on an on-demand stack — the
-// operator opted in deliberately.
 func TestResolveHealthCheck_OnDemandStackExplicitGateStillWins(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "docker-compose.yml")
@@ -234,9 +230,7 @@ func makeBaseWithStack(t *testing.T) string {
 	return baseDir
 }
 
-// makeBaseWithHealthcheckStack is makeBaseWithStack but the compose service
-// declares a Docker healthcheck, for tests of the automatic deploy_health_check
-// gate (ADR-0046).
+// makeBaseWithHealthcheckStack is makeBaseWithStack with a Docker healthcheck on the service.
 func makeBaseWithHealthcheckStack(t *testing.T) string {
 	t.Helper()
 	baseDir := t.TempDir()
@@ -273,8 +267,7 @@ func TestDeployStack_GatedDeployWaitsForReadiness(t *testing.T) {
 	assertReadinessWaitedWithoutComposeWait(t, runner)
 }
 
-// assertReadinessWaitedWithoutComposeWait checks that skipper read the
-// containers' state itself after one plain up (ADR-0072).
+// assertReadinessWaitedWithoutComposeWait checks skipper read container state itself after one plain up (ADR-0072).
 func assertReadinessWaitedWithoutComposeWait(t *testing.T, runner *recordingRunner) {
 	t.Helper()
 	ups := upCalls(runner.calls)
@@ -318,8 +311,6 @@ func TestDeployStack_AutoDetectsHealthCheckFromComposeHealthcheck(t *testing.T) 
 }
 
 func TestDeployStack_ExplicitDisableSkipsAutoGate(t *testing.T) {
-	// The compose file has a healthcheck: (which would auto-gate per ADR-0046),
-	// but the stack sets deploy_health_check: false — the on-demand case.
 	baseDir := makeBaseWithHealthcheckStack(t)
 
 	runner := &recordingRunner{}
@@ -334,8 +325,6 @@ func TestDeployStack_ExplicitDisableSkipsAutoGate(t *testing.T) {
 }
 
 func TestDeployStack_OnDemandStackSkipsAutoGate(t *testing.T) {
-	// The compose file has a healthcheck: but the stack is on-demand, so no
-	// gate is applied and no readiness wait runs (ADR-0049).
 	baseDir := makeBaseWithHealthcheckStack(t)
 
 	runner := &recordingRunner{}
@@ -370,8 +359,7 @@ func TestDeployStack_AutoDetectedHealthCheckFailureTriggersRollback(t *testing.T
 		},
 	}
 
-	// The first "up" (the deploy under the auto-detected gate) fails; the
-	// rollback's own "up" (second call) succeeds.
+	// The deploy's up fails; the rollback's up (second call) succeeds.
 	failingOnce := &failUpCallsRunner{errs: map[int]error{1: fmt.Errorf("compose up: services never turned healthy")}}
 	d := New(Config{Runner: failingOnce, Outputter: failingOnce, CommitReader: cr, RepoDir: baseDir, StateDir: t.TempDir()})
 
@@ -434,9 +422,7 @@ func TestDeployStack_NoProbeWithoutURL(t *testing.T) {
 	}
 }
 
-// rollbackHealsRunner flips the fake doer to healthy when the rollback up
-// (the second up call) runs, simulating an old version that comes back
-// healthy after the rollback.
+// rollbackHealsRunner turns the fake doer healthy when the rollback up (second up) runs.
 type rollbackHealsRunner struct {
 	calls       []runCall
 	outputCalls []runCall
@@ -507,8 +493,7 @@ func TestDeployStack_HealthProbeFailureRollsBack(t *testing.T) {
 		t.Errorf("expected 'health check' in error, got: %v", err)
 	}
 
-	// The failed deploy up plus the rollback up; the rollback runs through the
-	// same health gate, its readiness wait included.
+	// The rollback runs through the same gate, readiness wait included.
 	ups := upCalls(runner.calls)
 	if len(ups) != 2 {
 		t.Fatalf("expected 2 up calls (deploy + rollback), got %d", len(ups))

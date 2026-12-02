@@ -1,7 +1,4 @@
-// Removed stacks: reporting that a stack left the deploy set. skipper deploys
-// on a git push and visualizes what happened — it never tears a stack down
-// (ADR-0036 discarded prune), so a removal is an entry in the history and the
-// containers keep running, surfaced by orphan detection.
+// Removed stacks: a removal is a history entry; skipper never tears the stack down (ADR-0036).
 
 package deploy
 
@@ -17,24 +14,13 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// announceRemovedStacks emits one removed event per stack skipper still tracks
-// that the current set no longer contains, and forgets its recorded hashes so
-// the announcement happens exactly once. The project dir is deliberately kept:
-// it is what lets orphan detection recognize the still-running project as
-// formerly managed (ADR-0036).
-//
-// cfg is the effective config of this run, so its stack list is already the
-// discovered set in discovery mode. Runs before the deploys, so a push that
-// removes one stack and changes another reads in that order.
+// announceRemovedStacks emits one removed event per stack gone from the set and forgets its hashes; its project dir is kept for orphan detection (ADR-0036).
+// Runs before the deploys, so a push's changes read in order.
 func (d *Deployer) announceRemovedStacks(ctx context.Context, cfg *config.Config, state *persistedState) {
 	known := d.knownStackNames(cfg)
 	tracked := d.trackedStackNames(state)
 	if cfg.StackDiscovery && len(known) == 0 {
-		// Every discovered stack gone at once is a broken clone far more often
-		// than an operator deleting their whole fleet — and announcing it would
-		// drop the hashes of stacks that are about to come back and redeploy
-		// them all. An empty host config list is the operator's call, not a
-		// clone's (ADR-0036 amendment 2026-10-20).
+		// Every discovered stack gone at once is a broken clone, not a deleted fleet (ADR-0036 amendment 2026-10-20).
 		if len(tracked) > 0 {
 			slog.Warn("no stacks discovered: not reporting the recorded stacks as removed", "recorded", len(tracked))
 		}
@@ -46,23 +32,17 @@ func (d *Deployer) announceRemovedStacks(ctx context.Context, cfg *config.Config
 			continue
 		}
 		files := d.vanishedRepoFiles(d.trackedInputs(state, name), cfg.StacksBaseDir)
-		// Announced before the change is collected, which logs a line per deleted
-		// file underneath — the same anchor-then-detail order a deploy logs in.
+		// Logged before collectChange's per-file lines, like a deploy.
 		slog.Info("stack removed from the deploy set, its containers are left running",
 			"stack", name, "changed_files", d.repoRelativePaths(files))
 		d.emit(events.StatusRemoved, name, 0, "", d.collectChange(ctx, files, state.baseCommitFor(name), nonComposeFiles(files)))
-		// A change still waiting behind paused autosync will never deploy now,
-		// and a stuck entry holds the commit base back for every stack.
+		// A stuck queue entry would hold the commit base back for every stack.
 		d.clearQueued(name)
 		state.forgetStack(name)
 	}
 }
 
-// knownStackNames is the set of stacks that still exist for this run: every
-// discovered directory in discovery mode (including the ones parked via
-// disabled: true or excluded by an entry-level error — those are broken or
-// paused, not gone), else the host config's listed stacks. nil when discovery
-// has not produced a set yet, so nothing is judged removed against it.
+// knownStackNames is every discovered directory (disabled and errored included) or the listed stacks; nil before discovery produced a set.
 func (d *Deployer) knownStackNames(cfg *config.Config) map[string]bool {
 	var names []string
 	if cfg.StackDiscovery {
@@ -83,13 +63,7 @@ func (d *Deployer) knownStackNames(cfg *config.Config) map[string]bool {
 	return known
 }
 
-// trackedStackNames returns every stack skipper still holds something for,
-// alphabetically so a run that removes several announces them in a stable
-// order: the ones recorded in state, plus the ones pending behind paused
-// autosync — a change that was deferred and then removed was never recorded,
-// yet its pending entry would outlive the stack forever. Pseudo-stack keys
-// (_nixos, _config) are left out: they name a run phase, are never in the set,
-// and must never read as removed.
+// trackedStackNames returns, sorted, the stacks in state plus those pending (a deferred change records nothing); pseudo-stacks are left out.
 func (d *Deployer) trackedStackNames(state *persistedState) []string {
 	tracked := make(map[string]bool, len(state.Stacks))
 	for name := range state.Stacks {
@@ -111,9 +85,7 @@ func (d *Deployer) trackedStackNames(state *persistedState) []string {
 	return names
 }
 
-// trackedInputs are the paths skipper last knew as the stack's inputs: its
-// recorded hashes, or — for a stack whose only change was deferred, which
-// records nothing — the files that change was about.
+// trackedInputs are the stack's recorded hash paths, or for a deferred-only stack the files its change was about.
 func (d *Deployer) trackedInputs(state *persistedState, stack string) []string {
 	if hashes := state.hashesFor(stack); len(hashes) > 0 {
 		paths := make([]string, 0, len(hashes))
@@ -133,8 +105,7 @@ func (d *Deployer) trackedInputs(state *persistedState, stack string) []string {
 	return nil
 }
 
-// nonComposeFiles marks every file but the compose file for masking: a removed
-// stack's config, and with it which files were env files, is gone.
+// nonComposeFiles masks every file but the compose file: which were env files is gone with the config.
 func nonComposeFiles(files []string) map[string]bool {
 	set := make(map[string]bool, len(files))
 	for _, f := range files {
@@ -145,11 +116,7 @@ func nonComposeFiles(files []string) map[string]bool {
 	return set
 }
 
-// vanishedRepoFiles returns those of the stack's tracked inputs that lived in
-// the repo and are now gone from disk — what the removing commit deleted, and
-// the paths the event's diffs and commits are collected for. Files outside the
-// clone (an env file under /etc) and the synthetic per-stack config key
-// (addStackConfigHash — a label, never a file) are left out.
+// vanishedRepoFiles returns the tracked inputs in the repo now gone from disk, skipping out-of-repo files and the synthetic config key.
 func (d *Deployer) vanishedRepoFiles(paths []string, stacksBaseDir string) []string {
 	configKey := filepath.Join(stacksBaseDir, config.RepoConfigFileName)
 	var files []string

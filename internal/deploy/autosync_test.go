@@ -14,8 +14,7 @@ import (
 
 func off() *bool { b := false; return &b }
 
-// pausedDeployer returns a Deployer whose autosync is paused for every stack
-// (global off), plus its recording runner, queue, and captured events.
+// pausedDeployer returns a Deployer with autosync paused globally, plus its runner, queue and captured events.
 func pausedDeployer(t *testing.T) (*Deployer, *recordingRunner, *autosync.Queue, *[]events.DeployEvent) {
 	t.Helper()
 	runner := &recordingRunner{}
@@ -71,8 +70,7 @@ func TestDeployStack_DefersWhenAutosyncPaused(t *testing.T) {
 	}
 }
 
-// A deferred deploy must still carry the diff of what is waiting, so the paused
-// row in the UI can show the effective change rather than only the file paths.
+// A deferred deploy still carries the diff, so the paused row can show the change.
 func TestDeployStack_QueuedEventIncludesDiffs(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "gitea")
@@ -226,8 +224,7 @@ func TestDeployStack_ClearsQueueEvenWhenDeployFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected the deploy to fail")
 	}
-	// Once autosync is effective the stack is no longer an autosync deferral,
-	// even if the deploy itself fails.
+	// Once autosync is effective the stack is no longer a deferral, even if the deploy fails.
 	if q.Count() != 0 {
 		t.Errorf("queue should be cleared when the stack is deployed, count = %d", q.Count())
 	}
@@ -266,9 +263,7 @@ func TestDeployStack_UnchangedClearsQueue(t *testing.T) {
 	}
 }
 
-// deployAllStacksCommitBaseDeployer builds a Deployer wired for a full run with
-// a commit reader (HeadCommitSHA → "abc123") and a persisted state seeded to
-// last_deployed_commit=old-sha. The stack has one changed compose file.
+// deployAllStacksCommitBaseDeployer builds a full-run Deployer at HEAD abc123, state at last_deployed_commit=old-sha, one changed compose file.
 func deployAllStacksCommitBaseDeployer(t *testing.T, paused bool) (*Deployer, *config.Config, string) {
 	t.Helper()
 	baseDir := t.TempDir()
@@ -302,10 +297,7 @@ func deployAllStacksCommitBaseDeployer(t *testing.T, paused bool) (*Deployer, *c
 	return d, cfg, stateDir
 }
 
-// A change deferred by paused autosync must NOT advance last_deployed_commit:
-// the change has not deployed yet, so the commit base has to stay put or the
-// eventual deploy diffs HEAD..HEAD and shows no diff (the reconciled _nixos row
-// that only listed flake.lock with no diff, seen in prod).
+// A queued change must not advance last_deployed_commit, or the eventual deploy diffs HEAD..HEAD and shows no diff.
 func TestDeployAllStacks_KeepsCommitBaseWhileQueued(t *testing.T) {
 	d, cfg, stateDir := deployAllStacksCommitBaseDeployer(t, true)
 
@@ -320,8 +312,7 @@ func TestDeployAllStacks_KeepsCommitBaseWhileQueued(t *testing.T) {
 	}
 }
 
-// The counterpart: when the run actually deploys everything (nothing queued),
-// last_deployed_commit advances to HEAD so future deploys diff against it.
+// With nothing queued, last_deployed_commit advances to HEAD.
 func TestDeployAllStacks_AdvancesCommitBaseWhenDeployed(t *testing.T) {
 	d, cfg, stateDir := deployAllStacksCommitBaseDeployer(t, false)
 
@@ -336,8 +327,7 @@ func TestDeployAllStacks_AdvancesCommitBaseWhenDeployed(t *testing.T) {
 	}
 }
 
-// A stack's own base advances even while another change is queued: it did
-// deploy at HEAD, only the global base has to wait (ADR-0061).
+// A stack's own base advances even while another change is queued (ADR-0061).
 func TestDeployAllStacks_AdvancesStackBaseWhenDeployed(t *testing.T) {
 	d, cfg, stateDir := deployAllStacksCommitBaseDeployer(t, false)
 
