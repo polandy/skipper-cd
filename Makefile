@@ -1,8 +1,8 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace e2e-ui-lint ui-icons
+.PHONY: ci build vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons
 
 # Everything CI runs that needs no docker daemon.
-ci: test vendor-check check-action-pins ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
+ci: test vendor-check check-action-pins ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
 
 ## --- test job -------------------------------------------------------------
 # `./...` would also pick up stray .go files in npm's node_modules and skew coverage.
@@ -134,6 +134,12 @@ check-no-sleeps:
 # Every test ID in the suite is specified in docs/dev/e2e-tests.md and used once.
 check-e2e-trace:
 	@node scripts/check-e2e-trace.mjs
+
+## --- check-pr (the pr-meta workflow) --------------------------------------
+# Unit tests of the rules, then the open PR of this branch (skipped while there is none).
+check-pr:
+	@node --test scripts/check-pr.test.mjs
+	@node scripts/check-pr.mjs
 
 ## --- e2e-ui-lint (part of the ui-unit job) ---------------------------------
 # For no-floating-promises: a missing `await` on an assertion passes vacuously. Not Prettier-formatted.

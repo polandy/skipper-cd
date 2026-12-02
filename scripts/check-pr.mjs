@@ -1,0 +1,91 @@
+// Checks a PR's title and body against the repo's conventions (CLAUDE.md); run in CI and via `make check-pr`.
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const TYPES = ['feat', 'fix', 'docs', 'chore', 'refactor', 'test', 'ci'];
+const TITLE_RE = new RegExp(`^(${TYPES.join('|')})(\\([a-z0-9][a-z0-9._/-]*\\))?(!)?: \\S`);
+const MIN_BODY = 20;
+const IMAGE_RE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i;
+// Shipped UI sources whose change is visible; tests, docs and lockfiles are not.
+const UI_SOURCE_RE = /^internal\/ui\/static\/[^/]+\.(css|html|js)$/;
+const UI_TEST_RE = /\.test\.[cm]?js$/;
+
+const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
+// An unterminated comment swallows the rest; repeats until stable so a comment split by another one cannot survive.
+function stripComments(s) {
+  let cur = s ?? '';
+  for (;;) {
+    const next = stripOnce(cur);
+    if (next === cur) return cur.trim();
+    cur = next;
+  }
+}
+function stripOnce(text) {
+  let out = '';
+  let i = 0;
+  for (;;) {
+    const open = text.indexOf('<!--', i);
+    if (open < 0) return out + text.slice(i);
+    out += text.slice(i, open);
+    const close = text.indexOf('-->', open + 4);
+    if (close < 0) return out;
+    i = close + 3;
+  }
+}
+const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
+
+/** Returns one message per violated rule; empty when the PR is fine. */
+export function checkPR({ title, body, files = [], author }) {
+  if (isBot(author)) return [];
+  const problems = [];
+  const m = TITLE_RE.exec(title ?? '');
+  if (!m) {
+    problems.push(`title: "${title}" is not a Conventional Commit; use "<type>(<scope>): <description>" with type one of ${TYPES.join(', ')}`);
+  }
+  const text = stripComments(body);
+  if (text.length < MIN_BODY) {
+    problems.push(`body: write what the PR does and how it was verified (at least ${MIN_BODY} characters outside HTML comments)`);
+  }
+  if (m?.[3] && !/^BREAKING CHANGE: \S/m.test(text)) {
+    problems.push('trailer: a "!" title needs a "BREAKING CHANGE: <what breaks>" line in the body');
+  }
+  if (touchesUI(files) && !IMAGE_RE.test(text)) {
+    problems.push('screenshots: a UI source changed; show the rendered change as an image in the PR body (CLAUDE.md "UI changes")');
+  }
+  return problems;
+}
+
+// `gh pr view --json files` stops at 100 files; the API listing is paginated.
+function changedFiles(number) {
+  const out = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${number}/files`, '--jq', '.[].filename'], { encoding: 'utf8' });
+  return out.split('\n').filter(Boolean);
+}
+
+function main() {
+  const args = ['pr', 'view', ...process.argv.slice(2), '--json', 'number,title,body,author'];
+  let pr;
+  try {
+    pr = JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  } catch (e) {
+    if (!process.env.CI && /no pull requests found/i.test(String(e.stderr))) {
+      console.log('OK: no PR for this branch yet; nothing to check.');
+      return;
+    }
+    console.error(`ERROR: could not read the PR: ${e.stderr || e.message}`);
+    process.exit(1);
+  }
+  const problems = checkPR({
+    title: pr.title,
+    body: pr.body,
+    files: changedFiles(pr.number),
+    author: pr.author?.login,
+  });
+  if (problems.length) {
+    console.error('ERROR: PR title/body check failed:');
+    for (const p of problems) console.error(`  - ${p}`);
+    process.exit(1);
+  }
+  console.log('OK: PR title and body follow the conventions.');
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();
