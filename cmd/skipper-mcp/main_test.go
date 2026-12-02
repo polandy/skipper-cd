@@ -38,6 +38,24 @@ func TestParseFlags_NoContainerLogs(t *testing.T) {
 	}
 }
 
+func TestParseFlags_MutationsOnlyWhenAllowed(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--api", "http://h"}, false},
+		{[]string{"--api", "http://h", "--allow-mutations"}, true},
+	} {
+		opts, err := parseFlags(tt.args, io.Discard, noEnv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if opts.AllowMutations != tt.want {
+			t.Errorf("%v: AllowMutations = %v, want %v", tt.args, opts.AllowMutations, tt.want)
+		}
+	}
+}
+
 func TestParseFlags_MetricsOnlyWhenGiven(t *testing.T) {
 	opts, err := parseFlags([]string{"--api", "http://h"}, io.Discard, noEnv)
 	if err != nil || opts.Metrics != nil {

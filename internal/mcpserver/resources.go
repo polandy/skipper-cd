@@ -44,7 +44,7 @@ func addResources(s *mcp.Server, t *tools) {
 		}
 		s.AddResource(&mcp.Resource{URI: uri, Name: "glossary-" + g.name, MIMEType: mimeMarkdown, Description: g.description},
 			func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-				t.opts.Audit.log(uri, nil, nil, len(text), 0)
+				t.opts.Audit.log(uri, nil, "", nil, len(text), 0)
 				return contents(uri, mimeMarkdown, string(text)), nil
 			})
 	}

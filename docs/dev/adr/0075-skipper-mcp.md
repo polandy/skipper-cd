@@ -1,4 +1,4 @@
-# ADR-0075: skipper-mcp, a read-only MCP server for debugging deploys
+# ADR-0075: skipper-mcp, an MCP server for debugging deploys
 
 Status: accepted
 Date: 2026-12-02
@@ -157,6 +157,43 @@ a second set of keys per peer buys nothing for a read-only tool.
 key with `restrict,command=` and adds a `Match User` block with the same
 `ForceCommand`, `ExposeAuthInfo yes`, no TTY and no forwarding; the command is
 built once, so key and block cannot disagree.
+
+## Amendment 2026-12-02: retry and autosync (slice 4)
+
+**Two mutating tools, behind `--allow-mutations`.** `skipper_retry` posts
+`/api/stacks/{stack}/retry` and `skipper_autosync` posts `/api/autosync`, the
+same endpoints and handlers as the UI's retry button and autosync toggle: one
+attempt at a held change, and the non-persistent override. Without the flag
+they are not registered at all, so a read-only client cannot even list them.
+They are annotated not read-only and not destructive. Rejected: a rollback or
+redeploy tool (unchanged from the decision above), and registering the tools
+always with a per-call refusal — an unlisted tool cannot be tricked into a
+call.
+
+**Every call is confirmed by the user through elicitation.** The tool reads the
+snapshot first, refuses what cannot apply (no held change, a bad scope, an
+unknown stack) without asking, then asks a question built only from skipper's
+own state: the stack name only when it fits the plain-name pattern, the held
+commit likewise, never repo text. A client without elicitation gets an error;
+decline and cancel send nothing. Rejected: relying on the client's tool
+permission prompt alone — it is the agent's allowlist that decides that, and
+the docs tell the operator never to allowlist these two, but the server cannot
+see that setting.
+
+**On protocol 2026-07-28 the question travels as an input request (SEP-2322).**
+The SDK refuses a server-initiated `elicitation/create` there; the call instead
+returns `input_required` with the question and a `requestState`, and the
+client calls again with the answer. The state is an HMAC (per-process random
+key) over the tool, its arguments, the question and a 10-minute expiry, so an
+answer counts only for the question this server asked about this exact call:
+a forged `accept`, one for other arguments, or one after the state changed
+(another question) just asks again. Each state counts once: the server keeps
+the answered states in memory until they expire, so a replayed answer asks
+again too. Older protocol versions keep the server request.
+
+**The audit line records the outcome**: `asked`, `applied`, `not_confirmed`,
+`refused`, or `failed` for a confirmed write skipper did not take, beside the
+existing status.
 
 ## Consequences
 

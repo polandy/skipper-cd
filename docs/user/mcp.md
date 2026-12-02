@@ -2,7 +2,7 @@
 
 `skipper-mcp` is a small [MCP](https://modelcontextprotocol.io) server that lets an agent such as Claude Code read what skipper knows — the stacks that need attention, deploy history with diffs, the audit record, container health, skipper's own log and the containers' logs — and answer "why did this deploy fail?" with the same data the web UI shows.
 
-It is **read-only**: it calls skipper's HTTP API with `GET` only and has no tool that deploys, rolls back or changes config. A fix is still a commit to the deploy repo.
+By default it is **read-only**: it calls skipper's HTTP API with `GET` only and has no tool that deploys, rolls back or changes config. A fix is still a commit to the deploy repo. With `--allow-mutations` it adds two tools that change skipper's runtime state, each confirmed by you; see [Mutating tools](#mutating-tools).
 
 The Nix package installs `skipper-mcp` next to `skipper`; elsewhere build it with `go install github.com/polandy/skipper-cd/cmd/skipper-mcp@latest`. It needs the web UI enabled (`ui_enabled: true`), because it reads the UI's API.
 
@@ -36,7 +36,7 @@ The agent runs on your workstation; `skipper-mcp` runs on the skipper host and t
     }
     ```
 
-Every tool is read-only, so you can allow them all without a prompt (`mcp__skipper__*` in the agent's permission allowlist).
+The read tools change nothing, so you can allow them without a prompt. List them by name in the agent's permission allowlist (`mcp__skipper__skipper_overview`, `mcp__skipper__skipper_stack`, …) rather than `mcp__skipper__*`: with `--allow-mutations` the wildcard would also cover `skipper_retry` and `skipper_autosync`, which must never be allowlisted.
 
 With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of its names with `--host-header`; otherwise skipper answers `421` and the tool error says which flag to set.
 
@@ -51,6 +51,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 | `--max-diff-lines` | `300` | Upper bound for the diff lines `skipper_deploy` returns, shared across all files of the event. |
 | `--metrics` | off | skipper's metrics base URL, e.g. `http://127.0.0.1:9120` (its `metrics_port`). Adds `skipper_metrics`. |
 | `--no-container-logs` | off | Leave out `skipper_container_logs` (and its step in the `debug-stack` prompt), so no container output reaches the agent. |
+| `--allow-mutations` | off | Add `skipper_retry` and `skipper_autosync`. The agent's client must support elicitation, so you can confirm each call. |
 
 ## Tools
 
@@ -70,6 +71,19 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 ### Peer hosts
 
 With [`peers:`](configuration.md#multi-host) configured, `skipper_overview` lists the hosts, and `skipper_overview`, `skipper_stack`, `skipper_deploys`, `skipper_deploy`, `skipper_health`, `skipper_container_logs` and `skipper_explain` take a `host` argument to read a peer through the primary — no ssh to the peer needed. A peer's data is what the primary last polled, so the answer says when that was; a peer carries no autosync, queue or run plan, and `skipper_explain` reads no log lines there. `skipper_logs`, `skipper_audit` and `skipper_metrics` cover only the instance skipper-mcp talks to.
+
+## Mutating tools
+
+With `--allow-mutations`, two more tools change what skipper does next. Neither deploys, rolls back or edits config; those stay a commit to the deploy repo.
+
+| Tool | Does |
+|---|---|
+| `skipper_retry` | Asks for one more attempt at a stack's held change, like the retry button in the web UI. skipper's next run makes the attempt. A stack without a held change is refused before you are asked. |
+| `skipper_autosync` | Turns autosync off or on for every stack (`scope: global`) or one stack (`scope: stack`), like the toggle in the web UI — for example to stop a failure loop. The override is not persistent: a skipper restart drops it. Turning autosync back on deploys the changes waiting in the queue. After a global change, the answer lists the stacks whose own setting keeps them on the other value. |
+
+- **You confirm every call.** Before anything is sent, the agent's client shows a question naming the stack, the held commit or the autosync change; nothing is sent unless you accept. A client without elicitation support gets an error instead, and a decline or cancel sends nothing. An answer counts once, within 10 minutes, and only for the exact call it was asked for.
+- **Never allowlist them.** Keep `skipper_retry` and `skipper_autosync` out of the agent's permission allowlist, so the agent also asks before it calls them.
+- Both need the web UI's write endpoints, which skipper serves only with `ui_enabled: true`.
 
 ## Resources and prompt
 
@@ -94,7 +108,7 @@ The prompt `debug-stack` (argument `stack`) walks the tools in order — the exp
 
 ## Audit log
 
-Each tool call and resource read writes one JSON line to stderr. Over ssh that stream goes back to the agent, which keeps it in its MCP log; to keep a copy on the host instead, redirect it in the forced command (`command="skipper-mcp --api … 2>>/var/log/skipper-mcp/audit.log"`, a file the user may write). The line names the time, the client (`--client` and, with `ExposeAuthInfo`, the key fingerprint), the tool, its arguments (masked and cut like names), `ok` or the error, the answer size and the duration — never the answer itself.
+Each tool call and resource read writes one JSON line to stderr. Over ssh that stream goes back to the agent, which keeps it in its MCP log; to keep a copy on the host instead, redirect it in the forced command (`command="skipper-mcp --api … 2>>/var/log/skipper-mcp/audit.log"`, a file the user may write). The line names the time, the client (`--client` and, with `ExposeAuthInfo`, the key fingerprint), the tool, its arguments (masked and cut like names), `ok` or the error, the answer size and the duration — never the answer itself. A mutating call also records its `outcome`: `asked` when the confirmation went out, then `applied`, `not_confirmed`, `refused`, or `failed` when skipper did not take a confirmed write.
 
 ```json
 {"time":"2026-11-20T09:14:03Z","client":"laptop SHA256:…","tool":"skipper_deploy","args":{"id":812},"status":"ok","bytes":5120,"duration_ms":14}
