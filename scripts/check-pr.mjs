@@ -11,16 +11,26 @@ const UI_SOURCE_RE = /^internal\/ui\/static\/[^/]+\.(css|html|js)$/;
 const UI_TEST_RE = /\.test\.[cm]?js$/;
 
 const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
-const COMMENT_RE = /<!--[\s\S]*?-->/g;
-// Repeats until stable so a comment split by another one cannot survive.
+// An unterminated comment swallows the rest; repeats until stable so a comment split by another one cannot survive.
 function stripComments(s) {
-  let prev;
   let cur = s ?? '';
-  do {
-    prev = cur;
-    cur = cur.replace(COMMENT_RE, '');
-  } while (cur !== prev);
-  return cur.replace(/<!--/g, '').trim();
+  for (;;) {
+    const next = stripOnce(cur);
+    if (next === cur) return cur.trim();
+    cur = next;
+  }
+}
+function stripOnce(text) {
+  let out = '';
+  let i = 0;
+  for (;;) {
+    const open = text.indexOf('<!--', i);
+    if (open < 0) return out + text.slice(i);
+    out += text.slice(i, open);
+    const close = text.indexOf('-->', open + 4);
+    if (close < 0) return out;
+    i = close + 3;
+  }
 }
 const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
 
