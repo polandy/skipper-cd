@@ -396,6 +396,8 @@ App.deploys = (function () {
     prev.remove();
   }
 
+  const seenEventIds = new Set();
+
   function handleEvent(evt, isHistory) {
     handleEventRow(evt, isHistory);
     scheduleRefold();
@@ -405,8 +407,9 @@ App.deploys = (function () {
     // Skipped is live-only noise; held repeats the failure row every tick, the roster carries the hold (ADR-0062).
     if (evt.status === STATUS.SKIPPED || evt.status === STATUS.HELD) return;
 
-    // A replay after a reconnect without Last-Event-ID repeats rows already on screen.
-    if (tbody.querySelector('.event-row:not(.peer-row)[data-event-id="' + evt.id + '"]')) return;
+    // A replay after a reconnect without Last-Event-ID repeats events already ingested; a settled row keeps only its terminal id, so the DOM cannot tell.
+    if (seenEventIds.has(evt.id)) return;
+    seenEventIds.add(evt.id);
 
     showTable();
 
