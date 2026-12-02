@@ -1,25 +1,12 @@
-// skipper-cd UI render layer — pure HTML-string builders shared by the app
-// shell and exercised in isolation by the unit layer (app-render.test.js).
-//
-// Like app-helpers.js this file is embedded and served same-origin
-// (GET /app-render.js), loaded after app-helpers.js (whose functions it calls
-// by bare name) and before the app files; in the browser its functions become globals,
-// under `node --test` it exports them — no bundler, no build step (ADR-0035).
-//
-// Keep every function pure: input in, HTML string out — no DOM reads, no
-// module-scope state. A renderer that needs app state takes it as a parameter
-// (renderCommitHead's repoBase); that is what lets it run under node.
+// Pure HTML-string builders (input in, HTML out; no DOM reads or module state), unit-tested under node (ADR-0035).
+// Loaded after app-helpers.js, whose functions it calls by bare name.
 
-// Under node the app-helpers functions are not globals yet — pull them in and
-// make them so, mirroring how the browser sees them. Guarded: in the browser
-// `module` is undefined and app-helpers.js has already installed the globals.
+// Under node the app-helpers functions are not globals yet; in the browser they already are.
 if (typeof module !== 'undefined' && module.exports) {
   Object.assign(globalThis, require('./app-helpers.js'));
 }
 
-// escapeHtml escapes text for interpolation into an HTML template: the same
-// three characters (& < >) the DOM's text-node serialization escapes. Takes
-// anything stringable; null/undefined render as ''.
+// Escapes & < >; null/undefined render as ''.
 function escapeHtml(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -27,23 +14,13 @@ function escapeHtml(s) {
     .replace(/>/g, '&gt;');
 }
 
-// escapeAttr escapes for use inside a double-quoted HTML attribute:
-// like escapeHtml, but quotes must be encoded too.
+// Like escapeHtml, plus quotes.
 function escapeAttr(s) {
   return escapeHtml(s).replace(/"/g, '&quot;');
 }
 
-// commitLinkHTML renders one commit SHA — the single treatment behind every
-// SHA the UI shows (roster, deploy history, diff header, health timeline,
-// peer detail), so they all link the same way or not at all. Given the forge
-// base it emits an <a> to that commit's page opened in a new tab (the UI is a
-// live dashboard — navigating away would drop the stream); without one it
-// emits the plain element the UI showed before links existed, so a repo_url
-// no browse URL can be derived from degrades to the previous rendering.
-// The element keeps its caller's class and only gains `sha-link` when it is
-// actually a link, so the inert case cannot pick up a link's affordance.
-// opts: {cls, base, title, testid}. The label is always the short SHA — every
-// site prints that form; only the href carries the full one.
+// The one treatment for every SHA the UI shows: a new-tab link to the forge when `base` is set (navigating away would drop the stream), else the plain element.
+// The `sha-link` class is added only for a real link. opts: {cls, base, title, testid}; label is the short SHA, href the full one.
 function commitLinkHTML(sha, opts) {
   const o = opts || {};
   const label = shortSHA(sha);
@@ -57,55 +34,32 @@ function commitLinkHTML(sha, opts) {
   return `<a${attrs} href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
 }
 
-// versionChipHTML is THE version chip — every version in the UI is rendered
-// with it, so one reads the same wherever it appears: a Deploys row's change
-// (old→new), a Stacks row's lead version, a containers-panel line. Callers
-// supply the version tokens (body) plus the accessible phrasing; the chip owns
-// the frame and the service label. An empty service drops that label, for a
-// caller whose surrounding line already names the service.
-// The tokens ride in one .td-val group so a chip too wide for its column
-// breaks after the service label and never between `1.22.3` and `↑1.22.6` —
-// half a version on each line reads as two versions.
+// THE version chip; callers supply the version tokens (body) and accessible phrasing, the chip owns the frame and service label.
+// Tokens ride in one .td-val group so a wrap never splits `1.22.3` from `↑1.22.6`.
 function versionChipHTML(service, body, aria, title) {
   const label = service ? `<span class="td-svc">${escapeHtml(service)}</span>` : '';
   return `<span class="tag-delta" role="img" aria-label="${escapeAttr(aria)}" title="${escapeAttr(title)}">${label}<span class="td-val">${body}</span></span>`;
 }
 
-// imageDeltaChips renders the per-service image change(s) a deploy carried
-// as `service old→new` chips for the row's Changes column — one per line, so the
-// versions line up down the table and which service updated (and to what) reads
-// at a glance without opening the diff. The data rides the event
-// (image_changes); only services whose image ref actually changed are listed.
-// Each chip names its service (a stack often has several), then the change: an
-// empty Old is a service's first image (nothing on the left); an empty New is a
-// service removed from the stack. Every changed service is listed — a deploy
-// that touched five services says so, rather than hiding the rest behind a
-// count the reader would have to open the diff to resolve.
+// Per-service `service old→new` chips for the Changes column, one per line; only changed refs, every service listed.
+// Empty Old = first image, empty New = service removed.
 function imageDeltaChips(changes) {
   return (changes || []).map(function (c) {
-    // Each chip carries a role=img + aria-label so a screen reader announces
-    // the change as one phrase ("web updated from 1.25 to 1.26"), and a title
-    // with the full old→new reference (registry + repo + digest are dropped
-    // from the visible chip but kept here — progressive disclosure).
+    // role=img + aria-label read as one phrase; the title keeps the full old→new reference the chip drops.
     let body, aria;
     if (!c.old) {
-      // First image for this service — nothing to compare against.
       body = `<span class="td-new">${escapeHtml(shortImageTag(c.new))}</span>`;
       aria = `${c.service} set to ${c.new}`;
     } else if (!c.new) {
-      // Service removed from the stack.
       body = `<span class="td-old">${escapeHtml(shortImageTag(c.old))}</span><span class="td-arr" aria-hidden="true">→</span><span class="td-gone">removed</span>`;
       aria = `${c.service} removed (was ${c.old})`;
     } else {
       const d = imageDelta(c.old, c.new);
       if (d.tag) {
-        // Same tag, only the pinned digest moved: a rebuild. Two hex digests
-        // are near-impossible to eyeball, so show a ↻ rebuilt marker with the
-        // shared tag; the full digests live in the title/aria.
+        // Same tag, only the digest moved: a rebuild; digests are unreadable, so show ↻ rebuilt (full digests in title/aria).
         body = `<span class="td-ctx">${escapeHtml(d.tag)}</span><span class="td-rebuilt" aria-hidden="true">↻</span>`;
         aria = `${c.service} rebuilt, tag ${d.tag} unchanged`;
       } else {
-        // A tag bump: show the tags that differ.
         body = `<span class="td-old">${escapeHtml(d.from)}</span><span class="td-arr" aria-hidden="true">→</span><span class="td-new">${escapeHtml(d.to)}</span>`;
         aria = `${c.service} updated from ${d.from} to ${d.to}`;
       }
@@ -115,33 +69,18 @@ function imageDeltaChips(changes) {
   });
 }
 
-// imageDeltaChipsHTML is imageDeltaChips as one string.
 function imageDeltaChipsHTML(changes) {
   return imageDeltaChips(changes).join('');
 }
 
-// The change kinds a file_changes entry carries, in the order their chips are
-// laid out: the stack's own definition first, then what it builds from, then
-// the environment around it. A kind the backend adds later still renders — it
-// lands after these.
+// Chip order by change kind; an unknown kind lands after these.
 const CHANGE_KIND_ORDER = ['compose', 'build', 'env', 'vars', 'watch', 'config'];
 
-// How many service names a change chip prints before it counts the rest. Two
-// names fit the column at every width; a file every service reads (one env file
-// across five sidecars) must cost a counter, not five lines of row height.
+// Names printed before a counter; a file every service reads must not cost five lines of row height.
 const CHANGE_SERVICE_NAMES = 2;
 
-// groupChangesByKind folds the event's file_changes into one entry per change
-// kind: the services that kind reached, and whether any of its files was
-// stack-wide. Two kinds of service go unlisted, both because the chip would say
-// nothing the row does not already say:
-//   - a service already named by an image chip, for the `compose` kind — on the
-//     common bump row that chip IS that service's compose change;
-//   - a stack-wide `compose` change (unresolvable, or the file's first deploy) —
-//     that the stack's own definition changed is what the file count already
-//     says; only the service attribution is new information. Every other kind
-//     keeps its stack-wide chip: which project-wide input moved is the answer to
-//     "why did this redeploy again".
+// One entry per change kind: services reached, and whether any file was stack-wide.
+// Omitted as redundant: a service already named by an image chip (compose kind), and a stack-wide compose change (the file count says it). Other kinds keep their stack-wide chip: it answers why it redeployed.
 function groupChangesByKind(fileChanges, imageChanges) {
   const named = {};
   (imageChanges || []).forEach(function (c) {
@@ -175,13 +114,7 @@ function groupChangesByKind(fileChanges, imageChanges) {
     });
 }
 
-// changeChips renders the per-kind change chips: which containers of the
-// stack a deploy's changed files reached, for changes that carry no new image
-// (a sidecar gaining an environment variable is the case this exists for). One
-// chip per kind rather than per service, so a file every service reads costs a
-// counter instead of a row-height line. A kind with no attributable service
-// reads `stack-wide` — the honest answer for a project-wide input, never a
-// guess.
+// Per-kind chips for changes with no new image (e.g. a sidecar gaining an env var); `stack-wide` when no service is attributable, never a guess.
 function changeChips(fileChanges, imageChanges) {
   return groupChangesByKind(fileChanges, imageChanges).map(function (g) {
     const shown = g.services.slice(0, CHANGE_SERVICE_NAMES);
@@ -210,7 +143,6 @@ function changeChips(fileChanges, imageChanges) {
   });
 }
 
-// changeChipsHTML is changeChips as one string.
 function changeChipsHTML(fileChanges, imageChanges) {
   return changeChips(fileChanges, imageChanges).join('');
 }
@@ -227,10 +159,7 @@ function changeCellHTML(imageChanges, fileChanges) {
   return `<span class="svc-delta" data-testid="svc-delta">${chips[0]}${more}</span>`;
 }
 
-// changeAttributionHTML renders one file's attribution for a panel line: the
-// services that file reaches, `stack-wide` when it reaches all of them, or `no
-// service changed` for an edit that touched no service definition. Empty when
-// the event carries no attribution for the file (an older event, a peer's diff).
+// One file's attribution: its services, `stack-wide`, or `no service changed`; empty when the event has none (older event, peer diff).
 function changeAttributionHTML(fileChanges, path) {
   const fc = (fileChanges || []).find(function (c) {
     return c.file === path;
@@ -257,12 +186,8 @@ const personGlyph =
 const clockGlyph =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>';
 
-// renderCommitHead builds the diff panel's header: the newest commit's
-// message/author/time plus a collapsible list for a multi-commit range.
-// Returns '' without commits. repoBase is the forge browse URL the SHA chips
-// link through; '' renders them inert.
+// Diff panel header; '' without commits; repoBase '' renders SHAs inert.
 function renderCommitHead(commits, repoBase) {
-  // shaHTML renders one `.m-sha` chip of this header.
   function shaHTML(sha, testid) {
     return commitLinkHTML(sha, { cls: 'm-sha', base: repoBase, title: sha, testid: testid });
   }
@@ -295,9 +220,7 @@ function renderCommitHead(commits, repoBase) {
   return html + '</div>';
 }
 
-// BADGE_STATUSES are the deploy statuses skipper emits (internal/events). A
-// peer's records are relayed verbatim, so anything else is untrusted: it gets
-// the neutral badge-unknown class and its label is escaped.
+// Peer records are relayed verbatim, so an unknown status is untrusted: neutral badge-unknown, escaped label.
 const BADGE_STATUSES = [
   STATUS.DEPLOYING,
   STATUS.SUCCESS,
@@ -316,38 +239,25 @@ const BADGE_STATUSES = [
 function badgeHTML(status) {
   const known = BADGE_STATUSES.indexOf(status) !== -1;
   const cls = `badge badge-${known ? status : 'unknown'}`;
-  // deploying keeps its animated spinner as the leading glyph; every other
-  // status gets an icon from statusIcon (T3.14).
+  // deploying keeps its spinner; other statuses get statusIcon (T3.14).
   if (status === STATUS.DEPLOYING)
     return `<span class="${cls}" data-testid="status-badge"><span class="spinner"></span>deploying</span>`;
   const icon = statusIcon(status);
   if (status === STATUS.ROLLED_BACK_UNHEALTHY) {
-    // The worst terminal state: a warning icon on a solid danger fill (T3.14)
-    // — the loudest chip in the status column, not the smallest. The label
-    // still stacks two lines (one line overflows the column), wrapped in
-    // .badge-lbl so the badge stays a row for the leading icon.
+    // Worst state: warning icon on a solid danger fill (T3.14); two-line label wrapped in .badge-lbl (one line overflows the column).
     return `<span class="${cls}" data-testid="status-badge">${icon}<span class="badge-lbl"><span>rolled back</span><span>unhealthy</span></span></span>`;
   }
   if (status === STATUS.HEAL_EXHAUSTED) {
-    // Same solid two-line treatment as rolled_back_unhealthy (ADR-0029, T3.14).
+    // Same solid two-line treatment (ADR-0029, T3.14).
     return `<span class="${cls}" data-testid="status-badge">${icon}<span class="badge-lbl"><span>self-heal</span><span>failed</span></span></span>`;
   }
   const label = status === STATUS.ROLLED_BACK ? 'rolled back' : escapeHtml(status);
   return `<span class="${cls}" data-testid="status-badge">${icon}${label}</span>`;
 }
 
-// serviceVersionHTML is the same chip in its current-value mode: one token, no
-// arrow, and deliberately neutral \u2014 the add-green in a delta chip means "this
-// is the new version", while a running version is a fact, not a change. The
-// title carries the full reference the visible token drops (registry, repo,
-// digest). Pass labelled=false in the containers panel, whose line already
-// names the service in its own column (the aria/title still name it).
-//
-// upd, when set, is the service's registry update-check result (ADR-0054,
-// {latest, rebuilt}): the chip gains an amber \u21e1 token \u2014 the newer same-shape
-// tag, or "rebuilt" when the running tag itself was republished. Queued amber
-// on purpose: the app's colour for "waiting to be applied", which an available
-// update is; applying it stays a git commit.
+// serviceVersionHTML is the current-value chip: one token, deliberately neutral (add-green means "new").
+// labelled=false in the containers panel, whose line names the service.
+// upd (ADR-0054 {latest, rebuilt}) adds an amber \u21e1 token, the queued colour for "waiting to be applied".
 function serviceVersionHTML(service, image, labelled, upd) {
   const tag = shortImageTag(image);
   let body = `<span class="td-cur">${escapeHtml(tag)}</span>`;
@@ -365,11 +275,7 @@ function serviceVersionHTML(service, image, labelled, upd) {
   return versionChipHTML(labelled === false ? '' : service, body, aria, title);
 }
 
-// updateCheckMetaHTML is the containers-panel head's update summary (ADR-0054):
-// how many of the stack's services have an available update and how fresh the
-// registry check is. Empty when nothing is advertised \u2014 the panel head stays
-// as quiet as before the feature existed. Takes the clock (nowMs) so it stays
-// pure and unit-testable.
+// Containers-panel update summary (ADR-0054); empty when nothing is advertised. nowMs keeps it pure.
 function updateCheckMetaHTML(count, checkedAt, nowMs) {
   if (!count) return '';
   const age = checkedAt ? phaseDuration(nowMs - new Date(checkedAt).getTime()) : '';
@@ -381,18 +287,11 @@ function updateCheckMetaHTML(count, checkedAt, nowMs) {
   );
 }
 
-// FOLD_COMMIT_CHIPS_MAX caps the commit chips on a folded-cycles summary line:
-// beyond a handful the chips outgrow the line they annotate, so the rest is a
-// `+N` counter and the raw list behind the toggle carries them per phase.
+// Beyond a handful the chips outgrow the line; the rest is a `+N` counter.
 const FOLD_COMMIT_CHIPS_MAX = 3;
 
-// healthStripHTML renders one service's phase history as a segmented bar,
-// oldest → newest — the same reading direction as the roster's outcome strip,
-// whose at-a-glance job it mirrors for health. Segment width is the phase's
-// duration (flex-grow in seconds; CSS min-width keeps a short start visible as
-// a sliver), colour is the status, and the title carries the full phase line.
-// Decoration over the timeline below, which holds the same data as text — so
-// the strip is aria-hidden, like the outcome strip's dots.
+// One service's phase history as a segmented bar, oldest to newest; width is duration (CSS min-width keeps short starts visible), colour is status.
+// Decoration over the text timeline, so aria-hidden.
 function healthStripHTML(phases, nowMs) {
   if (!phases || phases.length < 2) return '';
   let html = '<div class="hp-strip" data-testid="health-strip" aria-hidden="true">';
@@ -406,25 +305,13 @@ function healthStripHTML(phases, nowMs) {
   return html + '</div>';
 }
 
-// healthHistoryHTML renders one service's status timeline from the
-// healthwatch snapshot (ADR-0031): the strip above, then the folded phase
-// items (foldPhases, app-helpers.js) — routine deploy/restart churn collapsed
-// into the settled lines and a summary, incidents kept line-by-line with their
-// start, how long they held, and the deploy commit when correlated. When
-// folding collapsed anything, the raw newest-first list stays reachable behind
-// a toggle (`.hp-fold-toggle`, handled in app-panels.js). Returns '' when the
-// watchdog is off — and for a service with only its baseline phase, where a
-// one-line timeline would just repeat the inline age. The caller supplies the
-// service's phases, the forge base for the commit chips (repoBase — the
-// timeline may belong to a peer), the clock (nowMs) and opts: {onDemand} folds
-// idle cycles too (skipper stops those containers by design), {id} is a
-// page-unique slug the toggle's aria-controls points at.
+// One service's status timeline (ADR-0031): the strip, then folded phase items (foldPhases); incidents stay line-by-line.
+// The raw list sits behind `.hp-fold-toggle` (app-panels.js) when folding collapsed anything. '' when the watchdog is off or only a baseline phase exists.
+// repoBase: the timeline may belong to a peer; opts: {onDemand} also folds idle cycles, {id} is a page-unique slug for aria-controls.
 function healthHistoryHTML(phases, repoBase, nowMs, opts) {
   if (!phases || phases.length < 2) return '';
   const o = opts || {};
 
-  // One phase as a timeline line — the shape the timeline has always used,
-  // plus the folded "up in Xs" when a routine start was absorbed into it.
   // Raw-list lines drop the testid so counting testids never sees a phase twice.
   const phaseLine = function (p, endMs, current, startedInMs, withTestid) {
     const dur = phaseDuration(endMs - new Date(p.since).getTime());
@@ -449,8 +336,6 @@ function healthHistoryHTML(phases, repoBase, nowMs, opts) {
     );
   };
 
-  // The summary of a run of routine cycles: count, covered span, worst start,
-  // and the deploys that landed inside it as commit chips (capped).
   const startsLine = function (it) {
     const noun = it.idle
       ? it.count === 1
@@ -503,9 +388,7 @@ function healthHistoryHTML(phases, repoBase, nowMs, opts) {
     return it.kind === 'starts' || it.startedInMs !== undefined;
   });
   if (collapsedAny) {
-    // aria-controls names the region the toggle reveals, so a screen reader
-    // follows the swap; it needs a page-unique id, which only the caller can
-    // supply (opts.id — host + stack + service). Omitted when it cannot.
+    // aria-controls needs a page-unique id only the caller can supply (opts.id); omitted without it.
     const rawID = o.id ? `hp-raw-${o.id}` : '';
     const controls = rawID ? ` aria-controls="${escapeAttr(rawID)}"` : '';
     html +=
@@ -522,14 +405,7 @@ function healthHistoryHTML(phases, repoBase, nowMs, opts) {
   return html + '</div>';
 }
 
-// ── Row-affordance widgets ──
-// The small per-row buttons and chips shared by the roster and the detail
-// panels. Pure string builders; all click handling stays in the views.
-
-// clogBtnHTML builds the logs icon that opens a container log (ADR-0037), used
-// from templates (health-panel lines, roster rows). host is optional: a peer's
-// name tags the button with data-clog-host so clog.toggle streams through the
-// primary's peer proxy (ADR-0048) instead of the local container-logs endpoint.
+// host (optional) tags a peer's button with data-clog-host so logs stream via the primary's peer proxy (ADR-0048).
 const CLOG_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6h14M5 11h14M5 16h9"/><circle cx="17" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>';
 function clogBtnHTML(stack, service, host) {
@@ -540,53 +416,34 @@ function clogBtnHTML(stack, service, host) {
   return `<button class="clog-btn" type="button" data-testid="clog-btn" data-taptip data-clog-stack="${escapeAttr(stack)}" data-clog-service="${escapeAttr(service || '')}"${hostAttr} title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${CLOG_ICON}</button>`;
 }
 
-// Fishing hook — distinct from the container-logs icon it sits beside.
 const HOOK_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5v7a4 4 0 0 1-8 0"/><path d="M4.5 10.5 7 13l2.5-2.5"/></svg>';
 function hookCount(hooks) {
   return (hooks.pre_deploy || []).length + (hooks.post_deploy || []).length;
 }
 
-// Two exchanged arrows — a canary swapped in beside the old version.
 const ROLLOUT_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/></svg>';
-// rolloutCount is how many services a stack's zero-downtime rollout cuts over
-// (ADR-0040); 0 when it declares none.
 function rolloutCount(rollout) {
   return rollout && rollout.services ? rollout.services.length : 0;
 }
-// ── Table rows ──
-// One renderer for every row of both tables — local and peer, Deploys and
-// Stacks. The caller resolves the state-bound parts (host chip, per-host
-// lookups, the live flags) into the model; this file only lays them out.
 
 const ROW_KIND = Object.freeze({ deploy: 'deploy', roster: 'roster' });
 
-// tableRowHTML renders the cells of one row of the given kind.
-//
-// deploy model: host (chip HTML), stack, cause (the line under the name, or
-// ''), ts, absolute, version (inner HTML), state (inner HTML), durationMs,
-// commit, repoBase. Like a roster row it carries no controls.
-//
-// roster model: host, stack, health (inner HTML, rosterHealthHTML), version
-// (the whole cell, rosterVersionCellHTML), state (the last-deploy status,
-// rosterStatusHTML), lastAt, absolute, commit, repoBase. The row carries no
-// controls: a click anywhere opens its detail panel, where the actions live.
+// deploy model: host, stack, cause, ts, absolute, version, state, durationMs, commit, repoBase.
+// roster model: host, stack, health, version (whole cell), state, lastAt, absolute, commit, repoBase.
+// Neither row carries controls: a click opens the detail panel.
 function tableRowHTML(kind, m) {
   return kind === ROW_KIND.roster ? rosterRowCellsHTML(m) : deployRowCellsHTML(m);
 }
 
-// ROW_TOGGLE_ATTRS make a row's stack name the keyboard way into its detail
-// (the row itself holds other controls, so it cannot be the button); App.detail
-// keeps aria-expanded in step.
+// The row holds other controls, so the stack name is the keyboard way in; App.detail keeps aria-expanded.
 const ROW_TOGGLE_ATTRS = ' role="button" tabindex="0" aria-expanded="false"';
 
 function stackIconHTML() {
   return '<span class="stack-icon" data-testid="stack-icon"></span>';
 }
 
-// deployRowCellsHTML lays out Stack · Result · Change · When — the positions of
-// the Stacks row's Stack · Health · Version · Last deploy.
 function deployRowCellsHTML(m) {
   const cause = m.cause
     ? `<span class="cell-cause" data-testid="cause-line" title="${escapeAttr(m.cause)}">${escapeHtml(m.cause)}</span>`
@@ -599,12 +456,10 @@ function deployRowCellsHTML(m) {
   );
 }
 
-// deployShaHTML is the short commit in a deploy row's When cell.
 function deployShaHTML(sha, repoBase) {
   return commitLinkHTML(sha, { cls: 'cell-sha', base: repoBase, title: sha, testid: 'row-sha' });
 }
 
-// deployWhenHTML is a deploy row's When cell: relative time, muted duration, short commit.
 function deployWhenHTML(m) {
   const t = timeLabelPair(m.ts, m.absolute);
   const sha = m.commit ? deployShaHTML(m.commit, m.repoBase) : '';
@@ -630,19 +485,11 @@ function rosterRowCellsHTML(m) {
   );
 }
 
-// hostChipHTML renders a row's leading host-identity chip inside the stack
-// cell — a colour-tinted monogram for the row's host (a labelled chip, not a
-// dot: a dot already means deploy status). Empty (and hidden by CSS) on a
-// single-host instance; CSS shows it only when more than one host is in view.
-// The caller supplies the host's colour slot from the live assignment
-// (app-hosts.js hostChip wraps that lookup).
+// Colour-tinted host monogram (a labelled chip: a dot already means deploy status); empty on a single-host instance, CSS shows it only with more than one host in view.
 function hostChipHTML(hostName, slot) {
   if (!hostName) return '';
   const attr = slot === undefined ? '' : ' data-host-color="' + slot + '"';
-  // title → native hover tooltip; data-taptip → the tap-tip bubble on touch,
-  // so the full hostname appears whether the chip is hovered or tapped.
-  // role/tabindex/aria-label make the quick-filter chip keyboard-operable
-  // (T2.10) — Enter/Space fire the same toggle as a click (hostChipKeydown).
+  // title for hover, data-taptip for touch; role/tabindex/aria-label make the chip keyboard-operable (T2.10, hostChipKeydown).
   return (
     '<span class="host-mono" role="button" tabindex="0" aria-label="Filter view to host ' +
     escapeAttr(hostName) +
@@ -656,34 +503,15 @@ function hostChipHTML(hostName, slot) {
   );
 }
 
-// ── Roster cell renderers ──
-// The Stacks-view row cells shared by local and peer rows. Pure string
-// builders: the caller resolves the per-host state each one reads (the
-// stack's discovered app-link hostnames, its live-health entry, whether a
-// deploy is in flight) and passes it in.
-
 const LINK_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h6"/></svg>';
 
-// rosterVersionInnerHTML fills a Stacks row's Version cell from the live health
-// snapshot: the running version of the service the stack is named after, plus a
-// muted "+N" for the rest — the glance. The full per-service list lives one
-// click away in the containers panel, so the row stays a single line (unlike
-// the Deploys Version column, which lists every changed service: a deploy
-// touches a few services, while a stack HAS all of them).
-// health is the stack's live-health entry on the row's host (App.resolve
-// .stackHealthFor wraps the lookup); empty while none exists for the stack
-// (parked, stopped, or the first health poll still outstanding —
-// updateRosterHealth fills it in then). updates is the stack's update-check
-// map (service → {latest, rebuilt}, ADR-0054) — it also picks the cell's
-// service: one with an available update outranks the lead, so a marked stack
-// always shows WHICH service moved and the header badge's stack count can be
-// counted off the list it points at (see rosterVersion).
+// Stacks-row Version cell: the running version of the service the stack is named after, plus a muted "+N"; the full list lives in the containers panel.
+// health is empty while none exists (parked, stopped, first poll pending). A service with an available update (ADR-0054) outranks the lead, so the header badge count matches the list (see rosterVersion).
 function rosterVersionInnerHTML(stack, health, updates) {
   const v = rosterVersion(stack, health && health.services, updates);
   if (!v) return '';
-  // No lead service: naming one of several equals would be arbitrary, so the
-  // cell only says how many there are and defers to the panel.
+  // No lead service: naming one of several equals would be arbitrary.
   if (!v.service) {
     const label = v.more + (v.more === 1 ? ' service' : ' services');
     return `<span class="ver-count" title="No single main service — open the row for every version">${label}</span>`;
@@ -695,19 +523,13 @@ function rosterVersionInnerHTML(stack, health, updates) {
   return serviceVersionHTML(v.service, v.image, true, updates && updates[v.service]) + more;
 }
 
-// rosterVersionCellHTML wraps that in the cell every row emits — including a
-// parked stack, whose cell stays empty (it is never polled, so it has no running
-// version) so the grid still lines up.
+// A parked stack's cell stays empty (never polled) so the grid lines up.
 function rosterVersionCellHTML(stack, health, disabled, updates) {
   const inner = disabled ? '' : rosterVersionInnerHTML(stack, health, updates);
   return `<span class="col-version" data-testid="roster-version">${inner}</span>`;
 }
 
-// rosterStatusHTML picks the row's last-deploy status: a live in-flight deploy
-// wins (deploying — a peer row always passes false, since the in-flight set is
-// the primary's own), then the parked/never-deployed synthetic flags, else the
-// last terminal badge, followed by the held chip when the stack's change is
-// held. Retrying a held change is the detail verdict's action, not the row's.
+// A live in-flight deploy wins (a peer row always passes false), then parked/never-deployed flags, else the last terminal badge plus the held chip. Retry lives in the detail verdict.
 function rosterStatusHTML(entry, deploying) {
   if (deploying) return badgeHTML(STATUS.DEPLOYING);
   if (entry.disabled) return `<span class="roster-flag">disabled</span>`;
@@ -715,12 +537,7 @@ function rosterStatusHTML(entry, deploying) {
   return badgeHTML(entry.last_status) + heldChipHTML(entry.name, entry.held);
 }
 
-// heldChipHTML marks a stack whose change is held (ADR-0062): its new version
-// failed after it started, so skipper waits for a new commit instead of
-// re-failing it every reconcile tick. A change that failed before it started
-// and is still retried on its own carries retry_at and reads "backoff"
-// (ADR-0064). The tooltip says when and how it failed, and for a backoff when
-// the next attempt is due. Empty when nothing is held.
+// Held (ADR-0062): the new version failed after it started; a pre-start failure still retried carries retry_at and reads "backoff" (ADR-0064). Empty when nothing is held.
 function heldChipHTML(stack, held) {
   if (!held) return '';
   const backoff = !!held.retry_at;
@@ -757,17 +574,12 @@ function heldChipHTML(stack, held) {
   return `<span class="held-line"><span class="held-chip" data-testid="held-chip" title="${escapeAttr(title)}">${statusIcon(STATUS.HELD)}${label}</span></span>`;
 }
 
-// rosterHealthHTML is a Stacks row's Health cell: the stack's live health as
-// a dot and a word — what it is now, beside the Last deploy cell saying what
-// happened then. Not a control (the row's click opens the panel). Empty while
-// the host reports no health for the stack.
+// Live health as a dot and a word; not a control. Empty while the host reports none.
 function rosterHealthHTML(health) {
   if (!health || !health.status) return '';
   return `<span class="health-pill" data-testid="health-pill" data-health="${escapeAttr(health.status)}"><span class="hdot"></span><span class="hlabel">${escapeHtml(health.status)}</span></span>`;
 }
 
-// outcomeLabel says a terminal status in words for the strip tooltips and the
-// last-incident line — same phrasing as the badges.
 function outcomeLabel(status) {
   if (status === STATUS.ROLLED_BACK) return 'rolled back';
   if (status === STATUS.ROLLED_BACK_UNHEALTHY) return 'rolled back · unhealthy';
@@ -775,16 +587,8 @@ function outcomeLabel(status) {
   return status;
 }
 
-// outcomeStripHTML is the detail panel's Last deploy mini-history: the stack's last
-// terminal outcomes as small status-coloured dots, oldest → newest left →
-// right, so the strip reads as a timeline running into the badge — a success
-// can no longer paper over the rollback right behind it. recent arrives
-// newest-first on the roster entry (`stacks` snapshot, audit order); the strip
-// reverses it. Decoration, not a control: the row's own click opens the
-// deploy-history panel where every dot's full record lives, and the dots are
-// aria-hidden (badge + incident line carry the same facts in words). Empty
-// with fewer than two records — a lone dot only repeats the badge. Takes the
-// clock (nowMs) for the dot tooltips, so it stays pure.
+// Detail panel's last-deploy mini-history: terminal outcomes as dots, oldest to newest, so a success cannot paper over the rollback behind it. recent arrives newest-first.
+// Decoration (aria-hidden); empty under two records. nowMs keeps it pure.
 function outcomeStripHTML(recent, nowMs) {
   const recs = recent || [];
   if (recs.length < 2) return '';
@@ -805,11 +609,7 @@ function outcomeStripHTML(recent, nowMs) {
   return `<span class="outcome-strip" data-testid="outcome-strip" aria-hidden="true">${dots}</span>`;
 }
 
-// lastIncidentHTML names the newest bad outcome when later successes have
-// taken the badge — the line that keeps a recovered rollback readable without
-// opening anything. The server omits last_incident when the badge already says
-// it (or no bad record is retained), so an empty render needs no client rule.
-// The full timestamp rides the title; the glyph matches the narrated log's.
+// Newest bad outcome when later successes took the badge; the server omits last_incident when the badge already says it.
 function lastIncidentHTML(incident, nowMs) {
   if (!incident || !incident.status) return '';
   const glyph = incident.status.indexOf('rolled_back') === 0 ? '↺' : '✗';
@@ -817,9 +617,7 @@ function lastIncidentHTML(incident, nowMs) {
   return `<span class="last-incident" data-testid="last-incident" title="${escapeAttr(fullTime(incident.at))}">${glyph} ${escapeHtml(outcomeLabel(incident.status))} · ${escapeHtml(age)} ago</span>`;
 }
 
-// DEPLOY_STATUS_ORDER fixes the Deploys status-filter chip order — worst
-// first, so the chips a triage reaches for lead the row. A status outside the
-// list (a future addition) still renders, sorted alphabetically after these.
+// Chip order, worst first; an unknown status sorts alphabetically after these.
 const DEPLOY_STATUS_ORDER = [
   STATUS.FAILED,
   STATUS.ROLLED_BACK_UNHEALTHY,
@@ -833,13 +631,7 @@ const DEPLOY_STATUS_ORDER = [
   STATUS.REMOVED,
 ];
 
-// deployStatusChipsHTML renders the status-filter chip row under the Deploys
-// search input (UI_SPEC.md "Status filter"): one toggle chip per status
-// present among the rendered rows, each with its per-status count, in the
-// quick-filter chip idiom the Log view established. counts maps status →
-// row count; active is the selected set — an active status whose rows have
-// aged out still renders (count 0), or the narrowing could no longer be
-// cleared from where it shows.
+// Status-filter chips (UI_SPEC.md "Status filter"): counts maps status to row count, active is the selected set; an active status that aged out still renders at 0 so it stays clearable.
 function deployStatusChipsHTML(counts, active) {
   const known = DEPLOY_STATUS_ORDER.filter(function (s) {
     return counts[s] !== undefined;
@@ -858,13 +650,7 @@ function deployStatusChipsHTML(counts, active) {
     .join('');
 }
 
-// rosterUpdateChipHTML renders the Stacks filter bar's updates-only chip
-// (UI_SPEC.md "Updates filter"): the single toggle that narrows the roster to
-// the stacks a registry update is waiting on. It borrows the Deploys status
-// filter's chip, in the queued amber the update markers already use —
-// data-status="queued" is what the shared .status-chip.active rule colours by,
-// not a deploy status of its own. Empty when nothing is advertised, so the row
-// collapses and the bar looks exactly as it did before the check existed.
+// Updates-only chip (UI_SPEC.md "Updates filter"), in the queued amber; data-status="queued" is what .status-chip.active colours by. Empty when nothing is advertised.
 function rosterUpdateChipHTML(count, active) {
   if (!count) return '';
   const on = !!active;
@@ -876,11 +662,7 @@ function rosterUpdateChipHTML(count, active) {
   );
 }
 
-// repeatNoteHTML marks a row whose outcome collapsed a run of identical
-// repeats (ADR-0056) — a standing failure re-emitted on every reconcile tick is
-// one record carrying the count, so the row says "×199" where it used to print
-// the same sentence 199 times. It borrows the fold line's ↻ glyph: both mean
-// "this stands for more than one occurrence". Empty for a one-off outcome.
+// Marks a row that collapsed identical repeats (ADR-0056), e.g. "×199"; borrows the fold line's ↻. Empty for a one-off.
 function repeatNoteHTML(rec) {
   const note = repeatNote(rec);
   if (!note) return '';
@@ -890,9 +672,6 @@ function repeatNoteHTML(rec) {
   );
 }
 
-// autosyncDetailHTML is the second line of an autosync drawer row: what the
-// stack is waiting on when it is queued (item), else its resting state. entry
-// is the stack's autosync snapshot entry, item its pending queue entry (if any).
 function autosyncDetailHTML(entry, item, nowMs) {
   if (item) {
     const n = item.changed_files ? item.changed_files.length : 0;
@@ -902,19 +681,14 @@ function autosyncDetailHTML(entry, item, nowMs) {
   return 'synced';
 }
 
-// autosyncPosText renders the row's leading cell. pos is a number only in the
-// queue list; the all-stacks list passes null and marks a queued stack with a
-// dot instead.
+// pos is a number only in the queue list; the all-stacks list passes null.
 function autosyncPosText(pos, queued) {
   if (pos !== null) return String(pos);
   return queued ? '●' : '';
 }
 
-// AUTOSYNC_REASONS are the pause reasons a reason chip has a colour for.
 const AUTOSYNC_REASONS = ['global', 'stack'];
 
-// autosyncReasonChipHTML tags a paused stack with why it is paused — the queue
-// item's own reason when it has one, else derived from the snapshot entry.
 // An unknown reason is escaped onto the neutral reason-unknown class.
 function autosyncReasonChipHTML(entry, item) {
   const reason = item ? item.reason : reasonFromSnap(entry);
@@ -923,21 +697,16 @@ function autosyncReasonChipHTML(entry, item) {
   return `<span class="reason reason-${cls}">${escapeHtml(reason)}</span>`;
 }
 
-// autosyncSwitchTitle is the row switch's tooltip — it names the action the
-// click performs, not the current state.
+// Names the action the click performs, not the current state.
 function autosyncSwitchTitle(entry) {
   return `${entry.effective ? 'Pause' : 'Resume'} autosync`;
 }
 
-// autosyncRowHTML renders one stack row of the autosync drawer, in either list:
-// pos is the queue position, or null in the all-stacks list; item is the stack's
-// pending queue entry, if any.
 function autosyncRowHTML(entry, pos, item, nowMs) {
   const inQueue = pos !== null;
   const posCell = `<div class="qpos${inQueue ? '' : ' blank'}">${autosyncPosText(pos, item)}</div>`;
   const rowTestid = inQueue ? 'queue-item' : 'stack-item';
-  // The stack switch is the interactive control the tests toggle; only tag it
-  // in the all-stacks list so a queued stack does not expose two of them.
+  // Only the all-stacks list tags the switch, so a queued stack does not expose two.
   const swTestid = inQueue ? '' : ' data-testid="stack-switch"';
   return (
     `<div class="stack-row" data-testid="${rowTestid}" data-stack="${escapeAttr(entry.name)}">` +
@@ -952,12 +721,10 @@ function autosyncRowHTML(entry, pos, item, nowMs) {
   );
 }
 
-// SHIP_ICON is the badge on the run drawer's active row.
 const SHIP_ICON =
   '<svg class="ds-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13h16l-2 4H6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="7.5" y="8" width="3.5" height="4" rx="0.5" stroke="currentColor" stroke-width="1.7"/><rect x="13" y="8" width="3.5" height="4" rx="0.5" stroke="currentColor" stroke-width="1.7"/><path d="M3 20q2-1.6 4 0t4 0 4 0 4 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
-// nextTrailHTML renders the header's look-ahead trail "→ a · b · +N", capping
-// the names shown so a long run does not widen the header without bound.
+// Caps the names so a long run does not widen the header.
 function nextTrailHTML(up) {
   const MAX = 3;
   const shown = up.slice(0, MAX);
@@ -975,8 +742,6 @@ function nextTrailHTML(up) {
   return html;
 }
 
-// runSummaryHTML is the run drawer's subtitle: what is deploying now and how
-// much of the run is left.
 function runSummaryHTML(active, up) {
   if (active.length === 0 && up.length === 0) return 'Nothing deploying.';
   if (active.length > 0) {
@@ -988,8 +753,6 @@ function runSummaryHTML(active, up) {
   return up.length + ' stack' + (up.length === 1 ? '' : 's') + ' upcoming';
 }
 
-// runRowHTML renders one row of the run drawer. The badge is the ship glyph for
-// the active stack and the queue position for the ones waiting behind it.
 function runRowHTML(name, badge, detail, isActive) {
   return (
     `<div class="run-row${isActive ? ' active' : ''}" data-stack="${escapeAttr(name)}">` +
@@ -1000,8 +763,6 @@ function runRowHTML(name, badge, detail, isActive) {
   );
 }
 
-// runListHTML renders the whole run drawer body: the active stack(s) lead with
-// the ship badge, the upcoming ones follow in deploy order.
 function runListHTML(active, up) {
   const rows = active
     .map(function (n) {
@@ -1015,14 +776,9 @@ function runListHTML(active, up) {
   return rows.length ? rows.join('') : '<div class="qempty">Nothing deploying right now.</div>';
 }
 
-// WARN_ICON marks the live-health attention surface: the header beacon's glyph
-// and the attention band's heading.
 const WARN_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h16.9a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>';
 
-// beaconPopHTML renders the header beacon's popover: the shared summary plus one
-// button per unhealthy stack, each carrying the stack name the click handler
-// jumps to.
 function beaconPopHTML(att) {
   return (
     '<div class="bp-head">' +
@@ -1046,9 +802,7 @@ function beaconPopHTML(att) {
   );
 }
 
-// attentionBandHTML renders the Deploys view's attention band: a counted heading
-// and one row per unhealthy stack. The .stack-icon spans stay empty — the caller
-// fills them, because the icons load asynchronously.
+// The caller fills the empty .stack-icon spans (icons load asynchronously).
 function attentionBandHTML(att) {
   return (
     '<div class="att-head">' +
@@ -1079,12 +833,7 @@ function attentionBandHTML(att) {
   );
 }
 
-// watchedLeadHTML renders the change-detection lead, linking the commit it
-// names. watchedSummary stays a pure, unit-tested string: only the SHA token it
-// already produced is swapped for a link, after escaping — a short SHA is
-// `[0-9a-f]{7}`, so it survives escaping unchanged and matches unambiguously.
-// The lead only names a commit in its settled form (UNCHANGED_SINCE, shared
-// with the helper); any other phrasing misses the lookup and stays plain text.
+// Links the commit the lead names: only the SHA token watchedSummary produced is swapped, after escaping (`[0-9a-f]{7}` survives it); other phrasings stay plain text (UNCHANGED_SINCE).
 function watchedLeadHTML(entry, fileCount, repoBase) {
   const text = escapeHtml(
     watchedSummary(entry.last_status || '', entry.last_commit || '', fileCount, entry.disabled),
@@ -1099,12 +848,8 @@ function watchedLeadHTML(entry, fileCount, repoBase) {
   );
 }
 
-// watchedPanelHTML renders the change-detection panel's body: the lead, plus the
-// input files whose hashes decide whether the stack redeploys.
 function watchedPanelHTML(entry, repoBase) {
-  // The stack's own settings are hashed too, but under a synthetic key rather
-  // than a file (ADR-0043 moved that config host-side). It gets its own,
-  // clearly non-path entry so nobody goes looking for a file that isn't there.
+  // The stack's own settings are hashed under a synthetic non-path key (ADR-0043), listed separately so nobody hunts for a file.
   const items = (entry.watched || []).map(function (f) {
     return `<li class="wp-file" data-testid="watched-file">${escapeHtml(f)}</li>`;
   });
@@ -1121,8 +866,6 @@ function watchedPanelHTML(entry, repoBase) {
   );
 }
 
-// filesPanelHTML renders the changed-file list of a deploy, one path per line,
-// each with the services that file reaches when the event attributed it.
 function filesPanelHTML(files, fileChanges) {
   return files
     .map(function (f) {
@@ -1133,11 +876,7 @@ function filesPanelHTML(files, fileChanges) {
     .join('<br>');
 }
 
-// diffContentHTML renders one file's unified diff, each line tagged with the
-// CSS class classifyDiffLine derives from it. The leading git header block
-// (diff --git, index, ---, +++) is dropped: the section header names the file.
-// Lines are joined without a separator — they are block elements, and a '\n'
-// between them would add a blank line under `white-space: pre`.
+// Drops the leading git header block (the section header names the file); lines join without a separator since '\n' would add blank lines under `white-space: pre`.
 function diffContentHTML(diff) {
   const lines = diff.split('\n');
   let start = 0;
@@ -1151,15 +890,12 @@ function diffContentHTML(diff) {
     .join('');
 }
 
-// diffStatHTML is a file's added/removed line counts.
 function diffStatHTML(diff) {
   const st = diffStat(diff);
   return `<span class="df-stat"><span class="df-add">+${st.add}</span><span class="df-del">−${st.del}</span></span>`;
 }
 
-// diffPanelHTML renders the diff panel's body: the commit header plus one
-// collapsible section per file. A lone file starts expanded — there is nothing
-// to choose between. repoBase is passed through to the header's SHA links.
+// A lone file starts expanded.
 function diffPanelHTML(diffs, commits, meta, repoBase) {
   const files = Object.keys(diffs);
   const singleFile = files.length === 1;
@@ -1182,9 +918,7 @@ function diffPanelHTML(diffs, commits, meta, repoBase) {
   );
 }
 
-// hookPhaseHTML renders the hook-phase chip shown on a deploying row: which
-// phase is running, its position when the stack has several hooks in that
-// phase, and the button that opens the hook's output in the log (ADR-0038).
+// Hook-phase chip on a deploying row, with the button opening the hook's output (ADR-0038).
 function hookPhaseHTML(hr) {
   const n = hr.total > 1 ? ' ' + hr.index + '/' + hr.total : '';
   return (
@@ -1195,25 +929,15 @@ function hookPhaseHTML(hr) {
   );
 }
 
-// rolloutPhaseHTML renders the rolling chip shown on a deploying row while a
-// zero-downtime rollout cuts a service over; numbered only among several.
 function rolloutPhaseHTML(rr) {
   const n = rr.total > 1 ? ' (' + rr.index + '/' + rr.total + ')' : '';
   return `<span class="hk-dot"></span>rolling ${escapeHtml(rr.service)}${n}`;
 }
 
-// logLineHTML renders one log line's spans. Child-process output (level `cmd`)
-// gets a command prefix instead of a level badge and carries no attrs blob —
-// its message is already the raw output.
+// Level `cmd` (child-process output) gets a command prefix and no attrs blob.
 function logLineHTML(entry) {
   const attrs = entry.attrs || {};
-  // The stack attr says which stack a line belongs to — a prominent prefix
-  // rather than one pair buried in the attrs blob. Hook output carries one too
-  // (ADR-0038) so it reads like a deploy line and the filter matches it;
-  // docker/git output has none.
-  // In the Logs view the prefix doubles as the control that filters to that
-  // stack (the CSS and the click handler are scoped to #log-pane, so the
-  // hook-log panel's reuse of this renderer stays inert).
+  // The stack attr is a prominent prefix; hook output carries one too (ADR-0038). In the Logs view it filters to that stack (CSS and click handler scoped to #log-pane, so the hook-log panel's reuse stays inert).
   const stack = attrs.stack
     ? `<span class="log-stack" data-testid="stack-prefix" data-stack="${escapeAttr(attrs.stack)}"` +
       ` role="button" tabindex="0" title="Filter the log to this stack">[${escapeHtml(attrs.stack)}]</span>`
@@ -1228,8 +952,7 @@ function logLineHTML(entry) {
       msg
     );
   }
-  // A message the console narrates is narrated here too, so the two surfaces
-  // read alike; anything else keeps the level badge + message + attrs blob.
+  // A message the console narrates is narrated here too.
   const story = logNarrative(entry);
   if (story) return html + narratedLineHTML(story, attrs);
 
@@ -1237,8 +960,6 @@ function logLineHTML(entry) {
     `<span class="log-level ${levelClass(entry.level)}" data-testid="level-badge">${escapeHtml(entry.level)}</span>` +
     stack +
     msg;
-  // Deploy completion lines carry the deploy event's ID — render a pill that
-  // loads the deploy's diff below the line on demand.
   if (attrs.event_id) {
     html += `<button class="files-pill log-diff-pill" data-testid="diff-pill" data-event-id="${escapeAttr(attrs.event_id)}">diff</button>`;
   }
@@ -1253,18 +974,11 @@ function logLineHTML(entry) {
   return html;
 }
 
-// narratedLineHTML renders one narrated line's parts: the status glyph, the
-// stack (still the filter control), the narrated text and its trailing detail.
-// The parts a line does not have are simply absent — a missing stack must not
-// leave an empty column, or the lines stop aligning.
+// Absent parts leave no empty column, or lines stop aligning.
 function narratedLineHTML(story, attrs) {
   let html = `<span class="log-glyph ${story.tone ? 'tone-' + story.tone : ''}" data-testid="log-glyph" aria-hidden="true">${escapeHtml(story.glyph)}</span>`;
   if (story.stack) {
-    // Only a real stack attr is a filter control; a synthesised label like
-    // "peer argoneon" is not one of the log's stacks. A control keeps the
-    // bracketed form the unnarrated lines use — one pane, one shape for the
-    // same affordance — while the label is rendered plain, so the two cannot
-    // be mistaken for each other.
+    // Only a real stack attr is a filter control (bracketed); a synthesised label like "peer argoneon" renders plain so the two are not confused.
     html += attrs.stack
       ? `<span class="log-stack" data-testid="stack-prefix" data-stack="${escapeAttr(attrs.stack)}"` +
         ` role="button" tabindex="0" title="Filter the log to this stack">[${escapeHtml(attrs.stack)}]</span>`
@@ -1287,11 +1001,7 @@ function narratedLineHTML(story, attrs) {
   return html;
 }
 
-// logDiffBlockHTML renders a changed file's diff under its line, in the same
-// classes the diff panel uses so the two renderings of one diff look alike.
-// The content arrives already clamped by the capture layer (internal/logbuf),
-// which appends its own "… (N lines omitted)" marker — rendered as a plain
-// line, since it is not part of the diff.
+// Same classes as the diff panel. Content arrives clamped by internal/logbuf, whose "… (N lines omitted)" marker renders as a plain line.
 function logDiffBlockHTML(diff) {
   const lines = String(diff).replace(/\n$/, '').split('\n');
   return (
@@ -1305,24 +1015,13 @@ function logDiffBlockHTML(diff) {
   );
 }
 
-// auditRowsHTML renders the deploy-history rows of one stack. absolute picks
-// which of the two timestamps leads and which becomes the tooltip, following
-// the app-wide time toggle. repoBase links the SHAs; '' renders them inert.
-// Runs of routine outcomes are folded away (foldAuditRecords, app-helpers.js)
-// exactly as the health timeline in the same card folds routine cycles — a
-// stack that converged the same way for a month is otherwise that one line
-// repeated, burying the deploy that did not. Whenever folding collapsed
-// anything, the verbatim list stays behind a toggle; opts.id is the
-// page-unique slug its aria-controls points at.
+// Deploy-history rows of one stack; absolute picks the leading timestamp. Routine runs are folded (foldAuditRecords) like the health timeline, with the verbatim list behind a toggle; opts.id is its page-unique aria-controls slug.
 function auditRowsHTML(records, repoBase, absolute, opts) {
   const o = opts || {};
   const time = function (ts) {
     return absolute ? fullTime(ts) : formatTime(ts);
   };
 
-  // The summary of one folded run: how many, since when, how many files they
-  // changed, and the deploys inside it as commit chips (capped like the health
-  // timeline's, whose chips these are).
   const foldLine = function (run) {
     const noun = AUDIT_FOLD_NOUN[run.status] || auditStatusLabel(run.status);
     const what =
@@ -1374,8 +1073,7 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
         const files = r.changed_files
           ? escapeHtml(r.changed_files + ' file' + (r.changed_files > 1 ? 's' : ''))
           : '—';
-        // The repeat marker rides the error cell rather than taking a column of
-        // its own: it belongs to what failed, and the row's grid stays put.
+        // The repeat marker rides the error cell so the grid keeps its columns.
         const rep = repeatNoteHTML(r);
         const err =
           r.error || rep
@@ -1408,9 +1106,7 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
   ) {
     return folded;
   }
-  // aria-controls names the list the toggle reveals, so a screen reader
-  // follows the swap; the id must be document-unique (several rows can hold an
-  // open history at once), which only the caller can guarantee.
+  // aria-controls needs a document-unique id (several histories can be open), which only the caller can guarantee.
   const rawID = o.id ? `ap-raw-${o.id}` : '';
   const controls = rawID ? ` aria-controls="${escapeAttr(rawID)}"` : '';
   return (
@@ -1423,9 +1119,7 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
   );
 }
 
-// clogSvcsHTML renders the container-log drawer's service filter: an "all" chip
-// plus one per service, the selected ones active. The caller decides whether a
-// filter is warranted at all — a single-service stack has nothing to filter.
+// The caller decides whether a filter is warranted (a single-service stack needs none).
 function clogSvcsHTML(services, selected) {
   const chips = services
     .map(function (s) {
@@ -1445,21 +1139,14 @@ function clogSvcsHTML(services, selected) {
   );
 }
 
-// ── Detail panel (docs/dev/ui-redesign-plan.md §3.2) ──
-// The panel a selected row opens: a head naming the stack with its labelled
-// actions, the verdict, a facts strip and a tab strip over one pane. Pure
-// string builders; app-roster.js resolves the state and wires the clicks
-// (every control carries data-action, or is a tab).
+// Detail panel (docs/dev/ui-redesign-plan.md §3.2); app-roster.js resolves state and wires clicks (controls carry data-action).
 
 const CLOSE_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const JUMP_ICON =
   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M10.3 5.7l-1.4 3.2-3.2 1.4 1.4-3.2z" stroke-linejoin="round"/></svg>';
 
-// rolloutPanelHTML renders the panel a stack's Rollout badge opens: the
-// services its zero-downtime rollout cuts over (ADR-0040). Reuses the hooks
-// panel's bound frame so the two read as one component; pure, the DOM wrapper
-// is createRolloutPanel (app-panels.js).
+// Reuses the hooks panel's bound frame; the DOM wrapper is createRolloutPanel (app-panels.js).
 function rolloutPanelHTML(stack, rollout) {
   const services = (rollout && rollout.services) || [];
   const lines = services
@@ -1473,14 +1160,11 @@ function rolloutPanelHTML(stack, rollout) {
   );
 }
 
-// detailActionHTML is one labelled head button. attrs is the raw attribute
-// string the action's handler reads (already escaped by the caller).
+// attrs is the raw attribute string, already escaped by the caller.
 function detailActionHTML(action, testid, attrs, icon, label, extra) {
   return `<button class="dp-act" type="button" data-action="${action}" data-testid="${testid}"${attrs}>${icon}<span class="dp-lbl">${label}</span>${extra || ''}</button>`;
 }
 
-// detailAppLinkHTML is the head's Open app action: a plain link for one
-// discovered hostname, a button over the app-link popover for several.
 function detailAppLinkHTML(links) {
   if (!links || !links.length) return '';
   if (links.length === 1) {
@@ -1494,18 +1178,10 @@ function detailAppLinkHTML(links) {
   return `<span class="link-wrap">${detailActionHTML('app', 'app-link-btn', ` title="${links.length} app links"`, LINK_ICON, links.length + ' apps')}<div class="link-pop" data-testid="app-link-pop">${items}</div></span>`;
 }
 
-// JUMP_LABEL names the head's jump action by the view it leads to.
 const JUMP_LABEL = Object.freeze({ deploys: 'Show in Deploys', stacks: 'Show in Stacks' });
 
-// detailHeadHTML is the panel head: icon, name, host chip, badge and meta,
-// then the actions that apply, always in the order Open app · Logs · Hooks ·
-// Rollout · Show in … · close. m: stack, host (chip HTML), badge (status badge
-// HTML), meta (age · duration text), links (app-link hostnames), logs (the
-// stack runs containers), logHost (a peer's name, so the logs stream through
-// the primary's proxy), hooks ({pre_deploy, post_deploy} or null), hooksOpen
-// (the Hooks pane is showing), rollout ({services} or null), rolloutOpen (the
-// Rollout pane is showing), jump (offer the jump), jumpView (its target view,
-// default deploys).
+// Head: icon, name, host chip, badge, meta, then actions in the order Open app · Logs · Hooks · Rollout · Show in … · close.
+// m: stack, host, badge, meta, links, logs, logHost (peer name, streams via the primary's proxy), hooks, hooksOpen, rollout, rolloutOpen, jump, jumpView (default deploys).
 function detailHeadHTML(m) {
   const stack = escapeAttr(m.stack);
   let actions = detailAppLinkHTML(m.links);
@@ -1561,8 +1237,6 @@ function detailHeadHTML(m) {
   );
 }
 
-// VERDICT_GLYPH leads each verdict line by tone, so the line reads before its
-// words do.
 const VERDICT_GLYPH = Object.freeze({
   danger: '✗',
   rollback: '↺',
@@ -1571,12 +1245,7 @@ const VERDICT_GLYPH = Object.freeze({
   muted: '·',
 });
 
-// verdictHTML renders the verdict lines (stackVerdict, app-helpers.js) with
-// their one action each: Retry once on a held change — only with
-// opts.canRetry, since a peer's panel is read-only, and with an empty live
-// region (retry-msg) that names a refusal — Logs of the service an unhealthy
-// line names (through opts.logHost for a peer), and Open rollback on a retry
-// after a rollback.
+// Verdict lines with one action each: Retry on a held change (only with opts.canRetry, since a peer panel is read-only; the live region retry-msg names a refusal), Logs for an unhealthy service (opts.logHost for a peer), Open rollback after a rolled-back retry.
 function verdictHTML(lines, stack, opts) {
   const o = opts || {};
   const body = lines
@@ -1613,8 +1282,6 @@ function verdictHTML(lines, stack, opts) {
   return `<div class="dp-verdict" data-testid="detail-verdict">${body}</div>`;
 }
 
-// factsHTML is the panel's facts strip; each fact's html is the caller's
-// markup (escaped where it carries data).
 function factsHTML(facts) {
   const cells = facts
     .map(function (f) {
@@ -1624,9 +1291,7 @@ function factsHTML(facts) {
   return `<div class="dp-facts" data-testid="detail-facts">${cells}</div>`;
 }
 
-// stackFactsHTML is a stack's facts: its running version, its last deploy
-// (age, commit, the outcome dots and the incident they paper over), its
-// health as a count, and its hooks. o: repoBase, nowMs (kept pure).
+// o: repoBase, nowMs (keeps it pure).
 function stackFactsHTML(entry, health, updates, o) {
   const running = rosterVersionInnerHTML(entry.name, health, updates) || '—';
   let last = 'never';
@@ -1644,8 +1309,7 @@ function stackFactsHTML(entry, health, updates, o) {
       outcomeStripHTML(entry.recent, o.nowMs) +
       lastIncidentHTML(entry.last_incident, o.nowMs);
   }
-  // On-demand services are stopped on purpose; they are counted apart so
-  // the healthy count is out of the services meant to run.
+  // On-demand services are stopped on purpose; counted apart from the healthy count.
   const services = (health && health.services) || [];
   const onDemand = services.filter(function (s) {
     return s.on_demand;
@@ -1672,10 +1336,7 @@ function stackFactsHTML(entry, health, updates, o) {
   ]);
 }
 
-// tabsHTML is the panel's tab strip (stackTabs, app-helpers.js). A count turns
-// red when the tab holds a problem; a tab without a count shows a red "!"
-// instead, so the problem still shows. idBase names the panel's tab and pane
-// ids; only the selected tab (else the first) is in the Tab order.
+// A count turns red when the tab holds a problem; a tab without one shows a red "!". Only the selected tab (else the first) is in the Tab order.
 function tabsHTML(tabs, active, idBase) {
   const stop = tabs.some(function (t) {
     return t.id === active;
@@ -1699,8 +1360,6 @@ function tabsHTML(tabs, active, idBase) {
   return `<div class="dp-tabs" role="tablist">${btns}</div>`;
 }
 
-// tabPaneHTML is the empty pane under tabsHTML's strip, labelled by the
-// selected tab, or by label when the head selects it instead (Hooks).
 function tabPaneHTML(tabs, active, idBase, label) {
   if (!tabs.length) return '<div class="dp-pane"></div>';
   const inStrip = tabs.some(function (t) {
@@ -1712,19 +1371,12 @@ function tabPaneHTML(tabs, active, idBase, label) {
   return `<div class="dp-pane" role="tabpanel" id="${escapeAttr(idBase)}-pane" tabindex="0" ${name}></div>`;
 }
 
-// ── Deploys detail panel: one deploy event in the Stacks detail's anatomy ──
-
-// DEPLOY_OUTPUT_LINES is how many lines of a deploy's error the Output tab
-// shows before it clamps.
 const DEPLOY_OUTPUT_LINES = 6;
 
-// DEPLOY_DETAIL_ID prefixes the deploy detail's tab and pane ids; the view
-// keeps one detail open at a time.
+// The view keeps one detail open at a time.
 const DEPLOY_DETAIL_ID = 'deploy-detail';
 
-// deployFactsHTML is a deploy's facts: its commit (from the lazily loaded
-// diff, else the peer record's SHA, else —), the first change chip plus how
-// many more, its duration and its changed-file count. o: commits, repoBase.
+// Commit comes from the lazily loaded diff, else the peer record's SHA, else —. o: commits, repoBase.
 function deployFactsHTML(evt, o) {
   const opts = o || {};
   const head = opts.commits && opts.commits[0];
@@ -1759,11 +1411,7 @@ function deployFactsHTML(evt, o) {
   ]);
 }
 
-// deployPanelHTML is the inside of a deploy row's detail panel: the head
-// (badge, age · duration, Logs · Show in Stacks · close), the verdict when the
-// outcome needs one, the facts, the tab strip and an empty pane the caller
-// fills (deployPaneHTML). o: host (chip HTML), logs, logHost, jump, nowMs,
-// repoBase, commits (the loaded diff's), queueReason, tab (the open one).
+// o: host, logs, logHost, jump, nowMs, repoBase, commits (the loaded diff's), queueReason, tab.
 function deployPanelHTML(evt, o) {
   const opts = o || {};
   const ago = evt.timestamp
@@ -1792,8 +1440,6 @@ function deployPanelHTML(evt, o) {
   );
 }
 
-// deployOutputHTML is the Output tab: the deploy's full error text, clamped
-// beyond DEPLOY_OUTPUT_LINES lines behind a Show all / Show less toggle.
 function deployOutputHTML(error, expanded) {
   const n = String(error || '').split('\n').length;
   const long = n > DEPLOY_OUTPUT_LINES;
@@ -1805,7 +1451,6 @@ function deployOutputHTML(error, expanded) {
   return `<pre class="${cls}" id="${id}" data-testid="deploy-output">${escapeHtml(error)}</pre>${toggle}`;
 }
 
-// driftListHTML lists the containers a self-heal found drifted.
 function driftListHTML(drift) {
   return (
     '<ul class="heal-drift-list" data-testid="heal-drift">' +
@@ -1821,8 +1466,6 @@ function driftListHTML(drift) {
   );
 }
 
-// commitListHTML lists a push's commits, newest first, each with its SHA;
-// expanded shows it at once rather than behind the diff head's pill.
 function commitListHTML(commits, repoBase, expanded) {
   return (
     `<ul class="diff-commit-list${expanded ? ' expanded' : ''}" data-testid="diff-commit-list">` +
@@ -1839,9 +1482,7 @@ function commitListHTML(commits, repoBase, expanded) {
   );
 }
 
-// deployPaneHTML is one tab's content. d: diffs and commits (the loaded
-// diff), loading (the fetch is still running), repoBase, expanded (Output
-// shows every line). A load error is the caller's: it carries a Retry.
+// d: diffs and commits, loading, repoBase, expanded. A load error is the caller's (it carries a Retry).
 function deployPaneHTML(tab, evt, d) {
   const data = d || {};
   switch (tab) {
@@ -1866,8 +1507,7 @@ function deployPaneHTML(tab, evt, d) {
   }
 }
 
-// Dual-use export, same pattern as app-helpers.js: skipped in the browser
-// (the functions are already globals), used by `node --test`.
+// Dual-use export: skipped in the browser, used by `node --test`.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     escapeHtml,

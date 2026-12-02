@@ -1,15 +1,10 @@
-// Unit layer for the pure UI helpers (app-helpers.js). Runs with the Node
-// built-in test runner — `node --test` (or `make ui-unit`), no build step, no
-// dependencies. Co-located with the source; it is neither embedded (the go:embed
-// directive names app-helpers.js specifically) nor served (the handler serves
-// only that file), so it never ships in the binary.
+// Unit layer for app-helpers.js: `node --test` (`make ui-unit`). Not embedded or served.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./app-helpers.js');
 
-// hexHue returns a #rrggbb colour's HSL hue in degrees (or -1 for a grey).
 function hexHue(hex) {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;
@@ -26,7 +21,6 @@ function hexHue(hex) {
   return hue < 0 ? hue + 360 : hue;
 }
 
-// hueDist is the shortest distance between two hues on the 360° wheel.
 function hueDist(a, b) {
   const d = Math.abs(a - b) % 360;
   return Math.min(d, 360 - d);
@@ -68,7 +62,7 @@ test('classifyDiffLine', () => {
   assert.equal(h.classifyDiffLine('+added'), 'diff-add');
   assert.equal(h.classifyDiffLine('-removed'), 'diff-del');
   assert.equal(h.classifyDiffLine(' context'), '');
-  // Precedence: the +++/--- meta check must win over the +/- add/del check.
+  // The +++/--- meta check must win over +/- add/del.
   assert.equal(h.classifyDiffLine('+++ x'), 'diff-meta');
 });
 
@@ -84,7 +78,6 @@ test('commitURL builds the forge commit page from the repo browse URL', () => {
   const base = 'https://forge.example.com/owner/repo';
   const sha = '0123456789abcdef';
   assert.equal(h.commitURL(base, sha), base + '/commit/' + sha);
-  // The full SHA is linked even where the UI only prints the short form.
   assert.equal(h.commitURL(base, h.shortSHA(sha)), base + '/commit/0123456');
   assert.equal(h.commitURL(base + '/', sha), base + '/commit/' + sha);
   assert.equal(
@@ -113,7 +106,6 @@ test('parseImageRef splits tag and digest, dropping registry/repo', () => {
     tag: '1.25',
     digest: 'ab34cd90ef56',
   });
-  // a ':' in a registry host:port is not a tag
   assert.deepEqual(h.parseImageRef('registry:5000/app'), { tag: '', digest: '' });
   assert.deepEqual(h.parseImageRef('registry:5000/app:2.0'), { tag: '2.0', digest: '' });
   assert.deepEqual(h.parseImageRef(''), { tag: '', digest: '' });
@@ -128,33 +120,28 @@ test('shortImageTag — shortest identifying token of one reference', () => {
 });
 
 test('imageDelta — shows the tokens that actually differ', () => {
-  // plain tag bump
   assert.deepEqual(h.imageDelta('nginx:1.25', 'nginx:1.26'), {
     from: '1.25',
     to: '1.26',
     tag: '',
   });
-  // tag bump on digest-pinned refs — the TAG is the meaningful change, not the digest
   assert.deepEqual(h.imageDelta('nginx:1.25@sha256:aaaa1111', 'nginx:1.26@sha256:bbbb2222'), {
     from: '1.25',
     to: '1.26',
     tag: '',
   });
-  // same tag, only the digest moved (a rebuild) — show short digests, keep the
-  // shared tag as context so it doesn't read as "1.25 → 1.25"
+  // Shared tag kept as context so it doesn't read "1.25 → 1.25".
   assert.deepEqual(h.imageDelta('nginx:1.25@sha256:aaaa1111ff', 'nginx:1.25@sha256:bbbb2222ff'), {
     from: 'aaaa1111',
     to: 'bbbb2222',
     tag: '1.25',
   });
-  // a moved floating tag, as the running-image identity reports it: same tag,
-  // a bare (un-prefixed) short image id — the everyday `:latest` redeploy
+  // Moved floating tag: same tag, bare short image id.
   assert.deepEqual(h.imageDelta('nextcloud:latest@a1b2c3d4e5f6', 'nextcloud:latest@9f8e7d6c5b4a'), {
     from: 'a1b2c3d4',
     to: '9f8e7d6c',
     tag: 'latest',
   });
-  // digest-only refs with no tag at all
   assert.deepEqual(h.imageDelta('nginx@sha256:aaaa1111ff', 'nginx@sha256:bbbb2222ff'), {
     from: 'aaaa1111',
     to: 'bbbb2222',
@@ -171,7 +158,6 @@ test('imageRepoName — bare repository name, registry and tag dropped', () => {
 });
 
 test('rosterVersion — leads with the service the stack is named after', () => {
-  // Image repository mentions the stack, service names do not.
   assert.deepEqual(
     h.rosterVersion('nextcloud', [
       { name: 'app', image: 'nextcloud:30.0.2' },
@@ -180,8 +166,7 @@ test('rosterVersion — leads with the service the stack is named after', () => 
     ]),
     { service: 'app', image: 'nextcloud:30.0.2', more: 2 },
   );
-  // Two services mention it — the shorter name wins, not `compose ps` order
-  // (which is alphabetical and would crown `database`).
+  // The shorter name wins, not alphabetical `compose ps` order.
   assert.deepEqual(
     h.rosterVersion('immich', [
       { name: 'database', image: 'ghcr.io/tensorchord/pgvecto-rs:pg16-v0.3.0' },
@@ -194,7 +179,6 @@ test('rosterVersion — leads with the service the stack is named after', () => 
     ]),
     { service: 'immich-server', image: 'ghcr.io/immich-app/immich-server:v1.119.0', more: 3 },
   );
-  // An exact service-name match wins over any mention.
   assert.deepEqual(
     h.rosterVersion('gitea', [
       { name: 'gitea-runner', image: 'gitea/act_runner:0.2.11' },
@@ -202,7 +186,6 @@ test('rosterVersion — leads with the service the stack is named after', () => 
     ]),
     { service: 'gitea', image: 'gitea/gitea:1.22.3', more: 1 },
   );
-  // A digest-pinned lead falls back to the short digest.
   assert.deepEqual(h.rosterVersion('app', [{ name: 'app', image: 'app@sha256:ab34cd90ef' }]), {
     service: 'app',
     image: 'app@sha256:ab34cd90ef',
@@ -222,8 +205,7 @@ test('rosterVersion — a single service is the lead whatever it is called', () 
 });
 
 test('rosterVersion — no lead when the stack name identifies none of the services', () => {
-  // A role-named stack: picking one of three peers would be arbitrary, so the
-  // row reports the count and the panel carries the versions.
+  // Role-named stack: no single version can speak for it.
   assert.deepEqual(
     h.rosterVersion('monitoring', [
       { name: 'prometheus', image: 'prom/prometheus:v3.0.0' },
@@ -237,7 +219,6 @@ test('rosterVersion — no lead when the stack name identifies none of the servi
 test('rosterVersion — null when no service reports an image', () => {
   assert.equal(h.rosterVersion('gitea', []), null);
   assert.equal(h.rosterVersion('gitea', null), null);
-  // A snapshot from a skipper too old to carry images.
   assert.equal(h.rosterVersion('gitea', [{ name: 'server', state: 'running' }]), null);
 });
 
@@ -258,9 +239,7 @@ test('auditStatusLabel', () => {
 });
 
 test('statusIcon maps each terminal status to a distinct leading glyph', () => {
-  // Every terminal status a badge can carry gets an inline <svg> in the shared
-  // .badge-ico slot (T3.14). deploying keeps its spinner, so it — and any
-  // unknown/label-only status — returns '' (no icon markup).
+  // deploying and unknown/label-only statuses return '' (T3.14).
   const iconStatuses = [
     'success',
     'failed',
@@ -280,14 +259,12 @@ test('statusIcon maps each terminal status to a distinct leading glyph', () => {
     assert.match(svg, /currentColor/, `${s} icon inherits the badge colour`);
   }
 
-  // deploying (spinner) and unrecognised statuses are label-only.
   assert.equal(h.statusIcon('deploying'), '');
   assert.equal(h.statusIcon('skipped'), '');
   assert.equal(h.statusIcon(''), '');
   assert.equal(h.statusIcon(undefined), '');
 
-  // Icons are distinct where the states differ; the two worst states share the
-  // same warning glyph by design.
+  // The two worst states share the warning glyph by design.
   assert.notEqual(h.statusIcon('success'), h.statusIcon('failed'));
   assert.notEqual(h.statusIcon('queued'), h.statusIcon('blocked'));
   assert.notEqual(h.statusIcon('removed'), h.statusIcon('blocked'));
@@ -308,8 +285,7 @@ test('phaseDuration coarse units', () => {
   assert.equal(h.phaseDuration(2 * 86400000), '2d'); // exact day, no trailing hours
 });
 
-// foldPhases test data: phases are newest-first, statuses always alternate
-// (the watcher records transitions only). ph() keeps the fixtures readable.
+// Phases are newest-first and statuses alternate (transitions only).
 function ph(status, since, extra) {
   return Object.assign({ status, since }, extra);
 }
@@ -359,8 +335,7 @@ test('foldPhases keeps an incident line-by-line and expands the last-good cycle 
   assert.equal(items[0].kind, 'phase');
   assert.equal(items[0].phase.status, 'unhealthy'); // never folded
   assert.equal(items[0].startedInMs, undefined);
-  // The healthy phase the service held before the incident stays expanded —
-  // "was good for X, came up in Y" is the incident's context.
+  // The healthy phase before the incident stays expanded as its context.
   assert.equal(items[1].kind, 'phase');
   assert.equal(items[1].phase.status, 'healthy');
   assert.equal(items[1].startedInMs, 60000);
@@ -370,7 +345,6 @@ test('foldPhases keeps an incident line-by-line and expands the last-good cycle 
 });
 
 test('foldPhases leaves a slow start, a failed start and a stop as full lines', () => {
-  // A starting phase over the threshold is information, not routine.
   const slow = h.foldPhases(
     [
       ph('healthy', '2026-08-09T12:00:00Z'),
@@ -387,8 +361,7 @@ test('foldPhases leaves a slow start, a failed start and a stop as full lines', 
       ['phase', 'healthy'],
     ],
   );
-  // A starting that ended in unhealthy is a failed start; the stop before it
-  // (not on-demand) is intentional-downtime context. All full lines.
+  // A start that ended unhealthy is a failed start; all full lines.
   const crash = h.foldPhases(
     [
       ph('unhealthy', '2026-08-09T12:00:00Z'),
@@ -429,7 +402,6 @@ test('foldPhases folds an on-demand service’s idle cycles', () => {
   assert.equal(items[1].idle, true);
   assert.equal(items[1].count, 2); // two completed run→idle cycles
   assert.equal(items[1].since, '2026-08-09T04:00:00Z');
-  // Without the on-demand flag the same history stays line-by-line.
   const plain = h.foldPhases(
     [
       ph('stopped', '2026-08-09T12:00:00Z'),
@@ -488,7 +460,6 @@ test('healthClass maps state/health to the rollup vocabulary', () => {
   assert.equal(h.healthClass({ state: 'running' }), 'healthy');
   assert.equal(h.healthClass({ state: 'exited' }), 'stopped');
   assert.equal(h.healthClass({}), 'stopped');
-  // unhealthy takes precedence over a running state.
   assert.equal(h.healthClass({ health: 'unhealthy', state: 'running' }), 'unhealthy');
 });
 
@@ -505,8 +476,7 @@ test('attentionStacks returns only unhealthy stacks, sorted, as {stack,status}',
   assert.deepEqual(h.attentionStacks(null), []);
   assert.deepEqual(h.attentionStacks(undefined), []);
 
-  // Only 'unhealthy' qualifies — starting/stopped/healthy/unknown are the
-  // reporting-only states the beacon and band deliberately stay quiet about.
+  // Only 'unhealthy' qualifies.
   const snap = {
     grafana: { status: 'healthy' },
     mealie: { status: 'unhealthy' },
@@ -520,7 +490,6 @@ test('attentionStacks returns only unhealthy stacks, sorted, as {stack,status}',
     { stack: 'mealie', status: 'unhealthy' },
   ]);
 
-  // A missing, null, or empty status is not "unhealthy".
   assert.deepEqual(h.attentionStacks({ x: {}, y: null, z: { status: '' } }), []);
 });
 
@@ -536,7 +505,6 @@ test('logTime: same-day is time-only, other-day carries a date prefix', () => {
   const sameDay = h.logTime(now.getTime());
   const otherDay = h.logTime(now.getTime() - 3 * 86400000);
   assert.equal(typeof sameDay, 'string');
-  // The other-day form is strictly longer — it prepends the date to the time.
   assert.ok(otherDay.length > sameDay.length, `expected date prefix: ${otherDay}`);
 });
 
@@ -548,7 +516,6 @@ test('reasonFromSnap', () => {
 });
 
 test('snapshotIsFresh drops a payload older than the one already applied', () => {
-  // Nothing applied yet: anything is fresh, including version 0.
   assert.equal(h.snapshotIsFresh(null, { version: 0 }), true);
   assert.equal(h.snapshotIsFresh(null, { version: 7 }), true);
 
@@ -621,9 +588,7 @@ test('logLineVisible: empty query shows all, else case-insensitive contains', ()
 });
 
 test('hostColorIndex: deterministic function of the name, in palette range', () => {
-  // Same name → same slot every time, independent of any surrounding host set.
   assert.equal(h.hostColorIndex('host-b'), h.hostColorIndex('host-b'));
-  // In-range for the palette.
   for (const n of ['host-a', 'host-b', 'host-c', 'nuc', 'argoneon', '']) {
     const i = h.hostColorIndex(n);
     assert.ok(Number.isInteger(i) && i >= 0 && i < h.HOST_COLOR_COUNT, n + ' -> ' + i);
@@ -631,8 +596,7 @@ test('hostColorIndex: deterministic function of the name, in palette range', () 
 });
 
 test('hostColorIndex: independent of order/count (name-based, not positional)', () => {
-  // Whatever slot host-c hashes to, it is the same whether it is the only host
-  // or one of many — the colour follows the name, not its position.
+  // The colour follows the name, not its position.
   const solo = h.hostColorIndex('host-c');
   assert.equal(h.hostColorIndex('host-c'), solo);
 });
@@ -649,8 +613,7 @@ test('hostMonogram: initials of a separated name, else first three letters', () 
 });
 
 test('assignHostColors: never reuses a colour while the palette has free slots', () => {
-  // Search for a name set that would collide on the raw hash, to prove the
-  // set-aware assigner still hands each host a distinct slot.
+  // Prove the set-aware assigner separates a raw-hash collision.
   const names = [];
   for (let i = 0; i < h.HOST_COLOR_COUNT; i++) names.push('host-' + i);
   const colors = h.assignHostColors(names);
@@ -664,7 +627,6 @@ test('assignHostColors: never reuses a colour while the palette has free slots',
 });
 
 test('assignHostColors: a colliding pair is separated onto different slots', () => {
-  // Two names that hash to the same raw slot must still get different colours.
   let a, b;
   outer: for (const x of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k']) {
     for (const y of ['l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v']) {
@@ -687,17 +649,12 @@ test('assignHostColors: independent of input order and of which host is primary'
 });
 
 test('host palette: adjacent colour slots stay visually distinct in every theme', () => {
-  // assignHostColors hands out numerically adjacent slots first (collision
-  // probing steps +1), so two hosts most often land on consecutive slots. On a
-  // monotonic hue ramp those are the two closest colours and read as the same;
-  // the slot order in app.css is interleaved to keep every adjacent pair far
-  // apart. Guard that invariant against a future re-monotonising edit.
+  // Adjacent slots must stay far apart in hue: guards against a re-monotonised ramp in app.css.
   const css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8');
   const re =
     /--host-0:(#[0-9a-f]{6}); --host-1:(#[0-9a-f]{6}); --host-2:(#[0-9a-f]{6}); --host-3:(#[0-9a-f]{6}); --host-4:(#[0-9a-f]{6}); --host-5:(#[0-9a-f]{6});/g;
   const blocks = [...css.matchAll(re)];
-  // 5 themes × dark + light = 10 palettes (the fallback :root shares the
-  // catppuccin-dark line).
+  // 5 themes × dark + light; the fallback :root shares the catppuccin-dark line.
   assert.ok(blocks.length >= 10, `expected >= 10 host palettes in app.css, found ${blocks.length}`);
   const MIN_DEG = 38;
   for (const m of blocks) {
@@ -718,7 +675,6 @@ test('assignHostColors: beyond the palette size colours may repeat', () => {
   const names = [];
   for (let i = 0; i < h.HOST_COLOR_COUNT + 3; i++) names.push('overflow-host-' + i);
   const colors = h.assignHostColors(names);
-  // Every host is assigned an in-range slot; distinctness is no longer possible.
   const slots = names.map((n) => colors[n]);
   assert.equal(slots.length, names.length);
   for (const s of slots) assert.ok(s >= 0 && s < h.HOST_COLOR_COUNT);
@@ -765,38 +721,28 @@ test('reconcileHostFilter: restores a saved subset against the current host set'
 });
 
 test('clogStreamStatus: a closed stream never promises a retry it will not make', () => {
-  // 0 CONNECTING / 1 OPEN — EventSource retries these itself.
   assert.equal(h.clogStreamStatus(0).text, 'reconnecting…');
   assert.equal(h.clogStreamStatus(1).text, 'reconnecting…');
-  // 2 CLOSED — a non-2xx (404 stack gone, 429 stream cap) ends the stream.
   assert.match(h.clogStreamStatus(2).text, /closed/);
   assert.match(h.clogStreamStatus(2).text, /retry/);
   assert.equal(h.clogStreamStatus(2).cls, 'err');
-  // `closed` drives the live/pause pill too, so the header cannot keep saying
-  // "live" while the footer says the stream is gone.
+  // `closed` also drives the live/pause pill.
   assert.equal(h.clogStreamStatus(2).closed, true);
   assert.equal(h.clogStreamStatus(0).closed, false);
   assert.equal(h.clogStreamStatus(1).closed, false);
 });
 
 test('watchedSummary: only a settled stack claims nothing changed', () => {
-  // A clean last deploy: the commit is the answer to "why is nothing happening".
   assert.match(h.watchedSummary('success', 'a1b2c3d4e5', 3), /^Unchanged since a1b2c3d\./);
   assert.match(h.watchedSummary('healed', 'a1b2c3d4e5', 3), /^Unchanged since a1b2c3d\./);
-  // A failed/queued/blocked stack has a change pending — the opposite claim.
   for (const s of ['failed', 'rolled_back', 'queued', 'blocked', 'heal_exhausted']) {
     assert.doesNotMatch(h.watchedSummary(s, 'a1b2c3d4e5', 3), /Unchanged/);
   }
-  // A first deploy has no prior commit to diff against, so the audit record
-  // carries none — the fact still holds, the reference point is just the
-  // deploy itself.
+  // A first deploy has no prior commit.
   assert.match(h.watchedSummary('success', '', 3), /^Unchanged since the last deploy\./);
-  // Never deployed: no tracked inputs at all.
   assert.match(h.watchedSummary('', '', 0), /has not deployed/);
-  // Singular vs plural.
   assert.match(h.watchedSummary('', '', 1), /this file changes/);
   assert.match(h.watchedSummary('', '', 2), /any of these change/);
-  // A parked stack is not watched at all — whatever it recorded before.
   assert.match(h.watchedSummary('success', 'a1b2c3d4e5', 3, true), /^Parked/);
 });
 
@@ -811,7 +757,6 @@ test('deployAnnouncement: only terminal outcomes get a spoken phrase (T2.8)', ()
   assert.equal(h.deployAnnouncement('healed', 'gitea'), 'gitea self-healed');
   assert.equal(h.deployAnnouncement('heal_exhausted', 'gitea'), 'gitea self-heal failed');
   assert.equal(h.deployAnnouncement('removed', 'blog'), 'blog removed from the deploy set');
-  // Non-terminal statuses are never announced.
   for (const s of ['deploying', 'queued', 'blocked', 'skipped', '', undefined]) {
     assert.equal(h.deployAnnouncement(s, 'gitea'), null);
   }
@@ -848,8 +793,7 @@ test('rowClass marks live arrivals as new but replayed history not', () => {
 });
 
 test('rowClass carries no status class — the row states that in data-status', () => {
-  // Two mechanisms for one fact drift apart; the stylesheet and the row
-  // handlers read data-status, so the class list must not repeat it.
+  // The stylesheet and row handlers read data-status, so the class list must not repeat it.
   assert.equal(h.rowClass(true).includes('-row '), false);
   assert.equal(h.rowClass(false), 'event-row new-row');
 });
@@ -863,21 +807,18 @@ test('auditCountText pluralises the history count and hides a zero', () => {
 test('logLineLevel tags child-process output as cmd', () => {
   const cmd = { level: 'info', attrs: { cmd: 'docker', stream: 'stdout' } };
   assert.equal(h.logLineLevel(cmd), 'cmd');
-  // Both attrs are required — a level line that merely names a command is not
-  // process output and keeps its own level.
+  // Both attrs are required.
   assert.equal(h.logLineLevel({ level: 'info', attrs: { cmd: 'docker' } }), 'info');
   assert.equal(h.logLineLevel({ level: 'error', attrs: { stream: 'stderr' } }), 'error');
   assert.equal(h.logLineLevel({ level: 'warn' }), 'warn');
 });
 
 test('phaseSince shows only the time for today, and adds the date otherwise', () => {
-  // Fixed clock: the today-or-not branch is a date-boundary comparison, so a
-  // self-read clock would make this flake once a day.
+  // Fixed clock: a self-read clock would flake once a day at the date boundary.
   const now = new Date('2026-07-29T18:00:00Z').getTime();
   const sameDay = new Date('2026-07-29T09:30:00Z').getTime();
   const otherDay = new Date('2026-07-20T09:30:00Z').getTime();
-  // Asserted against the platform's own formatting rather than a literal, so
-  // the test does not depend on the runner's locale or timezone.
+  // Asserted against the platform's own formatting, independent of locale/timezone.
   const time = new Date(sameDay).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
@@ -889,8 +830,7 @@ test('phaseSince shows only the time for today, and adds the date otherwise', ()
 });
 
 test('phaseSince treats a later time on the same local day as today', () => {
-  // "Today" is the local calendar day, not "within 24 hours" — an hour earlier
-  // but across midnight must still take the dated form.
+  // "Today" is the local calendar day, not within 24 hours.
   const now = new Date('2026-07-29T00:30:00').getTime();
   const justBeforeMidnight = new Date('2026-07-28T23:30:00').getTime();
   const earlierToday = new Date('2026-07-29T00:05:00').getTime();
@@ -901,9 +841,7 @@ test('phaseSince treats a later time on the same local day as today', () => {
 });
 
 test('watchedSummary opens its settled lead with UNCHANGED_SINCE', () => {
-  // The constant is load-bearing: watchedLeadHTML locates the commit token by
-  // this exact prefix to turn it into a link, so a reworded lead that no longer
-  // starts with it would silently stop linking.
+  // watchedLeadHTML locates the commit by this exact prefix; a reworded lead would silently stop linking.
   for (const status of ['success', 'healed']) {
     const settled = h.watchedSummary(status, 'abc1234def', 2, false);
     assert.ok(
@@ -912,15 +850,11 @@ test('watchedSummary opens its settled lead with UNCHANGED_SINCE', () => {
     );
     assert.match(settled, new RegExp(h.UNCHANGED_SINCE + 'abc1234'));
   }
-  // A first deploy has no prior commit; the prefix must still open the lead, or
-  // the linker would look for a token that is not there.
   assert.ok(h.watchedSummary('success', '', 2, false).startsWith(h.UNCHANGED_SINCE));
-  // An unsettled outcome makes no such claim, so the prefix must be absent.
   assert.ok(!h.watchedSummary('failed', 'abc1234def', 2, false).includes(h.UNCHANGED_SINCE));
 });
 
-// A fake timer: records what was scheduled and at which delay, and lets the test
-// fire it — so the backoff is asserted directly instead of waited out.
+// Records what was scheduled so the backoff is asserted directly, not waited out.
 function fakeTimer() {
   const armed = [];
   const cleared = [];
@@ -939,11 +873,8 @@ function fakeTimer() {
   };
 }
 
-// --- isPseudoStack ---------------------------------------------------------
-
 test('isPseudoStack covers every run-phase key skipper reports under', () => {
-  // The list is the contract: a row for one of these carries no container-logs
-  // button and no jump to the Stacks roster, where it has no entry.
+  // The list is the contract: no container-logs button, no Stacks jump.
   assert.deepEqual(h.PSEUDO_STACKS, ['_nixos', '_config', '_project_dir']);
   for (const name of h.PSEUDO_STACKS) {
     assert.equal(h.isPseudoStack(name), true, name);
@@ -956,12 +887,7 @@ test('isPseudoStack leaves real stacks alone', () => {
   }
 });
 
-// --- makeSurfaceRegistry ---------------------------------------------------
-
-// fakeSurface stands in for one pop-out: `open` is the state closeOthers reads,
-// and `closed` is the positive signal that its close actually ran — asserting
-// "the others were left alone" against a recorded count rather than against the
-// absence of an effect.
+// `closed` is the positive signal that close() ran, for asserting others were left alone.
 function fakeSurface(name, open) {
   const s = { surface: name, open: open, closed: 0 };
   s.isOpen = () => s.open;
@@ -988,8 +914,7 @@ test('makeSurfaceRegistry closes every open surface but the one opening', () => 
 
 test('makeSurfaceRegistry leaves a surface that is already closed alone', () => {
   const r = h.makeSurfaceRegistry();
-  // A closed surface must not be closed again: close() is what restores focus to
-  // the opener, so calling it on an idle surface would yank focus off the page.
+  // close() restores focus to the opener, so an idle surface must not be closed again.
   const idle = fakeSurface('idle', false);
   r.add(idle);
 
@@ -1000,9 +925,7 @@ test('makeSurfaceRegistry leaves a surface that is already closed alone', () => 
 
 test('makeSurfaceRegistry never closes the opener, even when it reads as open', () => {
   const r = h.makeSurfaceRegistry();
-  // Identity, not open-state, is what exempts the opener. A surface asked to
-  // open while it already reads as open would otherwise dismiss itself here and
-  // re-open a line later, cycling its focus handling for nothing.
+  // Identity, not open-state, exempts the opener; otherwise it would dismiss itself and re-open.
   const other = fakeSurface('other', true);
   const opener = fakeSurface('opener', true);
   r.add(other);
@@ -1039,7 +962,6 @@ test('makeReconnector ignores a second schedule while one is pending', () => {
   r.schedule();
   r.schedule();
   r.schedule();
-  // Without the guard a burst of stream errors would arm a retry each time.
   assert.equal(t.count(), 1);
   t.fireLast();
   r.schedule();
@@ -1069,8 +991,7 @@ test('makeReconnector reset returns the backoff to the base delay', () => {
 });
 
 test('makeReconnector instances keep separate backoff state', () => {
-  // The events stream and the log stream each own one; one stream backing off
-  // must not slow the other's first retry.
+  // One stream backing off must not slow the other's first retry.
   const t = fakeTimer();
   const a = h.makeReconnector(() => {}, t.setTimer, t.clearTimer);
   const b = h.makeReconnector(() => {}, t.setTimer, t.clearTimer);
@@ -1082,10 +1003,7 @@ test('makeReconnector instances keep separate backoff state', () => {
   assert.equal(t.delays()[t.delays().length - 1], h.RECONNECT_BASE_DELAY_MS);
 });
 
-// resume() is what a page returning to the foreground calls. A suspended tab
-// (a backgrounded PWA, a locked phone) has its stream torn down and its pending
-// retry timer dropped or throttled by the OS, so waiting for that timer can
-// mean waiting forever — the reconnect has to be driven by the wake-up itself.
+// A suspended tab drops its retry timer, so the wake-up itself must drive the reconnect.
 test('makeReconnector resume reconnects at once when the stream is not open', () => {
   const t = fakeTimer();
   let connects = 0;
@@ -1111,8 +1029,7 @@ test('makeReconnector resume clears the pending retry so the wake-up connects on
   const pending = t.count();
   r.resume(false);
   assert.equal(connects, 1);
-  // The armed timer must be cancelled, not merely forgotten: left running it
-  // would fire after the resume and open a second, duplicate stream.
+  // The armed timer must be cancelled, else it would open a duplicate stream.
   assert.deepEqual(t.cleared(), [pending]);
 });
 
@@ -1128,10 +1045,7 @@ test('makeReconnector resume returns the backoff to the base delay', () => {
   assert.equal(t.delays()[t.delays().length - 1], h.RECONNECT_BASE_DELAY_MS);
 });
 
-// A stream the browser is still retrying by itself never reaches schedule(),
-// so the outage is counted from the failures themselves — otherwise the case
-// that prompted this (a page that cannot reach the server at all) would never
-// register as offline.
+// A stream the browser retries itself never reaches schedule(), so the outage is counted from the failures.
 test('makeReconnector reports offline only once attempts keep failing', () => {
   const t = fakeTimer();
   const r = h.makeReconnector(() => {}, t.setTimer, t.clearTimer);
@@ -1169,13 +1083,10 @@ test('rosterAttentionRank floats only an enabled, unhealthy stack', () => {
     idle: { status: h.HEALTH.STOPPED },
   };
   assert.equal(h.rosterAttentionRank({ name: 'bad' }, health), 0);
-  // A disabled stack never floats — its unhealth is parked on purpose.
   assert.equal(h.rosterAttentionRank({ name: 'parked', disabled: true }, health), 1);
-  // The reporting-only states stay put (same rule as attentionStacks).
   assert.equal(h.rosterAttentionRank({ name: 'ok' }, health), 1);
   assert.equal(h.rosterAttentionRank({ name: 'warming' }, health), 1);
   assert.equal(h.rosterAttentionRank({ name: 'idle' }, health), 1);
-  // No live-health entry at all (poller off, or a never-deployed stack).
   assert.equal(h.rosterAttentionRank({ name: 'ghost' }, health), 1);
   assert.equal(h.rosterAttentionRank({ name: 'ghost' }, undefined), 1);
 });
@@ -1191,18 +1102,14 @@ test('rosterOrdered floats unhealthy stacks, preserving backend order within eac
     list.map((e) => {
       return e.name;
     });
-  // Stability is the contract: b before d (unhealthy, backend order kept), and
-  // a/c/e in backend order after them — never re-alphabetised.
+  // Stability is the contract: backend order kept within each group.
   assert.deepEqual(names(h.rosterOrdered(snap, health)), ['b', 'd', 'a', 'c', 'e']);
-  // A sorted copy: the snapshot itself must stay in backend order.
   assert.deepEqual(names(snap), ['a', 'b', 'c', 'd', 'e']);
-  // Nothing unhealthy → backend order verbatim.
   assert.deepEqual(names(h.rosterOrdered(snap, {})), ['a', 'b', 'c', 'd', 'e']);
   assert.deepEqual(h.rosterOrdered(undefined, health), []);
 });
 
-// A peers snapshot as applyPeers stores it: one fully-populated peer, and one
-// older peer whose fanned-in state predates every per-stack section.
+// A peers snapshot as applyPeers stores it: one full peer, one older peer predating every per-stack section.
 function peersFixture() {
   return {
     self: 'primary',
@@ -1227,13 +1134,10 @@ function peersFixture() {
 test('resolvePeerView finds the fanned-in peer, never self', () => {
   const peers = peersFixture();
   assert.equal(h.resolvePeerView(peers, 'primary', 'host-b').name, 'host-b');
-  // The primary itself never resolves to a peer view — its rows read the live
-  // local snapshots, not the fan-in.
   assert.equal(h.resolvePeerView(peers, 'primary', 'primary'), null);
   assert.equal(h.resolvePeerView(null, 'primary', 'host-b'), null); // single-host
   assert.equal(h.resolvePeerView(peers, 'primary', ''), null);
   assert.equal(h.resolvePeerView(peers, 'primary', 'ghost'), null);
-  // A snapshot without a peers list must not throw.
   assert.equal(h.resolvePeerView({ self: 'primary' }, 'primary', 'host-b'), null);
 });
 
@@ -1245,7 +1149,6 @@ test('per-host map resolvers return the self snapshot for self', () => {
   assert.equal(h.resolveHealthMap(peers, 'primary', 'primary', selfHealth), selfHealth);
   assert.equal(h.resolveHealthwatchMap(peers, 'primary', 'primary', selfWatch), selfWatch);
   assert.equal(h.resolveAppLinksMap(peers, 'primary', 'primary', selfLinks), selfLinks);
-  // Single-host instance: no peers snapshot at all, any host reads self.
   assert.equal(h.resolveHealthMap(null, '', '', selfHealth), selfHealth);
 });
 
@@ -1265,13 +1168,10 @@ test("per-host map resolvers read a peer's own fanned-in state", () => {
 test('per-host map resolvers tolerate an older peer missing the section', () => {
   const peers = peersFixture();
   const selfHealth = { app: { status: 'healthy' } };
-  // old-peer's state carries none of the per-stack sections — each resolver
-  // must fall to an empty map, never to the primary's own snapshot and never
-  // throw on the missing chain.
+  // Each resolver must fall to an empty map, never the primary's snapshot, never throw.
   assert.deepEqual(h.resolveHealthMap(peers, 'primary', 'old-peer', selfHealth), {});
   assert.deepEqual(h.resolveHealthwatchMap(peers, 'primary', 'old-peer', selfHealth), {});
   assert.deepEqual(h.resolveAppLinksMap(peers, 'primary', 'old-peer', selfHealth), {});
-  // A peer with no state at all (never yet polled) behaves the same.
   peers.peers.push({ name: 'fresh', url: 'https://fresh:8001' });
   assert.deepEqual(h.resolveHealthMap(peers, 'primary', 'fresh', selfHealth), {});
 });
@@ -1284,14 +1184,12 @@ test('resolveRepoWebURL links each host through its own forge', () => {
     h.resolveRepoWebURL(peers, 'primary', 'host-b', selfURL),
     'https://forge-b.example.com/o/r',
   );
-  // An older peer predating repo_web_url yields '' — plain-text SHAs, never a
-  // link through the wrong (primary's) forge.
+  // '' keeps SHAs plain text, never linked through the primary's forge.
   assert.equal(h.resolveRepoWebURL(peers, 'primary', 'old-peer', selfURL), '');
   assert.equal(h.resolveRepoWebURL(null, 'primary', 'primary', ''), '');
 });
 
 test('buildHostList puts self first and coerces peer flags to booleans', () => {
-  // Single host: exactly the self descriptor, always reachable, never stale.
   assert.deepEqual(h.buildHostList(null, 'primary'), [
     { name: 'primary', url: '', self: true, reachable: true, stale: false },
   ]);
@@ -1318,7 +1216,7 @@ test('buildHostList puts self first and coerces peer flags to booleans', () => {
     reachable: false,
     stale: true,
   });
-  // Missing flags coerce to booleans, not undefined — the renderers branch on them.
+  // Flags coerce to booleans; renderers branch on them.
   assert.deepEqual(list[3], {
     name: 'fresh',
     url: 'https://fresh:8001',
@@ -1326,11 +1224,8 @@ test('buildHostList puts self first and coerces peer flags to booleans', () => {
     reachable: false,
     stale: false,
   });
-  // A peers snapshot without a peers list must not throw.
   assert.deepEqual(h.buildHostList({ self: 'primary' }, 'primary').length, 1);
 });
-
-// ── Registry update resolver (ADR-0054) ──
 
 test('resolveUpdates returns the local snapshot for self and the fanned-in one for a peer', () => {
   const selfUpdates = { stacks: { gitea: { server: { latest: '1.22.6' } } } };
@@ -1353,8 +1248,7 @@ test('resolveUpdates returns the local snapshot for self and the fanned-in one f
 });
 
 test('rosterVersion — a service with an available update outranks the lead', () => {
-  // monitoring names none of its services, so without an update the cell can
-  // only report the count; the update makes grafana the one it can show.
+  // monitoring names none of its services; the update makes grafana the one shown.
   const services = [
     { name: 'prometheus', image: 'prom/prometheus:v3.1.0' },
     { name: 'grafana', image: 'grafana/grafana:11.6.0' },
@@ -1406,8 +1300,6 @@ test('rosterVersion — an update for a service the stack no longer runs falls b
   });
 });
 
-// ── Update filter + badge (ADR-0054 amendment) ──
-
 test('stackHasUpdate is true only for a non-empty update map', () => {
   assert.equal(h.stackHasUpdate({ web: { latest: '2' } }), true);
   assert.equal(h.stackHasUpdate({ web: { rebuilt: true } }), true);
@@ -1428,8 +1320,6 @@ test('updatePresetActive holds only while updates-only is the whole filter', () 
   assert.equal(h.updatePresetActive(false, ''), false);
 });
 
-// ── Log quick filters ──
-
 const logEntry = (level, msg, attrs) => ({ time: '2026-08-02T14:31:04Z', level, msg, attrs });
 
 test('logKind separates child-process output, the deploy lifecycle and everything else', () => {
@@ -1437,7 +1327,7 @@ test('logKind separates child-process output, the deploy lifecycle and everythin
     logKindOf('INFO', 'Container app-1  Recreated', { cmd: 'docker', stream: 'stdout' }),
     'output',
   );
-  // A cmd attr without a stream is not child output — the pairing is what marks it.
+  // The cmd+stream pairing is what marks child output.
   assert.equal(logKindOf('INFO', 'something', { cmd: 'docker' }), 'plain');
   assert.equal(logKindOf('INFO', 'deploying stack', { stack: 'gitea' }), 'deploy');
   assert.equal(logKindOf('INFO', 'run complete', { skipped: '29' }), 'deploy');
@@ -1463,20 +1353,16 @@ test('the severity filter is a threshold: the selected level and worse', () => {
     [info, warn, error, output].filter((e) => h.logQuickVisible(e, { sev, kinds: [], stacks: [] }));
 
   assert.equal(at('ALL').length, 4);
-  // A threshold can never hide a worse line behind a milder one — and only
-  // ALL shows child output, which carries no level of its own.
   assert.deepEqual(at('WARN'), [warn, error]);
   assert.deepEqual(at('ERROR'), [error]);
 });
 
 test('narrated outcome lines classify by outcome, not their record level', () => {
-  // The 2026-08-05 failure mode: the rollback outcome is WARN on the record,
-  // and a sticky `errors` chip hid it while showing the failure's ERROR lines.
+  // The 2026-08-05 failure mode: a rollback outcome is WARN, and a sticky `errors` chip hid it.
   const rolledBack = logEntry('WARN', 'deploy failed but rolled back', { stack: 'nextcloud' });
   assert.equal(h.logFilterSeverity(rolledBack), 'ERROR');
   assert.equal(h.logQuickVisible(rolledBack, { sev: 'ERROR', kinds: [], stacks: [] }), true);
 
-  // Every bad outcome lifts; the good outcome keeps its own level.
   assert.equal(h.logFilterSeverity(logEntry('ERROR', 'deploy failed', {})), 'ERROR');
   assert.equal(
     h.logFilterSeverity(
@@ -1485,7 +1371,6 @@ test('narrated outcome lines classify by outcome, not their record level', () =>
     'ERROR',
   );
   assert.equal(h.logFilterSeverity(logEntry('INFO', 'deploy complete', {})), 'INFO');
-  // An ordinary WARN line is not lifted — only outcome narrations classify.
   assert.equal(h.logFilterSeverity(logEntry('WARN', 'peer unreachable', {})), 'WARN');
 });
 
@@ -1500,9 +1385,7 @@ test('a run summary containing a failure or rollback classifies as errors-tier',
 test('isLogOutcome marks exactly the terminal outcome lines', () => {
   assert.equal(h.isLogOutcome(logEntry('INFO', 'deploy complete', {})), true);
   assert.equal(h.isLogOutcome(logEntry('WARN', 'deploy failed but rolled back', {})), true);
-  // A run summary counts only with a real outcome: the reconcile's no-op line
-  // (one per tick) must not crowd the pinned set — skipped is a deferral
-  // tally, not an outcome.
+  // The reconcile's no-op line (one per tick) must not crowd the pinned set; skipped is a deferral tally.
   assert.equal(h.isLogOutcome(logEntry('INFO', 'run complete', { deployed: '1' })), true);
   assert.equal(h.isLogOutcome(logEntry('INFO', 'run complete', { rolled_back: '2' })), true);
   assert.equal(h.isLogOutcome(logEntry('INFO', 'run complete', {})), false);
@@ -1510,7 +1393,6 @@ test('isLogOutcome marks exactly the terminal outcome lines', () => {
     h.isLogOutcome(logEntry('INFO', 'run complete', { deployed: '0', skipped: '21' })),
     false,
   );
-  // Lifecycle and child output are ring-only.
   assert.equal(h.isLogOutcome(logEntry('INFO', 'deploying stack', {})), false);
   assert.equal(h.isLogOutcome(logEntry('INFO', 'Recreated', { cmd: 'docker' })), false);
 });
@@ -1519,12 +1401,10 @@ test('mergeLogView folds evicted outcome lines back in chronological position', 
   const e = (id, msg) => ({ id, msg });
   const pinned = [e(1, 'deploy failed but rolled back'), e(5, 'deploy complete')];
   const ring = [e(4, 'a'), e(5, 'deploy complete'), e(6, 'b')];
-  // id 1 was evicted → merged back in front; id 5 is still in the ring → not duplicated.
   assert.deepEqual(
     h.mergeLogView(pinned, ring).map((x) => x.id),
     [1, 4, 5, 6],
   );
-  // An empty ring keeps every pinned line; no pinned lines keeps the ring as-is.
   assert.deepEqual(
     h.mergeLogView(pinned, []).map((x) => x.id),
     [1, 5],
@@ -1553,9 +1433,7 @@ test('kind and stack filters are membership tests, and an empty set means no res
     other,
   ]);
   assert.deepEqual(show({ sev: 'ALL', kinds: [], stacks: ['gitea'] }), [deploy, output]);
-  // The axes compose: a stack plus a kind narrows on both.
   assert.deepEqual(show({ sev: 'ALL', kinds: ['deploy'], stacks: ['gitea'] }), [deploy]);
-  // An entry with no stack attr is not a member of any stack filter.
   assert.deepEqual(show({ sev: 'ALL', kinds: [], stacks: ['immich'] }), [other]);
 });
 
@@ -1578,12 +1456,9 @@ test('parseLogFilters falls back to unfiltered for anything it cannot trust', ()
   assert.deepEqual(h.parseLogFilters('not json'), h.DEFAULT_LOG_FILTERS);
   assert.deepEqual(h.parseLogFilters('[1,2]'), h.DEFAULT_LOG_FILTERS);
   assert.deepEqual(h.parseLogFilters('"a string"'), h.DEFAULT_LOG_FILTERS);
-  // An unknown severity would otherwise hide every line with no way to tell why.
   assert.equal(h.parseLogFilters('{"sev":"LOUD"}').sev, 'ALL');
-  // A level with no chip is not a filter a viewer could have set or clear.
   assert.equal(h.parseLogFilters('{"sev":"DEBUG"}').sev, 'ALL');
   assert.equal(h.parseLogFilters('{"sev":"INFO"}').sev, 'ALL');
-  // Unknown kinds are dropped; a stray non-string never reaches the predicate.
   assert.deepEqual(h.parseLogFilters('{"kinds":["deploy","nonsense",7]}').kinds, ['deploy']);
   assert.deepEqual(h.parseLogFilters('{"stacks":["gitea","",null]}').stacks, ['gitea']);
 });
@@ -1592,8 +1467,6 @@ test('parseLogFilters round-trips a state the UI wrote', () => {
   const state = { sev: 'WARN', kinds: ['output'], stacks: ['gitea', 'immich'] };
   assert.deepEqual(h.parseLogFilters(JSON.stringify(state)), state);
 });
-
-// ── Log narrative (mirrors internal/prettylog) ──
 
 const nar = (msg, attrs) => h.logNarrative({ level: 'INFO', msg, attrs: attrs || {} });
 
@@ -1612,13 +1485,10 @@ test('the run summary drops zero counts and takes its tone from the worst outcom
     n.segments.map((s) => s.text),
     ['1 deployed', '1 rolled back', '29 skipped'],
   );
-  // A rollback is worse than a success, so the line reads as a rollback.
   assert.equal(n.tone, 'roll');
   assert.equal(n.glyph, '↺');
 
-  // A failure outranks everything else.
   assert.equal(nar('run complete', { ...all, failed: '1' }).tone, 'bad');
-  // Nothing but skips is the idle case, and says so instead of listing a zero.
   const idle = nar('run complete', {
     deployed: '0',
     rolled_back: '0',
@@ -1656,7 +1526,6 @@ test('failure lines carry the error and the tone that matches it', () => {
     nar('deploy failed, rollback ran but stack is still unhealthy', { stack: 'arr' }).tone,
     'bad',
   );
-  // No err attr means no trailing detail, not a dangling dash.
   assert.equal(nar('deploy failed', { stack: 'arr' }).dim, '');
 });
 
@@ -1664,7 +1533,6 @@ test('a changed file carries its diff so the pane can render it like the console
   const n = nar('file changed', { file: 'flake.nix', diff: '@@ -1 +1 @@\n-old\n+new\n' });
   assert.equal(n.dim, 'flake.nix');
   assert.match(n.diff, /\+new/);
-  // Without a diff attr the line is just the file name — no empty block.
   assert.equal(nar('file changed', { file: 'flake.lock' }).diff, '');
 });
 
@@ -1701,8 +1569,6 @@ test('a message with no narrative falls back rather than being dropped', () => {
 });
 
 test('classifyDiffLine already covers the log block, so it is not reimplemented', () => {
-  // The log's inline diff reuses the diff panel's classifier, which keeps the
-  // two renderings of the same content visually identical.
   assert.equal(h.classifyDiffLine('+++ b/flake.nix'), 'diff-meta');
   assert.equal(h.classifyDiffLine('@@ -1,2 +1,2 @@'), 'diff-hunk');
   assert.equal(h.classifyDiffLine('+added'), 'diff-add');
@@ -1718,7 +1584,6 @@ test('recentIncidentCount ages records out of the 24h window on the client clock
     { stack: 'web', status: 'failed', at: '2026-08-04T11:30:00Z' }, // 24.5h — aged out
   ];
   assert.equal(h.recentIncidentCount(incidents, now), 2);
-  // Six hours later the 23h record has aged out too — no republish needed.
   assert.equal(h.recentIncidentCount(incidents, now + 6 * 3600 * 1000), 1);
   assert.equal(h.recentIncidentCount([], now), 0);
   assert.equal(h.recentIncidentCount(null, now), 0);
@@ -1731,20 +1596,15 @@ test('incidentBadgeLabel pluralises', () => {
 
 test('incidentPresetActive is true only for the badge preset alone', () => {
   const bad = ['failed', 'rolled_back', 'rolled_back_unhealthy', 'heal_exhausted'];
-  // The preset itself, in any order — a second click deactivates it.
   assert.equal(h.incidentPresetActive(bad, '', bad), true);
   assert.equal(h.incidentPresetActive(bad.slice().reverse(), '', bad), true);
-  // A narrower or wider chip selection is the operator's own filter: the badge
-  // re-applies its preset instead of clearing what they built.
+  // A changed selection is the operator's own: the badge re-applies instead of clearing.
   assert.equal(h.incidentPresetActive(['failed'], '', bad), false);
   assert.equal(h.incidentPresetActive(bad.concat(['success']), '', bad), false);
   assert.equal(h.incidentPresetActive([], '', bad), false);
-  // A name query on top means the view is narrower than the badge promised.
   assert.equal(h.incidentPresetActive(bad, 'web', bad), false);
 });
 
-// ── foldAuditRecords (deploy-history fold) ─────────────────────────────────
-// Records are newest-first, like the audit API returns them.
 function rec(status, day, extra) {
   return Object.assign(
     {
@@ -1760,7 +1620,6 @@ function rec(status, day, extra) {
 test('foldAuditRecords folds a run of routine outcomes into one summary item', () => {
   const records = [rec('success', 9), rec('success', 8), rec('success', 7), rec('success', 6)];
   const items = h.foldAuditRecords(records);
-  // The newest record always stays a line of its own; the rest is one run.
   assert.deepEqual(
     items.map((it) => it.kind),
     ['record', 'run'],
@@ -1770,10 +1629,7 @@ test('foldAuditRecords folds a run of routine outcomes into one summary item', (
 });
 
 test('foldAuditRecords leaves a short run line-by-line', () => {
-  // Two rows collapsing into a summary line saves one line and hides two
-  // commits — below AUDIT_FOLD_MIN nothing is folded. Built from the constant
-  // so the case follows it rather than drifting from it: the newest record is
-  // always expanded, so a run one short of the threshold needs MIN records.
+  // Built from the constant: the newest is always expanded, so one short of the threshold needs MIN records.
   const records = [];
   for (let d = 0; d < h.AUDIT_FOLD_MIN; d++) records.push(rec('success', 9 - d));
   const items = h.foldAuditRecords(records);
@@ -1807,7 +1663,6 @@ test('foldAuditRecords keeps the record below an incident expanded as its contex
     rec('success', 16),
   ];
   const items = h.foldAuditRecords(records);
-  // failed · the success that preceded it · then the rest folded.
   assert.deepEqual(
     items.map((it) => it.kind),
     ['record', 'record', 'run'],
@@ -1883,8 +1738,6 @@ test('foldAuditRecords folds a repeat of one incident, keeping the newest expand
     rec('success', 16),
   ];
   const items = h.foldAuditRecords(records);
-  // The newest rollback stays a full row; the three identical repeats fold;
-  // the success below the run is still its context.
   assert.deepEqual(
     items.map((it) => it.kind),
     ['record', 'run', 'record'],
@@ -1902,8 +1755,6 @@ test('foldAuditRecords never merges incidents that failed differently', () => {
     rec('failed', 18, { error: 'image pull denied' }),
   ];
   const items = h.foldAuditRecords(records);
-  // A different cause is information, so only the matching pair could fold —
-  // and a single repeat is not worth a summary line.
   assert.deepEqual(
     items.map((it) => it.kind),
     ['record', 'record', 'record'],
@@ -1912,7 +1763,6 @@ test('foldAuditRecords never merges incidents that failed differently', () => {
 
 test('foldAuditRecords leaves a lone incident repeat expanded', () => {
   const boom = { error: 'same cause' };
-  // One repeat below the expanded failure — one short of AUDIT_FOLD_INCIDENT_MIN.
   const records = [rec('failed', 20, boom)];
   for (let d = 1; d < h.AUDIT_FOLD_INCIDENT_MIN; d++) records.push(rec('failed', 20 - d, boom));
   const items = h.foldAuditRecords(records);
@@ -1924,8 +1774,6 @@ test('foldAuditRecords leaves a lone incident repeat expanded', () => {
 });
 
 test('foldAuditRecords folds a repeat of errorless incidents too', () => {
-  // Older records can carry no error text at all; identical-by-status is then
-  // the whole identity, and the repeat is just as unreadable.
   const items = h.foldAuditRecords([
     rec('heal_exhausted', 20),
     rec('heal_exhausted', 19),
@@ -1938,8 +1786,6 @@ test('foldAuditRecords folds a repeat of errorless incidents too', () => {
   );
   assert.equal(items[1].records.length, 3);
 });
-
-// --- repeatNote (ADR-0056) ---
 
 test('repeatNote is null for an outcome that happened once', () => {
   assert.equal(h.repeatNote({ status: 'failed', timestamp: '2026-08-18T02:43:00Z' }), null);
@@ -1958,7 +1804,6 @@ test('repeatNote counts a collapsed run and spans its first and last occurrence'
   assert.equal(note.count, 199);
   assert.equal(note.label, '×199');
   assert.match(note.title, /199 identical failures/);
-  // Both ends of the run are named, so the reader can see how long it has stood.
   assert.match(note.title, /→/);
 });
 
@@ -1998,7 +1843,6 @@ test('rosterLastDeploy carries time and commit only for a settled past deploy', 
   const entry = { name: 'web', last_status: 'success', last_at: 'T', last_commit: 'abc1234' };
   assert.deepEqual(h.rosterLastDeploy(entry, false), { at: 'T', commit: 'abc1234' });
   const none = { at: '', commit: '' };
-  // In flight, the last deploy is about to be replaced: the row shows neither.
   assert.deepEqual(h.rosterLastDeploy(entry, true), none);
   assert.deepEqual(h.rosterLastDeploy({ ...entry, disabled: true }, false), none);
   assert.deepEqual(h.rosterLastDeploy({ name: 'new' }, false), none);
@@ -2014,7 +1858,6 @@ test('detailSelection keys a row by view, host, stack and deploy event', () => {
     ),
     { view: 'deploys', host: 'b', stack: 'web', eventId: '42', tab: 'deploy' },
   );
-  // A local roster row carries neither a host nor an event.
   assert.deepEqual(
     h.detailSelection(h.DETAIL_VIEW.stacks, { stack: 'web' }, h.DETAIL_TAB.overview),
     {
@@ -2031,7 +1874,6 @@ test('detailMatchesRow finds the selected row again after a rebuild', () => {
   const sel = h.detailSelection(h.DETAIL_VIEW.stacks, { stack: 'web' }, h.DETAIL_TAB.overview);
   assert.equal(h.detailMatchesRow(sel, { stack: 'web' }), true);
   assert.equal(h.detailMatchesRow(sel, { stack: 'db' }), false);
-  // The same stack name on a peer host is another row.
   assert.equal(h.detailMatchesRow(sel, { stack: 'web', host: 'b' }), false);
   const peer = h.detailSelection(
     h.DETAIL_VIEW.stacks,
@@ -2039,7 +1881,6 @@ test('detailMatchesRow finds the selected row again after a rebuild', () => {
     h.DETAIL_TAB.overview,
   );
   assert.equal(h.detailMatchesRow(peer, { stack: 'web', host: 'b' }), true);
-  // A deploy selection names its event: another row of the same stack is not it.
   const dep = h.detailSelection(
     h.DETAIL_VIEW.deploys,
     { stack: 'web', eventId: '7' },
@@ -2053,9 +1894,7 @@ test('detailMatchesRow finds the selected row again after a rebuild', () => {
 test('detailTabClick switches between the hooks and rollout pseudo-tabs', () => {
   const { hooks, rollout } = h.DETAIL_TAB;
   const { history, triggers } = h.STACK_TAB;
-  // From a strip tab, a pseudo-tab opens and the strip tab is remembered.
   assert.deepEqual(h.detailTabClick(history, '', hooks, true), { want: hooks, lastTab: history });
-  // One pseudo-tab to the other keeps the remembered strip tab, not the pseudo-tab.
   assert.deepEqual(h.detailTabClick(hooks, history, rollout, true), {
     want: rollout,
     lastTab: history,
@@ -2064,12 +1903,10 @@ test('detailTabClick switches between the hooks and rollout pseudo-tabs', () => 
     want: hooks,
     lastTab: history,
   });
-  // A second click on the open pseudo-tab returns to the strip tab.
   assert.deepEqual(h.detailTabClick(rollout, history, rollout, true), {
     want: history,
     lastTab: history,
   });
-  // A strip tab click goes there and remembers the tab it left.
   assert.deepEqual(h.detailTabClick(triggers, history, history, false), {
     want: history,
     lastTab: triggers,
@@ -2427,7 +2264,6 @@ test('deployVerdict: a retry after a rollback names the rollback it supersedes',
   assert.equal(v[0].tone, 'rollback');
   assert.equal(v[0].head, 'Retry after a rollback.');
   assert.deepEqual(v[0].action, { kind: 'rollback', id: '42' });
-  // An evicted rollback still links: to the stack's history instead.
   const evicted = h.deployVerdict({ status: 'success', follows_rollback: true });
   assert.deepEqual(evicted[0].action, { kind: 'rollback', id: '' });
 });
@@ -2652,7 +2488,6 @@ test('deployRowCause: every other outcome has no cause line', () => {
   }
 });
 
-// ── foldDeployRows / day separators (Deploys list) ─────────────────────────
 function drow(stack, status, extra) {
   return Object.assign(
     { stack, host: 'h', status, kind: 'image', key: stack + status, open: false },
@@ -2714,7 +2549,6 @@ test('foldDeployRows never folds failures, rollbacks, blocked or queued rows', (
 });
 
 test('foldDeployRows sees only the rows the caller kept, so a filter acts before the fold', () => {
-  // A failure between two successes breaks the run only while it is visible.
   const all = [
     drow('g', 'success'),
     drow('g', 'success'),
