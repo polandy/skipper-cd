@@ -5,7 +5,7 @@ Generates the preview cards for the **"skipper-cd Design System"** project on
 `internal/ui/UI_SPEC.md`.
 
 ```
-python3 gen_ds.py     # writes 12 self-contained HTML cards to dist/
+python3 gen_ds.py     # writes self-contained HTML cards to dist/
 ```
 
 Each card is a standalone HTML file with a first-line

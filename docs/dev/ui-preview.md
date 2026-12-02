@@ -95,16 +95,15 @@ fails at once; the registry stub and the peer are on loopback, which Go never
 proxies. Without it the update check asks Docker Hub about the `postgres`/`redis`
 services of the two demo stacks on every run, and a slow answer (each request may
 take up to 15 s to time out) leaves the markers missing when the smoke reads
-them. Those services now log an `update check failed … connection refused` line
+them. Those services log an `update check failed … connection refused` line
 per check instead; that is expected.
 
 CI runs it on **every** push, with no path filter. It is skipper's startup smoke
 test first — nothing else asserts that the binary boots and serves with a
 full-featured config (discovery, peers, hooks, icons, health watch and self-heal
 together) — and the guard on this fixture second. The filter is deliberately
-absent: the last time this fixture broke it was a key rename in
-`internal/config`, not an edit to the script, so anything narrower would have
-missed it.
+absent: a key rename in `internal/config` breaks this fixture without touching
+the script.
 
 ## Relationship to the e2e harness
 
@@ -119,6 +118,4 @@ option-driven (one shape per mask, ~30 toggles), this one is a single fixed
 scenario. A shared builder would be the union of both, re-implementing in JS what
 `internal/config` already validates. What keeps this one honest instead is that
 the preview runs `skipper -validate` against its generated config before booting,
-so a renamed or mistyped key fails here with one actionable line — the check that
-replaced the old "keep the two in rough sync" instruction, which is exactly what
-rotted.
+so a renamed or mistyped key fails here with one actionable line.
