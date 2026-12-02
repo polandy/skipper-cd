@@ -20,11 +20,8 @@ on:
       - "internal/ui/**"
       - "e2e/ui/**"
 
-# Allow the deploy job to publish to Pages via OIDC.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   # Same pinned Playwright container as the UI e2e job, so the rendering is identical.
@@ -35,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # Tags, so the shot's header shows a real version.
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -72,6 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Without them the strict build fails, which is the intended gate.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -92,6 +92,10 @@ jobs:
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Publishes to Pages via OIDC.
+    permissions:
+      pages: write
+      id-token: write
     # Job-scoped: a workflow-level group keeps one pending run, so two PRs would cancel each other's gate.
     concurrency:
       group: pages

@@ -1,14 +1,61 @@
 version: 2
+# One grouped PR per ecosystem and week for patch/minor; a major stays its own PR.
+# The cooldown lets a fresh release age a week before it is proposed.
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      gomod:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docker:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /internal/ui/static
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      ui-dev:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /e2e/ui
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # Playwright is pinned to the browser image and the Nix driver (make check-playwright-pin): bump it by hand.
+    ignore:
+      - dependency-name: "@playwright/test"
+    groups:
+      e2e-dev:
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /docs/user
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docs:
+        update-types: [minor, patch]

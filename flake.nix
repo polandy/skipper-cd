@@ -68,6 +68,8 @@
               pkgs.git-lfs
               pkgs.golangci-lint # CI pins v2.12
               pkgs.govulncheck
+              pkgs.actionlint
+              pkgs.zizmor
               pkgs.trivy # image CVE scan (needs a running dockerd — see make)
               # Same Node major as CI's setup-node.
               pkgs.nodejs_24

@@ -1,8 +1,8 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons
 
 # Everything CI runs that needs no docker daemon.
-ci: test vendor-check check-action-pins ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
+ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
 
 ## --- test job -------------------------------------------------------------
 # `./...` would also pick up stray .go files in npm's node_modules and skew coverage.
@@ -124,6 +124,12 @@ check-baselines:
 # Actions by commit SHA, Dockerfile base images by digest (a tag can be moved).
 check-action-pins:
 	@scripts/check-action-pins.sh
+
+## --- lint-workflows (own CI job) ------------------------------------------
+# actionlint for syntax and shell, zizmor for workflow security (medium and up).
+lint-workflows:
+	actionlint
+	zizmor --offline --min-severity medium .github
 
 ## --- check-no-sleeps (part of the ui-unit job) ----------------------------
 # A fixed wait flakes on a loaded runner and hides that the UI publishes no state to assert on.
