@@ -1,12 +1,4 @@
-// app-clog.js — the container-logs panel (ADR-0037), the first view file cut
-// out of the app script (ADR-0035 amendment). Attaches its API as App.clog; reads the
-// per-host resolvers from App.resolve and the log-line renderer from App.logs.
-//
-// A live `docker compose logs` panel opened from a logs icon, per stack
-// (merged services) and per container. One log open at a time; the panel
-// streams from /api/container-logs via EventSource and trails the row/line it
-// was opened from. Controls: live/pause, auto-scroll, wrap, in-log search,
-// fullscreen.
+// app-clog.js — the container-logs panel (ADR-0037): live `docker compose logs` over /api/container-logs, one open at a time, trailing the row/line it opened from. Attached as App.clog (ADR-0035 amendment); reads App.resolve and App.logs.
 App.clog = (function () {
   const { healthMapFor } = App.resolve;
   const CLOG_ICONS = {
@@ -26,9 +18,8 @@ App.clog = (function () {
     key = null;
   let selected = [],
     curStack = '',
-    curHost = ''; // selected = [] → whole stack; else the chosen service subset
-  // 'container' streams docker compose logs; 'skipper' streams /api/logs
-  // filtered to the stack — the hook output (ADR-0038), in the same panel.
+    curHost = '';
+  // 'container' streams docker compose logs; 'skipper' streams /api/logs filtered to the stack (ADR-0038).
   let mode = 'container';
   let follow = true,
     paused = false,
@@ -48,10 +39,7 @@ App.clog = (function () {
     }
   }
 
-  // A stream error, applied to both ends of the panel. The footer says what
-  // happened; the live/pause pill has to follow, or a closed stream keeps a
-  // green "live" next to a footer saying it is closed — and its toggle would
-  // put "live · streaming" back on a stream that is gone.
+  // The live/pause pill must follow a stream error, or a closed stream keeps a green "live" and its toggle would resurrect "live · streaming".
   function applyStreamError(readyState) {
     if (!panel) return;
     const s = clogStreamStatus(readyState);
@@ -62,19 +50,15 @@ App.clog = (function () {
     live.querySelector('.clog-ltxt').textContent = s.closed ? 'closed' : paused ? 'paused' : 'live';
   }
 
-  // The stack's services, from the (peer-aware) health snapshot at open time.
   function servicesFor() {
     const h = healthMapFor(curHost)[curStack];
     return (h && h.services) || [];
   }
-  // A stack with fewer than two services has nothing to filter, so the
-  // per-service control is suppressed (only in container mode, never hooks).
+  // Fewer than two services: nothing to filter (container mode only, never hooks).
   function hasServiceFilter() {
     return mode === 'container' && servicesFor().length >= 2;
   }
 
-  // The scope label in the header: whole stack, one service, a short list, or
-  // an "N services" count once the list would get long.
   function scopeText() {
     if (!selected.length) return curStack + ' · all services';
     if (selected.length === 1) return curStack + ' / ' + selected[0];
@@ -82,14 +66,11 @@ App.clog = (function () {
     return curStack + ' / ' + selected.length + ' services';
   }
 
-  // Empty string when there is nothing to filter, so the head shows no filter
-  // tool either.
   function svcRowHTML() {
     if (!hasServiceFilter()) return '';
     return clogSvcsHTML(servicesFor(), selected);
   }
 
-  // Reflect the current selection onto the chips + scope label after a toggle.
   function syncChips() {
     if (!panel) return;
     panel.querySelectorAll('.clog-svcs .clog-chip').forEach(function (x) {
@@ -103,9 +84,7 @@ App.clog = (function () {
     if (sc) sc.textContent = '· ' + scopeText();
   }
 
-  // decorate splits a compose log line into service prefix (merged view),
-  // leading RFC3339 timestamp (--timestamps) and message, colouring each and
-  // tinting error/warn lines. Everything is escaped — no HTML from the child.
+  // Everything is escaped — no HTML from the child.
   function decorate(data) {
     let svc = '',
       rest = data;
@@ -197,8 +176,6 @@ App.clog = (function () {
     if (follow) toBottom();
   }
 
-  // Render one /api/logs entry (skipper mode) via the shared renderLogLine,
-  // tagged .clog-ln so the panel's search/wrap/scroll apply.
   function appendSkipperLine(entry) {
     if (paused) return;
     const ln = App.logs.renderLogLine(entry);
@@ -220,7 +197,6 @@ App.clog = (function () {
     }
     setStat('live · streaming', paused ? 'paused' : '');
     if (mode === 'skipper') {
-      // Hook log: skipper's own stream, filtered to the stack's attributed lines.
       es = new EventSource('/api/logs');
       es.addEventListener('log', function (ev) {
         if (!panel || !panel.isConnected) {
@@ -244,8 +220,7 @@ App.clog = (function () {
       };
       return;
     }
-    // A peer's logs stream through the primary's proxy (the browser can't reach
-    // the peer cross-origin, ADR-0048); a local stack hits the endpoint directly.
+    // A peer's logs stream through the primary's proxy (cross-origin, ADR-0048); a local stack hits the endpoint directly.
     let url = curHost
       ? '/api/peers/' +
         encodeURIComponent(curHost) +
@@ -259,7 +234,7 @@ App.clog = (function () {
       if (!panel || !panel.isConnected) {
         close();
         return;
-      } // dropped by a re-render
+      }
       appendLine(ev.data);
     };
     es.onerror = function (ev) {
@@ -319,7 +294,7 @@ App.clog = (function () {
   function wire() {
     const live = panel.querySelector('.clog-live');
     live.addEventListener('click', function () {
-      if (this.classList.contains('dead')) return; // nothing left to pause
+      if (this.classList.contains('dead')) return;
       paused = !paused;
       this.classList.toggle('paused', paused);
       this.querySelector('.clog-ltxt').textContent = paused ? 'paused' : 'live';
@@ -368,11 +343,10 @@ App.clog = (function () {
         b.classList.add('active');
         tail = parseInt(b.dataset.tail, 10) || 200;
         body.innerHTML = '';
-        connect(); // re-pull the backlog at the new size
+        connect();
       });
     });
-    // Service chips toggle membership in the selected set; "all" clears it.
-    // Each change re-pulls the backlog at the new scope (like the tail buttons).
+    // Service chips toggle the selected set ("all" clears it); each change re-pulls the backlog at the new scope.
     panel.querySelectorAll('.clog-svcs .clog-chip').forEach(function (c) {
       c.addEventListener('click', function () {
         const svc = c.dataset.svc;
@@ -390,10 +364,7 @@ App.clog = (function () {
     });
   }
 
-  // The panel lives inside <main>, which has its own stacking context
-  // (z-index:1), so a high z-index alone can't lift a fullscreen overlay above
-  // the sticky header. Reparent it to <body> for the duration, leaving a
-  // comment where it belongs so exit can restore it.
+  // <main> is its own stacking context (z-index:1), so a high z-index can't lift a fullscreen overlay above the sticky header; reparent to <body>, leaving a placeholder for exit.
   function fullscreen(on) {
     const b = panel.querySelector('.clog-tool[data-clog="fs"]');
     if (on) {
@@ -410,7 +381,7 @@ App.clog = (function () {
     panel.classList.remove('clog-fullscreen');
     if (b) b.classList.remove('on');
     if (fsHolder && fsHolder.parentNode) {
-      fsHolder.replaceWith(panel); // back to its row
+      fsHolder.replaceWith(panel);
       fsHolder = null;
     } else if (fsHolder) {
       fsHolder = null;
@@ -432,7 +403,6 @@ App.clog = (function () {
     );
   }
 
-  // buttonFor finds the open key's container-log button among scope's re-rendered rows.
   function buttonFor() {
     const want = key.split('\n');
     return Array.prototype.find.call(
@@ -447,7 +417,6 @@ App.clog = (function () {
     );
   }
 
-  // reattach moves a log panel a row rebuild dropped under its new button, or closes it when none is left.
   function reattach() {
     if (!panel || mode !== 'container') return;
     const spot = fsHolder || panel;
@@ -468,7 +437,7 @@ App.clog = (function () {
     if (key === newKey) {
       close();
       return;
-    } // same icon → toggle closed
+    }
     close();
     btn = button;
     key = newKey;
@@ -488,8 +457,7 @@ App.clog = (function () {
     connect();
   }
 
-  // Open this stack's hook log inline in skipper mode (ADR-0038); toggle closed
-  // on a second click.
+  // Open this stack's hook log inline in skipper mode (ADR-0038); a second click closes it.
   function openHookLog(button, stack) {
     const newKey = `${stack}\n#hook`;
     if (key === newKey) {
@@ -544,16 +512,14 @@ App.clog = (function () {
     selected = [];
   }
 
-  // Type-to-search: while a log is open, a printable key routes into the
-  // in-log search, overriding the deploys/stacks type-to-search. Capture phase
-  // + stopImmediatePropagation so it wins over those document keydown listeners.
+  // Capture phase + stopImmediatePropagation so it wins over the deploys/stacks type-to-search.
   document.addEventListener(
     'keydown',
     function (e) {
-      if (!panel) return; // no log open → leave default search
+      if (!panel) return;
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const input = panel.querySelector('.clog-search input');
-      if (e.target === input) return; // already in the log search → native typing
+      if (e.target === input) return;
       const tag = (e.target && e.target.tagName) || '';
       if (
         tag === 'INPUT' ||
