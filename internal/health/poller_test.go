@@ -34,9 +34,7 @@ type fakeContainer struct {
 	ExitCode                                            int
 }
 
-// dockerHost answers the poller's `docker ps` with every container and its
-// `docker inspect` with the ones whose IDs it is asked for, in the shapes
-// listArgs/inspectArgs request.
+// dockerHost answers the poller's ps and inspect calls in the shapes listArgs/inspectArgs request.
 func dockerHost(containers ...fakeContainer) *fakeOutputter {
 	return &fakeOutputter{fn: func(args []string) ([]byte, error) {
 		var b strings.Builder
@@ -198,9 +196,6 @@ func TestPoller_ReportsRunningImagePerServiceSortedByContainerName(t *testing.T)
 }
 
 func TestPoller_MarksOnDemandContainersByName(t *testing.T) {
-	// monica-style stack: the on-demand app container was stopped by skipper
-	// after the deploy (exit 137), a sibling keeps running. The stack must read
-	// stopped-not-unhealthy for the app and healthy overall.
 	out := dockerHost(
 		fakeContainer{ID: "1", WorkingDir: "/repo/monica", Service: "app", Name: "monica-app", State: "exited", ExitCode: 137},
 		fakeContainer{ID: "2", WorkingDir: "/repo/monica", Service: "db", Name: "monica-db", State: "running", Health: "healthy"},
@@ -229,8 +224,6 @@ func TestPoller_MarksOnDemandContainersByName(t *testing.T) {
 }
 
 func TestPoller_OnDemandMarkingStaysWithItsStack(t *testing.T) {
-	// Two stacks sharing one project dir see the same containers; one stack's
-	// on_demand_containers must not leak into the other's classification.
 	out := dockerHost(fakeContainer{ID: "1", WorkingDir: "/srv/shared", Service: "job", Name: "job", State: "exited", ExitCode: 1})
 
 	got := pollStacks(out,
@@ -268,8 +261,6 @@ func TestPoller_UnknownWhenInspectFailsWithoutOutput(t *testing.T) {
 }
 
 func TestPoller_ContainerMissingFromInspectIsUnknownNotDropped(t *testing.T) {
-	// A container listed but absent from the inspect output (removed in between,
-	// or a template docker could not execute for it) is unread, not stopped.
 	host := dockerHost(healthyIn("/repo/app", "app"), healthyIn("/repo/app", "worker"))
 	out := &fakeOutputter{fn: func(args []string) ([]byte, error) {
 		if args[0] == "inspect" {

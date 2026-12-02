@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// fakeRegistry answers Tags/ManifestDigest from canned maps keyed by the image
-// reference as the checker passes it, and records every call.
+// fakeRegistry answers from canned maps and records every call.
 type fakeRegistry struct {
 	tags        map[string][]string
 	digests     map[string]string
@@ -44,8 +43,7 @@ func (f *fakeRegistry) ManifestDigest(_ context.Context, ref string) (string, er
 	return d, nil
 }
 
-// fakeInspector answers `docker image inspect` reads from a canned map keyed
-// by the image name argument (the last argv element).
+// fakeInspector answers docker image inspect keyed by the last argv element.
 type fakeInspector struct {
 	repoDigests map[string]string // image name → raw JSON output
 	calls       [][]string
@@ -61,8 +59,7 @@ func (f *fakeInspector) Output(_ context.Context, dir, name string, args ...stri
 	return []byte(out + "\n"), nil
 }
 
-// testChecker builds a Checker over fixed running images with everything else
-// fake; override fields on the returned Config before New for special cases.
+// testConfig builds a Config over fixed running images with everything else fake.
 func testConfig(running map[string]map[string]string, reg *fakeRegistry, out *fakeInspector) Config {
 	return Config{
 		Registry:  reg,
@@ -120,8 +117,6 @@ func TestRunOnce_RebuiltViaDigestForFloatingTag(t *testing.T) {
 	if got != want {
 		t.Errorf("update = %+v, want %+v", got, want)
 	}
-	// The local digest comes from docker image inspect on the tag (without the
-	// short-id suffix).
 	if len(out.calls) != 1 || out.calls[0][len(out.calls[0])-1] != "traefik:v3.1" {
 		t.Errorf("inspect calls = %v", out.calls)
 	}
@@ -191,8 +186,6 @@ func TestRunOnce_NonVersionTagSkipsTagListing(t *testing.T) {
 }
 
 func TestRunOnce_LocallyBuiltImageIsSkipped(t *testing.T) {
-	// A build: service's image exists only locally: no RepoDigests, and the
-	// registry knows nothing about it. No claim is made.
 	reg := &fakeRegistry{}
 	out := &fakeInspector{repoDigests: map[string]string{"myapp:latest": `[]`}}
 	c := New(testConfig(map[string]map[string]string{
@@ -291,8 +284,6 @@ func TestNotify_ClearedUpdateReAlertsWhenItReturns(t *testing.T) {
 
 	c.RunOnce(context.Background())
 
-	// The operator applies the update: the running tag moves, nothing newer,
-	// and the running digest matches the registry — a clean no-update check.
 	running["gitea"]["server"] = "gitea/gitea:1.22.6"
 	reg.tags["gitea/gitea:1.22.6"] = []string{"1.22.3", "1.22.6"}
 	reg.digests = map[string]string{"gitea/gitea:1.22.6": "sha256:x"}
@@ -384,8 +375,6 @@ func TestRunOnceIfChanged_SkipsWhileRunningImagesAreUnchanged(t *testing.T) {
 		t.Errorf("registry was consulted on a skipped nudge: %v", reg.tagCalls)
 	}
 
-	// A deploy moved a service: the nudge re-checks, so an applied update's
-	// marker clears now, not at the next tick up to a full interval later.
 	running["gitea"]["server"] = "gitea/gitea:1.22.6"
 	reg.tags["gitea/gitea:1.22.6"] = []string{"1.22.3", "1.22.6"}
 	reg.digests = map[string]string{"gitea/gitea:1.22.6": "sha256:x"}
@@ -405,8 +394,7 @@ func TestRunOnceIfChanged_FirstCallRuns(t *testing.T) {
 	}
 }
 
-// Now nil must be defaulted at construction, or RunOnce panics stamping
-// CheckedAt. A non-zero stamp is the positive signal that the default applied.
+// A non-zero CheckedAt is the positive signal the default clock applied.
 func TestNew_DefaultsTheClock(t *testing.T) {
 	c := New(Config{Running: func() map[string]map[string]string { return nil }})
 
@@ -417,9 +405,7 @@ func TestNew_DefaultsTheClock(t *testing.T) {
 	}
 }
 
-// A non-positive interval must run once and return rather than block on a
-// zero-duration ticker (time.NewTicker panics on one). OnChange is the signal
-// the single run happened.
+// time.NewTicker panics on zero; OnChange signals the single run.
 func TestRun_NonPositiveIntervalRunsOnceAndReturns(t *testing.T) {
 	for _, interval := range []time.Duration{0, -time.Minute} {
 		t.Run(interval.String(), func(t *testing.T) {
@@ -439,8 +425,6 @@ func TestRun_NonPositiveIntervalRunsOnceAndReturns(t *testing.T) {
 	}
 }
 
-// Every way checkService can refuse to make a claim, or fail outright. The
-// recorded registry calls pin which step each case ends at.
 func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 	registryDown := errors.New("registry down")
 	isRegistryDown := func(err error) bool { return errors.Is(err, registryDown) }
@@ -476,8 +460,7 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 			wantTagCalls: 1,
 		},
 		{
-			// A non-version tag skips the tag listing, so the registry error
-			// surfaces from the digest lookup instead.
+			// A non-version tag skips the tag listing, so the error surfaces from the digest lookup.
 			name:            "manifest digest failure errors",
 			ref:             "redis:latest@40c2d6f1d8f0",
 			registry:        &fakeRegistry{err: registryDown},
@@ -486,8 +469,7 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 			wantDigestCalls: 1,
 		},
 		{
-			// Positive control for the case below: same reference shape, but an
-			// outputter to compare against, so a moved digest is claimed.
+			// Positive control for the next case: with an outputter, a moved digest is claimed.
 			name:            "moved digest is a rebuilt claim",
 			ref:             "redis:latest@40c2d6f1d8f0",
 			registry:        &fakeRegistry{digests: map[string]string{"redis:latest@40c2d6f1d8f0": "sha256:new"}},

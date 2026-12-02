@@ -73,15 +73,12 @@ func jsonPost(ctx context.Context, url string, payload any, headers map[string]s
 	return req, nil
 }
 
-// renderMessage renders the compact text of the signal formatter: the title,
-// then the body on the next line. A non-empty prefix is prepended as
-// "[<prefix>] " to label the sending host/instance.
+// renderMessage renders the signal text: "[prefix] " title, then body.
 func renderMessage(prefix string, ev events.DeployEvent) string {
 	return renderCompact(prefix, composeDeploy(ev))
 }
 
-// renderCompact is a compact message as one text: the prefixed title, then
-// the body on the next line.
+// renderCompact renders a compact message as prefixed title, then body.
 func renderCompact(prefix string, m compactMessage) string {
 	msg := prefixed(prefix, m.Title)
 	if m.Body != "" {
@@ -90,8 +87,7 @@ func renderCompact(prefix string, m compactMessage) string {
 	return msg
 }
 
-// imageTag returns an image reference's tag, or "" when it carries none
-// ("nginx:1.25@ab12" → "1.25", "nginx@ab12" → "").
+// imageTag returns a reference's tag, "" when none ("nginx@ab12" → "").
 func imageTag(ref string) string {
 	if at := strings.IndexByte(ref, '@'); at != -1 {
 		ref = ref[:at]
@@ -103,9 +99,7 @@ func imageTag(ref string) string {
 	return ref[colon+1:]
 }
 
-// imageRepository returns the repository part of an image reference: registry
-// and path kept, tag and digest/image id dropped
-// ("ghcr.io/acme/api:1.5@ab12" → "ghcr.io/acme/api").
+// imageRepository drops tag and digest ("ghcr.io/acme/api:1.5@ab12" → "ghcr.io/acme/api").
 func imageRepository(ref string) string {
 	if at := strings.IndexByte(ref, '@'); at != -1 {
 		ref = ref[:at]

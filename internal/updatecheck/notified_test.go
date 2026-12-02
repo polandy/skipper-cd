@@ -9,8 +9,7 @@ import (
 	"testing"
 )
 
-// captureLogs routes the default slog output into a buffer for the test's
-// duration, so a degraded-state warning is a positive, assertable signal.
+// captureLogs routes slog into a buffer so a warning is an assertable signal.
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -27,8 +26,6 @@ func writeState(t *testing.T, path, content string) {
 	}
 }
 
-// The dedup file is report-only state: every unreadable form must degrade to a
-// fresh start (worst case one repeated notification), never a load failure.
 func TestLoadNotified(t *testing.T) {
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "valid.yaml")
@@ -88,8 +85,6 @@ func TestSaveNotified(t *testing.T) {
 	})
 
 	t.Run("a write failure is logged, not fatal", func(t *testing.T) {
-		// A missing parent directory makes the atomic write fail; the process
-		// must keep its in-memory dedup and log the failure, not crash.
 		buf := captureLogs(t)
 
 		saveNotified(filepath.Join(dir, "nope", "state.yaml"), map[string]string{"a/b": "tag:1"})

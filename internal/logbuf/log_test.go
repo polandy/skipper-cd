@@ -121,8 +121,6 @@ func TestLog_UnsubscribeStopsDelivery(t *testing.T) {
 	}
 }
 
-// A subscriber a full buffer behind is closed instead of silently missing
-// entries; Append never blocks on it, and the buffered entries drain first.
 func TestLog_ClosesLaggingSubscriber(t *testing.T) {
 	l := New(600)
 	ch, unsub := l.Subscribe()
@@ -170,8 +168,6 @@ func TestLog_ChildLineRecordsCmdAndStreamAttrs(t *testing.T) {
 	}
 }
 
-// A deploy hook's output is attributed to its stack (ADR-0038), so the log view
-// prefixes it [stack] and the stack filter matches it.
 func TestLog_ChildLineAttributesHookOutputToStack(t *testing.T) {
 	l := New(10)
 	l.ChildLine("sh", "stdout", "Backup Successful", "nextcloud")
@@ -295,13 +291,9 @@ func TestLog_NonOutcomeLinesAreNotPinned(t *testing.T) {
 	}
 }
 
-// The periodic reconcile logs one no-op run summary per tick; pinning those
-// would fill the pinned set within hours and evict the real outcomes the
-// exemption exists to keep.
 func TestLog_NoOpRunSummaryIsNotPinned(t *testing.T) {
 	l := New(2)
-	// Skipped stacks are a deferral tally, not an outcome — all-zero outcome
-	// counters make this the routine no-op line.
+	// Skipped is a deferral, not an outcome: this is the routine no-op line.
 	l.Append(time.Now(), "INFO", "run complete", map[string]string{
 		"deployed": "0", "failed": "0", "rolled_back": "0", "rolled_back_unhealthy": "0", "skipped": "21",
 	})

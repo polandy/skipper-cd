@@ -7,8 +7,6 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// Compact deploy-message wording. Kept in one place so the language can be
-// changed without touching the composition logic.
 const (
 	wordUpdated        = "aktualisiert"
 	wordRebuilt        = "neu gebaut"
@@ -31,8 +29,7 @@ const (
 	groupNameSeparator = ", "
 )
 
-// compactMessage is a deploy outcome reduced to what a phone notification
-// needs: a title that carries the point, a short body, and an optional link.
+// compactMessage is a deploy outcome reduced to a title, short body and optional link.
 type compactMessage struct {
 	Title   string
 	Body    string
@@ -96,9 +93,7 @@ func composeSuccess(stack string, changes []serviceChange) compactMessage {
 	return compactMessage{Title: stack + " " + wordUpdated, Body: renderGroups(groups)}
 }
 
-// classifyChanges turns image changes into display rows: tags reduced to the
-// differing version (a shared suffix such as "-openvino" moves to the name),
-// digests shortened, registry and repository dropped.
+// classifyChanges reduces image changes to the differing version, short digests and no registry.
 func classifyChanges(in []events.ServiceImageChange) []serviceChange {
 	out := make([]serviceChange, 0, len(in))
 	for _, c := range in {
@@ -125,9 +120,7 @@ func classifyChanges(in []events.ServiceImageChange) []serviceChange {
 	return out
 }
 
-// splitTagSuffix drops a "-suffix" both tags share ("v3.4.0-openvino" →
-// "v3.4.1-openvino" gives "v3.4.0", "v3.4.1", "openvino"). Tags that share no
-// such suffix, or would be left empty by it, come back unchanged.
+// splitTagSuffix drops a shared "-suffix" ("v3.4.0-openvino" → "v3.4.0", "openvino"); else unchanged.
 func splitTagSuffix(oldTag, newTag string) (string, string, string) {
 	n := 0
 	for n < len(oldTag) && n < len(newTag) && oldTag[len(oldTag)-1-n] == newTag[len(newTag)-1-n] {
@@ -153,8 +146,7 @@ func withSuffix(name, suffix string) string {
 	return name + " (" + suffix + ")"
 }
 
-// displayTag is an image reference reduced to its tag, or the reference when
-// it has none.
+// displayTag is a reference's tag, or the reference when it has none.
 func displayTag(ref string) string {
 	if t := imageTag(ref); t != "" {
 		return t
@@ -162,8 +154,7 @@ func displayTag(ref string) string {
 	return imageRepository(ref)
 }
 
-// shortDigest is the digest or image id behind a reference's "@", cut to
-// digestShortLen characters; "" when the reference carries none.
+// shortDigest is the part after "@" cut to digestShortLen, "" when none.
 func shortDigest(ref string) string {
 	at := strings.IndexByte(ref, '@')
 	if at == -1 {
@@ -181,8 +172,7 @@ type changeGroup struct {
 	names    []string
 }
 
-// groupChanges merges changes with the same kind and from → to into one
-// group, in order of first appearance.
+// groupChanges merges same-kind, same from → to changes, in first-appearance order.
 func groupChanges(changes []serviceChange) []changeGroup {
 	var groups []changeGroup
 	index := map[string]int{}
@@ -234,8 +224,7 @@ func sameTag(changes []serviceChange) bool {
 	return true
 }
 
-// commonOldTag is the tag every tag/digest change started from, or "" when
-// they started from different ones (or there is nothing to name).
+// commonOldTag is the tag every change started from, or "".
 func commonOldTag(changes []serviceChange) string {
 	tag := ""
 	for _, c := range changes {
@@ -250,8 +239,7 @@ func commonOldTag(changes []serviceChange) string {
 	return tag
 }
 
-// releaseURL links the release notes of a ghcr.io image's new tag, assuming
-// the package is named like its repository; "" for any other registry.
+// releaseURL links a ghcr.io tag's release notes, assuming package name = repository; "" elsewhere.
 func releaseURL(c serviceChange) string {
 	path, ok := strings.CutPrefix(c.newRepo, ghcrPrefix)
 	if !ok || strings.Count(path, "/") != 1 {

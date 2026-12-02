@@ -13,22 +13,16 @@ import (
 	"time"
 )
 
-// tagsPageSize is the page size requested from the tags endpoint; registries
-// may cap it lower and paginate via the Link header.
+// tagsPageSize is requested per page; registries may cap it and paginate via Link.
 const tagsPageSize = "1000"
 
-// maxTagsPages bounds Link-header pagination so a misbehaving registry cannot
-// loop the client forever. 10 pages × up to 1000 tags is far beyond any real
-// repository the update check cares about.
+// maxTagsPages stops a misbehaving registry looping the client forever.
 const maxTagsPages = 10
 
-// requestTimeout bounds one registry request end to end, body included, so a
-// registry that never answers cannot hang the update check.
+// requestTimeout bounds one request, body included, so a silent registry cannot hang the check.
 const requestTimeout = 15 * time.Second
 
-// maxBodyBytes caps a decoded JSON body (tags list, token response); a real
-// 1000-tag page is a few tens of KiB. maxDrainBytes caps what closeBody reads
-// to keep the connection reusable — beyond it, closing is cheaper anyway.
+// maxBodyBytes caps a decoded body; maxDrainBytes caps the drain that keeps a connection reusable.
 const (
 	maxBodyBytes  = 4 << 20
 	maxDrainBytes = 64 << 10
@@ -36,14 +30,11 @@ const (
 
 var (
 	errBodyTooLarge = errors.New("registry response body too large")
-	// errForeignURL marks a server-supplied URL (pagination Link, token
-	// realm) refused because it points away from the registry being asked.
+	// errForeignURL refuses a server-supplied URL pointing away from the registry asked.
 	errForeignURL = errors.New("registry named a URL it may not send the client to")
 )
 
-// manifestAccept is the Accept header for the digest HEAD. Manifest-list /
-// index types lead: their digest is what a pull resolves and what the local
-// image's RepoDigests records — a per-arch digest would never match it.
+// Index types lead: a per-arch digest would never match the local RepoDigests.
 const manifestAccept = "application/vnd.docker.distribution.manifest.list.v2+json, " +
 	"application/vnd.oci.image.index.v1+json, " +
 	"application/vnd.docker.distribution.manifest.v2+json, " +
@@ -54,25 +45,18 @@ type Doer interface {
 	Do(*http.Request) (*http.Response, error)
 }
 
-// Credentials resolves the username/password to use for a registry host.
-// ok=false means anonymous. DockerConfigCredentials reads them from the
-// host's docker config; a fixed func works for tests.
+// Credentials resolves a registry host's login; ok=false means anonymous.
 type Credentials func(host string) (user, pass string, ok bool)
 
-// Client answers the two read-only questions the update check asks a registry:
-// which tags a repository has, and which digest a tag currently resolves to.
-// Auth follows the standard v2 challenge flow — anonymous first, then a
-// bearer-token or basic retry when challenged.
+// Client lists a repository's tags and resolves a tag's digest, using the v2 challenge auth flow.
 type Client struct {
 	doer  Doer
 	creds Credentials
-	// scheme forces one scheme for every host when non-empty (tests); ""
-	// resolves per host via schemeFor.
+	// scheme forces one scheme for every host (tests); "" uses schemeFor.
 	scheme string
 }
 
-// New builds a Client. A nil doer uses an http.Client bounded by
-// requestTimeout; a nil creds is fully anonymous.
+// New builds a Client; a nil doer is bounded by requestTimeout, nil creds is anonymous.
 func New(doer Doer, creds Credentials) *Client {
 	if doer == nil {
 		doer = &http.Client{Timeout: requestTimeout}
@@ -80,9 +64,7 @@ func New(doer Doer, creds Credentials) *Client {
 	return &Client{doer: doer, creds: creds}
 }
 
-// schemeFor picks the scheme for a registry host: HTTPS, except for loopback
-// hosts, which are reached over plain HTTP — the same stance docker takes on
-// localhost registries (they are implicitly insecure-allowed).
+// schemeFor uses HTTPS except plain HTTP for loopback hosts, as docker does.
 func (c *Client) schemeFor(host string) string {
 	if c.scheme != "" {
 		return c.scheme
@@ -97,8 +79,7 @@ func (c *Client) schemeFor(host string) string {
 	return "https"
 }
 
-// Tags lists the repository's tags for an image reference, following
-// pagination.
+// Tags lists the repository's tags for imageRef, following pagination.
 func (c *Client) Tags(ctx context.Context, imageRef string) ([]string, error) {
 	ref, err := ParseReference(imageRef)
 	if err != nil {
@@ -128,8 +109,7 @@ func (c *Client) Tags(ctx context.Context, imageRef string) ([]string, error) {
 	return tags, nil
 }
 
-// ManifestDigest resolves the digest the reference's tag currently points at,
-// via a HEAD request (which, notably, spends no Docker Hub pull tokens).
+// ManifestDigest resolves the tag's current digest by HEAD, which spends no Docker Hub pull tokens.
 func (c *Client) ManifestDigest(ctx context.Context, imageRef string) (string, error) {
 	ref, err := ParseReference(imageRef)
 	if err != nil {
@@ -148,9 +128,7 @@ func (c *Client) ManifestDigest(ctx context.Context, imageRef string) (string, e
 	return digest, nil
 }
 
-// do performs one request, answering a 401 challenge with a single
-// authenticated retry (bearer token or basic, per the challenge). Any other
-// non-2xx status is an error. The caller must close the response body.
+// do answers a 401 challenge with one authenticated retry; the caller closes the body.
 func (c *Client) do(ctx context.Context, method, rawURL, accept string, ref Reference) (*http.Response, error) {
 	resp, err := c.send(ctx, method, rawURL, accept, "")
 	if err != nil {
@@ -188,10 +166,7 @@ func (c *Client) send(ctx context.Context, method, rawURL, accept, authorization
 	return c.doer.Do(req)
 }
 
-// authorization turns a 401 challenge into the Authorization header value for
-// the retry: a bearer token fetched from the challenge's realm, or basic
-// credentials. Anonymous bearer-token requests are normal (public images on
-// token-guarded registries); an anonymous basic challenge cannot succeed.
+// authorization answers a challenge with a bearer token or basic credentials; anonymous basic cannot succeed.
 func (c *Client) authorization(ctx context.Context, challenge string, ref Reference) (string, error) {
 	scheme, params := parseChallenge(challenge)
 	user, pass, haveCreds := "", "", false
@@ -215,9 +190,7 @@ func (c *Client) authorization(ctx context.Context, challenge string, ref Refere
 	}
 }
 
-// fetchToken requests a bearer token from the challenge's realm, passing the
-// challenge's service and scope (defaulting to pull on the repository) and the
-// credentials, when present, as basic auth. The realm must pass checkRealm.
+// fetchToken requests a bearer token from a realm that passed checkRealm.
 func (c *Client) fetchToken(ctx context.Context, params map[string]string, scheme string, ref Reference, user, pass string, haveCreds bool) (string, error) {
 	realm := params["realm"]
 	if realm == "" {
@@ -264,8 +237,7 @@ func (c *Client) fetchToken(ctx context.Context, params map[string]string, schem
 	return "", fmt.Errorf("token endpoint returned no token")
 }
 
-// parseChallenge splits a WWW-Authenticate header into its scheme (lowercased)
-// and key="value" parameters.
+// parseChallenge splits WWW-Authenticate into a lowercased scheme and its parameters.
 func parseChallenge(header string) (string, map[string]string) {
 	scheme, rest, _ := strings.Cut(strings.TrimSpace(header), " ")
 	params := map[string]string{}
@@ -277,11 +249,7 @@ func parseChallenge(header string) (string, map[string]string) {
 	return strings.ToLower(scheme), params
 }
 
-// checkRealm accepts a bearer realm only over HTTPS (or the registry's own
-// scheme, for a plain-HTTP loopback registry) and only on the registry's own
-// site — the registry host, its parent domain or a sibling — which admits
-// split setups like registry-1.docker.io → auth.docker.io while keeping a
-// challenge from aiming requests (and credentials) at an unrelated host.
+// checkRealm keeps a challenge from aiming credentials at an unrelated host: HTTPS and the registry's own site only.
 func checkRealm(realm, scheme string, ref Reference) error {
 	u, err := url.Parse(realm)
 	if err != nil || !u.IsAbs() {
@@ -296,9 +264,7 @@ func checkRealm(realm, scheme string, ref Reference) error {
 	return nil
 }
 
-// siteOf approximates a host's site without a public-suffix list: the host
-// minus its first label when it has three or more, else the host itself. An
-// IP address is its own site.
+// siteOf drops the first label of a 3+ label host (no public-suffix list); an IP is its own site.
 func siteOf(host string) string {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if net.ParseIP(host) != nil {
@@ -318,9 +284,7 @@ func hostname(host string) string {
 	return host
 }
 
-// nextPageURL extracts the rel="next" target from a response's Link header,
-// resolved against the page URL it came with. Empty when there is no next
-// page; errForeignURL when the target leaves the registry's scheme and host.
+// nextPageURL returns the rel="next" target; errForeignURL when it leaves the registry's scheme and host.
 func nextPageURL(resp *http.Response, pageURL string) (string, error) {
 	link := resp.Header.Get("Link")
 	if link == "" || !strings.Contains(link, `rel="next"`) {
@@ -345,8 +309,7 @@ func nextPageURL(resp *http.Response, pageURL string) (string, error) {
 	return target.String(), nil
 }
 
-// decodeJSON decodes a response body read up to maxBodyBytes; a longer body
-// is errBodyTooLarge rather than an ever-growing buffer.
+// decodeJSON reads at most maxBodyBytes; longer is errBodyTooLarge.
 func decodeJSON(body io.Reader, v any) error {
 	data, err := io.ReadAll(io.LimitReader(body, maxBodyBytes+1))
 	if err != nil {
@@ -359,9 +322,7 @@ func decodeJSON(body io.Reader, v any) error {
 }
 
 func closeBody(resp *http.Response) {
-	// Drain so the connection is reusable; both are best-effort on a read path
-	// whose next request would simply open a new connection. Capped, so an
-	// endless body is closed rather than read to its end.
+	// Capped drain keeps the connection reusable without reading an endless body.
 	_, _ = io.CopyN(io.Discard, resp.Body, maxDrainBytes)
 	_ = resp.Body.Close()
 }

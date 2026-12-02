@@ -1,9 +1,6 @@
 package git
 
-// Integration tests against a real local git repository. The unit tests in
-// git_test.go assert the exact argv via fakes; these tests catch mistakes the
-// fakes cannot see (wrong flags, path handling). They skip when git is not
-// installed.
+// Real-git tests catch argv mistakes the fakes cannot; they skip without git.
 
 import (
 	"context"
@@ -30,8 +27,7 @@ func requireGit(t *testing.T) {
 	}
 }
 
-// runGit runs a git command in dir with a fixed test identity and fails the
-// test on error.
+// runGit runs git in dir with a fixed test identity.
 func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	fullArgs := append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.com"}, args...)
@@ -42,8 +38,7 @@ func runGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// makeOriginRepo creates a local repository with one committed
-// docker-compose.yml on branch main and returns its path.
+// makeOriginRepo creates a repo with one committed docker-compose.yml on main.
 func makeOriginRepo(t *testing.T) string {
 	t.Helper()
 	origin := t.TempDir()
@@ -90,8 +85,6 @@ func TestIntegration_SyncFollowsChangedRemoteURL(t *testing.T) {
 		t.Fatalf("initial sync: %v", err)
 	}
 
-	// The configured repo_url changes to a different remote (as in an
-	// ssh:// to https:// migration). Sync must follow it.
 	originB := t.TempDir()
 	runGit(t, originB, "init", "-b", "main")
 	writeFile(t, filepath.Join(originB, "docker-compose.yml"), "services:\n  app:\n    image: nginx:2.0\n")
@@ -167,8 +160,6 @@ func TestIntegration_CommitsSinceCommitRestrictedToFiles(t *testing.T) {
 	}
 	baseSHA := runGit(t, repoDir, "rev-parse", "HEAD")
 
-	// Two more commits: one touches the compose file, one touches an unrelated
-	// file. Only the compose commit must show up when we restrict to it.
 	writeFile(t, filepath.Join(origin, "docker-compose.yml"), "services:\n  app:\n    image: nginx:1.26\n")
 	runGit(t, origin, "commit", "-am", "bump image to 1.26")
 	writeFile(t, filepath.Join(origin, "README.md"), "docs\n")
@@ -202,8 +193,7 @@ func TestIntegration_CommitsSinceCommitRestrictedToFiles(t *testing.T) {
 	}
 }
 
-// makeTrackingClone clones origin into a fresh directory with an upstream
-// branch configured, as an operator's working copy has.
+// makeTrackingClone clones origin with an upstream configured.
 func makeTrackingClone(t *testing.T, origin string) string {
 	t.Helper()
 	clone := filepath.Join(t.TempDir(), "work")

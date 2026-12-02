@@ -7,14 +7,10 @@ import (
 	"strings"
 )
 
-// SystemDrvKey is the reserved key under which the system derivation is
-// recorded next to the file hashes. File keys are absolute paths, so a key
-// starting with "@" never collides with one (ADR-0065).
+// SystemDrvKey cannot collide with a file key: those are absolute paths (ADR-0065).
 const SystemDrvKey = "@system-drv"
 
-// SystemDrvApplyExpr maps a nixosConfigurations entry to the drvPath of its
-// system with system.configurationRevision forced to null, so a new commit
-// alone does not change it (ADR-0065).
+// SystemDrvApplyExpr nulls configurationRevision so a new commit alone does not change the drvPath (ADR-0065).
 const SystemDrvApplyExpr = `c: (c.extendModules { modules = [ { system.configurationRevision = c.pkgs.lib.mkForce null; } ]; }).config.system.build.toplevel.drvPath`
 
 // flakeAttrSeparator splits a flake reference from its attribute (`.#host`).
@@ -23,15 +19,12 @@ const flakeAttrSeparator = "#"
 // drvSuffix ends every store derivation path.
 const drvSuffix = ".drv"
 
-// Outputter runs a command and returns its captured stdout. The evaluation
-// needs the output, which the fire-and-forget command.Runner does not return.
+// Outputter runs a command and returns its captured stdout.
 type Outputter interface {
 	Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
 }
 
-// ParseFlake splits a flake at its last "#" into the flake reference and the
-// configuration name, as nixos-rebuild does. name is "" when the flake names
-// no configuration (`.` or `.#`); ok is false when the reference is empty.
+// ParseFlake splits at the last "#" like nixos-rebuild; name "" for `.` or `.#`, ok false for an empty ref.
 func ParseFlake(flake string) (ref, name string, ok bool) {
 	ref = flake
 	if i := strings.LastIndex(flake, flakeAttrSeparator); i >= 0 {
@@ -43,12 +36,7 @@ func ParseFlake(flake string) (ref, name string, ok bool) {
 	return ref, name, true
 }
 
-// SystemDerivation evaluates the drvPath of the flake's NixOS system with
-// system.configurationRevision forced to null (ADR-0065). It builds nothing.
-// A flake that names no configuration evaluates the one named after the host,
-// the one nixos-rebuild switches to; hostname is read only then.
-// Output that is not a single absolute .drv path is an error, so an empty or
-// garbled result never reads as a valid derivation.
+// SystemDerivation evaluates the system drvPath without building (ADR-0065); anything but one absolute .drv path is an error.
 func SystemDerivation(ctx context.Context, out Outputter, repoDir, flake string, hostname func() (string, error)) (string, error) {
 	ref, name, ok := ParseFlake(flake)
 	if !ok {

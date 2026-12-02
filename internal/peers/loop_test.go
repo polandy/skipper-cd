@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// fakePoller records poll passes and serves a canned State, so a Loop can be
-// tested without any HTTP peer.
+// fakePoller records passes and serves a canned State.
 type fakePoller struct {
 	mu    sync.Mutex
 	polls int
@@ -33,8 +32,7 @@ func (f *fakePoller) pollCount() int {
 	return f.polls
 }
 
-// recordingPublisher collects every published State and signals each publish,
-// so tests can wait for a pass deterministically instead of sleeping.
+// recordingPublisher signals each publish so tests wait deterministically.
 type recordingPublisher struct {
 	mu        sync.Mutex
 	published []State
@@ -87,8 +85,7 @@ func TestNewLoop_KeepsPositiveInterval(t *testing.T) {
 }
 
 func TestLoop_PollsAndPublishesImmediately(t *testing.T) {
-	// The first pass must not wait for the first tick — the UI gets a `peers`
-	// state right at startup. A huge interval proves the pass ran tick-free.
+	// A huge interval proves the first pass ran without a tick.
 	p := &fakePoller{state: State{Self: "primary"}}
 	pub := newRecordingPublisher()
 	l := NewLoop(p, time.Hour, pub.publish)

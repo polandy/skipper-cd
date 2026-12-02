@@ -11,11 +11,7 @@ import (
 	"time"
 )
 
-// fakeUnitRunner records commands and scripts the transient-unit lifecycle that
-// Rebuild polls: systemd-run starts it, then `systemctl is-active` reports it
-// active for activePolls probes before going inactive, at which point
-// `systemctl is-failed` reflects unitFailed. onCall fires per call so a test can
-// e.g. cancel the context mid-poll.
+// fakeUnitRunner scripts the unit lifecycle: active for activePolls probes, then is-failed reports unitFailed.
 type fakeUnitRunner struct {
 	calls       []runCall
 	failStart   bool // make the systemd-run start fail
@@ -63,8 +59,7 @@ func (r *fakeUnitRunner) Run(_ context.Context, dir string, _ []string, name str
 	}
 }
 
-// Output serves the post-mortem reads of a failed unit: its properties and
-// its journal.
+// Output serves a failed unit's properties and journal.
 func (r *fakeUnitRunner) Output(_ context.Context, dir string, name string, args ...string) ([]byte, error) {
 	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
 	if r.outputErr != nil {
@@ -187,16 +182,12 @@ func TestRebuild_StartsFireAndForgetTransientUnitThenReportsSuccess(t *testing.T
 	}
 
 	c := findCall(t, runner, "systemd-run")
-	// Fire-and-forget: NO --wait/--pipe (they would keep a client in skipper's
-	// cgroup and deadlock the self-restart) and NO --collect (a failed unit must
-	// linger so is-failed can see it). See ADR-0014.
+	// --wait/--pipe would deadlock the self-restart; --collect would hide a failed unit (ADR-0014).
 	for _, forbidden := range []string{"--wait", "--pipe", "--collect"} {
 		if slices.Contains(c.args, forbidden) {
 			t.Errorf("did not expect %q in fire-and-forget args, got %v", forbidden, c.args)
 		}
 	}
-	// --same-dir IS required: it runs the unit in the repo dir so `--flake .#host`
-	// resolves (unrelated to the wedge). --unit names it.
 	for _, want := range []string{"--unit=skipper-nixos-rebuild", "--same-dir"} {
 		if !slices.Contains(c.args, want) {
 			t.Errorf("expected %q in args, got %v", want, c.args)
@@ -242,8 +233,7 @@ func TestRebuild_ReturnsErrorWhenStartFails(t *testing.T) {
 	}
 }
 
-// TestRebuild_BoundsTheUnitRuntime proves the timeout is enforced by systemd on
-// the unit itself, so it holds even while skipper restarts during the switch.
+// systemd enforces the timeout, so it holds while skipper restarts during the switch.
 func TestRebuild_BoundsTheUnitRuntime(t *testing.T) {
 	runner := &fakeUnitRunner{}
 	r := New(runner, runner)
@@ -277,8 +267,7 @@ func TestRebuild_FailureNamesTheTimeoutKey(t *testing.T) {
 	}
 }
 
-// switchJournal is the tail switch-to-configuration leaves when the new
-// configuration activated but units failed to start (exit status 4).
+// switchJournal is the tail of a switch that activated with failed units (exit 4).
 const switchJournal = `restarting the following units: nginx.service
 warning: the following units failed: docker-compose-nextcloud.service, nextcloud-oidc-provider.service
 × nextcloud-oidc-provider.service - OIDC provider
@@ -384,10 +373,7 @@ func TestRebuild_WithoutAnOutputterAFailedUnitStaysARebuildFailure(t *testing.T)
 	}
 }
 
-// TestRebuild_AbandonsWaitOnContextCancel proves the self-restart path: when the
-// switch restarts skipper (shutdown cancels the context) the poll abandons and
-// returns promptly instead of blocking, letting the detached unit finish the
-// switch. The unit here stays "active" forever, so only cancellation ends it.
+// The unit stays active forever, so only cancellation can end the wait.
 func TestRebuild_AbandonsWaitOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	runner := &fakeUnitRunner{activePolls: 1 << 30} // never goes inactive on its own

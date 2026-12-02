@@ -7,19 +7,15 @@ import (
 	"strings"
 )
 
-// ErrActivatedUnitsFailed marks a switch that activated the new configuration
-// but left units failed (switch-to-configuration exit status 4, ADR-0071).
+// ErrActivatedUnitsFailed marks a switch that activated but left units failed (exit 4, ADR-0071).
 var ErrActivatedUnitsFailed = errors.New("nixos-rebuild switch activated the new configuration, but units failed")
 
-// switchUnitsFailedStatus is the exit status switch-to-configuration (and the
-// nixos-rebuild that propagates it) reports for ErrActivatedUnitsFailed.
 const switchUnitsFailedStatus = "4"
 
 // failedUnitsPrefix starts the line switch-to-configuration prints listing them.
 const failedUnitsPrefix = "the following units failed: "
 
-// journalTailLines bounds the journal read; the unit list sits near the end,
-// followed by a `systemctl status` of each failed unit.
+// journalTailLines reaches the unit list near the end of the journal.
 const journalTailLines = "200"
 
 // UnitsFailedError is ErrActivatedUnitsFailed with the units the switch named.
@@ -39,9 +35,7 @@ func (e *UnitsFailedError) Error() string {
 // Is makes errors.Is(err, ErrActivatedUnitsFailed) hold.
 func (e *UnitsFailedError) Is(target error) bool { return target == ErrActivatedUnitsFailed }
 
-// activatedWithFailedUnits reads the ended unit's exit status and, for status
-// 4, the failed units from this invocation's journal. ok is false for any other
-// or unreadable status.
+// activatedWithFailedUnits reads the unit's exit status and, for 4, the failed units from its journal.
 func (r *Rebuilder) activatedWithFailedUnits(unit string) (*UnitsFailedError, bool) {
 	if r.out == nil {
 		return nil, false
@@ -57,9 +51,7 @@ func (r *Rebuilder) activatedWithFailedUnits(unit string) (*UnitsFailedError, bo
 	return failed, true
 }
 
-// readOutput returns a command's stdout, or "" when it fails: an unreadable
-// post-mortem leaves the failure unclassified. A background context resolves
-// the outcome even as shutdown cancels the run.
+// readOutput returns stdout or "" on failure, using a background context so shutdown cannot cut the post-mortem.
 func (r *Rebuilder) readOutput(name string, args ...string) string {
 	out, err := r.out.Output(context.Background(), "", name, args...)
 	if err != nil {

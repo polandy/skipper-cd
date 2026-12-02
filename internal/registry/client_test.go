@@ -13,16 +13,14 @@ import (
 	"testing"
 )
 
-// testClient returns a Client that talks plain HTTP, so httptest servers can
-// stand in for a registry (their host:port form parses as the registry host).
+// testClient talks plain HTTP so httptest servers stand in for a registry.
 func testClient(creds Credentials) *Client {
 	c := New(nil, creds)
 	c.scheme = "http"
 	return c
 }
 
-// hostOf strips the scheme from an httptest server URL, leaving host:port —
-// the form an image reference carries.
+// hostOf strips the scheme from an httptest URL.
 func hostOf(t *testing.T, srv *httptest.Server) string {
 	t.Helper()
 	return strings.TrimPrefix(srv.URL, "http://")
@@ -78,8 +76,6 @@ func TestTags_BearerTokenFlow(t *testing.T) {
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/token":
-			// The token request carries the challenge's service and scope, and
-			// the configured credentials as basic auth.
 			if got := r.URL.Query().Get("service"); got != "test-registry" {
 				t.Errorf("token service = %q", got)
 			}
@@ -151,8 +147,7 @@ func TestManifestDigest(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		// A client that does not accept manifest lists would get a per-arch
-		// digest — the wrong comparison value for RepoDigests.
+		// Without manifest lists the registry returns a per-arch digest, the wrong value for RepoDigests.
 		if accept := r.Header.Get("Accept"); !strings.Contains(accept, "manifest.list") || !strings.Contains(accept, "image.index") {
 			t.Errorf("Accept header misses manifest-list types: %q", accept)
 		}
@@ -193,8 +188,6 @@ func TestTags_HTTPError(t *testing.T) {
 }
 
 func TestLoopbackRegistrySpeaksPlainHTTP(t *testing.T) {
-	// A registry on a loopback host is reached over plain HTTP, like docker
-	// treats localhost registries — no client construction override needed.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"tags": []string{"1.0"}})
 	}))
@@ -221,8 +214,7 @@ func TestNew_DefaultClientHasTimeout(t *testing.T) {
 }
 
 func TestTags_EndlessBodyIsCapped(t *testing.T) {
-	// An endless tags list must fail once it exceeds the cap — neither the
-	// decode nor the drain-before-close may read it to the end.
+	// An endless tags list must fail at the cap; neither decode nor drain may read it to the end.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		chunk := []byte(strings.Repeat("a", 64*1024))
 		if _, err := w.Write([]byte(`{"tags":["`)); err != nil {
@@ -265,8 +257,7 @@ func TestTags_RefusesPaginationToAnotherHost(t *testing.T) {
 }
 
 func TestTags_RefusesTokenRealmOnUnrelatedDomain(t *testing.T) {
-	// The registry is reached by IP; a realm naming a different host must be
-	// refused before any request (credentials included) is sent to it.
+	// A realm naming another host must be refused before any credentialed request reaches it.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="http://attacker.example/token",service="x"`)
 		w.WriteHeader(http.StatusUnauthorized)
@@ -329,8 +320,7 @@ type doerFunc func(*http.Request) (*http.Response, error)
 
 func (f doerFunc) Do(r *http.Request) (*http.Response, error) { return f(r) }
 
-// fakeStep is one scripted answer: a response, or a transport error, or both
-// (the error wins, as it does for a real Doer).
+// fakeStep is a scripted response and/or transport error; the error wins.
 type fakeStep struct {
 	resp *http.Response
 	err  error
@@ -349,8 +339,7 @@ func fakeResp(code int, header http.Header, body string) *http.Response {
 	}
 }
 
-// scriptedDoer answers each request with the next scripted step and records
-// every request it saw, so a test can assert how far a flow got.
+// scriptedDoer answers with the next step and records each request.
 type scriptedDoer struct {
 	t     *testing.T
 	steps []fakeStep
@@ -385,8 +374,7 @@ func testClientOn(t *testing.T, steps []fakeStep) (*Client, *scriptedDoer) {
 
 func TestTags_ErrorPaths(t *testing.T) {
 	const ref = "registry.example.com/app:1.0"
-	// The realm host shares the registry's site, so checkRealm lets it pass
-	// and the rows exercise what comes after it.
+	// The realm shares the registry's site, so checkRealm lets it pass.
 	const realm = "http://auth.example.com/token"
 	challenged := func(v string) fakeStep {
 		return fakeStep{resp: fakeResp(http.StatusUnauthorized, http.Header{"Www-Authenticate": {v}}, "")} //nolint:bodyclose // the client under test closes it
@@ -587,8 +575,6 @@ func TestTags_PaginationEdges(t *testing.T) {
 		wantReqs int
 	}{
 		{
-			// A Link header without a <target> points nowhere: the first page
-			// is the whole answer rather than an error.
 			name:     "link header without a target ends the walk",
 			link:     `rel="next"`,
 			wantTags: []string{"1.0"},
@@ -671,8 +657,7 @@ func TestManifestDigest_ErrorPaths(t *testing.T) {
 	}
 }
 
-// schemeFor's HTTPS default cannot be exercised through Tags without dialing
-// a real registry, so it is asserted directly.
+// HTTPS cannot be exercised through Tags without a real registry.
 func TestSchemeFor(t *testing.T) {
 	tests := []struct{ host, want string }{
 		{"registry.example.com", "https"},
@@ -696,9 +681,7 @@ func TestSchemeFor(t *testing.T) {
 	}
 }
 
-// The client builds every URL it sends itself, so the request-construction
-// error branch is only reachable here — the guard is what keeps a future
-// caller honest.
+// The client builds every URL itself, so this branch is only reachable here.
 func TestSend_UnparsableURLFails(t *testing.T) {
 	c := New(nil, nil)
 	resp, err := c.send(context.Background(), http.MethodGet, "://no-scheme", "", "")
@@ -708,8 +691,6 @@ func TestSend_UnparsableURLFails(t *testing.T) {
 	}
 }
 
-// nextPageURL resolves against the page URL, which Tags always builds valid;
-// the guard must still refuse to continue on garbage.
 func TestNextPageURL_UnparsablePageURLFails(t *testing.T) {
 	resp := &http.Response{Header: http.Header{"Link": {`<next>; rel="next"`}}}
 	if _, err := nextPageURL(resp, "http://reg\x7f"); err == nil {

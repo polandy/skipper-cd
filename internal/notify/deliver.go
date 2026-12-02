@@ -18,12 +18,7 @@ const (
 	sendResultError = "error"
 )
 
-// deliverOne runs the outbound pipeline shared by the deploy Notifier and the
-// HealthAlerter: build the provider request, send it, drain and close the
-// body, and count the outcome — they differ only in event type, metric and
-// log labels. sent is counted under formatLabel and the result; kind prefixes
-// the log lines ("notification", "health alert") and attrs identify the event
-// in them.
+// deliverOne builds, sends, drains and counts one request; shared by the Notifier and the alerters.
 func deliverOne(ctx context.Context, doer Doer, timeout time.Duration,
 	format func(context.Context) (*http.Request, error),
 	sent *prometheus.CounterVec, formatLabel, kind string, attrs ...any) {
@@ -55,8 +50,7 @@ func deliverOne(ctx context.Context, doer Doer, timeout time.Duration,
 	sent.WithLabelValues(formatLabel, sendResultOK).Inc()
 }
 
-// errAttrs logs a request error by host and cause only: notification URLs carry
-// tokens in their path or query, and logs are served at /api/logs.
+// errAttrs logs only host and cause: notification URLs carry tokens and logs are served at /api/logs.
 func errAttrs(err error) []any {
 	var ue *url.Error
 	if !errors.As(err, &ue) {

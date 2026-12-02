@@ -9,8 +9,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// ntfy publish headers and values; the status travels as a tag and a
-// priority, not as emoji in the text.
+// The status travels as a tag and priority, not as emoji in the text.
 const (
 	ntfyTagOK       = "white_check_mark"
 	ntfyTagFailed   = "x"
@@ -43,8 +42,7 @@ type ntfyMessage struct {
 	title, body, tag, priority, click string
 }
 
-// ntfyPost builds the publish request. Static headers are applied last so an
-// operator can override any of ours (e.g. Priority).
+// ntfyPost applies static headers last so an operator can override ours.
 func ntfyPost(ctx context.Context, url string, headers map[string]string, m ntfyMessage) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte(m.body)))
 	if err != nil {
