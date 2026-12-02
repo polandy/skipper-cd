@@ -67,7 +67,11 @@ const head = (p: Page) => p.locator('[data-testid="orphans-head"]');
 const count = (p: Page) => p.locator('[data-testid="orphans-count"]');
 const item = (p: Page, project: string) =>
   p.locator(`[data-testid="orphan-item"][data-project="${project}"]`);
-const filterCount = (p: Page) => p.locator("#deploy-filter-count");
+const filterCount = (p: Page) => p.locator("#roster-filter-count");
+const stacksBtn = (p: Page) =>
+  p.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
+const deploysBtn = (p: Page) =>
+  p.locator('[data-testid="view-toggle"] button[data-view="deploys"]');
 
 // UQ1 — the orphaned and unmanaged projects surface (managed excluded); each row expands to its containers and data-safety facts.
 test("UQ1: lists orphaned + unmanaged projects, expandable to containers and data-safety facts", async ({
@@ -81,6 +85,7 @@ test("UQ1: lists orphaned + unmanaged projects, expandable to containers and dat
     { project: "web", volume: "web_data" },
   ]);
   await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
 
   await expect(head(page)).toBeVisible();
   await expect(count(page)).toHaveText("2");
@@ -116,13 +121,37 @@ test("UQ1: lists orphaned + unmanaged projects, expandable to containers and dat
   await expect(legacy).toContainText("kept on prune");
 });
 
-// UQ2 — the deploy search also scans orphans: a match auto-expands its row and hides the rest; badge and hits/total follow.
-test("UQ2: the deploy search scans orphans — matches auto-expand, non-matches hide, counts follow", async ({
+// UQ4 — orphans are Stacks-view inventory: absent from Deploys, and the path is shown relative to the repo clone.
+test("UQ4: orphans live in the Stacks view only, the path relative to the repo", async ({
   page,
   skipper,
 }) => {
   skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
   await page.goto(`${skipper.baseURL}/`);
+  await expect(section(page)).toBeHidden(); // Deploys view
+
+  await stacksBtn(page).click();
+  await expect(section(page)).toBeVisible();
+  await expect(item(page, "legacy-cache").locator(".orphan-dir")).toHaveText(
+    "legacy-cache",
+  );
+  // Outside the clone there is nothing to relativise.
+  await expect(item(page, "portainer").locator(".orphan-dir")).toHaveText(
+    "/opt/portainer",
+  );
+
+  await deploysBtn(page).click();
+  await expect(section(page)).toBeHidden();
+});
+
+// UQ2 — the stack search also scans orphans: a match auto-expands its row and hides the rest; badge and hits/total follow.
+test("UQ2: the stack search scans orphans — matches auto-expand, non-matches hide, counts follow", async ({
+  page,
+  skipper,
+}) => {
+  skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
   await expect(count(page)).toHaveText("2");
 
   // A term only an orphan container carries (the redis image) auto-opens the section and expands the hit.
@@ -132,7 +161,7 @@ test("UQ2: the deploy search scans orphans — matches auto-expand, non-matches 
   await expect(item(page, "legacy-cache")).toHaveClass(/\bopen\b/);
   await expect(item(page, "portainer")).toBeHidden();
   await expect(count(page)).toHaveText("1");
-  // hits/total: 0 of 2 deploy rows + 1 of 2 orphans = 1/4.
+  // hits/total: 0 of 2 stack rows + 1 of 2 orphans = 1/4.
   await expect(filterCount(page)).toHaveText("1/4");
 
   await page.keyboard.press("Escape");
@@ -156,6 +185,7 @@ test("UQ3: a manually expanded orphan stays open across an orphan-data refresh",
 }) => {
   skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
   await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
   await expect(section(page)).toHaveClass(/\bopen\b/);
   const legacy = item(page, "legacy-cache");
   await legacy.locator(".orphan-row").click();

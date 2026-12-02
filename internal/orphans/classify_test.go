@@ -163,3 +163,39 @@ func TestClassify_SortsByProjectName(t *testing.T) {
 		t.Fatalf("expected sorted by project name, got %+v", got.Orphans)
 	}
 }
+
+func TestClassify_RepoPathIsRelativeToTheCloneAndEmptyOutsideIt(t *testing.T) {
+	m := Managed{
+		RepoDir: "/var/lib/skipper/repo",
+		BaseDir: "/var/lib/skipper/repo/stacks",
+		StateDirs: map[string]string{
+			"gone": "/srv/gone",
+			"old":  "/var/lib/skipper/repo/stacks/old",
+		},
+	}
+	got := Classify([]Project{
+		{Name: "old", WorkingDir: "/var/lib/skipper/repo/stacks/old", Containers: cs("old-1")},
+		{Name: "gone", WorkingDir: "/srv/gone", Containers: cs("gone-1")},
+		{Name: "near", WorkingDir: "/var/lib/skipper/repo-other/x", Containers: cs("near-1")},
+	}, m)
+
+	paths := map[string]string{}
+	for _, o := range got.Orphans {
+		paths[o.Project] = o.RepoPath
+	}
+	want := map[string]string{"old": "stacks/old", "gone": "", "near": ""}
+	if !reflect.DeepEqual(paths, want) {
+		t.Fatalf("repo paths = %v, want %v", paths, want)
+	}
+}
+
+func TestClassify_StateOnlyOrphanCarriesRepoPath(t *testing.T) {
+	m := Managed{
+		RepoDir:   "/repo",
+		StateDirs: map[string]string{"old": "/repo/stacks/old"},
+	}
+	got := Classify(nil, m)
+	if len(got.Orphans) != 1 || got.Orphans[0].RepoPath != "stacks/old" {
+		t.Fatalf("got %+v, want one state-only orphan with repo path stacks/old", got.Orphans)
+	}
+}

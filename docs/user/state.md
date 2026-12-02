@@ -61,6 +61,6 @@ With the [web UI](configuration.md) enabled, skipper shows compose projects runn
 - **orphaned** — a project skipper once deployed (its directory is under `stacks_base_dir`, or is recorded in `project_dirs`) that no stack now covers. Safe to remove.
 - **unmanaged** — a project skipper never deployed (a manually started stack, another tool's containers). Never touched.
 
-Expand a row to see its containers (name, image, state, ports) and any named volumes it holds. Disabled stacks are hands-off and are not flagged. Detection is read-only; removing an orphan is a manual `docker compose down` for now.
+The projects are listed in the **Stacks** view, below the stack list; an orphan under the repo clone shows its path relative to it. Expand a row to see its containers (name, image, state, ports) and any named volumes it holds. Disabled stacks are hands-off and are not flagged. Detection is read-only; removing an orphan is a manual `docker compose down` for now.
 
 The section opens by itself when an orphaned project first appears, so a stack that left the repo is not hidden behind a collapsed header, and its count is tinted while one is present. The removal is also recorded in the **Deploys** view as a `removed` row against the commit that did it, so *when* a stack stopped being managed stays answerable after the containers are gone.

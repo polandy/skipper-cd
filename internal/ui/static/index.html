@@ -303,11 +303,6 @@
     </div>
   </div>
 
-  <div class="disabled-stacks" id="disabled-stacks" data-testid="disabled-stacks" title="Parked with disabled: true in the repo skipper.yaml — not deployed, not health-checked.">
-    <span class="dis-label">disabled</span>
-    <span class="dis-list" id="disabled-list" style="display:contents"></span>
-  </div>
-
   <div id="stacks-view" data-testid="stacks-view">
     <div class="stack-filter-wrap deploy-filter" id="roster-filter-wrap" data-testid="roster-filter-wrap">
       <svg class="fi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -330,6 +325,10 @@
     </div>
     <aside class="detail-side" id="roster-side" data-testid="detail-side" data-detail-view="stacks" aria-label="Stack detail"></aside>
     </div>
+
+  <div class="disabled-stacks" id="disabled-stacks" data-testid="disabled-stacks" title="Parked with disabled: true in the repo skipper.yaml — not deployed, not health-checked.">
+    <span class="dis-label">disabled</span>
+    <span class="dis-list" id="disabled-list" style="display:contents"></span>
   </div>
 
   <div class="orphans" id="orphans" data-testid="orphans">
@@ -339,6 +338,7 @@
       <span class="orphans-count" id="orphans-count" data-testid="orphans-count">0</span>
     </button>
     <div class="orphans-body" id="orphans-body"></div>
+  </div>
   </div>
 
   <div id="log-view" class="clog-panel" data-testid="logs-panel">

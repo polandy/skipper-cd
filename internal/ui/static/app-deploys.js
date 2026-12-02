@@ -30,189 +30,6 @@ App.deploys = (function () {
   const queuedRows = {};
   let hasRows = false;
 
-  // Expanded rows survive the per-poll re-render.
-  let orphansOpen = new Set();
-  let orphansSectionOpen = false; // the user's manual toggle of the section header
-  let announcedOrphans = new Set(); // orphaned projects already surfaced, so a manual close sticks
-
-  function orphanContainerRow(c) {
-    const row = document.createElement('div');
-    row.className = 'orphan-cont';
-    row.setAttribute('data-testid', 'orphan-cont');
-    const dot = document.createElement('span');
-    dot.className = 'oc-dot ' + orphanStateClass(c.state);
-    dot.title = c.state || '';
-    const name = document.createElement('span');
-    name.className = 'oc-name';
-    name.textContent = c.name || c.service || '';
-    const image = document.createElement('span');
-    image.className = 'oc-image';
-    image.textContent = c.image || '';
-    image.title = c.image || '';
-    row.append(dot, name, image);
-    if (c.ports) {
-      const ports = document.createElement('span');
-      ports.className = 'oc-ports';
-      ports.textContent = c.ports;
-      row.appendChild(ports);
-    }
-    const status = document.createElement('span');
-    status.className = 'oc-status';
-    status.textContent = c.status || c.state || '';
-    row.appendChild(status);
-    return row;
-  }
-
-  function orphanFactRow(key, val, note) {
-    const line = document.createElement('div');
-    line.className = 'of-line';
-    const k = document.createElement('span');
-    k.className = 'of-key';
-    k.textContent = key;
-    const v = document.createElement('span');
-    v.className = 'of-val';
-    v.textContent = val;
-    line.append(k, v);
-    if (note) {
-      const n = document.createElement('span');
-      n.className = 'of-note';
-      n.textContent = note;
-      line.appendChild(n);
-    }
-    return line;
-  }
-
-  // Orphaned = once deployed by skipper; unmanaged projects are inventory, not news.
-  function orphanedProjects() {
-    return S.orphansSnap
-      .filter(function (o) {
-        return o.class === 'orphaned';
-      })
-      .map(function (o) {
-        return o.project;
-      });
-  }
-
-  // A newly appearing orphan opens the section once; tracked per project so a manual close sticks.
-  function openSectionForNewOrphans() {
-    const current = orphanedProjects();
-    const fresh = current.some(function (p) {
-      return !announcedOrphans.has(p);
-    });
-    announcedOrphans = new Set(current);
-    if (fresh) orphansSectionOpen = true;
-  }
-
-  function renderOrphans() {
-    const wrap = document.getElementById('orphans');
-    const body = document.getElementById('orphans-body');
-    const count = document.getElementById('orphans-count');
-    body.textContent = '';
-    const orphaned = orphanedProjects();
-    openSectionForNewOrphans(orphaned);
-    // Orphaned colour only when one is present; all-unmanaged stays muted.
-    count.classList.toggle('has-orphaned', orphaned.length > 0);
-    const q = (deployFilter.value || '').trim().toLowerCase();
-    count.textContent = String(
-      q
-        ? S.orphansSnap.filter(function (o) {
-            return orphanMatchesQuery(o, q);
-          }).length
-        : S.orphansSnap.length,
-    );
-    if (!S.orphansSnap.length) {
-      wrap.classList.remove('shown');
-      return;
-    }
-    S.orphansSnap.forEach(function (o) {
-      const conts = o.containers || [];
-      const item = document.createElement('div');
-      item.className = 'orphan-item';
-      item.setAttribute('data-testid', 'orphan-item');
-      item.setAttribute('data-project', o.project);
-      item.setAttribute('data-class', o.class);
-
-      const row = document.createElement(conts.length ? 'button' : 'div');
-      row.className = 'orphan-row';
-      const caret = document.createElement('span');
-      caret.className = 'orphan-caret' + (conts.length ? '' : ' blank');
-      caret.textContent = '▶';
-      caret.setAttribute('aria-hidden', 'true');
-      const tag = document.createElement('span');
-      tag.className = 'orphan-tag ' + (o.class === 'orphaned' ? 'orphaned' : 'unmanaged');
-      tag.textContent = o.class;
-      const name = document.createElement('span');
-      name.className = 'orphan-name';
-      name.textContent = o.project;
-      const dir = document.createElement('span');
-      dir.className = 'orphan-dir';
-      dir.textContent = o.working_dir || '';
-      dir.title = o.working_dir || '';
-      const meta = document.createElement('span');
-      meta.className = 'orphan-meta';
-      meta.textContent = orphanMeta(o);
-      row.append(caret, tag, name, dir, meta);
-
-      const detail = document.createElement('div');
-      detail.className = 'orphan-detail';
-      const vols = o.volumes || [];
-      if (o.config_file || vols.length) {
-        const facts = document.createElement('div');
-        facts.className = 'orphan-facts';
-        if (o.config_file) facts.appendChild(orphanFactRow('config', o.config_file));
-        if (vols.length)
-          facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'kept on prune'));
-        detail.appendChild(facts);
-      }
-      const anyContMatch =
-        q &&
-        conts.some(function (c) {
-          return containerMatchesQuery(c, q);
-        });
-      conts.forEach(function (c) {
-        const crow = orphanContainerRow(c);
-        if (anyContMatch && !containerMatchesQuery(c, q)) crow.classList.add('filtered-out');
-        detail.appendChild(crow);
-      });
-
-      // A non-matching orphan is hidden during search; a matching one auto-expands.
-      const orphanMatch = !q || orphanMatchesQuery(o, q);
-      item.classList.toggle('filtered-out', !orphanMatch);
-
-      if (conts.length) {
-        const startOpen = orphansOpen.has(o.project) || (!!q && orphanMatch);
-        item.classList.toggle('open', startOpen);
-        row.setAttribute('aria-expanded', startOpen ? 'true' : 'false');
-        row.addEventListener('click', function () {
-          const open = item.classList.toggle('open');
-          row.setAttribute('aria-expanded', open ? 'true' : 'false');
-          if (open) {
-            orphansOpen.add(o.project);
-          } else {
-            orphansOpen.delete(o.project);
-          }
-        });
-      }
-
-      item.append(row, detail);
-      body.appendChild(item);
-    });
-    wrap.classList.add('shown');
-    applyOrphansSectionOpen();
-  }
-
-  function applyOrphansSectionOpen() {
-    const q = (deployFilter.value || '').trim().toLowerCase();
-    const searchOpen =
-      !!q &&
-      S.orphansSnap.some(function (o) {
-        return orphanMatchesQuery(o, q);
-      });
-    const open = orphansSectionOpen || searchOpen;
-    document.getElementById('orphans').classList.toggle('open', open);
-    document.getElementById('orphans-head').setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-
   // Deploy list starts as a skeleton (T4.17); flips once rows arrive or a snapshot confirms none.
   let initialStateSettled = false;
 
@@ -676,13 +493,6 @@ App.deploys = (function () {
       }
       el.classList.toggle('filtered-out', !visible);
     }
-    renderOrphans();
-    if (q) {
-      for (let j = 0; j < S.orphansSnap.length; j++) {
-        total++;
-        if (orphanMatchesQuery(S.orphansSnap[j], q)) shown++;
-      }
-    }
     const narrowing = q.length > 0 || statuses.length > 0;
     deployFilterCount.textContent = narrowing ? shown + '/' + total : '';
     const none = narrowing && total > 0 && shown === 0;
@@ -753,10 +563,6 @@ App.deploys = (function () {
     });
     refreshPendingCauses();
   }
-  function applyOrphansSnapshot() {
-    if (deployFilterWrap.classList.contains('has-value')) applyDeployFilter();
-    else renderOrphans();
-  }
   function filterRevealed() {
     return deployFilterWrap.classList.contains('revealed');
   }
@@ -769,13 +575,6 @@ App.deploys = (function () {
   }
 
   function init() {
-    (function () {
-      document.getElementById('orphans-head').addEventListener('click', function () {
-        orphansSectionOpen = !orphansSectionOpen;
-        applyOrphansSectionOpen();
-      });
-    })();
-
     deployStatus.addEventListener('click', function () {
       if (!deployStatus.classList.contains('active')) return; // only openable during a run
       setRunDrawer(!runDrawer.classList.contains('open'));
@@ -987,6 +786,19 @@ App.deploys = (function () {
       });
   }
 
+  // Whether this event's hold still stands: the stack's current hold is the one this event recorded.
+  function holdFor(evt) {
+    const entry = S.rosterSnap.find(function (e) {
+      return e.name === evt.stack;
+    });
+    const h = entry && entry.held;
+    const same =
+      h &&
+      h.status === evt.status &&
+      (!h.commit || !evt.commit_sha || h.commit === evt.commit_sha);
+    return same ? HOLD.active : HOLD.released;
+  }
+
   detail.registerPane(DETAIL_TAB.deploy, {
     openClass: 'audit-open',
     build: function (row, slot, opts) {
@@ -1032,6 +844,7 @@ App.deploys = (function () {
           repoBase: repoBase,
           commits: d.commits,
           queueReason: pendingReason(evt.stack),
+          hold: peer ? undefined : holdFor(evt),
           tab: opts.tab,
         });
         const loadError = opts.tab === DEPLOY_TAB.changes && d.error;
@@ -1066,6 +879,11 @@ App.deploys = (function () {
       };
 
       panel.addEventListener('click', function (e) {
+        const retryB = e.target.closest('.retry-btn');
+        if (retryB) {
+          App.roster.retryHeld(retryB);
+          return;
+        }
         const tabBtn = e.target.closest('.dp-tab');
         if (tabBtn) {
           opts.tab = tabBtn.dataset.tab;
@@ -1102,7 +920,6 @@ App.deploys = (function () {
     updateDeployingIndicator,
     setRunDrawer,
     applyQueueSnapshot,
-    applyOrphansSnapshot,
     handleEvent,
     insertRowByTime,
     refilterDeploys,

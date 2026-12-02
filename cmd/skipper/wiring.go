@@ -44,6 +44,7 @@ func (v stackViews) effective() []config.Stack {
 // managed builds the expected set for orphan detection (ADR-0036).
 func (v stackViews) managed() orphans.Managed {
 	m := orphans.Managed{
+		RepoDir:      v.cfg.RepoDir,
 		BaseDir:      v.cfg.StacksBaseDir,
 		ActiveDirs:   map[string]bool{},
 		DisabledDirs: map[string]bool{},

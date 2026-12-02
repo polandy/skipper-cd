@@ -2283,6 +2283,26 @@ test('deployVerdict: a failure after start names phase and cause and says it is 
   assert.equal(v[0].action, null);
 });
 
+const HELD_FAIL = { status: 'failed', error: 'docker compose up: exit status 1: boom' };
+
+test('deployVerdict: an active hold carries the retry action', () => {
+  const v = h.deployVerdict(HELD_FAIL, { hold: h.HOLD.active });
+  assert.deepEqual(v[0].action, { kind: 'retry' });
+  assert.match(v[0].sub, /retry/);
+});
+
+test('deployVerdict: a released hold drops the sentence and the action', () => {
+  const v = h.deployVerdict(HELD_FAIL, { hold: h.HOLD.released });
+  assert.equal(v[0].action, null);
+  assert.doesNotMatch(v[0].sub || '', /retry|held/);
+});
+
+test('deployVerdict: an unknown hold keeps the sentence and shows no button', () => {
+  const v = h.deployVerdict(HELD_FAIL, {});
+  assert.match(v[0].sub, /retry/);
+  assert.equal(v[0].action, null);
+});
+
 test('deployVerdict: a failure with no deploy stage claims no hold', () => {
   const v = h.deployVerdict({
     stack: '_config',

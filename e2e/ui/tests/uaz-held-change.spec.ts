@@ -110,6 +110,31 @@ test.describe("Maske AZ: held change", () => {
     ).join("\n");
     expect(notes).toContain("retry: requesting web");
   });
+
+  // UAZ6 — the deploy detail carries the same retry while the hold stands, and drops the sentence once it is released.
+  test("UAZ6: the deploy detail offers the retry and drops the sentence once released", async ({
+    page,
+    skipper,
+  }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deployRow(page, "success")).toHaveCount(1);
+    skipper.setStackImage("web", "1.26");
+    expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
+    await deployRow(page, "rolled_back").click();
+
+    const panel = page.locator(
+      '[data-testid="detail-panel"][data-kind="deploy"][data-stack="web"]',
+    );
+    const verdict = panel.locator('[data-testid="detail-verdict"]');
+    await expect(verdict).toContainText("one retry releases it");
+    await expect(panel.locator('[data-testid="retry-btn"]')).toBeEnabled();
+
+    await panel.locator('[data-testid="retry-btn"]').click();
+
+    await expect(panel.locator('[data-testid="retry-btn"]')).toHaveCount(0);
+    await expect(verdict).toContainText("The previous version is running");
+    await expect(verdict).not.toContainText("releases it");
+  });
 });
 
 test.describe("Maske AZ: a revert releases the hold", () => {

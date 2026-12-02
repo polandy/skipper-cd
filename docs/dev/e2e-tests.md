@@ -958,8 +958,9 @@ disabled line is hidden when empty, so the existing visual baselines are
 untouched.
 
 - **UO1 — Disabled line.** With `wip` parked via `disabled: true`, the deploys
-  view shows no `wip` row but a `disabled-stacks` line with one `wip` chip;
-  the line is hidden in the logs view and returns with the deploys view.
+  view shows no `wip` row and no `disabled-stacks` line; the Stacks view shows
+  the line with one `wip` chip; it is hidden in the logs view and stays hidden
+  on return to the deploys view.
 - **UO2 — Leftover repo config.** Pushing a leftover in-repo `skipper.yaml`
   (`setRepoConfig`) — no longer read as of ADR-0043 — produces a `failed` row
   for the reserved `_config` stack whose deploy detail explains the file is no
@@ -1003,7 +1004,7 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   items carry the right `data-class`;
   expanding the orphaned row reveals its two containers and the data-safety facts
   (compose path, named volumes tagged `kept on prune`).
-- **UQ2 — The deploy search scans orphans.** A term only an orphan *container*
+- **UQ2 — The stack search scans orphans.** A term only an orphan *container*
   carries (the redis image) auto-opens the section, auto-expands the matching
   orphan with the hit, and hides the non-matching one; the count badge shows `1`
   and the search's hits/total counts orphans among the searchable elements
@@ -1013,6 +1014,10 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   re-collapsed when fresh orphan data lands: the section re-renders every poll,
   but the expansion is tracked client-side (`orphansOpen`), so a scripted status
   change re-renders the row and it stays open.
+- **UQ4 — Orphans are Stacks-view inventory.** The section is hidden in the
+  Deploys view and shown in the Stacks view (UQ1–UQ3 run there). An orphan under
+  the repo clone shows its path relative to it (`legacy-cache`); one outside it
+  keeps its absolute path (`/opt/portainer`).
 
 ### 4.19 UI — Maske R: Stacks roster view (stack-roster-spec)
 
@@ -2116,6 +2121,10 @@ Behaviour-only (no snapshot).
   startup and fails once the test creates the hook-hold file. The pushed change
   rolls back and the Stacks row carries `held-chip`, with the retry button in
   its detail panel.
+- **UAZ6 — The deploy detail offers the retry too.** In the Deploys view the
+  `rolled_back` row's detail verdict ends in "one retry releases it" and carries
+  an enabled `retry-btn`. A click releases the hold: the button disappears and
+  the verdict drops the sentence but keeps "The previous version is running".
 
 ### 4.54 UI — Maske BA: a change that failed before it started backs off, then is held (ADR-0064)
 
@@ -2576,8 +2585,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UP1** | blocked row renders the dependency reason as text | `up-blocked.spec.ts` |
 | **UP2** | the cause line sits under the stack name | `up-blocked.spec.ts` |
 | **UQ1** | lists orphaned + unmanaged projects, expandable to containers and data-safety facts | `uq-orphans.spec.ts` |
-| **UQ2** | the deploy search scans orphans — matches auto-expand, non-matches hide, counts follow | `uq-orphans.spec.ts` |
+| **UQ2** | the stack search scans orphans — matches auto-expand, non-matches hide, counts follow | `uq-orphans.spec.ts` |
 | **UQ3** | a manually expanded orphan stays open across an orphan-data refresh | `uq-orphans.spec.ts` |
+| **UQ4** | orphans live in the Stacks view only, the path relative to the repo | `uq-orphans.spec.ts` |
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |
@@ -2698,7 +2708,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAS3** | the label gives way and the change tokens stay on one line | `uas-roster-phone-align.spec.ts` |
 | **UAS4** | the deploy row status cell shares the same right edge | `uas-roster-phone-align.spec.ts` |
 | **UAS5** | returning to the Deploys view does not replay a row's entrance | `uas-roster-phone-align.spec.ts` |
-| **UAT1** | a removed stack lands in the deploy history and opens the Orphans section | `uat-removed-stack.spec.ts` |
+| **UAT1** | a removed stack lands in the deploy history and opens the Stacks Orphans section | `uat-removed-stack.spec.ts` |
 | **UAT2** | the removal is recorded once, not on every later sync | `uat-removed-stack.spec.ts` |
 | **UAU1** | a repeated failure collapses into one row that counts it | `uau-repeated-failure.spec.ts` |
 | **UAU2** | the collapsed count survives a reload | `uau-repeated-failure.spec.ts` |
@@ -2726,6 +2736,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAZ3** | a pushed revert releases the held chip | `uaz-held-change.spec.ts` |
 | **UAZ4** | a failed converge keeps the held chip | `uaz-held-change.spec.ts` |
 | **UAZ5** | a failing post_deploy hook holds the change | `uaz-held-change.spec.ts` |
+| **UAZ6** | the deploy detail offers the retry and drops the sentence once released | `uaz-held-change.spec.ts` |
 | **UBA1** | backoff names the attempts and the next try, then turns into held | `uba-backoff-change.spec.ts` |
 | **UBB1** | headers are set and no view trips the policy | `ubb-csp.spec.ts` |
 | **UBC1** | a healthy stack opens on Containers, a parked one on Triggers | `ubc-stack-detail.spec.ts` |
