@@ -15,6 +15,9 @@ import (
 // errCanaryUnhealthy: the old container is untouched, so it reports rolled_back without a git-restore.
 var errCanaryUnhealthy = errors.New("canary did not become healthy")
 
+// canaryCleanupTimeout bounds the canary removal that outlives a cancelled run.
+const canaryCleanupTimeout = 30 * time.Second
+
 // defaultRolloutPollInterval is the canary poll pause.
 const defaultRolloutPollInterval = 2 * time.Second
 
@@ -106,7 +109,9 @@ func (d *Deployer) rollService(ctx context.Context, run stackRun, service string
 	}
 	if err != nil {
 		slog.Warn("rollout: canary not healthy, removing it and keeping the old version", "stack", run.stack.Name, "service", service, "err", err)
-		d.removeContainers(ctx, run, newIDs)
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), canaryCleanupTimeout)
+		d.removeContainers(cleanupCtx, run, newIDs)
+		cancel()
 		return fmt.Errorf("%q: %w: %w", service, err, errCanaryUnhealthy)
 	}
 
@@ -181,6 +186,9 @@ func canaries(cs []containerLine, oldIDs map[string]bool) []containerLine {
 
 // cleanupCanary removes, best-effort, any container of the service not in oldIDs, when starting the canary errored.
 func (d *Deployer) cleanupCanary(ctx context.Context, run stackRun, service string, oldIDs map[string]bool) {
+	// Runs on shutdown too: a cancelled ctx must not leave the extra container behind.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), canaryCleanupTimeout)
+	defer cancel()
 	current, err := d.serviceContainers(ctx, run, service)
 	if err != nil {
 		slog.Warn("rollout: could not list containers for canary cleanup", "stack", run.stack.Name, "service", service, "err", err)

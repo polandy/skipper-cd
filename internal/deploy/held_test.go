@@ -500,6 +500,28 @@ func TestDeployAllStacks_ShutdownDuringDeployIsNotAnAttempt(t *testing.T) {
 	}
 }
 
+// An up cut short by shutdown (tagged ErrNewVersionFailed) must not store a hold: the change rolls out after restart.
+func TestDeployAllStacks_ShutdownDuringUpStoresNoHold(t *testing.T) {
+	env := newHeldEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	var ups int
+	env.runner.failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "up") {
+			ups++
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	}
+	env.d.DeployAllStacks(ctx, env.cfg)
+	if ups == 0 {
+		t.Fatal("up never ran, so the shutdown path was not reached")
+	}
+	if h, ok := env.state().Held["signal"]; ok {
+		t.Errorf("a shutdown during up must not store a hold, got %+v", h)
+	}
+}
+
 // With rollback off the event is a plain failed, but the change is held all the same.
 func TestDeployAllStacks_HoldsFailedStartWithRollbackDisabled(t *testing.T) {
 	env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(config.RollbackNever)})

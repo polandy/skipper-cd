@@ -71,13 +71,19 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		// Debug: once per stack per tick; the skipped event and run summary still report it (ADR-0042 amendment).
 		slog.Debug("skipping stack, no changes detected", "stack", stack.Name)
 		d.clearQueued(stack.Name) // nothing pending anymore
-		state.markSettled(stack.Name)
 		d.takeRetryRequest(stack.Name)
-		// A revert releases the hold once the containers run the recorded version (ADR-0068).
+		// A revert releases the hold once the containers run the recorded version (ADR-0068); a failed converge leaves the stack unsettled.
 		if _, held := state.heldFor(stack.Name); held {
-			if emitted, err := d.settleReleasedHold(ctx, prep, state); emitted {
+			emitted, err := d.settleReleasedHold(ctx, prep, state)
+			if err != nil {
 				return err
 			}
+			state.markSettled(stack.Name)
+			if emitted {
+				return nil
+			}
+		} else {
+			state.markSettled(stack.Name)
 		}
 		metrics.DeploysSkipped.WithLabelValues(stack.Name).Inc()
 		d.emit(events.StatusSkipped, stack.Name, 0, "", changeSet{})
@@ -136,10 +142,10 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 			return
 		}
 		switch {
+		case ctx.Err() != nil:
+			// Cut short by shutdown: says nothing about the change, even one tagged ErrNewVersionFailed.
 		case errors.Is(err, ErrNewVersionFailed):
 			state.hold(stack.Name, heldChange{Fingerprint: fingerprint, Since: d.now(), Status: failureStatus(err), Commit: newestCommit(cs)})
-		case ctx.Err() != nil:
-			// Cut short by shutdown: says nothing about the change.
 		default:
 			h := state.recordPreStartFailure(stack.Name, fingerprint, deployStart, d.now(), newestCommit(cs))
 			logPreStartFailure(stack.Name, h)
