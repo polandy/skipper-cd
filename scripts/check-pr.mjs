@@ -11,7 +11,17 @@ const UI_SOURCE_RE = /^internal\/ui\/static\/[^/]+\.(css|html|js)$/;
 const UI_TEST_RE = /\.test\.[cm]?js$/;
 
 const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
-const stripComments = (s) => (s ?? '').replace(/<!--[\s\S]*?-->/g, '').trim();
+const COMMENT_RE = /<!--[\s\S]*?-->/g;
+// Repeats until stable so a comment split by another one cannot survive.
+function stripComments(s) {
+  let prev;
+  let cur = s ?? '';
+  do {
+    prev = cur;
+    cur = cur.replace(COMMENT_RE, '');
+  } while (cur !== prev);
+  return cur.replace(/<!--/g, '').trim();
+}
 const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
 
 /** Returns one message per violated rule; empty when the PR is fine. */

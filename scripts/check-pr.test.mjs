@@ -32,6 +32,7 @@ test('body: empty, whitespace-only and too short are rejected; comments do not c
     assert.match(p[0], /body/i);
   }
   assert.equal(run({ body: '<!-- describe the change -->' }).length, 1);
+  assert.equal(run({ body: '<!<!-- x -->-- describe the change here -->' }).length, 1);
 });
 
 test('trailer: a bang title needs a BREAKING CHANGE line in the body', () => {
