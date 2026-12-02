@@ -1,16 +1,6 @@
 #!/usr/bin/env sh
-# Fail if the visual-snapshot baselines are not real PNGs.
-#
-# The Playwright container ships no git-lfs, so CI checks the baselines out in a
-# separate job and hands them over as an artifact that overwrites the pointer
-# files this checkout wrote (ADR-0052). Nothing else notices when that hand-off
-# breaks: a pointer file is valid text, so a pixel compare against one fails with
-# an image-decode error that reads like a broken test, and an empty directory
-# makes the compares pass against nothing at all.
-#
-# Locally this is only worth running on the paths that need real pixels —
-# regenerating a baseline, or a RUN_SNAPSHOTS=1 run. A plain local `make e2e-ui`
-# compares behaviour rather than pixels, so pointers are harmless there.
+# Fail if the visual-snapshot baselines are not real PNGs, i.e. the LFS artifact hand-off broke (ADR-0052).
+# A pointer reads like a broken test and an empty dir passes vacuously.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -30,9 +20,7 @@ if [ "$count" -eq 0 ]; then
 	exit 1
 fi
 
-# A pointer file is a few lines of text opening with the LFS spec URL; a real
-# PNG starts with the binary signature. Grep the first line rather than trusting
-# the file size, so a large pointer or a tiny PNG is still classified correctly.
+# The first line, not the size, tells a pointer from a PNG.
 pointers=$(find "$dir" -name '*.png' -exec grep -l '^version https://git-lfs\.github\.com/spec/' {} + 2>/dev/null || true)
 if [ -n "$pointers" ]; then
 	echo 'ERROR: these baselines are still git-lfs pointer files, not PNGs:'

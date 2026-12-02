@@ -2,19 +2,16 @@ import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** TempDirs creates temp dirs and remembers them, so a run can remove every one
- *  on success, failure or interrupt — and a test can assert none is left. */
+/** TempDirs creates and remembers temp dirs so a run can remove every one and a test can assert none leaks. */
 export class TempDirs {
   private readonly paths: string[] = [];
 
-  /** create makes a fresh dir under the OS temp dir and records it. */
   create(prefix: string): string {
     const dir = mkdtempSync(join(tmpdir(), prefix));
     this.paths.push(dir);
     return dir;
   }
 
-  /** created lists every path handed out so far. */
   created(): readonly string[] {
     return this.paths;
   }
@@ -24,7 +21,6 @@ export class TempDirs {
     rmSync(dir, { recursive: true, force: true });
   }
 
-  /** removeAll deletes every recorded dir that still exists. */
   removeAll(): void {
     for (const dir of this.paths) this.remove(dir);
   }

@@ -1,7 +1,4 @@
-/** retryOnFreshWorkspace runs launch on a newly scaffolded workspace, retrying
- *  up to maxAttempts while isRetryable(err) holds. Every failed attempt's
- *  workspace is discarded and never reused: the failed instance may already
- *  have written state into it. */
+/** retryOnFreshWorkspace runs launch on a fresh workspace, retrying up to maxAttempts while isRetryable(err); a failed attempt's workspace is discarded, never reused. */
 export async function retryOnFreshWorkspace<W, R>(
   scaffold: () => Promise<W>,
   launch: (ws: W) => Promise<R>,

@@ -1,25 +1,12 @@
 #!/bin/sh
-# Fake `docker`, first on PATH for both E2E harnesses: the Go one
-# (e2e/harness_test.go) and the Playwright one (e2e/ui/fixtures/harness.ts).
-# One file so a change reaches both — they used to hold separate copies whose
-# comments claimed to be identical while they had long diverged.
-#
-# Every invocation is recorded as "<cwd>\t<args>" in $DOCKER_LOG; behaviour is
-# scripted through env vars so one stub can drive every status either suite
-# needs.
-#
-# STUB_DOCKER_UI gates the branches only the UI suite scripts (orphans,
-# container logs, scripted `compose ps`). Unset — the Go harness — this file behaves
-# exactly as its stub did before they were merged, which is what makes the merge
-# safe rather than merely tidy.
+# Fake `docker`, first on PATH for both E2E harnesses (e2e/harness_test.go, e2e/ui/fixtures/harness.ts).
+# Each call is logged as "<cwd>\t<args>" in $DOCKER_LOG; behaviour is scripted via env vars.
+# STUB_DOCKER_UI gates the UI-only branches (orphans, container logs, scripted `compose ps`).
 dir=$(pwd)
 printf '%s\t%s\n' "$dir" "$*" >> "$DOCKER_LOG"
 
-# Health poll (ADR-0069): one `ps` lists every stack's containers and one
-# `inspect` reads their state, both answered from a container table — the file
-# STUB_DOCKER_HEALTH_FILE (Go harness) or every health-*.tsv under
-# STUB_DOCKER_PS_DIR (UI harness). One line per container: id, working_dir,
-# service, /name, state, health, exit code, image.
+# Health poll (ADR-0069): `ps` and `inspect` answered from a container table (STUB_DOCKER_HEALTH_FILE, or
+# health-*.tsv in STUB_DOCKER_PS_DIR). Columns: id, working_dir, service, /name, state, health, exit code, image.
 health_table() {
   if [ -n "$STUB_DOCKER_HEALTH_FILE" ]; then
     cat "$STUB_DOCKER_HEALTH_FILE"
@@ -38,9 +25,7 @@ case " $* " in
     ;;
 esac
 
-# Readiness wait (ADR-0072): STUB_DOCKER_READINESS_FILE, when it exists,
-# answers `compose ps --all` (one JSON object per line); otherwise the read is
-# empty, which skipper takes as ready.
+# Readiness wait (ADR-0072): STUB_DOCKER_READINESS_FILE answers `compose ps --all`; absent means empty, i.e. ready.
 if [ -n "$STUB_DOCKER_READINESS_FILE" ] && [ -f "$STUB_DOCKER_READINESS_FILE" ]; then
   case " $* " in
     *" ps --all "*)
@@ -50,10 +35,8 @@ if [ -n "$STUB_DOCKER_READINESS_FILE" ] && [ -f "$STUB_DOCKER_READINESS_FILE" ];
   esac
 fi
 
-# Zero-downtime rollout (ADR-0040): STUB_DOCKER_ROLLOUT_FILE is the service's
-# container table, one `compose ps` JSON object per line. The first plain `up`
-# starts "old", a `--scale` up adds a "canary" (healthy unless
-# STUB_DOCKER_CANARY_HEALTH says otherwise), `rm -- <id>` drops one.
+# Zero-downtime rollout (ADR-0040): STUB_DOCKER_ROLLOUT_FILE is the container table (`compose ps` JSON per
+# line). First plain `up` starts "old", `--scale` adds a "canary" (STUB_DOCKER_CANARY_HEALTH), `rm -- <id>` drops one.
 if [ -n "$STUB_DOCKER_ROLLOUT_FILE" ]; then
   table=$STUB_DOCKER_ROLLOUT_FILE
   case " $* " in
@@ -75,9 +58,8 @@ if [ -n "$STUB_DOCKER_ROLLOUT_FILE" ]; then
 fi
 
 if [ -n "$STUB_DOCKER_UI" ]; then
-  # Orphan detection (ADR-0036): `volume ls` / `ps -a` answered from a shared
-  # listing (setOrphans/setVolumes). Matched before the compose `ps` case: `ps -a`
-  # also contains " ps ", but `compose ps --format json --all` never does.
+  # Orphan detection (ADR-0036): answered from a shared listing. Matched before compose `ps`:
+  # `ps -a` contains " ps ", `compose ps --format json --all` never does.
   case " $* " in
     *" volume "*)
       [ -n "$STUB_DOCKER_ORPHANS_DIR" ] && [ -f "$STUB_DOCKER_ORPHANS_DIR/volumes.txt" ] && cat "$STUB_DOCKER_ORPHANS_DIR/volumes.txt"
@@ -89,9 +71,7 @@ if [ -n "$STUB_DOCKER_UI" ]; then
       ;;
   esac
 
-  # Container logs (ADR-0037): a fixed backlog then, with --follow, a periodic
-  # tail. --no-log-prefix marks a single service (no prefix); otherwise merged, so
-  # each line is prefixed with the service. Killed when the request context ends.
+  # Container logs (ADR-0037): fixed backlog, periodic tail with --follow; merged output prefixes the service.
   case " $* " in
     *" logs "*)
       base=$(basename "$dir")
@@ -111,12 +91,8 @@ if [ -n "$STUB_DOCKER_UI" ]; then
       ;;
   esac
 
-  # Update check (ADR-0054): `docker image inspect --format {{json .RepoDigests}}
-  # <name>` — the local half of the digest comparison. Answered from an
-  # rd-<sanitized-name>.json seeded by the harness; no file means a locally
-  # built image (empty RepoDigests). Matched as one adjacent-word glob — two
-  # separate " image " / " inspect " globs would share the middle space and
-  # never match (the overlapping-space trap).
+  # Update check (ADR-0054): `image inspect --format {{json .RepoDigests}}` from rd-<name>.json; no file
+  # means a local image. One adjacent-word glob: separate " image "/" inspect " globs share the middle space.
   case " $* " in
     *" image inspect "*)
       for last; do :; done
@@ -126,13 +102,8 @@ if [ -n "$STUB_DOCKER_UI" ]; then
       ;;
   esac
 
-  # App-link detection (ADR-0041): the detector lists compose-labelled
-  # containers (`ps --filter label=com.docker.compose.project`, one
-  # "<id>\t<working_dir>" line each) and then batch-inspects their labels
-  # (`inspect --format {{json .Config.Labels}} <id>…`). Both are answered from
-  # files the harness seeds; no seed means no app links, which is every other
-  # mask. Matched before the compose `ps` case, which would otherwise swallow the
-  # listing. File names mirror harness.ts's APPLINK_* constants.
+  # App-link detection (ADR-0041): answered from harness-seeded files (names mirror harness.ts APPLINK_*);
+  # no seed means no links. Matched before the compose `ps` case, which would swallow the listing.
   case " $* " in
     *" label=com.docker.compose.project "*)
       f="$STUB_DOCKER_PS_DIR/applinks-ps.txt"
@@ -151,9 +122,7 @@ if [ -n "$STUB_DOCKER_UI" ]; then
       ;;
   esac
 
-  # The deploy path's running-image read (ADR-0053): emit the scripted
-  # `compose ps --format json` output for this stack (keyed by the project
-  # dir's basename), else nothing.
+  # Running-image read (ADR-0053): scripted `compose ps --format json` per stack (project dir basename).
   case " $* " in
     *" ps "*)
       base=$(basename "$dir")
@@ -178,8 +147,8 @@ case " $* " in
     ;;
 esac
 
-# STUB_DOCKER_FAIL_BUILDS=N fails the first N `build` calls the way BuildKit
-# reports a failed RUN step, with an elapsed stamp that differs per call (P14).
+# STUB_DOCKER_FAIL_BUILDS=N fails the first N `build` calls like a BuildKit failed RUN step;
+# the elapsed stamp differs per call (P14).
 if [ -n "$STUB_DOCKER_FAIL_BUILDS" ]; then
   case " $* " in
     *" build "*)

@@ -11,9 +11,7 @@ import (
 	"testing"
 )
 
-// startUpdateCheck runs "web" on a loopback registry image 1.0 whose registry
-// also lists 1.1, with a generic notification target and the given
-// update_check body.
+// startUpdateCheck runs "web" on a loopback-registry image 1.0 (registry also lists 1.1).
 func startUpdateCheck(t *testing.T, updateCfg string) (*skipper, *alertRecorder) {
 	t.Helper()
 	reg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +37,6 @@ func startUpdateCheck(t *testing.T, updateCfg string) (*skipper, *alertRecorder)
 	return s, rec
 }
 
-// updatePayloads returns the recorded alerts of type "update".
 func (r *alertRecorder) updatePayloads() []map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -52,8 +49,7 @@ func (r *alertRecorder) updatePayloads() []map[string]any {
 	return out
 }
 
-// P30 — With `update_check.notify: true` a newer registry tag is POSTed once to
-// the generic target as an `update` payload (ADR-0054).
+// P30 — With `update_check.notify: true` a newer tag is POSTed once as an `update` (ADR-0054).
 func TestE2E_UpdateCheckNotifiesNewerTag(t *testing.T) {
 	s, rec := startUpdateCheck(t, "  interval_seconds: 3600\n  notify: true\n")
 	s.waitFor("update notification", func() bool { return len(rec.updatePayloads()) == 1 })
@@ -64,8 +60,7 @@ func TestE2E_UpdateCheckNotifiesNewerTag(t *testing.T) {
 	}
 }
 
-// P31 — Without `notify` (default false) the update is only a marker: the
-// check ran (gauge), but nothing is sent.
+// P31 — Without `notify` the update is only a marker: the gauge moves, nothing is sent.
 func TestE2E_UpdateCheckDoesNotNotifyByDefault(t *testing.T) {
 	s, rec := startUpdateCheck(t, "  interval_seconds: 3600\n")
 	s.waitFor("update counted by the check", func() bool {

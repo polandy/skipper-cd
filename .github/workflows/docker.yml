@@ -4,14 +4,11 @@ on:
   push:
     tags:
       - "v*"
-    # Feature-branch pushes publish a branch-slug + sha image so a branch build
-    # can be deployed and identified in the UI header. main is excluded (its
-    # image ships via the release tag); release-please PR branches are noise.
+    # Branch images are deployable and identifiable; main ships via the release tag.
     branches-ignore:
       - main
       - "release-please--**"
-  # release-please creates the tag with a PAT, so the push event above fires
-  # automatically. Kept for manual re-runs against a specific tag.
+  # Manual re-runs against a tag.
   workflow_dispatch:
 
 env:
@@ -53,9 +50,7 @@ jobs:
         id: meta
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          # semver tags apply only on v* tag builds; branch builds get the
-          # branch-slug tag (type=ref) plus type=sha. latest is pinned to tag
-          # builds so a feature branch never overwrites it.
+          # latest is pinned to tag builds so a feature branch never overwrites it.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -72,9 +67,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
-          # Bake the build identity into the binary (Dockerfile strips .git, so
-          # the running binary cannot recover it). BRANCH is set only for real
-          # branch refs — a tag build leaves it empty so the UI shows the version.
+          # The Dockerfile strips .git; an empty BRANCH on tag builds makes the UI show the version.
           build-args: |
             COMMIT=${{ github.sha }}
             BRANCH=${{ github.ref_type == 'branch' && github.ref_name || '' }}

@@ -3,26 +3,15 @@ import { join } from 'node:path';
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Renders the two screenshots the docs landing page embeds
-// (docs/user/assets/screenshots/{deploys,stacks}.png). They are **generated, not
-// committed**: a screenshot of the UI is a derived artifact, and a PNG never
-// delta-compresses, so committing one on every UI change would grow the repo
-// without bound. CI renders them before `mkdocs build` (.github/workflows/
-// docs.yml); locally `make docs-screenshots` does the same.
-//
-// This is a renderer, not a test: it asserts only enough to know the page is
-// ready to photograph. Both shots come from ONE instance in one test, because
-// the Stacks view's Commit column only fills for webhook deploys — the deploy
-// history has to be staged first, and the roster then inherits it.
+// Renders the docs landing-page screenshots (docs/user/assets/screenshots/{deploys,stacks}.png): generated, not committed (docs.yml in CI, `make docs-screenshots` locally).
+// A renderer, not a test; both shots share ONE instance since the Commit column only fills for webhook deploys, so the deploy history is staged first.
 
 const OUT = join(__dirname, '..', '..', '..', 'docs', 'user', 'assets', 'screenshots');
 
-// Realistic self-hosted stacks. The names are dashboard-icons slugs, so each
-// resolves to that project's real logo (fetched below).
+// Realistic stacks named as dashboard-icons slugs, so each resolves to its real logo.
 const STACKS = ['immich', 'nextcloud', 'jellyfin', 'home-assistant', 'vaultwarden', 'pi-hole'];
 
-// What each stack declares — real images, so a diff and a version chip read like
-// a homelab rather than nginx:1.25.
+// What each stack declares: real images, so diffs and version chips read like a homelab.
 const COMPOSE: Record<string, Record<string, string>> = {
   immich: {
     'immich-server': 'ghcr.io/immich-app/immich-server:v1.118.2',
@@ -37,8 +26,7 @@ const COMPOSE: Record<string, Record<string, string>> = {
   'pi-hole': { pihole: 'pihole/pihole:2024.07.0' },
 };
 
-// The containers the health poller reports — what the Stacks view shows as each
-// service's running version. Mirrors COMPOSE; the bumps below update both sides.
+// Containers the health poller reports (the running versions); mirrors COMPOSE, and the bumps below update both.
 const RUNNING: Record<string, Array<{ Service: string; Image: string; State: string; Health: string }>> =
   Object.fromEntries(
     Object.entries(COMPOSE).map(([stack, svcs]) => [
@@ -52,9 +40,7 @@ const RUNNING: Record<string, Array<{ Service: string; Image: string; State: str
     ]),
   );
 
-// Versions the staged pushes land, in push order. immich leads the Deploys shot
-// (its diff is the focal point); nextcloud is held mid-deploy for the `deploying`
-// row; the rest bring every roster row a commit for the Stacks shot.
+// Staged push versions, in push order: immich leads the Deploys shot, nextcloud is held mid-deploy, the rest fill the Commit column.
 const IMMICH_BUMP = 'v1.119.0';
 const NEXTCLOUD_BUMP = '30.0.3';
 const REMAINING_BUMPS: Record<string, string> = {
@@ -70,11 +56,7 @@ const composeYaml = (svcs: Record<string, string>) =>
     .map(([svc, image]) => `  ${svc}:\n    image: ${image}\n`)
     .join('');
 
-// Real project logos, fetched from the icon set skipper itself auto-matches
-// against. Seeded as each stack's repo `icon.svg` (the harness runs offline, with
-// no icon CDN of its own). A fetch failure is not fatal: the row falls back to
-// skipper's monogram chip, which is a fine screenshot too — a CDN hiccup must
-// never break the docs build.
+// Logos come from the icon set skipper auto-matches, seeded as each repo `icon.svg` (the harness is offline); a failed fetch falls back to a monogram and must never break the docs build.
 const ICON_BASE = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg';
 
 let icons: Record<string, string> = {};
@@ -96,8 +78,7 @@ async function fetchIcons(): Promise<Record<string, string>> {
   return fetched;
 }
 
-// The logos are fetched, so the start options are built in a fixture rather than
-// through test.use() (a plain value cannot await).
+// Built in a fixture rather than test.use(), because fetching the logos is async.
 const shot = test.extend<Record<string, never>>({
   startOptions: async ({}, use) => {
     icons = await fetchIcons();
@@ -106,8 +87,7 @@ const shot = test.extend<Record<string, never>>({
       initialCompose: Object.fromEntries(
         Object.entries(COMPOSE).map(([n, svcs]) => [n, composeYaml(svcs)]),
       ),
-      // A Renovate-authored bump is the loop skipper exists for, and the diff
-      // panel names the author.
+      // A Renovate bump is the loop skipper exists for; the diff panel names the author.
       commitAuthor: { name: 'renovate[bot]', email: 'renovate@users.noreply.github.com' },
       healthPoll: 2,
       initialHealth: RUNNING,
@@ -122,12 +102,7 @@ const rowsFor = (page: Page, stack: string) =>
 const rosterRow = (page: Page, stack: string) =>
   page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
 
-// logosResolved waits until every stack chip **in frame** shows its logo instead
-// of the monogram fallback. Only the visible ones: skipper lazy-loads the icon
-// images, so a chip below the fold never reports complete — and it is not in the
-// photo anyway. These SVGs carry only a viewBox, so naturalWidth stays 0; the
-// chip's class (set on the img error path) is the signal. Never fatal — with no
-// logos at all it returns immediately and the shot shows monograms.
+// logosResolved waits for in-frame stack chips to show their logo: icons lazy-load (below-fold chips never complete) and these SVGs have no naturalWidth, so the chip's `mono` class is the signal. Never fatal.
 async function logosResolved(page: Page): Promise<void> {
   if (Object.keys(icons).length === 0) return;
   await page
@@ -166,8 +141,7 @@ shot('render the docs landing-page screenshots', async ({ page, skipper }) => {
   await rowsFor(page, 'immich').first().locator('.stack-name').click();
   await expect(page.locator('[data-testid="diff-panel"]')).toBeVisible();
 
-  // A second push, held at `compose up`, so the top row stays `deploying` for the
-  // shot and the header shows the live deploy indicator.
+  // Hold the second push at `compose up` so the top row stays `deploying` and the header shows the live indicator.
   skipper.hold();
   skipper.setStackImage('nextcloud', NEXTCLOUD_BUMP);
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
@@ -178,8 +152,7 @@ shot('render the docs landing-page screenshots', async ({ page, skipper }) => {
   await page.setViewportSize({ width: 1320, height: 980 });
   await page.screenshot({ path: join(OUT, 'deploys.png') });
 
-  // Let the held deploy finish, then bring the remaining stacks up to date, so
-  // the inventory shot has a commit on every row.
+  // Finish the held deploy, then bump the rest so every roster row has a commit.
   skipper.release();
   await expect(
     page.locator('[data-testid="deploy-row"][data-stack="nextcloud"][data-status="success"]').first(),
@@ -189,9 +162,7 @@ shot('render the docs landing-page screenshots', async ({ page, skipper }) => {
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
   for (const s of Object.keys(REMAINING_BUMPS)) await expect(rowsFor(page, s)).toHaveCount(2);
 
-  // The containers now run what the repo declares, so the inventory's versions
-  // agree with its commits. Every bumped stack, immich included: its chip would
-  // otherwise show the pre-bump version right next to its successful bump.
+  // Make the containers run what the repo declares (immich included) so version chips agree with commits.
   for (const [stack, tag] of Object.entries({
     ...REMAINING_BUMPS,
     immich: IMMICH_BUMP,

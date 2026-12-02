@@ -1,6 +1,4 @@
-# Eval-only check of module.nix: evaluates the module across its options and
-# fails the build if the generated skipper-cd unit does not match. No VM —
-# only the evaluated systemd unit is inspected.
+# Eval-only check of the systemd units module.nix generates across its options.
 { nixpkgs, system, module, package }:
 
 let

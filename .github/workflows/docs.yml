@@ -1,19 +1,6 @@
-# Builds the MkDocs Material site from docs/user/ and deploys it to GitHub Pages.
-# Runs when the docs, the MkDocs config, this workflow, or anything the rendered
-# screenshots depend on (the web UI and the render harness) changes.
-#
-# The landing-page screenshots are NOT committed — they are rendered here, from a
-# seeded instance of the very UI in this commit, and only then does mkdocs build
-# (see the screenshots job and docs/dev/e2e-tests.md §5.1). That keeps a churning
-# binary out of git history: a PNG never delta-compresses, so committing one per
-# UI change would grow the repo without bound.
-#
-# On pull requests the build job runs `mkdocs build --strict` as a gate so a
-# broken link or bad nav fails the PR instead of surfacing only after merge;
-# the deploy job is push-to-main only.
-#
-# One-time setup: repo Settings -> Pages -> Build and deployment -> Source:
-# "GitHub Actions".
+# Builds docs/user/ and deploys it to GitHub Pages; on PRs the strict build is a gate.
+# Screenshots are rendered here, never committed: PNGs don't delta-compress (docs/dev/e2e-tests.md §5.1).
+# One-time setup: Settings -> Pages -> Source: "GitHub Actions".
 name: Docs
 
 on:
@@ -40,10 +27,7 @@ permissions:
   id-token: write
 
 jobs:
-  # Renders docs/user/assets/screenshots/*.png from a seeded skipper, in Playwright's
-  # pinned container (browsers and fonts preinstalled — the same image the UI e2e
-  # job uses, so the rendering is identical). Only Go is added on top, to build
-  # the binary the render harness drives.
+  # Same pinned Playwright container as the UI e2e job, so the rendering is identical.
   screenshots:
     runs-on: ubuntu-latest
     container:
@@ -51,8 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Tags, so the header in the shot shows a real version rather than a
-          # bare commit.
+          # Tags, so the shot's header shows a real version.
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -89,8 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The rendered images the docs embed; without them `mkdocs build --strict`
-      # fails on the missing files, which is the intended gate.
+      # Without them the strict build fails, which is the intended gate.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: docs-screenshots
@@ -101,8 +83,6 @@ jobs:
           cache: pip
       - run: pip install -r docs/user/requirements.txt
       - run: mkdocs build --strict
-      # Only the main-branch push needs to publish; PR runs stop at the strict
-      # build above as a validation gate.
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name == 'push'
         with:
@@ -112,11 +92,7 @@ jobs:
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    # Never run two Pages deploys at once; let an in-flight one finish. Scoped
-    # to this job, not the workflow: a shared workflow-level group also holds
-    # every PR's strict-build gate, and GitHub keeps only one *pending* run per
-    # group — so two PRs pushed close together cancel each other's docs check,
-    # which then reports as absent rather than failed.
+    # Job-scoped: a workflow-level group keeps one pending run, so two PRs would cancel each other's gate.
     concurrency:
       group: pages
       cancel-in-progress: false
