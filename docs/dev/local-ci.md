@@ -43,7 +43,7 @@ make docker-build
 - the title is a Conventional Commit (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`);
 - the body says what the PR does (at least 20 characters outside HTML comments);
 - a `!` title has a `BREAKING CHANGE: …` line in the body;
-- a change to a shipped UI source (`internal/ui/static/*.css|html|js`, not tests) shows an image in the body or a PR comment.
+- a change to a shipped UI source (`internal/ui/static/*.css|html|js`, not tests) shows an image in the PR body.
 
 Bot PRs (Dependabot, release-please) are exempt. With no PR yet the local target passes; the rules have unit tests in `scripts/check-pr.test.mjs`.
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { checkPR } from './check-pr.mjs';
 
 const body = 'Fixes the thing so it stops failing in the deploy path, with a test.';
-const ok = { title: 'fix(deploy): stop dropping the hold', body, files: ['internal/deploy/held.go'], comments: [], author: 'andy' };
+const ok = { title: 'fix(deploy): stop dropping the hold', body, files: ['internal/deploy/held.go'], author: 'andy' };
 const run = (over) => checkPR({ ...ok, ...over });
 
 test('a conventional title with a body and no UI change passes', () => {
@@ -39,14 +39,16 @@ test('trailer: a bang title needs a BREAKING CHANGE line in the body', () => {
   const p = run({ title: 'fix!: rename key' });
   assert.equal(p.length, 1);
   assert.match(p[0], /BREAKING CHANGE/);
+  const hidden = run({ title: 'fix!: rename key', body: `${body}\n<!-- BREAKING CHANGE: x -->` });
+  assert.match(hidden.join(), /BREAKING CHANGE/);
+  assert.deepEqual(run({ title: 'fix!: rename key', body: `${body}\nBREAKING CHANGE: key renamed` }), []);
 });
 
-test('screenshots: a UI path change needs an image in the body or a comment', () => {
+test('screenshots: a UI path change needs an image in the body', () => {
   const files = ['internal/ui/static/app.css', 'internal/deploy/x.go'];
   assert.match(run({ files }).join(), /screenshot/i);
   assert.deepEqual(run({ files, body: `${body}\n\n![light](https://x/y.png)` }), []);
-  assert.deepEqual(run({ files, comments: ['no', '<img src="https://x/y.png">'] }), []);
-  assert.match(run({ files, comments: ['looks fine, no image'] }).join(), /screenshot/i);
+  assert.match(run({ files, body: `${body}\n<!-- ![example](https://x/y.png) -->` }).join(), /screenshot/i);
 });
 
 test('screenshots: tests, docs and baselines under UI paths alone do not require them', () => {

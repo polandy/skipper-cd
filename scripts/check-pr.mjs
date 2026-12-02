@@ -35,7 +35,7 @@ function stripOnce(text) {
 const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
 
 /** Returns one message per violated rule; empty when the PR is fine. */
-export function checkPR({ title, body, files = [], comments = [], author }) {
+export function checkPR({ title, body, files = [], author }) {
   if (isBot(author)) return [];
   const problems = [];
   const m = TITLE_RE.exec(title ?? '');
@@ -46,17 +46,23 @@ export function checkPR({ title, body, files = [], comments = [], author }) {
   if (text.length < MIN_BODY) {
     problems.push(`body: write what the PR does and how it was verified (at least ${MIN_BODY} characters outside HTML comments)`);
   }
-  if (m?.[3] && !/^BREAKING CHANGE: \S/m.test(body ?? '')) {
+  if (m?.[3] && !/^BREAKING CHANGE: \S/m.test(text)) {
     problems.push('trailer: a "!" title needs a "BREAKING CHANGE: <what breaks>" line in the body');
   }
-  if (touchesUI(files) && ![body ?? '', ...comments].some((t) => IMAGE_RE.test(t))) {
-    problems.push('screenshots: a UI source changed; show the rendered change as an image in the body or a PR comment (CLAUDE.md "UI changes")');
+  if (touchesUI(files) && !IMAGE_RE.test(text)) {
+    problems.push('screenshots: a UI source changed; show the rendered change as an image in the PR body (CLAUDE.md "UI changes")');
   }
   return problems;
 }
 
+// `gh pr view --json files` stops at 100 files; the API listing is paginated.
+function changedFiles(number) {
+  const out = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${number}/files`, '--jq', '.[].filename'], { encoding: 'utf8' });
+  return out.split('\n').filter(Boolean);
+}
+
 function main() {
-  const args = ['pr', 'view', ...process.argv.slice(2), '--json', 'title,body,files,comments,author'];
+  const args = ['pr', 'view', ...process.argv.slice(2), '--json', 'number,title,body,author'];
   let pr;
   try {
     pr = JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
@@ -71,8 +77,7 @@ function main() {
   const problems = checkPR({
     title: pr.title,
     body: pr.body,
-    files: pr.files.map((f) => f.path),
-    comments: pr.comments.map((c) => c.body),
+    files: changedFiles(pr.number),
     author: pr.author?.login,
   });
   if (problems.length) {
