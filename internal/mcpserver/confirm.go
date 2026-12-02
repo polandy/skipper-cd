@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -59,13 +60,16 @@ const (
 
 // confirmer puts one mutating call before the user, by a server request on older protocols and by an input request from 2026-07-28 on.
 type confirmer struct {
-	req  *mcp.CallToolRequest
-	key  []byte
-	now  func() time.Time
-	tool string
-	args []byte
+	req   *mcp.CallToolRequest
+	key   []byte
+	spent *spentStates
+	now   func() time.Time
+	tool  string
+	args  []byte
 
-	ask   *mcp.ElicitParams
+	// ask is the confirmation request the call returns instead of an answer, nil once the user answered.
+	ask *mcp.ElicitParams
+	// state is the signed request state the client sends back with the answer to ask.
 	state string
 }
 
@@ -82,8 +86,9 @@ func (c *confirmer) confirm(ctx context.Context, message string) (verdict, strin
 		}
 		return answer(res.Action)
 	}
-	// An answer counts only for the very question this server signed, over these arguments, while it is fresh.
-	if res, ok := c.req.Params.InputResponses[confirmInput].(*mcp.ElicitResult); ok && c.signed(c.req.Params.RequestState, message) {
+	// An answer counts once, only for the very question this server signed, over these arguments, while it is fresh.
+	state := c.req.Params.RequestState
+	if res, ok := c.req.Params.InputResponses[confirmInput].(*mcp.ElicitResult); ok && c.signed(state, message) && c.spent.spend(state, c.now()) {
 		return answer(res.Action)
 	}
 	c.ask = &mcp.ElicitParams{Message: message, RequestedSchema: confirmSchema}
@@ -96,6 +101,7 @@ func (c *confirmer) result() *mcp.CallToolResult {
 	return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{confirmInput: c.ask}, RequestState: c.state}
 }
 
+// answer maps an elicitation action to a verdict and, unless accepted, the reason nothing was sent.
 func answer(action string) (verdict, string, error) {
 	switch action {
 	case elicitAccept:
@@ -120,12 +126,18 @@ func (c *confirmer) signed(state, message string) bool {
 	if !ok {
 		return false
 	}
-	unix, err := strconv.ParseInt(exp, 10, 64)
-	if err != nil || !c.now().Before(time.Unix(unix, 0)) {
+	expires, ok := expiryOf(exp)
+	if !ok || !c.now().Before(expires) {
 		return false
 	}
 	got, err := base64.RawURLEncoding.DecodeString(sig)
 	return err == nil && hmac.Equal(got, c.mac(exp, message))
+}
+
+// expiryOf parses the expiry part of a request state.
+func expiryOf(exp string) (time.Time, bool) {
+	unix, err := strconv.ParseInt(exp, 10, 64)
+	return time.Unix(unix, 0), err == nil
 }
 
 func (c *confirmer) mac(exp, message string) []byte {
@@ -138,10 +150,38 @@ func (c *confirmer) mac(exp, message string) []byte {
 }
 
 // newConfirmer returns the confirmer of one call to tool with arguments in.
-func newConfirmer(req *mcp.CallToolRequest, key []byte, now func() time.Time, tool string, in any) (*confirmer, error) {
+func newConfirmer(req *mcp.CallToolRequest, key []byte, spent *spentStates, now func() time.Time, tool string, in any) (*confirmer, error) {
 	args, err := json.Marshal(in)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the arguments of %s: %w", tool, err)
 	}
-	return &confirmer{req: req, key: key, now: now, tool: tool, args: args}, nil
+	return &confirmer{req: req, key: key, spent: spent, now: now, tool: tool, args: args}, nil
+}
+
+// spentStates remembers the request states already answered, so a replayed answer is asked again; an entry lives until its state expires.
+type spentStates struct {
+	mu   sync.Mutex
+	used map[string]time.Time
+}
+
+func newSpentStates() *spentStates {
+	return &spentStates{used: make(map[string]time.Time)}
+}
+
+// spend marks the signed state as answered and reports whether it was still unused.
+func (s *spentStates) spend(state string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for st, expires := range s.used {
+		if !now.Before(expires) {
+			delete(s.used, st)
+		}
+	}
+	if _, ok := s.used[state]; ok {
+		return false
+	}
+	exp, _, _ := strings.Cut(state, ".")
+	expires, _ := expiryOf(exp)
+	s.used[state] = expires
+	return true
 }

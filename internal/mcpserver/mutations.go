@@ -27,9 +27,10 @@ var (
 	}
 )
 
-// Audit outcomes of a mutating call that did not fail.
+// Audit outcomes of a mutating call; failed is a confirmed write skipper did not take.
 const (
 	outcomeApplied      = "applied"
+	outcomeFailed       = "failed"
 	outcomeNotConfirmed = "not_confirmed"
 	outcomeRefused      = "refused"
 	outcomeAsked        = "asked"
@@ -49,7 +50,7 @@ func addMutation[In any, Out sized](s *mcp.Server, t *tools, tool mcp.Tool, idem
 	tool.Annotations = &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: idempotent, OpenWorldHint: new(false)}
 	mcp.AddTool(s, &tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		var zero Out
-		c, err := newConfirmer(req, t.confirmKey, t.opts.Now, tool.Name, in)
+		c, err := newConfirmer(req, t.confirmKey, t.spent, t.opts.Now, tool.Name, in)
 		if err != nil {
 			return nil, zero, err
 		}
@@ -88,7 +89,12 @@ type retryOut struct {
 
 func (o *retryOut) shrink() bool { return false }
 
-func (o *retryOut) outcome() string { return o.result }
+func (o *retryOut) outcome() string {
+	if o == nil {
+		return ""
+	}
+	return o.result
+}
 
 func (t *tools) retry(ctx context.Context, c *confirmer, in retryIn) (*retryOut, string, error) {
 	snap, err := t.opts.Client.snapshot(ctx)
@@ -125,7 +131,8 @@ func (t *tools) retry(ctx context.Context, c *confirmer, in retryIn) (*retryOut,
 		return out, "retry of " + stack + " refused by skipper", nil
 	}
 	if err != nil {
-		return nil, "", err
+		out.result = outcomeFailed
+		return out, "", err
 	}
 	out.result, out.Applied = outcomeApplied, true
 	return out, "retry of " + stack + " requested; skipper's next run makes the attempt", nil
@@ -163,7 +170,12 @@ type autosyncOut struct {
 
 func (o *autosyncOut) shrink() bool { return halve(&o.StacksDiffering) }
 
-func (o *autosyncOut) outcome() string { return o.result }
+func (o *autosyncOut) outcome() string {
+	if o == nil {
+		return ""
+	}
+	return o.result
+}
 
 func (t *tools) autosync(ctx context.Context, c *confirmer, in autosyncIn) (*autosyncOut, string, error) {
 	if err := checkAutosyncArgs(in); err != nil {
@@ -176,19 +188,18 @@ func (t *tools) autosync(ctx context.Context, c *confirmer, in autosyncIn) (*aut
 	if snap.Autosync == nil {
 		return nil, "", errors.New("skipper published no autosync state; nothing to change")
 	}
-	target := "every stack"
+	target, name := "every stack", ""
 	if in.Scope == scopeStack {
 		e, err := snap.entry(in.Stack)
 		if err != nil {
 			return nil, "", err
 		}
-		name, err := confirmable(e.Name)
-		if err != nil {
+		if name, err = confirmable(e.Name); err != nil {
 			return nil, "", err
 		}
 		target = "stack " + name
 	}
-	out := &autosyncOut{Scope: in.Scope, Stack: proseName(in.Stack), Enabled: in.Enabled, result: outcomeNotConfirmed}
+	out := &autosyncOut{Scope: in.Scope, Stack: name, Enabled: in.Enabled, result: outcomeNotConfirmed}
 	v, why, err := c.confirm(ctx, autosyncQuestion(target, in.Enabled))
 	switch {
 	case err != nil:
@@ -201,26 +212,36 @@ func (t *tools) autosync(ctx context.Context, c *confirmer, in autosyncIn) (*aut
 		return out, "autosync for " + target + " unchanged: " + why, nil
 	}
 	var after autosync.Snapshot
-	if err := t.opts.Client.post(ctx, pathAutosync, in, &after); err != nil {
-		return nil, "", err
+	if err := t.opts.Client.post(ctx, pathAutosync, autosyncIn{Scope: in.Scope, Stack: name, Enabled: in.Enabled}, &after); err != nil {
+		out.result = outcomeFailed
+		return out, "", err
 	}
 	out.result, out.Applied = outcomeApplied, true
-	effective := after.Global
-	if in.Scope == scopeStack {
-		for _, s := range after.Stacks {
-			if s.Name == in.Stack {
-				effective = s.Effective
-			}
-		}
-	} else {
+	out.Effective = effectiveAfter(after, in.Scope, name)
+	if in.Scope == scopeGlobal {
 		for _, s := range after.Stacks {
 			if s.Effective != after.Global {
 				out.StacksDiffering = append(out.StacksDiffering, ident(s.Name))
 			}
 		}
 	}
-	out.Effective = &effective
-	return out, fmt.Sprintf("autosync for %s is now %s until skipper restarts", target, onOff(effective)), nil
+	if out.Effective == nil {
+		return out, fmt.Sprintf("autosync for %s set; skipper's answer does not list the stack", target), nil
+	}
+	return out, fmt.Sprintf("autosync for %s is now %s until skipper restarts", target, onOff(*out.Effective)), nil
+}
+
+// effectiveAfter is the value skipper reports for the scope after the change, nil when its answer does not list the stack.
+func effectiveAfter(after autosync.Snapshot, scope, stack string) *bool {
+	if scope == scopeGlobal {
+		return &after.Global
+	}
+	for _, s := range after.Stacks {
+		if s.Name == stack {
+			return &s.Effective
+		}
+	}
+	return nil
 }
 
 // checkAutosyncArgs refuses a scope and stack that do not go together, before anything is read.

@@ -418,34 +418,97 @@ func TestConfirm_OlderProtocolAsksThroughAServerRequest(t *testing.T) {
 func TestRetry_SkipperWriteFailureIsAnError(t *testing.T) {
 	f := scenario()
 	f.failPosts = true
-	h := connectAsking(t, f, &asker{action: "accept"})
+	a := &asker{action: "accept"}
+	h := connectAsking(t, f, a)
 	res := h.call(t, "skipper_retry", map[string]any{"stack": "nextcloud"})
+	if len(a.asked()) != 1 {
+		t.Errorf("asked = %q, want the write confirmed first", a.asked())
+	}
 	if !res.IsError || !strings.Contains(text(res), "500") {
 		t.Errorf("result = %q, want an error naming skipper's status", text(res))
 	}
 	if !slices.Contains(f.posted(), pathRetryNextcloud) {
 		t.Errorf("posted = %v, want the attempt", f.posted())
 	}
-	if !strings.Contains(h.audit.String(), `"tool":"skipper_retry"`) || strings.Contains(h.audit.String(), `"outcome":"applied"`) {
-		t.Errorf("audit = %s, want the failed call without an applied outcome", h.audit.String())
+	if !strings.Contains(h.audit.String(), `"tool":"skipper_retry"`) || !strings.Contains(h.audit.String(), `"outcome":"failed"`) {
+		t.Errorf("audit = %s, want the confirmed call recorded as failed", h.audit.String())
 	}
 }
 
-func TestConfirm_SignatureCoversTheArguments(t *testing.T) {
+func TestConfirm_SignatureCoversToolArgumentsAndQuestion(t *testing.T) {
 	key, now := newConfirmKey(), func() time.Time { return time.Unix(0, 0) }
-	pause, err := newConfirmer(nil, key, now, "skipper_autosync", autosyncIn{Scope: scopeGlobal, Enabled: false})
-	if err != nil {
-		t.Fatal(err)
+	mk := func(key []byte, tool string, in autosyncIn) *confirmer {
+		c, err := newConfirmer(nil, key, newSpentStates(), now, tool, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
 	}
-	resume, err := newConfirmer(nil, key, now, "skipper_autosync", autosyncIn{Scope: scopeGlobal, Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pause := mk(key, autosyncTool.Name, autosyncIn{Scope: scopeGlobal, Enabled: false})
 	state := pause.sign("same question", now().Add(confirmValidity))
 	if !pause.signed(state, "same question") {
 		t.Fatal("own state not accepted")
 	}
-	if resume.signed(state, "same question") {
-		t.Error("state signed for other arguments was accepted")
+	for _, tt := range []struct {
+		name    string
+		c       *confirmer
+		state   string
+		message string
+	}{
+		{"other arguments", mk(key, autosyncTool.Name, autosyncIn{Scope: scopeGlobal, Enabled: true}), state, "same question"},
+		{"other tool", mk(key, retryTool.Name, autosyncIn{Scope: scopeGlobal, Enabled: false}), state, "same question"},
+		{"other question", pause, state, "other question"},
+		{"no expiry", pause, "nodot", "same question"},
+		{"non-numeric expiry", pause, "soon." + strings.SplitN(state, ".", 2)[1], "same question"},
+		{"other key", mk(newConfirmKey(), autosyncTool.Name, autosyncIn{Scope: scopeGlobal, Enabled: false}), state, "same question"},
+	} {
+		if tt.c.signed(tt.state, tt.message) {
+			t.Errorf("%s: state accepted", tt.name)
+		}
+	}
+}
+
+func TestConfirm_AnswerCountsOnce(t *testing.T) {
+	h := connectAsking(t, scenario(), &asker{manual: true})
+	pause := map[string]any{"scope": "global", "enabled": false}
+	first := callManual(t, h, "skipper_autosync", pause, nil, "")
+	if res := callManual(t, h, "skipper_autosync", pause, acceptConfirm, first.RequestState); res.NeedsInput() || res.IsError {
+		t.Fatalf("first answer: got %+v, want applied", res)
+	}
+	if res := callManual(t, h, "skipper_autosync", pause, acceptConfirm, first.RequestState); !res.NeedsInput() {
+		t.Errorf("replayed answer: got %+v, want the confirmation asked again", res)
+	}
+	if p := h.fake.posted(); len(p) != 1 {
+		t.Errorf("posted = %v, want exactly the confirmed POST", p)
+	}
+}
+
+func TestConfirm_DeclinedAnswerSendsNothing(t *testing.T) {
+	h := connectAsking(t, scenario(), &asker{manual: true})
+	args := map[string]any{"stack": "nextcloud"}
+	first := callManual(t, h, "skipper_retry", args, nil, "")
+	decline := mcp.InputResponseMap{confirmInput: &mcp.ElicitResult{Action: "decline"}}
+	res := callManual(t, h, "skipper_retry", args, decline, first.RequestState)
+	if res.NeedsInput() || res.IsError || !strings.Contains(text(res), "the user declined") {
+		t.Fatalf("result = %+v, want a not-confirmed answer", res)
+	}
+	if p := h.fake.posted(); len(p) != 0 {
+		t.Errorf("posted = %v, want nothing after a decline", p)
+	}
+	if !strings.Contains(h.audit.String(), `"outcome":"not_confirmed"`) {
+		t.Errorf("audit = %s, want not_confirmed", h.audit.String())
+	}
+}
+
+func TestAutosync_EffectiveIsUnknownWhenSkipperDoesNotListTheStack(t *testing.T) {
+	after := autosync.Snapshot{Global: true, Stacks: []autosync.StackState{{Name: "gitea", Effective: false}}}
+	if got := effectiveAfter(after, scopeStack, "nextcloud"); got != nil {
+		t.Errorf("unlisted stack: effective = %v, want nil", *got)
+	}
+	if got := effectiveAfter(after, scopeStack, "gitea"); got == nil || *got {
+		t.Errorf("listed stack: effective = %v, want false", got)
+	}
+	if got := effectiveAfter(after, scopeGlobal, ""); got == nil || !*got {
+		t.Errorf("global: effective = %v, want true", got)
 	}
 }

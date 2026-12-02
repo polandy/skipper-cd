@@ -186,12 +186,14 @@ returns `input_required` with the question and a `requestState`, and the
 client calls again with the answer. The state is an HMAC (per-process random
 key) over the tool, its arguments, the question and a 10-minute expiry, so an
 answer counts only for the question this server asked about this exact call:
-a forged or replayed `accept`, one for other arguments, or one after the state
-changed (another question) just asks again. Older protocol versions keep the
-server request.
+a forged `accept`, one for other arguments, or one after the state changed
+(another question) just asks again. Each state counts once: the server keeps
+the answered states in memory until they expire, so a replayed answer asks
+again too. Older protocol versions keep the server request.
 
-**The audit line records the outcome**: `asked`, `applied`, `not_confirmed` or
-`refused`, beside the existing status.
+**The audit line records the outcome**: `asked`, `applied`, `not_confirmed`,
+`refused`, or `failed` for a confirmed write skipper did not take, beside the
+existing status.
 
 ## Consequences
 

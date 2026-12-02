@@ -81,7 +81,7 @@ With `--allow-mutations`, two more tools change what skipper does next. Neither 
 | `skipper_retry` | Asks for one more attempt at a stack's held change, like the retry button in the web UI. skipper's next run makes the attempt. A stack without a held change is refused before you are asked. |
 | `skipper_autosync` | Turns autosync off or on for every stack (`scope: global`) or one stack (`scope: stack`), like the toggle in the web UI — for example to stop a failure loop. The override is not persistent: a skipper restart drops it. Turning autosync back on deploys the changes waiting in the queue. After a global change, the answer lists the stacks whose own setting keeps them on the other value. |
 
-- **You confirm every call.** Before anything is sent, the agent's client shows a question naming the stack, the held commit or the autosync change; nothing is sent unless you accept. A client without elicitation support gets an error instead, and a decline or cancel sends nothing. The question is answered within 10 minutes and only for the exact call it was asked for.
+- **You confirm every call.** Before anything is sent, the agent's client shows a question naming the stack, the held commit or the autosync change; nothing is sent unless you accept. A client without elicitation support gets an error instead, and a decline or cancel sends nothing. An answer counts once, within 10 minutes, and only for the exact call it was asked for.
 - **Never allowlist them.** Keep `skipper_retry` and `skipper_autosync` out of the agent's permission allowlist, so the agent also asks before it calls them.
 - Both need the web UI's write endpoints, which skipper serves only with `ui_enabled: true`.
 
@@ -108,7 +108,7 @@ The prompt `debug-stack` (argument `stack`) walks the tools in order — the exp
 
 ## Audit log
 
-Each tool call and resource read writes one JSON line to stderr. Over ssh that stream goes back to the agent, which keeps it in its MCP log; to keep a copy on the host instead, redirect it in the forced command (`command="skipper-mcp --api … 2>>/var/log/skipper-mcp/audit.log"`, a file the user may write). The line names the time, the client (`--client` and, with `ExposeAuthInfo`, the key fingerprint), the tool, its arguments (masked and cut like names), `ok` or the error, the answer size and the duration — never the answer itself. A mutating call also records its `outcome`: `asked` when the confirmation went out, then `applied`, `not_confirmed` or `refused`.
+Each tool call and resource read writes one JSON line to stderr. Over ssh that stream goes back to the agent, which keeps it in its MCP log; to keep a copy on the host instead, redirect it in the forced command (`command="skipper-mcp --api … 2>>/var/log/skipper-mcp/audit.log"`, a file the user may write). The line names the time, the client (`--client` and, with `ExposeAuthInfo`, the key fingerprint), the tool, its arguments (masked and cut like names), `ok` or the error, the answer size and the duration — never the answer itself. A mutating call also records its `outcome`: `asked` when the confirmation went out, then `applied`, `not_confirmed`, `refused`, or `failed` when skipper did not take a confirmed write.
 
 ```json
 {"time":"2026-11-20T09:14:03Z","client":"laptop SHA256:…","tool":"skipper_deploy","args":{"id":812},"status":"ok","bytes":5120,"duration_ms":14}

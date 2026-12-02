@@ -59,7 +59,7 @@ func New(opts Options) *mcp.Server {
 		text += mutationInstructions
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: opts.Version}, &mcp.ServerOptions{Instructions: text})
-	t := &tools{opts: opts, confirmKey: newConfirmKey()}
+	t := &tools{opts: opts, confirmKey: newConfirmKey(), spent: newSpentStates()}
 	addTool(s, opts, overviewTool, t.overview)
 	addTool(s, opts, stackTool, t.stack)
 	addTool(s, opts, deploysTool, t.deploys)
@@ -88,6 +88,8 @@ type tools struct {
 	opts Options
 	// confirmKey signs the request state of a mutation's confirmation.
 	confirmKey []byte
+	// spent holds the confirmation states already answered, so each counts once.
+	spent *spentStates
 }
 
 func (t *tools) now() time.Time { return t.opts.Now() }
@@ -119,7 +121,7 @@ func run[In any, Out sized](ctx context.Context, opts Options, name string, in I
 	if err == nil {
 		body, n, err = fit(out, opts.MaxBytes, func(b []byte) (int, error) { return size(summary, b) })
 	}
-	opts.Audit.log(name, in, auditOutcome(out, err), err, n, time.Since(start))
+	opts.Audit.log(name, in, auditOutcome(out), err, n, time.Since(start))
 	if err != nil {
 		return zero, "", nil, errors.New(clean(err.Error()))
 	}
@@ -131,9 +133,9 @@ type outcomer interface {
 	outcome() string
 }
 
-// auditOutcome is the outcome of a successful mutation, empty for a read or a failed call.
-func auditOutcome(out any, err error) string {
-	if o, ok := out.(outcomer); ok && err == nil {
+// auditOutcome is a mutation's outcome, empty for a read or a call that failed before it had one.
+func auditOutcome(out any) string {
+	if o, ok := out.(outcomer); ok {
 		return o.outcome()
 	}
 	return ""
