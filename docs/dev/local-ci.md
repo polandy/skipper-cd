@@ -48,6 +48,14 @@ make docker-build
 
 Bot PRs (Dependabot, release-please) are exempt. With no PR yet the local target passes; the rules have unit tests in `scripts/check-pr.test.mjs`.
 
+## Workflow lint
+
+`make lint-workflows` (the `lint-workflows` CI job) runs `actionlint` and `zizmor` (medium severity and up) over `.github/`. Both ship in the dev shell; actions stay pinned by commit SHA (`make check-action-pins`). A finding that is intended is silenced inline with `# zizmor: ignore[<rule>] <reason>`.
+
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) watches Go modules, Actions, the Dockerfile and the three npm/pip trees weekly, with a 7-day cooldown. Patch and minor updates arrive as one grouped PR per ecosystem and auto-merge on green CI; a major update is its own PR and stays open for review. `@playwright/test` is excluded because it is pinned together with the browser image (`make check-playwright-pin`).
+
 ## How the dev shell matches CI
 
 - **Go** is pinned to go.mod's minor, i.e. what CI's `setup-go`
