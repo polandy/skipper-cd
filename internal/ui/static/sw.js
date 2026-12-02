@@ -32,6 +32,7 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// Activation drops caches under an old version name.
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches

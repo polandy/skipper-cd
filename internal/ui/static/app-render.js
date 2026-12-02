@@ -405,7 +405,7 @@ function healthHistoryHTML(phases, repoBase, nowMs, opts) {
   return html + '</div>';
 }
 
-// host (optional) tags a peer's button with data-clog-host so logs stream via the primary's peer proxy (ADR-0048).
+// The logs icon opens a container log (ADR-0037); host (optional) tags a peer's button with data-clog-host so logs stream via the primary's peer proxy (ADR-0048).
 const CLOG_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6h14M5 11h14M5 16h9"/><circle cx="17" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>';
 function clogBtnHTML(stack, service, host) {
@@ -424,6 +424,7 @@ function hookCount(hooks) {
 
 const ROLLOUT_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/></svg>';
+// Services a stack's zero-downtime rollout cuts over (ADR-0040); 0 when it declares none.
 function rolloutCount(rollout) {
   return rollout && rollout.services ? rollout.services.length : 0;
 }
@@ -1146,7 +1147,7 @@ const CLOSE_ICON =
 const JUMP_ICON =
   '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M10.3 5.7l-1.4 3.2-3.2 1.4 1.4-3.2z" stroke-linejoin="round"/></svg>';
 
-// Reuses the hooks panel's bound frame; the DOM wrapper is createRolloutPanel (app-panels.js).
+// Rollout panel (ADR-0040); reuses the hooks panel's bound frame; the DOM wrapper is createRolloutPanel (app-panels.js).
 function rolloutPanelHTML(stack, rollout) {
   const services = (rollout && rollout.services) || [];
   const lines = services

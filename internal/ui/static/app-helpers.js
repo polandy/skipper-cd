@@ -768,7 +768,7 @@ const HEALTH = {
 // A starting phase this short that settled healthy is routine churn and folded away.
 const FOLD_START_MAX_MS = 5 * 60 * 1000;
 
-// See UI_SPEC "Status history". Item shapes:
+// See UI_SPEC "Status history" (ADR-0031). Item shapes:
 //   {kind:'phase', phase, endMs, current?, startedInMs?}
 //   {kind:'starts', count, since, maxStartMs, commits, idle}
 function foldPhases(phases, opts) {
@@ -1096,6 +1096,7 @@ function buildHostList(peersSnap, selfHost) {
   return out;
 }
 
+// In-log search filter (ADR-0037): empty query shows all; a matching non-empty query is a hit the caller highlights and counts.
 function logLineVisible(text, q) {
   if (!q) return true;
   return (text || '').toLowerCase().indexOf(q.toLowerCase()) !== -1;
@@ -1169,7 +1170,7 @@ const AUDIT_FOLD_MIN = 3;
 // Lower because an incident row is two lines (status + error).
 const AUDIT_FOLD_INCIDENT_MIN = 2;
 
-// The deploy-history counterpart of foldPhases: newest always its own line, runs of AUDIT_FOLD_MIN+ identical routine outcomes fold,
+// The deploy-history counterpart of foldPhases (ADR-0033): newest always its own line, runs of AUDIT_FOLD_MIN+ identical routine outcomes fold,
 // the record below an incident stays expanded as its context, and an incident itself is only folded for its identical repeats (same status and error).
 // Items: {kind:'record', record} | {kind:'run', status, records}
 function foldAuditRecords(records) {
@@ -1329,6 +1330,7 @@ function deployStatusLabel(active, up) {
   return 'deploying ' + active.join(', ') + (up.length ? ' · next ' + up.join(', ') : '');
 }
 
+// Run-level phases (invariant 4, ADR-0034, ADR-0060), not Compose projects: their rows get no container-logs button and no roster jump.
 const PSEUDO_STACKS = ['_nixos', '_config', '_project_dir'];
 
 function isPseudoStack(name) {
