@@ -1,7 +1,6 @@
 package deploy
 
-// HookRun is the SSE snapshot of the deploy hook currently executing (ADR-0038).
-// Deploys serialize, so at most one runs at a time; the zero value means none.
+// HookRun is the SSE snapshot of the executing deploy hook (ADR-0038); the zero value means none.
 type HookRun struct {
 	Stack string `json:"stack"`
 	Phase string `json:"phase"` // "pre_deploy" | "post_deploy"
@@ -9,8 +8,7 @@ type HookRun struct {
 	Total int    `json:"total"` // number of commands in this phase
 }
 
-// CurrentHookRun returns the last published state so a client connecting
-// mid-deploy sees the running hook. Safe for concurrent use.
+// CurrentHookRun returns the last published state, for a client connecting mid-deploy; concurrent-safe.
 func (d *Deployer) CurrentHookRun() HookRun {
 	if h := d.currentHookRun.Load(); h != nil {
 		return *h
@@ -18,8 +16,7 @@ func (d *Deployer) CurrentHookRun() HookRun {
 	return HookRun{}
 }
 
-// publishHookRun records the state for late joiners and forwards it to the sink.
-// The zero value clears the indicator.
+// publishHookRun records the state for late joiners and forwards it; the zero value clears it.
 func (d *Deployer) publishHookRun(h HookRun) {
 	if d.hookRunSink == nil {
 		return

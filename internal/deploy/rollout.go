@@ -12,17 +12,13 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// errCanaryUnhealthy marks a rollout where the canary never turned healthy: the
-// old container is untouched, so it is reported as rolled_back without a git-restore.
+// errCanaryUnhealthy: the old container is untouched, so it reports rolled_back without a git-restore.
 var errCanaryUnhealthy = errors.New("canary did not become healthy")
 
-// defaultRolloutPollInterval is the pause between `docker compose ps` polls while
-// waiting for a canary to turn healthy (Config.RolloutPollInterval overrides it).
+// defaultRolloutPollInterval is the canary poll pause.
 const defaultRolloutPollInterval = 2 * time.Second
 
-// rollout performs the zero-downtime cutover for the stack's rollout services and
-// recreates the rest in place, replacing the plain `up` (ADR-0040). It owns its
-// rollback. compose must have parsed.
+// rollout cuts the rollout services over without downtime and recreates the rest in place (ADR-0040); it owns its rollback.
 func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, state *persistedState) error {
 	rc := run.stack.Rollout
 	if d.outputter == nil {
@@ -40,8 +36,7 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		rolled[s] = true
 	}
 
-	// Non-rolled services first, so a rolled service's dependencies are up before
-	// its canary starts.
+	// Non-rolled services first, so a canary's dependencies are up.
 	if nonRolled := cf.servicesExcept(rolled); len(nonRolled) > 0 {
 		upArgs := append([]string{"up", "-d", "--remove-orphans", "--"}, nonRolled...)
 		if err := d.runDockerCompose(ctx, run, upArgs...); err != nil {
@@ -71,9 +66,7 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	return d.rollBackFailedDeploy(ctx, run, cf, state, "rollout "+service, err)
 }
 
-// rollServices cuts the services over in order, publishing which one rolls, and
-// stops at the first failure, returning that service. The indicator is cleared
-// before it returns, so a rollback that follows does not read as rolling.
+// rollServices rolls services in order, stopping at the first failure; the indicator clears before a rollback.
 func (d *Deployer) rollServices(ctx context.Context, run stackRun, services []string, timeout time.Duration) (string, error) {
 	defer d.publishRolloutRun(RolloutRun{})
 	for i, service := range services {
@@ -85,10 +78,7 @@ func (d *Deployer) rollServices(ctx context.Context, run stackRun, services []st
 	return "", nil
 }
 
-// rollService cuts one service to its new version with no serving gap: a canary
-// alongside the old, wait healthy, drain the old. First deploy (nothing running)
-// is a plain up; an unhealthy canary is removed and wraps errCanaryUnhealthy, a
-// canary still starting at the timeout is kept and wraps errStillStarting.
+// rollService starts a canary, waits healthy, drains the old; an unhealthy canary is removed, one still starting at timeout is kept (errStillStarting).
 func (d *Deployer) rollService(ctx context.Context, run stackRun, service string, timeout time.Duration) error {
 	old, err := d.serviceContainers(ctx, run, service)
 	if err != nil {
@@ -120,9 +110,7 @@ func (d *Deployer) rollService(ctx context.Context, run stackRun, service string
 		return fmt.Errorf("%q: %w: %w", service, err, errCanaryUnhealthy)
 	}
 
-	// Let the proxy start routing to the new container before removing the old —
-	// a healthy canary is not yet a proxy that serves it. Interruptible; on
-	// shutdown we proceed to drain.
+	// A healthy canary is not yet one the proxy serves; on shutdown, drain anyway.
 	if delay := d.drainDelay(run.stack); delay > 0 {
 		slog.Info("rollout: canary healthy, waiting before draining old version", "stack", run.stack.Name, "service", service, "drain", delay)
 		select {
@@ -136,11 +124,7 @@ func (d *Deployer) rollService(ctx context.Context, run stackRun, service string
 	return nil
 }
 
-// waitCanaryHealthy polls the service's containers on the injected clock until
-// a container that is not in oldIDs reports Health "healthy". It returns the
-// canary IDs it observed so the caller can remove them, an error wrapping
-// errStillStarting when the timeout ends with a canary still starting
-// (ADR-0072), and any other error once a canary failed or none ever appeared.
+// waitCanaryHealthy polls until a container not in oldIDs is healthy, returning the canary IDs it saw for cleanup (ADR-0072).
 func (d *Deployer) waitCanaryHealthy(ctx context.Context, run stackRun, service string, oldIDs map[string]bool, timeout time.Duration) ([]string, error) {
 	deadline := d.now().Add(timeout)
 	interval := d.rolloutPollInterval
@@ -148,8 +132,7 @@ func (d *Deployer) waitCanaryHealthy(ctx context.Context, run stackRun, service 
 		interval = defaultRolloutPollInterval
 	}
 
-	// lastErr explains *why* the wait ran out and rides into the returned error;
-	// a docker read error keeps the last snapshot's verdict on starting.
+	// lastErr says why the wait ran out; a docker read error keeps the last verdict on starting.
 	var newIDs []string
 	lastErr := errors.New("no canary container appeared")
 	starting := false
@@ -196,9 +179,7 @@ func canaries(cs []containerLine, oldIDs map[string]bool) []containerLine {
 	return out
 }
 
-// cleanupCanary removes any container of the service that is not in oldIDs,
-// re-reading the current set (best-effort). Used when starting the canary
-// errored and its state is unknown.
+// cleanupCanary removes, best-effort, any container of the service not in oldIDs, when starting the canary errored.
 func (d *Deployer) cleanupCanary(ctx context.Context, run stackRun, service string, oldIDs map[string]bool) {
 	current, err := d.serviceContainers(ctx, run, service)
 	if err != nil {
@@ -208,9 +189,7 @@ func (d *Deployer) cleanupCanary(ctx context.Context, run stackRun, service stri
 	d.removeContainers(ctx, run, newContainerIDs(current, oldIDs))
 }
 
-// serviceContainers reads the running containers of one compose service via
-// `docker compose ps --format json <service>`, using the same project identity
-// the deploy path uses.
+// serviceContainers reads one service's containers via `docker compose ps --format json`.
 func (d *Deployer) serviceContainers(ctx context.Context, run stackRun, service string) ([]containerLine, error) {
 	lines, err := composeJSONRead[containerLine](ctx, d, run, "ps", "--format", "json", "--", service)
 	if err != nil {
@@ -226,8 +205,7 @@ func (d *Deployer) serviceContainers(ctx context.Context, run stackRun, service 
 	return out2, nil
 }
 
-// removeContainers stops and removes the given containers, best-effort: a
-// failure is logged, not fatal to the cutover.
+// removeContainers stops and removes the containers best-effort; a failure is logged, not fatal.
 func (d *Deployer) removeContainers(ctx context.Context, run stackRun, ids []string) {
 	for _, id := range ids {
 		if id == "" {
@@ -242,8 +220,7 @@ func (d *Deployer) removeContainers(ctx context.Context, run stackRun, ids []str
 	}
 }
 
-// drainDelay is the wait after the canary is healthy before draining the old
-// container (rollout.drain_seconds; Config.RolloutDrainOverride wins).
+// drainDelay is the wait before draining the old container; Config.RolloutDrainOverride wins.
 func (d *Deployer) drainDelay(stack config.Stack) time.Duration {
 	if d.rolloutDrainOverride > 0 {
 		return d.rolloutDrainOverride
@@ -251,9 +228,7 @@ func (d *Deployer) drainDelay(stack config.Stack) time.Duration {
 	return time.Duration(stack.Rollout.DrainSeconds) * time.Second
 }
 
-// rolloutTimeout is the canary health-wait deadline: rollout.health_timeout_seconds,
-// else the stack's resolved deploy_health_check timeout, else the compose
-// healthcheck budget (Config.RolloutTimeoutOverride wins).
+// rolloutTimeout is rollout.health_timeout_seconds, else the gate timeout, else the healthcheck budget; Config.RolloutTimeoutOverride wins.
 func (d *Deployer) rolloutTimeout(stack config.Stack, cf *composeFile) time.Duration {
 	if d.rolloutTimeoutOverride > 0 {
 		return d.rolloutTimeoutOverride
@@ -280,8 +255,7 @@ func containerIDSet(cs []containerLine) map[string]bool {
 	return set
 }
 
-// newContainerIDs returns the IDs of containers not present in oldIDs — the
-// canaries created by the scale-up.
+// newContainerIDs returns the canaries: containers not in oldIDs.
 func newContainerIDs(cs []containerLine, oldIDs map[string]bool) []string {
 	var ids []string
 	for _, c := range cs {

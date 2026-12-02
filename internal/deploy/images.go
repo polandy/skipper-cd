@@ -13,8 +13,7 @@ import (
 // serviceImageByName maps each compose service name to its image reference.
 type serviceImageByName map[string]string
 
-// composeFile wraps the shared compose parse (internal/compose) with the deploy
-// package's image/build/rollout helpers. Parsed once per stack deploy.
+// composeFile wraps the shared compose parse with the deploy helpers; parsed once per stack deploy.
 type composeFile struct {
 	compose.File
 }
@@ -28,8 +27,7 @@ func parseComposeFile(path string) (*composeFile, error) {
 	return &composeFile{File: *f}, nil
 }
 
-// images returns a map of service name to image reference. Services without
-// an image field (e.g. those using build:) are omitted.
+// images returns service name → image reference; services without image: are omitted.
 func (cf *composeFile) images() serviceImageByName {
 	images := make(serviceImageByName)
 	for name, svc := range cf.Services {
@@ -40,11 +38,7 @@ func (cf *composeFile) images() serviceImageByName {
 	return images
 }
 
-// hasHealthcheck reports whether any service in the compose file declares a
-// Docker healthcheck. Backs the automatic deploy_health_check gate (ADR-0046): an
-// operator who already opted a service into a compose healthcheck gets
-// skipper's readiness wait + rollback gate for free, without also declaring
-// deploy_health_check in the skipper config.
+// hasHealthcheck reports whether any service declares a healthcheck, which infers the deploy gate (ADR-0046).
 func (cf *composeFile) hasHealthcheck() bool {
 	for _, svc := range cf.Services {
 		if svc.HasHealthcheck() {
@@ -54,8 +48,7 @@ func (cf *composeFile) hasHealthcheck() bool {
 	return false
 }
 
-// servicesExcept returns the compose service names not in the set, sorted — the
-// services a rollout deploys in place.
+// servicesExcept returns the sorted services not in the set: those a rollout deploys in place.
 func (cf *composeFile) servicesExcept(exclude map[string]bool) []string {
 	var names []string
 	for name := range cf.Services {
@@ -67,11 +60,7 @@ func (cf *composeFile) servicesExcept(exclude map[string]bool) []string {
 	return names
 }
 
-// pullableServices returns the names of services whose images should be
-// pulled from a registry. Services with a build: field are excluded (they are
-// built locally). Services whose image name matches a locally-built image
-// (from a build: service) are also excluded, since that image won't exist on
-// any registry.
+// pullableServices returns the services to pull: no build: services, and none whose image a build: service produces locally.
 func (cf *composeFile) pullableServices() []string {
 	// Collect image names produced by build: services.
 	localImages := make(map[string]struct{})
@@ -95,17 +84,13 @@ func (cf *composeFile) pullableServices() []string {
 	return pullable
 }
 
-// buildSpec is one service's build: inputs as written in the compose file:
-// the context and the Dockerfile within it, both possibly relative.
+// buildSpec is one service's build: context and Dockerfile as written, possibly relative.
 type buildSpec struct {
 	context    string
 	dockerfile string
 }
 
-// buildSpecs returns the build: section of every service that has one, in both
-// the string form (build: ".") and the map form (build: {context: ".",
-// dockerfile: "Dockerfile"}). Omitted fields get the defaults compose itself
-// assumes, so every caller reads one normalized shape.
+// buildSpecs returns every service's build: section, string or map form, normalized with compose's defaults.
 func (cf *composeFile) buildSpecs() map[string]buildSpec {
 	specs := make(map[string]buildSpec)
 	for name, svc := range cf.Services {
@@ -132,10 +117,7 @@ func (cf *composeFile) buildSpecs() map[string]buildSpec {
 	return specs
 }
 
-// dockerfilePath resolves one service's Dockerfile to an absolute path against
-// workDir — the stack's directory in the repo clone, which is also the tree the
-// build reads from (see buildcontext.go). An absolute dockerfile: is taken as
-// written.
+// dockerfilePath resolves a Dockerfile against workDir, the stack dir in the clone; an absolute dockerfile: is taken as is.
 func dockerfilePath(workDir string, spec buildSpec) string {
 	if filepath.IsAbs(spec.dockerfile) {
 		return filepath.Clean(spec.dockerfile)
@@ -143,11 +125,7 @@ func dockerfilePath(workDir string, spec buildSpec) string {
 	return filepath.Clean(filepath.Join(workDir, spec.context, spec.dockerfile))
 }
 
-// dockerfileServices maps each build: service's Dockerfile to the services that
-// build from it — several services can share one — so a changed Dockerfile can
-// be attributed to the containers it rebuilds (attribution.go). Unlike
-// dockerfilePaths this is a pure mapping over the compose file: it never stats,
-// because only an already-hashed path is ever looked up in it.
+// dockerfileServices maps each Dockerfile to the services building from it; pure, it never stats, since only hashed paths are looked up.
 func (cf *composeFile) dockerfileServices(workDir string) map[string][]string {
 	services := make(map[string][]string)
 	for name, spec := range cf.buildSpecs() {
@@ -160,9 +138,7 @@ func (cf *composeFile) dockerfileServices(workDir string) map[string][]string {
 	return services
 }
 
-// dockerfilePaths returns the absolute paths of all Dockerfiles referenced by
-// services with a build: section, resolved against workDir. Missing Dockerfiles
-// are skipped with a warning.
+// dockerfilePaths returns the absolute Dockerfile paths of build: services; missing ones are skipped with a warning.
 func (cf *composeFile) dockerfilePaths(workDir string) []string {
 	seen := make(map[string]struct{})
 	var paths []string
@@ -184,12 +160,7 @@ func (cf *composeFile) dockerfilePaths(workDir string) []string {
 	return paths
 }
 
-// warnUnmatchedOnDemandContainers logs a warning for each on_demand_containers
-// entry that does not match any service's container_name in the parsed
-// compose file. Compose auto-generates container names (<project>-<service>-1)
-// unless container_name: is set, so a name copied from `docker ps` can look
-// right but drift the moment the project/service naming changes — declaring
-// container_name pins it and makes it checkable here.
+// warnUnmatchedOnDemandContainers warns about on_demand_containers entries matching no container_name; generated names drift, container_name pins them.
 func (cf *composeFile) warnUnmatchedOnDemandContainers(stackName string, containers []string) {
 	declared := make(map[string]bool, len(cf.Services))
 	for _, svc := range cf.Services {
@@ -205,12 +176,7 @@ func (cf *composeFile) warnUnmatchedOnDemandContainers(stackName string, contain
 	}
 }
 
-// imageChanges returns the per-service image reference changes between the
-// previously deployed images and the current ones, sorted by service name. A
-// service present only in current is reported with an empty Old (no previously
-// recorded image); one present only in previous with an empty New (removed).
-// Unchanged services — and build: services with no image: ref, absent from both
-// maps — are omitted. Feeds the deploy event so notifications name what updated.
+// imageChanges returns per-service image changes sorted by service; empty Old means new, empty New means removed.
 func imageChanges(current, previous serviceImageByName) []events.ServiceImageChange {
 	names := make(map[string]struct{}, len(current)+len(previous))
 	for name := range current {
@@ -231,9 +197,7 @@ func imageChanges(current, previous serviceImageByName) []events.ServiceImageCha
 	return changes
 }
 
-// hasAnyImageChanged returns true if the current images differ from the previous ones.
-// The comparison uses the full image reference string (e.g. "redis:7.2", "postgres:16-alpine@sha256:abc...")
-// so any change in image name, tag, or digest is detected.
+// hasAnyImageChanged compares full references, so a name, tag or digest change counts.
 func hasAnyImageChanged(current, previous serviceImageByName) bool {
 	if len(current) != len(previous) {
 		return true

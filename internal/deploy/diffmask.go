@@ -5,9 +5,7 @@ import "strings"
 // maskedValue replaces everything after the first "=" of a masked diff line.
 const maskedValue = "***"
 
-// maskEnvDiff hides the values in a unified diff of a KEY=VALUE file, keeping
-// the keys so the reader still sees which variables changed. A hunk header
-// keeps only its ranges: git appends a preceding source line to it as context.
+// maskEnvDiff hides the values in a KEY=VALUE diff, keeping keys; hunk headers keep only their ranges, since git appends a source line there.
 func maskEnvDiff(diff string) string {
 	lines := strings.Split(diff, "\n")
 	inHunk := false

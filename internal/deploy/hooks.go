@@ -15,10 +15,7 @@ const (
 	hookPhasePost = "post_deploy"
 )
 
-// runHooks runs the phase's commands sequentially via `sh -c`, stopping at the
-// first failure (ADR-0038). Each runs in the stack's project directory with its
-// deploy environment (Invariant 6) plus SKIPPER_STACK and SKIPPER_HOOK. A
-// per-hook timeout_seconds bounds each command, under the global ceiling.
+// runHooks runs the phase's commands via `sh -c` in the project directory, stopping at the first failure (ADR-0038).
 func (d *Deployer) runHooks(ctx context.Context, run stackRun, phase string, cmds []string) error {
 	if len(cmds) == 0 {
 		return nil
@@ -41,8 +38,7 @@ func (d *Deployer) runHooks(ctx context.Context, run stackRun, phase string, cmd
 	return nil
 }
 
-// runHook runs one hook command with the per-hook timeout. Split out so each
-// command's context cancellation is released per iteration, not accumulated.
+// runHook runs one hook; split out so each timeout context is released per iteration.
 func (d *Deployer) runHook(ctx context.Context, dir string, env []string, timeout time.Duration, cmd string) error {
 	if timeout > 0 {
 		var cancel context.CancelFunc

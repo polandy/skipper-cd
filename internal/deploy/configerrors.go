@@ -1,7 +1,4 @@
-// Entry-level configuration errors: an override without a stack directory, a
-// broken compose file, an invalid rollout. Unlike a failed deploy they are a
-// standing state, not something that happened this run — so they are reported
-// once and stay quiet until the message changes or the error clears (ADR-0055).
+// Entry-level config errors are a standing state: reported once, again only when the message changes or it clears (ADR-0055).
 
 package deploy
 
@@ -13,11 +10,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// configErrorLog remembers the configuration error last reported per stack.
-// It lives on the Deployer and is only touched from the deploy run, which
-// serializes on the deploy mutex (Invariant 7). Deliberately in memory: a
-// restart re-reports every standing error once, which is the reminder an
-// operator wants on startup — see ADR-0055.
+// configErrorLog remembers each stack's last reported config error, in memory so a restart re-announces once (ADR-0055); guarded by the deploy mutex.
 type configErrorLog struct {
 	reported map[string]string
 }
@@ -26,9 +19,7 @@ func newConfigErrorLog() *configErrorLog {
 	return &configErrorLog{reported: map[string]string{}}
 }
 
-// record stores stack's current error message and reports whether it is worth
-// announcing: true on a first sighting or a changed message, false while it
-// reads exactly as last reported.
+// record stores stack's error and reports whether it is new or changed.
 func (l *configErrorLog) record(stack, message string) bool {
 	if previous, ok := l.reported[stack]; ok && previous == message {
 		return false
@@ -37,8 +28,7 @@ func (l *configErrorLog) record(stack, message string) bool {
 	return true
 }
 
-// clear forgets stack's remembered error and reports whether one was standing,
-// so a caller can announce the recovery exactly once.
+// clear forgets stack's error and reports whether one was standing.
 func (l *configErrorLog) clear(stack string) bool {
 	if _, ok := l.reported[stack]; !ok {
 		return false
@@ -47,9 +37,7 @@ func (l *configErrorLog) clear(stack string) bool {
 	return true
 }
 
-// forgetOthers drops every remembered stack absent from current and returns
-// their names alphabetically: their error is gone, so the next one they hit is
-// announced again.
+// forgetOthers drops every stack absent from current and returns their names sorted.
 func (l *configErrorLog) forgetOthers(current map[string]bool) []string {
 	var cleared []string
 	for stack := range l.reported {
@@ -64,9 +52,7 @@ func (l *configErrorLog) forgetOthers(current map[string]bool) []string {
 	return cleared
 }
 
-// reportConfigErrors announces this run's entry-level stack errors and clears
-// the ones that are gone, so the standing set of broken stacks is reported
-// exactly as it changes.
+// reportConfigErrors announces this run's entry-level stack errors and clears the ones that are gone.
 func (d *Deployer) reportConfigErrors(errs []config.StackError) {
 	current := make(map[string]bool, len(errs))
 	for _, se := range errs {
@@ -81,11 +67,7 @@ func (d *Deployer) reportConfigErrors(errs []config.StackError) {
 	}
 }
 
-// reportConfigError emits one failed event for a stack (or the reserved
-// _config key) excluded by a configuration error — the first time it is seen
-// and again whenever its message changes, but not on every reconcile in
-// between: nothing happened, the same broken config was read again (ADR-0055).
-// The gauge is what stays up for the whole time the error stands.
+// reportConfigError emits a failed event only when the error is new or changed; the gauge carries the standing condition (ADR-0055).
 func (d *Deployer) reportConfigError(stack string, err error) {
 	metrics.StackConfigError.WithLabelValues(stack).Set(1)
 	if !d.configErrors.record(stack, err.Error()) {

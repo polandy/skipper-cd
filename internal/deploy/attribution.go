@@ -1,17 +1,4 @@
-// Change attribution: naming the services a deploy's changed files actually
-// reach, so a row says which container of the stack moved instead of only
-// counting files (ADR-0059).
-//
-// The compose file is the case that matters — a sidecar gaining two environment
-// variables redeploys the whole stack, and the row cannot say it was only the
-// sidecar. It is resolved by comparing the previously deployed revision of the
-// file with the current one service block by service block, never by mapping
-// diff hunk line numbers. Everything skipper hashes project-wide (a stack
-// env_files entry, the global vars_file, a watch_dirs file) reaches every
-// service and is reported stack-wide rather than guessed at.
-//
-// Attribution is display only: it is not hashed, not a pull input and never a
-// deploy trigger.
+// Change attribution: which services a deploy's changed files reach; display only, never a deploy input (ADR-0059).
 
 package deploy
 
@@ -28,9 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// attribution carries what resolving a stack's changed files to services needs:
-// the compose file (parsed and its path), the stack whose tracked inputs the
-// paths come from, and the two host-side paths that are not in it.
+// attribution carries what resolving a stack's changed files to services needs.
 type attribution struct {
 	composePath   string
 	compose       *composeFile // nil when the compose file failed to parse
@@ -39,8 +24,7 @@ type attribution struct {
 	stacksBaseDir string
 }
 
-// envFiles is the set of the stack's KEY=VALUE inputs, env_files and the
-// vars_file, whose diffs are masked.
+// envFiles is the set of the stack's KEY=VALUE inputs (env_files, vars_file), whose diffs are masked.
 func (a attribution) envFiles() map[string]bool {
 	set := make(map[string]bool, len(a.stack.EnvFiles)+1)
 	for _, f := range a.stack.EnvFiles {
@@ -52,9 +36,7 @@ func (a attribution) envFiles() map[string]bool {
 	return set
 }
 
-// attributeChanges maps every changed file to its change kind and the services
-// it reaches, in changed-file order. Returns nil for an empty change set, so a
-// skip or a heal carries nothing.
+// attributeChanges maps each changed file to its kind and the services it reaches; nil for an empty change set.
 func (d *Deployer) attributeChanges(ctx context.Context, a attribution, changed []string, lastDeployedCommit string) []events.FileChange {
 	if len(changed) == 0 {
 		return nil
@@ -71,8 +53,7 @@ func (d *Deployer) attributeChanges(ctx context.Context, a attribution, changed 
 
 	out := make([]events.FileChange, 0, len(changed))
 	for _, path := range changed {
-		// Every input but the compose file and a Dockerfile is project-wide:
-		// compose applies it to the whole project, so it reaches every service.
+		// Everything but the compose file and a Dockerfile is project-wide, so it reaches every service.
 		fc := events.FileChange{File: d.repoRelative(path), Kind: events.ChangeKindWatch, Wide: true}
 		switch {
 		case path == a.composePath:
@@ -90,19 +71,12 @@ func (d *Deployer) attributeChanges(ctx context.Context, a attribution, changed 
 		}
 		out = append(out, fc)
 	}
-	// changedFiles walks a map, so its order varies run to run — sort, or the
-	// same change would serialize differently into the history each time.
+	// changedFiles walks a map; sort so an identical change serializes identically into the history.
 	sort.Slice(out, func(i, j int) bool { return out[i].File < out[j].File })
 	return out
 }
 
-// changedComposeServices names the services whose compose block differs from
-// the revision this stack last deployed. wide is true when the change could not
-// be resolved and must be read as reaching every service: nothing to compare
-// against (no commit reader, no previous commit, an unreadable or unparseable
-// revision), or a change that is not confined to service blocks. No names and
-// no wide means the comparison ran and no service definition changed — a
-// comment or formatting edit.
+// changedComposeServices names the services whose block differs from the last deployed revision; wide means unresolvable, i.e. every service.
 func (d *Deployer) changedComposeServices(ctx context.Context, composePath, lastDeployedCommit string) (services []string, wide bool) {
 	if d.commitReader == nil || lastDeployedCommit == "" {
 		return nil, true
@@ -124,20 +98,13 @@ func (d *Deployer) changedComposeServices(ctx context.Context, composePath, last
 	return names, false
 }
 
-// composeRevision is one compose file revision split into its service blocks
-// and everything around them (version, x- extension fields, volumes,
-// networks…). The inline rest is what makes a change outside the services map —
-// an anchor a service only aliases, say — report stack-wide instead of landing
-// on no service at all.
+// composeRevision splits a compose revision into service blocks and the rest, so a change outside them (an aliased anchor) reports stack-wide.
 type composeRevision struct {
 	Services map[string]yaml.Node `yaml:"services"`
 	Rest     map[string]yaml.Node `yaml:",inline"`
 }
 
-// diffComposeServices returns the services whose definition differs between two
-// compose revisions. ok is false when the answer cannot be trusted: either
-// revision fails to parse, or something outside the service blocks changed —
-// both mean the change is not confined to the services this would name.
+// diffComposeServices returns the services whose definition differs; ok is false on a parse error or a change outside the service blocks.
 func diffComposeServices(oldContent, newContent []byte) (names []string, ok bool) {
 	var oldRev, newRev composeRevision
 	if err := yaml.Unmarshal(oldContent, &oldRev); err != nil {
@@ -161,8 +128,7 @@ func diffComposeServices(oldContent, newContent []byte) (names []string, ok bool
 	for name := range seen {
 		oldNode, inOld := oldRev.Services[name]
 		newNode, inNew := newRev.Services[name]
-		// A service added or removed by this change is one of its services too:
-		// the container it names is exactly what appeared or went away.
+		// An added or removed service counts as changed.
 		if inOld != inNew || !sameNode(oldNode, newNode) {
 			names = append(names, name)
 		}
@@ -185,11 +151,7 @@ func sameNodeMaps(a, b map[string]yaml.Node) bool {
 	return true
 }
 
-// sameNode reports whether two YAML sub-documents are equivalent, by
-// re-encoding both: a document compared as text rather than walked, so a nested
-// shape needs no special case. An alias is compared as the alias it is, which
-// is what makes a changed anchor surface as a change to the surrounding
-// document instead of silently to every service that references it.
+// sameNode compares YAML sub-documents by re-encoding; an alias compares as itself, so a changed anchor surfaces outside the services.
 func sameNode(a, b yaml.Node) bool {
 	encA, errA := yaml.Marshal(&a)
 	encB, errB := yaml.Marshal(&b)

@@ -6,18 +6,12 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// RunPlan is the SSE snapshot of the deploys still ahead in the current run.
-// Upcoming lists the stacks that will deploy after the one currently deploying,
-// in deploy order; it shrinks as the run progresses and is empty when the run is
-// idle or on its last stack. It is distinct from the autosync pending queue
-// (deferred, paused stacks): this is the remaining work of the *active* run.
+// RunPlan is the SSE snapshot of the stacks still to deploy in the active run, distinct from the autosync queue.
 type RunPlan struct {
 	Upcoming []string `json:"upcoming"`
 }
 
-// CurrentRunPlan returns the latest published run plan so a UI client connecting
-// mid-run sees what is coming next without waiting for the next stack to start.
-// Safe for concurrent use.
+// CurrentRunPlan returns the latest plan, for a client connecting mid-run; concurrent-safe.
 func (d *Deployer) CurrentRunPlan() RunPlan {
 	if p := d.currentRunPlan.Load(); p != nil {
 		return *p
@@ -25,16 +19,10 @@ func (d *Deployer) CurrentRunPlan() RunPlan {
 	return RunPlan{}
 }
 
-// computeRunPlan returns, in deploy order, the stacks that will actually deploy
-// this run: those with file changes that autosync is not deferring. It hashes
-// every stack once upfront (a read-only pass) so the UI can look ahead; the
-// deploy loop re-evaluates each stack independently and stays the source of
-// truth for what is deployed. _nixos is intentionally excluded — the rebuild has
-// no per-stack "deploying" state in the UI and may restart skipper.
+// computeRunPlan returns, in deploy order, the stacks that will deploy this run; read-only look-ahead, _nixos excluded since it may restart skipper.
 func (d *Deployer) computeRunPlan(ctx context.Context, cfg *config.Config, state *persistedState) []string {
 	var plan []string
-	// Plan in deploy order so the header's "next up" trail matches the real
-	// sequence, including dependency ordering (ADR-0032).
+	// Deploy order, so "next up" matches the real sequence (ADR-0032).
 	for _, stack := range orderStacks(cfg.Stacks) {
 		if d.isPaused(stack.Name) {
 			continue
@@ -46,9 +34,7 @@ func (d *Deployer) computeRunPlan(ctx context.Context, cfg *config.Config, state
 	return plan
 }
 
-// publishUpcomingAfter publishes the run plan as of `stack` starting to deploy:
-// the stacks that come after it in the plan. Called right after the deploying
-// event so the snapshot and the event stream stay consistent.
+// publishUpcomingAfter publishes the stacks after stack, right after its deploying event.
 func (d *Deployer) publishUpcomingAfter(stack string) {
 	if d.runPlanSink == nil {
 		return
@@ -63,8 +49,7 @@ func (d *Deployer) publishUpcomingAfter(stack string) {
 	d.publishRunPlan(upcoming)
 }
 
-// publishRunPlan stores the plan for late-connecting clients and forwards it to
-// the sink (when installed).
+// publishRunPlan stores the plan for late joiners and forwards it to the sink.
 func (d *Deployer) publishRunPlan(upcoming []string) {
 	plan := RunPlan{Upcoming: upcoming}
 	d.currentRunPlan.Store(&plan)

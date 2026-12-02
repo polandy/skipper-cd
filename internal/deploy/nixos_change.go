@@ -12,21 +12,16 @@ import (
 	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
-// errNoOutputter is returned when derivation change detection runs on a
-// Deployer wired without an Outputter: the evaluation needs its stdout.
+// errNoOutputter: derivation change detection needs an Outputter for the evaluation's stdout.
 var errNoOutputter = errors.New("nixos_rebuild.change_detection: derivation needs an output-capturing runner (deploy.Config.Outputter)")
 
-// systemDrvCache is the last successfully evaluated system derivation and the
-// commit it was evaluated at. With locked inputs the same commit always gives
-// the same derivation, so one evaluation per commit suffices (ADR-0065).
+// systemDrvCache is the last evaluated system derivation and its commit; locked inputs make one evaluation per commit enough (ADR-0065).
 type systemDrvCache struct {
 	commit string
 	drv    string
 }
 
-// systemDerivation returns the system derivation for HEAD, evaluating only
-// when HEAD moved since the last successful evaluation. A failure leaves the
-// cache untouched.
+// systemDerivation returns HEAD's system derivation, evaluating only when HEAD moved; a failure leaves the cache untouched.
 func (d *Deployer) systemDerivation(ctx context.Context, flake string) (string, error) {
 	if d.outputter == nil {
 		return "", errNoOutputter
@@ -45,8 +40,7 @@ func (d *Deployer) systemDerivation(ctx context.Context, flake string) (string, 
 	return drv, nil
 }
 
-// headForDrvCache returns HEAD's SHA, or "" when it cannot be read — the
-// evaluation then runs without the cache rather than not at all.
+// headForDrvCache returns HEAD's SHA, or "" so the evaluation runs uncached rather than not at all.
 func (d *Deployer) headForDrvCache(ctx context.Context) string {
 	if d.commitReader == nil {
 		return ""
@@ -59,10 +53,7 @@ func (d *Deployer) headForDrvCache(ctx context.Context) string {
 	return sha
 }
 
-// inFlightMarker is what the in-flight marker records for a rebuild with the
-// given changed nix files. A derivation-only change has none, and an empty
-// marker would read as "no rebuild in flight", so it records the reserved
-// key instead (ADR-0025, ADR-0065).
+// inFlightMarker records the changed nix files, or the reserved key for a derivation-only change, since an empty marker reads as none (ADR-0025, ADR-0065).
 func inFlightMarker(changed []string) []string {
 	if len(changed) == 0 {
 		return []string{nixos.SystemDrvKey}
@@ -70,8 +61,7 @@ func inFlightMarker(changed []string) []string {
 	return changed
 }
 
-// markedFiles returns the files an in-flight marker names, without the
-// reserved key inFlightMarker may have put there.
+// markedFiles returns the files a marker names, without the reserved key.
 func markedFiles(marker []string) []string {
 	return slices.DeleteFunc(slices.Clone(marker), func(f string) bool { return f == nixos.SystemDrvKey })
 }

@@ -1,6 +1,4 @@
-// Per-stack apply pipeline: resolving one stack's deploy inputs, deciding
-// whether it changed, and applying it — hooks, pull, build, up or rollout, the
-// health gates — then recording the result into the run's state.
+// Per-stack apply pipeline: resolve inputs, detect changes, apply, record.
 
 package deploy
 
@@ -17,10 +15,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// stackPrep bundles everything deployStackIfChanged resolves up front, before
-// change detection: the run values, the single compose parse every downstream
-// consumer shares, and the current hashes/images the persisted state is
-// compared against.
+// stackPrep bundles what deployStackIfChanged resolves before change detection.
 type stackPrep struct {
 	run             stackRun
 	compose         *composeFile // nil when the compose file failed to parse
@@ -29,27 +24,19 @@ type stackPrep struct {
 	currentHashes   stackFileHashes
 }
 
-// prepareStackRun resolves a stack's deploy inputs: the run values from the
-// repo clone (Invariant 1), the compose parse, the effective deploy gate, and
-// the hashes of every tracked input (Invariant 2).
+// prepareStackRun resolves the run values (Invariant 1), compose parse, deploy gate and input hashes (Invariant 2).
 func (d *Deployer) prepareStackRun(ctx context.Context, stack config.Stack, baseDir, varsFile string, baseEnv []string) (stackPrep, error) {
 	// Change detection always uses the repo clone so that merged PRs are detected.
 	run := newStackRun(stack, baseDir, baseEnv)
 	repoDir := filepath.Dir(run.composePath)
 
-	// Parse the compose file once; images, pullable services and Dockerfile
-	// paths are all derived from this single parse. When parsing fails, the
-	// deploy degrades gracefully: no build tracking and pull everything.
+	// On a parse failure the deploy degrades: no build tracking, pull everything.
 	compose, err := parseComposeFile(run.composePath)
 	if err != nil {
 		slog.Warn("could not parse compose file, pulling all services and skipping build tracking", "stack", stack.Name, "err", err)
 	}
 
-	// The effective deploy gate is resolved once here so every downstream read
-	// of run.stack.DeployHealthCheck (rollback.go, rollout.go, applyStack) sees
-	// it: an explicit config, or the automatic compose-healthcheck gate
-	// (ADR-0046), suppressed for on-demand stacks and by deploy_health_check:
-	// false (ADR-0049). See resolveHealthCheck.
+	// Resolved once so rollback.go, rollout.go and applyStack see the effective gate (ADR-0046, ADR-0049).
 	run.stack.DeployHealthCheck = resolveHealthCheck(stack, compose)
 
 	var currentImages serviceImageByName
@@ -81,15 +68,12 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 
 	changed := changedFiles(prep.currentHashes, state.hashesFor(stack.Name))
 	if len(changed) == 0 {
-		// Debug: once per stack per reconcile tick, this is most of the log.
-		// The skip is still reported as a `skipped` event and in the run
-		// summary's count (ADR-0042 amendment).
+		// Debug: once per stack per tick; the skipped event and run summary still report it (ADR-0042 amendment).
 		slog.Debug("skipping stack, no changes detected", "stack", stack.Name)
 		d.clearQueued(stack.Name) // nothing pending anymore
 		state.markSettled(stack.Name)
 		d.takeRetryRequest(stack.Name)
-		// Back at the recorded inputs (a revert): nothing is held any more,
-		// once the containers run the recorded version again (ADR-0068).
+		// A revert releases the hold once the containers run the recorded version (ADR-0068).
 		if _, held := state.heldFor(stack.Name); held {
 			if emitted, err := d.settleReleasedHold(ctx, prep, state); emitted {
 				return err
@@ -100,9 +84,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		return nil
 	}
 
-	// Autosync gate: when paused, defer instead of deploying. The hashes are
-	// deliberately not recorded, so the stack stays dirty and re-deploys once
-	// sync resumes (docs/user/autosync.md).
+	// Paused: defer without recording hashes, so the stack stays dirty and deploys once sync resumes.
 	att := attribution{
 		composePath:   prep.run.composePath,
 		compose:       prep.compose,
@@ -114,8 +96,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	if d.isPaused(stack.Name) {
 		reason := d.markQueued(stack.Name, changed)
 		metrics.DeploysQueued.WithLabelValues(stack.Name).Inc()
-		// Carry the diff of what is waiting so the paused row can show the
-		// effective change, not just the file paths.
+		// Carry the waiting diff so the paused row can show it.
 		base := state.baseCommitFor(stack.Name)
 		queuedChange := d.collectChange(ctx, changed, base, att.envFiles())
 		queuedChange.fileChanges = d.attributeChanges(ctx, att, changed, base)
@@ -123,14 +104,12 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		slog.Info("deploy deferred: autosync paused", "stack", stack.Name, "reason", reason, "changed_files", changed)
 		return nil
 	}
-	// Not paused: this stack is being deployed now, so it is no longer an
-	// autosync deferral — drop it from the pending queue regardless of outcome.
+	// Deploying now: no longer an autosync deferral, whatever the outcome.
 	d.clearQueued(stack.Name)
 
 	fingerprint := prep.currentHashes.fingerprint()
 	if d.isHeld(stack.Name, fingerprint, state, d.now()) {
-		// Live-only, like skipped: the failure that caused the hold is already
-		// in the history, and this recurs every reconcile tick.
+		// Live-only: the causing failure is already in history, and this recurs every tick.
 		logHeld(stack.Name, state)
 		d.emit(events.StatusHeld, stack.Name, 0, "", changeSet{files: changed})
 		return ErrHeld
@@ -143,26 +122,15 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	slog.Info("deploying stack", "stack", stack.Name, "dir", filepath.Dir(prep.run.composePath), "project_dir", prep.run.projectDir, "changed_files", d.repoRelativePaths(changed))
 	base := state.baseCommitFor(stack.Name)
 	cs := d.collectChange(ctx, changed, base, att.envFiles())
-	// Name the services each changed file reaches, so the row can say which
-	// container of the stack moved and not just how many files did (ADR-0059).
+	// Name the services each changed file reaches (ADR-0059).
 	cs.fileChanges = d.attributeChanges(ctx, att, changed, base)
-	// Name the services whose image reference changed (old → new) so terminal
-	// events — and the notifications built from them — report what updated, not
-	// just the stack. Captured before the deploy runs so the deferred failure
-	// path carries the same list a success does. Skipped when the compose file
-	// failed to parse (compose == nil): currentImages would be nil and every
-	// prior service would be reported as removed — a misleading notification.
+	// Captured before the deploy so a failure carries the same list; skipped without a parse, which would report every service removed.
 	if prep.compose != nil {
 		cs.imageChanges = imageChanges(prep.currentImages, state.imagesFor(stack.Name))
 	}
-	// An effective deploy_health_check (explicit or inferred from a compose
-	// healthcheck) means this deploy is gated on the stack turning healthy — so
-	// a success event carrying this reports a verified deploy, not just a
-	// completed one.
+	// A gated success reports a verified deploy, not just a completed one.
 	cs.healthGated = prep.run.stack.DeployHealthCheck != nil
-	// From here the stack is actually deploying: any error returned below emits
-	// the matching terminal event with the change context gathered above. The
-	// success path emits StatusSuccess and returns nil, so this never double-fires.
+	// Every error below emits its terminal event here; the success path returns nil, so this never double-fires.
 	defer func() {
 		if err == nil {
 			return
@@ -186,11 +154,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		return err
 	}
 
-	// What the stack now actually runs. Read only on the success path: it is the
-	// version the deploy produced, and a failed deploy has none to report.
-	// When both this read and the previous deploy's baseline are available it
-	// replaces the compose-reference delta above, so a moved floating tag shows
-	// up as the version change it is.
+	// Read only on success; with a baseline it replaces the compose delta, so a moved floating tag shows.
 	running := d.runningImages(ctx, prep.run)
 	if delta, ok := runningImageDelta(running, state.runningImagesFor(stack.Name), prep.compose); ok {
 		cs.imageChanges = delta
@@ -200,17 +164,11 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	return nil
 }
 
-// applyStack runs the deploy itself: pre hooks, pull, build, up or rollout,
-// the health gates, post hooks, and the on-demand stop. Every error it returns
-// is final for this deploy — already through the rollback path where one
-// applies (ErrRolledBack / ErrRollbackUnhealthy wrapped for the caller's
-// deferred failure emitter).
+// applyStack runs hooks, pull, build, up or rollout, gates and the on-demand stop; every returned error has been through the rollback path where one applies.
 func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persistedState) error {
 	run, compose := prep.run, prep.compose
 
-	// Pinned once for the whole apply, not just the build: a `pull_policy: build`
-	// service builds again inside `up`, and that build must read the same tree
-	// (ADR-0057).
+	// Pinned for the whole apply: a `pull_policy: build` service builds again inside up (ADR-0057).
 	run, cleanup, err := run.withClonedBuildContexts(compose)
 	if err != nil {
 		return err
@@ -219,10 +177,7 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 
 	stack := run.stack
 
-	// pre_deploy hooks run before any container is touched — the point at which
-	// the old version is still up, so a backup can dump it (ADR-0038). A failure
-	// here aborts before pull/up with no rollback (nothing changed): the deferred
-	// emitDeployFailure sees a plain error and emits `failed`.
+	// pre_deploy runs while the old version is up (ADR-0038); a failure aborts with nothing to roll back.
 	if err := d.runHooks(ctx, run, hookPhasePre, stack.Hooks.PreDeploy); err != nil {
 		return err
 	}
@@ -235,8 +190,7 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		slog.Info("building images from Dockerfile", "stack", stack.Name, "dockerfiles", prep.dockerfilePaths)
 		buildArgs := []string{"build"}
 		if !d.bootstrapRun {
-			// --pull refreshes each Dockerfile's base image. On a bootstrap run
-			// that is the same unasked-for jump a forced pull would be.
+			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.
 			buildArgs = append(buildArgs, "--pull")
 		}
 		if err := d.runDockerCompose(ctx, run, buildArgs...); err != nil {
@@ -244,10 +198,6 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		}
 	}
 
-	// Apply the new version. A rollout section cuts over its listed services with
-	// zero downtime (ADR-0040) — new container alongside old, wait healthy, drain
-	// old — while every other service recreates in place; rollout() handles its
-	// own rollback and wraps the outcome. Without it, the plain in-place recreate.
 	// A roll-forward (errRolledForward) already verified the new version.
 	if err := d.applyNewVersion(ctx, run, compose, state); err != nil && !errors.Is(err, errRolledForward) {
 		return err
@@ -257,9 +207,7 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 	return nil
 }
 
-// applyNewVersion brings the new version up and verifies it, through the
-// rollback path on a decided failure; a readiness wait that ran out undecided
-// is held instead (ADR-0072).
+// applyNewVersion ups and verifies the new version, rolling back on a decided failure and holding an undecided one (ADR-0072).
 func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *composeFile, state *persistedState) error {
 	if run.stack.Rollout != nil {
 		if err := d.rollout(ctx, run, compose, state); err != nil {
@@ -281,11 +229,7 @@ func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *c
 	return d.rollBackFailedDeploy(ctx, run, compose, state, stage, err)
 }
 
-// verifyNewVersion runs the gates an applied new version must pass: the
-// readiness wait and the optional HTTP probe (deploy_health_check, ADR-0022,
-// ADR-0072), then the post_deploy hooks — themselves a user-authored health
-// gate, even without a deploy_health_check (ADR-0038). It returns the failing
-// stage for the error text.
+// verifyNewVersion runs the readiness wait, the HTTP probe (ADR-0022) and the post_deploy hooks, a user-authored gate (ADR-0038); returns the failing stage.
 func (d *Deployer) verifyNewVersion(ctx context.Context, run stackRun) (stage string, err error) {
 	if err := d.awaitReady(ctx, run); err != nil {
 		return "health check", err
@@ -299,8 +243,7 @@ func (d *Deployer) verifyNewVersion(ctx context.Context, run stackRun) (stage st
 	return "", nil
 }
 
-// stopOnDemandContainers stops the stack's on_demand_containers, which an up
-// just started. A failure is only logged: the deploy itself succeeded.
+// stopOnDemandContainers stops the on_demand_containers up just started; a failure is only logged.
 func (d *Deployer) stopOnDemandContainers(ctx context.Context, stack config.Stack, compose *composeFile) {
 	if len(stack.OnDemandContainers) == 0 {
 		return
@@ -314,11 +257,7 @@ func (d *Deployer) stopOnDemandContainers(ctx context.Context, stack config.Stac
 	}
 }
 
-// recordStackSuccess persists the deployed stack's hashes, images and project
-// dir into the run's state (Invariant 2) and emits the success event. running
-// is what the stack's containers now run, the baseline the next deploy's
-// version delta is measured against; nil when that read was unavailable, which
-// leaves the previous baseline in place rather than clearing it.
+// recordStackSuccess records hashes, images and project dir (Invariant 2) and emits success; a nil running keeps the previous baseline.
 func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, deployStart time.Time, cs changeSet, running serviceImageByName) {
 	name := prep.run.stack.Name
 	state.recordStack(name, prep.currentHashes)
@@ -339,17 +278,10 @@ func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, dep
 	}
 }
 
-// pullIfImagesChanged runs docker compose pull unless no image: reference
-// changed since the last deploy. build:-only services are excluded from the
-// pull; when the compose file could not be parsed (compose == nil), every
-// service is pulled as a safe fallback.
+// pullIfImagesChanged pulls only when an image: reference changed, excluding build services; without a parse it pulls everything.
 func (d *Deployer) pullIfImagesChanged(ctx context.Context, run stackRun, compose *composeFile, currentImages, previousImages serviceImageByName) error {
 	if d.bootstrapRun {
-		// Nothing is recorded, so every image reads as changed and this would
-		// pull the whole host at once — moving every floating tag (`:latest`,
-		// `:2`) to whatever it resolves to today, unattended. `up` still
-		// creates whatever is missing, and compose fetches an image the host
-		// does not have, so a fresh install is unaffected (ADR-0051).
+		// Every image reads as changed, so a pull would move every floating tag unattended; compose still fetches missing images (ADR-0051).
 		slog.Info("skipping pull, bootstrap run", "stack", run.stack.Name)
 		return nil
 	}
@@ -371,12 +303,7 @@ func (d *Deployer) pullIfImagesChanged(ctx context.Context, run stackRun, compos
 	return d.runDockerCompose(ctx, run, pullArgs...)
 }
 
-// runDockerCompose executes a docker compose command for the given stack run.
-//
-// run.composePath is the compose file (always from the repo clone). A
-// non-empty run.projectDir is passed as --project-directory so Docker Compose
-// uses it for project identity (container labels) and .env loading; when
-// empty, docker compose runs from the directory containing the compose file.
+// runDockerCompose runs a docker compose command for the stack run.
 func (d *Deployer) runDockerCompose(ctx context.Context, run stackRun, args ...string) error {
 	env, err := d.resolveEnv(run)
 	if err != nil {

@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// errStillStarting marks a readiness wait that ran out while a container was
-// still starting: an undecided outcome, which never rolls back (ADR-0072).
+// errStillStarting marks a readiness wait that ran out undecided; it never rolls back (ADR-0072).
 var errStillStarting = errors.New("still starting")
 
 // Compose `ps` states and health values the readiness wait decides on.
@@ -23,11 +22,7 @@ const (
 	containerUnhealthy    = "unhealthy"
 )
 
-// awaitReady waits until the gated stack's containers (only the given
-// services, when any are named) are ready, polling `docker compose ps` on the
-// injected clock. It returns nil when ready or the stack is ungated, an error
-// wrapping errStillStarting when the gate timeout ends undecided, and any other
-// error for a decided failure: a container unhealthy or exited non-zero.
+// awaitReady polls `docker compose ps` until the gated services are ready; errStillStarting when undecided at timeout, any other error is a decided failure.
 func (d *Deployer) awaitReady(ctx context.Context, run stackRun, services ...string) error {
 	hc := run.stack.DeployHealthCheck
 	if hc == nil {
@@ -70,10 +65,7 @@ func (d *Deployer) awaitReady(ctx context.Context, run stackRun, services ...str
 	}
 }
 
-// readinessOf decides one `compose ps` snapshot: a decided failure, or the
-// first container still waiting ("" when every container is ready). A
-// container that exited 0 is a finished one-shot, not a failure; one that
-// Docker restarts after a non-zero exit is crash-looping.
+// readinessOf decides one ps snapshot; exit 0 is a finished one-shot, a restart after non-zero exit is crash-looping.
 func readinessOf(lines []containerLine) (waiting string, failure error) {
 	for _, c := range lines {
 		name := c.Name
@@ -99,9 +91,7 @@ func readinessOf(lines []containerLine) (waiting string, failure error) {
 	return waiting, nil
 }
 
-// stillStartingError turns an undecided readiness wait into the deploy's
-// failure: held, never rolled back, with the way to release it once healthy
-// and the timeout shortfall that likely caused it, if any.
+// stillStartingError makes an undecided wait the deploy's failure: held, never rolled back, with how to release it and the likely timeout shortfall.
 func stillStartingError(run stackRun, err error, shortfall string) error {
 	slog.Error("deploy health check ran out while the new version is still starting; not rolling back", "stack", run.stack.Name, "err", err)
 	if shortfall != "" {

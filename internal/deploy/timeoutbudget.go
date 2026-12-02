@@ -1,7 +1,4 @@
-// Timeouts below the healthcheck budget: an explicit wait shorter than what the
-// compose healthcheck needs to decide ends a slow start as "still starting",
-// which holds the change (ADR-0072). Explicit config still wins; skipper warns
-// once per distinct finding and names the shortfall in that failure.
+// Timeouts below the healthcheck budget end a slow start as "still starting" and hold the change (ADR-0072); skipper warns once per finding.
 
 package deploy
 
@@ -16,8 +13,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// budgetSeconds is the compose healthchecks' readiness budget in whole seconds
-// (rounded up); 0 without any healthcheck or compose file.
+// budgetSeconds is the healthchecks' readiness budget, rounded up; 0 without one.
 func budgetSeconds(cf *composeFile) int {
 	if cf == nil {
 		return 0
@@ -25,8 +21,7 @@ func budgetSeconds(cf *composeFile) int {
 	return int((cf.ReadinessBudget() + time.Second - 1) / time.Second)
 }
 
-// shortfall renders one timeout key set below the budget, or "" when it is
-// omitted or long enough.
+// shortfall renders a timeout key below the budget, or "".
 func shortfall(key string, seconds, budget int, consequence string) string {
 	if seconds <= 0 || seconds >= budget {
 		return ""
@@ -35,8 +30,7 @@ func shortfall(key string, seconds, budget int, consequence string) string {
 		key, seconds, budget, consequence, budget)
 }
 
-// healthCheckShortfall reports an explicit deploy_health_check.timeout_seconds
-// below the budget; "" when the gate is disabled or its timeout derived.
+// healthCheckShortfall reports an explicit gate timeout below the budget.
 func healthCheckShortfall(stack config.Stack, cf *composeFile) string {
 	hc := stack.DeployHealthCheck
 	if hc == nil || hc.IsDisabled() {
@@ -46,8 +40,7 @@ func healthCheckShortfall(stack config.Stack, cf *composeFile) string {
 		"a container still starting at the timeout fails the deploy and holds it")
 }
 
-// rolloutShortfall reports an explicit rollout.health_timeout_seconds below
-// the budget.
+// rolloutShortfall reports an explicit rollout.health_timeout_seconds below the budget.
 func rolloutShortfall(stack config.Stack, cf *composeFile) string {
 	if stack.Rollout == nil {
 		return ""
@@ -67,9 +60,7 @@ func timeoutShortfalls(stack config.Stack, cf *composeFile) string {
 	return strings.Join(found, "; ")
 }
 
-// warnShortTimeouts logs each stack's timeouts below its healthcheck budget
-// once per distinct finding. A compose file that does not parse is skipped:
-// discovery or the deploy reports it.
+// warnShortTimeouts logs short timeouts once per finding; unparseable compose files are reported elsewhere.
 func (d *Deployer) warnShortTimeouts(stacks []config.Stack, stacksBaseDir string) {
 	current := make(map[string]bool, len(stacks))
 	for _, stack := range stacks {

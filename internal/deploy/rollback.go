@@ -12,34 +12,19 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// ErrRolledBack marks a failed deploy whose stack was successfully rolled
-// back to the previous compose file version. DeployAllStacks checks it with
-// errors.Is to emit a rolled_back (instead of failed) event.
+// ErrRolledBack marks a failed deploy whose rollback succeeded; drives the rolled_back event.
 var ErrRolledBack = errors.New("rolled back to previous version")
 
-// ErrRollbackUnhealthy marks a failed deploy whose rollback ran, but whose
-// restored version also failed the health gate: the stack is back on the old
-// compose file yet not verified healthy. Only possible with a deploy_health_check
-// configured (the rollback then reruns the same gate). DeployAllStacks checks
-// it with errors.Is to emit a rolled_back_unhealthy event.
+// ErrRollbackUnhealthy marks a rollback whose restored version also failed the health gate; drives rolled_back_unhealthy.
 var ErrRollbackUnhealthy = errors.New("rolled back but still unhealthy")
 
-// ErrNewVersionFailed marks a deploy whose new version was applied and then
-// failed — its start, a health gate, a rollout cutover or a post_deploy hook —
-// as opposed to a failure before any container was touched. It rides alongside
-// the rollback outcome, so it holds with rollback disabled too. Such a change
-// is held rather than retried every tick (ADR-0062): the same inputs fail the
-// same way.
+// ErrNewVersionFailed marks a change that failed after it started, rollback or not; such a change is held (ADR-0062).
 var ErrNewVersionFailed = errors.New("new version failed after it started")
 
-// errNewVersionMark tags an error as ErrNewVersionFailed without adding to its
-// text: the stage and rollback outcome already say what happened, and that
-// text is what the event, the UI and the notification show.
+// errNewVersionMark tags ErrNewVersionFailed without changing the error text the event and UI show.
 var errNewVersionMark error = silentMark{ErrNewVersionFailed}
 
-// errRolledForward marks a deploy whose rollback came up unhealthy and whose
-// one roll-forward to the new version then passed every gate (ADR-0072): the
-// new version runs verified, so the caller records it as a success.
+// errRolledForward marks an unhealthy rollback whose roll-forward passed every gate, recorded as a success (ADR-0072).
 var errRolledForward = errors.New("rolled forward to the new version")
 
 // silentMark is an error with no text of its own that unwraps to target.
@@ -48,12 +33,7 @@ type silentMark struct{ target error }
 func (m silentMark) Error() string { return "" }
 func (m silentMark) Unwrap() error { return m.target }
 
-// rollBackFailedDeploy handles a deploy that failed at the given stage ("docker
-// compose up" or "health check"): unless the stack's rollback policy skips the
-// restore (a held failed), it attempts a rollback and wraps the outcome so
-// DeployAllStacks emits rolled_back on success, rolled_back_unhealthy when the
-// restored version also fails the health gate, and failed otherwise (errors.Is
-// on ErrRolledBack / ErrRollbackUnhealthy).
+// rollBackFailedDeploy rolls back unless the policy skips it, wrapping ErrRolledBack or ErrRollbackUnhealthy for the event status.
 func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compose *composeFile, state *persistedState, stage string, cause error) error {
 	// A skipped restore leaves the failed version running and held (ADR-0050).
 	switch rollbackPolicyOf(run.stack) {
@@ -92,13 +72,7 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 	return fmt.Errorf("%s: %w (%w)%w", stage, cause, ErrRolledBack, errNewVersionMark)
 }
 
-// rollbackStack restores containers to the previous compose file version after
-// a failed docker compose up. It retrieves the old compose file from the
-// stack's own base commit (ADR-0061) and
-// runs docker compose up with it. With a deploy_health_check configured the rollback
-// reruns the same gate (the readiness wait plus the optional HTTP probe) so a
-// restored version that stays unhealthy is reported, not assumed good; those
-// failures wrap ErrRollbackUnhealthy.
+// rollbackStack ups the compose file from the stack's base commit (ADR-0061), rerunning the health gate if any; failures wrap ErrRollbackUnhealthy.
 func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persistedState) error {
 	base := state.baseCommitFor(run.stack.Name)
 	if d.commitReader == nil || base == "" {
@@ -127,10 +101,7 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 	return nil
 }
 
-// rollForward reapplies the new version once after its rollback came up
-// unhealthy too (ADR-0072): neither version is verified, and the new one may
-// only have needed longer. A plain up — a rollout's zero-downtime cutover has
-// nothing healthy left to protect — then the same gates as the first try.
+// rollForward reapplies the new version once after an unhealthy rollback (ADR-0072): a plain up, then the same gates.
 func (d *Deployer) rollForward(ctx context.Context, run stackRun) error {
 	slog.Warn("rolling forward to the new version once", "stack", run.stack.Name)
 	if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {
@@ -142,13 +113,7 @@ func (d *Deployer) rollForward(ctx context.Context, run stackRun) error {
 	return nil
 }
 
-// runAtCommit returns a copy of run that applies the stack's compose file as of
-// commit, materialised into a temp file; cleanup removes it. --project-directory
-// stays pinned to the original compose file's directory (Invariant 3) and the
-// build-context override is dropped: it was generated from the *current*
-// compose file, so against the restored one it can name services that version
-// does not have — and pinning such a build to the clone would build the very
-// version being stepped away from (ADR-0057).
+// runAtCommit applies the compose file as of commit via a temp file, keeping --project-directory (Invariant 3) and dropping the build override (ADR-0057).
 func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string) (stackRun, func(), error) {
 	content, err := d.commitReader.FileAtCommit(ctx, commit, run.composePath)
 	if err != nil {
