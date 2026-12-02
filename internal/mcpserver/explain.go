@@ -138,13 +138,12 @@ func (t *tools) explain(ctx context.Context, in explainIn) (*explainOut, string,
 func (t *tools) explainOn(ctx context.Context, v *view, stack string) (*explainOut, error) {
 	in := explainIn{Stack: stack}
 	x := &explanation{}
-	configRow, err := t.newestRow(ctx, v, config.ReservedConfigStackName)
+	discoveryFailed, configRow, err := t.discoveryFailed(ctx, v)
 	if err != nil {
 		return nil, err
 	}
-	discoveryFailed := configRow != nil && configRow.Status == events.StatusFailed
 	if discoveryFailed {
-		x.add(codeConfigErrorSystem, "Stack discovery failed, so no stack deployed in that run.", eventError(*configRow))
+		x.add(codeConfigErrorSystem, "The last stack discovery failed and no stack event is newer, so no stack deployed since.", eventError(*configRow))
 		x.step("Fix the error the _config event names in skipper's host config or the deploy repo layout; the next sync discovers the stacks again.")
 	}
 	rows, err := t.rows(ctx, v, eventFilter{Stack: in.Stack, Limit: explainEvents})
@@ -173,7 +172,7 @@ func (t *tools) explainOn(ctx context.Context, v *view, stack string) (*explainO
 	if err != nil {
 		return nil, err
 	}
-	explainShortfalls(failure, logs, x)
+	explainShortfalls(failure, since(logs, newestSuccess(rows)), x)
 	explainLastRow(e, rows, x)
 	explainAutosync(v.snap, e.Name, x)
 	explainBootstrap(logs, x)
@@ -201,6 +200,45 @@ func (t *tools) newestRow(ctx context.Context, v *view, stack string) (*row, err
 		return nil, err
 	}
 	return &rows[0], nil
+}
+
+// discoveryFailed reports whether the newest _config event is a failure no real stack's event has superseded; a resolution only clears a gauge.
+func (t *tools) discoveryFailed(ctx context.Context, v *view) (bool, *row, error) {
+	r, err := t.newestRow(ctx, v, config.ReservedConfigStackName)
+	if err != nil || r == nil || r.Status != events.StatusFailed {
+		return false, nil, err
+	}
+	rows, err := t.rows(ctx, v, eventFilter{Limit: explainEvents})
+	if err != nil {
+		return false, nil, err
+	}
+	for _, n := range rows {
+		if !slices.Contains(systemStacks, n.Stack) && n.Timestamp.After(r.Timestamp) {
+			return false, nil, nil
+		}
+	}
+	return true, r, nil
+}
+
+// newestSuccess returns the time of the newest success among rows, zero when there is none.
+func newestSuccess(rows []row) time.Time {
+	for _, r := range rows {
+		if r.Status == events.StatusSuccess {
+			return r.Timestamp
+		}
+	}
+	return time.Time{}
+}
+
+// since keeps the log lines written after t, so a warning a later success left behind is not reported.
+func since(logs []logbuf.Entry, t time.Time) []logbuf.Entry {
+	var out []logbuf.Entry
+	for _, l := range logs {
+		if l.Time.After(t) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // configExcluded explains a stack missing from the roster whose newest event failed: its config entry excludes it.
@@ -272,9 +310,16 @@ func (t *tools) explainHold(e roster.Entry, failure *row, x *explanation) {
 	if failure != nil {
 		held = append(held, eventError(*failure))
 	}
-	commit := commitOrChange(ident(e.Held.Commit))
 	retry := "an operator retry (the stack's retry in the UI, or POST /api/stacks/" + url.PathEscape(e.Name) + "/retry) " +
 		"deploys the same change once more; skipper-mcp never retries."
+	commit := commitOrChange(ident(e.Held.Commit))
+	if e.Held.Attempts > 0 {
+		held = append(held, evidence{Source: sourceRoster, Field: "held.attempts", Value: strconv.Itoa(e.Held.Attempts)})
+		x.add(codeHeldBeforeStart, fmt.Sprintf("The change failed before any container changed (pre_deploy, pull or build) %d times in a row, so skipper stopped backing off and holds it.",
+			e.Held.Attempts), held...)
+		x.step("Push a fix, or revert " + commit + " in the deploy repo: a new commit releases the hold. Or " + retry)
+		return
+	}
 	switch {
 	case failure != nil && deploy.IsStillStarting(failure.Error):
 		x.add(codeHeldAfterStart, "The new version did not turn healthy within the health gate's timeout; it is still running and was not rolled back, so the change is held.", held...)

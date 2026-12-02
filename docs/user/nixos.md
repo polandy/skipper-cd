@@ -110,7 +110,7 @@ The sandbox depends on `nixosRebuild`:
 | `autoRecover` | bool | `true` | Install a timer that restarts the service whenever it is in a `failed` state, self-healing a self-update whose stop was force-killed. An intentional `systemctl stop` (unit goes `inactive`, not `failed`) is left alone. |
 | `recoverInterval` | string | `2min` | How often the `autoRecover` timer checks for a failed service. Ignored when `autoRecover` is `false`. |
 
-### MCP Over ssh
+### MCP Over SSH
 
 `services.skipper-cd.mcp` sets up [skipper-mcp](mcp.md) for an AI agent on your workstation: a system user `skipper-mcp` with no extra groups, each key forced to run `skipper-mcp` (`restrict,command=…`), and a `Match User skipper-mcp` block in `sshd_config` with the same `ForceCommand`, `ExposeAuthInfo yes` for the audit log, no TTY and no forwarding. It needs `services.openssh.enable = true`.
 

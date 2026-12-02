@@ -24,13 +24,6 @@ let
     RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
   };
 
-  # Restart the service only when it has entered a *failed* state — e.g. after a
-  # self-update whose stop was force-killed at TimeoutStopSec (see ADR-0014,
-  # ADR-0017). systemd's Restart= directive deliberately does not act on a
-  # commanded or aborted stop, so without this a wedged self-update would leave
-  # the host without CD until a manual `systemctl reset-failed && start`. A plain
-  # intentional stop leaves the unit "inactive" (not "failed"), so it is left
-  # alone. is-failed exits 0 when failed; the `if` keeps this oneshot green.
   mcp = cfg.mcp;
   mcpUser = "skipper-mcp";
   # Every key and the Match block run exactly this; skipper-mcp only reads skipper's API (ADR-0075).
@@ -38,7 +31,16 @@ let
     ++ lib.optionals (mcp.metrics != null) [ "--metrics" mcp.metrics ]
     ++ lib.optionals (mcp.hostHeader != null) [ "--host-header" mcp.hostHeader ]
     ++ mcp.extraArgs);
+  # authorized_keys quotes command="..." itself, so an inner double quote needs a backslash.
+  mcpKeyCommand = lib.replaceStrings [ "\"" ] [ "\\\"" ] mcpCommand;
 
+  # Restart the service only when it has entered a *failed* state — e.g. after a
+  # self-update whose stop was force-killed at TimeoutStopSec (see ADR-0014,
+  # ADR-0017). systemd's Restart= directive deliberately does not act on a
+  # commanded or aborted stop, so without this a wedged self-update would leave
+  # the host without CD until a manual `systemctl reset-failed && start`. A plain
+  # intentional stop leaves the unit "inactive" (not "failed"), so it is left
+  # alone. is-failed exits 0 when failed; the `if` keeps this oneshot green.
   recoverScript = pkgs.writeShellScript "skipper-cd-recover" ''
     if ${systemctl} is-failed --quiet skipper-cd.service; then
       echo "skipper-cd.service is failed; restarting"
@@ -173,6 +175,10 @@ in
         assertion = mcp.authorizedKeys != [ ];
         message = "services.skipper-cd.mcp.authorizedKeys is empty; list the ssh public key of each client that may start skipper-mcp.";
       }
+      {
+        assertion = lib.all (k: !lib.hasInfix "\n" k) mcp.authorizedKeys;
+        message = "services.skipper-cd.mcp.authorizedKeys: an entry spans several lines; give each public key as its own one-line string.";
+      }
     ];
 
     users.users.${mcpUser} = lib.mkIf mcp.enable {
@@ -181,7 +187,7 @@ in
       description = "skipper-mcp, read-only MCP over ssh";
       # sshd runs the forced command through the login shell.
       useDefaultShell = true;
-      openssh.authorizedKeys.keys = map (k: "restrict,command=\"${mcpCommand}\" ${k}") mcp.authorizedKeys;
+      openssh.authorizedKeys.keys = map (k: "restrict,command=\"${mcpKeyCommand}\" ${k}") mcp.authorizedKeys;
     };
     users.groups.${mcpUser} = lib.mkIf mcp.enable { };
 

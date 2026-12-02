@@ -108,6 +108,35 @@ func TestExplain_Rules(t *testing.T) {
 			stack: "app", codes: []string{codeHeldBeforeStart}, steps: []string{"next sync"},
 		},
 		{
+			name: "held before start after the third failure in a row",
+			fake: func() *fakeSkipper {
+				return fleet(roster.Entry{Name: "app", LastStatus: events.StatusFailed,
+					Held: &roster.Held{Since: t0, Status: events.StatusFailed, Commit: "4f1c2a9e", Attempts: 3}})
+			},
+			stack: "app", codes: []string{codeHeldBeforeStart}, reason: "3 times in a row", steps: []string{"revert commit 4f1c2a9e", "/api/stacks/app/retry"},
+		},
+		{
+			name: "a later stack event supersedes a failed discovery",
+			fake: func() *fakeSkipper {
+				f := fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess, LastAt: &at})
+				f.add(events.DeployEvent{ID: 1, Timestamp: t0, Stack: "_config", Status: events.StatusFailed, Error: "stack discovery failed: bad"})
+				f.add(events.DeployEvent{ID: 2, Timestamp: at, Stack: "app", Status: events.StatusSuccess})
+				return f
+			},
+			stack: "app", codes: []string{codeNothingUnusual},
+		},
+		{
+			name: "a timeout warning older than the newest success is not reported",
+			fake: func() *fakeSkipper {
+				f := fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess, LastAt: &at})
+				f.logs.Append(t0, "WARN", "timeout below the compose healthcheck budget: rollout.timeout_seconds: 20 is below the compose healthcheck budget of 90s (x), so y — remove the key to wait the budget, or set it to at least 90",
+					map[string]string{"stack": "app"})
+				f.add(events.DeployEvent{ID: 1, Timestamp: at, Stack: "app", Status: events.StatusSuccess})
+				return f
+			},
+			stack: "app", codes: []string{codeNothingUnusual},
+		},
+		{
 			name: "discovery failed for the whole run",
 			fake: func() *fakeSkipper {
 				f := fleet(roster.Entry{Name: "app", LastStatus: events.StatusSuccess})
