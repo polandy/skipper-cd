@@ -110,7 +110,7 @@ func (d *Deployer) rollService(ctx context.Context, run stackRun, service string
 		return fmt.Errorf("%q: %w: %w", service, err, errCanaryUnhealthy)
 	}
 
-	// A healthy canary is not yet one the proxy serves; on shutdown, drain anyway.
+	// Let the proxy route to the canary before the old container goes: healthy is not yet served. On shutdown, drain anyway.
 	if delay := d.drainDelay(run.stack); delay > 0 {
 		slog.Info("rollout: canary healthy, waiting before draining old version", "stack", run.stack.Name, "service", service, "drain", delay)
 		select {
