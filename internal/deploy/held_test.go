@@ -22,6 +22,7 @@ type heldEnv struct {
 	d           *Deployer
 	cfg         *config.Config
 	runner      *recordingRunner
+	reader      *fakeCommitReader
 	stateDir    string
 	composePath string
 	emitted     []events.DeployEvent
@@ -77,10 +78,11 @@ func newHeldEnv(t *testing.T, stacks ...config.Stack) *heldEnv {
 
 // newDeployer builds a deployer over the env's state, runner and clock; calling it again stands in for a restart.
 func (env *heldEnv) newDeployer(files map[string][]byte, repoDir string) *Deployer {
+	env.reader = &fakeCommitReader{files: files}
 	return New(Config{
 		Runner:       env.runner,
 		Outputter:    env.runner,
-		CommitReader: &fakeCommitReader{files: files},
+		CommitReader: env.reader,
 		RepoDir:      repoDir,
 		StateDir:     env.stateDir,
 		EventSink: func(e events.DeployEvent) {
