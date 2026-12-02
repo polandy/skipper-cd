@@ -74,7 +74,7 @@ test.describe('UH3: deploy rows carry no health pill', () => {
   });
 });
 
-// UH5 — on-demand containers (ADR-0027 amendment): skipper stops them after deploy (often exit 137), so an exited one is stopped, not a failure, and is labelled on-demand.
+// UH5 — on-demand containers (ADR-0027): skipper stops them after deploy (often exit 137), so an exited one is stopped, not a failure, and is labelled on-demand.
 test.describe('UH5: on-demand container reads stopped, not unhealthy', () => {
   test.use({
     startOptions: {

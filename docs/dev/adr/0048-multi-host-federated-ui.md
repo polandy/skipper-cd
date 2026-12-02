@@ -1,8 +1,7 @@
 # ADR-0048: Multi-host federated UI (read-data fan-in, not a reverse proxy)
 
 Status: accepted
-Date: 2026-07-21 (reworked same day — supersedes the reverse-proxy version;
-implemented 2026-07-22)
+Date: 2026-07-21
 
 ## Context
 
@@ -196,7 +195,7 @@ rejected as reading like an alert). The chip carries its hostname on hover
   popover links to the peer's own UI. Embedding the full peer UI was the
   root of the proxy design's problems and is deliberately given up.
 
-## Amendment (2026-07-23): host filter is persisted per browser
+## Host filter is persisted per browser
 
 The original "Filter persistence" decision above treated the Hosts filter as
 a transient view control that resets to all hosts on every load. In practice

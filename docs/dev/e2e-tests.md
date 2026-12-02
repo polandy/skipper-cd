@@ -73,7 +73,7 @@ asserting **behaviour + visual snapshots**.
 > stack-health pill — **UH1** (pill per stack), **UH2** (the Containers tab lists
 > every service), **UH3** (deploy rows carry no health pill), **UH4** (health-watch status history:
 > age + phase timeline + deploy-correlated commit chip, ADR-0031), **UH5**
-> (an exited on-demand container reads stopped + labelled, ADR-0027 amendment),
+> (an exited on-demand container reads stopped + labelled, ADR-0027),
 > **UH7** (routine restart folds into `up in Xs` + strip + raw-list toggle) —
 > driven by a health poller scripted through the stub docker's `ps` output. **Mask I** (§4.10) covers the diff panel's commit
 > metadata in the deploy detail — **UI1** (Commit fact), **UI2** (row/panel
@@ -90,7 +90,7 @@ asserting **behaviour + visual snapshots**.
 > **UM1** (the Stacks detail's History tab lists the stack's terminal outcomes
 > from `/api/audit`) — driven by real
 > deploys (startup + a webhook bump). **Mask N** (§4.15) covers the self-heal row
-> detail (ADR-0029 amendment) — **UN1** (a `healed` row has an empty Change cell;
+> detail (ADR-0029) — **UN1** (a `healed` row has an empty Change cell;
 > clicking it opens the deploy detail on its Drift tab, which lists the drifted
 > service but not the healthy one) — driving the
 > real self-heal loop with a mixed healthy/unhealthy service snapshot.
@@ -409,7 +409,7 @@ UI suite reuses.
   (`1.25.1 -> 1.25.2`) is `rolled_back` with three `up -d`, while a failed minor
   bump (`1.25 -> 1.26`) emits `failed` naming `app 1.25 -> 1.26 is a minor
   update`, runs exactly two `up -d`, and `skipper_stack_held{stack}` = 1.
-- **P36 — A still-starting canary is kept and held** (ADR-0072 amendment,
+- **P36 — A still-starting canary is kept and held** (ADR-0072,
   `STUB_DOCKER_CANARY_HEALTH=starting`): the P25 stack with
   `health_timeout_seconds: 1` emits `failed` (never `rolled_back`) whose error
   says `still starting`, that the canary keeps running, `not rolled back`, the
@@ -432,7 +432,7 @@ UI suite reuses.
   `"type": "health"` alert (deploy-correlated via the startup deploy), flipping
   back POSTs the recovery, and `healthwatch.yaml` records the phases. This is
   the config→wiring→watcher→alerter through-line the unit tests cannot see.
-- **P11 — Health watch alert cooldown** (ADR-0031 amendment): with
+- **P11 — Health watch alert cooldown** (ADR-0031): with
   `alert_cooldown_seconds: 3600`, the first unhealthy alert and its recovery are
   both POSTed; a repeat failure inside the cooldown is persisted in
   `healthwatch.yaml` as `suppressed: true` while the recorder still counts
@@ -823,7 +823,7 @@ real docker, no real containers. Behaviour-only (no snapshot).
   shows the timeline — two `health-phase` rows newest-first (`unhealthy`,
   `healthy`) with a 7-hex `health-phase-commit` chip on the deploy-correlated
   unhealthy phase only (the commit-less baseline carries none).
-- **UH5 — On-demand container (ADR-0027 amendment).** A stack with
+- **UH5 — On-demand container (ADR-0027).** A stack with
   `on_demand_containers` (`onDemand` start option) whose scripted `ps` shows the
   on-demand container `exited` with code 137 next to a healthy sibling: the
   pill stays `healthy` (the intended idle never degrades the rollup), and the
@@ -887,7 +887,7 @@ snapshots badge colouring, and the two new badges are covered there in spirit).
 - **UK1 — Restore.** A stack seeded healthy turns unhealthy; within a poll
   self-heal runs a corrective `up` (a real extra `docker … up`, asserted via
   `dockerUps`); once the stack reports healthy again, exactly one `healed` row
-  appears (a heal is reported on recovery, ADR-0029 amendment). `max_attempts:
+  appears (a heal is reported on recovery, ADR-0029). `max_attempts:
   5` so it never exhausts.
 - **UK2 — Give up.** A stack that stays unhealthy after its one allowed heal
   (`max_attempts: 1`) trips the circuit breaker: a single `heal_exhausted` row
@@ -946,7 +946,7 @@ summary line, with the verbatim list behind a toggle (UI_SPEC "Deploy history").
   record count stops growing, so counting records would let the next push land
   mid-run and be coalesced away (Invariant 7).
 
-### 4.15 UI — Maske N: self-heal row detail (ADR-0029 amendment)
+### 4.15 UI — Maske N: self-heal row detail (ADR-0029)
 
 A `healed` row is not a git deploy, so it has no changed files and no diff: its
 Change cell stays empty, and clicking the row opens a deploy detail explaining the corrective redeploy and listing the services that had
@@ -955,8 +955,7 @@ real self-heal loop of Maske K: `initialHealth` seeds two services healthy befor
 boot, then one service (`app`) is turned unhealthy while the other (`db`) stays
 healthy — the rollup goes unhealthy so self-heal fires, but only the degraded
 service is listed. Once the corrective `up` is seen in `dockerUps`, the stack is
-turned healthy again — the healed row appears only on that recovery (ADR-0029
-amendment of 2026-09-29). Behaviour-only (no snapshot).
+turned healthy again — the healed row appears only on that recovery (ADR-0029). Behaviour-only (no snapshot).
 
 - **UN1 — Drift detail.** The healed row's Change cell is empty; clicking the
   row opens the deploy detail on its Drift tab, whose verdict notes there is no
@@ -1020,7 +1019,7 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   pill tinted, and the header still toggles it shut and open by hand; the two
   items carry the right `data-class`;
   expanding the orphaned row reveals its two containers and the data-safety facts
-  (compose path, named volumes tagged `kept on prune`).
+  (compose path, named volumes tagged `never removed`).
 - **UQ2 — The stack search scans orphans.** A term only an orphan *container*
   carries (the redis image) auto-opens the section, auto-expands the matching
   orphan with the hit, and hides the non-matching one; the count badge shows `1`
@@ -1930,7 +1929,7 @@ UAS1–UAS4 fail against the unfixed layout (three on geometry, UAS3 on the
 missing token group); UAS5 against the build that never dropped `new-row`.
 Behaviour-only, no snapshot.
 
-### 4.47 UI — Maske AT: a stack removed from the repo (ADR-0036 amendment)
+### 4.47 UI — Maske AT: a stack removed from the repo (ADR-0036)
 
 Detection answers *what is orphaned now*; this mask covers the other half — the
 Deploys view recording *when* a stack left, against the commit that removed it.
@@ -1977,7 +1976,7 @@ what repeats here is a new change failing the same way. Behaviour-only
   — the store the flood used to empty — holds one record for the run, carrying
   the same marker, rather than one row per attempt.
 
-### 4.49 UI — Maske AV: the Stacks view's updates filter (ADR-0054 amendment)
+### 4.49 UI — Maske AV: the Stacks view's updates filter (ADR-0054)
 
 Maske AO covers the per-chip `⇡` marker — "does *this* stack have an update".
 This one covers the fleet-level surface on top of it: the always-visible header
@@ -1985,7 +1984,7 @@ badge counting the **stacks** an update is waiting on, and the single
 updates-only toggle in the Stacks filter bar it presets and clears. The instance
 reuses AO's registry stub, with one deliberate addition: `monitoring` (over
 prometheus + grafana) updates **grafana**, a non-lead service. That is the case
-that made the badge un-countable before the amendment — the row showed only
+that made the badge un-countable before the fix — the row showed only
 `2 services`, so the badge claimed a stack no marker on screen accounted for.
 Behaviour-only (no snapshot).
 
@@ -2004,7 +2003,7 @@ Behaviour-only (no snapshot).
 - **UAV4 — The count is countable off the list.** Every row the filter leaves
   standing carries a visible `.td-upd`. `gitea` keeps its lead service (`server`,
   the one updating); `monitoring` steps off the lead to `grafana` with a `+1`
-  pointer. Run against the pre-amendment build this fails on the `monitoring`
+  pointer. Run against the pre-fix build this fails on the `monitoring`
   cell, which reads `2 services` — the regression guard for the 3-against-2 the
   feature was reported over.
 - **UAV5 — The toggle and the query narrow independently.** A query narrows
@@ -2292,7 +2291,7 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
   served same-origin from `/fonts/` and preloaded — ADR-0035), so there is no
   external request and no font load-timing / offline nondeterminism.
   Even so, baselines are generated and compared **in Playwright's pinned Docker
-  container** (`mcr.microsoft.com/playwright:v1.61.1-noble`, matching
+  container** (`mcr.microsoft.com/playwright:v1.65.2-noble`, matching
   `@playwright/test` in the lockfile) to fix OS-level font rasterisation.
 - **Baselines** live under `e2e/ui/__screenshots__/` (via `snapshotPathTemplate`)
   and are reviewed like code; updates are explicit, never automatic.
@@ -2308,7 +2307,7 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$PWD":/work -w /work/e2e/ui \
     -e SKIPPER_E2E_BIN=/work/.pw-bin/skipper -e CI=1 -e RUN_SNAPSHOTS=1 \
-    mcr.microsoft.com/playwright:v1.61.1-noble \
+    mcr.microsoft.com/playwright:v1.65.2-noble \
     sh -c "npm ci && npx playwright test --update-snapshots"
   ```
 
@@ -2847,7 +2846,7 @@ already pins actions:
 - **e2e**: `go test -tags e2e ./e2e` on `ubuntu-latest` (stub docker on PATH, git
   preinstalled). Uploads the stub docker log + skipper stderr on failure.
 - **e2e-ui**: runs the UI project inside Playwright's pinned container
-  (`mcr.microsoft.com/playwright:v1.61.1-noble`) — which ships Node + the
+  (`mcr.microsoft.com/playwright:v1.65.2-noble`) — which ships Node + the
   browsers — with only Go installed on top for `globalSetup`'s binary build.
   `RUN_SNAPSHOTS=1` turns on the pixel compares against the committed baselines
   (§5). Uploads the Playwright HTML report + `test-results/` (traces and snapshot

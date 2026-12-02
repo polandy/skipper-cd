@@ -75,7 +75,7 @@
               # `make ui-icons`.
               pkgs.librsvg
             ];
-            # Patched for NixOS and matched to @playwright/test 1.61.1; replaces `npx playwright install`.
+            # Patched for NixOS and matched to @playwright/test 1.65.2; replaces `npx playwright install`.
             PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
             PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
             PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";

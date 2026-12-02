@@ -216,7 +216,7 @@ blocking. `config` tests cover validation of the new section, including the
 `signal`-only `number`/`recipients` rules. No real network, matching the repo's
 fake-based convention.
 
-## Amendment (2026-08-05): the terminal set has grown; it has one authority
+## The terminal set has grown; it has one authority
 
 This ADR enumerates the terminal set as three statuses (`success`, `failed`,
 `rolled_back`) and calls the default "all three". Two later decisions added to
@@ -240,7 +240,7 @@ themselves. This is enforced by a test that walks every `NotifyOn*` constant and
 asserts it is deliverable, rather than by a per-status test that has to be
 remembered when the set grows again.
 
-## Amendment (2026-08-05): one digest per run for successes; alarms stay individual
+## One digest per run for successes; alarms stay individual
 
 This ADR's delivery contract is one terminal event, one message. That is right
 per *stack* and wrong per *push*: a single commit touching many compose files

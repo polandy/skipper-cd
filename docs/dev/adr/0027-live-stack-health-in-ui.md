@@ -61,7 +61,7 @@ Compose's per-service `State` (`running`/`exited`/`restarting`) and `Health`
 - `stopped` — no running containers for the project
 - `unknown` — the `ps` call or its output could not be read
 
-*Amended 2026-07-17:* "unexpectedly `exited`" excludes a stack's
+"Unexpectedly `exited`" excludes a stack's
 `on_demand_containers`. skipper stops those itself after the deploy — often via
 SIGKILL, so they exit non-zero — and the on-demand scheduler restarts them on
 request; that idle is their intended state, so an exited on-demand container
@@ -174,7 +174,7 @@ maintainer eyeballs the rendered pill before the e2e mask is finalized.
   cheap periodic `ps` for a homelab-scale stack count. Polling is revisited only
   if the interval ever needs to be near-real-time.
 
-## Amendment (2026-07-23): pill moves from the Stack cell to the Status cell
+## Pill moves from the Stack cell to the Status cell
 
 The original ArgoCD-style "health beside the app name" placement put the pill in
 `.cell-stack`, appended after the jump button and ahead of the history button,

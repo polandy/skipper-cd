@@ -12,7 +12,7 @@ skipper currently has **two** configuration files that can shape a deploy:
    `stacks_base_dir`, `webhook_secret`, ports, notifications, … In the homelab
    it is rendered from `/etc/nixos` by the NixOS module. Always required.
 2. The **repo override file** (`<stacks_base_dir>/skipper.yaml` in the deploy
-   clone, ADR-0034 + its 2026-07-18 amendment). Optional. In stack-discovery
+   clone, ADR-0034). Optional. In stack-discovery
    mode it carries the per-stack overrides — `health_check`, `hooks`, `rollout`,
    `depends_on`, `env_files`, `disabled`, … — keyed by stack name.
 
@@ -38,7 +38,7 @@ Per-stack config edits are a git push, no rebuild.
   describes.
 - Cost: two config files with confusingly similar names; per-stack config lives
   outside the host's declarative source of truth; multi-host monorepos need the
-  per-`stacks_base_dir` anchoring hack (the 2026-07-18 amendment) to keep each
+  per-`stacks_base_dir` anchoring hack to keep each
   host's overrides disjoint.
 
 **A. One config file — overrides fold into the host config (this ADR).** There
@@ -73,9 +73,7 @@ the opposite of the one-file goal — and reintroduces the name-twin.
 `stacks_base_dir`; per-stack overrides, when needed, live in that one file's
 optional `stacks:` map. The in-repo override file (ADR-0034) is removed.
 
-This **supersedes the override-file mechanism of ADR-0034** (its 2026-07-18
-amendment in particular); ADR-0034's directory-discovery-of-membership decision
-stands. ADR-0034's status is updated to "partially superseded by 0043".
+This replaces ADR-0034's in-repo override file; ADR-0034's directory-discovery-of-membership decision stands.
 
 Concretely:
 
@@ -133,31 +131,26 @@ Concretely:
   deliberately reversed here in favour of a single declarative source.
 - **Multi-host monorepo gets simpler.** Each host's config holds only its own
   stacks' overrides by construction, so the per-`stacks_base_dir` anchoring hack
-  (ADR-0034 amendment) is no longer needed for override isolation. Discovery
+  is not needed for override isolation. Discovery
   still anchors the *set* at each host's `stacks_base_dir`.
 - **ConfigHash / change detection is unchanged in spirit** but re-keyed: the
   per-stack deploy-shaping config still hashes into change detection so an
   override edit redeploys exactly that stack; it is just sourced from the host
   config now. The UI loses the "show the git diff of the changed repo file" for
   config-driven redeploys — the config is no longer a file in the deploy repo.
-- **Migration.** host-a and host-b currently run discovery with committed repo
-  `skipper.yaml` overrides (LIVE). Accepting this ADR means moving those
-  overrides into each host's NixOS module and deleting the repo files, in one
-  coordinated change per host. Until migrated, both hosts keep working on the
-  current mechanism.
 - **Validation timing is unaffected.** The discovery-time compose/rollout/path
-  validation (ADR-0034 amendment 2026-07-20) still runs — it validates the
+  validation (ADR-0034) runs — it validates the
   discovered stacks against their compose files regardless of where the
   overrides come from.
 
-## Resolved during review (2026-07-20)
+## Resolved during review
 
 - **Clean break** over a deprecation fallback, with a loud leftover-file guard
   (see Decision). Only two single-admin hosts, migrated atomically.
 - **Per-stack `autosync` override is enabled** (default on, per-stack
   `autosync: false` opts out). The self-heal-activation limitation is left as-is.
 
-## Amendment (2026-07-26): unknown keys are rejected, not ignored
+## Unknown keys are rejected, not ignored
 
 The loader decoded with `yaml.Unmarshal`, which silently drops any key the
 config struct has no field for. That undercut this ADR's own migration

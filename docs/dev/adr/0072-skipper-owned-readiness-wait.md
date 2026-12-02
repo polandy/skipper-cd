@@ -91,7 +91,7 @@ running under that ceiling.
 - The Go e2e stub's empty `ps --all` output counts as ready. The UI e2e for
   `rolled_back_unhealthy` now fails the roll-forward `up` as well.
 
-## Amendment 2026-11-24: timeouts below the budget, and the undecided canary
+## Timeouts below the budget, and the undecided canary
 
 An explicit `deploy_health_check.timeout_seconds` or
 `rollout.health_timeout_seconds` below the derived budget turned a slow start

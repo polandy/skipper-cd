@@ -135,7 +135,7 @@ oldest-first), so all log surfaces share one control set.
 - Phase-2 space intentionally left: download/export and a merged multi-stack
   view remain out; Loki stays the answer for retention and search-at-scale.
 
-## Amendment (2026-07-25): multi-service filter
+## Multi-service filter
 
 The per-service scope moved from a `/{service}` path segment to a comma-separated
 `?services=a,b` query param, so a viewer can narrow the merged stream to

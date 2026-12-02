@@ -870,7 +870,7 @@ func TestE2E_RolloutUnhealthyCanaryKeepsOldContainer(t *testing.T) {
 }
 
 // TestE2E_RolloutStillStartingCanaryIsKeptAndHeld (P36): a canary still starting at
-// health_timeout_seconds is kept, the old one keeps serving, and the deploy is `failed` and held (ADR-0072 amendment).
+// health_timeout_seconds is kept, the old one keeps serving, and the deploy is `failed` and held (ADR-0072).
 func TestE2E_RolloutStillStartingCanaryIsKeptAndHeld(t *testing.T) {
 	s := newSkipper(t, nil, "", []string{"web"})
 	table := filepath.Join(s.base, "containers.jsonl")

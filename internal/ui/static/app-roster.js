@@ -1,4 +1,4 @@
-// app-roster.js — the Stacks view (docs/dev/stack-roster-spec.md), attached as App.roster (ADR-0035 amendment).
+// app-roster.js — the Stacks view (docs/dev/stack-roster-spec.md), attached as App.roster (ADR-0035).
 // App.chrome, App.deploys and App.stream are read at call time; init() order keeps the stacks type-to-search behind the deploys one.
 App.roster = (function () {
   const S = App.state;
@@ -148,7 +148,7 @@ App.roster = (function () {
         facts.className = 'orphan-facts';
         if (o.config_file) facts.appendChild(orphanFactRow('config', o.config_file));
         if (vols.length)
-          facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'kept on prune'));
+          facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'never removed'));
         detail.appendChild(facts);
       }
       const anyContMatch =

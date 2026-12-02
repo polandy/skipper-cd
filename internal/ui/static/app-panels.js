@@ -1,5 +1,5 @@
 // app-panels.js — bound row panels (diff, files, heal, deploy history ADR-0033, containers/health ADR-0027/0031, hooks ADR-0038, watched files) plus the app-link popover and stack icon that open them (docs/dev/ui-design-concept.md).
-// Attached as App.panels (ADR-0035 amendment); loads before every view and reads only the store and per-host resolvers.
+// Attached as App.panels (ADR-0035); loads before every view and reads only the store and per-host resolvers.
 App.panels = (function () {
   const S = App.state;
   const { healthMapFor, healthwatchMapFor, repoWebURLFor, updatesFor, stackUpdatesFor } =

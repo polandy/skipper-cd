@@ -68,7 +68,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 
 	changed := changedFiles(prep.currentHashes, state.hashesFor(stack.Name))
 	if len(changed) == 0 {
-		// Debug: once per stack per tick; the skipped event and run summary still report it (ADR-0042 amendment).
+		// Debug: once per stack per tick; the skipped event and run summary still report it (ADR-0042).
 		slog.Debug("skipping stack, no changes detected", "stack", stack.Name)
 		d.clearQueued(stack.Name) // nothing pending anymore
 		d.takeRetryRequest(stack.Name)

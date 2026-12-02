@@ -84,7 +84,7 @@ usually remote.
 - **`403` instead of `421`.** Either refuses; `421` says the request reached a
   server not configured for that name, which is exactly the case.
 
-## Amendment (2026-12-02): metrics follow `listen_address`; an open UI warns
+## Metrics follow `listen_address`; an open UI warns
 
 `metrics_port` now binds to `listen_address` too (`Config.MetricsAddr`). Leaving
 it on every interface made `listen_address: 127.0.0.1` look like a closed

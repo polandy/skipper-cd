@@ -135,8 +135,7 @@ themselves mid-cutover (not a health timeout) that could leave the service in an
 unknown state falls through to the existing git-restore `rollBackFailedDeploy`
 path for that stack, so there is always a defined recovery.
 
-A canary still `starting` when the timeout runs out is undecided (ADR-0072
-amendment 2026-11-24): it is **kept** beside the old container, and the deploy
+A canary still `starting` when the timeout runs out is undecided (ADR-0072): it is **kept** beside the old container, and the deploy
 is `failed` and held, never `rolled_back`. A retry rolls again: the kept canary
 counts as old and is drained with the original container.
 

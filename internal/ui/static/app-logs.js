@@ -1,4 +1,4 @@
-// app-logs.js — the Logs view (skipper log stream, bounded buffer with sliding window, quick filters, "N new lines" pill, follow mode, inline search/wrap/fullscreen), attached as App.logs (ADR-0035 amendment).
+// app-logs.js — the Logs view (skipper log stream, bounded buffer with sliding window, quick filters, "N new lines" pill, follow mode, inline search/wrap/fullscreen), attached as App.logs (ADR-0035).
 // The stream connects lazily on first activation and stays open; the connection indicator stays bound to /api/events.
 // Loads before the stream: App.chrome, App.panels and App.stream are read at call time; init()/initControls() order keeps listener registration order.
 App.logs = (function () {

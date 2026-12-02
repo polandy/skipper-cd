@@ -47,7 +47,7 @@ stacks:
 ```
 
 The file lives **at the root of the watched `stacks_base_dir`**, not the repo
-root (ADR-0034 amendment, 2026-07-18): one deploy repo can serve several hosts
+root (ADR-0034): one deploy repo can serve several hosts
 that each watch a different subtree, and each gets its own disjoint
 `skipper.yaml` — an override for a stack the host does not discover would
 otherwise be an entry-level error.
@@ -150,8 +150,7 @@ carry it with no schema change.
 - **Env precedence, compose-from-clone, rollback (invariants 1/3/6):**
   untouched — discovery changes where stack definitions come from, not what
   a deploy does.
-- **Orphans/prune (proposal):** discovered = managed; see
-  `orphan-detection-spec.md`.
+- **Orphans:** discovered = managed; see `orphan-detection-spec.md`.
 
 ## Package layout
 

@@ -4,17 +4,13 @@ Date: 2026-11-08
 
 ## Status
 
-Accepted. Supersedes the mechanism of
-[ADR-0066](0066-revert-of-held-change-removes-orphaned-services.md); amends
-[ADR-0062](0062-held-changes.md).
+Accepted. Part of the hold mechanism of [ADR-0062](0062-held-changes.md).
 
 ## Context
 
 A revert releases a hold (ADR-0062): the stack's inputs match the recorded
-hashes again, so the run takes the unchanged path, which makes no `up`.
-ADR-0066 added one repair there: containers of services the compose file no
-longer declares are removed with `docker rm -f`. It left a declared service
-alone, and that gap is not rare:
+hashes again, so the run takes the unchanged path, which makes no `up`. Removing only containers of services the compose file no longer
+declares would leave a declared service alone, and that gap is not rare:
 
 - With `rollback: false` (ADR-0050) a failed version keeps running by design.
   Reverting it released the hold over containers that still ran the failed
@@ -58,9 +54,7 @@ container read and no `up`.
 - A revert always leaves the stack running the version skipper reports, with
   rollback on or off, whether the held version was applied by skipper or by
   hand.
-- The ADR-0066 `ps`/`rm` path and its "cannot tell, release anyway" degradation
-  are gone: the `up` carries the full env, so the `env_files` interpolation
-  problem of the bare read no longer decides anything.
+- The `up` carries the full env, so no bare read of the compose file (and its `env_files` interpolation problem) decides anything.
 - Every hold release costs one `up` and two running-image reads. When the
   rollback already restored the recorded version the `up` is a no-op apart from
   starting and stopping `on_demand_containers` — an on-demand container that was
@@ -72,11 +66,11 @@ container read and no `up`.
   desired state, only the version that already deployed. A stack paused for a
   hand test that is reverted while held is converged over that test.
 - A failing `up` retries every tick while the hold stands, the same cadence
-  ADR-0066 accepted for a failing removal.
+  as any other failing step of a held stack.
 
 ## Alternatives considered
 
-- **Keep ADR-0066's targeted removal.** It leaves the `rollback: false` revert
+- **Remove only containers of services the compose file no longer declares.** It leaves the `rollback: false` revert
   running the failed version, which is the main case.
 - **Run the full apply pipeline on release.** Hooks, pull, the health gate and a
   rollback make sense for a new version. Here they would rerun `pre_deploy`

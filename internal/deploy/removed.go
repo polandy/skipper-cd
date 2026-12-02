@@ -20,7 +20,7 @@ func (d *Deployer) announceRemovedStacks(ctx context.Context, cfg *config.Config
 	known := d.knownStackNames(cfg)
 	tracked := d.trackedStackNames(state)
 	if cfg.StackDiscovery && len(known) == 0 {
-		// Every discovered stack gone at once is a broken clone, not a deleted fleet (ADR-0036 amendment 2026-10-20).
+		// Every discovered stack gone at once is a broken clone, not a deleted fleet (ADR-0036).
 		if len(tracked) > 0 {
 			slog.Warn("no stacks discovered: not reporting the recorded stacks as removed", "recorded", len(tracked))
 		}

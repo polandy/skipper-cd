@@ -491,7 +491,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	// Report removed stacks before the deploys, so history follows the push order.
 	d.announceRemovedStacks(ctx, cfg, state)
 
-	// Debug: the run outcome is logged at the end (ADR-0042 amendment).
+	// Debug: the run outcome is logged at the end (ADR-0042).
 	slog.Debug("starting deploy run", "stacks", len(cfg.Stacks))
 	head := d.headCommit(ctx)
 	d.deployStacksGated(ctx, cfg, baseEnv, state, stackErrs, head)

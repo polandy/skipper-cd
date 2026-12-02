@@ -1,4 +1,4 @@
-// app-stream.js — the /api/events SSE connection and the state dispatcher that writes App.state (applyState / applyPeers / applyRunPhase), the offline notice, the stream wake-up and the bootstrap. Attached as App.stream (ADR-0035 amendment).
+// app-stream.js — the /api/events SSE connection and the state dispatcher that writes App.state (applyState / applyPeers / applyRunPhase), the offline notice, the stream wake-up and the bootstrap. Attached as App.stream (ADR-0035).
 // Loads last: views are attached, so the dispatcher imports what it routes to at load; views read App.stream at call time.
 App.stream = (function () {
   // S is the store every view reads and only this dispatcher writes.
@@ -200,7 +200,7 @@ App.stream = (function () {
     if (!initialStateIsSettled()) loadingState.style.display = '';
   }
 
-  // The stream carries its own baseline (subscribe, current state, deltas); a second channel would reopen the gap a change can vanish into (ADR-0039 amendment).
+  // The stream carries its own baseline (subscribe, current state, deltas); a second channel would reopen the gap a change can vanish into (ADR-0039).
   function connect() {
     connDot.className = 'indicator-dot warn';
     connText.textContent = 'connecting';

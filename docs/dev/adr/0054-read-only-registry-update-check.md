@@ -187,7 +187,7 @@ the *doing*; shape B stays rejected.
 - **Surface it as a deploy trigger or UI button.** Rejected — the UI
   visualizes, it does not trigger or edit (ADR-0030 shape B).
 
-## Amendment (2026-08-02): `notify` defaults to false — the UI is the surface
+## `notify` defaults to false — the UI is the surface
 
 The original default sent a notification for every newly appearing update.
 In practice that is the wrong channel for this signal: an available update is
@@ -205,7 +205,7 @@ dedup identity and its persistence in `update-check.yaml` is unchanged — only
 the default flips. The dedup file is still written whenever notifications are
 on, and is simply unused when they are not.
 
-## Amendment (2026-08-28): a fleet-level surface — the update badge and filter
+## A fleet-level surface — the update badge and filter
 
 The per-chip `⇡` marker answers "does *this* stack have an update" for a stack
 already on screen. It never answered the question an operator actually opens
@@ -239,4 +239,4 @@ is the one updating, and among several updating services the shortest name wins
 service moved, so it has to be free to step off the lead to do it.
 
 The badge remains a filter. Applying an update is still a git commit; nothing
-in this amendment triggers a deploy.
+in this section triggers a deploy.

@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/test';
 
-// Maske N: Self-heal row detail — the drifted-services panel (ADR-0029 amendment). See docs/dev/e2e-tests.md §4.15.
+// Maske N: Self-heal row detail — the drifted-services panel (ADR-0029). See docs/dev/e2e-tests.md §4.15.
 // Builds on Maske K: a heal is not a git deploy, so the healed row's Change cell is empty and its detail opens on the Drift tab. Behaviour-only (no snapshot).
 
 const healthyBoth = [

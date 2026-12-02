@@ -869,7 +869,7 @@ export class Skipper {
     writeFileSync(join(this.orphansDir, "volumes.txt"), volumesListing(vols));
   }
 
-  /** removeStack deletes a stack's directory and commits it (ADR-0036 amendment); its containers stay, script them with setOrphans. */
+  /** removeStack deletes a stack's directory and commits it (ADR-0036); its containers stay, script them with setOrphans. */
   removeStack(stack: string): void {
     rmSync(join(this.origin, stack), { recursive: true, force: true });
     gitAs(this.author, this.origin, "add", "-A", stack);

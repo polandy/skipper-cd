@@ -38,12 +38,12 @@ One file per decision, numbered sequentially (see
 | [0031](0031-notify-on-own-stack-health-change.md) | Notify on own-stack health change (background watchdog, persisted phase history) |
 | [0032](0032-stack-deploy-ordering-via-depends-on.md) | Stack deploy ordering via depends_on (block on failed dependency, queue-aware) |
 | [0033](0033-durable-per-stack-deploy-audit-log.md) | Durable per-stack deploy audit log (append-only NDJSON, terminal outcomes) |
-| [0034](0034-stack-discovery-from-repo.md) | Stack definitions come from the deploy repo (auto-discovery + central overrides) |
+| [0034](0034-stack-discovery-from-repo.md) | Stack definitions come from the deploy repo (auto-discovery + overrides in the host config) |
 | [0035](0035-ui-assets-same-origin-from-embed.md) | UI assets served same-origin from embed.FS (self-contained UI) |
-| [0036](0036-orphan-detection-and-prune.md) | Orphan detection and optional prune (working_dir identity, health-poll cadence) |
+| [0036](0036-orphan-detection.md) | Orphan detection (project-directory identity, health-poll cadence) |
 | [0037](0037-container-logs-in-ui.md) | Container logs in the UI (live-streamed via SSE, one follow-child per viewer) |
 | [0038](0038-pre-post-deploy-hooks.md) | Pre-/post-deploy hooks (backup-before-update) |
-| [0039](0039-read-only-http-json-api.md) | Read-only HTTP JSON API (snapshot + stream; proposed) |
+| [0039](0039-read-only-http-json-api.md) | Read-only HTTP JSON API (snapshot + stream) |
 | [0040](0040-zero-downtime-rollout-traefik.md) | Zero-downtime rollout (Traefik), opt-in per service |
 | [0041](0041-traefik-app-link-detection.md) | Traefik app-link detection (live labels, health-poll cadence) |
 | [0042](0042-pretty-console-log.md) | Pretty console output (default `log_format`) |
@@ -52,7 +52,7 @@ One file per decision, numbered sequentially (see
 | [0045](0045-project-directory.md) | `project_directory` — rename `working_dir`, add a derived base directory |
 | [0046](0046-automatic-health-check-from-compose-healthcheck.md) | Automatic health_check gate from the compose file's own healthcheck |
 | [0047](0047-deploy-health-check-and-runtime-health-poll-rename.md) | Rename `health_check` to `deploy_health_check`, `health_poll_interval_seconds` to `runtime_health_poll_interval_seconds` |
-| [0048](0048-multi-host-federated-ui.md) | Multi-host federated UI (read-data fan-in over /api/v1, merged view; proposed) |
+| [0048](0048-multi-host-federated-ui.md) | Multi-host federated UI (read-data fan-in over /api/v1, merged view) |
 | [0049](0049-explicit-deploy-health-check-opt-out.md) | Suppress the auto deploy gate for on-demand stacks + explicit `deploy_health_check: false` opt-out |
 | [0050](0050-rollback-opt-out.md) | Per-stack (and global) `rollback: false` opt-out for stateful/migrating stacks (fail loud, leave failed containers running) |
 | [0051](0051-bootstrap-run-does-not-refresh-images.md) | A run with no recorded state converges the host but does not `pull` — no floating tag moves unattended |
@@ -70,7 +70,6 @@ One file per decision, numbered sequentially (see
 | [0063](0063-failure-event-names-the-cause.md) | A failed command's event names the cause condensed from its stderr tail, with per-run timestamps removed so repeats still collapse |
 | [0064](0064-failures-before-start-back-off-then-hold.md) | A change that failed before any container was touched is retried after 5, then 10 minutes and held after its third failure, using ADR-0062's hold record instead of retrying every tick |
 | [0065](0065-nixos-change-detection-by-system-derivation.md) | NixOS change detection rebuilds only when the host's system derivation changed (revision neutralized), by default; `files` keeps the old any-`*.nix` behavior |
-| [0066](0066-revert-of-held-change-removes-orphaned-services.md) | Releasing a hold by revert first removes containers of services the compose file no longer declares (a hand-applied held version), keeping the hold if the removal fails. Superseded by 0068 |
 | [0067](0067-csp-and-host-allowlist.md) | Every response carries a strict CSP (inline pre-paint script moved to its own file) and security headers; an optional `allowed_hosts` refuses other `Host` values on the UI routes (DNS rebinding) and `listen_address` binds the main port |
 | [0068](0068-revert-of-held-change-converges-recorded-version.md) | Releasing a hold by revert runs one `up -d --remove-orphans` (`--build` without `--pull` for built images) of the recorded version, so a `rollback: false` or hand-applied held version stops running; a failed `up` keeps the hold |
 | [0069](0069-health-poll-batches-container-state.md) | The health poll reads every stack's containers in one `docker ps` + one `docker inspect`, matched by the compose working_dir label, instead of one `docker compose ps` per stack |

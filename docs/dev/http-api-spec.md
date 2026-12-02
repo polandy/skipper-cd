@@ -37,21 +37,13 @@ bypasses git. The push webhook remains the sole deploy trigger.
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/v1/snapshot` | All state blocks in one document |
-| GET | `/api/v1/stacks` | Roster inventory of every managed stack |
-| GET | `/api/v1/stacks/{name}` | One stack, aggregated across models |
 | GET | `/api/v1/deploys` | Deploy-event history (paginated) |
 | GET | `/api/v1/deploys/{id}` | One deploy event, including diffs |
-| GET | `/api/v1/health` | Container-health snapshot |
-| GET | `/api/v1/orphans` | Orphan-project snapshot |
-| GET | `/api/v1/autosync` | Autosync + queue snapshot |
-| POST | `/api/v1/autosync` | Set a non-persistent autosync override |
-| POST | `/api/v1/icons/refresh` | Clear the icon cache |
 | GET | `/api/v1/audit` | Deploy audit records, filterable per stack |
 | GET | `/api/v1/logs` | skipper's own captured log lines, filterable |
-| GET | `/api/v1/version` | Build info |
 
-Unchanged and *not* part of the v1 contract (own consumers, own stability):
-`GET /api/events` (SSE), `GET /healthz`, `GET /metrics`, `GET /api/icons/{stack}`,
+Not part of the v1 contract (own consumers, own stability):
+`GET /api/events` (SSE), `GET /api/version`, `GET /api/autosync`, `POST /api/autosync`, `POST /api/icons/refresh`, `GET /healthz`, `GET /metrics`, `GET /api/icons/{stack}`,
 `POST /api/stacks/{stack}/retry` (retry a held change, ADR-0062; same-origin
 guarded like the other writes), and `GET /api/container-logs/{stack}` (the
 container-log SSE stream, ADR-0037; `?follow=false` ends it after the
@@ -67,69 +59,20 @@ are present only when enabled.
 
 ```json
 {
-  "stacks":     [ /* Entry, see /stacks */ ],
+  "stacks":     [ /* Entry; roster.Entry list */ ],
   "deploys":    [ /* recent DeployEvent, newest first, capped */ ],
-  "health":     { /* see /health */ },
-  "orphans":    { /* see /orphans */ },
+  "health":     { /* health.Snapshot */ },
+  "orphans":    { /* orphans.Snapshot */ },
   "autosync":   { /* see /autosync */ },
   "queue":      { "count": 0, "pending": [] },
   "upcoming":   { /* run plan, ADR-0024 */ },
   "healthwatch":{ /* see below */ },
-  "version":    { /* see /version */ }
+  "version":    { /* build info */ }
 }
 ```
 
 `health`, `orphans` and `healthwatch` are omitted when their subsystem is
 disabled — a consumer must treat missing keys as "feature off," not "empty."
-
-### `GET /api/v1/stacks`
-
-The roster inventory: every stack skipper owns (discovered set in
-stack-discovery mode, else the host `stacks:` list), including never-deployed and
-`disabled: true` stacks. Same model as the Stacks view
-([`stack-roster-spec.md`](stack-roster-spec.md)); array element is `roster.Entry`:
-
-```json
-[
-  {
-    "name": "traefik",
-    "disabled": false,
-    "last_status": "deployed",
-    "last_at": "2026-07-19T09:12:44Z",
-    "last_commit": "9878db3c"
-  },
-  { "name": "old-stack", "disabled": true }
-]
-```
-
-- `last_status` empty / absent ⇒ the stack has never deployed.
-- Order: enabled first (alphabetical), then disabled (alphabetical).
-- No `icon` field — resolve it from `name` via `GET /api/icons/{name}`.
-
-### `GET /api/v1/stacks/{name}`
-
-One stack aggregated across the read models — the "detail" a `stacks/{name}`
-status check wants without four calls:
-
-```json
-{
-  "name": "traefik",
-  "disabled": false,
-  "config": {
-    "watch_dirs": ["traefik"],
-    "env_files": ["traefik/.env"],
-    "deploy_health_check": { "url": "http://…/ping", "timeout_seconds": 30 },
-    "depends_on": ["authelia", "crowdsec"]
-  },
-  "autosync": { "effective": true, "source": "global" },
-  "last_deploy": { /* newest DeployEvent for this stack, or null */ },
-  "health": { /* this stack's slice of the health snapshot, or null */ }
-}
-```
-
-`config` reflects the stack's deploy-shaping fields only; it never exposes
-secrets (env-file *contents* are never returned, only paths). `404` if the name
-is not in the current stack set.
 
 ### `GET /api/v1/deploys`
 
@@ -173,34 +116,6 @@ history; `400` for an id that is not a positive integer.
 
 skipper-mcp reads both deploy endpoints (ADR-0075).
 
-### `GET /api/v1/health`
-
-The container-health snapshot (`health.Snapshot`, ADR-0027) — per-stack container
-states as polled while a UI/consumer is connected. `404`/omitted-from-snapshot
-semantics: returns `503` with `{"error":"health polling disabled"}` when the
-feature is off, so a script can distinguish "off" from "all healthy."
-
-### `GET /api/v1/orphans`
-
-The orphan-project snapshot (`orphans.Snapshot`, ADR-0036): compose projects
-running on the host that the current stack set does not account for, with their
-containers. `503` when orphan detection is disabled.
-
-### `GET /api/v1/autosync` and `POST /api/v1/autosync`
-
-Unchanged behaviour from today's `/api/autosync`, re-homed under `/v1/`.
-
-- **GET** → the autosync controller snapshot (global + per-stack effective
-  state) plus the queue view.
-- **POST** `{ "scope": "global"|"stack", "stack": "name", "enabled": true }` →
-  sets a **non-persistent** runtime override (reset on restart), publishes the
-  new state, and drains the queue if the change enables sync. This gates whether
-  a *git-driven* deploy may run; it never triggers one outside git (ADR-0016).
-
-### `POST /api/v1/icons/refresh`
-
-Clears the server-side icon cache. Re-homed from `/api/icons/refresh`.
-
 ### `GET /api/v1/audit`
 
 Durable deploy audit records (append-only NDJSON, ADR-0033)
@@ -220,59 +135,16 @@ RFC3339 time (inclusive), `?limit=` the newest *n* matches (default 100,
 clamped to 500). An empty result is `[]`; a malformed parameter is a `400`
 naming the accepted form. Only what the ring still holds is returned.
 
-### `GET /api/v1/version`
-
-```json
-{ "version": "0.15.0", "commit": "9878db3c", "built": "2026-07-18T…" }
-```
-
 ## Auth
 
 v1 ships behind the same front door as the UI (Authelia in the homelab); the SSE
-stream already depends on that cookie SSO. A bearer-token mode for scriptable
-`curl` access from another host is the expected follow-up (ADR-0039) and is
-**not** part of v1. Do not expose the API to the internet without it.
+stream already depends on that cookie SSO. There is no bearer-token mode. Do not expose the API to the internet without it.
 
 ## Errors
 
 | Status | When |
 |--------|------|
 | `400` | malformed query/body |
-| `404` | unknown stack name or deploy id |
-| `503` | a queried optional subsystem (health/orphans) is disabled |
+| `404` | unknown deploy id |
 
 Body on error: `{"error": "human-readable reason"}`.
-
-## Should the UI use these endpoints?
-
-Partly, and deliberately so.
-
-- **Live deltas stay on SSE.** The UI's value is push — deploys stream in. A
-  poll-based UI would be a regression, so `GET /api/events` remains the delta
-  transport and does not move to polling.
-- **The initial paint stays on the stream.** Splitting it out (`GET
-  /api/v1/snapshot` for the initial state, SSE for changes only) was tried and
-  reverted: subscribing and reading the baseline have to be one ordered
-  operation, or a change published between them reaches nobody (ADR-0039
-  amendment). The shapes still cannot rot, because the stream's baseline and
-  this endpoint are built by the same collector.
-
-That migration is a **follow-up**, not a prerequisite: the endpoints ship and are
-useful (scripts, status pages) before the UI's initial paint is moved onto them.
-
-## Implementation notes
-
-- New `internal/httpapi` package owns the handlers and the shared JSON builders;
-  `stateSnapshot.collect` (SSE burst) and the REST handlers call the *same*
-  builders so REST and SSE never diverge.
-- Register routes in a `registerAPIRoutes(mux, …)` registrar in
-  `cmd/skipper/main.go`, alongside the existing `registerEventRoutes` etc., gated
-  on the same UI-enabled (`broadcaster != nil`) condition — the read API and the
-  UI share a data surface.
-- Reuse the existing `writeJSON` helper and `events.DeployEvent` /
-  `roster.Entry` / `health.Snapshot` / `orphans.Snapshot` types verbatim; do not
-  define parallel DTOs.
-- Tests: table-style, assert the exact JSON body for each endpoint and the
-  `503`-when-disabled paths for the optional subsystems.
-- Document the contract for users in a new `docs/api.md` and add it to the
-  MkDocs nav.

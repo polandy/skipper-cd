@@ -1,6 +1,6 @@
 # ADR-0046: Automatic health_check gate from the compose file's own healthcheck
 
-Status: accepted; amended by ADR-0072 (the inferred gate's timeout is derived from the healthcheck timing, not a fixed 60s)
+Status: accepted
 Date: 2026-07-21
 
 ## Context
@@ -10,7 +10,7 @@ gate the deploy on the stack's own compose `healthcheck:`, no HTTP probe, the
 default timeout — was written the same way on every stack that wanted it:
 `health_check: {}`. That line carries no information the compose file didn't
 already have: a service with a `healthcheck:` block has, by definition, opted
-into being health-checked; skipper's `--wait` gate is the natural deploy-time
+into being health-checked; skipper's readiness gate is the natural deploy-time
 consequence of that, not a second decision to make.
 
 Making the gate key off compose `healthcheck:` presence *unconditionally* was
@@ -25,9 +25,8 @@ case of wanting exactly what the compose file already describes.
 ## Decision
 
 When a stack sets no `health_check` but its compose file declares a
-`healthcheck:` on at least one service, skipper applies the same `--wait` +
-rollback gate automatically, at the default timeout
-(`config.DefaultHealthCheckTimeoutSeconds`, 60s) with no URL probe — exactly
+`healthcheck:` on at least one service, skipper applies the same readiness +
+rollback gate automatically, at the budget derived from the healthcheck timing (ADR-0072, at least 60s) with no URL probe — exactly
 what `health_check: {}` already produced. An explicit `health_check` — even an
 empty `{}` — always wins over the automatic gate; a stack with no compose
 `healthcheck:` anywhere stays ungated, same as today.

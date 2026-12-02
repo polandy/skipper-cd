@@ -70,7 +70,7 @@ nothing else.
 
 It is generated once per apply and layered on **every compose call of that
 apply** — `pull`, `build`, `up`, the rollout's cutover. The rollback is the one
-exception; see the amendment below.
+exception; see "`up` builds too" below.
 
 Two cases produce no override at all, because there is nothing to pin:
 
@@ -123,7 +123,7 @@ Two cases produce no override at all, because there is nothing to pin:
   path resolution, and a partial copy leaves the two trees disagreeing in a new
   way.
 
-## Amendment: `up` builds too
+## `up` builds too
 
 Date: 2026-08-30
 
