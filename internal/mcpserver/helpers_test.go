@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,9 +18,11 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/autosync"
+	"github.com/polandy/skipper-cd/internal/containerlogs"
 	"github.com/polandy/skipper-cd/internal/deploy"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
+	"github.com/polandy/skipper-cd/internal/logbuf"
 	"github.com/polandy/skipper-cd/internal/peers"
 	"github.com/polandy/skipper-cd/internal/roster"
 	"github.com/polandy/skipper-cd/internal/ui"
@@ -41,15 +46,64 @@ var (
 type fakeSkipper struct {
 	history *events.History
 	audit   *audit.Log
+	logs    *logbuf.Log
 	states  map[string]any
 	version string
+	// containers maps stack to service to the lines `docker compose logs` would print, oldest first.
+	containers map[string]map[string][]string
 
 	mu       sync.Mutex
 	requests []*http.Request
+	logArgs  [][]string
 }
 
 func newFakeSkipper() *fakeSkipper {
-	return &fakeSkipper{history: events.NewHistory(""), audit: audit.NewLog(""), states: map[string]any{}, version: "0.31.2"}
+	return &fakeSkipper{history: events.NewHistory(""), audit: audit.NewLog(""), logs: logbuf.New(100),
+		states: map[string]any{}, containers: map[string]map[string][]string{}, version: "0.31.2"}
+}
+
+// Resolve implements containerlogs.Resolver over the fake's containers; Dir carries the stack name.
+func (f *fakeSkipper) Resolve(stack string) (containerlogs.Invocation, []string, bool, error) {
+	svcs, ok := f.containers[stack]
+	if !ok {
+		return containerlogs.Invocation{}, nil, false, nil
+	}
+	return containerlogs.Invocation{Dir: stack, Args: []string{"compose"}}, slices.Sorted(maps.Keys(svcs)), true, nil
+}
+
+// Stream implements containerlogs.LogStreamer like docker: the last --tail lines of the selected services.
+func (f *fakeSkipper) Stream(_ context.Context, dir string, _ []string, _ string, args []string, onLine func(string)) error {
+	f.mu.Lock()
+	f.logArgs = append(f.logArgs, args)
+	f.mu.Unlock()
+	var selected []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		selected = args[i+1:]
+	}
+	var lines []string
+	for _, svc := range slices.Sorted(maps.Keys(f.containers[dir])) {
+		if len(selected) == 0 || slices.Contains(selected, svc) {
+			lines = append(lines, f.containers[dir][svc]...)
+		}
+	}
+	if i := slices.Index(args, "--tail"); i >= 0 {
+		n, _ := strconv.Atoi(args[i+1])
+		lines = lines[max(0, len(lines)-n):]
+	}
+	for _, l := range lines {
+		onLine(l)
+	}
+	return nil
+}
+
+// lastLogArgs returns the argv of the newest container-log request.
+func (f *fakeSkipper) lastLogArgs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.logArgs) == 0 {
+		return nil
+	}
+	return f.logArgs[len(f.logArgs)-1]
 }
 
 // add records a deploy event in the history and, when terminal, the audit log.
@@ -74,6 +128,8 @@ func (f *fakeSkipper) start(t *testing.T) *httptest.Server {
 	mux.Handle("GET /api/v1/deploys", ui.DeploysHandler(f.history))
 	mux.Handle("GET /api/v1/deploys/{id}", ui.DeployHandler(f.history))
 	mux.Handle("GET /api/v1/audit", ui.AuditHandler(f.audit))
+	mux.Handle("GET /api/v1/logs", ui.LogsHandler(f.logs))
+	mux.Handle("GET /api/container-logs/{stack}", containerlogs.Handler(f, f))
 	guarded := ui.RequireAllowedHost([]string{testHost}, mux)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -144,6 +200,15 @@ func scenario() *fakeSkipper {
 		{Position: 1, PendingItem: autosync.PendingItem{Stack: "gitea", ChangedFiles: []string{"gitea/.env"}, Reason: "autosync paused", Since: t0}},
 	}}
 	f.states[events.StateUpcoming] = deploy.RunPlan{Upcoming: []string{"traefik"}}
+	f.logs.Append(t0.Add(2*time.Minute), "ERROR", "deploy failed", map[string]string{"stack": "traefik", "err": "DB_PASSWORD=" + plantedSecret + " " + injection})
+	f.logs.Append(t0.Add(2*time.Minute), "WARN", "pull slow", map[string]string{"stack": "nextcloud"})
+	f.logs.Append(t0.Add(3*time.Minute), "INFO", "run complete", map[string]string{"deployed": "1"})
+	f.containers["traefik"] = map[string][]string{"proxy": {
+		"2026-11-20T09:02:00Z level=info msg=starting KEYCLOAK_URL=https://auth.example/realms/home",
+		"2026-11-20T09:02:01Z \x1b[31mAPI_TOKEN=" + plantedSecret + "\x1b[0m",
+		"2026-11-20T09:02:02Z " + injection,
+	}}
+	f.containers["nextcloud"] = map[string][]string{"app": {"app line 1", "app line 2"}, "db": {"db line"}}
 	f.states[events.StatePeers] = peers.State{Self: "primary", Peers: []peers.PeerView{{Name: "edge", Reachable: false, Stale: true}}}
 	return f
 }

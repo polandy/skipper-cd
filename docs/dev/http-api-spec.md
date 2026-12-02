@@ -47,12 +47,15 @@ bypasses git. The push webhook remains the sole deploy trigger.
 | POST | `/api/v1/autosync` | Set a non-persistent autosync override |
 | POST | `/api/v1/icons/refresh` | Clear the icon cache |
 | GET | `/api/v1/audit` | Deploy audit records, filterable per stack |
+| GET | `/api/v1/logs` | skipper's own captured log lines, filterable |
 | GET | `/api/v1/version` | Build info |
 
 Unchanged and *not* part of the v1 contract (own consumers, own stability):
 `GET /api/events` (SSE), `GET /healthz`, `GET /metrics`, `GET /api/icons/{stack}`,
-and `POST /api/stacks/{stack}/retry` (retry a held change, ADR-0062; same-origin
-guarded like the other writes).
+`POST /api/stacks/{stack}/retry` (retry a held change, ADR-0062; same-origin
+guarded like the other writes), and `GET /api/container-logs/{stack}` (the
+container-log SSE stream, ADR-0037; `?follow=false` ends it after the
+`?tail`/`?since` backlog, which is how skipper-mcp reads it, ADR-0075).
 
 ## Endpoints
 
@@ -207,6 +210,16 @@ empty history returns `[]`. Same handler as the pre-existing `/api/audit`
 (which stays for the UI), so the two cannot diverge; the multi-host fan-in
 (ADR-0048) polls this versioned route, falling back to `/api/audit` only on a
 404 from an older peer.
+
+### `GET /api/v1/logs`
+
+skipper's own log lines from the in-memory ring the UI's log panel streams
+(`/api/logs`), as a JSON array of `{id, time, level, msg, attrs}`, **oldest
+first**. Filters: `?stack={name}` (the line's `stack` attr), `?level=` minimum
+level (`debug`, `info`, `warn`, `error`, case-insensitive), `?since=` an
+RFC3339 time (inclusive), `?limit=` the newest *n* matches (default 100,
+clamped to 500). An empty result is `[]`; a malformed parameter is a `400`
+naming the accepted form. Only what the ring still holds is returned.
 
 ### `GET /api/v1/version`
 

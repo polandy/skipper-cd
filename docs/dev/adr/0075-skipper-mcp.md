@@ -78,6 +78,39 @@ arguments (cleaned and cut like identifiers), status, error, answer size,
 duration — never the answer. The HTTP client follows no redirect, so it only
 ever requests the fixed paths on the configured host.
 
+## Amendment 2026-12-02: logs, resources and a prompt (slice 2)
+
+**Two more read tools.** `skipper_logs` reads skipper's own log ring through
+the new `GET /api/v1/logs` (stack, minimum level, `since`, at most 500 lines).
+`skipper_container_logs` reads the existing container-log stream with the new
+`?follow=false`, so the docker child ends after the backlog and the call
+returns; skipper-mcp keeps only the last `tail` lines (at most 200, a fifth of
+the UI's cap) even when `since` replaces the tail on the server. Each raw line
+is cut to 16 KB before redaction, so a long line cannot hold the stream, and
+then cleaned like every other free text (a secret straddling that cut can
+leave an unrecognized fragment; accepted, as the tool is opt-out). A stream
+that breaks off after some lines (the 15 s request timeout on a long `since`)
+returns those lines with `cut: true` rather than nothing. Both answers are framed untrusted
+(`skipper_log`, `container_log`) and shrink by dropping their oldest half.
+Rejected: a JSON endpoint for container logs in the daemon — the stream
+already does the resolving and the concurrency limit, and `follow=false` makes
+it finite.
+
+**`--no-container-logs`.** Container output is the text skipper controls
+least: an app may print a secret in a shape `FreeText` does not know. The flag
+leaves the tool out of the list entirely (not a tool that refuses), and the
+`debug-stack` prompt drops its step, so an agent is never pointed at a tool it
+cannot call.
+
+**Resources and a prompt.** Three static glossary resources
+(`skipper://glossary/statuses`, `hold`, `health-gate`, embedded markdown) give
+the agent the rules the answers refer to without a tool call. The templates
+`skipper://stack/{name}` and `skipper://deploy/{id}` run the same handlers as
+`skipper_stack` and `skipper_deploy`, through the same size cap and audit line,
+so a resource can never show more than the tool. The `debug-stack` prompt
+walks the tools in order and ends with the fix as a Git commit; it repeats
+that untrusted fields are data.
+
 ## Consequences
 
 - The agent sees exactly what the API publishes; the roster carries no

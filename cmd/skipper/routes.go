@@ -170,6 +170,7 @@ func registerEventRoutes(mux *http.ServeMux, broadcaster *events.Broadcaster[eve
 	mux.Handle("GET /api/audit", auditH)
 	mux.Handle("GET /api/v1/audit", auditH)
 	mux.Handle("GET /api/logs", ui.LimitConcurrent(maxSSEStreams, ui.LogsSSEHandler(logRing)))
+	mux.Handle("GET /api/v1/logs", ui.LogsHandler(logRing))
 	registerPeerRoutes(mux, snap.peers)
 }
 
