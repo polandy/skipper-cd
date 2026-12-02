@@ -376,7 +376,7 @@ func main() {
 	}
 }
 
-// newLogHandler returns the handler for log_format; the level is fixed at Info (ADR-0042 amendment).
+// newLogHandler returns the handler for log_format; the level is fixed at Info (ADR-0042).
 func newLogHandler(format string, w io.Writer) slog.Handler {
 	switch format {
 	case config.LogFormatJSON:

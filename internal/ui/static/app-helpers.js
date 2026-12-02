@@ -806,7 +806,7 @@ function foldPhases(phases, opts) {
   const dur = function (i) {
     return end(i) - sinceMs[i];
   };
-  // On-demand services idle in `stopped` by design (ADR-0027 amendment).
+  // On-demand services idle in `stopped` by design (ADR-0027).
   const okStatus = function (status) {
     return status === HEALTH.HEALTHY || (!!o.onDemand && status === HEALTH.STOPPED);
   };

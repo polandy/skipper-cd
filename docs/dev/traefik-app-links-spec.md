@@ -162,7 +162,7 @@ Scope this adds beyond the shipped v1: a new host-filesystem access path
 resolved through container mounts, a Traefik dynamic-config YAML parser, and
 backend-URL-to-container matching (with real edge cases: multiple servers
 per service, load-balancer weights, TCP/UDP routers to ignore). Its own ADR
-amendment and spec pass, not a quick follow-up — and per the decision above,
+change and spec pass, not a quick follow-up — and per the decision above,
 only worth it for a deployment whose file-provider routes actually target
 local containers.
 

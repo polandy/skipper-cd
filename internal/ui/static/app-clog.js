@@ -1,4 +1,4 @@
-// app-clog.js — the container-logs panel (ADR-0037): live `docker compose logs` over /api/container-logs, one open at a time, trailing the row/line it opened from. Attached as App.clog (ADR-0035 amendment); reads App.resolve and App.logs.
+// app-clog.js — the container-logs panel (ADR-0037): live `docker compose logs` over /api/container-logs, one open at a time, trailing the row/line it opened from. Attached as App.clog (ADR-0035); reads App.resolve and App.logs.
 App.clog = (function () {
   const { healthMapFor } = App.resolve;
   const CLOG_ICONS = {

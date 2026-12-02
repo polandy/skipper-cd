@@ -1,4 +1,4 @@
-// Deploys view (ADR-0035 amendment). Other views and the chrome are read at call time; init() runs after the surface registry exists.
+// Deploys view (ADR-0035). Other views and the chrome are read at call time; init() runs after the surface registry exists.
 // Its type-to-search keydown must register after the panels' Escape handler and before the roster's (see bootstrap order).
 App.deploys = (function () {
   const S = App.state;

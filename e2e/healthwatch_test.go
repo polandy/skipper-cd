@@ -120,7 +120,7 @@ health_watch:
 }
 
 // P11 — With alert_cooldown_seconds, a repeat failure inside the cooldown is persisted as
-// suppressed but not POSTed (ADR-0031 amendment).
+// suppressed but not POSTed (ADR-0031).
 func TestP11_HealthWatchCooldownSuppressesRepeatFlap(t *testing.T) {
 	rec := newAlertRecorder(t)
 

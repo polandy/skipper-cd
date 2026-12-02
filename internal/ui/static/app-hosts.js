@@ -1,4 +1,4 @@
-// app-hosts.js — multi-host surface (ADR-0048, docs/dev/multi-host-spec.md): peer rows, host chips/colours, Hosts drawer and filter. Attached as App.hosts (ADR-0035 amendment).
+// app-hosts.js — multi-host surface (ADR-0048, docs/dev/multi-host-spec.md): peer rows, host chips/colours, Hosts drawer and filter. Attached as App.hosts (ADR-0035).
 // Inert on a single-host instance (S.peersSnap null). App.chrome/deploys/roster are read at call time; applyPeers() runs after the dispatcher stores a peers snapshot.
 App.hosts = (function () {
   const S = App.state;

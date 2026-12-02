@@ -665,7 +665,7 @@ for (let i = 1; i <= GITEA_ROUTINE_CONVERGES; i++) {
   await settled('gitea', 1 + i);
 }
 
-// legacy-cache leaves the set → a `removed` row (ADR-0036 amendment). Must run before the failure
+// legacy-cache leaves the set → a `removed` row (ADR-0036). Must run before the failure
 // block, whose outcomes any later push would overwrite.
 mkdirSync(join(origin, 'legacy-cache'), { recursive: true });
 writeFileSync(
@@ -714,7 +714,7 @@ await webhook();
 await settled('vaultwarden', 2);
 await repeated('wiki', 4);
 
-// A heal is reported only once healthy again (ADR-0029 amendment): wait for the heal's up, then recover.
+// A heal is reported only once healthy again (ADR-0029): wait for the heal's up, then recover.
 for (let i = 0; i < 300; i++) {
   let ups = 0;
   try {

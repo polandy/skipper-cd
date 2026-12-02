@@ -2,7 +2,7 @@ import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 import type { OrphanContainer } from "../fixtures/harness";
 
-// Maske AT: a removed stack yields one removed row while its containers surface as orphans (ADR-0036 amendment).
+// Maske AT: a removed stack yields one removed row while its containers surface as orphans (ADR-0036).
 // See docs/dev/e2e-tests.md §4.17. Discovery mode, health poll on (orphan detection rides it). Behaviour-only.
 
 test.use({

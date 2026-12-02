@@ -1,4 +1,4 @@
-// app-autosync.js — autosync control and drawer (docs/dev/autosync-spec.md, ADR-0016), attached as App.autosync (ADR-0035 amendment).
+// app-autosync.js — autosync control and drawer (docs/dev/autosync-spec.md, ADR-0016), attached as App.autosync (ADR-0035).
 // State comes from the 'autosync' and 'queue' SSE events; toggles POST /api/autosync and the server's 'autosync' event syncs other tabs. App.chrome/App.deploys are read at call time.
 App.autosync = (function () {
   const S = App.state;

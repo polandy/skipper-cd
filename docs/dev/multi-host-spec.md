@@ -321,7 +321,7 @@ match the deploy-lifecycle lines:
    so no two hosts share a colour until the palette is exhausted. Per-theme
    contrast tuning of the concrete hues stays open for review; the mechanism
    is fixed.
-4. **Filter persistence.** *Resolved (amended 2026-07-23, ADR-0048):* the
+4. **Filter persistence.** *Resolved (ADR-0048):* the
    selected host subset **is** persisted per browser (`localStorage` key
    `hostFilter`). It restores the first time the peers snapshot arrives
    (the host set isn't known any earlier), reconciled against the current

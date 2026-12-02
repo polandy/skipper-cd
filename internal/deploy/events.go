@@ -154,7 +154,7 @@ func (d *Deployer) publishedDiffs(diffs map[string]string) map[string]string {
 	return out
 }
 
-// EmitHealed records that self-heal restored a stack (ADR-0029 amendment); a heal carries only the drift that triggered it.
+// EmitHealed records that self-heal restored a stack (ADR-0029); a heal carries only the drift that triggered it.
 func (d *Deployer) EmitHealed(stack string, duration time.Duration, drift []events.DriftedService) {
 	if d.eventSink == nil {
 		return
@@ -205,7 +205,7 @@ func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, 
 		if len(diff) > maxDiffPerFile {
 			diff = diff[:maxDiffPerFile] + "\n... (truncated)"
 		}
-		// The diff rides along for the console, which cannot fetch it like the UI (ADR-0042 amendment).
+		// The diff rides along for the console, which cannot fetch it like the UI (ADR-0042).
 		slog.Info("file changed", "file", d.repoRelative(filePath), "diff", diff)
 		if totalSize+len(diff) > maxDiffTotal {
 			remaining := maxDiffTotal - totalSize

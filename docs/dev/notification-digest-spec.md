@@ -1,8 +1,7 @@
 # skipper-cd Notification Digest — Specification
 
-Status: implemented (`internal/notify/digest.go`). The decision is recorded as the 2026-08-05
-amendment to [ADR-0020](adr/0020-outbound-deploy-notifications.md), whose
-original contract this replaces ("one terminal event, one message"); this
+Status: implemented (`internal/notify/digest.go`). The decision is recorded in [ADR-0020](adr/0020-outbound-deploy-notifications.md), which
+replaces the original contract ("one terminal event, one message"); this
 document is the behavioural detail behind it.
 
 A single push that touches many stacks produces one notification per stack. The

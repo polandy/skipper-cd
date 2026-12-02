@@ -1,7 +1,7 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
-// Maske AV: the Stacks view's updates filter (ADR-0054 amendment). See docs/dev/e2e-tests.md §4.49.
+// Maske AV: the Stacks view's updates filter (ADR-0054). See docs/dev/e2e-tests.md §4.49.
 // Fleet-level surface over the per-chip `⇡` marker (Maske AO): the header badge counting STACKS and the updates-only toggle; `monitoring` updates a NON-lead service, which UAV4 guards.
 
 const UPSTREAM_DIGEST =
@@ -59,7 +59,7 @@ test.use({
       tags: {
         // The lead service updates — the row chip stays on it.
         "gitea/gitea": ["1.21.0", "1.22.3", "1.22.6", "latest"],
-        // A NON-lead service updates: the row names neither service, so it needs the amendment to show a marker.
+        // A NON-lead service updates: the row names neither service, so it needs the non-lead marker.
         "grafana/grafana": ["11.6.0", "12.0.1"],
         "prom/prometheus": ["v3.1.0"],
         // Current: the control stack the filter must hide.

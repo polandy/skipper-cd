@@ -1,4 +1,4 @@
-// app-roster.js — the Stacks view (docs/dev/stack-roster-spec.md), attached as App.roster (ADR-0035 amendment).
+// app-roster.js — the Stacks view (docs/dev/stack-roster-spec.md), attached as App.roster (ADR-0035).
 // App.chrome, App.deploys and App.stream are read at call time; init() order keeps the stacks type-to-search behind the deploys one.
 App.roster = (function () {
   const S = App.state;
