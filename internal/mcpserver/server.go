@@ -29,6 +29,10 @@ type Options struct {
 	MaxBytes, MaxDiffLines int
 	// Audit receives one line per tool call; nil disables it.
 	Audit *AuditLog
+	// NoContainerLogs leaves skipper_container_logs out.
+	NoContainerLogs bool
+	// Now is the clock a relative since counts back from; nil means time.Now.
+	Now func() time.Time
 }
 
 // New returns the MCP server with the read-only tools registered.
@@ -39,6 +43,9 @@ func New(opts Options) *mcp.Server {
 	if opts.MaxDiffLines <= 0 {
 		opts.MaxDiffLines = DefaultMaxDiffLines
 	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
 	s := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: opts.Version}, &mcp.ServerOptions{Instructions: instructions})
 	t := &tools{opts: opts}
 	addTool(s, opts, overviewTool, t.overview)
@@ -47,6 +54,12 @@ func New(opts Options) *mcp.Server {
 	addTool(s, opts, deployTool, t.deploy)
 	addTool(s, opts, auditTool, t.audit)
 	addTool(s, opts, healthTool, t.health)
+	addTool(s, opts, logsTool, t.logs)
+	if !opts.NoContainerLogs {
+		addTool(s, opts, containerLogsTool, t.containerLogs)
+	}
+	addResources(s, t)
+	addPrompts(s, opts)
 	return s
 }
 
@@ -55,6 +68,8 @@ type tools struct {
 	opts Options
 }
 
+func (t *tools) now() time.Time { return t.opts.Now() }
+
 // handler computes a tool's output and its one-line summary.
 type handler[In any, Out sized] func(ctx context.Context, in In) (Out, string, error)
 
@@ -62,20 +77,31 @@ type handler[In any, Out sized] func(ctx context.Context, in In) (Out, string, e
 func addTool[In any, Out sized](s *mcp.Server, opts Options, tool mcp.Tool, h handler[In, Out]) {
 	tool.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)}
 	mcp.AddTool(s, &tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
-		start := time.Now()
 		var zero Out
-		out, summary, err := h(ctx, in)
-		var body []byte
-		var size int
-		if err == nil {
-			body, size, err = fit(out, opts.MaxBytes, func(b []byte) (int, error) { return resultSize(summary, b) })
-		}
-		opts.Audit.log(tool.Name, in, err, size, time.Since(start))
+		out, summary, body, err := run(ctx, opts, tool.Name, in, h, resultSize)
 		if err != nil {
-			return nil, zero, errors.New(clean(err.Error()))
+			return nil, zero, err
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: textOf(summary, body)}}}, out, nil
 	})
+}
+
+// run computes an answer, fits it into opts.MaxBytes as size measures it, and audits the call under name.
+func run[In any, Out sized](ctx context.Context, opts Options, name string, in In, h handler[In, Out],
+	size func(summary string, body []byte) (int, error)) (Out, string, []byte, error) {
+	start := time.Now()
+	var zero Out
+	out, summary, err := h(ctx, in)
+	var body []byte
+	var n int
+	if err == nil {
+		body, n, err = fit(out, opts.MaxBytes, func(b []byte) (int, error) { return size(summary, b) })
+	}
+	opts.Audit.log(name, in, err, n, time.Since(start))
+	if err != nil {
+		return zero, "", nil, errors.New(clean(err.Error()))
+	}
+	return out, summary, body, nil
 }
 
 // textOf is the text content of an answer: the summary line, then the JSON body.

@@ -25,6 +25,8 @@ const (
 	srcCommitSubject = "commit_subject"
 	srcCommitAuthor  = "commit_author"
 	srcDiff          = "diff"
+	srcSkipperLog    = "skipper_log"
+	srcContainerLog  = "container_log"
 )
 
 // ansiSeq matches CSI and OSC terminal escape sequences.

@@ -35,7 +35,7 @@ type Resolver interface {
 	Resolve(stack string) (inv Invocation, services []string, ok bool, err error)
 }
 
-// Handler streams GET /api/container-logs/{stack} (optionally ?services=a,b), refusing with 429 beyond maxConcurrentStreams.
+// Handler streams GET /api/container-logs/{stack} (optionally ?services=a,b, ?follow=false to end after the backlog), refusing with 429 beyond maxConcurrentStreams.
 func Handler(streamer LogStreamer, resolver Resolver) http.Handler {
 	slots := make(chan struct{}, maxConcurrentStreams)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func Handler(streamer LogStreamer, resolver Resolver) http.Handler {
 			return
 		}
 
-		args := logsArgs(inv.Args, selected, tailParam(r), sinceParam(r))
+		args := logsArgs(inv.Args, selected, tailParam(r), sinceParam(r), followParam(r))
 
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -99,9 +99,12 @@ func Handler(streamer LogStreamer, resolver Resolver) http.Handler {
 }
 
 // logsArgs builds the compose logs argv; a single service drops the line prefix, a valid since replaces the tail.
-func logsArgs(projectArgs []string, services []string, tail int, since string) []string {
+func logsArgs(projectArgs []string, services []string, tail int, since string, follow bool) []string {
 	args := append([]string(nil), projectArgs...)
-	args = append(args, "logs", "--no-color", "--timestamps", "--follow")
+	args = append(args, "logs", "--no-color", "--timestamps")
+	if follow {
+		args = append(args, "--follow")
+	}
 	if len(services) == 1 {
 		args = append(args, "--no-log-prefix")
 	}
@@ -129,6 +132,11 @@ func parseServices(r *http.Request) []string {
 		}
 	}
 	return out
+}
+
+// followParam is false only for ?follow=false, so the UI's stream keeps following by default.
+func followParam(r *http.Request) bool {
+	return r.URL.Query().Get("follow") != "false"
 }
 
 // tailParam reads ?tail clamped to [minTail, maxTail], else defaultTail.

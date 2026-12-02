@@ -20,6 +20,24 @@ func TestParseFlags_Defaults(t *testing.T) {
 	}
 }
 
+func TestParseFlags_NoContainerLogs(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--api", "http://h"}, false},
+		{[]string{"--api", "http://h", "--no-container-logs"}, true},
+	} {
+		opts, err := parseFlags(tt.args, io.Discard, noEnv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if opts.NoContainerLogs != tt.want {
+			t.Errorf("%v: NoContainerLogs = %v, want %v", tt.args, opts.NoContainerLogs, tt.want)
+		}
+	}
+}
+
 func TestParseFlags_RejectsBadInput(t *testing.T) {
 	tests := []struct {
 		name string
