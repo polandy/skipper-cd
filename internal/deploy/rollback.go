@@ -101,7 +101,7 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 	return nil
 }
 
-// rollForward reapplies the new version once after an unhealthy rollback (ADR-0072): a plain up, then the same gates.
+// rollForward reapplies the new version once after an unhealthy rollback (ADR-0072): a plain up, since a rollout cutover has nothing healthy left to protect, then the same gates.
 func (d *Deployer) rollForward(ctx context.Context, run stackRun) error {
 	slog.Warn("rolling forward to the new version once", "stack", run.stack.Name)
 	if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {

@@ -18,7 +18,7 @@ import (
 var ErrHealDeferred = errors.New("self-heal deferred: the deployed version cannot be reproduced")
 
 // HealStack runs a corrective `docker compose up -d` of the recorded version (ADR-0029): no hashes, hooks, pull, gate or rollback, never a queued or held change.
-// If a deploy is in progress it returns ran=false without waiting; it emits no event, EmitHealed does once the stack is healthy.
+// It takes the deploy mutex (Invariant 7) but returns ran=false instead of waiting; an up error is a failed attempt, and EmitHealed, not HealStack, emits the event.
 func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName string, drift []events.DriftedService) (ran bool, err error) {
 	if !d.mu.TryLock() {
 		return false, nil
