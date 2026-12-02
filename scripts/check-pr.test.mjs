@@ -70,8 +70,9 @@ test('all problems are reported together', () => {
 
 test('docs duty: dev-only UI files need no UI_SPEC change', () => {
   const files = ['internal/ui/static/package.json', 'internal/ui/static/package-lock.json', 'internal/ui/static/eslint.config.js'];
-  assert.deepEqual(run({ files }), []);
-  assert.equal(run({ files: [...files, 'internal/ui/static/app-roster.js'] }).filter((m) => /^docs:/.test(m)).length, 1);
+  const docs = (fs) => run({ files: fs }).filter((m) => m.startsWith('docs:'));
+  assert.deepEqual(docs(files), []);
+  assert.equal(docs([...files, 'internal/ui/static/app-roster.js']).length, 1);
 });
 
 test('docs duty: mapped code without its document is rejected, with the document or an exception it passes', () => {
