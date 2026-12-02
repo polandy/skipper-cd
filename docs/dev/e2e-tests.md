@@ -2292,7 +2292,7 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
   served same-origin from `/fonts/` and preloaded — ADR-0035), so there is no
   external request and no font load-timing / offline nondeterminism.
   Even so, baselines are generated and compared **in Playwright's pinned Docker
-  container** (`mcr.microsoft.com/playwright:v1.61.1-noble`, matching
+  container** (`mcr.microsoft.com/playwright:v1.65.2-noble`, matching
   `@playwright/test` in the lockfile) to fix OS-level font rasterisation.
 - **Baselines** live under `e2e/ui/__screenshots__/` (via `snapshotPathTemplate`)
   and are reviewed like code; updates are explicit, never automatic.
@@ -2308,7 +2308,7 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$PWD":/work -w /work/e2e/ui \
     -e SKIPPER_E2E_BIN=/work/.pw-bin/skipper -e CI=1 -e RUN_SNAPSHOTS=1 \
-    mcr.microsoft.com/playwright:v1.61.1-noble \
+    mcr.microsoft.com/playwright:v1.65.2-noble \
     sh -c "npm ci && npx playwright test --update-snapshots"
   ```
 
@@ -2847,7 +2847,7 @@ already pins actions:
 - **e2e**: `go test -tags e2e ./e2e` on `ubuntu-latest` (stub docker on PATH, git
   preinstalled). Uploads the stub docker log + skipper stderr on failure.
 - **e2e-ui**: runs the UI project inside Playwright's pinned container
-  (`mcr.microsoft.com/playwright:v1.61.1-noble`) — which ships Node + the
+  (`mcr.microsoft.com/playwright:v1.65.2-noble`) — which ships Node + the
   browsers — with only Go installed on top for `globalSetup`'s binary build.
   `RUN_SNAPSHOTS=1` turns on the pixel compares against the committed baselines
   (§5). Uploads the Playwright HTML report + `test-results/` (traces and snapshot
