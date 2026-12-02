@@ -13,14 +13,15 @@ on:
 permissions:
   contents: read
 
-# One in-flight run per ref; a new push cancels the superseded one.
+# One in-flight run per ref; a new push cancels the superseded pull_request run, never a main or tag run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +47,7 @@ jobs:
   # Node's built-in runner, no npm deps for the shipped app (ADR-0035); Prettier/ESLint are dev-only.
   ui-unit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +55,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: internal/ui/static/package-lock.json
       - name: Install UI static tooling deps
         working-directory: internal/ui/static
         run: npm ci
@@ -78,6 +82,7 @@ jobs:
   # The real binary against a local origin and a stub docker; the "e2e" tag keeps it out of `go test ./...`.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +97,7 @@ jobs:
   # Startup smoke test with the richest config. No path filter: it last broke on an internal/config rename.
   ui-preview-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,6 +113,7 @@ jobs:
   # LFS baselines (ADR-0052) are fetched here because the pinned Playwright container has no git-lfs.
   baselines:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,6 +130,7 @@ jobs:
   e2e-ui:
     needs: baselines
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
     steps:
@@ -158,6 +166,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,6 +181,7 @@ jobs:
   # Tool versions come from the flake's pinned nixpkgs, the same as the dev shell.
   lint-workflows:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,6 +192,7 @@ jobs:
   # The Go jobs never evaluate the NixOS module.
   nix-flake-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,6 +203,7 @@ jobs:
   # Only vulnerabilities reachable from called code.
   govulncheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -203,6 +215,7 @@ jobs:
   # docker.yml only builds on release, so Dependabot base-image bumps would go untested.
   docker-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
