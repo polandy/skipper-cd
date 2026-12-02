@@ -18,6 +18,9 @@ var fetchFormats = []struct {
 	{"webp", "image/webp"},
 }
 
+// maxIconBytes caps one fetched icon.
+const maxIconBytes = 1 << 20
+
 // HTTPFetcher fetches from an HTTP icon set; a slug missing in every format is a definitive miss.
 type HTTPFetcher struct {
 	// BaseURL is the icon set root; a request path is BaseURL/<fmt>/<slug>.<fmt>.
@@ -61,9 +64,12 @@ func (f *HTTPFetcher) fetchOne(ctx context.Context, format, slug string) (data [
 
 	switch resp.StatusCode {
 	case http.StatusOK:
-		data, err = io.ReadAll(resp.Body)
+		data, err = io.ReadAll(io.LimitReader(resp.Body, maxIconBytes+1))
 		if err != nil {
 			return nil, false, err
+		}
+		if len(data) > maxIconBytes {
+			return nil, false, fmt.Errorf("icon source %q returned more than %d bytes", url, maxIconBytes)
 		}
 		return data, true, nil
 	case http.StatusNotFound:

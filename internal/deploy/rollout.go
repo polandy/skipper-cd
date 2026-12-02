@@ -53,12 +53,16 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		}
 	}
 
-	service, err := d.rollServices(ctx, run, rc.Services, d.rolloutTimeout(run.stack, cf))
+	switched, service, err := d.rollServices(ctx, run, rc.Services, d.rolloutTimeout(run.stack, cf))
 	if err == nil {
 		return nil
 	}
 	if errors.Is(err, errStillStarting) {
-		return stillStartingError(run, fmt.Errorf("rollout %q: %w; the canary keeps running beside the old version", service, err), rolloutShortfall(run.stack, cf))
+		return stillStartingError(run, fmt.Errorf("rollout %q: %w; the canary keeps running beside the old version%s", service, err, switchedNote(switched)), rolloutShortfall(run.stack, cf))
+	}
+	if errors.Is(err, errCanaryUnhealthy) && len(switched) > 0 {
+		// Earlier services already run the new version, so the old one is not intact: restore the base.
+		return d.rollBackFailedDeploy(ctx, run, cf, state, "rollout "+service, fmt.Errorf("%w%s", err, switchedNote(switched)))
 	}
 	if errors.Is(err, errCanaryUnhealthy) {
 		// Old version never stopped serving → rolled_back, no git-restore.
@@ -69,16 +73,25 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	return d.rollBackFailedDeploy(ctx, run, cf, state, "rollout "+service, err)
 }
 
-// rollServices rolls services in order, stopping at the first failure; the indicator clears before a rollback.
-func (d *Deployer) rollServices(ctx context.Context, run stackRun, services []string, timeout time.Duration) (string, error) {
+// switchedNote names the services already cut over to the new version, "" for none.
+func switchedNote(switched []string) string {
+	if len(switched) == 0 {
+		return ""
+	}
+	return "; services already switched to the new version: " + strings.Join(switched, ", ")
+}
+
+// rollServices rolls services in order, stopping at the first failure, and returns the services already switched; the indicator clears before a rollback.
+func (d *Deployer) rollServices(ctx context.Context, run stackRun, services []string, timeout time.Duration) (switched []string, failed string, err error) {
 	defer d.publishRolloutRun(RolloutRun{})
 	for i, service := range services {
 		d.publishRolloutRun(RolloutRun{Stack: run.stack.Name, Service: service, Index: i + 1, Total: len(services)})
 		if err := d.rollService(ctx, run, service, timeout); err != nil {
-			return service, err
+			return switched, service, err
 		}
+		switched = append(switched, service)
 	}
-	return "", nil
+	return switched, "", nil
 }
 
 // rollService starts a canary, waits healthy, drains the old; an unhealthy canary is removed, one still starting at timeout is kept (errStillStarting).

@@ -65,27 +65,53 @@ func TestE2E_StartupSyncDeploys(t *testing.T) {
 	}
 }
 
-// TestE2E_InvalidSignatureRejected (P4): a wrongly signed webhook gets 401 and no deploy.
+// TestE2E_InvalidSignatureRejected (P4): a wrongly signed webhook gets 401 and no deploy,
+// even with a real change waiting in the repo; the next valid push deploys it exactly once.
 func TestE2E_InvalidSignatureRejected(t *testing.T) {
 	s := startSkipper(t, "web")
+	es := s.openEvents()
+	es.awaitStreamReady("web")
 
+	s.setStackImage("web", "1.26")
 	if code := s.sendWebhookRaw("refs/heads/main", "deadbeef"); code != http.StatusUnauthorized {
 		t.Fatalf("webhook status = %d, want 401", code)
 	}
-	if got := s.dockerUps("web"); got != 1 {
-		t.Fatalf("rejected webhook must not deploy; ups = %d, want 1", got)
+	if v, ok := metricValue(s.metricsBody(), `skipper_webhooks_rejected_total{reason="signature"}`); !ok || v != 1 {
+		t.Fatalf("skipper_webhooks_rejected_total{signature} = %v (ok=%v), want 1", v, ok)
+	}
+
+	// The valid push is the first run that sees the change: a second success, one more up.
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	es.waitEventCount("web", "success", 2)
+	if got := s.dockerUps("web"); got != 2 {
+		t.Fatalf("ups = %d, want 2 (startup + the valid push only)", got)
 	}
 }
 
-// TestE2E_WrongBranchIgnored (P5): a push for another branch gets 200 and no deploy.
+// TestE2E_WrongBranchIgnored (P5): a push for another branch gets 200 and no deploy,
+// even with a real change waiting in the repo; the next push for the branch deploys it exactly once.
 func TestE2E_WrongBranchIgnored(t *testing.T) {
 	s := startSkipper(t, "web")
+	es := s.openEvents()
+	es.awaitStreamReady("web")
 
+	s.setStackImage("web", "1.26")
 	if code := s.sendWebhook("refs/heads/other"); code != http.StatusOK {
 		t.Fatalf("webhook status = %d, want 200", code)
 	}
-	if got := s.dockerUps("web"); got != 1 {
-		t.Fatalf("wrong-branch push must not deploy; ups = %d, want 1", got)
+	if v, ok := metricValue(s.metricsBody(), "skipper_webhooks_received_total"); !ok || v != 1 {
+		t.Fatalf("skipper_webhooks_received_total = %v (ok=%v), want 1: the handler must have reached its branch decision", v, ok)
+	}
+
+	// Had the ignored push deployed, this run would find nothing changed and emit skipped, never a second success.
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	es.waitEventCount("web", "success", 2)
+	if got := s.dockerUps("web"); got != 2 {
+		t.Fatalf("ups = %d, want 2 (startup + the main push only)", got)
 	}
 }
 

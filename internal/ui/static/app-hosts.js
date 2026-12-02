@@ -166,7 +166,7 @@ App.hosts = (function () {
       const slot = hostColors[h.name];
       const attr = slot === undefined ? '' : ' data-host-color="' + slot + '"';
       const link =
-        !h.self && h.url
+        !h.self && httpURL(h.url)
           ? '<a class="host-link" href="' +
             escapeAttr(h.url) +
             '" target="_blank" rel="noopener" title="Open ' +

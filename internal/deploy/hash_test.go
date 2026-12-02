@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
@@ -160,5 +161,36 @@ func TestComputePerFileHashes_StopsOnCancelledContext(t *testing.T) {
 	_, err := computePerFileHashes(ctx, workDir, nil, nil, "", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+}
+
+func TestHashStackInputs_TracksIncludedAndExtendedComposeFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "docker-compose.yml"), "include:\n  - shared.yml\nservices:\n  web:\n    image: nginx\n    extends:\n      file: base.yml\n      service: app\n")
+	writeFile(t, filepath.Join(dir, "shared.yml"), "services: {}\n")
+	writeFile(t, filepath.Join(dir, "base.yml"), "services: {}\n")
+	d := New(Config{StateDir: t.TempDir()})
+	cf, err := parseComposeFile(filepath.Join(dir, "docker-compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	before, _, err := d.hashStackInputs(context.Background(), config.Stack{Name: "app"}, dir, dir, "", cf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"shared.yml", "base.yml"} {
+		if _, ok := before[filepath.Join(dir, name)]; !ok {
+			t.Fatalf("%s must be a hashed input: %v", name, before)
+		}
+	}
+
+	writeFile(t, filepath.Join(dir, "shared.yml"), "services:\n  extra:\n    image: redis\n")
+	after, _, err := d.hashStackInputs(context.Background(), config.Stack{Name: "app"}, dir, dir, "", cf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := changedFiles(after, before); len(got) != 1 || got[0] != filepath.Join(dir, "shared.yml") {
+		t.Errorf("changedFiles = %v, want only the edited include", got)
 	}
 }

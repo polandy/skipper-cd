@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
@@ -19,7 +20,9 @@ func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, base
 	if cf != nil {
 		dockerfilePaths = cf.dockerfilePaths(repoDir)
 	}
-	hashes, err := computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, dockerfilePaths)
+	// include:/extends: files shape the effective compose config, so they are inputs too; they are not Dockerfiles.
+	extra := append(slices.Clone(dockerfilePaths), compose.ReferencedFiles(filepath.Join(repoDir, compose.FileName))...)
+	hashes, err := computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
 	if err != nil {
 		return nil, nil, err
 	}

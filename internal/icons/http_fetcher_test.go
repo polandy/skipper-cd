@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -118,5 +119,23 @@ func TestHTTPFetcher_FallsBackSvgPngWebp(t *testing.T) {
 				t.Errorf("got %q / %q, want %q / %q", data, ct, tc.data, tc.ct)
 			}
 		})
+	}
+}
+
+func TestHTTPFetcher_OversizedIconIsAnError(t *testing.T) {
+	srv := iconSetServer(t, map[string]struct {
+		code int
+		body string
+	}{
+		"/svg/huge.svg": {200, strings.Repeat("x", maxIconBytes+1)},
+		"/svg/edge.svg": {200, strings.Repeat("x", maxIconBytes)},
+	})
+	f := &HTTPFetcher{BaseURL: srv.URL, Client: srv.Client()}
+
+	if _, _, found, err := f.Fetch(context.Background(), "huge"); err == nil || found {
+		t.Errorf("found=%v err=%v, want an error for a body past the cap", found, err)
+	}
+	if data, _, found, err := f.Fetch(context.Background(), "edge"); err != nil || !found || len(data) != maxIconBytes {
+		t.Errorf("a body exactly at the cap must pass: found=%v err=%v len=%d", found, err, len(data))
 	}
 }

@@ -2,8 +2,10 @@ package ui
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/polandy/skipper-cd/internal/autosync"
 )
@@ -42,6 +44,10 @@ func AutosyncHandler(ctrl *autosync.Controller, order func() []string, onChange,
 			case "stack":
 				if req.Stack == "" {
 					http.Error(w, "stack is required when scope is \"stack\"", http.StatusBadRequest)
+					return
+				}
+				if !slices.Contains(order(), req.Stack) {
+					http.Error(w, fmt.Sprintf("unknown stack %q", req.Stack), http.StatusNotFound)
 					return
 				}
 				ctrl.SetStack(req.Stack, &enabled)

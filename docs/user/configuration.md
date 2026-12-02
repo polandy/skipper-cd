@@ -349,6 +349,10 @@ If the restored version is *also* unhealthy, the failure was probably not the ne
 | `timeout_seconds` | int | no | derived | Wait budget for the containers and deadline of the HTTP probe. Omitted or `0`: derived from the compose healthchecks as described above (at least 60). |
 | `url` | string | no | — | HTTP(S) URL probed **from the host** after a successful `up`; must answer 2xx within `timeout_seconds`. Omit to rely on the container's compose `healthcheck:` alone (the exposure-free path). |
 
+## Rollback and `include:` / `extends:`
+
+A rollback restores only the stack's compose file from the previous commit, into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly.
+
 ## Disabling rollback
 
 Rollback is on by default. For a **stateful stack that runs irreversible, forward-only migrations**, reverting the compose file over already-migrated data is usually worse than the failed deploy — so you can turn rollback off and have a failure **fail loud** instead:
@@ -392,7 +396,7 @@ A change whose new version **failed after it started** — `up` failed, a [healt
 
 A hold is released by:
 
-- **A new push that changes the stack** — any tracked input (compose file, env files, vars file, watched dirs, Dockerfiles, the stack's deploy config). The new version deploys as usual.
+- **A new push that changes the stack** — any tracked input (compose file, env files, vars file, watched dirs, Dockerfiles, `include:`/`extends:` files, the stack's deploy config). The new version deploys as usual.
 - **A retry** — the **retry** button in the stack's detail in the Stacks view (or in the detail of the failed deploy in the Deploys view), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
 - A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again.
 
@@ -450,7 +454,7 @@ stacks:
 - Each rolled service must **name a service defined in the stack's `docker-compose.yml`**, **publish no host `ports:`** (two replicas would collide on the port — route it through the proxy), set no fixed **`container_name:`** (compose cannot scale a named container), and define a compose **`healthcheck:`** (the readiness signal). These are checked at deploy time, and in **stack-discovery mode** also at discovery — every sync, before any deploy — so a mistake surfaces in the Stacks view immediately (since `rollout` is not hash-tracked, an edit alone would otherwise not redeploy to reveal it).
 - **`drain_seconds`** waits that many seconds after the new container is healthy before removing the old one, so the proxy can start routing to the new container while the old is still up (the equivalent of `docker-rollout`'s `--wait-after-healthy`). With Traefik, adding a **retry** middleware to the service as well makes a cutover drop from seconds of `502`s (in-place recreate) to at most a single sub-second blip.
 - Only listed services roll. Everything else — databases, anything with a volume lock or a published port — recreates in place as usual.
-- **Failure is zero-downtime too:** if the new container turns `unhealthy` (or exits non-zero), skipper removes it at once and leaves the old one serving. The deploy is reported as `rolled_back`.
+- **Failure is zero-downtime too:** if the new container turns `unhealthy` (or exits non-zero), skipper removes it at once and leaves the old one serving. The deploy is reported as `rolled_back`. This holds when the failing service is the first one rolled. If earlier services were already switched to the new version, the old containers of those are gone: skipper then restores the previous compose file like any [rollback](#health-check-gated-rollback) (or, with [rollback disabled](#disabling-rollback), fails the deploy naming the services already switched).
 - **A canary still starting when the timeout runs out** is not removed: it may only be slow. The deploy is marked `failed` and [held](#held-changes), the old container keeps serving, and the canary keeps running beside it — once healthy, the proxy serves both. Retry with `POST /api/stacks/<stack>/retry` to finish the cutover (it drains the old container and the earlier canary), or push a fix.
 - **`health_timeout_seconds`** defaults to the stack's health-gate timeout, else the [wait budget](#health-check-gated-rollback) derived from the compose healthchecks (at least 60 seconds). A value below that budget logs the same warning as a short `deploy_health_check.timeout_seconds`.
 - `rollout` is **not** hash-tracked: switching a service to/from rollout does not itself redeploy.
@@ -487,7 +491,7 @@ The `vars_file` and every `env_files` entry use the same format, and a file that
 
 ### File limits
 
-Every file skipper reads from a stack — the compose file, env files, the vars file, Dockerfiles and the contents of `watch_dirs` — must be a regular file. A symlink is followed (an absolute env file may point at a host secret), but its target must be a regular file too; a FIFO, a device or a directory fails that stack's deploy. A compose file may be at most 1 MB and any other tracked file at most 64 MB.
+Every file skipper reads from a stack — the compose file, env files, the vars file, Dockerfiles, `include:`/`extends:` files and the contents of `watch_dirs` — must be a regular file. A symlink is followed (an absolute env file may point at a host secret), but its target must be a regular file too; a FIFO, a device or a directory fails that stack's deploy. A compose file may be at most 1 MB and any other tracked file at most 64 MB.
 
 ## Service Icons
 
@@ -719,7 +723,7 @@ peers:
 ```
 
 - **Only the primary needs `peers`.** A peer needs no extra config — just `ui_enabled: true` (it already serves the read API) and to be reachable from the primary.
-- `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN.
+- `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN (`http(s)://host:port`; a URL with credentials is rejected).
 - `host_name` is the primary's own label (defaults to the OS hostname); set it to match how the hosts name each other.
 - **What you get:** the Deploys and Stacks views merge every host's rows, each tagged with a colour **host dot**. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a host dot to isolate the view to that host; click again to clear. The filter is remembered per browser.
 - **Read-only peers.** Peer rows mirror state only — clicking one shows that deploy's commit, its **containers/health**, its **container logs**, its app link and diff (all loaded from the peer), but no local actions. To watch a peer deploy live or see its full history, open its own UI from the Hosts control.

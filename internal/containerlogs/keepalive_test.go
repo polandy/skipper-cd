@@ -56,6 +56,12 @@ func (c *clientWriter) FlushError() error {
 	return nil
 }
 
+func (c *clientWriter) flushCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.flushes
+}
+
 func (c *clientWriter) body() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -126,8 +132,8 @@ func TestHandler_KeepaliveWritesAFrameWhileTheClientReads(t *testing.T) {
 
 	<-bs.started
 	tick <- time.Time{}
-	// The frame is written before its flush signals; wait on that signal.
-	for !strings.Contains(w.body(), ": keepalive") {
+	// The frame is written before its flush is counted; wait for the opening and the keepalive flush, or the stall below could fail the keepalive's own flush.
+	for w.flushCount() < 2 {
 		select {
 		case <-w.wrote:
 		case <-time.After(testTimeout):
@@ -143,7 +149,15 @@ func TestHandler_KeepaliveWritesAFrameWhileTheClientReads(t *testing.T) {
 	w.mu.Lock()
 	w.okFlushes = 0
 	w.mu.Unlock()
-	tick <- time.Time{}
+	if !strings.Contains(w.body(), ": keepalive") {
+		t.Fatalf("no keepalive frame, body %q", w.body())
+	}
+	select {
+	case tick <- time.Time{}:
+	case <-done:
+	case <-time.After(testTimeout):
+		t.Fatal("the keepalive loop took no second tick")
+	}
 	waitDone(t, done, "handler did not end")
 }
 

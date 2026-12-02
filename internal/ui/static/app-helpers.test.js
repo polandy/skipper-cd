@@ -2723,3 +2723,27 @@ test('rowKeyIndex ignores other keys, an empty list and a row outside it', () =>
   assert.equal(h.rowKeyIndex('ArrowDown', -1, 3), -1);
   assert.equal(h.rowKeyIndex('ArrowDown', 3, 3), -1);
 });
+
+test('httpURL lets only http(s) through', () => {
+  assert.equal(h.httpURL('http://host-b:8001'), 'http://host-b:8001');
+  assert.equal(h.httpURL('HTTPS://host-b'), 'HTTPS://host-b');
+  assert.equal(h.httpURL('javascript:alert(1)'), '');
+  assert.equal(h.httpURL('ftp://host-b'), '');
+  assert.equal(h.httpURL(''), '');
+  assert.equal(h.httpURL(null), '');
+});
+
+test('matchRanges finds every case-insensitive hit and escapes the query', () => {
+  assert.deepEqual(h.matchRanges('Error: error', 'ERROR'), [
+    { start: 0, end: 5 },
+    { start: 7, end: 12 },
+  ]);
+  assert.deepEqual(h.matchRanges('a.c abc', 'a.c'), [{ start: 0, end: 3 }]);
+  assert.deepEqual(h.matchRanges('x', ''), []);
+  assert.deepEqual(h.matchRanges('nothing', 'zzz'), []);
+});
+
+test('matchRanges keeps indices right where lowercasing changes the length', () => {
+  // 'İ'.toLowerCase() is two code units, which shifted every later index.
+  assert.deepEqual(h.matchRanges('İİ error', 'error'), [{ start: 3, end: 8 }]);
+});
