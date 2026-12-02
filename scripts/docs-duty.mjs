@@ -15,7 +15,7 @@ export function checkDocsDuty({ files, body, rules = loadRules() }) {
   if (EXCEPTION_RE.test(body ?? '')) return [];
   const problems = [];
   for (const rule of rules) {
-    const code = files.filter((f) => !TEST_RE.test(f) && rule.code.some((c) => matches(f, c)));
+    const code = files.filter((f) => !TEST_RE.test(f) && rule.code.some((c) => matches(f, c)) && !(rule.except ?? []).some((e) => matches(f, e)));
     if (code.length === 0) continue;
     if (files.some((f) => rule.docs.some((d) => matches(f, d)))) continue;
     problems.push(`docs: ${code[0]}${code.length > 1 ? ` (+${code.length - 1})` : ''} changed without ${rule.docs.join(' or ')}; update it, or add a "Docs-Unchanged: <reason>" line to the PR body`);

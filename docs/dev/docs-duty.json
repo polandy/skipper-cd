@@ -1,5 +1,5 @@
 {
-  "comment": "Code path prefix -> documents; a PR touching a code prefix (not tests) must change one of its docs (a doc ending in / is a prefix) or carry a 'Docs-Unchanged: <reason>' line in the body. Checked by scripts/check-pr.mjs.",
+  "comment": "Code path prefix -> documents; a PR touching a code prefix (not tests) must change one of its docs (a doc ending in / is a prefix; 'except' lists dev-only files that do not count) or carry a 'Docs-Unchanged: <reason>' line in the body. Checked by scripts/check-pr.mjs.",
   "rules": [
     { "code": ["internal/config/"], "docs": ["docs/user/configuration.md", "docs/dev/adr/"] },
     { "code": ["internal/deploy/", "internal/compose/", "internal/git/"], "docs": ["docs/user/configuration.md", "docs/user/docker.md", "docs/user/state.md", "docs/user/nixos.md", "docs/dev/adr/", "docs/dev/zero-downtime-rollout-spec.md", "docs/dev/deploy-hooks-spec.md"] },
@@ -13,6 +13,6 @@
     { "code": ["internal/peers/"], "docs": ["docs/dev/multi-host-spec.md", "docs/dev/adr/0048-multi-host-federated-ui.md"] },
     { "code": ["internal/icons/"], "docs": ["docs/dev/service-icons-spec.md", "docs/user/configuration.md"] },
     { "code": ["internal/applink/"], "docs": ["docs/dev/traefik-app-links-spec.md"] },
-    { "code": ["internal/ui/static/"], "docs": ["internal/ui/UI_SPEC.md"] }
+    { "code": ["internal/ui/static/"], "except": ["internal/ui/static/package.json", "internal/ui/static/package-lock.json", "internal/ui/static/eslint.config.js", "internal/ui/static/.prettierrc.json", "internal/ui/static/.prettierignore", "internal/ui/static/.gitignore"], "docs": ["internal/ui/UI_SPEC.md"] }
   ]
 }

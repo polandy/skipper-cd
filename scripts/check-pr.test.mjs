@@ -65,6 +65,13 @@ test('bots are exempt', () => {
 
 test('all problems are reported together', () => {
   assert.equal(run({ title: 'x', body: '', files: ['internal/ui/static/app.css', 'internal/ui/UI_SPEC.md'] }).length, 3);
+  assert.equal(run({ title: 'x', body: '', files: ['internal/ui/static/app.css'] }).length, 4);
+});
+
+test('docs duty: dev-only UI files need no UI_SPEC change', () => {
+  const files = ['internal/ui/static/package.json', 'internal/ui/static/package-lock.json', 'internal/ui/static/eslint.config.js'];
+  assert.deepEqual(run({ files }), []);
+  assert.equal(run({ files: [...files, 'internal/ui/static/app-roster.js'] }).filter((m) => /^docs:/.test(m)).length, 1);
 });
 
 test('docs duty: mapped code without its document is rejected, with the document or an exception it passes', () => {
@@ -95,7 +102,7 @@ test('docs duty: every mapped code prefix and document exists', async () => {
   const { loadRules } = await import('./docs-duty.mjs');
   const root = new URL('../', import.meta.url);
   for (const rule of loadRules()) {
-    for (const entry of [...rule.code, ...rule.docs]) {
+    for (const entry of [...rule.code, ...rule.docs, ...(rule.except ?? [])]) {
       const path = new URL(entry, root);
       assert.ok(existsSync(path), `${entry} does not exist; fix docs/dev/docs-duty.json`);
       assert.equal(statSync(path).isDirectory(), entry.endsWith('/'), entry);
