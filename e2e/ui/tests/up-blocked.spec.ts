@@ -1,15 +1,7 @@
 import { test, expect } from '../fixtures/test';
 
-// Maske P: blocked rows (ADR-0032) + hostile-name escaping. See
-// docs/dev/e2e-tests.md §4.17.
-//
-// `app` depends on a stack whose name contains markup (`dep<img>x` — legal as a
-// directory and stack name). The stub fails the dependency's redeploy (up #3:
-// startup deploys are #1/#2), so the run blocks `app` with the reason
-// `blocked by dep<img>x`. The UI must render that reason — and the stack name
-// itself — as literal text, never as markup: in stack-discovery mode
-// (ADR-0034) stack names come from the deploy repo, so a name must not be able
-// to inject elements into the page. Behaviour-only (no snapshot).
+// Maske P: blocked rows (ADR-0032) + hostile-name escaping. See docs/dev/e2e-tests.md §4.17.
+// `app` depends on a stack named `dep<img>x`; its failing redeploy (up #3; the two startup deploys are #1/#2) blocks `app`. Stack names come from the deploy repo (ADR-0034), so both must render as literal text. Behaviour-only (no snapshot).
 
 const DEP = 'dep<img>x';
 
@@ -28,7 +20,6 @@ test.describe('UP1: blocked row renders the dependency reason as text', () => {
   }) => {
     await page.goto(`${skipper.baseURL}/`);
 
-    // Change both stacks; the dependency deploys first and its `up` fails.
     skipper.setStackImage(DEP, '1.26');
     skipper.setStackImage('app', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
@@ -36,22 +27,18 @@ test.describe('UP1: blocked row renders the dependency reason as text', () => {
     const blocked = page.locator('[data-testid="deploy-row"][data-stack="app"][data-status="blocked"]');
     await expect(blocked).toHaveCount(1);
 
-    // The cause line names the failed dependency — as text. An unescaped name
-    // would inject a real <img> element and swallow the markup from the label.
+    // An unescaped name would inject a real <img> and swallow the markup from the label.
     const cause = blocked.locator('[data-testid="cause-line"]');
     await expect(cause).toHaveText(`blocked by ${DEP}`);
     await expect(cause).toHaveAttribute('title', `blocked by ${DEP}`);
     await expect(cause.locator('img')).toHaveCount(0);
 
-    // The dependency's own row renders the hostile name literally too.
     const depRow = page.locator(`[data-testid="deploy-row"][data-stack="${DEP}"]`).first();
     await expect(depRow.locator('.stack-name')).toHaveText(DEP);
   });
 });
 
-// UP2 — the cause must not cost the row its identity. It sits on its own line
-// under the stack name rather than beside it, so the name stays whole at every
-// width and the cause ellipsises inside its own line.
+// UP2 — the cause sits on its own line under the stack name, so the name stays whole at every width and the cause ellipsises.
 test.describe('UP2: the cause line sits under the stack name', () => {
   test.use({
     startOptions: {
@@ -64,16 +51,13 @@ test.describe('UP2: the cause line sits under the stack name', () => {
   test('the name stays whole above its cause at every width', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
 
-    // Same trigger as UP1: change both stacks so the dependency's `up` fails
-    // and `app` is held back. Locating by data-status waits for that row rather
-    // than picking whichever row is newest at the time.
+    // Same trigger as UP1; locating by data-status waits for that row instead of taking the newest.
     skipper.setStackImage(DEP, '1.26');
     skipper.setStackImage('app', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
 
     const blocked = page.locator('[data-testid="deploy-row"][data-stack="app"][data-status="blocked"]');
     await expect(blocked).toHaveCount(1);
-    // The entrance scales the row, which shrinks the rect clipped() compares against.
     await expect(blocked).not.toHaveClass(/\bnew-row\b/);
 
     const name = blocked.locator('.stack-name');

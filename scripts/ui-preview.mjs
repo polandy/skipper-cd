@@ -1,22 +1,6 @@
-// ui-preview — boot a seeded skipper-cd instance for manually eyeballing the web
-// UI (`make ui-preview`, or `PORT=3000 node scripts/ui-preview.mjs`).
-//
-// It builds the binary from the current checkout, stands up a throwaway origin
-// repo + a stub `docker` on PATH + a config, launches skipper, and seeds every
-// state the UI can render — deploys that succeed, fail, roll back, queue and
-// block, health that is healthy / degraded / stopped, a self-heal, a parked
-// stack, orphans, app links and a second host. Then it prints the URL and stays
-// up until Ctrl-C, cleaning up its temp dir on exit. No docker, no network, no
-// node_modules — just Node + git + the Go toolchain.
-//
-// This is a deliberately self-contained twin of the Playwright launcher
-// (e2e/ui/fixtures/harness.ts). That harness — driven by Playwright's TS loader
-// — remains the authoritative, asserted way skipper is booted for tests; this
-// script trades a little duplication for zero toolchain dependencies so anyone
-// can spin up the UI with one command. The two configs are deliberately not
-// shared: the harness's is option-driven (one shape per mask), this one is a
-// fixed scenario. What keeps this one honest is the `-validate` call below,
-// not a rule about staying in sync.
+// ui-preview — boot a seeded skipper-cd instance (stub docker, local origin, every UI state) for
+// eyeballing the web UI (`make ui-preview`). Needs only Node, git and Go.
+// A deliberate dependency-free twin of e2e/ui/fixtures/harness.ts; the `-validate` call keeps its config honest.
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createServer as createHttpServer } from 'node:http';
@@ -29,44 +13,24 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 let PORT = Number(process.env.PORT || 3000);
-// --smoke: seed as usual, assert the result, clean up and exit instead of
-// serving. CI runs this as skipper's startup smoke test — nothing else asserts
-// that the binary boots and serves with a full-featured config (discovery,
-// peers, hooks, icons, health watch, self-heal together), and it doubles as the
-// guard that this fixture still produces the spread it advertises.
+// --smoke: seed, assert, exit. CI's only boot test with a full-featured config.
 const SMOKE = process.argv.includes('--smoke');
 const SECRET = 'ui-preview-secret';
-// The four happy-path stacks the image-delta demos push through, plus the
-// three that exist to make every failure badge reachable locally (see the
-// pushed changes at the bottom).
+// Happy-path image-delta demos, then the stacks that make every failure badge reachable.
 const stacks = ['immich', 'nextcloud', 'paperless', 'gitea'];
 const failureStacks = ['vaultwarden', 'wiki', 'backup', 'monitoring', 'syncthing'];
 
-// Stub docker: records nothing, succeeds at everything, and answers the
-// reads — the health poller's batched `ps` + `inspect` (ADR-0069) from the
-// per-stack health-*.tsv container tables, `compose ps --format json` per
-// stack for the deploy path's running-image read, bare
-// `docker ps -a` (orphan detection, ADR-0036), bare `docker ps` without `-a`
-// (app-link detection, ADR-0041) and `docker inspect` (its label lookup) —
-// from shared listings. Mirrors the harness's stub (minus the test hooks).
-// A single `case` per subcommand is nested under a `compose` check: matching
-// " compose " and (e.g.) " ps " as separate single-segment globs avoids the
-// overlapping-space trap where `*" compose "*" ps "*` fails to match the
-// adjacent "compose ps". `docker ps -a` (orphans) and `docker ps` without
-// `-a` (app-link) share the outer "ps" match, so `-a` distinguishes them.
+// Stub docker: succeeds at everything and answers the reads (health poller ADR-0069, orphans ADR-0036,
+// app links ADR-0041) from seeded files. Subcommands nest under a `compose` check because
+// `*" compose "*" ps "*` would miss the adjacent "compose ps" (the overlapping-space trap).
 const stubDocker = `#!/bin/sh
 case " $* " in
   *" compose "*)
     case " $* " in
       *" up "*)
-        # Every up is logged by stack, so the seeding can tell when self-heal's
-        # corrective redeploy has run.
+        # Logged so the seeding can tell when self-heal's redeploy has run.
         basename "$(pwd)" >> "$STUB_FAIL_DIR/../ups.log"
-        # Failure switch: a file named after the stack in $STUB_FAIL_DIR makes
-        # its \`up\` fail, so the preview can show a real failed/rolled-back
-        # deploy instead of only the happy path. A file whose content is "once"
-        # is consumed on first use, so the deploy fails but the rollback's own
-        # \`up\` succeeds — which is what turns the row into rolled_back.
+        # A file named after the stack fails its up; content "once" is consumed so the rollback's up succeeds.
         f="$STUB_FAIL_DIR/$(basename "$(pwd)")"
         if [ -f "$f" ]; then
           [ "$(cat "$f")" = "once" ] && rm -f "$f"
@@ -76,8 +40,7 @@ case " $* " in
         exit 0 ;;
       *" logs "*)
         svc="$(basename "$(pwd)")"
-        # Merged (whole-stack) reads keep the compose service prefix; a single
-        # service is invoked with --no-log-prefix, so drop it there.
+        # A single-service read passes --no-log-prefix.
         pfx="\${svc}-1  | "
         case " $* " in *" --no-log-prefix "*) pfx="" ;; esac
         ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -96,14 +59,12 @@ case " $* " in
         esac
         exit 0 ;;
       *" images "*)
-        # \`compose images --format json\` — the second half of the
-        # running-image read (ADR-0053): ContainerName + image ID.
+        # Second half of the running-image read (ADR-0053).
         f="$STUB_PS_DIR/$(basename "$(pwd)")-images.json"
         [ -f "$f" ] && cat "$f"
         exit 0 ;;
       *" ps --all --format json "*)
-        # The deploy's readiness wait (ADR-0072): no output reads as ready,
-        # so a seeded unhealthy container stays a deployed-yet-unhealthy row.
+        # Readiness wait (ADR-0072): no output reads as ready, so seeded unhealthy rows still deploy.
         exit 0 ;;
       *" ps "*)
         f="$STUB_PS_DIR/$(basename "$(pwd)").json"
@@ -121,10 +82,7 @@ case " $* " in
     [ -f "$STUB_PS_DIR/volumes.txt" ] && cat "$STUB_PS_DIR/volumes.txt"
     exit 0 ;;
   *" image inspect "*)
-    # \`docker image inspect --format {{json .RepoDigests}} <name>\` — the
-    # local half of the update check's digest comparison (ADR-0054). Matched
-    # as one adjacent-word glob — two separate " image " / " inspect " globs
-    # would hit the overlapping-space trap described above.
+    # Local RepoDigests for the update check (ADR-0054); one glob to dodge the overlapping-space trap.
     for last; do :; done
     f="$STUB_PS_DIR/rd-$(printf %s "$last" | tr '/:' '__').json"
     if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi
@@ -133,9 +91,7 @@ case " $* " in
     shift 3 2>/dev/null # drop "inspect" "--format" "{{json .Config.Labels}}"
     for id in "$@"; do
       f="$STUB_PS_DIR/labels-$id.json"
-      # A trailing newline per entry: real docker inspect emits one templated
-      # line per container, but the seeded label files (no trailing newline)
-      # would otherwise glue two containers' JSON onto a single invalid line.
+      # One line per container, like real docker inspect; the seeded files lack a newline.
       if [ -f "$f" ]; then cat "$f"; echo; else echo null; fi
     done
     exit 0 ;;
@@ -175,10 +131,7 @@ async function webhook() {
   });
   return resp.status;
 }
-// settled waits until a stack has a terminal record in its durable audit log
-// (ADR-0033) — the deploy actually finished. The seeding used to sleep a fixed
-// 1.5s per push, which immich's `sleep 4` pre_deploy hook already outran, so
-// the next push landed mid-run; polling the outcome is both faster and correct.
+// settled waits until a stack has `want` terminal audit records (ADR-0033); a fixed sleep was outrun by hooks.
 async function settled(stack, want) {
   for (let i = 0; i < 300; i++) {
     try {
@@ -189,9 +142,7 @@ async function settled(stack, want) {
   }
   console.error(`[ui-preview] warning: ${stack} did not settle in time; seeding continues`);
 }
-// repeated waits until a stack's newest record has absorbed `want` occurrences
-// (ADR-0056). A repeat does not add a record, so the record count settled()
-// polls stops moving — the count on the record is the signal instead.
+// repeated waits for the newest record's repeat_count, since a repeat adds no record (ADR-0056).
 async function repeated(stack, want) {
   for (let i = 0; i < 300; i++) {
     try {
@@ -257,9 +208,7 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
-// Build the binary from this checkout, so the preview always reflects the code
-// you are on. Version/commit are stamped like the real builds so the header
-// renders a `v… · <commit>` identity.
+// Stamped like a release so the header renders a version · commit identity.
 console.error('[ui-preview] building skipper from the current checkout…');
 const commit = execFileSync('git', ['-C', repoRoot, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
 execFileSync(
@@ -268,14 +217,8 @@ execFileSync(
   { cwd: repoRoot, stdio: 'inherit' },
 );
 
-// Local registry stub (ADR-0054): answers the update check's two read-only
-// questions for the demo repos — gitea has a newer same-shape tag upstream
-// (1.22.3 → 1.22.6), nextcloud's running tag was rebuilt (its digest moved).
-// The demo composes point these two images at it via the 127.0.0.1 host
-// prefix (a loopback registry is plain HTTP, like docker treats localhost
-// registries); the visible chips only ever show the tag, so the prefix does
-// not change what the UI renders. Every other registry is unreachable (the
-// refused proxy skipper is started with).
+// Registry stub for the update check (ADR-0054): gitea has a newer tag, nextcloud's tag was rebuilt.
+// Loopback registries are plain HTTP; every other registry is unreachable via the refused proxy.
 const NEXTCLOUD_REG_DIGEST = 'sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 const regTags = {
   'gitea/gitea': ['1.21.0', '1.22.3', '1.22.6', 'latest'],
@@ -300,17 +243,12 @@ const regPort = await freePort();
 await new Promise((r) => registryServer.listen(regPort, '127.0.0.1', r));
 const regHost = `127.0.0.1:${regPort}`;
 
-// Origin repo: one committed compose (+ a coloured icon) per stack.
 git(base, 'init', '-b', 'main', origin);
 const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#7aa2f7"><rect width="24" height="24" rx="5"/></svg>';
-// Real-world compose shapes (multi-service, realistic images) so the per-service
-// image delta shows meaningful service labels: immich is multi-service (a deploy
-// names several changed services + the "+N more" cap), paperless is digest-pinned
-// (a same-tag rebuild exercises the digest path).
+// Realistic multi-service shapes so the per-service image delta has meaningful labels.
 const composeYaml = (services) =>
   'services:\n' + services.map(([svc, image]) => `  ${svc}:\n    image: ${image}\n`).join('');
-// paperless webserver is digest-pinned so a later same-tag rebuild (below) moves
-// only the digest — the image delta then shows the shared tag + short digests.
+// Digest-pinned so a later same-tag rebuild moves only the digest.
 const PAPERLESS_DIGEST_OLD = 'sha256:1111111111111111111111111111111111111111111111111111111111111111';
 const initCompose = {
   immich: composeYaml([
@@ -339,27 +277,20 @@ for (const n of stacks) {
   writeFileSync(join(origin, n, 'docker-compose.yml'), initCompose[n]);
   writeFileSync(join(origin, n, 'icon.svg'), icon);
 }
-// The failure-demo stacks: ordinary single-service composes. What makes each
-// interesting is its override in the config below plus the pushed change at the
-// bottom, not its contents.
+// Failure demos: plain composes; their overrides and pushes below make them interesting.
 for (const n of failureStacks) {
   mkdirSync(join(origin, n), { recursive: true });
   writeFileSync(join(origin, n, 'docker-compose.yml'), composeYaml([['app', `${n}:1.0.0`]]));
   writeFileSync(join(origin, n, 'icon.svg'), icon);
 }
-// A parked stack: a real compose directory kept out of deploys via
-// disabled: true in the repo skipper.yaml — so the roster shows a disabled row.
+// Parked via disabled: true below, so the roster shows a disabled row.
 mkdirSync(join(origin, 'experiments'), { recursive: true });
 writeFileSync(join(origin, 'experiments', 'docker-compose.yml'), composeYaml([['app', 'alpine:3.20']]));
 writeFileSync(join(origin, 'experiments', 'icon.svg'), icon);
 git(origin, 'add', '.');
 git(origin, 'commit', '-m', 'initial');
 
-// Multi-host fan-in (ADR-0048): stand up a stub peer serving the read API
-// (/api/v1/snapshot + /api/audit) so the merged view, Host column, per-host
-// colours and Hosts filter render with real cross-host data. A second peer is
-// pointed at a dead port to exercise the unreachable/offline path. Keeping the
-// stub here (rather than a full second skipper) keeps the preview lightweight.
+// Multi-host fan-in (ADR-0048): a stub peer serving the read API, plus a dead-port peer for the offline path.
 const peerAudit = (stack, minsAgo, status, files) => ({
   stack,
   timestamp: new Date(Date.now() - minsAgo * 60000).toISOString(),
@@ -385,23 +316,18 @@ const peerBData = {
         peerRoster('worker', '', 0), // discovered but never deployed
       ],
       disabled: [],
-      // A peer tracks its own deploy repo, so its commit SHAs link to its own
-      // forge — a different host than the primary's, on purpose.
+      // A different forge than the primary's, on purpose.
       repo_web_url: 'https://forge.host-b.example/ops/deploy',
-      // The peer's own update check (ADR-0054), fanned in with its roster: its
-      // gitea lags further behind than the primary's.
+      // Its gitea lags further behind than the primary's (ADR-0054).
       updates: {
         stacks: { gitea: { gitea: { running: '1.22.1', latest: '1.22.6' } } },
         checked_at: new Date(Date.now() - 8 * 60000).toISOString(),
       },
     },
-    // Fanned-in health/healthwatch/app_links (ADR-0048) so peer rows reach the
-    // same containers/app-link parity the primary shows for its own stacks.
+    // Fanned in so peer rows match the primary's containers and app links (ADR-0048).
     health: {
       stacks: {
-        // A peer's services carry their running image too, so a peer row shows the
-        // same version cell the primary's own rows do (the fan-in forwards health
-        // verbatim).
+        // Running images too, so peer rows get a version cell.
         gitea: { status: 'healthy', services: [{ name: 'gitea', image: 'gitea/gitea:1.22.1', state: 'running', status: 'healthy' }] },
         postgres: { status: 'unhealthy', services: [{ name: 'db', image: 'postgres:16', state: 'restarting', status: 'unhealthy' }] },
         cache: { status: 'healthy', services: [{ name: 'redis', image: 'redis:7.2', state: 'running', status: 'healthy' }] },
@@ -426,9 +352,7 @@ const peerBData = {
     peerAudit('worker', 40, 'failed', 3),
   ],
 };
-// Canned container-log frames the peer streams as SSE, keyed by stack/service —
-// what the primary's peer-logs proxy forwards so a peer's per-service log button
-// shows something (ADR-0048).
+// Canned SSE log frames per stack/service for the primary's peer-logs proxy (ADR-0048).
 const peerLogs = {
   'gitea/gitea': ['2026-07-23T09:59:58Z Server listening on :3000', '2026-07-23T10:00:02Z Repository indexer ready'],
   'postgres/db': ['2026-07-23T09:59:55Z database system is ready to accept connections', '2026-07-23T10:00:07Z checkpoint complete'],
@@ -456,25 +380,21 @@ const peerPort = await freePort();
 await new Promise((r) => peerServer.listen(peerPort, '127.0.0.1', r));
 const deadPeerPort = await freePort(); // nothing listens here → host-c is unreachable
 
-// A smoke run serves nothing, so a fixed port is only a way to collide with a
-// preview someone already has open — which is exactly when you would run it.
+// A smoke run must not collide with an open preview on the fixed port.
 if (SMOKE && !process.env.PORT) PORT = await freePort();
 
 const metricsPort = await freePort();
 const cfg =
   `repo_url: ${JSON.stringify(origin)}\n` +
   `repo_dir: ${JSON.stringify(repoDir)}\n` +
-  // The preview clones from a local path, which no forge URL can be derived
-  // from — set one so commit SHAs render as the links they are in production.
+  // A local clone has no derivable forge URL.
   `repo_web_url: "https://forge.host-a.example/ops/deploy"\n` +
-  // stacks_base_dir omitted: stacks live at the repo root, and the field is
-  // relative to repo_dir (ADR-0043/#180) — omitting it means the repo root.
+  // stacks_base_dir omitted: stacks live at the repo root.
   `branch: main\n` +
   `webhook_secret: ${JSON.stringify(SECRET)}\n` +
   `port: ${PORT}\n` +
   `metrics_port: ${metricsPort}\n` +
-  // Multi-host fan-in (ADR-0048): this instance is host-a; it fans in host-b
-  // (the stub above, reachable) and host-c (a dead port, unreachable).
+  // Multi-host fan-in (ADR-0048).
   `host_name: host-a\n` +
   `peers:\n` +
   `  - name: host-b\n    url: ${JSON.stringify(`http://127.0.0.1:${peerPort}`)}\n` +
@@ -483,32 +403,18 @@ const cfg =
   `ui_theme_switcher: true\n` +
   `runtime_health_poll_interval_seconds: 3\n` +
   `health_watch:\n  debounce_polls: 1\n` +
-  // Self-heal (ADR-0029) so a healed row and its drift panel are reachable. It
-  // is global because under discovery only the global flag activates the
-  // poller; the stacks that exist to *show* a degraded pill opt out below, so
-  // syncthing is the one it acts on. The long cooldown keeps that to one heal
-  // rather than one every few seconds.
+  // Self-heal (ADR-0029): global because only the global flag starts the poller under discovery;
+  // the health demos opt out so it heals syncthing once (long cooldown).
   `self_heal: true\nself_heal_min_unhealthy_polls: 2\nself_heal_cooldown_seconds: 3600\n` +
   `command_timeout_seconds: 120\n` +
-  // Reconcile off. The seeded failure states are deliberately transient in
-  // product terms — a rolled-back stack stays dirty and retries, a blocked one
-  // unblocks once its dependency succeeds — so a reconcile tick would quietly
-  // resolve them a few minutes after the preview starts and leave whoever opens
-  // it later looking at an all-green board. Deploys here come from the seeding's
-  // own webhooks, which is enough to keep the spread stable for the session.
+  // Reconcile off: a tick would resolve the seeded failure states into an all-green board.
   `reconcile_interval_seconds: 0\n` +
-  // Dead source_url → auto-match icon fetches fail fast; committed icon.svg
-  // overrides still resolve, so the preview stays fully offline.
+  // Dead source_url keeps icon fetches offline; committed icon.svg files still resolve.
   `icons:\n  cache_dir: ${JSON.stringify(join(base, 'icons'))}\n  source_url: "http://127.0.0.1:1"\n` +
-  // Stack discovery (ADR-0034): the stack set comes from the repo dirs. Per-stack
-  // overrides live in this one config's stacks: list (ADR-0043) — nextcloud keeps
-  // a deploy-health gate + hooks, immich has hooks, experiments is parked. The
-  // rest are discovered.
+  // Stack discovery (ADR-0034) with per-stack overrides (ADR-0043).
   `stack_discovery: true\n` +
   `stacks:\n` +
-  // nextcloud, gitea and paperless are the health-variety demos (unhealthy /
-  // unhealthy / stopped); self-heal would drive each back to a healed row and
-  // take its pill with it, so they opt out and syncthing is the one it heals.
+  // The health demos opt out of self-heal, which would otherwise erase their pills.
   `  - name: nextcloud\n    self_heal: false\n` +
   `    deploy_health_check:\n      timeout_seconds: 1\n` +
   `    hooks:\n      pre_deploy:\n        - "echo backing up nextcloud database"\n      post_deploy:\n        - "echo occ upgrade complete"\n` +
@@ -516,12 +422,7 @@ const cfg =
   `  - name: paperless\n    self_heal: false\n    update_check: false\n` +
   `  - name: immich\n    update_check: false\n` +
   `    hooks:\n      pre_deploy:\n        - "echo pausing backups"\n        - "sleep 4"\n      post_deploy:\n        - "echo verifying immich"\n` +
-  // vaultwarden's up fails once → the deploy fails and the rollback's own up
-  // succeeds, so the row lands on rolled_back with its error panel and diff.
-  // wiki opts out of rollback (ADR-0050) and fails every time → a plain failed
-  // row whose containers are deliberately left running. backup depends on
-  // vaultwarden, so the same run holds it back → blocked. (monitoring is paused
-  // at runtime further down, once the rest has been seeded.)
+  // vaultwarden → rolled_back, wiki (rollback off, ADR-0050) → failed, backup → blocked behind vaultwarden.
   `  - name: backup\n    depends_on: ["vaultwarden"]\n    update_check: false\n` +
   `  - name: wiki\n    rollback: false\n    update_check: false\n` +
   `  - name: vaultwarden\n    update_check: false\n` +
@@ -531,10 +432,7 @@ const cfg =
 const cfgPath = join(base, 'skipper.yml');
 writeFileSync(cfgPath, cfg);
 
-// Check the config with the binary that is about to read it. This fixture is a
-// hand-written config living outside anything CI exercises, so it drifts when a
-// key is renamed — it silently did for two releases. `-validate` turns that into
-// one actionable line here rather than a startup failure three steps later.
+// A renamed key once broke this hand-written config silently for two releases.
 try {
   execFileSync(bin, ['-config', cfgPath, '-validate'], { stdio: 'pipe' });
 } catch (err) {
@@ -544,24 +442,10 @@ try {
   process.exit(1);
 }
 
-// Health: healthy / degraded / stopped, so the pills and panel show variety.
-// nextcloud and gitea are deployed yet unhealthy (the ADR-0027 case: a green
-// deploy whose container crash-looped afterwards) so the health beacon +
-// attention band have landable rows to jump to; paperless is stopped.
-// Each container also reports the Image it runs — what the Stacks view shows as
-// the service's live version (and what the roster row's lead version is picked
-// from): immich has two services mentioning the stack name (the shorter,
-// immich-server, leads), nextcloud's and gitea's leads are found via their image
-// repository, and paperless is digest-pinned on top of its tag.
-// Kept per stack so the images can *move*: a deploy's version delta is built
-// from what the containers report (ADR-0053), so a stub frozen at one version
-// makes every bump after the first report no change at all. Each stack starts on
-// the version its committed compose file names; `moveRunning` carries it to the
-// new one as part of the push that bumps it.
+// Health variety: nextcloud and gitea deployed yet unhealthy (ADR-0027), paperless stopped.
+// Kept mutable because the version delta comes from what containers report (ADR-0053).
 const running = {};
-// writeHealth seeds both reads of a stack's containers: the `compose ps` JSON
-// and the poller's container table (id, working_dir, service, /name, state,
-// health, exit code, image).
+// writeHealth seeds both the `compose ps` JSON and the poller's container table.
 const writeHealth = (n) => {
   writeFileSync(join(healthDir, `${n}.json`), JSON.stringify(running[n]));
   const table = running[n].map((s, i) =>
@@ -572,8 +456,7 @@ const setHealth = (n, svcs) => {
   running[n] = svcs;
   writeHealth(n);
 };
-// moveRunning re-images the named services, i.e. what their containers report
-// once the deploy about to be pushed has run.
+// moveRunning sets what the containers report once the next push has deployed.
 const moveRunning = (n, images) => {
   for (const svc of running[n]) {
     if (images[svc.Service]) svc.Image = images[svc.Service];
@@ -600,10 +483,7 @@ setHealth('paperless', [
     ExitCode: 0,
   },
 ]);
-// The failure-demo stacks report healthy containers running the version their
-// committed compose names, so their rows carry a version and a pill like any
-// other — only their deploy outcome is unusual. syncthing is the exception: it is seeded degraded, which
-// is what gives self-heal something to act on.
+// syncthing starts degraded so self-heal has something to act on.
 for (const n of ['vaultwarden', 'wiki', 'backup', 'monitoring']) {
   setHealth(n, [
     { Service: 'app', Name: `${n}-app-1`, Image: `${n}:1.0.0`, State: 'running', Health: 'healthy' },
@@ -617,10 +497,7 @@ setHealth('gitea', [
   { Service: 'db', Name: 'gitea-db-1', Image: 'postgres:16', State: 'running', Health: 'healthy' },
 ]);
 
-// Update-check demo data (ADR-0054): the \`compose images\` half of the
-// running-image read for the two demo stacks (the others deliberately record
-// none and are opted out below), and nextcloud's local RepoDigests — different
-// from what the registry stub advertises, so its running tag reads rebuilt.
+// Update-check data (ADR-0054); nextcloud's local digest differs from the registry's, so it reads rebuilt.
 writeFileSync(
   join(healthDir, 'gitea-images.json'),
   JSON.stringify([
@@ -639,11 +516,7 @@ writeFileSync(
   JSON.stringify([`${regHost}/nextcloud@sha256:1010101010101010101010101010101010101010101010101010101010101010`]),
 );
 
-// Orphan detection listing (one line per container, columns per psColumns:
-// project, working_dir, config_file, name, service, image, state, status,
-// ports): the four active stacks (matched + filtered as managed), a removed
-// stack still running under stacks_base_dir (orphaned + prunable, 2 containers —
-// one running, one exited), and a hand-started project outside it (unmanaged).
+// Orphans listing (psColumns order): managed stacks, a removed one still running, and an unmanaged project.
 const compose = (dir) => join(dir, 'docker-compose.yml');
 const orphanRow = (proj, dir, name, svc, image, state, status, ports) =>
   [proj, dir, compose(dir), name, svc, image, state, status, ports].join('\t');
@@ -657,16 +530,13 @@ writeFileSync(
   ].join('\n') + '\n',
 );
 
-// Named volumes per project (project<TAB>volume), for the orphan data-safety
-// note: the removed stack's data that prune keeps.
+// Named volumes for the orphan data-safety note.
 writeFileSync(
   join(healthDir, 'volumes.txt'),
   ['legacy-cache\tlegacy-cache_redis-data', 'legacy-cache\tlegacy-cache_backups', 'nextcloud\tnextcloud_data'].join('\n') + '\n',
 );
 
-// App-link detection (ADR-0041): nextcloud gets a single discovered host (icon =
-// a plain link), immich gets two via one variadic Host() call (icon = a popover)
-// — paperless/gitea carry no Traefik labels, so they show no icon at all.
+// App links (ADR-0041): one host for nextcloud (a link), two for immich (a popover).
 writeFileSync(
   join(healthDir, 'applink-ps.txt'),
   [`nextcloud-c1\t${join(repoDir, 'nextcloud')}`, `immich-c1\t${join(repoDir, 'immich')}`].join('\n') + '\n',
@@ -705,16 +575,11 @@ if (!(await healthy())) {
   process.exit(1);
 }
 console.error('[ui-preview] healthy — seeding deploys…');
-// healthz answers while the startup run is still converging (immich's pre_deploy
-// hook alone sleeps 4s). That run records each stack's baseline running images,
-// so a push landing mid-run moves them under it and the bump that follows has
-// nothing left to report.
+// healthz answers before the startup run settles; a push mid-run would erase the next bump's delta.
 for (const n of [...stacks, ...failureStacks]) await settled(n, 1);
 
 
-// Pushed changes → deploy rows carrying real git diffs + commit metadata, each
-// shaped to show a different image-delta case.
-// nextcloud: a single-service tag bump.
+// Each push shows a different image-delta case. nextcloud: a single-service tag bump.
 writeFileSync(
   join(origin, 'nextcloud', 'docker-compose.yml'),
   composeYaml([
@@ -727,9 +592,7 @@ git(origin, 'commit', '-am', 'feat(nextcloud): bump app to 30.0.2');
 moveRunning('nextcloud', { app: `${regHost}/nextcloud:30.0.2` });
 await webhook();
 await settled('nextcloud', 2);
-// immich: several services change across two commits in one deploy — the delta
-// names each changed service (four services → three chips + "+1 more"), and the
-// diff head shows the multi-commit range.
+// immich: two commits in one deploy, four services → three chips + "+1 more".
 writeFileSync(
   join(origin, 'immich', 'docker-compose.yml'),
   composeYaml([
@@ -758,8 +621,7 @@ moveRunning('immich', {
 });
 await webhook();
 await settled('immich', 2);
-// paperless: a same-tag rebuild — only the pinned digest of webserver moves, so
-// the delta shows the shared tag as context plus a short-digest old→new.
+// paperless: a same-tag rebuild, only the digest moves.
 const PAPERLESS_DIGEST_NEW = 'sha256:2222222222222222222222222222222222222222222222222222222222222222';
 writeFileSync(
   join(origin, 'paperless', 'docker-compose.yml'),
@@ -774,10 +636,7 @@ moveRunning('paperless', { webserver: `ghcr.io/paperless-ngx/paperless-ngx:2.13.
 await webhook();
 await settled('paperless', 2);
 
-// nextcloud again: a change that carries no new image — the db service gains two
-// environment variables. This is the case the Changes column exists for: the row
-// names the one container the change reached, where the file count alone said
-// only "1 file".
+// nextcloud again: no new image, so the Changes column names the container the change reached.
 writeFileSync(
   join(origin, 'nextcloud', 'docker-compose.yml'),
   composeYaml([
@@ -793,10 +652,7 @@ git(origin, 'commit', '-am', 'feat(nextcloud): tune postgres connections and buf
 await webhook();
 await settled('nextcloud', 3);
 
-// gitea: a routine history — a run of identical converges, the shape a
-// long-lived stack actually has. It is what the deploy-history panel folds
-// (auditRowsHTML), so without it the fold is unreviewable here. Config-only
-// changes: the image never moves, so this stays a run of plain successes.
+// gitea: a run of plain converges for the deploy-history fold (auditRowsHTML).
 const GITEA_ROUTINE_CONVERGES = 6;
 for (let i = 1; i <= GITEA_ROUTINE_CONVERGES; i++) {
   writeFileSync(
@@ -809,12 +665,8 @@ for (let i = 1; i <= GITEA_ROUTINE_CONVERGES; i++) {
   await settled('gitea', 1 + i);
 }
 
-// A stack that leaves the deploy set (ADR-0036 amendment): deployed once, then
-// its directory is deleted and pushed → a `removed` row against that commit,
-// while its containers keep running and surface in the Orphans section (the
-// scripted `docker ps -a` listing above already runs legacy-cache). This has to
-// happen before the failure block below, whose outcomes any later push would
-// overwrite.
+// legacy-cache leaves the set → a `removed` row (ADR-0036 amendment). Must run before the failure
+// block, whose outcomes any later push would overwrite.
 mkdirSync(join(origin, 'legacy-cache'), { recursive: true });
 writeFileSync(
   join(origin, 'legacy-cache', 'docker-compose.yml'),
@@ -833,31 +685,14 @@ git(origin, 'commit', '-m', 'chore(legacy-cache): retire the cache stack');
 await webhook();
 await settled('legacy-cache', 2);
 
-// Failure states, so every badge the deploy log can render is reachable here
-// and not only in the e2e suite. One run produces all four, because a stack
-// that rolled back stays dirty by design and a later run would redeploy it —
-// successfully this time — and overwrite the outcome we want to show.
-//
-//   vaultwarden  up fails once → rollback restores the previous compose  → rolled_back
-//   wiki         up always fails, rollback: false                        → failed ×3
-//   backup       depends_on vaultwarden, which just failed               → blocked
-//   monitoring   paused through the API the autosync drawer calls        → queued
-//
-// The pause comes first but the commit base is already set by the pushes above,
-// so the rollback has a previous commit to restore. From here on the base stays
-// pinned, which is correct — a deferred change keeps its diff base until it
-// actually deploys.
+// Failure states come from one run, because a later run would redeploy a rolled-back stack successfully:
+//   vaultwarden → rolled_back, wiki → failed ×N, backup → blocked, monitoring (paused) → queued.
 await fetch(`http://127.0.0.1:${PORT}/api/autosync`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ scope: 'stack', stack: 'monitoring', enabled: false }),
 });
-// wiki first, and alone: it keeps failing the same way on every later sync —
-// the standing-failure shape that used to fill the history with one sentence
-// (ADR-0056) — so three pushes leave a counted repeat for the ×N marker to be
-// reviewable here. It has to run before the block below, whose pushes would
-// otherwise redeploy vaultwarden (its 'once' failure spent) into a success and
-// cost the preview its rolled_back row.
+// wiki first and alone: three pushes give a counted repeat (ADR-0056) without redeploying vaultwarden.
 writeFileSync(join(failDir, 'wiki'), 'always');
 for (let i = 1; i <= 3; i++) {
   writeFileSync(
@@ -879,9 +714,7 @@ await webhook();
 await settled('vaultwarden', 2);
 await repeated('wiki', 4);
 
-// Self-heal reports a heal only once the stack is seen healthy again (ADR-0029
-// amendment), so syncthing recovers after its corrective redeploy — its startup
-// up plus the heal's — and the healed row then says what it restored.
+// A heal is reported only once healthy again (ADR-0029 amendment): wait for the heal's up, then recover.
 for (let i = 0; i < 300; i++) {
   let ups = 0;
   try {
@@ -907,8 +740,6 @@ if (SMOKE) {
   if (roster.length !== stacks.length + failureStacks.length + 1) {
     fail(`roster has ${roster.length} stacks, expected ${stacks.length + failureStacks.length + 1}`);
   }
-  // The outcomes the audit log records, so the deploy log is showing more than
-  // a wall of green.
   const outcomes = new Set(roster.map((e) => e.last_status).filter(Boolean));
   for (const want of ['success', 'rolled_back', 'failed', 'healed']) {
     if (!outcomes.has(want)) fail(`no stack ended up ${want} (got ${[...outcomes].join(', ')})`);
@@ -931,8 +762,7 @@ if (SMOKE) {
     if (err.name !== 'TimeoutError') throw err;
   }
 
-  // The version delta a bump must show (ADR-0053) — an empty Changes cell is a
-  // silent failure, so it is asserted rather than eyeballed.
+  // An empty Changes cell is a silent failure (ADR-0053), so assert it.
   const bumped = replayed.find(
     (e) => e.stack === 'nextcloud' && e.image_changes?.some((c) => c.service === 'app' && c.new?.includes('30.0.2')),
   );
@@ -941,8 +771,7 @@ if (SMOKE) {
     fail(`nextcloud's bump reports no app version change (nextcloud deltas: ${JSON.stringify(seen)})`);
   }
 
-  // queued and blocked are deliberately not audit-recorded, so they are checked
-  // where they do live: the pending registry behind the autosync drawer.
+  // queued and blocked are not audit-recorded; check the pending registry.
   const reasons = ((await get('/api/queue'))?.pending ?? []).map((p) => p.reason);
   if (!reasons.some((r) => r.startsWith('blocked by'))) fail(`nothing is blocked (queue: ${reasons.join(', ')})`);
   if (!reasons.includes('stack')) fail(`nothing is paused per-stack (queue: ${reasons.join(', ')})`);

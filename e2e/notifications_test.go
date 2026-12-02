@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// countStatus returns how many recorded payloads carry the given deploy status.
 func (r *alertRecorder) countStatus(status string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -21,7 +20,6 @@ func (r *alertRecorder) countStatus(status string) int {
 	return n
 }
 
-// lastStatus returns the newest recorded payload with the given deploy status, or nil.
 func (r *alertRecorder) lastStatus(status string) map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -33,9 +31,7 @@ func (r *alertRecorder) lastStatus(status string) map[string]any {
 	return nil
 }
 
-// startNotified starts "web" with a generic notification target at the
-// recorder, waits for the startup deploy's success notification, and pushes an
-// image bump.
+// startNotified starts "web" with the recorder as target, awaits the startup success, pushes a bump.
 func startNotified(t *testing.T, stubEnv map[string]string, stackCfg string) (*skipper, *alertRecorder) {
 	t.Helper()
 	rec := newAlertRecorder(t)
@@ -54,8 +50,7 @@ func startNotified(t *testing.T, stubEnv map[string]string, stackCfg string) (*s
 	return s, rec
 }
 
-// P27 — A successful deploy is POSTed to the generic target with the event
-// payload (ADR-0020).
+// P27 — A successful deploy is POSTed to the generic target (ADR-0020).
 func TestE2E_NotifiesSuccessToGenericTarget(t *testing.T) {
 	s, rec := startNotified(t, nil, "")
 	s.waitFor("success notification for the pushed change", func() bool { return rec.countStatus("success") == 2 })
@@ -65,8 +60,7 @@ func TestE2E_NotifiesSuccessToGenericTarget(t *testing.T) {
 	}
 }
 
-// P28 — A failed deploy that is not rolled back (`rollback: false`) is POSTed
-// as `failed` and carries the error.
+// P28 — A failed deploy with `rollback: false` is POSTed as `failed` with its error.
 func TestE2E_NotifiesFailureToGenericTarget(t *testing.T) {
 	s, rec := startNotified(t, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2"}, "    rollback: false\n")
 	s.waitFor("failed notification", func() bool { return rec.countStatus("failed") == 1 })
@@ -96,7 +90,6 @@ func TestE2E_NotifiesRollbackToGenericTarget(t *testing.T) {
 	}
 }
 
-// countKind returns how many recorded payloads carry the given kind.
 func (r *alertRecorder) countKind(kind string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -109,8 +102,7 @@ func (r *alertRecorder) countKind(kind string) int {
 	return n
 }
 
-// P34 — A run's successes reach the generic target as one digest payload
-// (docs/dev/notification-digest-spec.md).
+// P34 — A run's successes arrive as one digest payload (docs/dev/notification-digest-spec.md).
 func TestE2E_NotifiesRunSuccessesAsOneDigest(t *testing.T) {
 	rec := newAlertRecorder(t)
 	extraCfg := fmt.Sprintf("notifications:\n  - format: generic\n    url: %q\n", rec.server.URL)

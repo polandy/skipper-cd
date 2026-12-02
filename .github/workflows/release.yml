@@ -1,12 +1,5 @@
-# release-please reads the Conventional Commits history and maintains a
-# release PR (CHANGELOG.md + next semver). Merging that PR creates the
-# GitHub release and the v* tag.
-#
-# release-please runs with a fine-grained PAT (RELEASE_PLEASE_TOKEN) instead of
-# the default GITHUB_TOKEN. Refs created by the default token do not trigger
-# other workflows; using a PAT means the release PR runs the normal CI checks
-# and the release tag triggers the Docker image build (docker.yml, on: push
-# tags) automatically — so no explicit dispatch and no admin merge are needed.
+# release-please: merging its release PR creates the GitHub release and v* tag.
+# A PAT, not GITHUB_TOKEN, so the release PR runs CI and the tag triggers docker.yml.
 name: Release
 
 on:
@@ -24,7 +17,5 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          # Manifest mode: release-please-config.json + .release-please-manifest.json
-          # drive the release. The manifest is the single source of truth for the
-          # version string that the Docker and Nix builds inject via -ldflags.
+          # The manifest is the single source of the version the Docker and Nix builds inject.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}

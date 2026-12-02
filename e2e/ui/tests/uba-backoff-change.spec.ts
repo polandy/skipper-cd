@@ -1,14 +1,8 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
-// Maske BA: a change that failed before it started backs off, then is held
-// (ADR-0064). See docs/dev/e2e-tests.md §4.54.
-//
-// STUB_DOCKER_FAIL_BUILDS=3 fails the first three builds the way BuildKit
-// reports a failed RUN step. The pushed Dockerfile fails its first attempt, so
-// the roster row reads "backoff"; each retry click is one more attempt, and
-// the third failure turns the chip into "held".
-// Behaviour-only (no snapshot).
+// Maske BA: a failed-before-start change backs off, then is held (ADR-0064). See docs/dev/e2e-tests.md §4.54.
+// STUB_DOCKER_FAIL_BUILDS=3 fails the first three builds; each retry click is one attempt, the third turns "backoff" into "held". Behaviour-only.
 
 const stacksBtn = (page: Page) =>
   page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
@@ -34,8 +28,7 @@ test.describe("Maske BA: backoff before a hold", () => {
     },
   });
 
-  // UBA1 — the chip says the change still retries on its own and when; each
-  // retry is one attempt, and the third failure holds it.
+  // UBA1 — the chip says the change retries on its own; the third failure holds it.
   test("UBA1: backoff names the attempts and the next try, then turns into held", async ({
     page,
     skipper,

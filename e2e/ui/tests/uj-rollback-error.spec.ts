@@ -1,14 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import { detailHome } from '../fixtures/stack-detail';
 
-// Maske J: rolled-back deploy detail — verdict before diff. See
-// docs/dev/e2e-tests.md §4.11.
-//
-// A rolled-back deploy (startup up#1 succeeds and sets LastDeployedCommit; the
-// deploy's up#2 fails and the rollback up#3 succeeds → rolled_back). The
-// backend carries the deploy's changed files + diffs on the terminal
-// rolled_back event, so its row is diffable; the one deploy detail shows the
-// rollback verdict above the diff. Behaviour-only (no snapshot).
+// Maske J: rolled-back deploy detail — verdict before diff. See docs/dev/e2e-tests.md §4.11.
+// Startup up#1 succeeds, the deploy's up#2 fails, rollback up#3 succeeds; the rolled_back event carries changed files + diffs. Behaviour-only (no snapshot).
 test.describe('Maske J: rolled-back deploy detail', () => {
   test.use({ startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } } });
 
@@ -22,7 +16,7 @@ test.describe('Maske J: rolled-back deploy detail', () => {
     skipper: import('../fixtures/harness').Skipper,
   ) => {
     await page.goto(`${skipper.baseURL}/`);
-    await expect(webRow(page, 'success')).toHaveCount(1); // startup settled
+    await expect(webRow(page, 'success')).toHaveCount(1);
     skipper.setStackImage('web', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     const row = webRow(page, 'rolled_back');
@@ -30,8 +24,6 @@ test.describe('Maske J: rolled-back deploy detail', () => {
     return row;
   };
 
-  // UJ1 — no error box rides the list: the row stays closed until clicked, then
-  // its detail opens in the side column and carries the row's status.
   test('UJ1: the detail opens on click for its row', async ({ page, skipper }) => {
     const row = await rollBack(page, skipper);
 
@@ -43,15 +35,12 @@ test.describe('Maske J: rolled-back deploy detail', () => {
     expect(await detailHome(row)).toBe('side');
   });
 
-  // UJ2 — the rolled-back event carries a diff; the detail shows the rollback
-  // verdict first and the diff in its Changes tab, in one panel.
   test('UJ2: the rollback verdict comes before the diff, in one panel', async ({
     page,
     skipper,
   }) => {
     const row = await rollBack(page, skipper);
 
-    // The deploy fix: a rolled-back deploy reports its diff, not just the path.
     await expect(row).toHaveAttribute('data-has-diffs', '1');
 
     await row.locator('.stack-name').click();
@@ -62,7 +51,6 @@ test.describe('Maske J: rolled-back deploy detail', () => {
     const diffPanel = panel(page).locator('[data-testid="diff-panel"]');
     await expect(diffPanel).toBeVisible();
 
-    // The cause precedes the diff in document order.
     const verdictFirst = await verdict.evaluate((v) => {
       const diff = document.querySelector('[data-testid="detail-panel"] [data-testid="diff-panel"]');
       return !!diff && !!(v.compareDocumentPosition(diff) & Node.DOCUMENT_POSITION_FOLLOWING);

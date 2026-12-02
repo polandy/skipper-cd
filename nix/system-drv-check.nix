@@ -1,7 +1,4 @@
-# Eval-only check of the expression derivation change detection applies to a
-# nixosConfigurations entry (ADR-0065): a new commit alone
-# (system.configurationRevision) must not change the system derivation, while a
-# real option change must. Nothing is built — only drvPaths are compared.
+# Eval-only (ADR-0065): a new commit alone must not change the system derivation; a real option change must.
 { nixpkgs, system }:
 
 let
@@ -31,8 +28,7 @@ let
   renamed = host { revision = "1111111111111111111111111111111111111111"; hostName = "renamed"; };
 
   failures =
-    # Positive control: without the neutralization the revision does reach the
-    # derivation, so the equality below is not vacuous.
+    # Positive control: without the neutralization the revision reaches the derivation.
     lib.optional (rawDrv a == rawDrv b) "the revision does not change the raw system derivation; the check proves nothing"
     ++ lib.optional (systemDrv a != systemDrv b) "two revisions of the same configuration give different system derivations"
     ++ lib.optional (systemDrv a == systemDrv renamed) "a changed option leaves the system derivation unchanged";

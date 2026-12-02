@@ -1,16 +1,8 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
-// Maske AY: the project_directory checkout is fast-forwarded before the stack
-// phase, and a refusal is visible (ADR-0060). See docs/dev/e2e-tests.md §4.52.
-//
-// Compose serves a stack's relative bind mounts out of --project-directory, not
-// out of the clone the compose file came from, so a checkout nobody advances
-// mounts stale content behind a green deploy. Skipper fast-forwards it — and
-// refuses on a dirty tree, which is exactly the state the operator who edits
-// that tree leaves it in. The refusal must be visible, must not block the
-// deploys, and must not repeat on every reconcile.
-// Behaviour-only (no snapshot).
+// Maske AY: the project_directory checkout is fast-forwarded before the stack phase, a refusal is visible (ADR-0060). See docs/dev/e2e-tests.md §4.52.
+// A refusal (dirty tree) must be visible, not block deploys, and not repeat per reconcile. Behaviour-only.
 
 test.use({
   startOptions: {
@@ -26,9 +18,7 @@ const phaseRow = (p: Page) =>
 const stackRow = (p: Page) =>
   p.locator('[data-testid="deploy-row"][data-stack="web"]');
 
-// UAY1 — a fast-forward that works is plumbing: it leaves no row behind, so the
-// history keeps saying only what happened to the stacks. The stack's own
-// success row is the positive signal that the run really ran.
+// UAY1 — a working fast-forward leaves no row; the stack's success row is the positive signal the run ran.
 test("UAY1: a working fast-forward reports nothing", async ({
   page,
   skipper,
@@ -71,19 +61,13 @@ test("UAY2: a dirty checkout is reported without blocking the deploys", async ({
   await expect(stackRow(page)).toHaveCount(2);
   expect(skipper.projectDirHead()).toBe(before);
 
-  // The reason is the verdict of the row's detail, naming what to do about it.
   await row.click();
   await expect(page.locator('[data-testid="detail-verdict"]')).toContainText(
     /uncommitted changes/,
   );
 });
 
-// UAY3 — the refusal is a standing condition, not an event: an operator who
-// leaves the tree dirty for a week gets one row, not one per reconcile. Row
-// count alone would not show this — the history's repeat collapse (ADR-0056)
-// folds identical failures into one row anyway — so the assertion is the
-// *absence of a repeat marker*: the later runs produced no outcome to fold. The
-// climbing stack-row count is the positive signal that they really happened.
+// UAY3 — a refusal is a standing condition: one row, not one per reconcile. ADR-0056's repeat collapse hides row counts, so assert no repeat marker; the climbing stack-row count is the positive signal.
 test("UAY3: a standing refusal is reported once", async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   skipper.dirtyProjectDir();
@@ -108,9 +92,7 @@ test("UAY3: a standing refusal is reported once", async ({ page, skipper }) => {
   );
 });
 
-// UAY4 — the row is a run phase, not a Compose project: no jump to a Stacks
-// roster it has no entry in, and no container logs. Same treatment _nixos and
-// _config get (isPseudoStack).
+// UAY4 — a run-phase row has no Stacks jump and no container logs (isPseudoStack, like _nixos/_config).
 test("UAY4: the phase row detail carries no container-logs or jump action", async ({
   page,
   skipper,
@@ -126,8 +108,7 @@ test("UAY4: the phase row detail carries no container-logs or jump action", asyn
   const row = phaseRow(page).first();
   await expect(row).toHaveAttribute("data-status", "failed");
 
-  // The row's detail opens — the positive signal that the absent actions are
-  // an omission, not a dead panel.
+  // The detail opens: the absent actions are an omission, not a dead panel.
   const detail = page.locator('[data-testid="detail-panel"][data-kind="deploy"]');
   await row.locator(".stack-name").click();
   await expect(detail.locator('[data-testid="detail-close"]')).toBeVisible();

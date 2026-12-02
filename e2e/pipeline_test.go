@@ -14,28 +14,19 @@ import (
 	"testing"
 )
 
-// TestE2E_WebhookTriggersDeploy is the harness smoke test: it proves the real
-// binary wires a signed webhook through git sync, change detection, and the
-// docker invocation, and persists state — end to end.
-//
-// The startup sync already deploys the initial stack, so the test pushes a
-// fresh change afterwards and asserts that the webhook (not startup) drives a
-// new `compose … up` for that stack.
+// TestE2E_WebhookTriggersDeploy is the smoke test: a signed webhook drives a new `up` after the startup deploy.
 func TestE2E_WebhookTriggersDeploy(t *testing.T) {
 	s := startSkipper(t, "web")
 
-	// Startup deployed v1 exactly once.
 	if got := s.dockerUps("web"); got != 1 {
 		t.Fatalf("expected 1 startup deploy of web, got %d", got)
 	}
 
-	// Push a new change, then trigger it via a signed webhook.
 	s.setStackImage("web", "1.26")
 	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
 		t.Fatalf("webhook status = %d, want 202", code)
 	}
 
-	// The webhook-driven deploy runs in the background; wait for the new `up`.
 	s.waitFor("webhook-triggered deploy of web", func() bool {
 		return s.dockerUps("web") >= 2
 	})
@@ -45,8 +36,7 @@ func TestE2E_WebhookTriggersDeploy(t *testing.T) {
 	}
 }
 
-// TestE2E_UnchangedStackSkipped (P2): a webhook with no new commit skips the
-// stack — no new docker up, and a `skipped` event on the stream.
+// TestE2E_UnchangedStackSkipped (P2): a webhook with no new commit skips the stack and emits `skipped`.
 func TestE2E_UnchangedStackSkipped(t *testing.T) {
 	s := startSkipper(t, "web")
 
@@ -63,8 +53,7 @@ func TestE2E_UnchangedStackSkipped(t *testing.T) {
 	}
 }
 
-// TestE2E_StartupSyncDeploys (P3): a change present at boot deploys on startup
-// with no webhook at all.
+// TestE2E_StartupSyncDeploys (P3): a change present at boot deploys with no webhook.
 func TestE2E_StartupSyncDeploys(t *testing.T) {
 	s := startSkipper(t, "web")
 
@@ -76,8 +65,7 @@ func TestE2E_StartupSyncDeploys(t *testing.T) {
 	}
 }
 
-// TestE2E_InvalidSignatureRejected (P4): a wrongly signed webhook is rejected
-// with 401 and triggers no deploy.
+// TestE2E_InvalidSignatureRejected (P4): a wrongly signed webhook gets 401 and no deploy.
 func TestE2E_InvalidSignatureRejected(t *testing.T) {
 	s := startSkipper(t, "web")
 
@@ -89,8 +77,7 @@ func TestE2E_InvalidSignatureRejected(t *testing.T) {
 	}
 }
 
-// TestE2E_WrongBranchIgnored (P5): a signed push for another branch is
-// acknowledged with 200 and triggers no deploy.
+// TestE2E_WrongBranchIgnored (P5): a push for another branch gets 200 and no deploy.
 func TestE2E_WrongBranchIgnored(t *testing.T) {
 	s := startSkipper(t, "web")
 
@@ -102,8 +89,7 @@ func TestE2E_WrongBranchIgnored(t *testing.T) {
 	}
 }
 
-// TestE2E_HealthzReflectsSync (P6): /healthz is 200 while syncs succeed and
-// flips to 503 after a sync fails.
+// TestE2E_HealthzReflectsSync (P6): /healthz is 200 until a sync fails, then 503.
 func TestE2E_HealthzReflectsSync(t *testing.T) {
 	s := startSkipper(t, "web")
 
@@ -111,7 +97,6 @@ func TestE2E_HealthzReflectsSync(t *testing.T) {
 		t.Fatalf("healthz = %d, want 200 on healthy start", code)
 	}
 
-	// Remove the origin so the sync forced by the next webhook fails.
 	s.breakOrigin()
 	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
 		t.Fatalf("webhook status = %d, want 202", code)
@@ -121,8 +106,7 @@ func TestE2E_HealthzReflectsSync(t *testing.T) {
 	})
 }
 
-// TestE2E_MetricsExposeCounters (P7): after a webhook-driven deploy, /metrics
-// exposes the webhook and per-stack deploy counters.
+// TestE2E_MetricsExposeCounters (P7): /metrics exposes the webhook and per-stack deploy counters.
 func TestE2E_MetricsExposeCounters(t *testing.T) {
 	s := startSkipper(t, "web")
 
@@ -141,10 +125,8 @@ func TestE2E_MetricsExposeCounters(t *testing.T) {
 	}
 }
 
-// TestE2E_RollbackOnFailedUp (P8): when `docker compose up` fails on a change
-// that has a previous version, skipper rolls back and emits `rolled_back`.
-// The stub fails the 2nd `up` (the initial one of this deploy); the startup up
-// (#1) and the rollback up (#3) succeed.
+// TestE2E_RollbackOnFailedUp (P8): a failed `up` rolls back and emits `rolled_back`.
+// The stub fails up #2; startup (#1) and rollback (#3) succeed.
 func TestE2E_RollbackOnFailedUp(t *testing.T) {
 	s := startSkipperEnv(t, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2"}, "web")
 
@@ -162,9 +144,8 @@ func TestE2E_RollbackOnFailedUp(t *testing.T) {
 	}
 }
 
-// TestE2E_RollbackDisabledLeavesFailureHeld (P19): with `rollback: false` a
-// failed `up` is not restored (ADR-0050): the stack reports `failed`, never
-// `rolled_back`, runs no further `up` or `down`, and the change is held.
+// TestE2E_RollbackDisabledLeavesFailureHeld (P19): `rollback: false` reports `failed`, never
+// `rolled_back`, runs no further `up` or `down`, and holds the change (ADR-0050).
 func TestE2E_RollbackDisabledLeavesFailureHeld(t *testing.T) {
 	s := newSkipper(t, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2"}, "", []string{"web"})
 	s.stackCfg = map[string]string{"web": "    rollback: false\n"}
@@ -194,9 +175,8 @@ func TestE2E_RollbackDisabledLeavesFailureHeld(t *testing.T) {
 	}
 }
 
-// TestE2E_RollbackPatchOnlyGatesByUpdateLevel (P35): with `rollback: patch_only`
-// a failed patch bump is restored, while a failed minor bump stays running and
-// held with the step named in the event error (ADR-0074).
+// TestE2E_RollbackPatchOnlyGatesByUpdateLevel (P35): `rollback: patch_only` restores a failed patch
+// bump but holds a failed minor one, naming the step in the error (ADR-0074).
 func TestE2E_RollbackPatchOnlyGatesByUpdateLevel(t *testing.T) {
 	tests := []struct {
 		name, from, to string
@@ -241,10 +221,8 @@ func TestE2E_RollbackPatchOnlyGatesByUpdateLevel(t *testing.T) {
 	}
 }
 
-// TestE2E_HealthProbeFailureRollsBackUnhealthy (P16): a stack whose
-// deploy_health_check URL stops answering 2xx fails the gate, is rolled back,
-// the rollback's rerun of the same gate fails too, and so does the one
-// roll-forward (ADR-0072) → `rolled_back_unhealthy`.
+// TestE2E_HealthProbeFailureRollsBackUnhealthy (P16): a failing deploy_health_check URL rolls back,
+// the rollback gate and the one roll-forward fail too -> `rolled_back_unhealthy` (ADR-0072).
 func TestE2E_HealthProbeFailureRollsBackUnhealthy(t *testing.T) {
 	var healthy atomic.Bool
 	healthy.Store(true)
@@ -279,10 +257,8 @@ func TestE2E_HealthProbeFailureRollsBackUnhealthy(t *testing.T) {
 	}
 }
 
-// TestE2E_InferredHealthGateWaitsForReadiness (P17): a stack with no
-// deploy_health_check whose compose gains a `healthcheck:` has its deploy
-// gated — skipper reads the containers' state after the `up` (ADR-0046,
-// ADR-0072); a sibling stack without one is not gated.
+// TestE2E_InferredHealthGateWaitsForReadiness (P17): a compose `healthcheck:` gates the deploy via
+// the containers' state after `up` (ADR-0046, ADR-0072); a sibling without one is not gated.
 func TestE2E_InferredHealthGateWaitsForReadiness(t *testing.T) {
 	s := startSkipper(t, "web", "api")
 
@@ -310,10 +286,8 @@ func TestE2E_InferredHealthGateWaitsForReadiness(t *testing.T) {
 	}
 }
 
-// TestE2E_DisabledHealthGateSkipsWait (P18): `deploy_health_check: false`
-// keeps the deploy ungated even though the compose declares a
-// `healthcheck:` (ADR-0049); the counter-check is P17, where the same compose
-// change without the key is gated.
+// TestE2E_DisabledHealthGateSkipsWait (P18): `deploy_health_check: false` keeps the deploy ungated
+// despite a `healthcheck:` (ADR-0049); P17 is the counter-check.
 func TestE2E_DisabledHealthGateSkipsWait(t *testing.T) {
 	s := newSkipper(t, nil, "", []string{"web"})
 	s.stackCfg = map[string]string{"web": "    deploy_health_check: false\n"}
@@ -338,11 +312,9 @@ func TestE2E_DisabledHealthGateSkipsWait(t *testing.T) {
 	}
 }
 
-// TestE2E_StillStartingHoldsWithoutRollback (P26): a gated deploy whose
-// container is still starting when the budget runs out is `failed` and held,
-// never rolled back, and names the retry endpoint (ADR-0072); once the container
-// is healthy, a retry deploys it. STUB_DOCKER_READINESS_FILE is written only
-// after the startup run, which therefore reads ready.
+// TestE2E_StillStartingHoldsWithoutRollback (P26): a gated container still starting at timeout is
+// `failed` and held, never rolled back; a retry deploys once healthy (ADR-0072).
+// STUB_DOCKER_READINESS_FILE is written after the startup run so that run reads ready.
 func TestE2E_StillStartingHoldsWithoutRollback(t *testing.T) {
 	readiness := filepath.Join(t.TempDir(), "readiness.json")
 	s := newSkipper(t, map[string]string{"STUB_DOCKER_READINESS_FILE": readiness}, "", []string{"web"})
@@ -388,9 +360,8 @@ func TestE2E_StillStartingHoldsWithoutRollback(t *testing.T) {
 	es.waitEventCount("web", "success", successes+1)
 }
 
-// TestE2E_BootstrapRunSkipsPull (P20): the first run against an empty state
-// converges every stack without `pull` and builds without `--pull`, so no
-// floating tag moves unattended (ADR-0051); the next real change pulls again.
+// TestE2E_BootstrapRunSkipsPull (P20): the first run on empty state skips `pull` and `build --pull`;
+// the next real change pulls again (ADR-0051).
 func TestE2E_BootstrapRunSkipsPull(t *testing.T) {
 	s := newSkipper(t, nil, "", []string{"web", "app"})
 	s.seedFiles = map[string]string{
@@ -429,9 +400,8 @@ func TestE2E_BootstrapRunSkipsPull(t *testing.T) {
 	}
 }
 
-// readinessReads counts the stub's recorded `compose ps --all` reads for a
-// stack — the deploy gate's readiness wait (the running-image read is
-// `ps --format json --all`).
+// readinessReads counts `compose ps --all` reads (the gate's readiness wait, not the
+// `ps --format json --all` running-image read).
 func (s *skipper) readinessReads(stack string) int {
 	n := 0
 	for _, line := range s.dockerLogLines() {
@@ -443,11 +413,9 @@ func (s *skipper) readinessReads(stack string) int {
 	return n
 }
 
-// TestE2E_HeldChangeWaitsForRetry (P13): a change whose new version failed
-// after it started is held (ADR-0062). The stub fails the 2nd `up` (this
-// deploy); the startup up (#1), the rollback up (#3) and the retry's up (#4)
-// succeed. A second webhook for the same commit reports `held` without touching
-// the containers; a retry deploys it once more and releases the hold.
+// TestE2E_HeldChangeWaitsForRetry (P13): a change that failed after starting is held (ADR-0062).
+// Stub ups: startup #1, failing deploy #2, rollback #3, retry #4. The same commit again reports
+// `held` without touching containers; a retry deploys it and releases the hold.
 func TestE2E_HeldChangeWaitsForRetry(t *testing.T) {
 	s := startSkipperEnv(t, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2"}, "web")
 
@@ -461,8 +429,7 @@ func TestE2E_HeldChangeWaitsForRetry(t *testing.T) {
 	es.waitEvent("web", "rolled_back")
 	upsAfterRollback := s.dockerUps("web")
 
-	// Same commit again: runs serialize, so by the time this run reports the
-	// hold, the rollback's run has published it.
+	// Runs serialize, so by the time this run reports the hold, the rollback's run has published it.
 	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
 		t.Fatalf("second webhook status = %d, want 202", code)
 	}
@@ -491,10 +458,8 @@ func TestE2E_HeldChangeWaitsForRetry(t *testing.T) {
 	}
 }
 
-// TestE2E_RevertReleasesHeldChange (P21): reverting a held change puts the
-// stack's inputs back at the recorded ones, so the run converges the containers
-// with one plain `up` and releases the hold (ADR-0068). Stub ups: startup #1,
-// the failing deploy #2, its rollback #3, the converge #4.
+// TestE2E_RevertReleasesHeldChange (P21): reverting a held change converges the containers with one
+// plain `up` and releases the hold (ADR-0068). Stub ups: startup #1, failing deploy #2, rollback #3, converge #4.
 func TestE2E_RevertReleasesHeldChange(t *testing.T) {
 	s := startSkipperEnv(t, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2"}, "web")
 
@@ -525,9 +490,8 @@ func TestE2E_RevertReleasesHeldChange(t *testing.T) {
 	}
 }
 
-// TestE2E_RevertKeepsHoldWhenConvergeFails (P22): the converge up of a revert
-// fails (stub up #4), so the stack reports `failed` and stays held for the next
-// tick to retry (ADR-0068).
+// TestE2E_RevertKeepsHoldWhenConvergeFails (P22): a failing converge up (#4) reports `failed` and
+// keeps the hold for the next tick (ADR-0068).
 func TestE2E_RevertKeepsHoldWhenConvergeFails(t *testing.T) {
 	s := startSkipperEnv(t, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2,4"}, "web")
 
@@ -558,10 +522,9 @@ func TestE2E_RevertKeepsHoldWhenConvergeFails(t *testing.T) {
 	}
 }
 
-// TestE2E_FailedPostDeployHookHoldsChange (P23): a failing `post_deploy` hook
-// rolls the deploy back and holds the change, though every `up` succeeds
-// (ADR-0062). The hook passes until the flag file exists; hooks never run on a
-// rollback. Stub ups: startup #1, the deploy #2, its rollback #3.
+// TestE2E_FailedPostDeployHookHoldsChange (P23): a failing `post_deploy` hook rolls back and holds
+// though every `up` succeeds (ADR-0062). The hook passes until the flag file exists; hooks skip rollbacks.
+// Stub ups: startup #1, deploy #2, rollback #3.
 func TestE2E_FailedPostDeployHookHoldsChange(t *testing.T) {
 	s := newSkipper(t, nil, "", []string{"web"})
 	flag := filepath.Join(s.base, "hook-fails")
@@ -596,11 +559,8 @@ func TestE2E_FailedPostDeployHookHoldsChange(t *testing.T) {
 	}
 }
 
-// TestE2E_FailedBuildNamesItsCause (P14): a failed build's event carries the
-// cause from BuildKit's stderr, not only the exit status (ADR-0063). The stub
-// fails the first two builds with an elapsed stamp that differs per call; both
-// failures must still read the same, or the history could not collapse them
-// (ADR-0056).
+// TestE2E_FailedBuildNamesItsCause (P14): a failed build's event carries BuildKit's stderr cause (ADR-0063).
+// The stub's elapsed stamp differs per call; both failures must read the same to collapse (ADR-0056).
 func TestE2E_FailedBuildNamesItsCause(t *testing.T) {
 	s := startSkipperEnv(t, map[string]string{"STUB_DOCKER_FAIL_BUILDS": "2"}, "web")
 
@@ -612,7 +572,6 @@ func TestE2E_FailedBuildNamesItsCause(t *testing.T) {
 		t.Fatalf("webhook status = %d, want 202", code)
 	}
 	es.waitEventCount("web", "failed", 1)
-	// The failed change now backs off (ADR-0064); a retry attempts it again.
 	if code := s.postRetry("web"); code != http.StatusAccepted {
 		t.Fatalf("retry status = %d, want 202", code)
 	}
@@ -628,10 +587,8 @@ func TestE2E_FailedBuildNamesItsCause(t *testing.T) {
 	}
 }
 
-// TestE2E_FailedBuildBacksOffThenHolds (P15): a change that fails before it
-// starts is retried after a backoff, not on every run, and held after its
-// third failure (ADR-0064). The stub fails the first three builds. Each retry
-// stands in for the backoff running out, so nothing waits on the clock.
+// TestE2E_FailedBuildBacksOffThenHolds (P15): a pre-start failure is retried after a backoff and held
+// after the third (ADR-0064). Each retry stands in for the backoff expiring, so nothing waits on the clock.
 func TestE2E_FailedBuildBacksOffThenHolds(t *testing.T) {
 	s := startSkipperEnv(t, map[string]string{"STUB_DOCKER_FAIL_BUILDS": "3"}, "web")
 
@@ -644,7 +601,6 @@ func TestE2E_FailedBuildBacksOffThenHolds(t *testing.T) {
 	}
 	es.waitEventCount("web", "failed", 1)
 
-	// Same commit inside the backoff: reported held, not built again.
 	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
 		t.Fatalf("second webhook status = %d, want 202", code)
 	}
@@ -656,7 +612,6 @@ func TestE2E_FailedBuildBacksOffThenHolds(t *testing.T) {
 		t.Error("skipper_stack_held must not be raised during a backoff")
 	}
 
-	// The retry button attempts it now; the third failure holds it.
 	for attempt := 2; attempt <= 3; attempt++ {
 		if code := s.postRetry("web"); code != http.StatusAccepted {
 			t.Fatalf("retry %d status = %d, want 202", attempt, code)
@@ -675,7 +630,6 @@ func TestE2E_FailedBuildBacksOffThenHolds(t *testing.T) {
 		t.Fatalf("a held change must not build again; web builds = %d, want 3", got)
 	}
 
-	// A push that fixes the Dockerfile releases the hold.
 	s.setStackBuild("web", "FROM nginx:1.27\n")
 	successes := es.count("web", "success")
 	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
@@ -688,14 +642,8 @@ func TestE2E_FailedBuildBacksOffThenHolds(t *testing.T) {
 	})
 }
 
-// TestE2E_DependencyOrdering (P12): with `app` depends_on `db`, a run that
-// changes both deploys db first, and when db's `up` fails, app is blocked — no
-// app `up`, a `blocked` event, and the pending queue lists app for retry
-// (ADR-0032).
-//
-// Up invocations across the process: startup deploys db (#1) then app (#2); the
-// webhook run then does db (#3). The stub fails #3, so db rolls back (up #4)
-// and its failure blocks app before any app up.
+// TestE2E_DependencyOrdering (P12): `app` depends_on `db`; db deploys first and when its `up` fails,
+// app is blocked and queued (ADR-0032). Stub ups: startup db #1, app #2; webhook db #3 fails, rollback #4.
 func TestE2E_DependencyOrdering(t *testing.T) {
 	s := startSkipperOrdered(t, map[string][]string{"app": {"db"}}, map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "3"}, "db", "app")
 
@@ -723,8 +671,7 @@ func TestE2E_DependencyOrdering(t *testing.T) {
 	}
 }
 
-// TestE2E_PausedStackQueued (P9): with autosync paused, a change is queued
-// instead of deployed — a `queued` event, no docker up, and /api/queue lists it.
+// TestE2E_PausedStackQueued (P9): with autosync paused a change emits `queued`, runs no `up`, and lists in /api/queue.
 func TestE2E_PausedStackQueued(t *testing.T) {
 	s := startSkipper(t, "web")
 
@@ -749,12 +696,9 @@ func TestE2E_PausedStackQueued(t *testing.T) {
 	}
 }
 
-// TestE2E_RolloutCutoverDrainsOldAfterCanary (P24): a stack with `rollout`
-// cuts a pushed change over without a serving gap (ADR-0040): the canary starts
-// beside the running container, and only once it is healthy is the old one
-// stopped and removed. The service is routed by Traefik labels with no host
-// port, as rollout requires; the stub's container table stands in for Traefik's
-// backends (STUB_DOCKER_ROLLOUT_FILE).
+// TestE2E_RolloutCutoverDrainsOldAfterCanary (P24): a rollout stack starts the canary beside the old
+// container and stops it only once the canary is healthy (ADR-0040). Traefik labels, no host port;
+// STUB_DOCKER_ROLLOUT_FILE stands in for Traefik's backends.
 func TestE2E_RolloutCutoverDrainsOldAfterCanary(t *testing.T) {
 	s := newSkipper(t, nil, "", []string{"web"})
 	s.stubEnv = map[string]string{"STUB_DOCKER_ROLLOUT_FILE": filepath.Join(s.base, "containers.jsonl")}
@@ -796,9 +740,8 @@ func TestE2E_RolloutCutoverDrainsOldAfterCanary(t *testing.T) {
 	}
 }
 
-// TestE2E_RolloutUnhealthyCanaryKeepsOldContainer (P25): a canary that never
-// turns healthy is removed, the old container is never stopped, and the outcome
-// is `rolled_back` without the git-restore's second `up` (ADR-0040).
+// TestE2E_RolloutUnhealthyCanaryKeepsOldContainer (P25): an unhealthy canary is removed, the old one
+// never stopped, `rolled_back` without the git-restore's second `up` (ADR-0040).
 func TestE2E_RolloutUnhealthyCanaryKeepsOldContainer(t *testing.T) {
 	s := newSkipper(t, nil, "", []string{"web"})
 	table := filepath.Join(s.base, "containers.jsonl")
@@ -840,11 +783,8 @@ func TestE2E_RolloutUnhealthyCanaryKeepsOldContainer(t *testing.T) {
 	}
 }
 
-// TestE2E_RolloutStillStartingCanaryIsKeptAndHeld (P36): a canary still
-// starting when health_timeout_seconds runs out is undecided (ADR-0072
-// amendment): it is neither stopped nor removed, the old container keeps
-// serving, and the deploy is `failed` and held — never `rolled_back` — with
-// the timeout's shortfall against the healthcheck budget named.
+// TestE2E_RolloutStillStartingCanaryIsKeptAndHeld (P36): a canary still starting at
+// health_timeout_seconds is kept, the old one keeps serving, and the deploy is `failed` and held (ADR-0072 amendment).
 func TestE2E_RolloutStillStartingCanaryIsKeptAndHeld(t *testing.T) {
 	s := newSkipper(t, nil, "", []string{"web"})
 	table := filepath.Join(s.base, "containers.jsonl")
@@ -891,8 +831,7 @@ func TestE2E_RolloutStillStartingCanaryIsKeptAndHeld(t *testing.T) {
 	})
 }
 
-// traefikCompose is a rollout-eligible compose file: routed by Traefik labels,
-// no host port, no container_name, and a healthcheck as the readiness signal.
+// traefikCompose is a rollout-eligible compose file: Traefik labels, no host port or container_name, a healthcheck.
 func traefikCompose(tag string) string {
 	return "services:\n  app:\n    image: nginx:" + tag + "\n" +
 		"    labels:\n" +

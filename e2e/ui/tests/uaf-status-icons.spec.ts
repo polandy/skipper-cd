@@ -2,12 +2,8 @@ import { test, expect } from '../fixtures/test';
 import type { Skipper } from '../fixtures/harness';
 import type { Locator, Page } from '@playwright/test';
 
-// Maske AF: status badges lead with an icon, and the two worst terminal states
-// render as a solid alert chip rather than the smallest text in the column
-// (T3.14 — inverted hierarchy). See docs/dev/e2e-tests.md §4.33.
-//
-// Drives the real self-heal loop (like Maske K): UAF1–UAF4 each assert one badge's
-// icon or fill, the colour off the settled computed style. Behaviour-only.
+// Maske AF: status badges lead with an icon; the two worst terminal states render as a solid alert chip (T3.14).
+// See docs/dev/e2e-tests.md §4.33. Drives the real self-heal loop (like Maske K); behaviour-only.
 
 const healthyApp = [{ Service: 'app', State: 'running', Health: 'healthy' }];
 const unhealthyApp = [{ Service: 'app', State: 'running', Health: 'unhealthy' }];
@@ -15,9 +11,7 @@ const unhealthyApp = [{ Service: 'app', State: 'running', Health: 'unhealthy' }]
 const webRow = (page: Page, status: string): Locator =>
   page.locator(`[data-testid="deploy-row"][data-stack="web"][data-status="${status}"]`);
 
-// bgAlpha reads a badge's settled background-color and returns its alpha channel
-// (1 for an opaque `rgb(...)`, the parsed value for the `rgba(...)` / `rgb(r g b
-// / a)` forms a dim `color-mix` serialises to). A deterministic DOM read.
+// bgAlpha returns the alpha of a settled background-color, parsing both rgb()/rgba() serialisations.
 async function bgAlpha(badge: Locator): Promise<number> {
   return badge.evaluate((el) => {
     const bg = getComputedStyle(el).backgroundColor;
@@ -45,7 +39,6 @@ test.describe('UAF: status badges carry icons; worst states are solid', () => {
   const successBadgeOf = (page: Page): Locator =>
     webRow(page, 'success').first().locator('[data-testid="status-badge"]');
 
-  // An outage the one permitted redeploy cannot fix trips the breaker.
   async function exhaust(skipper: Skipper): Promise<void> {
     const ups = skipper.dockerUps('web');
     skipper.setStackHealth('web', unhealthyApp);
@@ -63,8 +56,7 @@ test.describe('UAF: status badges carry icons; worst states are solid', () => {
     await expect(badge).toHaveText('success');
   });
 
-  // A budget of two keeps a poll that lands between the redeploy and the
-  // recovery from exhausting the breaker before the heal is seen.
+  // A budget of two keeps a poll between the redeploy and recovery from exhausting the breaker.
   test.describe('after a heal', () => {
     test.use({
       startOptions: {

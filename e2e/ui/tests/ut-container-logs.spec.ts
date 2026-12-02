@@ -3,19 +3,8 @@ import { openStackDetail } from '../fixtures/stack-detail';
 import type { Page } from '@playwright/test';
 
 // Maske T: Container logs (ADR-0037). See docs/dev/e2e-tests.md §4.21.
-//
-// The health poller surfaces the per-container log icons on the health panel's
-// service lines and the per-service filter chips, and validates the ?services=
-// selection. The stub docker answers `compose … logs` with a fixed backlog (see
-// harness.ts): a single service drops the compose prefix (--no-log-prefix), the
-// whole stack and a multi-service subset keep it (`<stack>-1  | `). No real
-// docker, no real containers.
-//
-// Health is seeded via `initialHealth` (written before skipper starts), not
-// setStackHealth in the body: the startup deploy's first health poll would
-// otherwise run before the body writes the stub file, caching a `stopped` /
-// no-services snapshot that the client reads on connect — leaving the panel empty
-// ("No services reported") and no clog-btn to click. That boot race was UT2's flake.
+// The stub docker answers `compose … logs` with a fixed backlog (harness.ts): one service drops the compose prefix (--no-log-prefix), the whole stack or a subset keeps it (`<stack>-1  | `).
+// Health is seeded via `initialHealth`, not setStackHealth in the body: the first health poll would otherwise run first and cache a `stopped` snapshot, leaving no clog-btn (UT2's flake).
 
 const APP_DB = [
   { Service: 'app', State: 'running', Health: 'healthy' },
@@ -25,8 +14,7 @@ const APP_ONLY = [{ Service: 'app', State: 'running', Health: 'healthy' }];
 
 const deployRow = (page: Page, stack: string) =>
   page.locator(`[data-testid="deploy-row"][data-stack="${stack}"]`);
-// The per-stack log action lives in the head of a deploy row's detail, so
-// opening a stack's log means: open the newest row's detail, then click Logs.
+// The per-stack log action lives in the head of a deploy row's detail: open the newest row, then click Logs.
 const detailLogBtn = (page: Page, stack: string) =>
   page.locator(`[data-testid="detail-panel"][data-kind="deploy"][data-stack="${stack}"] [data-testid="clog-btn"]`);
 const openRowLog = async (page: Page, stack: string) => {
@@ -48,12 +36,10 @@ test.describe('UT1: per-stack log panel', () => {
     await expect(panel.locator('[data-testid="clog-live"]')).toBeVisible();
     const body = panel.locator('[data-testid="clog-body"]');
     await expect(body).toContainText('listening on :8080');
-    await expect(body).toContainText('web-1'); // merged view keeps the service prefix
+    await expect(body).toContainText('web-1');
 
-    // A single-service stack has nothing to filter → no filter tool.
     await expect(panel.locator('[data-clog="svcfilter"]')).toHaveCount(0);
 
-    // Clicking the same action again closes it.
     await detailLogBtn(page, 'web').click();
     await expect(panel).toHaveCount(0);
   });
@@ -72,10 +58,10 @@ test.describe('UT2: per-container log panel', () => {
 
     const panel = page.locator('[data-testid="clog-panel"]');
     await expect(panel).toBeVisible();
-    await expect(panel).toContainText('web / app'); // scope names the single service
+    await expect(panel).toContainText('web / app');
     const body = panel.locator('[data-testid="clog-body"]');
     await expect(body).toContainText('listening on :8080');
-    await expect(body).not.toContainText('| 2026-01-01'); // single service → no compose prefix
+    await expect(body).not.toContainText('| 2026-01-01');
   });
 });
 
@@ -98,8 +84,7 @@ test.describe('UT3: single log open', () => {
   });
 });
 
-// UT4 — typing while a log is open searches inside it (overriding the stack
-// search): matching lines highlight, the rest hide, and a hit count shows.
+// UT4 — typing while a log is open searches inside it, overriding the stack search: matches highlight, the rest hide, a hit count shows.
 test.describe('UT4: in-log type-to-search', () => {
   test.use({ startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: APP_ONLY } } });
 
@@ -112,11 +97,9 @@ test.describe('UT4: in-log type-to-search', () => {
 
     await page.keyboard.type('ERROR', { delay: 25 });
 
-    // The in-log search box opened and took the query (not the stack filter).
     await expect(page.locator('[data-testid="clog-search"] input')).toHaveValue('ERROR');
     await expect(page.locator('[data-testid="deploy-filter-wrap"]')).not.toHaveClass(/revealed/);
 
-    // Exactly the ERROR backlog line matches; it stays highlighted and visible.
     const hit = body.locator('.clog-ln.clog-hit');
     await expect(hit).toHaveCount(1);
     await expect(hit).toContainText('ERROR upstream timeout');
@@ -124,12 +107,7 @@ test.describe('UT4: in-log type-to-search', () => {
   });
 });
 
-// UT5/UT6 (the Logs view's own search/wrap/fullscreen/live controls) moved to
-// ub-logs.spec.ts as UB8/UB9 once the view became a page-sized clog-panel with
-// those controls inline in its own header instead of a popover.
-
-// UT7 — the per-service filter narrows the merged stream to a chosen subset
-// (multi-select). One service drops the compose prefix; two keep it.
+// UT7 — the per-service filter narrows the merged stream to a subset; one service drops the compose prefix, two keep it.
 test.describe('UT7: per-service filter', () => {
   test.use({ startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: APP_DB } } });
 
@@ -139,38 +117,29 @@ test.describe('UT7: per-service filter', () => {
     await openRowLog(page, 'web');
     const panel = page.locator('[data-testid="clog-panel"]');
     const body = panel.locator('[data-testid="clog-body"]');
-    await expect(body).toContainText('web-1'); // merged view keeps the prefix
+    await expect(body).toContainText('web-1');
 
-    // The filter tool reveals the chip row (collapsed by default): all + one per service.
     const svcs = panel.locator('[data-testid="clog-svcs"]');
     await expect(svcs).toBeHidden();
     await panel.locator('[data-clog="svcfilter"]').click();
     await expect(svcs).toBeVisible();
     await expect(svcs.locator('.clog-chip')).toHaveText(['all', 'app', 'db']);
 
-    // One service → scope names it and the compose prefix drops.
     await svcs.locator('.clog-chip', { hasText: 'app' }).click();
     await expect(panel.locator('.clog-scope')).toContainText('web / app');
-    await expect(body).toContainText('listening on :8080'); // the re-pulled backlog arrived
+    await expect(body).toContainText('listening on :8080');
     await expect(body).not.toContainText('web-1');
 
-    // Add a second service → subset scope, and the prefix returns (lines need labelling).
     await svcs.locator('.clog-chip', { hasText: 'db' }).click();
     await expect(panel.locator('.clog-scope')).toContainText('web / app + db');
     await expect(body).toContainText('web-1');
 
-    // "all" clears back to the merged stream.
     await svcs.locator('.clog-chip', { hasText: 'all' }).click();
     await expect(panel.locator('.clog-scope')).toContainText('web · all services');
   });
 });
 
-// UT8 — a stream the server refuses is reported as closed, not as reconnecting.
-// EventSource never retries a non-2xx, so the panel must not promise one — and
-// the live/pause pill has to follow, or the header keeps saying "live" over a
-// footer saying the stream is gone. The refusal is staged by intercepting the
-// request in the browser (the 429 the stream cap returns), which needs no seam
-// in the server and no waiting on the clock.
+// UT8 — a refused stream (429 from the stream cap, staged by intercepting in the browser) is reported as closed, not reconnecting; the live/pause pill must follow.
 test.describe('UT8: a refused stream', () => {
   test.use({ startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: APP_ONLY } } });
 
@@ -185,13 +154,11 @@ test.describe('UT8: a refused stream', () => {
     const panel = page.locator('[data-testid="clog-panel"]');
     await expect(panel).toBeVisible();
 
-    // The footer states the terminal fact rather than a retry that never comes.
     const stat = panel.locator('.clog-stat');
     await expect(stat).toHaveText(/stream closed/);
     await expect(stat).not.toHaveText(/reconnecting/);
 
-    // The pill follows: muted, labelled closed, and inert — clicking it must not
-    // put "live · streaming" back on a stream that is gone.
+    // The pill follows: muted, closed and inert, so clicking it cannot restore "live · streaming".
     const live = panel.locator('[data-testid="clog-live"]');
     await expect(live).toHaveClass(/dead/);
     await expect(live.locator('.clog-ltxt')).toHaveText('closed');

@@ -1,19 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske BC: the Stacks detail panel. See docs/dev/e2e-tests.md §4.56 and
-// internal/ui/UI_SPEC.md "Stack detail panel".
-//
-// A roster row carries no controls: clicking it opens one detail panel under
-// it — head (name + actions), verdict, facts, and one tab of Containers ·
-// History · Triggers. The panel opens on the tab that answers the stack's state
-// (UBC1, UBC2); the head's actions keep one order (UBC3); Logs and the Hooks
-// pane work from the head (UBC4); the tabs switch and the verdict + facts read
-// the stack (UBC5); the close button closes it (UBC6); a phone lays the facts in
-// two columns (UBC7); a peer's panel is read-only (UBC8); and the tab strip
-// follows the ARIA tabs pattern (UBC9, UBC10); a row opens and closes by
-// keyboard (UBC11); the URL hash names the open detail and a loaded link opens
-// it (UBC12-UBC14). Behaviour-only (no snapshot).
+// Maske BC: the Stacks detail panel (UBC1-UBC14). See docs/dev/e2e-tests.md §4.56 and
+// internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
 const HOOKS_CONFIG = `stacks:
@@ -64,9 +53,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     },
   });
 
-  // UBC1 — the panel opens on the tab that answers the stack's state: a healthy
-  // stack on Containers, a parked one on Triggers (it runs nothing, and the
-  // question is what it would deploy on).
+  // UBC1 — opens on the tab that answers the stack's state: Containers when healthy, Triggers when parked.
   test('UBC1: a healthy stack opens on Containers, a parked one on Triggers', async ({ page, skipper }) => {
     await openStacks(page, skipper);
 
@@ -81,15 +68,12 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(panel(page, 'wip').locator('.dp-v[data-kind="parked"]')).toBeVisible();
   });
 
-  // UBC3 — the head's actions keep one order whatever the stack declares, so
-  // a reader finds each in the same place; an action that does not apply is
-  // absent, never a ghost.
+  // UBC3 — head actions keep one order; an action that does not apply is absent, never a ghost.
   test('UBC3: the head actions keep their order, absent when they do not apply', async ({ page, skipper }) => {
     await openStacks(page, skipper);
 
     await rosterRow(page, 'web').click();
-    // The app link needs a detection poll; reading before it lands would
-    // compare a half-built head.
+    // The app link needs a detection poll; reading earlier compares a half-built head.
     await expect(panel(page, 'web').locator('[data-testid="app-link-btn"]')).toBeVisible();
     expect(await headActions(page, 'web')).toEqual([
       'app-link-btn',
@@ -105,9 +89,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     expect(await headActions(page, 'api')).toEqual(['clog-btn', 'jump-btn', 'detail-close']);
   });
 
-  // UBC4 — Logs opens the live log panel; Hooks opens the hooks pane in place
-  // of the tab and hands back the tab the reader came from, and choosing a tab
-  // leaves the pane as well.
+  // UBC4 — Logs opens the live log panel; Hooks replaces the tab and hands it back; choosing a tab leaves the pane.
   test('UBC4: Logs opens the log panel; Hooks toggles the hooks pane', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -136,8 +118,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(p.locator('[data-testid="hooks-panel"]')).toHaveCount(0);
   });
 
-  // UBC5 — the tabs switch the one pane; the verdict says the stack is fine
-  // and the facts carry its four labels.
+  // UBC5 — the tabs switch the one pane; the verdict says fine and the facts carry four labels.
   test('UBC5: the tabs switch the pane; verdict and facts read the stack', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'api').click();
@@ -167,8 +148,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(p.locator('[data-testid="audit-panel"]')).toHaveCount(0);
   });
 
-  // UBC6 — the close button closes the panel and releases the row; a second
-  // row's click replaces the open panel rather than stacking a second one.
+  // UBC6 — close releases the row; another row's click replaces the open panel.
   test('UBC6: the close button closes; one panel at a time', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'api').click();
@@ -183,9 +163,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(rosterRow(page, 'web')).not.toHaveClass(/audit-open/);
   });
 
-  // UBC9 — the tab strip follows the ARIA tabs pattern: the arrows, Home and End
-  // move the selection and the focus, only the selected tab is a Tab stop, and
-  // the pane is labelled by the tab that shows it.
+  // UBC9 — tab strip follows ARIA tabs: arrows/Home/End move selection and focus, only the selected tab is a Tab stop.
   test('UBC9: the arrow keys switch tabs and the pane names its tab', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'api').click();
@@ -217,8 +195,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(p.locator('[data-testid="health-panel"]')).toBeVisible();
   });
 
-  // UBC10 — the head's Hooks pane selects no strip tab, so the pane takes its
-  // own name and the first tab stays the strip's Tab stop.
+  // UBC10 — the Hooks pane selects no tab: it takes its own name and the first tab stays the Tab stop.
   test('UBC10: the Hooks pane is named and the strip stays reachable', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -230,9 +207,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(p.locator('[data-testid="detail-tab"]').first()).toHaveAttribute('tabindex', '0');
   });
 
-  // UBC11 — the row's stack name is its keyboard toggle: Space opens the panel
-  // and aria-expanded follows; Escape from inside the panel closes it and the
-  // close button too hands the focus back to the toggle.
+  // UBC11 — Space on the stack name opens, Escape closes; the close button returns focus to the toggle.
   test('UBC11: a row opens by keyboard and Escape closes it', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     const toggle = rosterRow(page, 'api').locator('.row-toggle');
@@ -304,9 +279,7 @@ test.describe('Maske BC: the deep link', () => {
   });
 });
 
-// UBC2 — a held change opens on History, the record of what failed, with the
-// retry beside the verdict that names the hold (STUB_DOCKER_FAIL_NTH_UP=2:
-// up#1 startup ok, up#2 fails, up#3 rollback ok).
+// UBC2 — a held change opens on History with the retry beside the verdict (STUB_DOCKER_FAIL_NTH_UP=2: up#2 fails, up#3 rollback ok).
 test.describe('Maske BC: a held stack', () => {
   test.use({ startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } } });
 
@@ -331,8 +304,7 @@ test.describe('Maske BC: a held stack', () => {
   });
 });
 
-// UBC7 — on a phone the panel narrows rather than reflows: the head keeps its
-// glyphs without labels, and the four facts sit in two columns of two.
+// UBC7 — on a phone the panel narrows: glyph-only head, facts in two columns.
 test.describe('Maske BC: the detail panel on a phone', () => {
   test.use({
     viewport: { width: 448, height: 900 }, // Pixel 9 Pro, portrait
@@ -359,7 +331,6 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     expect(facts[2].x).toBe(facts[0].x);
     expect(facts[1].x).toBeGreaterThan(facts[0].x);
 
-    // Glyph-only actions, every one inside the viewport.
     await expect(p.locator('.dp-actions .dp-lbl').first()).toBeHidden();
     const vw = page.viewportSize()!.width;
     const rights = await p
@@ -371,9 +342,7 @@ test.describe('Maske BC: the detail panel on a phone', () => {
   });
 });
 
-// UBC8 — a peer's panel shows the peer's state read-only: its held verdict is
-// there, but no retry (a retry is an action on another host) and no jump (the
-// Deploys jump targets this host's rows).
+// UBC8 — a peer's panel is read-only: held verdict shown, no retry (acts on another host), no jump (targets local rows).
 test.describe('Maske BC: a peer stack', () => {
   const PEER_SHA = 'c'.repeat(40);
   test.use({

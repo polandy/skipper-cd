@@ -2,11 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske AE: the Stacks row's identity cell. See docs/dev/e2e-tests.md §4.32.
-//
-// UAE1–UAE6 covered the row's inline action cluster, which moved into the head
-// of the stack's detail panel (Maske BC, §4.56). What remains is the identity:
-// a long name ellipsises on its line rather than taking a line of its own.
-// Behaviour-only (no snapshot).
+// UAE1–UAE6 moved into the detail panel head (Maske BC, §4.56); only the ellipsising identity remains. Behaviour-only.
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const rosterRow = (page: Page, stack: string) =>
@@ -18,10 +14,7 @@ async function openStacks(page: Page, skipper: { baseURL: string }) {
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
 }
 
-// UAE7 — the identity (host chip + icon + name) is one non-wrapping box, so a
-// name too long for the column ellipsises on the first line instead of taking a
-// line of its own below the chip — which would leave the version, aligned to the
-// row's first line, above the name it describes.
+// UAE7 — the identity is one non-wrapping box: a long name ellipsises on the first line, keeping the version aligned with it.
 test.describe('UAE7: tablet — an over-long name ellipsises instead of taking a line', () => {
   const LONG = 'docker-registry-proxy-service';
   test.use({
@@ -58,11 +51,9 @@ test.describe('UAE7: tablet — an over-long name ellipsises instead of taking a
       };
     });
 
-    // Clipped, not moved: still on the chip's line, with the version beside it.
     expect(boxes.clipped).toBe(true);
     expect(Math.abs(boxes.name - boxes.chip)).toBeLessThanOrEqual(3);
     expect(Math.abs(boxes.version - boxes.name)).toBeLessThanOrEqual(3);
-    // The clipped text stays reachable.
     expect(boxes.title).toBe(LONG);
   });
 });

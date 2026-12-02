@@ -1,11 +1,5 @@
-# Enables auto-merge on Dependabot PRs for patch and minor updates; GitHub
-# then merges once the required status checks (branch protection on main)
-# pass. Major updates stay open for manual review.
-#
-# The merge is performed via GITHUB_TOKEN, so it does not trigger the push
-# workflows on main (CI, release-please); the release PR picks the commit
-# up on the next regular push. Dependency bumps are `build(deps):` commits
-# and do not cause a release on their own.
+# Auto-merge for Dependabot patch/minor updates; majors stay open for review.
+# Merged via GITHUB_TOKEN, so no push workflows fire on main; release-please picks it up on the next push.
 name: Dependabot auto-merge
 
 on: pull_request

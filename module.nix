@@ -35,13 +35,7 @@ let
   # authorized_keys quotes command="..." itself, so an inner double quote needs a backslash.
   mcpKeyCommand = lib.replaceStrings [ "\"" ] [ "\\\"" ] mcpCommand;
 
-  # Restart the service only when it has entered a *failed* state — e.g. after a
-  # self-update whose stop was force-killed at TimeoutStopSec (see ADR-0014,
-  # ADR-0017). systemd's Restart= directive deliberately does not act on a
-  # commanded or aborted stop, so without this a wedged self-update would leave
-  # the host without CD until a manual `systemctl reset-failed && start`. A plain
-  # intentional stop leaves the unit "inactive" (not "failed"), so it is left
-  # alone. is-failed exits 0 when failed; the `if` keeps this oneshot green.
+  # Restart only a *failed* unit, e.g. a force-killed self-update stop, which Restart= ignores (ADR-0014, ADR-0017).
   recoverScript = pkgs.writeShellScript "skipper-cd-recover" ''
     if ${systemctl} is-failed --quiet skipper-cd.service; then
       echo "skipper-cd.service is failed; restarting"
@@ -225,8 +219,7 @@ in
     systemd.services.skipper-cd = {
       description = "skipper-cd Docker Compose CD";
       wantedBy = [ "multi-user.target" ];
-      # After= alone does not pull network-online.target into the boot
-      # transaction; Wants= is required for the ordering to take effect.
+      # After= alone does not pull network-online.target in.
       after = dockerUnits ++ [ "network-online.target" ];
       wants = [ "network-online.target" ];
       requires = dockerUnits;
@@ -241,37 +234,29 @@ in
 
       serviceConfig = {
         ExecStart = "${cfg.package}/bin/skipper -config ${cfg.configFile}";
-        # "always" keeps the CD service up across any spontaneous exit; a
-        # failed/killed self-update stop is caught by the autoRecover timer
-        # instead, which Restart= cannot cover (ADR-0017).
+        # A killed self-update stop is the autoRecover timer's job (ADR-0017).
         Restart = "always";
         RestartSec = "5s";
         TimeoutStopSec = cfg.stopTimeout;
         StateDirectory = lib.mkIf stateDirUnderVarLib (lib.removePrefix "/var/lib/" cfg.stateDir);
 
-        # Use the state directory as HOME so docker compose can write
-        # CLI config (e.g. buildx state) under ProtectSystem=strict.
+        # A writable HOME for compose's CLI config under ProtectSystem=strict.
         Environment = "HOME=${cfg.stateDir}";
 
-        # Allow Docker socket access
         SupplementaryGroups = lib.optionals cfg.docker.enable [ "docker" ];
 
-        # Hardening
         NoNewPrivileges = !cfg.nixosRebuild;
         PrivateTmp = true;
         ProtectSystem = if cfg.nixosRebuild then "false" else "strict";
         ProtectHome = if cfg.nixosRebuild then "read-only" else true;
         ReadWritePaths = [ cfg.stateDir ]
           ++ lib.optionals cfg.nixosRebuild [ "/nix" "/run" "/etc/NIXOS" ];
-        # "-" prefix: ignore when absent — /run/secrets only exists on
-        # hosts using sops-nix; a hard reference fails namespace setup
-        # (status=226/NAMESPACE) everywhere else.
+        # "-": /run/secrets exists only with sops-nix; a hard reference fails namespace setup elsewhere.
         ReadOnlyPaths = [ "-/run/secrets" ];
       } // lib.optionalAttrs (!cfg.nixosRebuild) strictSandbox;
     };
 
-    # Self-heal a failed self-update (ADR-0017): a oneshot that restarts the
-    # service only when it is in a failed state, driven by a periodic timer.
+    # Recovers a failed self-update (ADR-0017).
     systemd.services.skipper-cd-recover = lib.mkIf cfg.autoRecover {
       description = "Restart skipper-cd if it has entered a failed state";
       serviceConfig = {
