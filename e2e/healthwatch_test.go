@@ -14,8 +14,7 @@ import (
 	"testing"
 )
 
-// alertRecorder is a local generic health_watch target capturing every POSTed
-// alert payload.
+// alertRecorder is a local generic notification target capturing every POSTed payload.
 type alertRecorder struct {
 	mu     sync.Mutex
 	alerts []map[string]any
@@ -44,7 +43,6 @@ func (r *alertRecorder) count() int {
 	return len(r.alerts)
 }
 
-// firstTo returns the first recorded alert whose "to" field matches, or nil.
 func (r *alertRecorder) firstTo(status string) map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -56,14 +54,12 @@ func (r *alertRecorder) firstTo(status string) map[string]any {
 	return nil
 }
 
-// webAppHealth is the stub docker's container table (STUB_DOCKER_HEALTH_FILE)
-// for stack "web"'s one running service "app" with the given health.
+// webAppHealth is the stub's container table (STUB_DOCKER_HEALTH_FILE) for web/app.
 func webAppHealth(s *skipper, health string) string {
 	return fmt.Sprintf("web-app\t%s\tapp\t/web-app-1\trunning\t%s\t0\t\n", filepath.Join(s.repoDir, "web"), health)
 }
 
-// startWithHealthFile starts skipper with the "web" stack, its container
-// scripted healthy through a health file the test then rewrites.
+// startWithHealthFile starts "web" healthy via a health file the test then rewrites.
 func startWithHealthFile(t *testing.T, extraCfg string) (*skipper, string) {
 	t.Helper()
 	healthFile := filepath.Join(t.TempDir(), "health.tsv")
@@ -73,17 +69,12 @@ func startWithHealthFile(t *testing.T, extraCfg string) (*skipper, string) {
 	return s, healthFile
 }
 
-// P10 — Health watch journey: with a health_watch block configured, a service
-// turning unhealthy in the polled container state produces a health alert POST at the
-// generic target (deploy-correlated via the startup deploy), its recovery
-// produces the all-clear, and the phase history is persisted in
-// healthwatch.yaml. The baseline observation never alerts.
+// P10 — Health watch journey: unhealthy then recovery each POST an alert (the first
+// deploy-correlated), history persists in healthwatch.yaml, the baseline never alerts.
 func TestP10_HealthWatchAlertsOnUnhealthyAndRecovery(t *testing.T) {
 	rec := newAlertRecorder(t)
 
-	// The watchdog rides the shared health poller (ADR-0031), so the test sets
-	// the poll cadence itself to 1s; enabling health_watch makes that poll run
-	// headless (no SSE client is connected in this suite).
+	// The watchdog rides the shared health poller (ADR-0031); 1s cadence, headless without SSE.
 	extraCfg := fmt.Sprintf(`runtime_health_poll_interval_seconds: 1
 health_watch:
   debounce_polls: 1
@@ -103,7 +94,6 @@ health_watch:
 		t.Fatalf("the baseline observation must not alert, got %d alerts", n)
 	}
 
-	// The service turns unhealthy → one alert, correlated with the startup deploy.
 	writeFile(t, healthFile, webAppHealth(s, "unhealthy"))
 	s.waitFor("unhealthy health alert", func() bool { return rec.firstTo("unhealthy") != nil })
 	a := rec.firstTo("unhealthy")
@@ -114,14 +104,12 @@ health_watch:
 		t.Errorf("expected the transition correlated with the startup deploy, got %v", a)
 	}
 
-	// It recovers → the matching all-clear.
 	writeFile(t, healthFile, webAppHealth(s, "healthy"))
 	s.waitFor("recovery health alert", func() bool { return rec.firstTo("healthy") != nil })
 	if a := rec.firstTo("healthy"); a["from"] != "unhealthy" {
 		t.Errorf("unexpected recovery payload: %v", a)
 	}
 
-	// The journey is on disk: newest-first phases healthy < unhealthy < healthy.
 	data, err := os.ReadFile(statePath)
 	if err != nil {
 		t.Fatalf("read healthwatch state: %v", err)
@@ -131,10 +119,8 @@ health_watch:
 	}
 }
 
-// P11 — Alert cooldown journey: with alert_cooldown_seconds set, the first
-// fail + recovery pair is delivered, but a repeat failure within the cooldown
-// is suppressed — recorded and persisted (with the pending catch-up marker),
-// yet no third alert is POSTed (ADR-0031 amendment).
+// P11 — With alert_cooldown_seconds, a repeat failure inside the cooldown is persisted as
+// suppressed but not POSTed (ADR-0031 amendment).
 func TestP11_HealthWatchCooldownSuppressesRepeatFlap(t *testing.T) {
 	rec := newAlertRecorder(t)
 
@@ -155,14 +141,12 @@ health_watch:
 		return err == nil && strings.Contains(string(data), "status: healthy")
 	})
 
-	// The first fail + recovery pair pages both directions despite the cooldown.
+	// The first fail + recovery pair is delivered despite the cooldown.
 	writeFile(t, healthFile, webAppHealth(s, "unhealthy"))
 	s.waitFor("unhealthy health alert", func() bool { return rec.firstTo("unhealthy") != nil })
 	writeFile(t, healthFile, webAppHealth(s, "healthy"))
 	s.waitFor("recovery health alert", func() bool { return rec.firstTo("healthy") != nil })
 
-	// The repeat failure within the cooldown is suppressed: the persisted
-	// catch-up marker appears, but no further alert is delivered.
 	writeFile(t, healthFile, webAppHealth(s, "unhealthy"))
 	s.waitFor("suppression persisted", func() bool {
 		data, err := os.ReadFile(statePath)

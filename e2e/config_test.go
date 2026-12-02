@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// statusForHost returns the status of method path with the Host header set to host.
 func (s *skipper) statusForHost(method, path, host string, body []byte) int {
 	s.t.Helper()
 	req, err := http.NewRequest(method, s.baseURL+path, bytes.NewReader(body))
@@ -29,8 +28,7 @@ func (s *skipper) statusForHost(method, path, host string, body []byte) int {
 	return resp.StatusCode
 }
 
-// P32 — allowed_hosts guards the UI by Host header, while /webhook and
-// /healthz answer any Host (ADR-0067).
+// P32 — allowed_hosts guards the UI by Host; /webhook and /healthz answer any (ADR-0067).
 func TestE2E_AllowedHostsGuardUIButNotWebhookOrHealthz(t *testing.T) {
 	s := startSkipperOpts(t, nil, "allowed_hosts: [\"skipper.example\"]\n", "web")
 
@@ -52,8 +50,7 @@ func TestE2E_AllowedHostsGuardUIButNotWebhookOrHealthz(t *testing.T) {
 	}
 }
 
-// P33 — An unknown config key fails startup with an error naming the key
-// instead of being ignored (ADR-0043).
+// P33 — An unknown config key fails startup, naming the key (ADR-0043).
 func TestE2E_UnknownConfigKeyFailsStartup(t *testing.T) {
 	s := newSkipper(t, nil, "no_such_setting: true\n", []string{"web"})
 	requireGit(t)

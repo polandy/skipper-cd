@@ -11,17 +11,14 @@ import (
 	"testing"
 )
 
-// skipperBin and mcpBin are the skipper and skipper-mcp binaries built once for the whole
-// package by TestMain.
+// skipperBin and mcpBin are the binaries TestMain builds once for the package.
 var skipperBin, mcpBin string
 
-// TestMain builds the real skipper binary once and shares it across tests.
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
 }
 
-// run is TestMain's body so the deferred removal of the binary dir runs on every
-// exit path, a panicking test included.
+// run is TestMain's body so the deferred temp-dir removal runs on every exit path.
 func run(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "skipper-e2e-bin-*")
 	if err != nil {
@@ -43,8 +40,7 @@ func run(m *testing.M) int {
 	return m.Run()
 }
 
-// repoRoot returns the repository root, derived from this file's location
-// (<root>/e2e/main_test.go) so it is independent of the working directory.
+// repoRoot derives the root from this file's location, independent of the working directory.
 func repoRoot() string {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
