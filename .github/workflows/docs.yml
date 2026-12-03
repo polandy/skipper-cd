@@ -23,10 +23,16 @@ on:
 permissions:
   contents: read
 
+# A new push cancels the superseded PR run; main pushes run to completion (deploy has its own group).
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Same pinned Playwright container as the UI e2e job, so the rendering is identical.
   screenshots:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
     steps:
@@ -68,6 +74,7 @@ jobs:
   build:
     needs: screenshots
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +99,7 @@ jobs:
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Publishes to Pages via OIDC.
     permissions:
       pages: write

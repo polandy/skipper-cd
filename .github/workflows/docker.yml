@@ -30,6 +30,7 @@ jobs:
     # Branch builds skip the gate; a failed or cancelled gate stops a tag build.
     if: ${{ !cancelled() && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && github.ref_type != 'tag')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
