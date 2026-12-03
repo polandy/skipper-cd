@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # labeled: adding the `snapshots` label runs the pixel compare on a PR.
+    types: [opened, synchronize, reopened, labeled]
   # docker.yml runs the whole suite on a release tag before it publishes.
   workflow_call:
   # update-flake-lock.yml dispatches it, since its bot PR gets no pull_request run.
@@ -108,10 +110,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: internal/ui/static/package-lock.json
       - run: make ui-preview-smoke
 
   # LFS baselines (ADR-0052) are fetched here because the pinned Playwright container has no git-lfs.
+  # Pixel compares run on main/tags/dispatch or with the `snapshots` label; a skipped job still satisfies a required check.
   baselines:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'snapshots')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -129,6 +135,7 @@ jobs:
   # Pinned Playwright container so font rasterisation matches the baselines (docs/dev/e2e-tests.md §5, §7).
   e2e-ui:
     needs: baselines
+    if: ${{ !cancelled() && needs.baselines.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
@@ -138,12 +145,14 @@ jobs:
         with:
           persist-credentials: false
       # Overwrites the LFS pointer files this checkout wrote with the real PNGs.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.baselines.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ui-baselines
           path: e2e/ui/__screenshots__
       # Fail at the hand-off, not inside a pixel compare. Called directly: the container has no make.
-      - run: ./scripts/check-baselines.sh
+      - if: needs.baselines.result == 'success'
+        run: ./scripts/check-baselines.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -153,7 +162,7 @@ jobs:
       - name: Run UI E2E
         working-directory: e2e/ui
         env:
-          RUN_SNAPSHOTS: '1'
+          RUN_SNAPSHOTS: ${{ needs.baselines.result == 'success' && '1' || '' }}
         run: npx playwright test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
