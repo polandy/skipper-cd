@@ -2282,8 +2282,10 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
   durations never diff. (The old header `LIVE` pulse was removed, so it no longer
   needs masking.)
 - **Opt-in via `RUN_SNAPSHOTS`.** The pixel compare only runs when
-  `RUN_SNAPSHOTS` is set — the `e2e-ui` CI job (and the baseline-generation run)
-  set it. A local host run (`PW_CHROMIUM_EXECUTABLE` pointing at a system
+  `RUN_SNAPSHOTS` is set — the `e2e-ui` CI job sets it on main, tags and dispatch, and on a PR
+  carrying the `snapshots` label (the `baselines` job is skipped otherwise, so a
+  plain PR runs the behaviour assertions only); the baseline-generation run sets
+  it too. A local host run (`PW_CHROMIUM_EXECUTABLE` pointing at a system
   Chromium) leaves it unset, so the behaviour assertions still run but the
   screenshot is skipped: local runs compare behaviour, CI compares pixels. The
   gate lives in `e2e/ui/fixtures/snapshot.ts` (`visualSnapshot`).
