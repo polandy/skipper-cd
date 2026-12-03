@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.37.0](https://github.com/polandy/skipper-cd/compare/v0.36.0...v0.37.0) (2026-12-03)
+
+
+### Features
+
+* **mcp:** add skipper-mcp, a read-only MCP server for debugging deploys ([#478](https://github.com/polandy/skipper-cd/issues/478)) ([3eeea74](https://github.com/polandy/skipper-cd/commit/3eeea74a5dca2ebbc1e536f90c540f46c3008094))
+* **mcp:** explain, metrics, peer hosts and the NixOS module ([#483](https://github.com/polandy/skipper-cd/issues/483)) ([ff89969](https://github.com/polandy/skipper-cd/commit/ff899690dda3a3a77042cce3dd85d010e97e0120))
+* **mcp:** logs, container logs, resources and the debug-stack prompt ([#481](https://github.com/polandy/skipper-cd/issues/481)) ([2b25bdf](https://github.com/polandy/skipper-cd/commit/2b25bdf3de3397ceb2b51148043fad76c4c4f87f))
+* **mcp:** skipper_retry and skipper_autosync behind --allow-mutations ([#486](https://github.com/polandy/skipper-cd/issues/486)) ([e9c5030](https://github.com/polandy/skipper-cd/commit/e9c503047c7c3485cb82075535d083672443be65))
+* **state:** versioned state.yaml, repo-relative hash keys, explicit state_dir ([#492](https://github.com/polandy/skipper-cd/issues/492)) ([202d943](https://github.com/polandy/skipper-cd/commit/202d943c734b7597e10fb461798fdbaeff82d8ee))
+
+
+### Bug Fixes
+
+* bound SSE stream writes, warn on an open UI, bind metrics to listen_address, report hung deploys ([#493](https://github.com/polandy/skipper-cd/issues/493)) ([62d6215](https://github.com/polandy/skipper-cd/commit/62d62157078635db9ce47dc9374863cdb81a8a43))
+* **deploy:** a shutdown during a deploy stores no hold, still cleans up the canary and settles only after a converge ([#490](https://github.com/polandy/skipper-cd/issues/490)) ([eb71a93](https://github.com/polandy/skipper-cd/commit/eb71a933dcdbe42019a31b1c3f5e0259c3b7a5c7))
+* **e2e-ui:** launch one Chromium per test so a browser crash cannot take the worker's next tests, and read the UBI2 layout atomically ([#501](https://github.com/polandy/skipper-cd/issues/501)) ([9e471ec](https://github.com/polandy/skipper-cd/commit/9e471ecca8295b697389e363d68fbe61de5116fb))
+* **nixos:** back off a failing rebuild, rebuild on deleted nix files, read the unit state with systemctl show ([#497](https://github.com/polandy/skipper-cd/issues/497)) ([59f4c38](https://github.com/polandy/skipper-cd/commit/59f4c38cb51074d535e3781d600b60e5f451e68b))
+* roll back or name already-switched services on a later canary failure, pin only path build contexts, hash include/extends files and harden small review findings ([#498](https://github.com/polandy/skipper-cd/issues/498)) ([db0bc22](https://github.com/polandy/skipper-cd/commit/db0bc223c3bd09c44905ffddd42bfde0c89ec37f))
+* **ui:** a reopened deploy stream no longer repeats every deploy row ([#489](https://github.com/polandy/skipper-cd/issues/489)) ([9bfbb2a](https://github.com/polandy/skipper-cd/commit/9bfbb2a7d53eca14d0345601a35559ee17067a91))
+* **ui:** detail panel icon actions, palette in the options menu, options button, a11y and autosync hint ([#496](https://github.com/polandy/skipper-cd/issues/496)) ([579a94c](https://github.com/polandy/skipper-cd/commit/579a94cdd9d56610343ca0da7da6ebaae1d1110e))
+* **ui:** light-theme contrast, tablet version chip, one Attention badge ([#495](https://github.com/polandy/skipper-cd/issues/495)) ([96101ca](https://github.com/polandy/skipper-cd/commit/96101ca3d5c6b8ae413039d812b0d691018c7717))
+* **ui:** retry button in the deploy detail; orphans and disabled stacks move to the Stacks view ([#491](https://github.com/polandy/skipper-cd/issues/491)) ([2706708](https://github.com/polandy/skipper-cd/commit/2706708d151810b5a57cce381fcbab986343332c))
+* **ui:** robust storage, error states and quieter icons ([#494](https://github.com/polandy/skipper-cd/issues/494)) ([203a54a](https://github.com/polandy/skipper-cd/commit/203a54a007ddb7bb5e0591c30286fc671458e3a4))
+
 ## [0.36.0](https://github.com/polandy/skipper-cd/compare/v0.35.0...v0.36.0) (2026-11-24)
 
 
