@@ -81,7 +81,7 @@ If the PR touches `internal/ui/static/index.html` or UI behavior:
 ## 7. Branch freshness
 
 - Check whether the PR branch is behind the target branch: `git fetch origin && git rev-list --count <head>..origin/<base>`.
-- If behind, report it as a finding: the author merges the target branch in (`git merge origin/<base>`, never rebase, no force-push) and pushes. Check in a scratch merge (not on the PR branch) whether it conflicts, and name the conflicting files.
+- If behind, report it as a finding: the author merges the target branch in (`git merge origin/<base>` is the default; a rebase is fine where it pays, e.g. restoring a test-first commit order, pushed with `git push --force-with-lease`, never to main) and pushes. After a rewrite, the review must be newer than the new head. Check in a scratch merge (not on the PR branch) whether it conflicts, and name the conflicting files.
 - Semantic breakage after a clean merge (doc moves, new ADRs, code the PR now conflicts with) is also a finding.
 - **Two things bite specifically after a merge when both PRs touch the UI** (git won't flag either — one is semantic, one is binary); name them in the finding for the author:
   - **Mask-letter collision** — the concurrently-merged PR may have taken your e2e "Maske" letter (§5). Rename yours to the next free letter (file + `Uxn` test IDs + `e2e-tests.md` section) so two masks don't share a letter.
