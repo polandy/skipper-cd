@@ -1,5 +1,5 @@
 # release-please: merging its release PR creates the GitHub release and v* tag.
-# A PAT, not GITHUB_TOKEN, so the release PR runs CI and the tag triggers docker.yml.
+# A GitHub App token, not GITHUB_TOKEN, so the release PR runs CI and the tag triggers docker.yml.
 name: Release
 
 on:
@@ -16,7 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           # The manifest is the single source of the version the Docker and Nix builds inject.
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
