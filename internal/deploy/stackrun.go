@@ -314,12 +314,9 @@ func (d *Deployer) pullIfImagesChanged(ctx context.Context, run stackRun, compos
 
 // runDockerCompose runs a docker compose command for the stack run.
 func (d *Deployer) runDockerCompose(ctx context.Context, run stackRun, args ...string) error {
-	env, err := d.resolveEnv(run)
+	dir, env, argv, err := d.composeCommand(run, args...)
 	if err != nil {
 		return err
 	}
-	runDir, composeArgs := run.composeInvocation()
-	composeArgs = append(composeArgs, args...)
-
-	return withFailureCause(d.runner.Run(ctx, runDir, env, "docker", composeArgs...))
+	return withFailureCause(d.runner.Run(ctx, dir, env, "docker", argv...))
 }

@@ -33,9 +33,11 @@ type RepoSyncer interface {
 	Sync(ctx context.Context) error
 }
 
-// Outputter runs a command and returns its stdout, for rollout's `docker compose ps` reads.
+// Outputter runs a command and returns its stdout, for the compose status reads and the nixos phase.
 type Outputter interface {
 	Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error)
+	// OutputEnv runs with env replacing the process environment; compose reads need the stack env (Invariant 6).
+	OutputEnv(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error)
 }
 
 // Config wires a Deployer; Runner is required, every nil/zero field disables its feature.
@@ -289,6 +291,16 @@ func (r stackRun) composeInvocation() (dir string, args []string) {
 		dir = r.projectDir
 	}
 	return dir, args
+}
+
+// composeCommand returns the dir, env and docker argv of a compose call for the stack; every compose run and read goes through it, so none drops the stack env.
+func (d *Deployer) composeCommand(run stackRun, args ...string) (dir string, env, argv []string, err error) {
+	env, err = d.resolveEnv(run)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	dir, argv = run.composeInvocation()
+	return dir, env, append(argv, args...), nil
 }
 
 // resolveEnv returns baseEnv plus the stack's env_files, which win (Invariant 6).
