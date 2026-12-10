@@ -344,3 +344,25 @@ func TestStillStartingError_ReadsBackAsStillStartingWithItsShortfall(t *testing.
 		t.Error("IsStillStarting on a rollback error = true")
 	}
 }
+
+// A `${VAR:?}` only an env file supplies must reach the readiness reads too, or the gate never decides.
+func TestAwaitReady_ReadsWithTheStackEnvFiles(t *testing.T) {
+	env := newReadinessEnv(t)
+	env.health(func(int) containerLine { return appContainer("running", "healthy", 0) })
+	healthy := requireComposeVar(env.runner, "VAR", env.runner.outputFn)
+	env.runner.outputFn = func(call int, args []string) ([]byte, error) {
+		out, err := healthy(call, args)
+		if err != nil && isReadinessRead(args) {
+			env.clock = env.clock.Add(tickPerRead) // a failed read must still run the budget out
+		}
+		return out, err
+	}
+	stack := config.Stack{Name: "mystack", EnvFiles: []string{writeEnvFile(t, "VAR=from-env-file\n")}}
+
+	if err := env.deploy(t, stack); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := len(readinessReads(env.runner.outputCalls)); got != 1 {
+		t.Errorf("expected one readiness read deciding healthy, got %d", got)
+	}
+}

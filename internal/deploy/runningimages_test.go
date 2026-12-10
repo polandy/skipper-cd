@@ -288,3 +288,20 @@ func TestCurrentRunningImages_EmptyWithoutState(t *testing.T) {
 		t.Errorf("CurrentRunningImages() = %+v, want empty", got)
 	}
 }
+
+func TestRunningImages_ReadsWithTheStackEnvFiles(t *testing.T) {
+	runner := &recordingRunner{}
+	runner.outputFn = requireComposeVar(runner, "VAR", outputComposeReads(realPSJSON, realImagesJSON))
+	d := New(Config{Runner: runner, Outputter: runner})
+	stack := config.Stack{Name: "web", EnvFiles: []string{writeEnvFile(t, "VAR=from-env-file\n")}}
+
+	got := d.runningImages(context.Background(), newStackRun(stack, t.TempDir(), nil))
+
+	want := serviceImageByName{
+		"app": "traefik:v3.7.9@sha256:652929a140a32d7cafafb13c6cdfab5376cfeff800f51397b87b524501ed02a8",
+		"web": "nextcloud:34-ghostscript@40c2d6f1d8f0",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("running images = %v, want %v", got, want)
+	}
+}
