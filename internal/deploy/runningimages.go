@@ -36,7 +36,6 @@ func runningImage(ref, id string) string {
 }
 
 // runningImages reads what each service runs after a successful deploy; nil, never partial, when unavailable, so it never fails a deploy.
-// The Outputter passes no env, so env_file interpolation resolves empty here; a compose error degrades to the fallback.
 func (d *Deployer) runningImages(ctx context.Context, run stackRun) serviceImageByName {
 	if d.outputter == nil {
 		return nil
@@ -77,8 +76,11 @@ func (d *Deployer) runningImages(ctx context.Context, run stackRun) serviceImage
 
 // composeJSONRead runs a `docker compose … --format json` read for the stack and parses it into T.
 func composeJSONRead[T any](ctx context.Context, d *Deployer, run stackRun, args ...string) ([]T, error) {
-	dir, composeArgs := run.composeInvocation()
-	out, err := d.outputter.Output(ctx, dir, "docker", append(composeArgs, args...)...)
+	dir, env, argv, err := d.composeCommand(run, args...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := d.outputter.OutputEnv(ctx, dir, env, "docker", argv...)
 	if err != nil {
 		return nil, err
 	}

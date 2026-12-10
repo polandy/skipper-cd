@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -50,18 +51,44 @@ func (r *recordingRunner) Run(_ context.Context, dir string, env []string, name 
 	return nil
 }
 
-// Output records the call and returns canned stdout via outputFn.
-func (r *recordingRunner) Output(_ context.Context, dir string, name string, args ...string) ([]byte, error) {
+// Output is OutputEnv with the inherited environment.
+func (r *recordingRunner) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	return r.OutputEnv(ctx, dir, nil, name, args...)
+}
+
+// OutputEnv records the call with its env and returns canned stdout via outputFn.
+func (r *recordingRunner) OutputEnv(_ context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
 	// Model the polled rebuild unit (internal/nixos.Rebuild) as finished successfully; a failure is errOnCommand:"switch".
 	if name == "systemctl" && slices.Contains(args, "ActiveState") {
 		return []byte("ActiveState=inactive\nResult=success\n"), nil
 	}
 	call := len(r.outputCalls)
-	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
+	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args, env: env})
 	if r.outputFn != nil {
 		return r.outputFn(call, args)
 	}
 	return nil, nil
+}
+
+// requireComposeVar fails a compose read whose env lacks name, as compose does for a `${name:?}` reference; other calls go to next.
+func requireComposeVar(r *recordingRunner, name string, next func(int, []string) ([]byte, error)) func(int, []string) ([]byte, error) {
+	return func(call int, args []string) ([]byte, error) {
+		if !slices.ContainsFunc(r.outputCalls[call].env, func(kv string) bool { return strings.HasPrefix(kv, name+"=") }) {
+			return nil, fmt.Errorf("required variable %s is missing a value", name)
+		}
+		if next == nil {
+			return nil, nil
+		}
+		return next(call, args)
+	}
+}
+
+// writeEnvFile writes a KEY=VALUE env file into a temp dir and returns its path.
+func writeEnvFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "stack.env")
+	writeFile(t, path, content)
+	return path
 }
 
 // fakeRepoSyncer implements RepoSyncer for tests.

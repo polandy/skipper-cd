@@ -87,6 +87,10 @@ func (r *shutdownAwareRunner) Output(context.Context, string, string, ...string)
 	return nil, nil
 }
 
+func (r *shutdownAwareRunner) OutputEnv(context.Context, string, []string, string, ...string) ([]byte, error) {
+	return nil, nil
+}
+
 func TestDeployAllStacks_ShutdownDuringRebuildAbortsStackDeploys(t *testing.T) {
 	baseDir := t.TempDir()
 	writeFile(t, filepath.Join(baseDir, "flake.nix"), "{ }")
