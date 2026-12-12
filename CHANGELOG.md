@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.1](https://github.com/polandy/skipper-cd/compare/v0.37.0...v0.37.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deploy:** run compose reads with the stack env_files ([#522](https://github.com/polandy/skipper-cd/issues/522)) ([997f142](https://github.com/polandy/skipper-cd/commit/997f142b3c8b3a3ed853a4abfb097b7ecad32736))
+
 ## [0.37.0](https://github.com/polandy/skipper-cd/compare/v0.36.0...v0.37.0) (2026-12-03)
 
 
