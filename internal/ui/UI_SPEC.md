@@ -498,6 +498,10 @@ Besides `deploy` events, the stream carries named **state snapshots** — `autos
 
 ---
 
+### Design tokens
+
+`app.css` `:root` carries the design-system scales (`--fs-*`, `--lh-*`, `--track-eyebrow`, `--sp-*`, `--r-xs`/`--r-md`/`--r-pill`, `--shadow-1..3`/`--shadow-danger`, `--dur-*`, `--ease-*`, `--z-*`), closed by the marker `/* == tokens end == */`. They are defined but not yet applied (S5-S8), so no pixel moves. `make ui-tokens` (`scripts/check-ui-tokens.sh`) lists the literals after the marker that should be tokens and checks that the token names in `:root` and in `docs/dev/ui-design-concept.md` match; it reports only (CI job `ui-tokens`) until S12, and `--self-test` proves each pattern against a fixture.
+
 ### Empty and loading states
 
 One component, `emptyHTML(kind, text, sub, action)` (`app-render.js`; the words live in `EMPTY_STATES` in `app-helpers.js`): `<div class="empty" data-kind="none|filtered|loading">` with a sans main line ending in a full stop (`.empty-main`), an optional muted sub-line saying where content comes from (`.empty-sub`) and, in the filtered kind, a **Clear filters** link button (`data-empty-action`). Only a quoted filter value is set in mono (`.empty-q`). The loading kind shows a spinner and its line ends in `…` ("Loading history…", "Awaiting log output…"); a loading state never reads as an empty one. The filtered line is built by `filterEmptyText`: "Nothing matches “zzz”." / "Nothing matches failed." / "Nothing matches “web” and failed or held.". Where it appears: Deploys (page placeholder, filter), Stacks (set, filter), the Autosync drawer (queue, stack list), the history and containers panels, the Logs pane, the Run panel ("Nothing deploying."). The static slots in `index.html` carry the same markup as `emptyHTML` (a unit test compares them).
