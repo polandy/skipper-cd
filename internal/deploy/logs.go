@@ -12,11 +12,9 @@ func (d *Deployer) LogComposeInvocation(cfg *config.Config, name string) (dir st
 	if err != nil {
 		return "", nil, nil, false, err
 	}
-	run := newStackRun(stack, cfg.StacksBaseDir, baseEnv)
-	env, err = d.resolveEnv(run)
+	dir, env, composeArgs, err = d.composeCommand(newStackRun(stack, cfg.StacksBaseDir, baseEnv))
 	if err != nil {
 		return "", nil, nil, false, err
 	}
-	dir, composeArgs = run.composeInvocation()
 	return dir, env, composeArgs, true, nil
 }

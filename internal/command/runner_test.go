@@ -45,6 +45,18 @@ func TestShellRunner_KillsCommandAfterTimeout(t *testing.T) {
 	}
 }
 
+func TestShellRunner_OutputEnvReplacesTheEnvironment(t *testing.T) {
+	requireCommands(t, "sh")
+
+	out, err := NewShellRunner(0).OutputEnv(context.Background(), "", []string{"VAR=from-env"}, "sh", "-c", `printf %s "$VAR"`)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(out) != "from-env" {
+		t.Errorf("expected the passed env to reach the command, got %q", string(out))
+	}
+}
+
 func TestShellRunner_OutputCapturesStdout(t *testing.T) {
 	requireCommands(t, "echo")
 

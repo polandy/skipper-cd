@@ -71,6 +71,14 @@ If the PR touches `internal/ui/static/index.html` or UI behavior:
 - **e2e tests ↔ spec, in sync before merge**: a new or changed UI behavior has its Playwright case, and `docs/dev/e2e-tests.md` names it in **both** its §4 mask section (Given/When/Then) and the §6 traceability table — the same `Uxn` ID in the file name prefix, the `describe`/`test` title and the doc. A case in the suite but not in the doc, a doc case with no test, or a reused ID is a finding. Behavior assertions, not CSS reading; visual snapshots only where the established baselines pattern applies. Playwright runs in the `e2e-ui` CI job; run `make e2e-ui` locally only on a host with the headroom for it (`CLAUDE.md` §Workflow).
 - **Headline case is mutation-proven**: in a scratch copy, never on the PR branch, revert the fix (or the guard) in production code, see that exact case go red, restore. A case that stays green is a finding.
 - **Mask-letter uniqueness**: the "Maske" letter (the `us-`/`ut-` file prefix, the `Uxn` test IDs, the `docs/dev/e2e-tests.md` §/heading) must be unique on the *target* branch. A PR that sat open can collide with a letter a concurrently-merged PR already claimed — `ls e2e/ui/tests/` on the updated branch and, if collided, rename yours to the next free letter across all three places (file, test IDs, spec section).
+- **Design concept conformance** — when the diff touches `internal/ui/static/` (`index.html`, `app.css`, `app-*.js` incl. `app-render.js`, `icons/`, `fonts/`), `internal/uitheme/`, or on-screen copy. Binding sources: `docs/dev/ui-design-concept.md` (the concept), `internal/ui/UI_SPEC.md`, `docs/dev/ui-preview.md` / `docs/dev/ui-redesign-plan.md`, UI ADRs (`docs/dev/adr/`: 0021, 0027, 0035, 0037, 0048, 0067), the PR's approved mockup, and the UI rules in `CLAUDE.md`. Grep the concept's headings (`Principle`, `Rows`, `Columns`, `Expand → bound panels`, `Time`, `Type roles`, `Frame budget`, `Tokens`, "Budget every addition") and read only the sections the diff touches, not the whole doc. Check:
+  - **Tokens**: colours, spacing, type and radii come from `app.css` variables / the concept's type roles, not one-off hex/px values; no view invents its own palette.
+  - **Reuse**: existing components (badges, bound panels, log panel, tap-tip, status/health tokens, row/table/expand conventions) instead of look-alikes; a new badge/chip/panel/row control answers *which existing element could carry this* and *what comes off*.
+  - **Interaction**: touch targets, no layout shift after an action, keyboard shortcuts, loading/empty/error states, wording and tone of on-screen copy.
+  - **Responsive**: phone (≤ 700 px) and desktop (≥ 1200 px) behaviour, judged from the PR's screenshots, not from CSS.
+  - A deviation not covered by an ADR or an approved mockup is a finding that **blocks "ready"**. A deliberate new pattern updates `ui-design-concept.md` in the same PR, otherwise a finding.
+  - Cheap deterministic guards that already exist: `make ui-lint` (ESLint/Prettier), `make check-host-colors` (host palette only). Neither flags raw colours elsewhere; don't claim they do.
+  - No concept doc (or no section covering the surface): say so in the verdict, check consistency against the existing UI and the sources above, and do **not** block on the missing concept.
 - Remember: manual-test-first — if the maintainer hasn't eyeballed the rendered UI yet, flag that as a gate before finalizing e2e tests, don't silently skip it.
 
 ## 6. CI status
@@ -93,8 +101,9 @@ End with a concise report:
 
 1. **Summary** — what the PR does, one paragraph.
 2. **Findings** — per section above: ✅ ok / ⚠️ issue (with file:line and the fix needed).
-3. **Blockers** — everything that must change before merge (including all ⚠️ findings, red CI, a stale branch, a missing manual UI check by the maintainer, design questions).
-4. **Merge readiness** — ready / not ready. Do **not** merge; the maintainer merges via squash with a crafted Conventional Commit message on their own command.
+3. **UI design concept** — the `ui-design-concept.md` sections checked, or `UI: not touched` (§5).
+4. **Blockers** — everything that must change before merge (including all ⚠️ findings, red CI, a stale branch, a missing manual UI check by the maintainer, design questions).
+5. **Merge readiness** — ready / not ready. Do **not** merge; the maintainer merges via squash with a crafted Conventional Commit message on their own command.
 
 ## 9. Post the verdict as a PR comment
 

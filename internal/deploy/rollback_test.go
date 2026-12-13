@@ -97,6 +97,10 @@ func (r *failUpCallsRunner) Output(context.Context, string, string, ...string) (
 	return nil, nil
 }
 
+func (r *failUpCallsRunner) OutputEnv(context.Context, string, []string, string, ...string) ([]byte, error) {
+	return nil, nil
+}
+
 func TestDeployStack_RollbackAlsoFailsPreservesUnderlyingError(t *testing.T) {
 	baseDir := t.TempDir()
 	stackDir := filepath.Join(baseDir, "mystack")

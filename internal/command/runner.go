@@ -81,12 +81,18 @@ func (r ShellRunner) Run(ctx context.Context, dir string, env []string, name str
 
 // Output returns a command's stdout; stderr goes to the log (and sink), and a failure is an *ExitError.
 func (r ShellRunner) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	return r.OutputEnv(ctx, dir, nil, name, args...)
+}
+
+// OutputEnv is Output with env treated as in Run: non-nil replaces the process environment, nil inherits it.
+func (r ShellRunner) OutputEnv(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
 	ctx, cancel := r.commandContext(ctx)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = r.waitDelay
 	cmd.Dir = dir
+	cmd.Env = env
 	tail := newTailSink(stderrTailLines)
 	tw := &lineWriter{sink: tail, cmd: name, stream: "stderr"}
 	cmd.Stderr = io.MultiWriter(os.Stderr, tw)

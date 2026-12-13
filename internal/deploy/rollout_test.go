@@ -826,3 +826,22 @@ func TestRollout_SecondCanaryFailureWithoutBaseNamesSwitchedServices(t *testing.
 		t.Errorf("error must name the switched services; got %v", err)
 	}
 }
+
+func TestRollout_ReadsWithTheStackEnvFiles(t *testing.T) {
+	d, runner, run := rolloutSetup(t, composeWithHealthcheck("nginx:1.26"))
+	runner.outputFn = requireComposeVar(runner, "VAR", nil)
+	run.stack.Name = "app"
+	run.stack.Rollout.Services = []string{"app"}
+	run.stack.EnvFiles = []string{writeEnvFile(t, "VAR=from-env-file\n")}
+	compose, err := parseComposeFile(run.composePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.rollout(context.Background(), run, compose, newEmptyState()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(runner.outputCalls) == 0 {
+		t.Fatal("expected the rollout to read container state")
+	}
+}

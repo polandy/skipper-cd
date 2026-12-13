@@ -441,8 +441,12 @@ func (r *rollbackHealsRunner) Run(_ context.Context, dir string, _ []string, nam
 	return nil
 }
 
-func (r *rollbackHealsRunner) Output(_ context.Context, dir string, name string, args ...string) ([]byte, error) {
-	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
+func (r *rollbackHealsRunner) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	return r.OutputEnv(ctx, dir, nil, name, args...)
+}
+
+func (r *rollbackHealsRunner) OutputEnv(_ context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
+	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args, env: env})
 	return nil, nil
 }
 
