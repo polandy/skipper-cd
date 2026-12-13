@@ -108,9 +108,9 @@ test.describe('UB4: follow toggle', () => {
   const newPill = (page: Page) => page.locator('[data-testid="log-newpill"]');
 
   test('autoscrolls to the newest edge only while following, and persists', async ({ page, skipper }) => {
-    // Fill the ring so the pane overflows; each bad-signature webhook adds one WARN.
+    // Fill the ring so the pane overflows; each signed push to another branch adds one unthrottled INFO line and starts no deploy.
     for (let i = 0; i < 60; i++) {
-      expect(await skipper.sendBadWebhook('refs/heads/main')).toBe(401);
+      expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
     }
 
     await page.goto(`${skipper.baseURL}/`);
@@ -133,7 +133,7 @@ test.describe('UB4: follow toggle', () => {
     expect(await followLogs(page)).toBe('false');
     const parked = await scrollTop(page);
     let count = await logLines(page).count();
-    expect(await skipper.sendBadWebhook('refs/heads/main')).toBe(401);
+    expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
     await expect(logLines(page)).toHaveCount(count + 1);
     expect(await scrollTop(page)).toBe(parked);
     await expect(newPill(page)).toBeVisible();
@@ -144,7 +144,7 @@ test.describe('UB4: follow toggle', () => {
     await expect(newPill(page)).toBeHidden();
 
     count = await logLines(page).count();
-    expect(await skipper.sendBadWebhook('refs/heads/main')).toBe(401);
+    expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
     await expect(logLines(page)).toHaveCount(count + 1);
     expect(await atTail(page)).toBe(true);
 
