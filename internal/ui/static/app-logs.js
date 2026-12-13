@@ -209,9 +209,9 @@ App.logs = (function () {
     const view = logView();
     if (view.length === 0) {
       const empty = document.createElement('div');
-      empty.className = 'log-empty';
+      empty.className = 'empty-slot';
       empty.id = 'log-empty';
-      empty.textContent = 'Awaiting log output...';
+      empty.innerHTML = emptyStateHTML('logLoading');
       logPane.appendChild(empty);
       return;
     }
@@ -247,7 +247,7 @@ App.logs = (function () {
   }
 
   function appendNewestToDom(entry) {
-    const empty = logPane.querySelector('.log-empty');
+    const empty = logPane.querySelector('#log-empty');
     if (empty) empty.remove();
     const node = renderLogLine(entry);
     logPane.appendChild(node);

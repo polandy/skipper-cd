@@ -496,13 +496,14 @@ App.deploys = (function () {
     const narrowing = q.length > 0 || statuses.length > 0;
     deployFilterCount.textContent = narrowing ? shown + '/' + total : '';
     const none = narrowing && total > 0 && shown === 0;
-    deployFilterEmpty.classList.toggle('show', none);
-    // "No stack matches" would blame the name query for rows the chips hid.
-    if (statuses.length > 0) {
-      deployFilterEmpty.textContent = 'Nothing matches the active filters.';
-    } else {
-      deployFilterEmpty.innerHTML = 'No stack matches “<span id="deploy-filter-empty-q"></span>”.';
-      document.getElementById('deploy-filter-empty-q').textContent = q;
+    deployFilterEmpty.hidden = !none;
+    if (none) {
+      deployFilterEmpty.innerHTML = emptyHTML(
+        'filtered',
+        filterEmptyText(deployFilter.value.trim(), statuses),
+        '',
+        'Clear filters',
+      );
     }
     renderDeployStatusChips();
     detail.relayout(); // a side panel follows its row out of view
@@ -654,6 +655,12 @@ App.deploys = (function () {
       if (e.relatedTarget && deployStatusFilterEl.contains(e.relatedTarget)) return;
       // Folding with chips active would leave rows hidden by an off-screen filter.
       if (!deployFilter.value && deployStatusFilter.length === 0) revealDeployFilter(false);
+    });
+
+    deployFilterEmpty.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-empty-action]')) return;
+      clearDeployFilter(false);
+      deployFilter.focus();
     });
 
     deployFilterClear.addEventListener('click', function () {

@@ -154,8 +154,7 @@ App.autosync = (function () {
     asQCount.textContent = pending.length ? `(${pending.length})` : '';
     if (pending.length === 0) {
       asQueueList.dataset.rowKey = '';
-      asQueueList.innerHTML =
-        '<div class="qempty">Nothing queued — resumed deploys apply immediately.</div>';
+      asQueueList.innerHTML = emptyStateHTML('queueNone');
       return;
     }
     renderRowList(
@@ -181,10 +180,9 @@ App.autosync = (function () {
     });
     if (list.length === 0) {
       asStackList.dataset.rowKey = '';
-      asStackList.innerHTML =
-        `<div class="qempty">` +
-        (stacks.length ? `No stack matches “${escapeHtml(query)}”.` : 'No stacks.') +
-        `</div>`;
+      asStackList.innerHTML = stacks.length
+        ? emptyHTML('filtered', filterEmptyText(asFilter.value.trim(), []), '', 'Clear filters')
+        : emptyStateHTML('stacksNone');
       return;
     }
     renderRowList(
@@ -296,6 +294,12 @@ App.autosync = (function () {
         asFilter.value = '';
         renderStackList();
       }
+    });
+    asStackList.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-empty-action]')) return;
+      asFilter.value = '';
+      renderStackList();
+      asFilter.focus();
     });
     asFilterClear.addEventListener('click', function () {
       asFilter.value = '';
