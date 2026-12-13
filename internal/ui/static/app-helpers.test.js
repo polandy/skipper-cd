@@ -225,7 +225,7 @@ test('rosterVersion — null when no service reports an image', () => {
 test('statusText flattens the stacked statuses', () => {
   assert.equal(h.statusText('rolled_back'), 'rolled back');
   assert.equal(h.statusText('rolled_back_unhealthy'), 'rolled back · unhealthy');
-  assert.equal(h.statusText('heal_exhausted'), 'self-heal · failed');
+  assert.equal(h.statusText('heal_exhausted'), 'self-heal failed');
   assert.equal(h.statusText('success'), 'success');
   assert.equal(h.statusText(''), '');
   assert.equal(h.statusText(undefined), '');
@@ -234,7 +234,7 @@ test('statusText flattens the stacked statuses', () => {
 test('auditStatusLabel', () => {
   assert.equal(h.auditStatusLabel('rolled_back'), 'rolled back');
   assert.equal(h.auditStatusLabel('rolled_back_unhealthy'), 'rolled back · unhealthy');
-  assert.equal(h.auditStatusLabel('heal_exhausted'), 'self-heal failed'); // no middot, unlike statusText
+  assert.equal(h.auditStatusLabel('heal_exhausted'), 'self-heal failed');
   assert.equal(h.auditStatusLabel('success'), 'success');
 });
 
@@ -2746,4 +2746,19 @@ test('matchRanges finds every case-insensitive hit and escapes the query', () =>
 test('matchRanges keeps indices right where lowercasing changes the length', () => {
   // 'İ'.toLowerCase() is two code units, which shifted every later index.
   assert.deepEqual(h.matchRanges('İİ error', 'error'), [{ start: 3, end: 8 }]);
+});
+
+test('the header labels are human words in sentence case (design concept Q1)', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const label = (id) => {
+    const m = html.match(new RegExp('id="' + id + '"[\\s\\S]*?<span>([^<]*)</span>'));
+    assert.ok(m, id);
+    return m[1];
+  };
+  assert.equal(label('autosync-btn'), 'Autosync');
+  assert.equal(label('theme-toggle'), 'Light');
+});
+
+test('the retry button shows one progress form, capitalised', () => {
+  assert.equal(h.RETRY_BUSY_LABEL, 'Retrying…');
 });

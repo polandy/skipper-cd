@@ -53,7 +53,7 @@ App.panels = (function () {
     btn.addEventListener('click', function () {
       if (el.classList.contains('busy')) return;
       el.classList.add('busy');
-      el.querySelector('.le-msg').textContent = 'Retrying…';
+      el.querySelector('.le-msg').textContent = RETRY_BUSY_LABEL;
       onRetry(el);
     });
     return el;
@@ -219,7 +219,7 @@ App.panels = (function () {
     el.dataset.auditFor = stack;
     el.innerHTML =
       `<div class="ap-head"><span class="ap-count"></span></div>` +
-      `<div class="ap-empty">Loading history…</div>`;
+      emptyStateHTML('historyLoading');
     if (peer) {
       renderAuditRecords(el, stack, peer.records, false, peer.base);
       return el;
@@ -253,7 +253,8 @@ App.panels = (function () {
       el.appendChild(
         createLoadError("Couldn't load deploy history.", function () {
           el.innerHTML =
-            '<div class="ap-head"><span class="ap-count"></span></div><div class="ap-empty">Loading history…</div>';
+            '<div class="ap-head"><span class="ap-count"></span></div>' +
+            emptyStateHTML('historyLoading');
           fetchAudit(stack, function (recs, e) {
             if (!el.parentNode) return;
             renderAuditRecords(el, stack, recs, e);
@@ -265,8 +266,8 @@ App.panels = (function () {
     const count = el.querySelector('.ap-count');
     if (count) count.textContent = auditCountText(records.length);
     if (!records.length) {
-      const empty = el.querySelector('.ap-empty');
-      if (empty) empty.textContent = 'No recorded deploys for this stack yet.';
+      const empty = el.querySelector('.empty');
+      if (empty) empty.outerHTML = emptyStateHTML('historyNone');
       return;
     }
     // aria-controls needs a document-unique id: several rows can hold an open history, so the stack name won't do.
@@ -308,7 +309,7 @@ App.panels = (function () {
       `</div>`;
     const svcs = (h && h.services) || [];
     if (!svcs.length) {
-      el.innerHTML = head + '<div class="hp-empty">No services reported for this stack.</div>';
+      el.innerHTML = head + emptyStateHTML('servicesNone');
       return el;
     }
     // Versions get a column only when the snapshot carries images; otherwise an empty column indents every line.

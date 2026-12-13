@@ -107,7 +107,13 @@ test('UR3: typing filters the roster and shows the empty note on no match', asyn
   await input(page).fill('zzz');
   await expect(visibleRows(page)).toHaveCount(0);
   await expect(emptyNote(page)).toBeVisible();
-  await expect(emptyNote(page)).toContainText('zzz');
+  await expect(emptyNote(page).locator('.empty-main')).toHaveText('Nothing matches “zzz”.');
+  await emptyNote(page).locator('[data-empty-action]').click();
+  await expect(input(page)).toHaveValue('');
+  await expect(visibleRows(page)).toHaveCount(3);
+  await expect(emptyNote(page)).toBeHidden();
+  await page.keyboard.type('zzz');
+  await expect(emptyNote(page)).toBeVisible();
 
   await page.keyboard.press('Escape');
   await expect(input(page)).toHaveValue('');

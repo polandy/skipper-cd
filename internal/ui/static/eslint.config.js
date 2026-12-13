@@ -76,6 +76,8 @@ module.exports = [
       sourceType: 'script',
       globals: {
         ...globals.browser,
+        emptyStateHTML: 'readonly',
+        RETRY_BUSY_LABEL: 'readonly',
         App: 'readonly',
         serviceVersionHTML: 'readonly',
         phaseDuration: 'readonly',
@@ -153,6 +155,9 @@ module.exports = [
       sourceType: 'script',
       globals: {
         ...globals.browser,
+        emptyHTML: 'readonly',
+        filterEmptyText: 'readonly',
+        RETRY_BUSY_LABEL: 'readonly',
         App: 'readonly',
         DETAIL_TAB: 'readonly',
         DETAIL_VIEW: 'readonly',
@@ -203,6 +208,8 @@ module.exports = [
         STATUS: 'readonly',
         HOLD: 'readonly',
         ...globals.browser,
+        emptyHTML: 'readonly',
+        filterEmptyText: 'readonly',
         App: 'readonly',
         store: 'readonly',
         DETAIL_TAB: 'readonly',
@@ -252,6 +259,9 @@ module.exports = [
       sourceType: 'script',
       globals: {
         ...globals.browser,
+        emptyHTML: 'readonly',
+        emptyStateHTML: 'readonly',
+        filterEmptyText: 'readonly',
         App: 'readonly',
         snapshotIsFresh: 'readonly',
         autosyncDetailHTML: 'readonly',
@@ -272,6 +282,7 @@ module.exports = [
       sourceType: 'script',
       globals: {
         ...globals.browser,
+        emptyStateHTML: 'readonly',
         App: 'readonly',
         store: 'readonly',
         isLogOutcome: 'readonly',
@@ -325,6 +336,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        EMPTY_STATES: 'readonly',
         STATUS: 'readonly',
         module: 'readonly',
         require: 'readonly',

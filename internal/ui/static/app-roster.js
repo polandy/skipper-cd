@@ -647,15 +647,15 @@ App.roster = (function () {
     }
     const narrowing = q.length > 0 || rosterUpdatesOnly;
     rosterFilterCount.textContent = narrowing ? shown + '/' + total : '';
-    rosterFilterEmpty.classList.toggle('show', narrowing && total > 0 && shown === 0);
-    // 'No stack matches' would blame the name for rows the updates toggle hid.
-    if (rosterUpdatesOnly) {
-      rosterFilterEmpty.textContent = q
-        ? 'Nothing matches the active filters.'
-        : 'No stack has an update available.';
-    } else {
-      rosterFilterEmpty.innerHTML = 'No stack matches “<span id="roster-filter-empty-q"></span>”.';
-      document.getElementById('roster-filter-empty-q').textContent = q;
+    const none = narrowing && total > 0 && shown === 0;
+    rosterFilterEmpty.hidden = !none;
+    if (none) {
+      rosterFilterEmpty.innerHTML = emptyHTML(
+        'filtered',
+        filterEmptyText(rosterFilter.value.trim(), rosterUpdatesOnly ? ['update available'] : []),
+        '',
+        'Clear filters',
+      );
     }
     renderRosterUpdateChip();
     App.chrome.renderUpdateBadge();
@@ -705,7 +705,7 @@ App.roster = (function () {
     App.chrome.uiNote('debug', 'retry: requesting', stack);
     if (msg) msg.textContent = '';
     btn.disabled = true;
-    btn.textContent = 'retrying…';
+    btn.textContent = RETRY_BUSY_LABEL;
     fetch('/api/stacks/' + encodeURIComponent(stack) + '/retry', { method: 'POST' })
       .then(function (r) {
         if (r.ok) return;
@@ -854,6 +854,12 @@ App.roster = (function () {
       if (e.relatedTarget && rosterUpdateFilterEl.contains(e.relatedTarget)) return;
       // Fold only when nothing narrows; folding with the toggle on leaves rows hidden by an invisible filter.
       if (!rosterFilter.value && !rosterUpdatesOnly) revealRosterFilter(false);
+    });
+
+    rosterFilterEmpty.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-empty-action]')) return;
+      clearRosterFilter(false);
+      rosterFilter.focus();
     });
 
     rosterFilterClear.addEventListener('click', function () {

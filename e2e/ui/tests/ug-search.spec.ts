@@ -42,7 +42,7 @@ test('UG1: typing reveals the filter, narrows the rows, and Esc folds it away', 
   await expect(wrap(page)).toBeHidden();
 });
 
-// UG2 — A query matching no stack hides every row and shows the "No stack matches" note.
+// UG2 — A query matching no stack hides every row and shows the "Nothing matches" note with a way out.
 test('UG2: a non-matching query shows the empty note', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await expect(rows(page)).toHaveCount(3);
@@ -50,9 +50,12 @@ test('UG2: a non-matching query shows the empty note', async ({ page, skipper })
   await page.keyboard.type('zzz');
   await expect(visibleRows(page)).toHaveCount(0);
   await expect(emptyNote(page)).toBeVisible();
-  await expect(emptyNote(page)).toContainText('zzz');
+  await expect(emptyNote(page).locator('.empty-main')).toHaveText('Nothing matches “zzz”.');
+  await expect(emptyNote(page).locator('.empty-q')).toHaveText('zzz');
 
-  await input(page).fill('');
+  // "Clear filters" is the way out: rows return and the note goes.
+  await emptyNote(page).locator('[data-empty-action]').click();
+  await expect(input(page)).toHaveValue('');
   await expect(visibleRows(page)).toHaveCount(3);
   await expect(emptyNote(page)).toBeHidden();
 });

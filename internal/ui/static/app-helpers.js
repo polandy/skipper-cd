@@ -301,8 +301,39 @@ function imageDelta(oldRef, newRef) {
 function statusText(status) {
   if (status === STATUS.ROLLED_BACK) return 'rolled back';
   if (status === STATUS.ROLLED_BACK_UNHEALTHY) return 'rolled back · unhealthy';
-  if (status === STATUS.HEAL_EXHAUSTED) return 'self-heal · failed';
+  if (status === STATUS.HEAL_EXHAUSTED) return 'self-heal failed';
   return status || '';
+}
+
+// Progress form of the Retry button.
+const RETRY_BUSY_LABEL = 'Retrying…';
+
+// Every empty and loading state's words, one place (P3). Main line is a sentence; loading ends in …
+const EMPTY_STATES = Object.freeze({
+  deploysNone: { kind: 'none', text: 'No deploys yet.', sub: 'Deploys land here as you push.' },
+  stacksNone: {
+    kind: 'none',
+    text: 'No stacks yet.',
+    sub: 'Stacks appear once the deploy repo has been synced.',
+  },
+  queueNone: { kind: 'none', text: 'Nothing queued.', sub: 'Resumed deploys apply immediately.' },
+  runNone: { kind: 'none', text: 'Nothing deploying.' },
+  historyNone: {
+    kind: 'none',
+    text: 'No deploys yet.',
+    sub: 'Deploys of this stack are listed here.',
+  },
+  historyLoading: { kind: 'loading', text: 'Loading history…' },
+  servicesNone: { kind: 'none', text: 'No services reported.' },
+  logLoading: { kind: 'loading', text: 'Awaiting log output…' },
+});
+
+// The filtered empty state's main line: names the typed query (quoted) and the active chips.
+function filterEmptyText(query, chips) {
+  const parts = [];
+  if (query) parts.push('“' + query + '”');
+  if (chips.length) parts.push(chips.join(' or '));
+  return 'Nothing matches' + (parts.length ? ' ' + parts.join(' and ') : '') + '.';
 }
 
 // 24×24 grid; the two worst terminal states share the warning triangle by design (T3.14).
@@ -332,11 +363,9 @@ function statusIcon(status) {
   );
 }
 
+// One label per status (glossary): the audit views read the same text.
 function auditStatusLabel(status) {
-  if (status === STATUS.ROLLED_BACK) return 'rolled back';
-  if (status === STATUS.ROLLED_BACK_UNHEALTHY) return 'rolled back · unhealthy';
-  if (status === STATUS.HEAL_EXHAUSTED) return 'self-heal failed';
-  return status;
+  return statusText(status);
 }
 
 function auditCountText(n) {
@@ -1955,6 +1984,9 @@ if (typeof module !== 'undefined' && module.exports) {
     imageRepoName,
     rosterVersion,
     statusText,
+    RETRY_BUSY_LABEL,
+    EMPTY_STATES,
+    filterEmptyText,
     statusIcon,
     auditStatusLabel,
     auditCountText,

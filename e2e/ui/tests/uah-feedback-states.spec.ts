@@ -28,7 +28,7 @@ async function failOnce(page: Page, glob: string, status: number) {
 test.describe('UAH1: loading skeleton yields to the empty state', () => {
   test.use({ startOptions: { stacks: [] } });
 
-  test('skeleton shows while connecting, then "No deployments yet"', async ({ page, skipper }) => {
+  test('skeleton shows while connecting, then "No deploys yet."', async ({ page, skipper }) => {
     // Hold the stream: the `synced` marker rides it.
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
@@ -47,7 +47,7 @@ test.describe('UAH1: loading skeleton yields to the empty state', () => {
 
     await expect(loadingState(page)).toBeHidden();
     await expect(emptyState(page)).toBeVisible();
-    await expect(emptyState(page)).toContainText('No deployments yet');
+    await expect(emptyState(page)).toContainText('No deploys yet.');
     await expect(deployTable(page)).toBeHidden();
   });
 });
@@ -88,7 +88,7 @@ test.describe('UAH3: audit history load-error + retry', () => {
     const err = loadError(panel);
     await expect(err).toBeVisible();
     await expect(err).toContainText("Couldn't load deploy history");
-    await expect(panel).not.toContainText('No recorded deploys');
+    await expect(panel).not.toContainText('No deploys yet');
 
     await err.locator('[data-testid="load-retry"]').click();
     await expect(loadError(panel)).toHaveCount(0);
@@ -177,7 +177,7 @@ test.describe('UAH6: non-404 audit failure is a load-error', () => {
 
     const panel = page.locator('[data-testid="audit-panel"]');
     await expect(loadError(panel)).toBeVisible();
-    await expect(panel).not.toContainText('No recorded deploys');
+    await expect(panel).not.toContainText('No deploys yet');
   });
 });
 

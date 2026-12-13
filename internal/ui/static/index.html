@@ -148,7 +148,7 @@
     <span class="ht-cap">
     <div class="autosync-btn" id="autosync-btn" data-testid="autosync-btn" role="button" tabindex="0" aria-expanded="false" title="Autosync">
       <svg class="as-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17 3v4h-4M7 21v-4h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>autosync</span>
+      <span>Autosync</span>
       <span class="pending-count" data-testid="pending-pill"><span class="pc-dot"></span><span id="autosync-count">0</span></span>
     </div>
       <span class="ht-lbl" aria-hidden="true">Autosync</span>
@@ -158,7 +158,7 @@
     <button class="filter-toggle" id="theme-toggle" data-testid="theme-toggle" title="Switch to light theme">
       <div class="toggle-track"><div class="toggle-thumb"></div></div>
       <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path class="tg-moon" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><g class="tg-sun"><circle cx="12" cy="12" r="4.3" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.4 4.4l1.6 1.6M18 18l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.4 19.6l1.6-1.6M18 6l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg>
-      <span>light</span>
+      <span>Light</span>
     </button>
       <span class="ht-lbl" aria-hidden="true">Light / Dark</span>
     </span>
@@ -252,15 +252,15 @@
 <h1 class="sr-only" id="view-title" data-testid="view-title">Deploys</h1>
   <!-- Skeleton until the first snapshot settles (T4.17), so "connecting" never reads as "no deployments"; decorative, the connection indicator carries the state. -->
   <div class="deploy-skeleton" id="loading-state" data-testid="loading-state" aria-hidden="true">
-    <div class="sk-status"><span class="sk-spin"></span>Connecting to deployment stream…</div>
+    <div class="sk-status"><span class="sk-spin"></span>Connecting to the deploy stream…</div>
     <div class="sk-row"><span class="sk-bar"></span><span class="sk-bar"></span><span class="sk-bar sk-pill"></span><span class="sk-bar"></span></div>
     <div class="sk-row"><span class="sk-bar"></span><span class="sk-bar"></span><span class="sk-bar sk-pill"></span><span class="sk-bar"></span></div>
     <div class="sk-row"><span class="sk-bar"></span><span class="sk-bar"></span><span class="sk-bar sk-pill"></span><span class="sk-bar"></span></div>
   </div>
 
   <!-- Genuine-empty (T4.17): shown only once a snapshot confirms zero deploys. -->
-  <div class="empty-state" id="empty-state" data-testid="empty-state" style="display:none">
-    <svg class="empty-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <div class="empty" data-kind="none" data-scope="page" id="empty-state" data-testid="empty-state" style="display:none">
+    <svg class="empty-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="32" cy="32" r="24"/>
       <circle cx="32" cy="32" r="4"/>
       <line x1="32" y1="12" x2="32" y2="20"/>
@@ -268,7 +268,7 @@
       <line x1="12" y1="32" x2="20" y2="32"/>
       <line x1="44" y1="32" x2="52" y2="32"/>
     </svg>
-    <p>No deployments yet</p>
+    <p class="empty-main">No deploys yet.</p>
     <p class="empty-sub">Deploys land here as you push.</p>
   </div>
 
@@ -294,7 +294,7 @@
       <span>When</span>
     </div>
     <div class="event-list sheet-body" id="tbody"></div>
-    <div class="filter-empty" id="deploy-filter-empty" data-testid="deploy-filter-empty">No stack matches &ldquo;<span id="deploy-filter-empty-q"></span>&rdquo;.</div>
+    <div class="empty-slot" id="deploy-filter-empty" data-testid="deploy-filter-empty" hidden></div>
     </div>
     <aside class="detail-side" id="deploy-side" data-testid="detail-side" data-detail-view="deploys" aria-label="Deploy detail"></aside>
     </div>
@@ -317,8 +317,8 @@
       <span>Last deploy</span>
     </div>
     <div class="roster-list sheet-body" id="roster-list" data-testid="roster-list"></div>
-    <div class="filter-empty" id="roster-filter-empty" data-testid="roster-filter-empty">No stack matches &ldquo;<span id="roster-filter-empty-q"></span>&rdquo;.</div>
-    <div class="roster-empty" id="roster-empty" data-testid="roster-empty">No stacks to show.</div>
+    <div class="empty-slot" id="roster-filter-empty" data-testid="roster-filter-empty" hidden></div>
+    <div class="empty-slot" id="roster-empty" data-testid="roster-empty"><div class="empty" data-kind="none"><p class="empty-main">No stacks yet.</p><p class="empty-sub">Stacks appear once the deploy repo has been synced.</p></div></div>
     </div>
     <aside class="detail-side" id="roster-side" data-testid="detail-side" data-detail-view="stacks" aria-label="Stack detail"></aside>
     </div>
@@ -374,7 +374,7 @@
       <span class="clog-hits" id="log-filter-count" data-testid="log-filter-count"></span>
     </div>
     <div class="clog-body" id="log-pane" data-testid="log-pane">
-      <div class="log-empty" id="log-empty">Awaiting log output...</div>
+      <div class="empty-slot" id="log-empty"><div class="empty" data-kind="loading"><span class="sk-spin"></span><p class="empty-main">Awaiting log output…</p></div></div>
     </div>
     <button class="clog-newpill" id="log-newpill" data-testid="log-newpill" type="button" hidden></button>
     <div class="clog-foot"><span class="clog-stat" id="logs-stat" data-testid="logs-stat">live · streaming</span></div>
