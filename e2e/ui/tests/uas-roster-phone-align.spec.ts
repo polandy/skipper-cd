@@ -71,7 +71,7 @@ async function rollBackThenRetry(
   await openStacksView(page);
   await expect(
     rosterRow(page, "web").locator('[data-testid="status-badge"]'),
-  ).toHaveClass(/badge-success/);
+  ).toHaveAttribute("data-status", "success");
 }
 
 test.describe("Maske AS: the Stacks row lines up on a phone", () => {

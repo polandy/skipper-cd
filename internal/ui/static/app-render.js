@@ -220,7 +220,7 @@ function renderCommitHead(commits, repoBase) {
   return html + '</div>';
 }
 
-// Peer records are relayed verbatim, so an unknown status is untrusted: neutral badge-unknown, escaped label.
+// Peer records are relayed verbatim, so an unknown status is untrusted: neutral data-status="unknown", escaped label.
 const BADGE_STATUSES = [
   STATUS.DEPLOYING,
   STATUS.SUCCESS,
@@ -238,21 +238,21 @@ const BADGE_STATUSES = [
 
 function badgeHTML(status) {
   const known = BADGE_STATUSES.indexOf(status) !== -1;
-  const cls = `badge badge-${known ? status : 'unknown'}`;
+  const attrs = `class="badge" data-status="${known ? status : 'unknown'}" data-testid="status-badge"`;
   // deploying keeps its spinner; other statuses get statusIcon (T3.14).
   if (status === STATUS.DEPLOYING)
-    return `<span class="${cls}" data-testid="status-badge"><span class="spinner"></span>deploying</span>`;
+    return `<span ${attrs}><span class="spinner"></span>deploying</span>`;
   const icon = statusIcon(status);
   if (status === STATUS.ROLLED_BACK_UNHEALTHY) {
     // Worst state: warning icon on a solid danger fill (T3.14); two-line label wrapped in .badge-lbl (one line overflows the column).
-    return `<span class="${cls}" data-testid="status-badge">${icon}<span class="badge-lbl"><span>rolled back</span><span>unhealthy</span></span></span>`;
+    return `<span ${attrs}>${icon}<span class="badge-lbl"><span>rolled back</span><span>unhealthy</span></span></span>`;
   }
   if (status === STATUS.HEAL_EXHAUSTED) {
     // Same solid two-line treatment (ADR-0029, T3.14).
-    return `<span class="${cls}" data-testid="status-badge">${icon}<span class="badge-lbl"><span>self-heal</span><span>failed</span></span></span>`;
+    return `<span ${attrs}>${icon}<span class="badge-lbl"><span>self-heal</span><span>failed</span></span></span>`;
   }
   const label = status === STATUS.ROLLED_BACK ? 'rolled back' : escapeHtml(status);
-  return `<span class="${cls}" data-testid="status-badge">${icon}${label}</span>`;
+  return `<span ${attrs}>${icon}${label}</span>`;
 }
 
 // serviceVersionHTML is the current-value chip: one token, deliberately neutral (add-green means "new").

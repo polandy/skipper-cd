@@ -214,3 +214,32 @@ test('contrast: every known gap still fails', () => {
     [],
   );
 });
+
+// Colour maps (S3): one status map, one health map.
+const HEALTH = ['healthy', 'unhealthy', 'starting', 'stopped', 'unknown'];
+test('each health colour is assigned to --hc by exactly one rule', () => {
+  for (const h of HEALTH) {
+    const n = [...css.matchAll(new RegExp(`--hc:\\s*var\\(--h-${h}\\)`, 'g'))].length;
+    assert.equal(n, 1, `--hc: var(--h-${h}) should appear once, found ${n}`);
+  }
+});
+
+test('the health map is one grouped rule over every health surface', () => {
+  const m = css.match(/:is\(([^)]*)\)\[data-health="healthy"\]\s*\{\s*--hc/);
+  assert.ok(m, 'no grouped :is(...)[data-health="healthy"] { --hc } rule');
+  for (const sel of ['.health-pill', '.bi-dot', '.health-panel', '.hp-status', '.hp-phase', '.hp-strip span']) {
+    assert.ok(m[1].includes(sel), `${sel} missing from the health map`);
+  }
+});
+
+test('no status colour class .badge-<status> remains in the stylesheet', () => {
+  const left = [...css.matchAll(/\.badge-([a-z_]+)/g)].map((x) => x[1]).filter((n) => n !== 'ico' && n !== 'lbl');
+  assert.deepEqual(left, []);
+});
+
+test('badge, status chip and event row take --st from the one status map', () => {
+  const map = css.match(/\{\s*--st:\s*var\(--danger\);\s*--st-text/);
+  assert.ok(map, 'the danger group of the map sets --st and --st-text together');
+  const sel = css.match(/([^{}]*)\{\s*--st:\s*var\(--danger\)/)[1];
+  for (const c of ['.badge', '.status-chip', '.event-row']) assert.ok(sel.includes(c), `${c} not in the status map`);
+});

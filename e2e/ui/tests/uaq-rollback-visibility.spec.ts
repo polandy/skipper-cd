@@ -194,8 +194,9 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
     skipper.hold();
     skipper.setStackImage("web", "1.28");
     expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
-    await expect(row.locator('[data-testid="status-badge"]')).toHaveClass(
-      /badge-deploying/,
+    await expect(row.locator('[data-testid="status-badge"]')).toHaveAttribute(
+      "data-status",
+      "deploying",
     );
     await expect(panel.locator('[data-testid="outcome-dot"]')).toHaveCount(3);
     await expect(panel.locator('[data-testid="last-incident"]')).toBeVisible();
