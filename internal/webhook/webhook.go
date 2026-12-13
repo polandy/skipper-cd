@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/metrics"
@@ -37,6 +38,11 @@ type deployTrigger interface {
 // Handler verifies Gitea/GitHub signatures, ignores other branches and answers 202 before the deploy runs; the mux route enforces POST.
 // The deploy runs under runCtx, which the owner cancels to stop a run that outlives shutdown.
 func Handler(runCtx context.Context, cfg *config.Config, deployer deployTrigger) http.HandlerFunc {
+	return newHandler(runCtx, cfg, deployer, newLogThrottle(time.Now, rejectLogBurst, rejectLogWindow))
+}
+
+// newHandler is Handler with the bad-signature log throttle injected; the metric still counts every rejection.
+func newHandler(runCtx context.Context, cfg *config.Config, deployer deployTrigger, sigLog *logThrottle) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// An empty secret would accept a trivially forged signature, so the endpoint is disabled.
 		if cfg.WebhookSecret == "" {
@@ -60,7 +66,9 @@ func Handler(runCtx context.Context, cfg *config.Config, deployer deployTrigger)
 		signature := extractSignature(r)
 		if err := verifyHMACSignature(body, signature, cfg.WebhookSecret); err != nil {
 			metrics.WebhooksRejected.WithLabelValues(rejectReasonSignature).Inc()
-			slog.Warn("webhook rejected: invalid signature", "err", err)
+			if ok, suppressed := sigLog.allow(); ok {
+				slog.Warn("webhook rejected: invalid signature", "err", err, "suppressed_previous_window", suppressed)
+			}
 			http.Error(w, "invalid signature", http.StatusUnauthorized)
 			return
 		}

@@ -163,8 +163,11 @@ func TestHealthzHandler_ServiceUnavailableAfterFailedSync(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("expected 503, got %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "remote unreachable") {
-		t.Errorf("expected sync error in body, got %q", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "remote unreachable") {
+		t.Errorf("body must not leak the sync error, got %q", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "last repository sync failed") {
+		t.Errorf("expected generic failure text, got %q", rec.Body.String())
 	}
 }
 
@@ -285,7 +288,7 @@ func TestHealthzHandler_ReportsADeployThatHangsPastTheLimit(t *testing.T) {
 		{"within the limit", fakeHealth{running: limit, active: true}, http.StatusOK, "ok"},
 		{"past the limit", fakeHealth{running: limit + time.Minute, active: true}, http.StatusServiceUnavailable, "deploy running for 1h1m0s, past the 1h0m0s limit"},
 		{"a long idle value is ignored", fakeHealth{running: 5 * limit}, http.StatusOK, "ok"},
-		{"sync error wins", fakeHealth{err: errors.New("remote unreachable"), running: 5 * limit, active: true}, http.StatusServiceUnavailable, "remote unreachable"},
+		{"sync error wins", fakeHealth{err: errors.New("remote unreachable"), running: 5 * limit, active: true}, http.StatusServiceUnavailable, "last repository sync failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
