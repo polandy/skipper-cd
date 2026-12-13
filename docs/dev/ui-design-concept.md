@@ -579,7 +579,10 @@ exists or tempts.
   sentence case, **"Autosync"** and **"Light"**, like "Deploys · Stacks · Logs ·
   Search" beside them. "connecting / connected / reconnecting…" is machine state
   and stays lower case. The change lands with S1 and regenerates the
-  `theme-dark` and `theme-light` baselines.
+  `theme-dark` and `theme-light` baselines — in the code those two labels are
+  `display: none` at every width (the header is icon-only; the tour caption
+  already read "Autosync" / "Light / Dark"), so no baseline pixel moved and the
+  wording is asserted on the DOM text (UD15).
 - **Punctuation**: the Unicode ellipsis `…`, never `...`; the middle dot `·` as
   separator in meta lines; typographic quotes “…” around user input.
 - **Full stop**: sentences end with one; fragments (column headers, eyebrows,
@@ -767,7 +770,7 @@ and a named mutation test that proves the new check can go red.
 
 | Slice | Scope | Baselines moved | Mutation test |
 |---|---|---|---|
-| **S1** Wording and empty states | `emptyHTML(kind, text, sub)` replaces seven classes; unified texts ("No deploys yet.", "Nothing matches <filter>." + Clear filters, "Awaiting log output…", one "Nothing deploying."); `statusText` = `auditStatusLabel`; "retrying…" → "Retrying…"; header labels "Autosync" / "Light" (Q1); the wording `node --test` | `theme-dark`, `theme-light` (header labels, Q1); no empty state is in a baseline | the wording test is red against the pre-slice strings, then green |
+| **S1** Wording and empty states (**done**) | `emptyHTML(kind, text, sub)` replaces seven classes; unified texts ("No deploys yet.", "Nothing matches <filter>." + Clear filters, "Awaiting log output…", one "Nothing deploying."); `statusText` = `auditStatusLabel`; "retrying…" → "Retrying…"; header labels "Autosync" / "Light" (Q1); the wording `node --test` | `theme-dark`, `theme-light` (header labels, Q1); no empty state is in a baseline | the wording test is red against the pre-slice strings, then green |
 | **S2** Two `-text` tokens and the contrast test | `--danger-text`, `--rollback-text` in all six themes (light darkened, dark = raw); `.badge-failed`/`.badge-rolled_back` and the solid badge read them; contrast `node --test` over the parsed palettes; `--text-muted` on raised → secondary; retune Flake dark `--overlay1` | `theme-light` possibly (it shows a success badge; likely no diff) | the test is red against today's palettes (light failed 4.06, rolled back 2.99, muted on raised, Flake dark 4.49), then green |
 | **S3** One status and one health colour map | `badgeHTML` emits `data-status` instead of `.badge-<status>`; `.badge`, `.status-chip`, `.cell-cause` read `--st`; five `--hc` blocks → one rule on `:is(.health-pill, .health-beacon, …)[data-health]`; ESLint rule against `badge-` classes | none | change one health value in the map → mask BI (UBI1) goes red |
 | **S4** Token layer | `--fs-* --sp-* --r-xs --r-md` (+ alias `--radius`) `--r-pill --shadow-1..3 --shadow-danger --dur-* --ease-* --z-* --track-eyebrow` in `:root`, the marker; `check-ui-tokens.sh` with `--self-test` in report mode, `make ui-tokens`, the non-blocking CI job; this document's token tables checked against `:root` | none (zero pixels) | the fixture with one hit per pattern yields exactly the expected list |

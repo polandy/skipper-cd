@@ -15,7 +15,7 @@ async function openDrawer(page: Page) {
 
 /** drawerGeometry measures what the font swap used to move: the queue empty-note's box and the first stack switch's vertical position. */
 async function drawerGeometry(page: Page) {
-  const note = autosyncDrawer(page).locator('.qempty').first();
+  const note = autosyncDrawer(page).locator('.empty').first();
   await expect(note).toBeVisible();
   const noteBox = await note.boundingBox();
   const switchBox = await page

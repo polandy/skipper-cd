@@ -127,6 +127,14 @@ test('UD9: the theme toggle glyph shows a moon in dark and a sun in light', asyn
   await page.locator('[data-testid="theme-toggle"]').click();
 });
 
+// UD15 — Header control labels are human words in sentence case (design concept Q1); connection state stays machine-lower-case.
+test('UD15: the header names its controls "Autosync" and "Light"', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(page.locator('[data-testid="autosync-btn"] > span:not(.pending-count)')).toHaveText('Autosync');
+  await expect(page.locator('[data-testid="theme-toggle"] > span')).toHaveText('Light');
+  await expect(page.locator('[data-testid="conn-indicator"] #conn-text')).toHaveText(/^[a-z…]+$/);
+});
+
 // UD1 — Theme toggle persists in `localStorage colorScheme`; the head script applies `light` before first paint (no flash).
 test('UD1: theme toggle switches dark<->light, persists, and applies before paint', async ({
   page,

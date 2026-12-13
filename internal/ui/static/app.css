@@ -465,28 +465,27 @@
     padding: 0 20px;
   }
 
-  .empty-state {
+  /* The one empty/loading state (P3); kinds: none, filtered, loading. */
+  .empty {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 100px 24px;
+    gap: 6px;
+    padding: 28px 12px;
     color: var(--text-muted);
+    text-align: center;
   }
-
-  .empty-icon {
-    width: 64px;
-    height: 64px;
-    margin-bottom: 20px;
-    opacity: 0.3;
+  .empty-main { font-size: 13px; }
+  .empty-sub { font-size: 12px; opacity: 0.72; }
+  .empty-q { font-family: var(--font-mono); }
+  .empty[data-kind="loading"] { flex-direction: row; justify-content: center; gap: 8px; }
+  .empty-action {
+    background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 12px;
+    color: var(--accent-text); text-decoration: underline; cursor: pointer;
   }
-
-  .empty-state p {
-    font-size: 14px;
-    font-family: var(--font-mono);
-    letter-spacing: -0.2px;
-  }
-  .empty-state p.empty-sub { font-size: 12px; opacity: 0.72; margin-top: 8px; }
+  .empty-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .empty[data-scope="page"] { justify-content: center; padding: 100px 24px; }
+  .empty-icon { width: 64px; height: 64px; margin-bottom: 14px; opacity: 0.3; }
 
   /* Until the first snapshot settles, so "connecting" never reads as "no deployments"; driven by a flag, not a timer. */
   .deploy-skeleton {
@@ -1069,7 +1068,6 @@
   .health-panel .hp-status[data-health="starting"]  { --hc: var(--h-starting); }
   .health-panel .hp-status[data-health="stopped"]   { --hc: var(--h-stopped); }
   .health-panel .hp-status[data-health="unknown"]   { --hc: var(--h-unknown); }
-  .health-panel .hp-empty { color: var(--text-muted); font-family: var(--font-mono); font-size: 11px; padding: 2px; }
   /* Health-watch (ADR-0031): phase age on the service line and a per-service timeline; absent when the watchdog is off. */
   .health-panel .hp-for { color: var(--text-muted); font-weight: 400; }
   .health-panel .hp-history {
@@ -1182,7 +1180,6 @@
     font-family: var(--font-mono); font-size: 11px;
   }
   .audit-panel .ap-count { color: var(--text-secondary); font-family: var(--font-display); font-size: 12px; font-weight: 600; }
-  .audit-panel .ap-empty { color: var(--text-muted); font-family: var(--font-mono); font-size: 11px; padding: 2px; }
   .watched-panel {
     padding: 9px 14px 12px;
     background: color-mix(in srgb, var(--accent) 5%, var(--bg-sunken));
@@ -2253,7 +2250,6 @@
   .sec-label .sec-count { color: var(--queued-text); }
 
   .qlist { display: flex; flex-direction: column; gap: 2px; }
-  .qempty { font-size: 12.5px; color: var(--text-muted); padding: 8px 4px 4px; font-family: var(--font-mono); }
 
   .stack-filter-wrap { position: relative; margin: 0 2px 6px; }
   .stack-filter-wrap .fi { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 13px; height: 13px; color: var(--text-muted); pointer-events: none; }
@@ -2310,7 +2306,6 @@
   }
   .stack-filter-count { position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
     font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); pointer-events: none; }
-  .filter-empty { display: none; text-align: center; padding: 28px 0; color: var(--text-muted); font-size: 13px; }
 
   /* Disabled stacks (stack discovery): quiet inventory line for stacks parked with disabled: true; hidden when empty. */
   .disabled-stacks {
@@ -2341,7 +2336,6 @@
     border-radius: 4px;
     white-space: nowrap;
   }
-  .filter-empty.show { display: block; }
   .event-list .filtered-out { display: none !important; }
   .event-list .fold-hidden { display: none !important; }
   .event-list .day-sep {
@@ -2662,8 +2656,8 @@
   .retry-btn:hover:not(:disabled) { background: var(--queued-dim); }
   .retry-btn:focus-visible { outline: 2px solid var(--queued-text); outline-offset: 1px; }
   .retry-btn:disabled { cursor: default; opacity: .6; }
-  .roster-empty { display: none; color: var(--text-muted); text-align: center; padding: 28px 12px; }
-  .roster-list:empty ~ .roster-empty { display: block; }
+  #roster-empty { display: none; }
+  .roster-list:empty ~ #roster-empty { display: block; }
   /* Stacks detail panel (docs/dev/ui-redesign-plan.md §3.2): bound to its row by the open row's accent bar, which the panel continues down its left edge. */
   .detail-panel {
     position: relative; padding-bottom: 6px;
@@ -2795,13 +2789,6 @@
     padding: 10px 0;
     white-space: normal;
     scroll-behavior: auto;
-  }
-
-  .log-empty {
-    padding: 90px 24px;
-    text-align: center;
-    color: var(--text-muted);
-    font-size: 13px;
   }
 
   /* flex-wrap lets a full-width child (inline diff, attrs blob on a phone) break onto its own row; row-gap: 0 keeps them one entry. */

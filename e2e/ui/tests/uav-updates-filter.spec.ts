@@ -191,9 +191,9 @@ test("UAV5: the toggle combines with the name query, and Esc clears both", async
   // A query no updated stack matches empties the list; the note names the combination.
   await input.fill("plain");
   await expect(rows(page)).toHaveCount(0);
-  await expect(page.locator('[data-testid="roster-filter-empty"]')).toHaveText(
-    "Nothing matches the active filters.",
-  );
+  await expect(
+    page.locator('[data-testid="roster-filter-empty"] .empty-main'),
+  ).toHaveText("Nothing matches “plain” and update available.");
 
   await input.press("Escape"); // first press clears query AND toggle
   await expect(rows(page)).toHaveCount(3);

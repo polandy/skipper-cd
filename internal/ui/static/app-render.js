@@ -750,7 +750,7 @@ function nextTrailHTML(up) {
 }
 
 function runSummaryHTML(active, up) {
-  if (active.length === 0 && up.length === 0) return 'Nothing deploying.';
+  if (active.length === 0 && up.length === 0) return EMPTY_STATES.runNone.text;
   if (active.length > 0) {
     return (
       `<b>${escapeHtml(active.join(', '))}</b> deploying` +
@@ -770,6 +770,30 @@ function runRowHTML(name, badge, detail, isActive) {
   );
 }
 
+const EMPTY_KINDS = ['none', 'filtered', 'loading'];
+
+// The one empty/loading state (P3). text/sub are plain text; only a “quoted” part is set in mono. action adds the way out.
+function emptyHTML(kind, text, sub, action) {
+  if (EMPTY_KINDS.indexOf(kind) === -1) throw new Error(`unknown empty kind "${kind}"`);
+  const main = escapeHtml(text).replace(/“([^”]*)”/g, '“<span class="empty-q">$1</span>”');
+  return (
+    `<div class="empty" data-kind="${kind}">` +
+    (kind === 'loading' ? '<span class="sk-spin"></span>' : '') +
+    `<p class="empty-main">${main}</p>` +
+    (sub ? `<p class="empty-sub">${escapeHtml(sub)}</p>` : '') +
+    (action
+      ? `<button type="button" class="empty-action" data-empty-action>${escapeHtml(action)}</button>`
+      : '') +
+    `</div>`
+  );
+}
+
+// emptyHTML for a named EMPTY_STATES entry.
+function emptyStateHTML(name) {
+  const e = EMPTY_STATES[name];
+  return emptyHTML(e.kind, e.text, e.sub);
+}
+
 function runListHTML(active, up) {
   const rows = active
     .map(function (n) {
@@ -780,7 +804,7 @@ function runListHTML(active, up) {
         return runRowHTML(n, String(i + 1), i === 0 ? 'next' : 'then', false);
       }),
     );
-  return rows.length ? rows.join('') : '<div class="qempty">Nothing deploying right now.</div>';
+  return rows.length ? rows.join('') : emptyStateHTML('runNone');
 }
 
 const WARN_ICON =
@@ -1597,6 +1621,8 @@ if (typeof module !== 'undefined' && module.exports) {
     runSummaryHTML,
     runRowHTML,
     runListHTML,
+    emptyHTML,
+    emptyStateHTML,
     SHIP_ICON,
     beaconPopHTML,
     attentionBandHTML,

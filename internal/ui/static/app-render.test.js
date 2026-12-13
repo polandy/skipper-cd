@@ -2,6 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const r = require('./app-render.js');
+const {
+  STATUS,
+  EMPTY_STATES,
+  filterEmptyText,
+  statusText,
+  auditStatusLabel,
+} = require('./app-helpers.js');
 
 test('escapeHtml escapes the three markup characters and nothing else', () => {
   assert.equal(r.escapeHtml('a & b <c> "d" \'e\''), 'a &amp; b &lt;c&gt; "d" \'e\'');
@@ -843,8 +850,9 @@ test('runListHTML leads with the active stack and numbers the rest in order', ()
   assert.deepEqual(positions, ['1', '2']);
 });
 
-test('runListHTML falls back to the empty-state line', () => {
-  assert.match(r.runListHTML([], []), /class="qempty"/);
+test('runListHTML falls back to the one "Nothing deploying." empty state', () => {
+  assert.equal(r.runListHTML([], []), r.emptyHTML('none', 'Nothing deploying.'));
+  assert.equal(r.runSummaryHTML([], []), 'Nothing deploying.');
 });
 
 test('beaconPopHTML heads the popover with the shared label and lists each stack', () => {
@@ -2213,4 +2221,101 @@ test('deployPaneHTML: commits list each commit with its linked SHA', () => {
 test('deployPanelHTML escapes a repo-controlled stack name and error', () => {
   const html = r.deployPanelHTML({ ...FAILED_EVT, stack: XSS, error: XSS }, { nowMs: DEPLOY_NOW });
   assert.doesNotMatch(html, /<img/);
+});
+
+test('emptyHTML renders the kind, the sentence and the optional sub-line', () => {
+  assert.equal(
+    r.emptyHTML('none', 'No deploys yet.', 'Deploys land here as you push.'),
+    '<div class="empty" data-kind="none"><p class="empty-main">No deploys yet.</p>' +
+      '<p class="empty-sub">Deploys land here as you push.</p></div>',
+  );
+  assert.equal(
+    r.emptyHTML('none', 'Nothing deploying.'),
+    '<div class="empty" data-kind="none"><p class="empty-main">Nothing deploying.</p></div>',
+  );
+});
+
+test('emptyHTML loading shows a spinner and filtered offers the way out', () => {
+  assert.match(
+    r.emptyHTML('loading', 'Loading history…'),
+    /data-kind="loading"><span class="sk-spin"><\/span>/,
+  );
+  const f = r.emptyHTML('filtered', 'Nothing matches failed.', '', 'Clear filters');
+  assert.match(f, /data-kind="filtered"/);
+  assert.match(
+    f,
+    /<button type="button" class="empty-action" data-empty-action>Clear filters<\/button>/,
+  );
+  assert.doesNotMatch(f, /empty-sub/);
+});
+
+test('emptyHTML escapes the text and sets only the quoted part in mono', () => {
+  const html = r.emptyHTML('filtered', 'Nothing matches “<b>&”.', '<i>');
+  assert.match(html, /Nothing matches “<span class="empty-q">&lt;b&gt;&amp;<\/span>”\./);
+  assert.match(html, /class="empty-sub">&lt;i&gt;</);
+  assert.doesNotMatch(html, /<b>|<i>/);
+});
+
+test('emptyHTML rejects an unknown kind', () => {
+  assert.throws(() => r.emptyHTML('seven', 'x'), /unknown empty kind "seven"/);
+});
+
+test('statusText and auditStatusLabel are one label per status', () => {
+  for (const s of Object.values(STATUS)) {
+    assert.equal(statusText(s), auditStatusLabel(s), s);
+  }
+  assert.equal(statusText(STATUS.HEAL_EXHAUSTED), 'self-heal failed');
+});
+
+test('badgeHTML labels are lower case without an underscore', () => {
+  for (const s of Object.values(STATUS)) {
+    const label = r
+      .badgeHTML(s)
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    assert.ok(label.length > 0, s);
+    assert.equal(label, label.toLowerCase(), s);
+    assert.doesNotMatch(label, /_/, s);
+  }
+});
+
+test('every empty state is a sentence, loading ends in …, no ASCII ellipsis or glossary-banned word', () => {
+  const states = Object.values(EMPTY_STATES);
+  assert.ok(states.length >= 8, 'the table is non-trivial');
+  const banned = /deployment|pending|reverted/i;
+  for (const e of states) {
+    for (const line of [e.text, e.sub || '']) {
+      assert.doesNotMatch(line, /\.\.\./, line);
+      assert.doesNotMatch(line, banned, line);
+    }
+    if (e.kind === 'loading') assert.ok(e.text.endsWith('…'), e.text);
+    else assert.ok(e.text.endsWith('.'), e.text);
+    if (e.sub) assert.ok(e.sub.endsWith('.'), e.sub);
+  }
+});
+
+test('filterEmptyText names the active filter, quoting only a typed query', () => {
+  assert.equal(filterEmptyText('zzz', []), 'Nothing matches “zzz”.');
+  assert.equal(filterEmptyText('', ['failed']), 'Nothing matches failed.');
+  assert.equal(
+    filterEmptyText('web', ['failed', 'held']),
+    'Nothing matches “web” and failed or held.',
+  );
+  assert.equal(filterEmptyText('', []), 'Nothing matches.');
+});
+
+test('the static empty slots in index.html carry exactly the emptyHTML markup', () => {
+  const html = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, 'index.html'),
+    'utf8',
+  );
+  for (const [id, name] of [
+    ['roster-empty', 'stacksNone'],
+    ['log-empty', 'logLoading'],
+  ]) {
+    const m = html.match(new RegExp(`id="${id}"[^>]*>(.*)</div>\\n`));
+    assert.ok(m, id);
+    assert.equal(m[1], r.emptyStateHTML(name), id);
+  }
 });

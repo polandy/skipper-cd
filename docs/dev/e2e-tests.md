@@ -711,6 +711,10 @@ UI suite reuses.
   and the `view-options` popover shows `deploy-theme-toggle` (hidden on
   desktop); tapping it switches to light, marks it `.active` and saves
   `colorScheme`.
+- **UD15 — Header control labels.** Given the seeded instance, when the page
+  loads, then `autosync-btn` reads "Autosync", `theme-toggle` reads "Light"
+  (sentence case, design concept Q1; the spans are hidden at every width, so the
+  text is asserted, not a pixel) and the connection text stays lower case.
 - **UD5 — Version label.** The header `brand-version` shows the deployed version
   as `v<semver>`. `globalSetup` injects the version via `-ldflags` from
   `.release-please-manifest.json` (the same source as the Docker/Nix builds), so
@@ -2596,6 +2600,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD12** | a state change published while the stream connects still reaches the UI | `ud-chrome.spec.ts` |
 | **UD13** | light/dark follows the OS until a choice is saved | `ud-chrome.spec.ts` |
 | **UD14** | on mobile the view-options popover carries the light/dark toggle | `ud-chrome.spec.ts` |
+| **UD15** | header controls are named "Autosync" and "Light" | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UF1** | the indicator shows the active stack and the upcoming trail | `uf-upcoming.spec.ts` |
