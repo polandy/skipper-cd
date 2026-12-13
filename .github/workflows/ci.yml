@@ -96,6 +96,16 @@ jobs:
       - run: go vet -tags e2e ./e2e
       - run: go test -tags e2e -v -count=1 ./e2e
 
+  # Report mode until S12: lists style literals that should be tokens, fails only on a broken check.
+  ui-tokens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make ui-tokens
+
   # Startup smoke test with the richest config. No path filter: it last broke on an internal/config rename.
   ui-preview-smoke:
     runs-on: ubuntu-latest
