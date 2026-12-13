@@ -98,7 +98,7 @@
   /* Flake: the accent differs per variant, not retuned — #5277c3 reaches only ~3.5:1 on the dark ground (ADR-0021); no rollback counterpart, tints the red. */
   :root[data-theme="flake"] {
     --crust: #0e1116; --mantle: #14181f; --base: #1a1f28; --surface0: #262e3a;
-    --overlay1: #7b8698; --overlay2: #93a0b3; --subtext0: #a8b4c5; --text: #e4eaf2;
+    --overlay1: #7f8a9c; --overlay2: #93a0b3; --subtext0: #a8b4c5; --text: #e4eaf2;
     --raw-accent: #7ebae4; --raw-success: #3ddc84; --raw-danger: #ff5e78;
     --raw-rollback: #ff9baa; --raw-diffadd: #3ddc84; --raw-queued: #ffd54a;
     color-scheme: dark;
@@ -197,11 +197,15 @@
     --accent-text: var(--accent);
     --success-text: var(--success);
     --diff-add-text: var(--diff-add);
+    --danger-text: var(--danger);
+    --rollback-text: var(--rollback);
   }
   :root[data-theme]:not([data-theme="gruvbox"]).light {
     --accent-text: color-mix(in srgb, var(--accent) 70%, #000);
     --success-text: color-mix(in srgb, var(--success) 70%, #000);
     --diff-add-text: color-mix(in srgb, var(--diff-add) 70%, #000);
+    --danger-text: color-mix(in srgb, var(--danger) 70%, #000);
+    --rollback-text: color-mix(in srgb, var(--rollback) 70%, #000);
   }
   :root[data-theme="catppuccin"].light {
     --accent-text: #b4460a;
@@ -780,8 +784,8 @@
     text-overflow: ellipsis;
   }
   .show-hosts .cell-cause { padding-left: 57px; }
-  .event-row:is([data-status="failed"], [data-status="rolled_back_unhealthy"]) .cell-cause { color: var(--danger); }
-  .event-row[data-status="rolled_back"] .cell-cause { color: var(--rollback); }
+  .event-row:is([data-status="failed"], [data-status="rolled_back_unhealthy"]) .cell-cause { color: var(--danger-text); }
+  .event-row[data-status="rolled_back"] .cell-cause { color: var(--rollback-text); }
   .event-row:is([data-status="queued"], [data-status="blocked"]) .cell-cause { color: var(--queued-text); }
 
   .cell-when { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -819,7 +823,7 @@
 
   .badge-failed {
     background: var(--danger-dim);
-    color: var(--danger);
+    color: var(--danger-text);
   }
 
   .badge-deploying {
@@ -828,7 +832,7 @@
 
   .badge-rolled_back {
     background: var(--rollback-dim);
-    color: var(--rollback);
+    color: var(--rollback-text);
   }
 
   /* The two worst terminal states: solid danger fill with a warning icon (T3.14); the label stacks two lines via .badge-lbl while the badge stays a row. */
@@ -851,7 +855,7 @@
 
   /* Same colour the Orphans section tags the still-running project with. */
   .badge-removed {
-    color: var(--rollback);
+    color: var(--rollback-text);
   }
 
   .spinner {
@@ -1226,7 +1230,7 @@
   .audit-row .ar-dur { color: var(--text-muted); }
   .audit-row .ar-sha { color: var(--text-secondary); }
   .audit-row .ar-files { color: var(--text-muted); text-align: right; }
-  .audit-row .ar-err { color: var(--danger); grid-column: 2 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .audit-row .ar-err { color: var(--danger-text); grid-column: 2 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Text with an icon so the eye can skip it; the surface appears on hover ("this opens the diff"). */
   .files-pill {
@@ -1299,7 +1303,7 @@
   }
   .tag-delta .td-arr { color: var(--text-muted); }
   .tag-delta .td-new { color: var(--diff-add-text); font-weight: 500; }
-  .tag-delta .td-gone { color: var(--danger); }
+  .tag-delta .td-gone { color: var(--danger-text); }
   .tag-delta .td-rebuilt { color: var(--text-secondary); font-weight: 600; }
   /* Current-value mode: neutral, since the add-green says "NEW version", which a standing fact must not claim. */
   .tag-delta .td-cur { color: var(--text-secondary); font-weight: 500; }
@@ -2694,7 +2698,7 @@
   .dp-actions .link-pop { top: 34px; left: auto; right: 0; }
   .dp-n {
     font-family: var(--font-mono); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
-    color: var(--text-muted); background: var(--bg-raised); border-radius: 999px; padding: 0 6px;
+    color: var(--text-secondary); background: var(--bg-raised); border-radius: 999px; padding: 0 6px;
   }
   .dp-n.bad { color: var(--danger); background: var(--danger-dim); }
 
