@@ -671,16 +671,17 @@
 
   /* One status bar rule driven by data-status. The gutter belongs to the exceptions: success stays silent at rest (answers only hover) so the rows worth finding don't compete with a green line; the badge carries it in words. `healed` is rare, so its green bar stays. */
   /* The one status colour map (--st) for elements carrying data-status; set on those only, never a container, so nothing inherits a foreign status. `removed` colours only the row bar. */
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot):is([data-status="success"], [data-status="healed"])
-    { --st: var(--success); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot):is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"])
-    { --st: var(--danger); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot)[data-status="rolled_back"]
-    { --st: var(--rollback); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot):is([data-status="queued"], [data-status="blocked"])
-    { --st: var(--queued); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot)[data-status="deploying"]
-    { --st: var(--accent); }
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip):is([data-status="success"], [data-status="healed"])
+    { --st: var(--success); --st-text: var(--success-text); }
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip):is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"])
+    { --st: var(--danger); --st-text: var(--danger-text); --st-dim: var(--danger-dim); }
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip)[data-status="rolled_back"]
+    { --st: var(--rollback); --st-text: var(--rollback-text); --st-dim: var(--rollback-dim); }
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip):is([data-status="queued"], [data-status="blocked"])
+    { --st: var(--queued); --st-text: var(--queued-text); }
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip)[data-status="deploying"]
+    { --st: var(--accent); --st-text: var(--accent-text); }
+  .badge[data-status="removed"] { --st-text: var(--rollback-text); }
   .event-row[data-status="removed"] { --st: color-mix(in srgb, var(--rollback) 55%, transparent); }
   .event-row::before {
     content: '';
@@ -784,9 +785,7 @@
     text-overflow: ellipsis;
   }
   .show-hosts .cell-cause { padding-left: 57px; }
-  .event-row:is([data-status="failed"], [data-status="rolled_back_unhealthy"]) .cell-cause { color: var(--danger-text); }
-  .event-row[data-status="rolled_back"] .cell-cause { color: var(--rollback-text); }
-  .event-row:is([data-status="queued"], [data-status="blocked"]) .cell-cause { color: var(--queued-text); }
+  .event-row:is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="rolled_back"], [data-status="queued"], [data-status="blocked"]) .cell-cause { color: var(--st-text); }
 
   .cell-when { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .cell-when .cell-time { min-width: 0; }
@@ -810,53 +809,34 @@
     white-space: nowrap;
     color: var(--text-primary);
   }
-  .badge-failed, .badge-rolled_back,
-  .badge-rolled_back_unhealthy, .badge-heal_exhausted { padding: 3px 10px 3px 8px; }
+  .badge:is([data-status="failed"], [data-status="rolled_back"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"]) { padding: 3px 10px 3px 8px; }
 
   /* Fixed icon slot so glyphs read at one optical size regardless of label (T3.14); deploying keeps its .spinner. */
   .badge-ico { flex: none; width: 13px; height: 13px; }
   .badge-lbl { display: inline-flex; flex-direction: column; gap: 0; line-height: 1.15; }
 
   /* Settled and good: the icon carries the colour, the word stays body colour. */
-  .badge-success .badge-ico { color: var(--success-text); }
-  .badge-healed .badge-ico { color: var(--success-text); }
+  .badge:is([data-status="success"], [data-status="healed"]) .badge-ico { color: var(--st-text); }
 
-  .badge-failed {
-    background: var(--danger-dim);
-    color: var(--danger-text);
+  .badge:is([data-status="failed"], [data-status="rolled_back"]) {
+    background: var(--st-dim);
+    color: var(--st-text);
   }
 
-  .badge-deploying {
-    color: var(--accent-text);
-  }
-
-  .badge-rolled_back {
-    background: var(--rollback-dim);
-    color: var(--rollback-text);
+  .badge:is([data-status="deploying"], [data-status="queued"], [data-status="blocked"], [data-status="removed"]) {
+    color: var(--st-text);
   }
 
   /* The two worst terminal states: solid danger fill with a warning icon (T3.14); the label stacks two lines via .badge-lbl while the badge stays a row. */
-  .badge-rolled_back_unhealthy,
-  .badge-heal_exhausted {
-    background: var(--danger);
+  .badge:is([data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"]) {
+    background: var(--st);
     color: var(--crust);
     gap: 5px;
     font-size: 11px;
     line-height: 1.2;
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--danger) 26%, transparent);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--st) 26%, transparent);
   }
-  .badge-rolled_back_unhealthy .badge-ico,
-  .badge-heal_exhausted .badge-ico { width: 14px; height: 14px; }
-
-  /* Pending, not wrong: amber, no fill (the row's amber bar places it). */
-  .badge-queued, .badge-blocked {
-    color: var(--queued-text);
-  }
-
-  /* Same colour the Orphans section tags the still-running project with. */
-  .badge-removed {
-    color: var(--rollback-text);
-  }
+  .badge:is([data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"]) .badge-ico { width: 14px; height: 14px; }
 
   .spinner {
     width: 5px;
@@ -892,11 +872,14 @@
   /* The dot is the state; hover fills it so it still reads as a control. */
   .health-pill:hover { background: color-mix(in srgb, var(--hc) 16%, transparent); }
   .health-pill .hdot { width: 6px; height: 6px; border-radius: 50%; background: var(--hc); flex-shrink: 0; }
-  .health-pill[data-health="healthy"]   { --hc: var(--h-healthy); color: var(--text-secondary); }
-  .health-pill[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
-  .health-pill[data-health="starting"]  { --hc: var(--h-starting); }
-  .health-pill[data-health="stopped"]   { --hc: var(--h-stopped); }
-  .health-pill[data-health="unknown"]   { --hc: var(--h-unknown); color: var(--text-muted); }
+  /* The one health colour map (--hc) for every element carrying data-health. */
+  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="healthy"] { --hc: var(--h-healthy); }
+  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
+  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="starting"] { --hc: var(--h-starting); }
+  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="stopped"] { --hc: var(--h-stopped); }
+  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="unknown"] { --hc: var(--h-unknown); }
+  .health-pill[data-health="healthy"] { color: var(--text-secondary); }
+  .health-pill[data-health="unknown"] { color: var(--text-muted); }
   .health-pill[data-health="starting"] .hdot,
   .health-pill[data-health="unhealthy"] .hdot { animation: hpulse 1.4s ease-in-out infinite; }
   @keyframes hpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
@@ -972,7 +955,6 @@
   .beacon-item:hover { background: var(--bg-raised); }
   .beacon-item:focus-visible { outline: 2px solid var(--danger); outline-offset: -2px; }
   .beacon-item .bi-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hc); }
-  .beacon-item .bi-dot[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
   .beacon-item .bi-name { font-weight: 600; font-size: 13px; }
 
   /* Attention band: inside #deploy-table so it hides with the view. */
@@ -1008,11 +990,6 @@
   .attention-row .att-pill { margin-left: auto; cursor: inherit; }
 
   /* Variant A: open row and panel share a health-coloured (--hc) left bar and tint, so the panel always reads as tied to its row. */
-  .health-panel[data-health="healthy"] { --hc: var(--h-healthy); }
-  .health-panel[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
-  .health-panel[data-health="starting"] { --hc: var(--h-starting); }
-  .health-panel[data-health="stopped"] { --hc: var(--h-stopped); }
-  .health-panel[data-health="unknown"] { --hc: var(--h-unknown); }
 
   .health-panel {
     padding: 9px 14px 12px;
@@ -1067,11 +1044,6 @@
   .health-panel .hp-state { color: var(--text-muted); }
   .health-panel .hp-status { display: inline-flex; align-items: center; gap: 5px; color: var(--hc); font-weight: 600; }
   .health-panel .hp-status .hdot { width: 6px; height: 6px; border-radius: 50%; background: var(--hc); }
-  .health-panel .hp-status[data-health="healthy"]   { --hc: var(--h-healthy); }
-  .health-panel .hp-status[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
-  .health-panel .hp-status[data-health="starting"]  { --hc: var(--h-starting); }
-  .health-panel .hp-status[data-health="stopped"]   { --hc: var(--h-stopped); }
-  .health-panel .hp-status[data-health="unknown"]   { --hc: var(--h-unknown); }
   /* Health-watch (ADR-0031): phase age on the service line and a per-service timeline; absent when the watchdog is off. */
   .health-panel .hp-for { color: var(--text-muted); font-weight: 400; }
   .health-panel .hp-history {
@@ -1087,11 +1059,6 @@
   }
   .health-panel .hp-phase .hdot { width: 5px; height: 5px; border-radius: 50%; background: var(--hc); flex: none; align-self: center; }
   .health-panel .hp-phase .hp-pstatus { color: var(--hc); font-weight: 600; }
-  .health-panel .hp-phase[data-health="healthy"]   { --hc: var(--h-healthy); }
-  .health-panel .hp-phase[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
-  .health-panel .hp-phase[data-health="starting"]  { --hc: var(--h-starting); }
-  .health-panel .hp-phase[data-health="stopped"]   { --hc: var(--h-stopped); }
-  .health-panel .hp-phase[data-health="unknown"]   { --hc: var(--h-unknown); }
   .health-panel .hp-commit, .audit-panel .hp-commit {
     font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary);
     background: color-mix(in srgb, var(--overlay2) 8%, transparent);
@@ -1101,11 +1068,6 @@
   /* Folded timeline (healthHistoryHTML): min-width keeps a short start visible as a sliver — that sliver IS the deploy. */
   .health-panel .hp-strip { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin: 3px 0; max-width: 420px; }
   .health-panel .hp-strip span { flex-basis: 0; min-width: 3px; background: var(--hc, var(--h-unknown)); }
-  .health-panel .hp-strip span[data-health="healthy"]   { --hc: var(--h-healthy); }
-  .health-panel .hp-strip span[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
-  .health-panel .hp-strip span[data-health="starting"]  { --hc: var(--h-starting); }
-  .health-panel .hp-strip span[data-health="stopped"]   { --hc: var(--h-stopped); }
-  .health-panel .hp-strip span[data-health="unknown"]   { --hc: var(--h-unknown); }
   /* The fold line and toggle are shared with the deploy-history panel; only the folded/raw swap is per panel (gapped column vs flush rows). */
   .health-panel .hp-folded, .health-panel .hp-raw { display: flex; flex-direction: column; gap: 2px; }
   .health-panel .hp-raw { display: none; }
@@ -2288,25 +2250,9 @@
   #deploy-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
   #roster-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
   .status-chip .sc-count { margin-left: 6px; font-weight: 700; opacity: 0.75; }
-  .status-chip.active[data-status="failed"],
-  .status-chip.active[data-status="rolled_back_unhealthy"],
-  .status-chip.active[data-status="heal_exhausted"] {
-    color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent);
-    border-color: color-mix(in srgb, var(--danger) 40%, transparent);
-  }
-  .status-chip.active[data-status="rolled_back"] {
-    color: var(--rollback); background: color-mix(in srgb, var(--rollback) 12%, transparent);
-    border-color: color-mix(in srgb, var(--rollback) 40%, transparent);
-  }
-  .status-chip.active[data-status="success"],
-  .status-chip.active[data-status="healed"] {
-    color: var(--success-text); background: color-mix(in srgb, var(--success) 12%, transparent);
-    border-color: color-mix(in srgb, var(--success) 40%, transparent);
-  }
-  .status-chip.active[data-status="queued"],
-  .status-chip.active[data-status="blocked"] {
-    color: var(--queued-text); background: color-mix(in srgb, var(--queued) 12%, transparent);
-    border-color: color-mix(in srgb, var(--queued) 40%, transparent);
+  .status-chip.active:is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"], [data-status="rolled_back"], [data-status="success"], [data-status="healed"], [data-status="queued"], [data-status="blocked"]) {
+    color: var(--st-text); background: color-mix(in srgb, var(--st) 12%, transparent);
+    border-color: color-mix(in srgb, var(--st) 40%, transparent);
   }
   .stack-filter-count { position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
     font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); pointer-events: none; }

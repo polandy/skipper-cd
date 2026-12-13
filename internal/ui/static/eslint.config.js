@@ -400,6 +400,12 @@ module.exports = [
             'SwitchCase > Literal.test[value=/^(deploying|success|failed|skipped|rolled_back|rolled_back_unhealthy|queued|healed|heal_exhausted|blocked|held|removed)$/]',
           message: 'Case on STATUS.<NAME> (app-helpers.js), not a bare status string.',
         },
+        {
+          selector:
+            'TemplateElement[value.raw=/class="([^"]*\\s)?badge-(?!ico|lbl)/], Literal[value=/class="([^"]*\\s)?badge-(?!ico|lbl)/]',
+          message:
+            'Status colour comes from data-status on .badge (app.css --st map), not a badge-<status> class.',
+        },
       ],
     },
   },

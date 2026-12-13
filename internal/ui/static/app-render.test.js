@@ -279,14 +279,14 @@ test('renderCommitHead renders inert SHA chips without a repo base', () => {
 
 test('badgeHTML renders deploying with a spinner instead of an icon', () => {
   const html = r.badgeHTML('deploying');
-  assert.match(html, /^<span class="badge badge-deploying" data-testid="status-badge">/);
+  assert.match(html, /^<span class="badge" data-status="deploying" data-testid="status-badge">/);
   assert.match(html, /<span class="spinner"><\/span>deploying/);
   assert.doesNotMatch(html, /badge-ico/);
 });
 
 test('badgeHTML renders a terminal status with its icon and label', () => {
   const html = r.badgeHTML('success');
-  assert.match(html, /class="badge badge-success"/);
+  assert.match(html, /class="badge" data-status="success"/);
   assert.match(html, /<svg class="badge-ico"/);
   assert.match(html, />success<\/span>$/);
 });
@@ -305,7 +305,7 @@ test('badgeHTML stacks rolled_back_unhealthy on two lines', () => {
 
 test('badgeHTML labels a removed stack with its own icon and chip class', () => {
   const html = r.badgeHTML('removed');
-  assert.match(html, /badge badge-removed/);
+  assert.match(html, /class="badge" data-status="removed"/);
   assert.match(html, /<svg class="badge-ico"/);
   assert.match(html, />removed</);
 });
@@ -321,14 +321,14 @@ const XSS = '"><img src=x onerror=alert(1)>';
 test('badgeHTML escapes an unknown status and gives it the neutral class', () => {
   const html = r.badgeHTML(XSS);
   assert.doesNotMatch(html, /<img/);
-  assert.match(html, /^<span class="badge badge-unknown" data-testid="status-badge">/);
+  assert.match(html, /^<span class="badge" data-status="unknown" data-testid="status-badge">/);
   assert.match(html, /"&gt;&lt;img src=x onerror=alert\(1\)&gt;<\/span>$/);
 });
 
 test("rosterStatusHTML escapes a peer stack's unknown last status", () => {
   const html = r.rosterStatusHTML({ name: 'web', last_status: XSS }, false);
   assert.doesNotMatch(html, /<img/);
-  assert.match(html, /class="badge badge-unknown"/);
+  assert.match(html, /class="badge" data-status="unknown"/);
 });
 
 test('serviceVersionHTML renders the current tag as a labelled neutral chip', () => {
@@ -622,7 +622,7 @@ test('rosterVersionCellHTML always emits the cell, empty for a disabled stack', 
 
 test('rosterStatusHTML lets a live deploy win over every stored state', () => {
   const html = r.rosterStatusHTML({ name: 'web', disabled: true, last_status: 'success' }, true);
-  assert.match(html, /badge-deploying/);
+  assert.match(html, /data-status="deploying"/);
   assert.match(html, /spinner/);
 });
 
@@ -635,13 +635,16 @@ test('rosterStatusHTML falls through deploy → disabled → never deployed → 
     r.rosterStatusHTML({ disabled: false }, false),
     '<span class="roster-flag">never deployed</span>',
   );
-  assert.match(r.rosterStatusHTML({ last_status: 'success' }, false), /badge badge-success/);
+  assert.match(
+    r.rosterStatusHTML({ last_status: 'success' }, false),
+    /class="badge" data-status="success"/,
+  );
 });
 
 test('rosterStatusHTML appends the held chip after the last badge — never a retry button', () => {
   const held = { since: '2026-09-29T00:05:00Z', status: 'rolled_back', commit: 'd430ece9aa' };
   const html = r.rosterStatusHTML({ name: 'signal', last_status: 'rolled_back', held }, false);
-  assert.match(html, /badge badge-rolled_back[\s\S]*data-testid="held-chip"/);
+  assert.match(html, /class="badge" data-status="rolled_back"[\s\S]*data-testid="held-chip"/);
   assert.doesNotMatch(html, /retry-btn/, 'retry lives in the detail verdict');
 
   const deploying = r.rosterStatusHTML({ name: 'signal', last_status: 'rolled_back', held }, true);
@@ -1174,10 +1177,15 @@ test('auditRowsHTML renders one row per record with its status and link', () => 
     'https://forge/r',
     true,
   );
-  const statuses = [...html.matchAll(/data-status="([^"]*)"/g)].map((m) => m[1]);
+  const statuses = [...html.matchAll(/class="audit-row"[^>]*data-status="([^"]*)"/g)].map(
+    (m) => m[1],
+  );
   assert.deepEqual(statuses, ['success', 'rolled_back']);
   assert.match(html, /href="https:\/\/forge\/r\/commit\/abc1234def"/);
-  assert.match(html, /class="ar-status"><span class="badge badge-rolled_back"/);
+  assert.match(
+    html,
+    /class="ar-status"><span class="badge" data-status="rolled_back" data-testid="status-badge"/,
+  );
   assert.match(html, /class="ar-files">2 files</);
   assert.match(html, /<span class="ar-sha">—<\/span><span class="ar-files">—</);
 });
@@ -2063,7 +2071,7 @@ test('deployPanelHTML: head, then the verdict before facts, tabs and the pane', 
     [...order].sort((a, b) => a - b),
     order,
   );
-  assert.match(html, /badge-failed/);
+  assert.match(html, /class="badge" data-status="failed"/);
   assert.match(html, /<span class="dp-meta">5m ago · 4s<\/span>/);
   assert.match(html, /Failed at docker compose up\./);
   assert.match(html, /data-jump-view="stacks"/);
