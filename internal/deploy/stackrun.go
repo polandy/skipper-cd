@@ -28,6 +28,7 @@ type stackPrep struct {
 func (d *Deployer) prepareStackRun(ctx context.Context, stack config.Stack, baseDir, varsFile string, baseEnv []string) (stackPrep, error) {
 	// Change detection always uses the repo clone so that merged PRs are detected.
 	run := newStackRun(stack, baseDir, baseEnv)
+	run.varsFile = varsFile
 	repoDir := filepath.Dir(run.composePath)
 
 	// On a parse failure the deploy degrades: no build tracking, pull everything.

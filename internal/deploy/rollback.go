@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/metrics"
@@ -72,7 +73,7 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 	return fmt.Errorf("%s: %w (%w)%w", stage, cause, ErrRolledBack, errNewVersionMark)
 }
 
-// rollbackStack ups the compose file from the stack's base commit (ADR-0061), rerunning the health gate if any; failures wrap ErrRollbackUnhealthy.
+// rollbackStack ups the compose and env files from the stack's base commit (ADR-0061, ADR-0077), rerunning the health gate if any; failures wrap ErrRollbackUnhealthy.
 func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persistedState) error {
 	base := state.baseCommitFor(run.stack.Name)
 	if d.commitReader == nil || base == "" {
@@ -84,8 +85,13 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 		return err
 	}
 	defer cleanup()
+	rbRun, envCleanup, err := d.envAtCommit(ctx, rbRun, base)
+	if err != nil {
+		return err
+	}
+	defer envCleanup()
 
-	slog.Info("rolling back with previous compose file", "stack", run.stack.Name, "commit", base)
+	slog.Info("rolling back with previous compose and env files", "stack", run.stack.Name, "commit", base)
 	if err := d.runDockerCompose(ctx, rbRun, "up", "-d"); err != nil {
 		if run.stack.DeployHealthCheck != nil {
 			return fmt.Errorf("restored version did not come up healthy: %w (%w)", err, ErrRollbackUnhealthy)
@@ -147,4 +153,83 @@ func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string)
 	}
 	restored.extraComposeFiles = nil
 	return restored, cleanup, nil
+}
+
+// envAtCommit points the run's env_files and vars_file inside the clone at private copies of their content at commit (ADR-0077); files outside the clone are used as is.
+func (d *Deployer) envAtCommit(ctx context.Context, run stackRun, commit string) (stackRun, func(), error) {
+	rs := &envRestore{d: d, commit: commit}
+	restored, err := rs.apply(ctx, run)
+	if err != nil {
+		rs.cleanup()
+		return stackRun{}, nil, err
+	}
+	return restored, rs.cleanup, nil
+}
+
+// envRestore writes env files as of one commit into a private temp dir, created on first use.
+type envRestore struct {
+	d      *Deployer
+	commit string
+	dir    string
+}
+
+func (rs *envRestore) apply(ctx context.Context, run stackRun) (stackRun, error) {
+	restored := run
+	restored.stack.EnvFiles = slices.Clone(run.stack.EnvFiles)
+	for i, f := range run.stack.EnvFiles {
+		if !rs.d.inClone(f) {
+			continue
+		}
+		tmp, err := rs.restore(ctx, f, fmt.Sprintf("%d-%s", i, filepath.Base(f)))
+		if err != nil {
+			return stackRun{}, err
+		}
+		restored.stack.EnvFiles[i] = tmp
+	}
+	if rs.d.inClone(run.varsFile) {
+		tmp, err := rs.restore(ctx, run.varsFile, "vars-"+filepath.Base(run.varsFile))
+		if err != nil {
+			return stackRun{}, err
+		}
+		if restored.baseEnv, err = BaseEnv(tmp); err != nil {
+			return stackRun{}, fmt.Errorf("restored vars_file %s: %w", rs.d.repoRelative(run.varsFile), err)
+		}
+	}
+	return restored, nil
+}
+
+// restore writes path's content at the commit to name in the temp dir, mode 0600 since it may hold secrets.
+func (rs *envRestore) restore(ctx context.Context, path, name string) (string, error) {
+	content, err := rs.d.commitReader.FileAtCommit(ctx, rs.commit, path)
+	if err != nil {
+		return "", fmt.Errorf("retrieve %s at the base commit: %w", rs.d.repoRelative(path), err)
+	}
+	if rs.dir == "" {
+		if rs.dir, err = os.MkdirTemp("", "skipper-restored-env-*"); err != nil {
+			return "", fmt.Errorf("create temp dir: %w", err)
+		}
+	}
+	tmp := filepath.Join(rs.dir, name)
+	if err := os.WriteFile(tmp, content, 0o600); err != nil {
+		return "", fmt.Errorf("write restored %s: %w", rs.d.repoRelative(path), err)
+	}
+	return tmp, nil
+}
+
+func (rs *envRestore) cleanup() {
+	if rs.dir == "" {
+		return
+	}
+	if err := os.RemoveAll(rs.dir); err != nil {
+		slog.Warn("could not remove restored env files", "path", rs.dir, "err", err)
+	}
+}
+
+// inClone reports whether path lies in the clone, so Git holds its history; unlike insideRepo, an unknown clone holds nothing.
+func (d *Deployer) inClone(path string) bool {
+	if path == "" || d.repoDir == "" {
+		return false
+	}
+	_, inside := RelToDir(d.repoDir, path)
+	return inside
 }

@@ -335,23 +335,32 @@ stacks:
 
 Only when `url` is set: after a successful `up`, skipper-cd GETs the URL every 2 seconds until it answers with a 2xx status; anything else for `timeout_seconds` fails the deploy. The probe runs **from the skipper-cd host**, so the URL must be reachable from there (a published port on `localhost`, or a routable address via a reverse proxy). Use it when the stack has no internal `healthcheck:` but does expose a reachable endpoint, or as an extra end-to-end check on top of stage 1.
 
-A decided failure in either stage triggers the regular rollback: the previous compose file is restored from the commit the stack last ran, the deploy is marked `rolled_back` (events, metrics and [notifications](#notifications) all see that status), and the change is [held](#held-changes) until a new push or a retry.
+A decided failure in either stage triggers the regular rollback: the previous compose file, `env_files` and `vars_file` are restored from the commit the stack last ran (see [what a rollback restores](#what-a-rollback-restores)), the deploy is marked `rolled_back` (events, metrics and [notifications](#notifications) all see that status), and the change is [held](#held-changes) until a new push or a retry.
 
 The rollback itself is verified through the same gate: skipper waits for the restored containers too, and the HTTP probe (if configured) must pass again. So `rolled_back` guarantees the old version is actually healthy again.
 
 If the restored version is *also* unhealthy, the failure was probably not the new version's fault (a dead database, a broken secret, an overloaded host). skipper-cd then **rolls forward once**: it applies the new version again and runs the full gate. If that passes, the deploy succeeds. If it fails too, the deploy is marked **`rolled_back_unhealthy`** and held: no version of the stack is verified healthy, so it needs attention *now*. There is no roll-forward when the restored version was merely still starting, or when rollback is [disabled](#disabling-rollback).
 
-!!! warning "Rollback restores the compose file, not your data"
-    A rollback only reverts the `docker-compose.yml` (image tag and config) to the last deployed commit — it does **not** roll back volumes, databases, or anything on disk. If the failed version already ran a **schema migration** or otherwise changed persistent data, the restored old image now runs against forward-migrated data. The health gate may still pass, so the stack looks `rolled_back` and healthy while being subtly broken — and many migrations can't be undone anyway. For stateful stacks, back up first with a [`pre_deploy` hook](#deploy-hooks) (e.g. `pg_dump`), and consider [disabling rollback](#disabling-rollback) so a failure fails loud instead of reverting over migrated data. See also [zero-downtime rollout](#zero-downtime-rollout) caveats for stacks that migrate on start.
+!!! warning "Rollback restores the compose and env files, not your data"
+    A rollback only reverts the `docker-compose.yml` (image tag and config) and the in-repo env files to the last deployed commit — it does **not** roll back volumes, databases, or anything on disk. If the failed version already ran a **schema migration** or otherwise changed persistent data, the restored old image now runs against forward-migrated data. The health gate may still pass, so the stack looks `rolled_back` and healthy while being subtly broken — and many migrations can't be undone anyway. For stateful stacks, back up first with a [`pre_deploy` hook](#deploy-hooks) (e.g. `pg_dump`), and consider [disabling rollback](#disabling-rollback) so a failure fails loud instead of reverting over migrated data. See also [zero-downtime rollout](#zero-downtime-rollout) caveats for stacks that migrate on start.
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `timeout_seconds` | int | no | derived | Wait budget for the containers and deadline of the HTTP probe. Omitted or `0`: derived from the compose healthchecks as described above (at least 60). |
 | `url` | string | no | — | HTTP(S) URL probed **from the host** after a successful `up`; must answer 2xx within `timeout_seconds`. Omit to rely on the container's compose `healthcheck:` alone (the exposure-free path). |
 
+## What a rollback restores
+
+A rollback applies the stack as of the commit it last ran successfully:
+
+- the stack's `docker-compose.yml`,
+- every `env_files` entry and the `vars_file` that lie inside the repo clone, read from that commit. The clone itself stays at the newest commit; the old contents go to private temporary files that are removed after the rollback.
+
+An env file **outside** the clone (a host secret such as `/etc/skipper/app.env`) has no history and is used as it is now, so a change to it is not undone. An in-repo env file that did not exist in the old commit (added by the failed change) cannot be restored: the rollback fails, the new containers stay running and the change is [held](#held-changes). Secret-looking values from restored env files are masked in events and logs like those of the current files.
+
 ## Rollback and `include:` / `extends:`
 
-A rollback restores only the stack's compose file from the previous commit, into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly.
+A rollback restores the stack's compose file from the previous commit into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly.
 
 ## Disabling rollback
 
