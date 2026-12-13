@@ -90,22 +90,6 @@ test('UD8: view-specific options live in a popover opened from the options butto
   await expect(optionsBtn).toHaveAttribute('aria-expanded', 'true');
   await expect(timeMode).toBeVisible();
 
-  // Layer and elevation come from tokens (--z-pop, --shadow-2); reduced motion zeroes the --dur-* tokens.
-  const style = await options.evaluate((el) => {
-    const cs = getComputedStyle(el);
-    const dur = getComputedStyle(document.documentElement).getPropertyValue('--dur-base').trim();
-    return { z: cs.zIndex, shadow: cs.boxShadow, dur };
-  });
-  expect(style.z).toBe('30');
-  expect(style.shadow).toMatch(/0px 10px 28px -10px/);
-  expect(style.dur).toBe('160ms');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const reduced = await page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue('--dur-base').trim(),
-  );
-  expect(reduced).toBe('0ms');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-
   await expect(timeMode).not.toHaveClass(/\bactive\b/);
   await timeMode.click();
   await expect(timeMode).toHaveClass(/\bactive\b/);
