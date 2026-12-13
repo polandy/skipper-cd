@@ -2600,8 +2600,9 @@
     transition: background 0.2s;
   }
   .roster-row:hover { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
-  /* Dim the identity only: a row-wide opacity pushed the flag and host badge under WCAG AA. */
-  .roster-row.disabled .stack-icon, .roster-row.disabled .roster-name { opacity: 0.6; }
+  /* Dim the identity only; the name takes the muted colour, since opacity on text falls under WCAG AA. */
+  .roster-row.disabled .stack-icon { opacity: 0.6; }
+  .roster-row.disabled .roster-name { color: var(--text-muted); }
 
   /* Unhealthy row: the same severity idiom as a failed deploy row (red bar + faint tint); guarded so the jump flash and open-row bar win, and the extra :not() specificity keeps the tint through :hover. */
   .roster-row[data-health="unhealthy"]:not(.audit-open):not(.jump-target)::before {
