@@ -500,7 +500,7 @@ Besides `deploy` events, the stream carries named **state snapshots** — `autos
 
 ### Design tokens
 
-`app.css` `:root` carries the design-system scales (`--fs-*`, `--lh-*`, `--track-eyebrow`, `--sp-*`, `--r-xs`/`--r-md`/`--r-pill`, `--shadow-1..3`/`--shadow-danger`, `--dur-*`, `--ease-*`, `--z-*`), closed by the marker `/* == tokens end == */`. They are defined but not yet applied (S5-S8), so no pixel moves. `make ui-tokens` (`scripts/check-ui-tokens.sh`) lists the literals after the marker that should be tokens and checks that the token names in `:root` and in `docs/dev/ui-design-concept.md` match; it reports only (CI job `ui-tokens`) until S12, and `--self-test` proves each pattern against a fixture.
+`app.css` `:root` carries the design-system scales (`--fs-*`, `--lh-*`, `--track-eyebrow`, `--sp-*`, `--r-xs`/`--r-md`/`--r-pill`, `--shadow-1..3`/`--shadow-danger`, `--dur-*`, `--ease-*`, `--z-*`), closed by the marker `/* == tokens end == */`. Shadows, z-index, durations and reduced motion are applied (S5); the radius, type and spacing scales follow (S6-S8). `make ui-tokens` (`scripts/check-ui-tokens.sh`) lists the literals after the marker that should be tokens and checks that the token names in `:root` and in `docs/dev/ui-design-concept.md` match; it reports only (CI job `ui-tokens`) until S12, and `--self-test` proves each pattern against a fixture.
 
 ### Empty and loading states
 
@@ -956,3 +956,7 @@ The Autosync drawer spans the full width below the header.
 - **Arrow keys** move focus between visible rows (`↑`/`↓`, `Home`/`End`) on Deploys and Stacks; the host badge is out of the tab order (`tabindex="-1"`). The row control already carries `aria-expanded`.
 - **Autosync drawer** heads with the restart note; the per-stack reason chip reads *paused in config* (or *paused here* for a UI override) instead of `STACK`.
 - The last-deploy dot strip carries a legend title (`Last N deploys, oldest to newest`); `.last-incident` never wraps.
+
+### Elevation, layers and motion (S5)
+
+Elevation is `--shadow-1` (tap-tip, link and beacon popovers, the new-lines pill), `--shadow-2` (view-options menu, theme notice, update banner), `--shadow-3` (drawer) and `--shadow-danger` (solid badge), mixed from `--crust`. Inset bars, rings and glows are not elevation and stay literal. Layers are `--z-row` (1), `--z-sticky` (5), `--z-pop` (30), `--z-drawer` (90), `--z-header` (100), `--z-sheet` (250) and `--z-notice` (300; also the tap-tip, which must clear the header, and `main` while a phone sheet or fullscreen log panel lives in it). Transitions and one-shot animations use `--dur-fast|base|slow|enter` and `--ease-*`; looping pulses keep their named keyframes (`breathe`, `hpulse`, `spin`, `shimmer`; the reconnect, hook and log-dot pulses are `hpulse`). The single `prefers-reduced-motion` block at the end of `app.css` sets every `--dur-*` to `0ms` and `animation: none` on every animated selector; pulsing states keep their colour. `app-contrast.test.js` (`make ui-unit`) fails on a shadow, z-index or duration literal and on a second reduced-motion block.
