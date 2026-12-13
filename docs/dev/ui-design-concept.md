@@ -4,6 +4,8 @@ Status: **binding** (concept v2, approved by the owner 2026-12-13). Living
 reference, kept in sync with the UI. Sections marked *target* describe the state
 the [migration slices](#migration-slices) S1–S12 reach; until a slice lands, the
 code may still show the old form, and the slice is the place to change it.
+In review, a pre-existing literal or parallel class is not a finding until the
+slice that applies its scale or merge has landed; a *new* one is.
 
 The web UI has three top-level views (**Deploys · Stacks · Logs**, header
 switcher). Deploys and Stacks are both **tables of stacks**, and they
