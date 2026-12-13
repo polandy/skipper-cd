@@ -14,8 +14,9 @@ These files deliberately live outside `docs/user/` so they are **not** published
 - [`e2e-tests.md`](e2e-tests.md) — the end-to-end test case IDs; CI checks the test titles against its case lines.
 - [`ui-preview.md`](ui-preview.md) — one-command seeded instance for manually
   eyeballing the web UI.
-- [`ui-design-concept.md`](ui-design-concept.md) — shared row/table/panel
-  design language across the UI's views.
+- [`ui-design-concept.md`](ui-design-concept.md) — the binding UI design
+  system: tokens, components, patterns, wording, enforcement and the migration
+  slices S1–S12.
 - [`ui-redesign-plan.md`](ui-redesign-plan.md) — the shared
   row and detail-panel design across the Stacks and Deploys views.
 - [`http-api-spec.md`](http-api-spec.md) — the read-only HTTP JSON API
