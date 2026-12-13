@@ -1,0 +1,216 @@
+// Contrast floor over the parsed theme palettes of app.css (`make ui-unit`). Not embedded or served.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const css = fs
+  .readFileSync(path.join(__dirname, 'app.css'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '');
+const THEMES = ['catppuccin', 'nord', 'solarized', 'gruvbox', 'rose-pine', 'flake'];
+const AA_TEXT = 4.5;
+const AA_NONTEXT = 3.0;
+
+// Custom-property rules whose selector is a :root form, in source order (later wins, as in the cascade).
+const rules = [];
+for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const decls = [...m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);?/g)].map((d) => [d[1], d[2].trim()]);
+  if (!decls.length) continue;
+  for (const sel of m[1].split(',').map((s) => s.trim())) {
+    if (sel.startsWith(':root')) rules.push({ sel, decls });
+  }
+}
+
+function matches(sel, theme, light) {
+  if (/^:root$/.test(sel)) return true;
+  const isLight = /\.light$/.test(sel);
+  if (isLight && !light) return false;
+  const base = sel.replace(/\.light$/, '');
+  if (base === ':root') return true;
+  let m = base.match(/^:root\[data-theme="([^"]+)"\]$/);
+  if (m) return m[1] === theme;
+  m = base.match(/^:root\[data-theme\]:not\(\[data-theme="([^"]+)"\]\)$/);
+  if (m) return m[1] !== theme;
+  return false;
+}
+
+// The computed custom properties of one theme variant.
+function palette(theme, light) {
+  const props = {};
+  for (const r of rules) {
+    if (!matches(r.sel, theme, light)) continue;
+    for (const [k, v] of r.decls) props[k] = v;
+  }
+  return props;
+}
+
+const hex = (s) => {
+  const h = s.replace('#', '');
+  return {
+    r: parseInt(h.slice(0, 2), 16),
+    g: parseInt(h.slice(2, 4), 16),
+    b: parseInt(h.slice(4, 6), 16),
+    a: 1,
+  };
+};
+
+function colour(expr, props, depth = 0) {
+  assert.ok(depth < 12, `custom property cycle at ${expr}`);
+  expr = expr.trim();
+  if (expr === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  if (/^#[0-9a-f]{3}$/i.test(expr)) return hex(`#${[...expr.slice(1)].map((d) => d + d).join('')}`);
+  if (/^#[0-9a-f]{6}$/i.test(expr)) return hex(expr);
+  let m = expr.match(/^var\((--[\w-]+)\)$/);
+  if (m) {
+    assert.ok(props[m[1]] !== undefined, `${m[1]} is not defined`);
+    return colour(props[m[1]], props, depth + 1);
+  }
+  m = expr.match(/^color-mix\(in srgb,\s*(.+?)\s+(\d+)%,\s*(.+)\)$/);
+  if (m) {
+    const p = Number(m[2]) / 100;
+    const a = colour(m[1], props, depth + 1);
+    const b = colour(m[3], props, depth + 1);
+    // Premultiplied mix, as CSS does it.
+    const al = a.a * p + b.a * (1 - p);
+    const ch = (k) => (al === 0 ? 0 : (a[k] * a.a * p + b[k] * b.a * (1 - p)) / al);
+    return { r: ch('r'), g: ch('g'), b: ch('b'), a: al };
+  }
+  throw new Error(`cannot resolve colour ${expr}`);
+}
+
+const over = (fg, bg) => ({
+  r: fg.r * fg.a + bg.r * (1 - fg.a),
+  g: fg.g * fg.a + bg.g * (1 - fg.a),
+  b: fg.b * fg.a + bg.b * (1 - fg.a),
+  a: 1,
+});
+
+function lum(c) {
+  const f = (v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+
+function ratio(a, b) {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const STATES = ['accent', 'success', 'diff-add', 'queued', 'danger', 'rollback'];
+const SURFACES = {
+  base: '--bg-base',
+  deep: '--bg-deep',
+  sunken: '--bg-sunken',
+  raised: '--bg-raised',
+};
+
+// Every pair of the concept's contrast rules that fails in one theme variant, as "<variant>: <pair> <ratio>".
+function violations(theme, light) {
+  const props = palette(theme, light);
+  const c = (token) => colour(`var(${token})`, props);
+  const out = [];
+  const need = (pair, fg, bg, min) => {
+    const r = ratio(fg, bg);
+    if (r < min) out.push(`${theme} ${light ? 'light' : 'dark'}: ${pair}`);
+  };
+  const base = c('--bg-base');
+  for (const [tok, surfaces] of [
+    ['--text-primary', Object.keys(SURFACES)],
+    ['--text-secondary', Object.keys(SURFACES)],
+    ['--text-muted', ['base', 'sunken']],
+  ]) {
+    for (const s of surfaces) need(`${tok} on ${s}`, c(tok), c(SURFACES[s]), AA_TEXT);
+  }
+  for (const st of STATES) {
+    need(`--${st}-text on base`, c(`--${st}-text`), base, AA_TEXT);
+    if (props[`--${st}-dim`] !== undefined) {
+      need(`--${st}-text on --${st}-dim`, c(`--${st}-text`), over(c(`--${st}-dim`), base), AA_TEXT);
+    }
+    need(`--${st} icon on base`, c(`--${st}`), base, AA_NONTEXT);
+  }
+  need('sunken on solid --danger', c('--bg-sunken'), c('--danger'), AA_TEXT);
+  return out;
+}
+
+const all = THEMES.flatMap((t) => [false, true].map((l) => violations(t, l))).flat();
+
+// Failures that predate the contrast floor and that no S2 row item fixes; each is a later slice's job.
+// An entry that no longer fails must be deleted, so the list can only shrink.
+const KNOWN_GAPS = [
+  'catppuccin light: --accent-text on --accent-dim',
+  'catppuccin light: --accent icon on base',
+  'catppuccin light: --success-text on --success-dim',
+  'catppuccin light: --diff-add icon on base',
+  'catppuccin light: --queued icon on base',
+  'catppuccin light: sunken on solid --danger',
+  'nord dark: --accent-text on --accent-dim',
+  'nord dark: --success-text on --success-dim',
+  'nord dark: --danger-text on base',
+  'nord dark: --danger-text on --danger-dim',
+  'nord dark: --danger icon on base',
+  'nord dark: --rollback-text on base',
+  'nord dark: --rollback-text on --rollback-dim',
+  'nord dark: sunken on solid --danger',
+  'nord light: --text-muted on sunken',
+  'nord light: sunken on solid --danger',
+  'solarized dark: --accent-text on base',
+  'solarized dark: --accent-text on --accent-dim',
+  'solarized dark: --success-text on base',
+  'solarized dark: --success-text on --success-dim',
+  'solarized dark: --diff-add-text on base',
+  'solarized dark: --queued-text on base',
+  'solarized dark: --queued-text on --queued-dim',
+  'solarized dark: --danger-text on base',
+  'solarized dark: --danger-text on --danger-dim',
+  'solarized dark: --danger icon on base',
+  'solarized dark: --rollback-text on base',
+  'solarized dark: --rollback-text on --rollback-dim',
+  'solarized dark: --rollback icon on base',
+  'solarized dark: sunken on solid --danger',
+  'solarized light: --text-muted on sunken',
+  'solarized light: --success icon on base',
+  'solarized light: sunken on solid --danger',
+  'gruvbox dark: --accent-text on --accent-dim',
+  'gruvbox dark: --danger-text on base',
+  'gruvbox dark: --danger-text on --danger-dim',
+  'gruvbox dark: --rollback-text on --rollback-dim',
+  'gruvbox light: --text-muted on sunken',
+  'gruvbox light: --success-text on base',
+  'gruvbox light: --success-text on --success-dim',
+  'gruvbox light: --diff-add-text on base',
+  'rose-pine light: --text-muted on sunken',
+  'rose-pine light: --queued icon on base',
+  'rose-pine light: --rollback icon on base',
+  'rose-pine light: sunken on solid --danger',
+  'flake light: --queued icon on base',
+  'flake light: sunken on solid --danger',
+];
+
+test('contrast: the palette parser sees all twelve theme variants', () => {
+  for (const theme of THEMES) {
+    for (const light of [false, true]) {
+      assert.match(
+        palette(theme, light)['--base'] ?? '',
+        /^#[0-9a-f]{6}$/i,
+        `${theme} ${light}: --base`,
+      );
+    }
+  }
+  assert.notEqual(palette('nord', true)['--base'], palette('nord', false)['--base']);
+});
+
+test('contrast: no pair of the concept floor fails beyond the known gaps', () => {
+  assert.deepEqual(
+    all.filter((v) => !KNOWN_GAPS.includes(v)),
+    [],
+  );
+});
+
+test('contrast: every known gap still fails', () => {
+  assert.deepEqual(
+    KNOWN_GAPS.filter((g) => !all.includes(g)),
+    [],
+  );
+});
