@@ -483,3 +483,37 @@ func TestStatusClassification(t *testing.T) {
 		})
 	}
 }
+
+func countingHistory(t *testing.T) (*History, *int) {
+	t.Helper()
+	h := NewHistory(t.TempDir())
+	writes := 0
+	inner := h.write
+	h.write = func(p string, d []byte) error { writes++; return inner(p, d) }
+	return h, &writes
+}
+
+func TestHistory_InFlightEventsCauseNoWrite(t *testing.T) {
+	h, writes := countingHistory(t)
+	h.Add(DeployEvent{ID: 1, Stack: "a", Status: StatusDeploying})
+	h.Add(DeployEvent{ID: 2, Stack: "a", Status: StatusDeploying})
+	if *writes != 0 {
+		t.Fatalf("in-flight events wrote %d times, want 0", *writes)
+	}
+	if got := len(h.Events()); got != 2 {
+		t.Errorf("in-flight events must stay in memory, got %d", got)
+	}
+}
+
+func TestHistory_TerminalEventPersistsWithoutInFlight(t *testing.T) {
+	h, writes := countingHistory(t)
+	h.Add(DeployEvent{ID: 1, Stack: "a", Status: StatusDeploying})
+	h.Add(DeployEvent{ID: 2, Stack: "a", Status: StatusSuccess})
+	if *writes != 1 {
+		t.Fatalf("terminal event wrote %d times, want 1", *writes)
+	}
+	got := NewHistory(filepath.Dir(h.filePath)).Events()
+	if len(got) != 1 || got[0].ID != 2 {
+		t.Errorf("reloaded %+v, want only the terminal event 2", got)
+	}
+}

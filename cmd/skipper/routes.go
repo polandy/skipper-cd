@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -325,7 +326,8 @@ type healthSource interface {
 func healthzHandler(deployer healthSource, hangLimit time.Duration) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		if err := deployer.Health(); err != nil {
-			http.Error(w, "last repository sync failed: "+err.Error(), http.StatusServiceUnavailable)
+			slog.Warn("healthz: last repository sync failed", "err", err)
+			http.Error(w, "last repository sync failed; see the log", http.StatusServiceUnavailable)
 			return
 		}
 		if running, ok := deployer.RunningFor(); ok && running > hangLimit {

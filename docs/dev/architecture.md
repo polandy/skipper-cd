@@ -12,6 +12,13 @@ The update check, peers, prettylog and icon refresh are periphery: they get
 bug fixes only, no new features. The peers fan-in no longer falls back to the
 legacy `/api/audit` route; it reads `/api/v1/audit` only.
 
+## When the event history is written
+
+`events.History` keeps in-flight phase events (`deploying` and the like) in memory
+only. The YAML file is rewritten, with fsync, on each terminal event, and holds
+terminal events only. A crash loses at most the in-flight state, never a finished
+outcome; reconnecting clients recover from the persisted terminal events.
+
 ## Rule for the next sink or event field
 
 Deploy events currently double as the persisted format (event history, audit,

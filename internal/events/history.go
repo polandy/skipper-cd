@@ -24,11 +24,15 @@ type History struct {
 	mu       sync.RWMutex
 	events   []DeployEvent
 	filePath string
+	// write persists the serialized ring; a seam so tests count writes.
+	write func(path string, data []byte) error
 }
 
 // NewHistory loads history from stateDir; an empty stateDir disables persistence.
 func NewHistory(stateDir string) *History {
-	h := &History{}
+	h := &History{write: func(path string, data []byte) error {
+		return fsatomic.WriteFile(path, data, fsatomic.PrivateFileMode)
+	}}
 	if stateDir != "" {
 		h.filePath = filepath.Join(stateDir, historyFileName)
 		// A missing file is the normal first run; anything else is worth a line.
@@ -56,11 +60,16 @@ func (h *History) MaxEventID() int64 {
 }
 
 // Add stores an event, collapsing a repeat of the stack's last outcome (ADR-0056), and returns it as stored.
+// In-flight phases live in memory only; the file is rewritten on a terminal event, so a crash loses
+// at most the in-flight state, never a finished outcome (docs/dev/architecture.md).
 func (h *History) Add(event DeployEvent) DeployEvent {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	stored := h.addLocked(event)
+	if !Terminal(event.Status) {
+		return stored
+	}
 	// Never silent: the persisted history feeds SSE reconnect recovery.
 	if err := h.save(); err != nil {
 		slog.Warn("persist deploy history failed", "path", h.filePath, "err", err)
@@ -157,9 +166,15 @@ func (h *History) save() error {
 	if h.filePath == "" {
 		return nil
 	}
-	data, err := yaml.Marshal(h.events)
+	settled := make([]DeployEvent, 0, len(h.events))
+	for _, e := range h.events {
+		if Terminal(e.Status) {
+			settled = append(settled, e)
+		}
+	}
+	data, err := yaml.Marshal(settled)
 	if err != nil {
 		return fmt.Errorf("marshal history: %w", err)
 	}
-	return fsatomic.WriteFile(h.filePath, data, fsatomic.PrivateFileMode)
+	return h.write(h.filePath, data)
 }
