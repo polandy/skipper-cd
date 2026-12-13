@@ -286,3 +286,22 @@ test('exactly one prefers-reduced-motion block, at the end, zeroing the duration
   const depth = [...tail].reduce((d, c) => d + (c === '{') - (c === '}'), 0);
   assert.equal(depth, 0);
 });
+
+// Radius scale (S6): every radius after the marker is a token.
+const TOKENS_END = '/* == tokens end == */';
+const rawCss = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8');
+const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+
+test('no border-radius after the token marker is a px literal', () => {
+  const after = stripComments(rawCss.slice(rawCss.indexOf(TOKENS_END) + TOKENS_END.length));
+  const hits = after.split('\n').filter((l) => /border-radius:[^;]*\d+px/.test(l));
+  assert.deepEqual(hits.map((l) => l.trim()), []);
+});
+
+test('the --radius alias is gone and the radius scale is defined', () => {
+  const all = stripComments(rawCss);
+  assert.doesNotMatch(all, /var\(--radius\)|--radius:/);
+  for (const [name, value] of [['xs', '4px'], ['chip', '5px'], ['md', '8px'], ['sheet', '12px'], ['pill', '999px']]) {
+    assert.match(all, new RegExp(`--r-${name}:\\s*${value};`));
+  }
+});
