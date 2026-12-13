@@ -1,13 +1,40 @@
-# UI design concept — shared row / table / panel language
+# UI design concept — the binding design system
 
-Status: living reference — kept in sync with the UI.
+Status: **binding** (concept v2, approved by the owner 2026-12-13). Living
+reference, kept in sync with the UI. Sections marked *target* describe the state
+the [migration slices](#migration-slices) S1–S12 reach; until a slice lands, the
+code may still show the old form, and the slice is the place to change it.
 
 The web UI has three top-level views (**Deploys · Stacks · Logs**, header
 switcher). Deploys and Stacks are both **tables of stacks**, and they
 deliberately share one visual language so switching between them feels like the
 same surface with different data. This document is the reference for that
-language; keep new views consistent with it. The authoritative element list
-(test-ids, states) lives in [`internal/ui/UI_SPEC.md`](../../internal/ui/UI_SPEC.md).
+language and for the tokens, components, patterns and wording every view uses.
+The authoritative element list (test-ids, states) lives in
+[`internal/ui/UI_SPEC.md`](../../internal/ui/UI_SPEC.md).
+
+## Operator questions
+
+An operator rarely opens skipper-cd to browse. They come with a question, mostly
+after a push, often on a phone, sometimes from a notification. Every surface is
+measured by how fast it answers one of these five questions, and on which of
+three **reading levels**: the **row** (one second: one word), the **panel** (ten
+seconds: one sentence plus a machine line), the **tab** (one minute: diff,
+history, logs, containers).
+
+| # | Question | Row | Panel / tab / drawer |
+|---|---|---|---|
+| A | Why did my push deploy nothing? | `skipped` / `queued` / `blocked` / `held` as a word; gutter only for queued/held | Verdict sentence with the reason and the way out; Autosync drawer with the queue order |
+| B | What is broken, and what do I do now? | `failed` / `rolled back` tinted, the two worst solid | Verdict with the machine error line and the app's one action, Retry; Logs, Diff tabs |
+| C | Is it running healthy? | Health dot + word (Stacks); attention counter in the header | Containers tab with phases |
+| D | Which version runs, is there an update? | Version chip (old → new, `⇡` for a registry update) | Facts "Running" / "Last deploy"; no drawer — updates are not a trigger (ADR-0054) |
+| E | On which host? (multi-host) | Host chip | Hosts drawer with filter; stale-peer banner |
+
+**Consequence for the hierarchy.** A row carries only what answers one of the
+five questions in one second: name, status word, change/version, time, host.
+Everything explanatory (reason, error line, action) belongs in the panel,
+everything forensic in a tab. A fact shown in both row and panel must be longer
+in the panel than in the row, otherwise it is shown twice.
 
 ## Principle
 
@@ -19,12 +46,29 @@ pattern (health pill / hooks badge), a "panel below a row" uses the variant-A
 component, a touch hint uses the `.tap-tip` bubble on any control marked
 `data-taptip` (deliberately opt-in, not every titled element — see
 `setupTapTips` in `internal/ui/static/app-chrome.js`), and colours come from the
-shared status/health [tokens](#tokens). Reach for an existing component and its
-CSS before adding anything new; duplicated-but-slightly-different styling is the
-thing this document exists to prevent. (Example: deploy hooks (ADR-0038) added a
-badge, a bound panel, and a log *without* new component CSS — the badge mirrors
-the health pill, the panel is variant A, and the log is the container-logs panel
-in a second mode.)
+shared status/health [tokens](#tokens). Reach for an existing
+[component](#components) and its CSS before adding anything new;
+duplicated-but-slightly-different styling is the thing this document exists to
+prevent. (Example: deploy hooks (ADR-0038) added a badge, a bound panel, and a
+log *without* new component CSS — the badge mirrors the health pill, the panel
+is variant A, and the log is the container-logs panel in a second mode.)
+
+Five principles, specific to a tool that observes and reports (not a control
+panel) and is read by operators between a terminal and a phone:
+
+1. **The row answers, the panel explains, the tab proves.** A new piece of
+   information first names which [operator question](#operator-questions) it
+   answers and on which reading level — before it gets a surface.
+2. **Quiet on success, loud only on exceptions.** Success is word + icon without
+   a fill; only failed/rolled_back are tinted, only the two worst states are
+   solid. Amber means "waiting", red means "broken", never the other way round:
+   a panel load error is amber, because the deploy is fine.
+3. **Machine text is mono, human text is sans.** See [Type roles](#type-roles).
+4. **One token per decision.** Every colour, size, spacing, radius, shadow,
+   duration and layer comes from a named scale. A literal in `app.css` is an
+   open question, not a style — and a text-colour token has a checked `-text`
+   variant in the light theme.
+5. **Budgeted, not added.** See below. Two components for one job are a bug.
 
 **Budget every addition.** Reuse keeps the *look* consistent; it does not keep
 the surface small. Deploy and Stacks rows are summary lines with no controls
@@ -74,7 +118,10 @@ practical the *same CSS rules* are shared rather than duplicated.
   full-row wash that used to say it a third time is gone. What still tints is the
   **error strip** under a failed row, which is the part that needs the alarm, and
   the row of a deploy running right now.
-- **Padding** `12px 20px` desktop, `10px 14px` mobile.
+- **Padding** `12px 20px` desktop, `10px 14px` mobile (*target*:
+  `--sp-5 --sp-7` / `--sp-4 --sp-5`, S8).
+- **One open class**: an open row is `.side-open` (*target*: the three
+  `.expanded` uses fold into it, see K2).
 
 ## Columns
 
@@ -95,12 +142,15 @@ practical the *same CSS rules* are shared rather than duplicated.
   drops When's duration and keeps all four columns; Stacks drops the SHA from
   its Last deploy group. A cell that no longer fits its track shrinks and
   ellipsises **inside** it — a row never prints one column over the next — and
-  the stack name keeps a floor.
+  the stack name keeps a floor. The version chip ellipsises in the row and is
+  complete in the panel (G11).
 - **Mobile (≤ 700 px)**: the header hides and each row is **two lines** with no
   horizontal scroll — in Deploys name + time on the first, change + result on
   the second; in Stacks identity + health pill on the first, version + last
   deploy on the second. What a narrower width drops stays reachable in the
   row's detail panel.
+- Grid columns (`--row-cols`) stay in px: they are layout, not rhythm, and are
+  not part of the spacing scale.
 
 ## Expand → bound panels
 
@@ -134,7 +184,9 @@ order), the **verdict** (the state in sentences, each with at most one action),
 a **facts** strip, and **tabs** — Containers · History · Triggers — whose panes
 are the same health, history and change-detection panels without their own card
 chrome. Answer first, evidence below: the panel opens on the tab that explains
-the row's state. See `internal/ui/UI_SPEC.md` § Stack detail panel.
+the row's state. See `internal/ui/UI_SPEC.md` § Stack detail panel. The three
+blocks (verdict · facts · tabs) are the three reading levels of the
+[operator questions](#operator-questions).
 
 ### Beside the list (≥ 1200 px)
 
@@ -160,7 +212,8 @@ does not move, so closing the sheet lands on the row that opened it.
 Relative by default (`Xs ago`). A **shared time-mode toggle** lives in each
 view's options popover (one mode, flipping it re-renders both views). Hovering a
 relative time reveals the absolute value via `title` — a **mouse** affordance;
-touch has no hover, so the toggle is the touch path.
+touch has no hover, so the toggle is the touch path. See also
+[P10](#p10--time-and-numbers).
 
 ## Type roles
 
@@ -168,12 +221,13 @@ Two faces, split by what the text **is** — not by which surface it sits on:
 
 - **DM Sans** (`--font-display`) for anything a person wrote or reads as a label:
   stack names, times and durations, column headers, status and health words,
-  panel section headings, file counts.
+  panel section headings, file counts, sentences, buttons — in sentence case.
 - **JetBrains Mono** (`--font-mono`) for machine output only: image versions,
-  commit SHAs, diffs, log lines, paths.
+  commit SHAs, diffs, log lines, paths, host names, keys — small and lower case.
 
 A stack name in mono made every row read as a terminal dump; the split is what
-gives a row a first and a second tier.
+gives a row a first and a second tier. Sizes come from the
+[type scale](#type-scale).
 
 ## Frame budget
 
@@ -185,17 +239,591 @@ where that is true rather than on every token in a row:
   (`rolled_back_unhealthy`, `heal_exhausted`) a solid one. Settled states are the
   icon plus the word.
 - **Health is a dot and a word**, filled only on hover, where it says "this
-  opens".
+  opens". The colour sits in the dot; the word stays in text colour (in light
+  themes `--h-stopped` reaches 3:1 as a dot but not 4.5:1 as a word).
 - **File counts, durations and times are text.** They gain a surface on hover if
   they are a control.
 - **The row's glyph cluster rests at 0.62 opacity** and comes up on hover, focus,
-  or while its own surface is open — legible on touch, quiet while scanning.
-- **Radius is a scale, not a value**: `--r-sheet` (12px) for a sheet or band,
-  `--radius` (8px) for a control or popover, `--r-chip` (5px) for a chip inside a
-  row, `999px` for a state token.
+  or while its own surface is open — legible on touch, quiet while scanning. At
+  rest it measures below 3:1, so it is a hover affordance only: it never carries
+  text or the only signal of a fact.
+- **Radius is a scale, not a value**: `--r-sheet` (12px) for a sheet, drawer or
+  band, `--r-md` (8px) for a control, panel, notice or popover, `--r-chip` (5px)
+  for a chip inside a row, `--r-xs` (4px) for the inside of a chip, `--r-pill`
+  (999px) for a state token, badge or counter, `50%` for a dot. *v2 replaces*
+  `--radius` with `--r-md` (alias in S4, removed in S6) and adds `--r-xs` and
+  `--r-pill`; the literals 3, 6, 7, 9, 10 and 20px go away.
 
 ## Tokens
 
-Icons resolve from the stack name (`/api/icons/<name>`, monogram fallback).
-Status badges (`badgeHTML`) and health dots use the shared status/health colour
-variables. No view invents its own palette.
+The names below are the ones the code uses (`app.css` `:root`, directly below
+the existing semantic bridge), ending at the marker `/* == tokens end == */`.
+Existing tokens stay; new ones are added in S4 and applied in S5–S8. Icons
+resolve from the stack name (`/api/icons/<name>`, monogram fallback). No view
+invents its own palette, size or spacing.
+
+### Colour roles
+
+Unchanged from the theme architecture (ADR-0021): a raw palette per theme
+(`--crust --mantle --base --surface0 --overlay1 --overlay2 --subtext0 --text
+--raw-*`) and one semantic bridge. Dark is every theme's default; `.light` only
+overrides raw slots, and no selector outside the theme blocks addresses
+`.light` — light/dark differences come from token values only. Host colours
+`--host-0..5` are generated and checked by `make check-host-colors`.
+
+| Token | Role |
+|---|---|
+| `--bg-deep` | page background (mantle) |
+| `--bg-base` | sheet, row, card (base) |
+| `--bg-sunken` | open panel, detail (crust) |
+| `--bg-raised` | hover, counter, code (surface0) — no muted text on it |
+| `--text-primary` | names, sentences |
+| `--text-secondary` | explanation, meta; safe on every surface |
+| `--text-muted` | time, keys, placeholder — only on base/sunken |
+| `--accent` | focus, open, deploying, link |
+| `--success` | success, healed (icon colour, no fill) |
+| `--danger` | failed, unhealthy, heal_exhausted |
+| `--rollback` | rolled_back, removed, orphans |
+| `--queued` | queued, blocked, held, update available, panel error |
+| `--diff-add` | new version, healthy, diff `+` |
+| `--h-stopped` / `--skip` | stopped, skipped (dot, not word) |
+
+| Rule | Token | Note |
+|---|---|---|
+| Fill behind a state | `--*-dim` (10–14 % mix) | only failed, rolled_back, verdicts, notices; never a whole row |
+| Text in a state colour | `--accent-text --success-text --diff-add-text --queued-text`, new `--danger-text --rollback-text` (S2) | dark = raw colour, light = darkened; never a raw colour as text, not even in a badge |
+| Hairline / border | `--border` (14 %) / `--border-lit` (28 %) | deliberately below 3:1; a border is never the only affordance — a button differs from text by fill or underline |
+| Status → colour | `--st` via `[data-status]` | one map; `.badge`, `.status-chip`, `.cell-cause` read it (S3) |
+| Health → colour | `--hc` via `[data-health]` | one rule on a grouped selector instead of five copies (S3) |
+| Host identity | `--host-0..5` → `--host-slot` | one mix formula for row and drawer (S11) |
+
+### Type scale
+
+Six sizes replace fifteen literals. Floor 10px; no half pixels (G2).
+
+| Token | Value | Role |
+|---|---|---|
+| `--fs-2xs` | 10px | eyebrow keys, host chip, counters, fold toggle, orphan tags — mono, uppercase or digits only |
+| `--fs-xs` | 11px | mono meta: version chip, time, SHA, log attributes, solid badge |
+| `--fs-sm` | 12px | secondary text, health pill, drawer sub-line, small buttons, column header |
+| `--fs-md` | 13px | row text, badge, verdict, buttons, tabs, facts |
+| `--fs-lg` | 15px | brand, section title, empty-state main line |
+| `--fs-xl` | 18px | panel name (`.dp-name`), the close `×` |
+| `--lh-tight` / `--lh-body` | 1.2 / 1.5 | badges, titles / running text |
+| `--track-eyebrow` | 0.06em | the one letter-spacing for uppercase mono; negative tracking only `-0.01em` on titles |
+| weights | 400 / 500 / 600 | text / label, badge / name, eyebrow, primary button; 700 goes (fonts are embedded up to 600, 700 is synthetic) |
+
+Running text is never below 12px.
+
+### Spacing, radius, elevation
+
+| Token | Value |
+|---|---|
+| `--sp-1` … `--sp-8` | 2 · 4 · 6 · 8 · 12 · 16 · 20 · 28 px |
+
+Mapping of today's literals: 1, 3 → 2 · 5 → 4 · 7 → 6 · 9, 10 → 8 · 14 → 12 ·
+18 → 16 · 24 → 20 · 28+ → 28. Row: `--sp-5 --sp-7` desktop, `--sp-4 --sp-5`
+phone. Inside chips: `--sp-1 --sp-4`.
+
+Radius: see [Frame budget](#frame-budget) (`--r-xs` 4 · `--r-chip` 5 · `--r-md` 8
+· `--r-sheet` 12 · `--r-pill` 999 · dot 50 %).
+
+| Token | Use |
+|---|---|
+| (none) | flat: row, chip |
+| `--shadow-1` | tap-tip, popover |
+| `--shadow-2` | menu, notice |
+| `--shadow-3` | drawer, sheet |
+| `--shadow-danger` | the solid badge's danger glow, the one coloured exception |
+
+Shadows mix from `--crust`, not black (G9): practically identical in dark
+themes, softer in light ones.
+
+### Motion and layers
+
+| Token | Value | Use |
+|---|---|---|
+| `--dur-fast` | 120ms | hover colour, focus |
+| `--dur-base` | 160ms | toggle, chip, button border |
+| `--dur-slow` | 220ms | drawer, panel expand, notice fade-in |
+| `--dur-enter` | 400ms | new row (`rowEnter`) |
+| `--ease-std` / `--ease-out` | `ease` / `cubic-bezier(.16,1,.3,1)` | state change / entry |
+
+Pulse keyframes keep their names (`breathe` 2s, `hpulse` 1.4s, `spin` 0.8s,
+`shimmer` 1.3s); `reconnect-pulse` and `hookpulse` fold into `hpulse`.
+**Reduced motion is one block at the end of the file**: it sets `--dur-*` to
+`0ms` and `animation: none` on every animated selector; pulsing states
+(unhealthy, starting, reconnecting) keep their colour and lose only the motion.
+
+| Layer | Token |
+|---|---|
+| row content above neighbours | `--z-row: 1` |
+| sticky panel head | `--z-sticky: 5` |
+| popover, tap-tip, link pop | `--z-pop: 30` |
+| drawer | `--z-drawer: 90` |
+| header | `--z-header: 100` |
+| phone sheet | `--z-sheet: 250` |
+| notice / banner | `--z-notice: 300` |
+
+### Accessibility floor
+
+`UI_SPEC.md` § Accessibility already sets the target (WCAG 2.1 AA, `--overlay1`
+≥ 4.5:1 per theme, a theme-aware focus ring, the drawer focus trap with Esc and
+return, live regions with the replay gate, the two-tier touch rule, host rows as
+checkboxes), and mask UAA tests it. This floor adds:
+
+- **Contrast**: text ≥ 4.5:1 on *its* surface (not just on base), icon, dot or
+  border ≥ 3:1 or deliberately decorative. `--text-muted` never on
+  `--bg-raised` (3.9:1): use `--text-secondary` there. Checked by a `node --test`
+  over the parsed palettes (S2), not by eye.
+- **Focus**: the global ring is the only focus style — no component sets its own.
+  `outline: none` only with a visible replacement in the same rule group.
+- **Touch**: two tiers. Dense clusters (pills, chips, glyphs) get a ≥ 24px hit
+  area through `::after` (WCAG 2.5.8 AA); everything else is 44px under
+  `pointer: coarse` — `button`, `[role=button]`, `.toggle`, `a.sha-link`, not
+  only three selectors. The header may drop labels for this (it does at
+  ≤ 1000px) but puts no control below 40px (G14).
+- **Screen-reader order**: a row reads in question order — name → status word →
+  change/version → time → host. Icons `aria-hidden`, the status as a word in the
+  DOM; a spinner has `aria-label="deploying"`; a two-line solid badge reads as
+  one phrase ("rolled back, unhealthy").
+- **Live regions**: exactly two — the connection status and the announcer — plus
+  the one global notice bar (K12). Local panel notices are announced through the
+  announcer, not as their own region.
+- **Tooltips**: `title=` is redundant or gone. Information that lives only in a
+  `title` does not exist on a phone. Allowed as a repeat of the visible label
+  (icon-only buttons carry `aria-label`; the title is comfort). S10 classifies
+  every existing `title=`: redundant stays, load-bearing moves to a tap-tip or
+  visible text.
+
+## Components
+
+The canonical list. *Owner* is the file that owns markup and style; other files
+call its renderer instead of rebuilding the markup. *Merge* names the parallel
+classes that fold into the component (target state, by slice).
+
+| # | Component | Purpose | Variants / states | Owner | Merge |
+|---|---|---|---|---|---|
+| K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks, orphans section; empty shows K13 | `app.css`, `index.html` | – |
+| K2 | Row `.event-row` / `.roster-row` | one row, four tracks (`--row-cols`) | deploy, roster, peer row; hover, open, new, filtered-out, host-hidden, peer-stale, gutter via `[data-status]` | `app-render.js` `rowHTML` | `.expanded` → `.side-open` |
+| K3 | Status badge `.badge[data-status]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held) | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
+| K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
+| K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
+| K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |
+| K7 | Detail panel `.detail-panel` `.dp-*` | everything about one stack/deploy | side column ≥ 1200, inline 701–1199, full-screen sheet ≤ 700 | `app-detail.js`, `app-panels.js` | – |
+| K8 | Verdict `.dp-v[data-tone]` | one sentence of judgement | danger, rollback, warn, ok, muted; with action (Retry), with error line | `app-detail.js` | – |
+| K9 | Button `.btn[data-variant][data-tone]` | every clickable label | secondary (default), primary (accent fill, at most one per surface, G5), ghost, link; tone warn; hover, pressed, disabled, busy (spinner + "…ing") | `app.css`, markup per view | `.dp-act .retry-btn .le-retry .update-banner-reload .header-tour-dismiss .hp-fold-toggle .clog-tool` (S9) |
+| K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
+| K11 | Drawer `.drawer` | header-bound list (Hosts, Autosync, Run) | open, scrolled | `app-hosts.js`, `app-autosync.js`, `app-deploys.js` | title → `.eyebrow` (K16) |
+| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme > Tour) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
+| K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter, offers "Clear filters"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
+| K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
+| K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (`.view-options`, `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
+| K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
+| K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
+| K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
+
+Unchanged and existing: the log panel (`.log-line`), the container-log toolbar
+(`.clog-*`), the health panel/fold (`.hp-*`), the audit panel (`.ap-*`/`.ar-*`),
+the watched panel (`.wp-*`), rollout phases, the header indicator. They use
+K9/K12/K13/K16/K18 instead of their own buttons, notices, empty states,
+eyebrows and icons.
+
+**Icon contract (K18)**: 24×24 viewBox, `fill="none" stroke="currentColor"
+stroke-width="2"`, round caps and joins, `aria-hidden`; the context sets the
+size (13px in a badge, 14px in a button, 18px in the header). Names are
+`<group>-<meaning>`. The two worst statuses deliberately share the warning
+triangle.
+
+**Verdict anatomy (K8)**: tone fill, icon, one sentence, the machine line first
+(what the operator copies), then what holds now, the action on the right. See
+[error message form](#error-message-form).
+
+## Patterns
+
+One way per recurring job. *Do* is the target; *Don't* names the deviation that
+exists or tempts.
+
+### P1 · Actions (there is one)
+
+- **Do**: skipper-cd observes. The only mutation is Retry of a held stack — a
+  nudge that acts on the next run (`POST /api/stacks/{stack}/retry`). Everything
+  else is reversible: toggle, filter, theme. No confirmation dialogs; the result
+  appears inline where the action was, and the button shows the progress:
+  "Retry" → "Retrying…" (busy, disabled) → gone with the next snapshot. Retry is
+  amber (waiting), not red (broken) and not primary (G13).
+- **Don't**: `window.confirm`, a modal "are you sure?", a second click as
+  confirmation. Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
+  not a backlog item. Two spellings of one progress ("retrying…" / "Retrying…").
+
+### P2 · Errors and recovery as a flow
+
+- **Do**: a deploy error is a badge in the row plus a verdict (danger/rollback)
+  in the panel, with three lines in fixed order: what ("wiki failed · up") ·
+  machine line (unchanged, mono, at most two lines) · what holds now ("Held
+  until its inputs change or you retry." / "The previous version is running.").
+  `held` explains itself: the reason (failed after start) and the three ways out
+  (change the inputs, revert, retry) are in the verdict, because the state is
+  live-only and has no history. A panel load error is a warn notice in the panel
+  ("History didn't load (HTTP 503). The deploy itself is fine." + Retry) —
+  amber, because the deploy is fine. A lost connection is the header indicator
+  "reconnecting…" with rows dimmed, never emptied; a stale peer is a banner
+  naming the time of its last snapshot. Config errors (`_config`, `_nixos`,
+  `_project_dir`) are rows like any other, with badge failed.
+- **Don't**: red for something that is not the deploy. Error text without the
+  server line ("Something went wrong") — or the server line without the sentence
+  of what holds now. Five different error frames. A state that exists only in a
+  metrics gauge and has no word in the UI.
+
+### P3 · Empty and loading states
+
+- **Do**: never an empty sheet. Three kinds: none ("No deploys yet." + a sub-line
+  saying where content comes from), filtered (names the filter: "Nothing matches
+  failed on host-a." + "Clear filters"), loading (spinner + "Loading history…").
+  The skeleton shows only until the first snapshot. A loading state never looks
+  like an empty one. One sentence form: main line with a full stop, sans; mono
+  only for what is quoted (the filter value).
+- **Don't**: seven CSS classes for the same state; ASCII `...`; "deployments";
+  "Nothing matches the active filters." without saying which and without a way
+  out; one state in two lengths ("Nothing deploying." / "Nothing deploying right
+  now.").
+
+### P4 · Search, filter, toggle
+
+- **Do**: the app has exactly three input kinds: the search field (header), the
+  filter field (drawer), the toggle. Placeholders "Search …" / "Filter …", Esc
+  clears, zero hits → the filtered empty state. An active filter is always
+  visible (an `aria-pressed` chip or a count in the field), never only in state.
+  A toggle is `role=switch`, label on the left, effective at once; the autosync
+  override is deliberately non-persistent and the label says so.
+- **Don't**: editing configuration through the UI. Native checkboxes next to the
+  toggle; validation messages (there is nothing to validate).
+
+### P5 · Lists and rows
+
+- **Do**: one renderer (`rowHTML`), four tracks over `--row-cols`, hairlines, no
+  row tint, a 3px gutter only for exceptions. Tablet drops the least important
+  content and ellipsises the version chip; phone goes two-line — never
+  horizontal scroll, never growing rows. What was cut is complete in the panel.
+  Opening is one class (`.side-open`), one panel place per width (ADR-0073).
+- **Don't**: a second row template for a new section. A state colour as row
+  background. A value as long in the panel as in the row.
+
+### P6 · Drawer, panel, sheet
+
+- **Do**: three surfaces, three jobs: drawer (header-bound: Hosts, Autosync,
+  Run), detail panel (row-bound), phone sheet (the same panel, full screen,
+  sticky head). Esc closes, focus returns to the trigger; `aria-modal` on the
+  drawer and the full-screen sheet. One close element: Dismiss `×` top right
+  (drawer, notice), or the labelled "Close" in the panel action bar (ADR-0073).
+- **Don't**: centred modals with an overlay. Two drawers open at once. A panel
+  that pushes the rows below it down when there is room for a side column.
+
+### P7 · Notices
+
+- **Do**: no toast stack. Visible notices are one bar under the header, at most
+  one at a time, priority Update > Theme > Tour; the next appears after
+  dismiss. Screen-reader announcements go through the existing announcer; the
+  bar is the one `role="status"` region for notices. Anything with an action
+  stays until dismissed; pure information may disappear after it was seen.
+- **Don't**: corner notices floating over content. A success notice after every
+  deploy — the row is the receipt. A notice without dismiss; a word button
+  ("Got it") instead of `×`.
+
+### P8 · Navigation
+
+- **Do**: three views (Deploys · Stacks · Logs) in the view toggle, fixed order,
+  icon + label, the label drops at ≤ 1000px. Fixed header order: brand · deploy
+  status · attention · update · search · views · options · hosts · autosync ·
+  theme · connection. Deep links only in Stacks (`#stacks/[host/]stack[?tab=]`)
+  — stacks are stable names, deploy IDs age out of the history.
+- **Don't**: a fourth view for a sub-view — that is a panel tab. A filter that
+  lives only in state and is shown nowhere.
+
+### P9 · Mobile vs desktop
+
+- **Do**: three breakpoints, named in CSS comments: phone ≤ 700, tablet
+  701–1000, side column ≥ 1200; 1001–1199 is the desktop layout with the inline
+  panel. `pointer: coarse` lifts free-standing controls to 44px; dense clusters
+  keep ≥ 24px hit areas; the visuals stay small through pseudo-elements. Phone:
+  48px header, icon-only with `aria-label`, no theme toggle (set once), panel =
+  full-screen sheet. Nothing reachable only by hover or `title=`.
+- **Don't**: a fourth breakpoint for a single element. Horizontal scroll in a row
+  or the header. Information only in a tooltip.
+
+### P10 · Time and numbers
+
+- **Do**: relative time by default ("48s ago"), absolute through the time-mode
+  toggle; the SHA sits next to the time and links to the forge. Duration
+  "1m 02s", counter "+2", plural by count ("1 stack paused" / "2 stacks
+  paused"). Mono, tabular figures. A point in time that ages (stale peer, hold
+  retry at …) names the time, not only the adjective.
+- **Don't**: mixed formats ("3 min ago" next to "48s ago"). Numbers in sans or
+  proportional figures in a column.
+
+## Wording
+
+### Tone and language
+
+- **English only** (repo rule); no i18n layer; `lang="en"` stays.
+- **Tone**: terse, factual, operator to operator. No "Oops", no exclamation mark,
+  no "please". The tour ("New here?") is the one place that addresses the
+  reader, and it is dismissed.
+- **Two registers**: machine words (status, health, host name, version, SHA,
+  keys) are lower case and mono; the underscore stays in code and becomes a
+  space in the badge ("rolled back"). Human sentences (labels, buttons,
+  explanations) are sentence case and sans.
+- **Header control labels are human words** — owner decision 2026-12-13 (Q1):
+  sentence case, **"Autosync"** and **"Light"**, like "Deploys · Stacks · Logs ·
+  Search" beside them. "connecting / connected / reconnecting…" is machine state
+  and stays lower case. The change lands with S1 and regenerates the
+  `theme-dark` and `theme-light` baselines.
+- **Punctuation**: the Unicode ellipsis `…`, never `...`; the middle dot `·` as
+  separator in meta lines; typographic quotes “…” around user input.
+- **Full stop**: sentences end with one; fragments (column headers, eyebrows,
+  badges, buttons) do not. An empty state's main line is a sentence.
+- **Numbers**: see [P10](#p10--time-and-numbers).
+
+### Glossary (exactly one word per thing)
+
+| Term | Meaning | Not |
+|---|---|---|
+| stack | a compose project in the repo | service, app, project |
+| deploy (n.) | one apply of a stack in a run | deployment |
+| run | one pass over all stacks after a webhook/sync | sync, job |
+| change | what changed in the inputs (the chip) | diff (that is the file comparison in the tab) |
+| version | image tag/digest that runs or ran | release, image |
+| containers | the tab/panel of running containers | services, health |
+| held | change held back after a failed start (ADR-0062) | paused, locked |
+| queued · blocked | waits for autosync · waits for a dependency | pending, waiting |
+| rolled back · rolled back · unhealthy | the old version runs · the old version does not run either | reverted |
+| self-heal · healed · self-heal failed | correction running · succeeded · exhausted — one form in `statusText` and `auditStatusLabel` | heal exhausted (code name), "self-heal · failed" |
+| autosync | applying detected changes automatically | auto-deploy |
+| host · peer | this instance · another instance in multi-host | node, server |
+| orphan | a running project without a stack in the repo | unmanaged |
+| update available | the registry has a newer tag (`⇡`, amber) | outdated, new version |
+
+### Button verbs
+
+| Verb | Variant | Where | Progress form |
+|---|---|---|---|
+| Retry | secondary · warn | verdict of a held stack, warn notice | Retrying… |
+| Reload | primary | update notice (the one primary button) | – |
+| Open app | secondary | panel actions | – |
+| Logs · Hooks · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
+| Show in Stacks · Show in Deploys | ghost | panel actions | – |
+| Close | ghost, small | panel action bar (ADR-0073) | – |
+| `×` (Dismiss / Close) | dismiss | notice (`aria-label="Dismiss"`) · drawer (`aria-label="Close"`) | – |
+| Clear filters · Clear search | link | filtered empty state | – |
+
+Gone: "Got it" (→ `×`), lower-case "retrying…".
+
+### Error message form
+
+```
+<subject> <state> [· <phase>]                         ← verdict sentence, sans, only the subject bold
+<machine line from the server, unchanged, ≤ 2 lines>  ← mono, danger — what one copies
+<what holds now>. [<ways out>] [action]               ← sans, secondary, button on the right
+```
+
+```
+wiki failed · up
+dependency failed to start: container wiki-db-1 is unhealthy
+Held until its inputs change or you retry.  [Retry]
+```
+
+A panel load error is one warn notice line: "History didn't load (HTTP 503).
+The deploy itself is fine. [Retry]".
+
+## Enforcement
+
+Three layers: a rule text every agent reads, a checklist item in the review, and
+deterministic checks that do not argue. Every check is a grep, a `node --test`
+or a Playwright assertion on DOM / computed style — no pixel comparison, no
+waiting. The checks below arrive with the slices named; until then this section
+is the specification they are built from.
+
+### Token check (`make ui-tokens`)
+
+`scripts/check-ui-tokens.sh` behind `make ui-tokens`, a CI job next to
+`ui-lint` (S4). POSIX `sh` + `grep` over `app.css` after the marker
+`/* == tokens end == */`. It reports:
+
+- colour literals (`rgba?(`, `#[0-9a-f]{3,8}`), `font-size`, `border-radius`,
+  durations in `transition`/`animation`, `z-index`, `box-shadow` and px
+  `letter-spacing` written as a literal instead of a token;
+- `outline: none|0` without `:focus-visible` in the following six lines;
+- more than one `@media (prefers-reduced-motion` block;
+- `.light` outside the theme blocks;
+- a raw state colour as text (`color: var(--danger|rollback|accent|success|diff-add|queued)`);
+- docs drift: every `--fs-`/`--sp-`/`--r-`/`--shadow-`/`--dur-`/`--z-` token in
+  `:root` appears in this document, and the other way round.
+
+Exceptions go into `scripts/ui-tokens.allow`, one `<regex> # reason` per line.
+`--self-test` runs the script against two fixtures (one clean, one with exactly
+one hit per pattern) and expects the exact hit list, so a broken pattern cannot
+go silently green.
+
+**Hardness** — owner decision 2026-12-13 (Q3): `make ui-tokens` is
+**report-only until S12** (the CI job runs and prints, the allow-list grows
+visibly in the log) and **blocking in CI from S12**, with an allow-list of **at
+most 10 lines, each with a reason**. Every later UI PR pays one line of
+justification per exception. Escalation to Stylelint only if the allow-list
+would exceed 15 lines (G3).
+
+### ESLint
+
+The existing `no-restricted-syntax` rule in `internal/ui/static/eslint.config.js`
+is extended: ASCII ellipsis in string and template literals; `confirm`/`alert`/
+`prompt` calls (bare and `window.`); `class="…badge-` in templates (status class
+instead of `data-status`, S3); `<svg` in templates outside `app-helpers.js`
+(icon outside the registry, S11); `title="` in renderers (tooltip in a renderer,
+S10).
+
+### Unit tests (`make ui-unit`)
+
+- **Wording** (S1): `statusText(s) === auditStatusLabel(s)` for every status;
+  every `badgeHTML` label lower case without underscore; every `emptyHTML` text
+  ends with "." and contains no `...`; the glossary's forbidden words
+  (deployment, pending, reverted) in no exported string.
+- **Contrast** (S2): parses the six `[data-theme]` blocks (dark and `.light`)
+  out of `app.css`, resolves the pairs of the contrast rules (text on
+  base/sunken/raised, `-text` on `-dim`, crust on danger) and checks ≥ 4.5 /
+  ≥ 3.0 — the same math as `scripts/gen-host-colors.mjs`. It covers every
+  theme, not only the seeded one; axe in mask BI cannot, because it sees only
+  the states the seed shows and reports `color-mix(… transparent)` fills as
+  incomplete.
+
+### Playwright mask (design system)
+
+A new mask (the letter after `ubi` at writing time — re-check live state, see
+CLAUDE.md "Next free identifiers"), on the seeded instance, DOM and
+`getComputedStyle` only: every notice has `.notice` and exactly one
+`[data-tone]`; every visible button without `.btn`/`.toggle`/`.hp`/`.row-toggle`
+is a failure (counting positively: the checked list is > 0); under
+`pointer: coarse` every free-standing button measures ≥ 44px and every cluster
+button has an `::after` box ≥ 24px; after Tab focus on Retry and the tour
+dismiss, `outline-color` equals the resolved `--accent`; every visible text node
+computes ≥ 10px; exactly one notice bar shows when the update and theme notices
+are both due (`data-notice-active` on the body as the positive signal). Read
+after the first snapshot (`data-announce-ready`), no waiting.
+
+### Visual baselines
+
+The six existing baselines stay. A visible slice regenerates only the baselines
+it moves (`--update-snapshots` per spec file), with before/after crops in the
+PR. No new pixel mask: pixel comparisons are the most expensive layer (pinned
+container, LFS, CI-only) and the only near-flaky one; everything a specimen
+crop would check is a computed-style assertion that also runs locally and says
+which property is off.
+
+### Rule text and review item (land in S12)
+
+For `CLAUDE.md` § UI changes:
+
+> **Design system is binding** (`docs/dev/ui-design-concept.md`, sections
+> "Tokens", "Components", "Patterns", "Wording"). Every colour, font size,
+> spacing, radius, shadow, duration and z-index in `app.css` comes from a named
+> token (`--fs-*`, `--sp-*`, `--r-*`, `--shadow-*`, `--dur-*`/`--ease-*`,
+> `--z-*`, the colour bridge); a literal is a bug, not a style. A state colour
+> used as text has a `-text` variant that passes 4.5:1 in every theme. New UI
+> reuses a canonical component (`.btn`, `.notice`, `.empty`,
+> `.badge[data-status]`, `.eyebrow`, `iconHTML()`) and adds a variant via
+> `data-*`, never a parallel class. Status and health colours come only from the
+> `[data-status]` / `[data-health]` maps. A new row-level fact answers one of
+> the five operator questions in the design concept, or it goes into the panel.
+> Wording: English, sentence case for sentences and control labels, lowercase
+> mono for machine words, `…` never `...`, one verb per action (glossary).
+> `make ui-tokens` must pass; a justified exception goes into
+> `scripts/ui-tokens.allow` with a one-line reason on the same line.
+
+For `/pr-review` § UI changes:
+
+> **Design-system conformance.** The `app.css` / `app-*.js` diff introduces no
+> raw value where a token exists (`make ui-tokens`; a new allow-list line needs a
+> reason), no new button / notice / empty-state / eyebrow / icon class beside
+> the canonical one, no second colour map for a status or health state, no state
+> colour as text without its `-text` variant, no `outline: none` without a
+> visible replacement in the same rule group, no new
+> `@media (prefers-reduced-motion)` block outside the single one, no information
+> carried only by `title=`. User-visible strings follow the glossary and casing
+> rules. A visible change ships cropped 1x screenshots and regenerates only the
+> baselines it moves.
+
+## Migration slices
+
+**Scope** — owner decision 2026-12-13 (Q2): **all twelve slices**, with a
+`make ui-preview` look (all seed states, light and dark, at 390 / 900 / 1280px)
+**before each of S6, S7 and S8**, the visible scales.
+
+Each slice is one PR, ordered by gain per effort: first what users notice at
+once or what stops drift without moving a baseline (S1–S3), then the invisible
+token layer (S4–S5), then the visible scales (S6–S8), then the component merges,
+which already write with tokens (S9–S11), then enforcement (S12). Every slice:
+tests first, `UI_SPEC.md` in the same PR, screenshots in the PR when visible,
+and a named mutation test that proves the new check can go red.
+
+| Slice | Scope | Baselines moved | Mutation test |
+|---|---|---|---|
+| **S1** Wording and empty states | `emptyHTML(kind, text, sub)` replaces seven classes; unified texts ("No deploys yet.", "Nothing matches <filter>." + Clear filters, "Awaiting log output…", one "Nothing deploying."); `statusText` = `auditStatusLabel`; "retrying…" → "Retrying…"; header labels "Autosync" / "Light" (Q1); the wording `node --test` | `theme-dark`, `theme-light` (header labels, Q1); no empty state is in a baseline | the wording test is red against the pre-slice strings, then green |
+| **S2** Two `-text` tokens and the contrast test | `--danger-text`, `--rollback-text` in all six themes (light darkened, dark = raw); `.badge-failed`/`.badge-rolled_back` and the solid badge read them; contrast `node --test` over the parsed palettes; `--text-muted` on raised → secondary; retune Flake dark `--overlay1` | `theme-light` possibly (it shows a success badge; likely no diff) | the test is red against today's palettes (light failed 4.06, rolled back 2.99, muted on raised, Flake dark 4.49), then green |
+| **S3** One status and one health colour map | `badgeHTML` emits `data-status` instead of `.badge-<status>`; `.badge`, `.status-chip`, `.cell-cause` read `--st`; five `--hc` blocks → one rule on `:is(.health-pill, .health-beacon, …)[data-health]`; ESLint rule against `badge-` classes | none | change one health value in the map → mask BI goes red |
+| **S4** Token layer | `--fs-* --sp-* --r-xs --r-md` (+ alias `--radius`) `--r-pill --shadow-1..3 --shadow-danger --dur-* --ease-* --z-* --track-eyebrow` in `:root`, the marker; `check-ui-tokens.sh` with `--self-test` in report mode, `make ui-tokens`, the non-blocking CI job; this document's token tables checked against `:root` | none (zero pixels) | the fixture with one hit per pattern yields exactly the expected list |
+| **S5** Shadows, z-index, transitions, reduced motion → tokens | 8 shadows → `--shadow-*` (from `--crust`), 13 z-levels → `--z-*`, durations rounded to `--dur-*`, 12 reduced-motion blocks → one at the end | dark ≤ 1 grey level (shadows); `theme-light` possibly; animations are frozen in snapshots | the token check reports zero hits for these patterns after the slice, more than zero before |
+| **S6** Apply the radius scale | 3/6/7/9/10/20px → `--r-xs`/`--r-chip`/`--r-md`/`--r-sheet`/`--r-pill`; literal 5px/12px → tokens; remove the `--radius` alias. `make ui-preview` look first (Q2) | `deploys-table`, `autosync-drawer`, `theme-dark`, `theme-light`, `mobile-layout`; screenshots of the header controls and a drawer corner | the token check reports zero `border-radius` literals after, more than zero before |
+| **S7** Apply the type scale | 15 literals → 6 tokens; floor 10px; 700 → 600; letter-spacing → `--track-eyebrow` / `-0.01em`; line heights → two tokens. The biggest visible step: `make ui-preview` look first (Q2) | all six | the token check's `font-size` and `letter-spacing` hits go to zero; mask BI/UBI2 still sees the version chip in the tablet row |
+| **S8** Apply the spacing scale | gap/padding/margin → `--sp-*`; row padding `--sp-5 --sp-7` / `--sp-4 --sp-5`; opacities reduced to 0.3/0.5/0.62/0.72; `--row-cols` stays px. `make ui-preview` look first (Q2) | the ones it moves (subtle) | v2 named none: the slice adds a px `gap`/`padding`/`margin` pattern to the token check, and its fixture hit proves it |
+| **S9** `.btn` with variants; dismiss; focus | the seven button families → `.btn[data-variant][data-tone]`; the four close controls → `.btn.dismiss`; "Got it" → `×`; the two own focus rings go; one global `pointer: coarse` rule for free-standing buttons | `autosync-drawer`, `theme-dark`, `theme-light`, `mobile-layout` | unit `btnHTML(label, {variant, tone, icon})`; the mask's button, touch and focus assertions (red first); render one button without `.btn` → red |
+| **S10** `.notice[data-tone]` and tooltips | five notice forms → one anatomy; priority and single display in `app-chrome.js` with `data-notice-active`; `role="status"` exactly once; every `title=` classified (redundant stays, load-bearing → tap-tip or visible); ESLint rule against `title=` in renderers | none (no notice is in a baseline) | unit `noticeHTML`; the mask's notice assertions, the absence one with its positive signal |
+| **S11** `.eyebrow`, host chip, icon registry | six eyebrow classes → `.eyebrow`; `.host-mono` + `.host-tag` → `.host-chip[data-size]` with one mix; `ICONS` + `iconHTML(name)` in `app-helpers.js`, the JS-side SVGs migrate; ESLint rule against `<svg` outside the registry | `autosync-drawer`, `tablet-version-chip`, `theme-*`; icons pixel-identical (same paths) | unit: every icon has a 24 viewBox, stroke 2, `aria-hidden` |
+| **S12** Enforcement on | `check-ui-tokens.sh` → fail mode (Q3), allow-list ≤ 10 justified lines, ESLint rules active, the `CLAUDE.md` rule text and the `/pr-review` item above, `ui-redesign-plan.md` marked done | none | the CI job goes red on an injected literal (shown in the PR, then removed) |
+
+## Settled points
+
+Decided from UX reasons, repo evidence or convention, without an owner question.
+
+| # | Question | Decision | Reason |
+|---|---|---|---|
+| G1 | Where does the binding document live? | Here, extended by tokens, components, patterns and wording | `CLAUDE.md` already names this file as the shared UI design language; a second file would be a second source |
+| G2 | Font-size floor 10px? | Yes; only mono uppercase/digits; running text ≥ 12px | 8–9.5px sits at 13 places (orphan carets, `.of-key`, `.reason`, repeat note) and is unreadable on a phone; the space gained is one pixel per glyph |
+| G3 | Token check as grep or Stylelint? | grep script with self-test; Stylelint only past 15 allow-list lines | follows the repo pattern (`check-host-colors`, `check-no-sleeps.sh`), zero dependencies, and `app.css` is deliberately excluded from linter config |
+| G4 | Rename `--radius` → `--r-md`? | Yes; alias in S4, removed in S6 | the scale is `--r-*` throughout; the alias makes the switch pixel- and risk-free |
+| G5 | Exactly one primary button per surface? | Yes; after S9 only "Reload" remains | weight only for exceptions; Retry stays amber, a red or accent Retry would claim an urgency the next run does not have |
+| G6 | Replace "Got it" with `×`? | Yes | one dismiss pattern for all notices; `aria-label="Dismiss"` is already the convention of the other two; the word button competes with "Reload" |
+| G7 | Specimen checks as their own mask or in existing ones? | Own mask, deterministic (DOM / computed style), no pixels | one mask per concern is the convention (`docs/dev/e2e-tests.md`); `/pr-review` asks for behaviour assertions, snapshots only where the baseline pattern applies |
+| G8 | Type/spacing before or after the component merges? | Tokens before merges — but wording (S1), contrast (S2) and colour maps (S3) before everything | they are user-visible or stop drift, move no baseline and need no approval of the visible scales |
+| G9 | Shadows from `--crust` instead of black? | Yes, in S5 | ≤ 1 grey level in dark themes, visibly softer in light ones; one line per shadow |
+| G10 | Darken `--text-muted` in light themes? | No | measured 5.34:1 on base, 4.56:1 on crust (Catppuccin light) — AA; the real problems are muted on raised (3.9:1) and Flake dark (4.49:1), both fixed in S2 |
+| G11 | Version chip on tablet: ellipsise or wrap? | Ellipsise in the row, complete in the panel | "tablet drops content", rows do not grow; the `tablet-version-chip` baseline and UBI2 check exactly that |
+| G12 | `.dp-close` as the word "Close" or as `×`? | The word stays | ADR-0073 decided the labelled action bar; in the panel "Close" sits among word buttons, in drawer/notice `×` stands alone top right — two contexts, one form each |
+| G13 | Retry primary, warn or danger? | warn (amber) | amber means "waiting" and Retry acts only on the next run; red would say "broken", accent would compete with "Reload" |
+| G14 | 44px touch target everywhere, or the two-tier rule? | Two tiers | 44px for every pill in a row would burst the row; ≥ 24px hit areas meet WCAG 2.5.8 AA; 44px applies to free-standing controls (header, panel actions, drawer, tabs) and is extended to all of them |
+| G15 | `aria-label` of `×`: "Dismiss" or "Close"? | Both, by job | "Dismiss" for notices, "Close" for surfaces, as today; a notice is dismissed, a surface closed — the word carries the meaning, the glyph is the same |
+
+## Findings behind the concept
+
+The evidence the slices act on (counted over `app.css` at v0.37.0). Each slice
+names the finding it closes; the table records why the rule exists.
+
+| # | Finding | Closed by |
+|---|---|---|
+| B1 | Status colour in three places: the `--st` map, `.badge-<status>` classes, `.status-chip.active[data-status]` and `.cell-cause` colours | S3 |
+| B2 | Health map `--hc` copied five times | S3 |
+| B3 | 15 font-size literals, down to 8px | S7 |
+| B4 | Radius scale bypassed (6/4/7/20/10/9/3px); four radii side by side in the header | S6 |
+| B5 | 8 real shadows in two notations, no elevation steps | S5 |
+| B6 | 7 transition durations, 12 scattered reduced-motion blocks | S5 |
+| B7 | 14 gap values, 40+ padding combinations | S8 |
+| B8 | 13 unnamed z-index levels | S5 |
+| B9 | Eight button families, two of them with their own focus ring | S9 |
+| B10 | Five close controls, three looks | S9 |
+| B11 | Five notice frames, three with `role="status"`, two without | S10 |
+| B12 | Seven empty/loading states with their own type and inconsistent wording | S1 |
+| B13 | Casing: "autosync"/"light" beside "Deploys · Stacks · Logs · Search"; "retrying…" vs "Retrying…"; two labels for one status | S1 |
+| B14 | Eyebrow labels in five variants, letter-spacing mixing px and em | S7, S11 |
+| B15 | Host chip in two forms with different saturation | S11 |
+| B16 | 54 inline SVGs without a registry | S11 |
+| B17 | Focus is visible everywhere; remaining: sub-10px text, two own focus rings, two notices without `role="status"`, load-bearing `title=` | S7, S9, S10 |
+| B18 | Ad-hoc opacities | S8 |
+| B19 | No `--danger-text` / `--rollback-text`: in Catppuccin light the failed badge is 4.06:1, rolled back 2.99:1, the solid badge 4.10:1 | S2 |
+| B20 | `--text-muted` on `--bg-raised` 3.98:1 dark / 3.91:1 light | S2 |
