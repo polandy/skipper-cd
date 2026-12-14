@@ -1890,8 +1890,8 @@ test('verdictHTML renders one toned line per verdict, with its action', () => {
   );
   assert.match(
     html,
-    /<div class="dp-v-msg" role="status" data-testid="retry-msg"><\/div><\/div><button[^>]*retry-btn/,
-    'the retry line carries an empty live region for a refusal',
+    /<div class="dp-v-msg" data-testid="retry-msg"><\/div><\/div><button[^>]*retry-btn/,
+    'the retry line carries an empty refusal line; the announcer voices it, it is no live region of its own',
   );
   assert.match(html, /data-tone="danger" data-kind="unhealthy"/);
   assert.match(
@@ -2434,5 +2434,70 @@ test('the panel close is a ghost button and a fold toggle a dense one', () => {
   assert.match(
     r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' }),
     /<button type="button" class="btn" data-variant="secondary" data-size="sm" data-fold-toggle data-testid="audit-fold-toggle"/,
+  );
+});
+
+// Notice (S10, K12): one anatomy, icon · text · [action] · [×], tone in data-tone, no live region of its own.
+test('noticeHTML renders icon, escaped text and its tone, without a role', () => {
+  const html = r.noticeHTML("History <b> didn't load.", { tone: 'warn', testid: 'load-error' });
+  assert.match(
+    html,
+    /^<div class="notice" data-tone="warn" data-testid="load-error"><svg class="notice-ico"[^>]*aria-hidden="true">.*<\/svg><span class="notice-text">History &lt;b&gt; didn't load\.<\/span><\/div>$/,
+  );
+  assert.doesNotMatch(html, /role=/);
+});
+
+test('noticeHTML defaults to the info tone and falls back to it for an unknown one', () => {
+  assert.match(r.noticeHTML('x'), /^<div class="notice" data-tone="info">/);
+  assert.match(r.noticeHTML('x', { tone: 'loud' }), /^<div class="notice" data-tone="info">/);
+  for (const tone of ['info', 'warn', 'ok', 'danger']) {
+    assert.match(
+      r.noticeHTML('x', { tone }),
+      new RegExp(`^<div class="notice" data-tone="${tone}">`),
+    );
+  }
+});
+
+test('noticeHTML puts the action after the text and the dismiss × last', () => {
+  const action = r.btnHTML('Reload', { variant: 'primary' });
+  const html = r.noticeHTML('A new version is available.', {
+    action,
+    dismiss: true,
+    attrs: ' id="n1"',
+  });
+  assert.match(
+    html,
+    /<div class="notice" data-tone="info" id="n1"><svg[^]*<\/svg><span class="notice-text">A new version is available\.<\/span><button type="button" class="btn" data-variant="primary"><span class="btn-lbl">Reload<\/span><\/button><button type="button" class="btn dismiss" aria-label="Dismiss">×<\/button><\/div>$/,
+  );
+});
+
+test('every notice tone has its own icon', () => {
+  const icons = ['info', 'warn', 'ok', 'danger'].map(
+    (tone) => r.noticeHTML('x', { tone }).match(/<svg[^]*<\/svg>/)[0],
+  );
+  assert.equal(new Set(icons).size, 3, 'warn and danger share the triangle; info and ok differ');
+  assert.equal(icons[1], icons[3]);
+});
+
+// Tooltips (S10): a title is either a repeat of what is visible (titleAttr) or load-bearing, then it rides the tap-tip (tapTipAttr).
+test('titleAttr repeats a visible label as a plain title, escaped', () => {
+  assert.equal(r.titleAttr('say "hi"'), ' title="say &quot;hi&quot;"');
+  assert.equal(r.titleAttr(''), '');
+});
+
+test('tapTipAttr opts a load-bearing title into the touch tap-tip', () => {
+  assert.equal(r.tapTipAttr('a & b'), ' data-taptip title="a &amp; b"');
+  assert.equal(r.tapTipAttr(''), '');
+});
+
+test('load-bearing titles the renderers emit ride the tap-tip', () => {
+  assert.match(r.updateCheckMetaHTML(2, '', 0), /data-taptip title="read-only registry check/);
+  assert.match(
+    r.auditRowsHTML(
+      [{ status: 'failed', timestamp: '2026-01-01T00:00:00Z', error: 'boom', duration_ms: 1 }],
+      '',
+      false,
+    ),
+    /class="ar-err" data-taptip title="boom"/,
   );
 });

@@ -405,3 +405,51 @@ test('a dense .btn keeps a 24px hit area through ::after', () => {
     /\.btn\[data-size="sm"\]::after[^{]*\{[^}]*min-width:\s*24px;\s*min-height:\s*24px/,
   );
 });
+
+// Notice (S10, K12): one .notice[data-tone] anatomy; the five parallel frames are gone; one role="status" for notices.
+const MERGED_NOTICE_CLASSES = ['theme-notice', 'update-banner', 'header-tour', 'host-stale-banner', 'load-error', 'le-msg', 'le-ico', 'ht-text', 'ht-ico'];
+const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+
+test('the five notice frames no longer exist as classes in the UI sources', () => {
+  const left = [];
+  for (const [f, src] of uiSources()) {
+    for (const c of MERGED_NOTICE_CLASSES) {
+      const asClass = new RegExp(`\\.${c}(?![\\w-])|class(Name)?(=|\\s*=\\s*)['"][^'"]*\\b${c}(?![\\w-])|classList\\.\\w+\\('${c}'`);
+      if (asClass.test(stripComments(src))) left.push(`${f}: ${c}`);
+    }
+  }
+  assert.deepEqual(left, []);
+});
+
+test('every notice in index.html is .notice with one tone: icon, text, then its buttons', () => {
+  const opens = html.match(/class="notice"/g) || [];
+  assert.equal(opens.length, 4, 'update, theme, tour and the stale-host notice');
+  for (const m of html.matchAll(/<div class="notice"([^>]*)>/g)) {
+    const tones = m[1].match(/data-tone="(info|warn|ok|danger)"/g) || [];
+    assert.equal(tones.length, 1, m[0]);
+    assert.doesNotMatch(m[1], /role=/, `a notice is no live region of its own: ${m[0]}`);
+  }
+  const body = (id) => html.slice(html.indexOf(`id="${id}"`)).split('\n</div>')[0];
+  for (const id of ['update-banner', 'theme-notice', 'header-tour']) {
+    assert.match(body(id), /<svg class="notice-ico"[^]*<span class="notice-text"[^]*<button class="btn dismiss"[^>]*aria-label="Dismiss">&times;<\/button>$/, id);
+  }
+});
+
+test('the notice bar is the one role="status" for notices; live regions are exactly three', () => {
+  const live = [...html.matchAll(/<[^>]*role="status"[^>]*>/g)].map((m) => (m[0].match(/data-testid="([^"]+)"/) || [])[1]);
+  assert.deepEqual(live.sort(), ['a11y-announce', 'conn-indicator', 'notice-bar']);
+  const bar = html.slice(html.indexOf('data-testid="notice-bar"'));
+  for (const id of ['update-banner', 'theme-notice', 'header-tour']) {
+    assert.ok(bar.indexOf(`id="${id}"`) < bar.indexOf('</section>'), `${id} sits in the notice bar`);
+  }
+  for (const [f, src] of uiSources()) {
+    if (f.endsWith('.js')) assert.doesNotMatch(src, /role="status"/, `${f} renders no live region`);
+  }
+});
+
+test('one .notice rule set carries the four tones through one map', () => {
+  const all = stripComments(rawCss);
+  for (const tone of ['info', 'warn', 'ok', 'danger']) {
+    assert.match(all, new RegExp(`\\.notice\\[data-tone="${tone}"\\]\\s*\\{[^}]*--nt:`), tone);
+  }
+});

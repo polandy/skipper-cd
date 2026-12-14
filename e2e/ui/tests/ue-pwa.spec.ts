@@ -100,3 +100,30 @@ test('UE2: dismissing the banner keeps the current version', async ({ page, skip
   await expect(banner).toBeHidden();
   await expect(version).toHaveText(OLD_LABEL);
 });
+
+test.describe('notice priority', () => {
+  test.use({ startOptions: { stacks: [], themeSwitcher: true } });
+
+  // UE3 — update and theme notices both due: the update shows alone (Update > Theme); its dismiss brings the theme notice. data-notice-active is the positive signal for the hidden one.
+  test('UE3: the update notice outranks a due theme notice', async ({ page, skipper }) => {
+    test.skip(!goAvailable, 'go toolchain unavailable — cannot build the updated binary');
+    const { banner } = await deployUpdate(page, skipper);
+    // Picking a non-server palette makes the theme notice due while the update notice shows; it stays hidden and its auto-hide never starts.
+    const server = await page.evaluate(() => document.documentElement.getAttribute('data-server-theme'));
+    await page.locator('[data-testid="view-options-btn"]').click();
+    await page.locator(`[data-testid="theme-option-${server === 'nord' ? 'gruvbox' : 'nord'}"]`).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('body')).toHaveAttribute('data-notice-active', 'update');
+    await expect(banner).toBeVisible();
+    await expect(page.locator('[data-testid="theme-notice"]')).toBeHidden();
+
+    // Dismiss and read in one task: the theme notice's auto-hide cannot run in between.
+    const after = await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-testid="update-banner-close"]')!.click();
+      const theme = document.querySelector<HTMLElement>('[data-testid="theme-notice"]')!;
+      return { active: document.body.dataset.noticeActive, theme: theme.checkVisibility() };
+    });
+    expect(after).toEqual({ active: 'theme', theme: true });
+    await expect(banner).toBeHidden();
+  });
+});
