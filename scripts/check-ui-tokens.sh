@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# Report literals in app.css that should be design tokens (docs/dev/ui-design-concept.md, "Token check").
-# Report mode: exits 0 whatever it finds; --self-test is the only blocking part.
+# Fail on literals in app.css that should be design tokens (docs/dev/ui-design-concept.md, "Token check").
+# Blocking (S12): exits 1 on any hit the allow-list (at most 10 justified lines) does not cover.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 CSS=${UI_TOKENS_CSS:-internal/ui/static/app.css}
 DOC=${UI_TOKENS_DOC:-docs/dev/ui-design-concept.md}
 ALLOW=${UI_TOKENS_ALLOW:-scripts/ui-tokens.allow}
+MAX_ALLOW=10
 MARKER='/* == tokens end == */'
 TOKEN_RE='--(fs|lh|track|sp|r|shadow|dur|ease|z)-[a-z0-9-]+'
 
@@ -100,8 +101,19 @@ report() {
 		echo
 		sed 's/^/  /' "$all"
 	fi
-	echo "ui-tokens (report mode): $(wc -l <"$all" | tr -d ' ') hit(s); not blocking until S12."
+	n=$(wc -l <"$all" | tr -d ' ')
 	rm -f "$all"
+	lines=0
+	[ ! -f "$ALLOW" ] || lines=$(sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' "$ALLOW" | wc -l | tr -d ' ')
+	if [ "$lines" -gt "$MAX_ALLOW" ]; then
+		echo "ui-tokens: $ALLOW has $lines lines; at most $MAX_ALLOW, each with a reason." >&2
+		exit 1
+	fi
+	if [ "$n" -gt 0 ]; then
+		echo "ui-tokens: $n hit(s). Use a token, or add a justified line to $ALLOW." >&2
+		exit 1
+	fi
+	echo "ui-tokens: clean ($lines allow-list line(s))."
 }
 
 self_test() {
@@ -176,6 +188,22 @@ DOC
 	if [ "$(cat "$d/drift.got")" != 'drift:token in the concept, not in :root: --sp-9' ]; then
 		echo 'self-test: the docs-drift check yields the wrong list:'
 		cat "$d/drift.got"
+		fail=1
+	fi
+	# blocking: a dirty stylesheet exits 1, a clean one 0
+	if UI_TOKENS_CSS="$d/dirty.css" UI_TOKENS_DOC="$d/doc.md" UI_TOKENS_ALLOW=/dev/null sh "$0" >/dev/null 2>&1; then
+		echo 'self-test: a stylesheet with hits must exit non-zero'
+		fail=1
+	fi
+	printf '`--fs-md` `--sp-1`\n' >"$d/doc-ok.md"
+	if ! UI_TOKENS_CSS="$d/clean.css" UI_TOKENS_DOC="$d/doc-ok.md" UI_TOKENS_ALLOW=/dev/null sh "$0" >/dev/null 2>&1; then
+		echo 'self-test: a clean stylesheet must exit zero'
+		fail=1
+	fi
+	# the allow-list is capped
+	seq 1 11 | sed 's/^/^x# r/' >"$d/big.allow"
+	if UI_TOKENS_CSS="$d/clean.css" UI_TOKENS_DOC="$d/doc-ok.md" UI_TOKENS_ALLOW="$d/big.allow" sh "$0" >/dev/null 2>&1; then
+		echo 'self-test: an allow-list over the cap must exit non-zero'
 		fail=1
 	fi
 	[ "$fail" = 0 ] || exit 1

@@ -403,7 +403,7 @@
   }
 
   .indicator-dot.err {
-    color: var(--danger);
+    color: var(--danger-text);
     filter: drop-shadow(0 0 5px color-mix(in srgb, var(--danger) 45%, transparent));
     animation: hpulse 1.4s ease-in-out infinite;
   }
@@ -890,7 +890,7 @@
   .health-beacon {
     display: inline-flex; align-items: center; gap: var(--sp-3); cursor: pointer;
     font: inherit; font-size: var(--fs-sm); font-weight: 600; font-family: var(--font-mono);
-    color: var(--danger); background: var(--danger-dim);
+    color: var(--danger-text); background: var(--danger-dim);
     border: 0;
     border-radius: var(--r-pill); padding: var(--sp-2) var(--sp-5) var(--sp-2) var(--sp-4);
     transition: background var(--dur-base);
@@ -906,7 +906,7 @@
   /* One Attention badge: the label word shows from 1200px; below it the pulsing dot and the count carry it. */
   .health-beacon .hb-lbl { display: none; }
   @media (min-width: 1200px) { .health-beacon .hb-lbl { display: inline; } }
-  .beacon-item .bi-ico { width: 7px; text-align: center; color: var(--rollback); font-size: var(--fs-md); line-height: 1; }
+  .beacon-item .bi-ico { width: 7px; text-align: center; color: var(--rollback-text); font-size: var(--fs-md); line-height: 1; }
 
   /* Update badge (UI_SPEC.md "Updates filter"): a pill in the queued amber; counts STACKS (the rows that come back) and is a filter, never a trigger. */
   .update-badge {
@@ -960,14 +960,14 @@
   }
   .attention-band .att-head {
     display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5);
-    color: var(--danger); font-weight: 600; font-size: var(--fs-md);
+    color: var(--danger-text); font-weight: 600; font-size: var(--fs-md);
     border-bottom: 1px solid color-mix(in srgb, var(--danger) 16%, transparent);
   }
   .attention-band .att-head svg { width: 15px; height: 15px; flex-shrink: 0; }
   .attention-band .att-title { color: var(--text-primary); }
   .attention-band .att-count {
     margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-xs);
-    color: var(--danger); background: var(--danger-dim);
+    color: var(--danger-text); background: var(--danger-dim);
     border: 1px solid color-mix(in srgb, var(--danger) 26%, transparent);
     border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-4);
   }
@@ -1446,7 +1446,7 @@
 
   .diff-del {
     background: color-mix(in srgb, var(--danger) 12%, transparent);
-    color: var(--danger);
+    color: var(--danger-text);
   }
 
   .diff-hunk {
@@ -1844,8 +1844,8 @@
   .autosync-btn > span:not(.pending-count) { display: none; }
   .autosync-btn .as-ico { width: 18px; height: 18px; flex-shrink: 0; color: var(--text-muted); transition: color var(--dur-base); }
   .autosync-btn:hover .as-ico { color: var(--text-secondary); }
-  .autosync-btn.paused .as-ico { color: var(--queued); }
-  .autosync-btn.paused:hover .as-ico { color: var(--queued); }
+  .autosync-btn.paused .as-ico { color: var(--queued-text); }
+  .autosync-btn.paused:hover .as-ico { color: var(--queued-text); }
   .autosync-btn.open .as-ico { color: var(--accent-text); }
   .pending-count {
     display: none;
@@ -1944,8 +1944,8 @@
   .host-dot.stale { background: var(--queued); }
   .host-dot.down { background: var(--danger); }
   .hr-reach { font-size: var(--fs-xs); white-space: nowrap; }
-  .hr-reach.stale { color: var(--queued); }
-  .hr-reach.down { color: var(--danger); }
+  .hr-reach.stale { color: var(--queued-text); }
+  .hr-reach.down { color: var(--danger-text); }
   .host-link { color: var(--text-muted); display: inline-flex; }
   .host-link:hover { color: var(--accent-text); }
   .host-link svg { width: 15px; height: 15px; }
@@ -2128,7 +2128,7 @@
   /* A formerly-managed project is news, not inventory: the pill takes its row's `orphaned` tag colour. */
   .orphans-count.has-orphaned {
     background: color-mix(in srgb, var(--rollback) 14%, transparent);
-    color: var(--rollback);
+    color: var(--rollback-text);
   }
   .orphans-body { display: none; margin-top: var(--sp-3); flex-direction: column; gap: var(--sp-2); }
   .orphans.open .orphans-body { display: flex; }
@@ -2149,7 +2149,7 @@
     font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--track-eyebrow); text-transform: uppercase;
     padding: var(--sp-1) var(--sp-3); border-radius: var(--r-xs); white-space: nowrap;
   }
-  .orphan-tag.orphaned { color: var(--rollback); background: color-mix(in srgb, var(--rollback) 14%, transparent); }
+  .orphan-tag.orphaned { color: var(--rollback-text); background: color-mix(in srgb, var(--rollback) 14%, transparent); }
   .orphan-tag.unmanaged {
     color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 10%, transparent);
     border: 1px dashed color-mix(in srgb, var(--text-muted) 30%, transparent);
@@ -2287,12 +2287,12 @@
     border-color: color-mix(in srgb, var(--hunk) 40%, transparent);
   }
   .clog-chip.active[data-sev="ERROR"] {
-    color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger-text); background: color-mix(in srgb, var(--danger) 12%, transparent);
     border-color: color-mix(in srgb, var(--danger) 40%, transparent);
   }
   .clog-chip.stack-chip { display: inline-flex; align-items: center; gap: var(--sp-3); }
   .clog-chip.stack-chip .chip-x { color: var(--text-muted); font-weight: 600; }
-  .clog-chip.stack-chip:hover .chip-x { color: var(--danger); }
+  .clog-chip.stack-chip:hover .chip-x { color: var(--danger-text); }
   #log-quick-count { margin-left: auto; }
 
   #log-pane .log-stack { cursor: pointer; border-radius: var(--r-xs); padding: 0 var(--sp-1); margin: 0 -2px; }
@@ -2470,7 +2470,7 @@
     font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums;
     color: var(--text-secondary); background: var(--bg-raised); border-radius: var(--r-pill); padding: 0 var(--sp-3);
   }
-  .dp-n.bad { color: var(--danger); background: var(--danger-dim); }
+  .dp-n.bad { color: var(--danger-text); background: var(--danger-dim); }
 
   .dp-verdict { display: grid; gap: var(--sp-3); margin: 0 var(--sp-7); }
   .dp-v {
@@ -2481,13 +2481,13 @@
   .dp-v-body { flex: 1; min-width: 0; }
   .dp-v-text b { font-weight: 600; }
   .dp-v-sub { color: var(--text-secondary); font-size: var(--fs-sm); margin-top: var(--sp-1); overflow-wrap: anywhere; }
-  .dp-v-msg { color: var(--danger); font-size: var(--fs-sm); font-weight: 600; margin-top: var(--sp-2); overflow-wrap: anywhere; }
+  .dp-v-msg { color: var(--danger-text); font-size: var(--fs-sm); font-weight: 600; margin-top: var(--sp-2); overflow-wrap: anywhere; }
   .dp-v-msg:empty { display: none; }
   .dp-v > .btn { flex: none; align-self: center; }
   .dp-v[data-tone="danger"]   { background: var(--danger-dim); }
-  .dp-v[data-tone="danger"]   .dp-v-ico { color: var(--danger); }
+  .dp-v[data-tone="danger"]   .dp-v-ico { color: var(--danger-text); }
   .dp-v[data-tone="rollback"] { background: var(--rollback-dim); }
-  .dp-v[data-tone="rollback"] .dp-v-ico { color: var(--rollback); }
+  .dp-v[data-tone="rollback"] .dp-v-ico { color: var(--rollback-text); }
   .dp-v[data-tone="warn"]     { background: var(--queued-dim); }
   .dp-v[data-tone="warn"]     .dp-v-ico { color: var(--queued-text); }
   .dp-v[data-tone="ok"]       { background: var(--success-dim); }
@@ -2537,7 +2537,7 @@
   .dp-pane > .diff-loading { padding: var(--sp-4) var(--sp-5); }
   .df-stat { display: inline-flex; gap: var(--sp-3); font-family: var(--font-mono); font-size: var(--fs-xs); }
   .df-add { color: var(--success-text); }
-  .df-del { color: var(--danger); }
+  .df-del { color: var(--danger-text); }
   .dp-output {
     margin: var(--sp-4) var(--sp-5) 0; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md);
     background: var(--bg-base); border: 1px solid var(--border);
@@ -2587,7 +2587,7 @@
     color: var(--text-secondary);
   }
 
-  .log-level.ERROR { color: var(--danger); }
+  .log-level.ERROR { color: var(--danger-text); }
   .log-level.WARN { color: var(--hunk); }
   .log-level.DEBUG { color: var(--skip); }
 
@@ -2615,13 +2615,13 @@
   /* Narrated lines: the glyph replaces the level badge and carries the status tone, at a fixed width so lines still align. */
   .log-glyph { flex-shrink: 0; width: 12px; text-align: center; color: var(--text-muted); }
   .log-glyph.tone-ok { color: var(--success-text); }
-  .log-glyph.tone-bad { color: var(--danger); }
-  .log-glyph.tone-roll { color: var(--rollback); }
+  .log-glyph.tone-bad { color: var(--danger-text); }
+  .log-glyph.tone-roll { color: var(--rollback-text); }
   .log-glyph.tone-warn { color: var(--queued-text); }
   .log-glyph.tone-accent { color: var(--accent-text); }
   .log-msg.tone-ok, .log-seg.tone-ok { color: var(--success-text); }
-  .log-msg.tone-bad, .log-seg.tone-bad { color: var(--danger); }
-  .log-msg.tone-roll, .log-seg.tone-roll { color: var(--rollback); }
+  .log-msg.tone-bad, .log-seg.tone-bad { color: var(--danger-text); }
+  .log-msg.tone-roll, .log-seg.tone-roll { color: var(--rollback-text); }
   .log-msg.tone-warn, .log-seg.tone-warn { color: var(--queued-text); }
   .log-seg { color: var(--text-primary); }
   .log-dim { color: var(--text-muted); overflow-wrap: anywhere; }
@@ -2898,7 +2898,7 @@
   .last-incident {
     display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap;
     font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
-    color: var(--rollback);
+    color: var(--rollback-text);
   }
 
   /* Repeat marker (ADR-0056): one row for a run of identical outcomes, muted tier (the count qualifies, it is not a second outcome), with the fold line's ↻. */

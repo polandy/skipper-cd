@@ -141,7 +141,7 @@ check-no-sleeps:
 check-e2e-trace:
 	@node scripts/check-e2e-trace.mjs
 
-## --- ui-tokens (own CI job, report mode until S12) -----------------------
+## --- ui-tokens (own CI job, blocking) -----------------------
 # Self-test must pass; the report itself never fails the build yet.
 ui-tokens:
 	@scripts/check-ui-tokens.sh --self-test

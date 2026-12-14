@@ -419,6 +419,15 @@ module.exports = [
             'Status colour comes from data-status on .badge (app.css --st map), not a badge-<status> class.',
         },
         {
+          selector: 'TemplateElement[value.raw=/\\.\\.\\./], Literal[value=/\\.\\.\\./]',
+          message: 'Write the Unicode ellipsis \u2026, never three dots, in a string.',
+        },
+        {
+          selector:
+            'CallExpression[callee.name=/^(confirm|alert|prompt)$/], CallExpression[callee.object.name="window"][callee.property.name=/^(confirm|alert|prompt)$/]',
+          message: 'No native confirm/alert/prompt dialog; use an in-page notice.',
+        },
+        {
           selector: 'TemplateElement[value.raw=/<svg/], Literal[value=/<svg/]',
           message:
             'An icon comes from the registry: iconHTML(name) (app-helpers.js ICONS), never an inline <svg.',
