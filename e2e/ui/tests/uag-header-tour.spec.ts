@@ -24,8 +24,8 @@ test('UAG1: a fresh browser shows the banner and control captions', async ({ pag
   await expect(page.locator('html')).not.toHaveClass(/\bheader-tour-seen\b/);
 });
 
-// UAG2 — "Got it" ends the tour, persists, and survives a reload.
-test('UAG2: Got it dismisses the tour and it stays gone after reload', async ({
+// UAG2 — the × dismiss ends the tour, persists, and survives a reload.
+test('UAG2: the dismiss × ends the tour and it stays gone after reload', async ({
   page,
   skipper,
 }) => {

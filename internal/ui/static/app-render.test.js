@@ -433,7 +433,7 @@ test('healthHistoryHTML folds routine cycles behind a summary line, a toggle and
   assert.match(html, /hp-count">2<\/span> more starts since/);
   assert.match(html, /up in ≤1m/);
   assert.equal((html.match(/data-testid="health-fold-commit"/g) || []).length, 2);
-  assert.match(html, /data-testid="health-fold-toggle"[^>]*>all 7 phases</);
+  assert.match(html, /data-testid="health-fold-toggle"[^>]*><span class="btn-lbl">all 7 phases</);
   const raw = html.split('class="hp-raw"')[1];
   assert.ok(raw);
   assert.equal((raw.match(/class="hp-phase"/g) || []).length, 7);
@@ -1518,10 +1518,7 @@ test('auditRowsHTML folds a run of routine outcomes into one summary line', () =
 
 test('auditRowsHTML keeps the verbatim list behind the toggle, without row testids', () => {
   const html = r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' });
-  assert.match(
-    html,
-    /class="hp-fold-toggle"[^>]*data-testid="audit-fold-toggle"[^>]*aria-expanded="false"/,
-  );
+  assert.match(html, /class="btn"[^>]*data-testid="audit-fold-toggle"[^>]*aria-expanded="false"/);
   assert.match(html, /aria-controls="ap-raw-a1"/);
   assert.match(html, /data-label="all 7 deploys"/);
   assert.match(html, /data-fold-label="fold routine outcomes"/);
@@ -1846,7 +1843,10 @@ test('rolloutCount counts the services and tolerates an absent rollout', () => {
 
 test('detailHeadHTML turns several app links into a popover button', () => {
   const html = r.detailHeadHTML({ stack: 'web', links: ['a.example.org', 'b.example.org'] });
-  assert.match(html, /<button class="dp-act" type="button" data-action="app"[\s\S]*2 apps/);
+  assert.match(
+    html,
+    /<button type="button" class="btn" data-variant="secondary" data-action="app"[\s\S]*2 apps/,
+  );
   assert.match(html, /<div class="link-pop" data-testid="app-link-pop">/);
 });
 
@@ -1884,7 +1884,10 @@ test('verdictHTML renders one toned line per verdict, with its action', () => {
     /data-tone="rollback" data-kind="held"[\s\S]*<b>Commit abc1234<\/b> failed and was rolled back\./,
   );
   assert.match(html, /<div class="dp-v-sub">A new push releases it\.<\/div>/);
-  assert.match(html, /data-testid="retry-btn" data-retry-stack="web">Retry once<\/button>/);
+  assert.match(
+    html,
+    /data-testid="retry-btn" data-retry-stack="web"><span class="btn-lbl">Retry once<\/span><\/button>/,
+  );
   assert.match(
     html,
     /<div class="dp-v-msg" role="status" data-testid="retry-msg"><\/div><\/div><button[^>]*retry-btn/,
@@ -2082,7 +2085,7 @@ test('deployPanelHTML: head, then the verdict before facts, tabs and the pane', 
 test('deployPanelHTML: the retry button shows only while the hold exists', () => {
   const opts = { nowMs: DEPLOY_NOW, tab: 'changes' };
   const active = r.deployPanelHTML(FAILED_EVT, { ...opts, hold: 'active' });
-  assert.match(active, /class="[^"]*retry-btn/);
+  assert.match(active, /class="btn"[^>]*data-testid="retry-btn"/);
   const released = r.deployPanelHTML(FAILED_EVT, { ...opts, hold: 'released' });
   assert.doesNotMatch(released, /retry-btn/);
   const peer = r.deployPanelHTML(FAILED_EVT, { ...opts, hold: 'active', logHost: 'nuc' });
@@ -2106,7 +2109,7 @@ test('deployPanelHTML: a retry after a rollback links the rollback from its verd
   assert.match(html, /data-testid="detail-verdict"[\s\S]*Retry after a rollback\./);
   assert.match(
     html,
-    /<button class="dp-act" type="button" data-action="rollback" data-testid="rollback-link" data-rollback-id="42">[\s\S]*Open rollback/,
+    /<button type="button" class="btn" data-variant="secondary" data-action="rollback" data-testid="rollback-link" data-rollback-id="42">[\s\S]*Open rollback/,
   );
 });
 
@@ -2146,7 +2149,7 @@ test('detailHeadHTML: every action carries an aria-label', () => {
     jump: true,
     links: ['a.example', 'b.example'],
   });
-  const buttons = html.match(/<(button|a) [^>]*class="dp-act[^>]*>/g);
+  const buttons = html.match(/<(button|a) [^>]*class="btn[^>]*>/g);
   assert.ok(buttons.length >= 4);
   buttons.forEach((b) => assert.match(b, /aria-label="[^"]+"/));
 });
@@ -2326,4 +2329,110 @@ test('the static empty slots in index.html carry exactly the emptyHTML markup', 
     assert.ok(m, id);
     assert.equal(m[1], r.emptyStateHTML(name), id);
   }
+});
+
+// Button (K9, S9): one component, variants and tone as data attributes.
+test('btnHTML renders a secondary button with its label by default', () => {
+  assert.equal(
+    r.btnHTML('Open <app>'),
+    '<button type="button" class="btn" data-variant="secondary"><span class="btn-lbl">Open &lt;app&gt;</span></button>',
+  );
+});
+
+test('btnHTML carries variant, tone, size, icon, attributes and a trailing extra', () => {
+  assert.equal(
+    r.btnHTML('Retry', {
+      variant: 'primary',
+      tone: 'warn',
+      size: 'sm',
+      icon: '<svg></svg>',
+      attrs: ' data-x="1"',
+      extra: '<i>2</i>',
+    }),
+    '<button type="button" class="btn" data-variant="primary" data-tone="warn" data-size="sm" data-x="1"><svg></svg><span class="btn-lbl">Retry</span><i>2</i></button>',
+  );
+});
+
+test('btnHTML with iconOnly names the button through aria-label and drops the label span', () => {
+  const html = r.btnHTML('Wrap "long" lines', {
+    variant: 'ghost',
+    icon: '<svg></svg>',
+    iconOnly: true,
+  });
+  assert.equal(
+    html,
+    '<button type="button" class="btn" data-variant="ghost" aria-label="Wrap &quot;long&quot; lines"><svg></svg></button>',
+  );
+});
+
+test('btnHTML with href renders a link that looks like the button', () => {
+  assert.equal(
+    r.btnHTML('Open app', { href: 'https://a.example/?x="1"' }),
+    '<a class="btn" data-variant="secondary" href="https://a.example/?x=&quot;1&quot;"><span class="btn-lbl">Open app</span></a>',
+  );
+});
+
+// Every button the renderers emit is a .btn (or a known other component); a parallel class goes red here.
+test('every button a renderer emits is a .btn', () => {
+  const phases = [
+    { status: 'healthy', since: '2026-08-09T12:00:00Z' },
+    { status: 'starting', since: '2026-08-09T11:59:00Z' },
+    { status: 'healthy', since: '2026-08-09T10:00:00Z' },
+  ];
+  const html = [
+    r.detailHeadHTML({
+      stack: 'web',
+      links: ['a.example', 'b.example'],
+      logs: true,
+      hooks: { pre_deploy: ['a'] },
+      rollout: { services: ['web'] },
+      jump: true,
+    }),
+    r.detailHeadHTML({ stack: 'web', links: ['a.example'] }),
+    r.verdictHTML(
+      [
+        { kind: 'held', tone: 'warn', head: 'h', text: 't', action: { kind: 'retry' } },
+        {
+          kind: 'unhealthy',
+          tone: 'danger',
+          head: 'h',
+          text: 't',
+          action: { kind: 'logs', service: 'db' },
+        },
+        { kind: 'retry', tone: 'muted', head: 'h', text: 't', action: { kind: 'rollback', id: 4 } },
+      ],
+      'web',
+      { canRetry: true },
+    ),
+    r.healthHistoryHTML(phases, '', Date.parse('2026-08-09T12:05:00Z')),
+    r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' }),
+  ].join('');
+  const tags = html.match(/<button[^>]*>|<a [^>]*data-action=[^>]*>/g);
+  assert.ok(tags.length >= 10, `only ${tags.length} buttons rendered`);
+  const bare = tags.filter((t) => !/class="btn[" ]/.test(t));
+  assert.deepEqual(bare, []);
+});
+
+test('the retry action is a warn-toned secondary button', () => {
+  const html = r.verdictHTML(
+    [{ kind: 'held', tone: 'warn', head: 'h', text: 't', action: { kind: 'retry' } }],
+    'web',
+    { canRetry: true },
+  );
+  assert.match(
+    html,
+    /<button type="button" class="btn" data-variant="secondary" data-tone="warn" data-testid="retry-btn" data-retry-stack="web">/,
+  );
+});
+
+test('the panel close is a ghost button and a fold toggle a dense one', () => {
+  const close = r.detailHeadHTML({ stack: 'web' });
+  assert.match(
+    close,
+    /<button type="button" class="btn" data-variant="ghost" aria-label="Close web" data-action="close"/,
+  );
+  assert.match(
+    r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' }),
+    /<button type="button" class="btn" data-variant="secondary" data-size="sm" data-fold-toggle data-testid="audit-fold-toggle"/,
+  );
 });

@@ -331,7 +331,7 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     expect(facts[2].x).toBe(facts[0].x);
     expect(facts[1].x).toBeGreaterThan(facts[0].x);
 
-    await expect(p.locator('.dp-actions .dp-lbl').first()).toBeHidden();
+    await expect(p.locator('.dp-actions .btn-lbl').first()).toBeHidden();
     const vw = page.viewportSize()!.width;
     const rights = await p
       .locator('.dp-actions [data-testid]')
