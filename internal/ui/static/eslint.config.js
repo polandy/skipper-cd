@@ -76,6 +76,7 @@ module.exports = [
       sourceType: 'script',
       globals: {
         ...globals.browser,
+        btnHTML: 'readonly',
         emptyStateHTML: 'readonly',
         RETRY_BUSY_LABEL: 'readonly',
         App: 'readonly',
@@ -309,6 +310,7 @@ module.exports = [
       sourceType: 'script',
       globals: {
         ...globals.browser,
+        btnHTML: 'readonly',
         App: 'readonly',
         clogStreamStatus: 'readonly',
         logLineVisible: 'readonly',

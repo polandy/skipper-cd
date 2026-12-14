@@ -47,12 +47,16 @@ App.panels = (function () {
       '<span class="le-msg">' +
       escapeHtml(message) +
       '</span>' +
-      '<button class="le-retry" type="button" data-testid="load-retry" aria-label="Retry loading">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Retry</button>';
-    const btn = el.querySelector('.le-retry');
+      btnHTML('Retry', {
+        tone: 'warn',
+        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+        attrs: ' data-testid="load-retry" aria-label="Retry loading"',
+      });
+    const btn = el.querySelector('[data-testid="load-retry"]');
     btn.addEventListener('click', function () {
-      if (el.classList.contains('busy')) return;
-      el.classList.add('busy');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
       el.querySelector('.le-msg').textContent = RETRY_BUSY_LABEL;
       onRetry(el);
     });
@@ -368,13 +372,13 @@ App.panels = (function () {
 
     // Fold toggle: one delegated listener covers every surface (rows, roster card, peer detail); panels rebuild on each open and sit outside any row, so no row-toggle handler sees the click.
     document.addEventListener('click', function (e) {
-      const btn = e.target.closest && e.target.closest('.hp-fold-toggle');
+      const btn = e.target.closest && e.target.closest('[data-fold-toggle]');
       if (!btn) return;
       const hist = btn.closest('.hp-history, .ap-history');
       if (!hist) return;
       const raw = hist.classList.toggle('show-raw');
       btn.setAttribute('aria-expanded', String(raw));
-      btn.textContent = raw ? btn.dataset.foldLabel : btn.dataset.label;
+      btn.querySelector('.btn-lbl').textContent = raw ? btn.dataset.foldLabel : btn.dataset.label;
     });
   }
 

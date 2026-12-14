@@ -178,7 +178,6 @@ App.logs = (function () {
     followLogs = on;
     store.set('followLogs', String(followLogs));
     if (opts && opts.keepScroll) {
-      followBtn.classList.toggle('on', followLogs);
       followBtn.setAttribute('aria-pressed', String(followLogs));
       clearPendingLines();
       return;
@@ -322,7 +321,6 @@ App.logs = (function () {
   }
 
   function applyFollow() {
-    followBtn.classList.toggle('on', followLogs);
     followBtn.setAttribute('aria-pressed', String(followLogs));
     if (followLogs) scrollToNewest();
     else clearPendingLines(); // the pill only speaks for an armed-then-disarmed follow
@@ -501,7 +499,7 @@ App.logs = (function () {
     }
     function revealLogFilter(on) {
       wrap.classList.toggle('revealed', on);
-      searchBtn.classList.toggle('on', on);
+      searchBtn.setAttribute('aria-pressed', String(on));
       App.chrome.syncStackSearchBtn(); // the header magnifier opens this same bar
     }
     function clearLogFilter(hide) {
@@ -545,12 +543,12 @@ App.logs = (function () {
     searchBtn.addEventListener('click', toggleLogSearch);
 
     wrapBtn.addEventListener('click', function () {
-      wrapBtn.classList.toggle('on', logPane.classList.toggle('wrap'));
+      wrapBtn.setAttribute('aria-pressed', String(logPane.classList.toggle('wrap')));
     });
 
     function setLogFullscreen(on) {
       view.classList.toggle('clog-fullscreen', on);
-      fsBtn.classList.toggle('on', on);
+      fsBtn.setAttribute('aria-pressed', String(on));
     }
     exitLogFullscreen = function () {
       setLogFullscreen(false);

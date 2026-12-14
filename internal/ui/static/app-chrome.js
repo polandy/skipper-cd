@@ -61,7 +61,7 @@ App.chrome = (function () {
   // Escape, an outside click, or another surface opening closes it; `within` lists the elements (surface plus trigger) whose clicks are internal.
   function registerSurface(opts) {
     surfaces.add({ surface: opts.surface, isOpen: opts.isOpen, close: opts.close });
-    const closeBtn = opts.surface.querySelector('.drawer-close');
+    const closeBtn = opts.surface.querySelector('.dismiss');
     if (closeBtn) closeBtn.addEventListener('click', opts.close);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') opts.close();
@@ -112,7 +112,7 @@ App.chrome = (function () {
         if (focusRestsInside(surface)) return; // observer moved focus in — don't override
         const target =
           focusablesIn(surface).filter(function (n) {
-            return !n.classList.contains('drawer-close');
+            return !n.classList.contains('dismiss');
           })[0] || surface;
         // preventScroll: the scroll box is still a sliver mid-open and would park the drawer past its first rows.
         target.focus({ preventScroll: true });
