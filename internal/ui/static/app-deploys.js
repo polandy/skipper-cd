@@ -717,7 +717,7 @@ App.deploys = (function () {
     }
     if (e.target.closest('.sha-link')) return; // the commit link opens the forge; no panel toggle
     // Before any panel logic so a chip tap never opens the diff panel.
-    const hostChip = e.target.closest('.host-mono');
+    const hostChip = e.target.closest('.host-chip[data-size="inline"]');
     if (hostChip) {
       const r = hostChip.closest('[data-host]');
       if (r) toggleHostFilterTo(r.dataset.host);

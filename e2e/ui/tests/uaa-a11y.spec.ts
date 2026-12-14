@@ -187,13 +187,13 @@ test.describe('host operability (multi-host)', () => {
     await expect(hostRow(page, 'host-b')).toBeFocused();
   });
 
-  // UAA5 — The host-mono chip is out of the tab order but still a button: Enter on it isolates the view to that host.
-  test('UAA5: the host-mono chip filters from the keyboard', async ({ page, skipper }) => {
+  // UAA5 — The host chip is out of the tab order but still a button: Enter on it isolates the view to that host.
+  test('UAA5: the host chip filters from the keyboard', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     const chip = page
       .locator('[data-testid="deploy-row"][data-host="host-b"]')
       .first()
-      .locator('.host-mono');
+      .locator('.host-chip[data-size="inline"]');
     await expect(chip).toBeVisible();
     await expect(chip).toHaveAttribute('role', 'button');
 

@@ -598,68 +598,45 @@
     background: color-mix(in srgb, var(--overlay2) 6%, transparent);
   }
 
-  /* Host identity chip: a labelled monogram, deliberately not a dot (a dot already means deploy status); shown only with more than one host in view. */
-  .host-mono {
-    display: none;
+  /* Host identity chip: a labelled monogram, deliberately not a dot (a dot already means deploy status); the inline form shows only with more than one host in view, the tag form (Hosts drawer) always. One colour mix for both sizes. */
+  .host-chip[data-host-color="0"] { --host-slot: var(--host-0); }
+  .host-chip[data-host-color="1"] { --host-slot: var(--host-1); }
+  .host-chip[data-host-color="2"] { --host-slot: var(--host-2); }
+  .host-chip[data-host-color="3"] { --host-slot: var(--host-3); }
+  .host-chip[data-host-color="4"] { --host-slot: var(--host-4); }
+  .host-chip[data-host-color="5"] { --host-slot: var(--host-5); }
+  .host-chip {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: color-mix(in srgb, var(--host-slot) 30%, var(--text));
+    background: color-mix(in srgb, var(--host-slot) 18%, transparent);
+  }
+  .host-chip[data-size="inline"] {
+    display: none;
     min-width: 23px;
     height: 17px;
     padding: 0 var(--sp-2);
     border-radius: var(--r-chip);
-    font-family: var(--font-mono);
     font-size: var(--fs-2xs);
-    font-weight: 600;
     letter-spacing: var(--track-eyebrow);
     cursor: pointer;
-    color: color-mix(in srgb, var(--host-slot) 30%, var(--text));
-    background: color-mix(in srgb, var(--host-slot) 18%, transparent);
   }
-  .host-mono:hover { background: color-mix(in srgb, var(--host-slot) 30%, transparent); }
-  /* Steady (not pulsing: a row of pulsing chips reads as an alert) halo while a host filter is active, so re-clicking a chip clearly clears it. */
-  .host-filter-active .host-mono {
-    border-color: color-mix(in srgb, var(--host-slot) 60%, transparent);
-    box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 3.5px color-mix(in srgb, var(--host-slot) 45%, transparent);
-  }
-  .host-mono[data-host-color="0"] { --host-slot: var(--host-0); }
-  .host-mono[data-host-color="1"] { --host-slot: var(--host-1); }
-  .host-mono[data-host-color="2"] { --host-slot: var(--host-2); }
-  .host-mono[data-host-color="3"] { --host-slot: var(--host-3); }
-  .host-mono[data-host-color="4"] { --host-slot: var(--host-4); }
-  .host-mono[data-host-color="5"] { --host-slot: var(--host-5); }
-  .show-hosts .host-mono { display: inline-flex; }
-
-  /* An unreachable peer's rows show last-known data, dimmed, never blanked. */
-  .event-row.peer-stale, .roster-row.peer-stale { opacity: 0.5; }
-  /* Deselected host: shares display:none with .filtered-out so the two filters compose. */
-  .event-list .host-hidden, .roster-list .host-hidden { display: none !important; }
-  .peer-row { cursor: default; }
-
-  /* Host chip pill, coloured by its --host-slot; used in the Hosts drawer. */
-  .host-tag[data-host-color="0"] { --host-slot: var(--host-0); }
-  .host-tag[data-host-color="1"] { --host-slot: var(--host-1); }
-  .host-tag[data-host-color="2"] { --host-slot: var(--host-2); }
-  .host-tag[data-host-color="3"] { --host-slot: var(--host-3); }
-  .host-tag[data-host-color="4"] { --host-slot: var(--host-4); }
-  .host-tag[data-host-color="5"] { --host-slot: var(--host-5); }
-  .host-tag {
-    display: inline-flex;
-    align-items: center;
+  .host-chip[data-size="inline"]:hover { background: color-mix(in srgb, var(--host-slot) 30%, transparent); }
+  .show-hosts .host-chip[data-size="inline"] { display: inline-flex; }
+  .host-chip[data-size="tag"] {
     gap: var(--sp-2);
     max-width: 100%;
     padding: var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-3);
     border-radius: var(--r-pill);
-    font-family: var(--font-mono);
     font-size: var(--fs-xs);
-    font-weight: 600;
-    color: color-mix(in srgb, var(--host-slot) 82%, var(--text));
-    background: color-mix(in srgb, var(--host-slot) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--host-slot) 34%, transparent);
     white-space: nowrap;
     overflow: hidden;
   }
-  .host-tag::before {
+  .host-chip[data-size="tag"]::before {
     content: '';
     flex: none;
     width: 7px;
@@ -667,8 +644,18 @@
     border-radius: 50%;
     background: var(--host-slot);
   }
-  .host-tag .host-name { overflow: hidden; text-overflow: ellipsis; }
+  .host-chip .host-name { overflow: hidden; text-overflow: ellipsis; }
+  /* Steady (not pulsing: a row of pulsing chips reads as an alert) halo while a host filter is active, so re-clicking a chip clearly clears it. */
+  .host-filter-active .host-chip[data-size="inline"] {
+    border-color: color-mix(in srgb, var(--host-slot) 60%, transparent);
+    box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 3.5px color-mix(in srgb, var(--host-slot) 45%, transparent);
+  }
 
+  /* An unreachable peer's rows show last-known data, dimmed, never blanked. */
+  .event-row.peer-stale, .roster-row.peer-stale { opacity: 0.5; }
+  /* Deselected host: shares display:none with .filtered-out so the two filters compose. */
+  .event-list .host-hidden, .roster-list .host-hidden { display: none !important; }
+  .peer-row { cursor: default; }
 
   .event-row.new-row {
     animation: rowEnter var(--dur-enter) var(--ease-out);
@@ -1423,6 +1410,9 @@
   .diff-file-header svg {
     width: 10px;
     height: 10px;
+    stroke-width: 3.6;
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
     opacity: 0.5;
     transition: transform var(--dur-slow);
     flex-shrink: 0;
@@ -1808,7 +1798,7 @@
   /* Palette choice (ui_theme_switcher): one row per palette, a dot marks the active one. */
   .view-options .vo-palette { display: none; margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
   html[data-theme-switcher="on"] .view-options .vo-palette { display: block; }
-  .vo-label { font-family: var(--font-mono); font-size: var(--fs-2xs); letter-spacing: var(--track-eyebrow); text-transform: uppercase; color: var(--text-muted); padding: var(--sp-3) var(--sp-4) var(--sp-2); }
+  .vo-palette .eyebrow { padding: var(--sp-3) var(--sp-4) var(--sp-2); }
   .vo-theme-opt {
     display: flex; align-items: center; gap: var(--sp-4); width: 100%;
     padding: var(--sp-3) var(--sp-4); border: none; border-radius: var(--r-md); background: none;
@@ -1939,7 +1929,7 @@
     border-color: color-mix(in srgb, var(--accent) 45%, transparent);
     color: var(--accent-text);
   }
-  .host-check svg { width: 11px; height: 11px; }
+  .host-check svg { width: 11px; height: 11px; stroke-width: 3; }
   .host-row .hr-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-4); }
   .host-row .hr-self {
     font-family: var(--font-mono);
@@ -1996,7 +1986,7 @@
   .drawer-inner { padding: var(--sp-5) var(--sp-6) var(--sp-6); }
   .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
   .drawer-head > .dismiss { margin: -6px -8px -6px 0; }
-  .drawer-title { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 600; letter-spacing: var(--track-eyebrow); color: var(--text-primary); text-transform: uppercase; }
+  .drawer-head .eyebrow { color: var(--text-primary); }
   .drawer-sub { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: var(--sp-1); }
   .drawer-sub b { color: var(--queued-text); font-weight: 600; }
   .drawer-note { font-size: var(--fs-sm); color: var(--text-muted); margin-top: var(--sp-2); }
@@ -2015,20 +2005,23 @@
   .global-row .gr-label { font-size: var(--fs-md); font-weight: 600; }
   .global-row .gr-note { font-size: var(--fs-xs); color: var(--text-muted); margin-top: var(--sp-1); font-family: var(--font-mono); }
 
-  .sec-label {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    margin: var(--sp-6) var(--sp-1) var(--sp-4);
+  /* K16: the one small mono heading (drawer title, facts key, section, options group, orphan key). */
+  .eyebrow {
     font-family: var(--font-mono);
     font-size: var(--fs-2xs);
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: var(--track-eyebrow);
     text-transform: uppercase;
     color: var(--text-muted);
   }
-  .sec-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
-  .sec-label .sec-count { color: var(--queued-text); }
+  .eyebrow[data-rule] {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    margin: var(--sp-6) var(--sp-1) var(--sp-4);
+  }
+  .eyebrow[data-rule]::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .eyebrow .sec-count { color: var(--queued-text); }
 
   .qlist { display: flex; flex-direction: column; gap: var(--sp-1); }
 
@@ -2169,7 +2162,7 @@
   .orphan-item.open .orphan-detail { display: flex; }
   .orphan-facts { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-2); }
   .of-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); font-family: var(--font-mono); font-size: var(--fs-xs); }
-  .of-key { color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--track-eyebrow); font-size: var(--fs-2xs); font-weight: 600; min-width: 52px; }
+  .of-line .eyebrow { min-width: 52px; }
   .of-val { color: var(--text-secondary); word-break: break-all; }
   .of-note { color: var(--text-muted); font-style: italic; }
   .orphan-cont {
@@ -2423,7 +2416,7 @@
   }
   .dp-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-6); padding: var(--sp-5) var(--sp-7) var(--sp-5); }
   .dp-title { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; flex: 1; }
-  .dp-title .host-mono { display: inline-flex; }
+  .dp-title .host-chip[data-size="inline"] { display: inline-flex; }
   .dp-name {
     font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em;
     color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2507,10 +2500,7 @@
     border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden;
   }
   .dp-fact { background: var(--bg-base); padding: var(--sp-4) var(--sp-5); min-width: 0; }
-  .dp-k {
-    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 500; letter-spacing: var(--track-eyebrow);
-    text-transform: uppercase; color: var(--text-muted); margin-bottom: var(--sp-1);
-  }
+  .dp-fact .eyebrow { margin-bottom: var(--sp-1); }
   .dp-fv {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0;
     font-size: var(--fs-md); color: var(--text-primary);
@@ -2939,8 +2929,6 @@
   .hooks-panel .hooks-head, .rollout-panel .hooks-head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-6);
     border-bottom: 1px solid var(--border); }
   .hooks-panel .hk-stack, .rollout-panel .hk-stack { font-weight: 600; font-size: var(--fs-sm); }
-  .hooks-panel .hk-label, .rollout-panel .hk-label { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted);
-    text-transform: uppercase; letter-spacing: var(--track-eyebrow); }
   .hooks-group { padding: var(--sp-4) var(--sp-6); }
   .hooks-group + .hooks-group { border-top: 1px solid var(--border); }
   .hooks-group .hk-title { display: flex; align-items: center; gap: var(--sp-4); margin: 0 0 var(--sp-3);

@@ -1220,7 +1220,7 @@ unit-tested (`app-helpers.test.js`).
 
 - **UV1 — Merged feed + host chips.** The `hosts-btn` is enabled and reports
   `3/3`; the feed interleaves local (`host-a`) and peer (`host-b`) rows, each
-  tagged with a `host-mono` chip. The two hosts' dots render distinct palette slots
+  tagged with a `.host-chip` chip. The two hosts' dots render distinct palette slots
   (`data-host-color`) and distinct computed colours (the merged view's point;
   the per-theme adjacent-slot distinctness is unit-tested in `app-helpers.test.js`).
 - **UV2 — Chip = click-to-filter toggle.** Clicking a `host-b` chip isolates the
@@ -2502,6 +2502,17 @@ UBI7–UBI8 run in a fresh browser (the first-run tour is due).
   theme notice's auto-hide never runs; each state is read right after the
   dismiss click.
 
+UBI9–UBI10 run on the multi-host seed.
+
+- **UBI9 — One eyebrow.** With the Hosts drawer and a stack's detail panel
+  open, every visible `.eyebrow` (drawer title, facts keys, at least three)
+  computes 10px, weight 500, letter-spacing 0.6px and `uppercase`.
+- **UBI10 — One host chip, one icon grammar.** The Hosts drawer's
+  `.host-chip[data-size="tag"]` and the row's `.host-chip[data-size="inline"]`
+  of the same colour slot compute the same text and background colour (one
+  mix for both sizes). Every visible `svg.badge-ico` is on `0 0 24 24` with
+  `stroke-width="2"` and `aria-hidden="true"`; the list is non-empty.
+
 ### 5.1 Docs screenshots — rendered, never committed
 
 The two images the docs landing page embeds
@@ -2732,7 +2743,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAA2** | opening a drawer moves focus in and Escape returns it to the opener | `uaa-a11y.spec.ts` |
 | **UAA3** | terminal deploy outcomes are announced live, not from history | `uaa-a11y.spec.ts` |
 | **UAA4** | host rows are keyboard-operable checkboxes with aria-checked | `uaa-a11y.spec.ts` |
-| **UAA5** | the host-mono chip filters from the keyboard | `uaa-a11y.spec.ts` |
+| **UAA5** | the host chip filters from the keyboard | `uaa-a11y.spec.ts` |
 | **UAA6** | a drawer closes from its close button and returns focus | `uaa-a11y.spec.ts` |
 | **UAA7** | touch targets | `uaa-a11y.spec.ts` |
 | **UAA8** | detail head actions carry an aria-label | `uaa-a11y.spec.ts` |
@@ -2885,6 +2896,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI6** | Retry and the tour dismiss take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
 | **UBI7** | every visible notice has one anatomy and the bar is the one live region | `ubi-contrast-tablet.spec.ts` |
 | **UBI8** | one notice at a time, the next after a dismiss | `ubi-contrast-tablet.spec.ts` |
+| **UBI9** | every visible eyebrow has the one computed style | `ubi-contrast-tablet.spec.ts` |
+| **UBI10** | one host chip mix in both sizes, and registry icons | `ubi-contrast-tablet.spec.ts` |
 
 ### 6.3 Known gaps
 

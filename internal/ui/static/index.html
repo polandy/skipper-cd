@@ -126,7 +126,7 @@
           </button>
         </div>
         <div class="vo-palette" data-testid="theme-menu" role="group" aria-label="Palette (this browser only)">
-          <div class="vo-label" title="UI palette (this browser only — does not change the deployed environment's theme)">Palette</div>
+          <div class="eyebrow" title="UI palette (this browser only — does not change the deployed environment's theme)">Palette</div>
           <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="catppuccin" data-testid="theme-option-catppuccin">Catppuccin</button>
           <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="nord" data-testid="theme-option-nord">Nord</button>
           <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="solarized" data-testid="theme-option-solarized">Solarized</button>
@@ -198,7 +198,7 @@
 <div class="drawer" id="hosts-drawer" data-testid="hosts-drawer" role="dialog" aria-modal="true" aria-label="Hosts" tabindex="-1">
   <div class="drawer-inner">
     <div class="drawer-head">
-      <div class="drawer-title">Hosts</div>
+      <div class="eyebrow">Hosts</div>
       <button class="btn dismiss" data-testid="drawer-close" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="drawer-sub" id="hosts-sub">Filter the merged view by host.</div>
@@ -211,7 +211,7 @@
 <div class="drawer" id="autosync-drawer" data-testid="autosync-drawer" data-ready="false" role="dialog" aria-modal="true" aria-label="Autosync" tabindex="-1">
   <div class="drawer-inner">
     <div class="drawer-head">
-      <div class="drawer-title">Autosync</div>
+      <div class="eyebrow">Autosync</div>
       <button class="btn dismiss" data-testid="drawer-close" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="drawer-sub" id="autosync-sub">All stacks in sync.</div>
@@ -225,10 +225,10 @@
       <div class="sw lg on" id="autosync-global-sw" data-testid="global-switch" data-taptip role="switch" aria-checked="true" aria-disabled="true" tabindex="0" title="Toggle global autosync"></div>
     </div>
 
-    <div class="sec-label">Queued <span class="sec-count" id="autosync-qcount"></span> · drains in this order</div>
+    <div class="eyebrow" data-rule>Queued <span class="sec-count" id="autosync-qcount"></span> · drains in this order</div>
     <div class="qlist" id="autosync-queue-list"></div>
 
-    <div class="sec-label">All stacks</div>
+    <div class="eyebrow" data-rule>All stacks</div>
     <div class="stack-filter-wrap" id="autosync-filter-wrap">
       <svg class="fi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input class="stack-filter" id="autosync-filter" data-testid="stack-filter" type="text" placeholder="Filter stacks…" autocomplete="off" spellcheck="false" aria-label="Filter stacks">
@@ -241,11 +241,11 @@
 <div class="drawer" id="run-drawer" data-testid="run-drawer" role="dialog" aria-modal="true" aria-label="This deploy run" tabindex="-1">
   <div class="drawer-inner">
     <div class="drawer-head">
-      <div class="drawer-title">This deploy run</div>
+      <div class="eyebrow">This deploy run</div>
       <button class="btn dismiss" data-testid="drawer-close" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="drawer-sub" id="run-sub">Nothing deploying.</div>
-    <div class="sec-label">In deploy order <span class="sec-count" id="run-count"></span></div>
+    <div class="eyebrow" data-rule>In deploy order <span class="sec-count" id="run-count"></span></div>
     <div class="qlist" id="run-list"></div>
   </div>
 </div>

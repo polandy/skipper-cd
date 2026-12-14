@@ -59,7 +59,7 @@ App.roster = (function () {
     const line = document.createElement('div');
     line.className = 'of-line';
     const k = document.createElement('span');
-    k.className = 'of-key';
+    k.className = 'eyebrow';
     k.textContent = key;
     const v = document.createElement('span');
     v.className = 'of-val';
@@ -766,7 +766,7 @@ App.roster = (function () {
     if (e.target.closest('.sha-link')) return;
 
     // Host chip: toggle quick-filter; before the panel logic so it works on panel heads too.
-    const hostChip = e.target.closest('.host-mono');
+    const hostChip = e.target.closest('.host-chip[data-size="inline"]');
     if (hostChip) {
       const r = hostChip.closest('[data-host]');
       if (r) toggleHostFilterTo(r.dataset.host);

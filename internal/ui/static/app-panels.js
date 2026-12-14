@@ -8,8 +8,7 @@ App.panels = (function () {
   // Open app-link popover's wrapper (one at a time); a stale reference fails .contains() and self-clears.
   let openLinkWrap = null;
 
-  const CHECK_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
+  const CHECK_ICON = iconHTML('action-check');
 
   // Closes whichever popover was open, including wrap itself (a second click closes).
   function toggleAppLinkPopover(wrap) {
@@ -42,7 +41,7 @@ App.panels = (function () {
       testid: 'load-error',
       action: btnHTML('Retry', {
         tone: 'warn',
-        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+        icon: iconHTML('action-retry'),
         attrs: ' data-testid="load-retry" aria-label="Retry loading"',
       }),
     });
@@ -114,7 +113,7 @@ App.panels = (function () {
     panel.className = 'hooks-panel bound';
     panel.dataset.testid = 'hooks-panel';
     panel.innerHTML =
-      `<div class="hooks-head"><span class="hk-stack">${escapeHtml(stack)}</span><span class="hk-label">deploy hooks</span></div>` +
+      `<div class="hooks-head"><span class="hk-stack">${escapeHtml(stack)}</span><span class="eyebrow">deploy hooks</span></div>` +
       group('pre_deploy', hooks.pre_deploy) +
       group('post_deploy', hooks.post_deploy);
     return panel;

@@ -37,7 +37,7 @@ App.hosts = (function () {
   // Keyboard activation of a focused host chip (T2.10).
   function hostChipKeydown(e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    const chip = e.target.closest && e.target.closest('.host-mono');
+    const chip = e.target.closest && e.target.closest('.host-chip[data-size="inline"]');
     if (!chip) return;
     e.preventDefault();
     const r = chip.closest('[data-host]');
@@ -104,7 +104,7 @@ App.hosts = (function () {
   }
 
   function setLeadingChip(cell, hostName) {
-    const existing = cell.querySelector('.host-mono');
+    const existing = cell.querySelector('.host-chip[data-size="inline"]');
     if (existing) existing.remove();
     if (hostName) cell.insertAdjacentHTML('afterbegin', hostChip(hostName));
   }
@@ -164,7 +164,6 @@ App.hosts = (function () {
         h.name + (h.self ? ' (this host)' : '') + (reach.label ? ', ' + reach.title : ''),
       );
       const slot = hostColors[h.name];
-      const attr = slot === undefined ? '' : ' data-host-color="' + slot + '"';
       const link =
         !h.self && httpURL(h.url)
           ? '<a class="host-link" href="' +
@@ -182,11 +181,8 @@ App.hosts = (function () {
         '<span class="host-check">' +
         CHECK_ICON +
         '</span>' +
-        '<span class="hr-name"><span class="host-tag"' +
-        attr +
-        '><span class="host-name">' +
-        escapeHtml(h.name) +
-        '</span></span>' +
+        '<span class="hr-name">' +
+        hostTagHTML(h.name, slot) +
         selfBadge +
         '</span>' +
         (reach.label

@@ -336,31 +336,69 @@ function filterEmptyText(query, chips) {
   return 'Nothing matches' + (parts.length ? ' ' + parts.join(' and ') : '') + '.';
 }
 
-// 24×24 grid; the two worst terminal states share the warning triangle by design (T3.14).
-const STATUS_ICON_PATHS = {
-  success: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  failed: '<path d="M7 7l10 10M17 7L7 17"/>',
-  rolled_back: '<path d="M8.5 5.5 4 10l4.5 4.5"/><path d="M4 10h9a6.5 6.5 0 0 1 0 13H8"/>',
-  rolled_back_unhealthy:
+// The icon registry (K18): inner SVG content on a 24×24 grid, named <group>-<meaning>; the two worst terminal states share the warning triangle by design (T3.14).
+const ICONS = Object.freeze({
+  'status-success': '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  'status-failed': '<path d="M7 7l10 10M17 7L7 17"/>',
+  'status-rolled_back': '<path d="M8.5 5.5 4 10l4.5 4.5"/><path d="M4 10h9a6.5 6.5 0 0 1 0 13H8"/>',
+  'status-rolled_back_unhealthy':
     '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.4h.01"/>',
-  healed: '<path d="M12 6.5v11M6.5 12h11"/>',
-  heal_exhausted: '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.4h.01"/>',
-  queued: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3.2 2"/>',
-  blocked: '<circle cx="12" cy="12" r="8"/><path d="M6.3 6.3l11.4 11.4"/>',
-  removed: '<circle cx="12" cy="12" r="8"/><path d="M8 12h8"/>',
-  held: '<circle cx="12" cy="12" r="8"/><path d="M10 9v6M14 9v6"/>',
-};
+  'status-healed': '<path d="M12 6.5v11M6.5 12h11"/>',
+  'status-heal_exhausted':
+    '<path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4.5"/><path d="M12 17.4h.01"/>',
+  'status-queued': '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3.2 2"/>',
+  'status-blocked': '<circle cx="12" cy="12" r="8"/><path d="M6.3 6.3l11.4 11.4"/>',
+  'status-removed': '<circle cx="12" cy="12" r="8"/><path d="M8 12h8"/>',
+  'status-held': '<circle cx="12" cy="12" r="8"/><path d="M10 9v6M14 9v6"/>',
+  'action-search': '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/>',
+  'action-wrap':
+    '<path d="M4 6h16"/><path d="M4 12h13a3 3 0 0 1 0 6h-4"/><path d="M16 15l-3 3 3 3"/><path d="M4 18h6"/>',
+  'action-scroll': '<path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 20h14"/>',
+  'action-fs':
+    '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  'action-filter': '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
+  'action-logs':
+    '<path d="M5 6h14M5 11h14M5 16h9"/><circle cx="17" cy="16" r="1.4" fill="currentColor" stroke="none"/>',
+  'action-hook': '<path d="M15 5v7a4 4 0 0 1-8 0"/><path d="M4.5 10.5 7 13l2.5-2.5"/>',
+  'action-rollout': '<path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/>',
+  'action-link':
+    '<path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h6"/>',
+  'action-close': '<path d="M6 6l12 12M18 6L6 18"/>',
+  'action-jump': '<circle cx="12" cy="12" r="9"/><path d="M15.45 8.55l-2.1 4.8-4.8 2.1 2.1-4.8z"/>',
+  'action-check': '<path d="M5 13l4 4L19 7"/>',
+  'action-retry': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  'action-chevron': '<path d="M7.2 2.4l9.6 9.6-9.6 9.6"/>',
+  'meta-author': '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  'meta-time': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  'meta-commit': '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v5.8M12 15.2V21"/>',
+  'run-ship':
+    '<path d="M4 13h16l-2 4H6z"/><rect x="7.5" y="8" width="3.5" height="4" rx="0.5" stroke-width="1.7"/><rect x="13" y="8" width="3.5" height="4" rx="0.5" stroke-width="1.7"/><path d="M3 20q2-1.6 4 0t4 0 4 0 4 0"/>',
+  'health-warn':
+    '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h16.9a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
+  'notice-info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>',
+  'notice-warn':
+    '<path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+  'notice-ok': '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+});
 
-// Inline <svg> in currentColor; '' for statuses with no icon (deploying keeps its spinner).
-function statusIcon(status) {
-  const paths = STATUS_ICON_PATHS[status];
+// Inline <svg> in currentColor from the registry; the context sets the size through cls. '' for an unknown name.
+function iconHTML(name, cls) {
+  const paths = Object.prototype.hasOwnProperty.call(ICONS, name) ? ICONS[name] : '';
   if (!paths) return '';
   return (
-    '<svg class="badge-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    // eslint-disable-next-line no-restricted-syntax -- the one place an <svg is written
+    '<svg' +
+    (cls ? ' class="' + cls + '"' : '') +
+    ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     paths +
     '</svg>'
   );
+}
+
+// The badge icon of a status; '' for statuses with none (deploying keeps its spinner).
+function statusIcon(status) {
+  return iconHTML('status-' + status, 'badge-ico');
 }
 
 // One label per status (glossary): the audit views read the same text.
@@ -2000,6 +2038,8 @@ if (typeof module !== 'undefined' && module.exports) {
     EMPTY_STATES,
     filterEmptyText,
     statusIcon,
+    ICONS,
+    iconHTML,
     auditStatusLabel,
     auditCountText,
     phaseDuration,

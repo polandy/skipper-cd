@@ -129,7 +129,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
       'ok',
     );
     await expect(p.locator('[data-testid="detail-verdict"]')).toContainText('Its service is healthy.');
-    await expect(p.locator('[data-testid="detail-facts"] .dp-k')).toHaveText([
+    await expect(p.locator('[data-testid="detail-facts"] .eyebrow')).toHaveText([
       'Running',
       'Last deploy',
       'Health',

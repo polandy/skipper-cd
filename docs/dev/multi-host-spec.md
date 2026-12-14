@@ -132,7 +132,7 @@ no per-host reskin.
   palette of `HOST_COLOR_COUNT` (6) slots, defined **per theme** (`--host-0`
   … `--host-5`, dark and light) and kept **clear of the status hues**
   (success/failed/queued/rolled_back), applied to a small **host chip**
-  (`.host-mono`) — a colour-tinted **monogram** — at the head of each
+  (`.host-chip[data-size="inline"]`) — a colour-tinted **monogram** — at the head of each
   merged-feed row's stack cell, and to the host's pill in the filter drawer. A
   **labelled chip, deliberately not a dot: a dot already means deploy status
   here**, so the identity channel takes a different shape (`hostMonogram`:

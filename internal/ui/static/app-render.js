@@ -181,10 +181,8 @@ function changeAttributionHTML(fileChanges, path) {
   );
 }
 
-const personGlyph =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
-const clockGlyph =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>';
+const personGlyph = iconHTML('meta-author');
+const clockGlyph = iconHTML('meta-time');
 
 // Diff panel header; '' without commits; repoBase '' renders SHAs inert.
 function renderCommitHead(commits, repoBase) {
@@ -197,7 +195,7 @@ function renderCommitHead(commits, repoBase) {
   let html =
     '<div class="diff-head" data-testid="diff-head">' +
     `<div class="diff-commit">` +
-    `<svg class="commit-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v5.8M12 15.2V21"/></svg>` +
+    iconHTML('meta-commit', 'commit-glyph') +
     `<span class="dh-subject">${escapeHtml(head.subject || '')}</span></div>`;
   let line = '<div class="diff-meta-line">';
   if (multi) {
@@ -420,8 +418,7 @@ function healthHistoryHTML(phases, repoBase, nowMs, opts) {
 }
 
 // The logs icon opens a container log (ADR-0037); host (optional) tags a peer's button with data-clog-host so logs stream via the primary's peer proxy (ADR-0048).
-const CLOG_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6h14M5 11h14M5 16h9"/><circle cx="17" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>';
+const CLOG_ICON = iconHTML('action-logs');
 function clogBtnHTML(stack, service, host) {
   const label = service
     ? 'logs for ' + stack + ' / ' + service
@@ -430,14 +427,12 @@ function clogBtnHTML(stack, service, host) {
   return `<button class="clog-btn" type="button" data-testid="clog-btn" data-clog-stack="${escapeAttr(stack)}" data-clog-service="${escapeAttr(service || '')}"${hostAttr}${tapTipAttr(label)} aria-label="${escapeAttr(label)}">${CLOG_ICON}</button>`;
 }
 
-const HOOK_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5v7a4 4 0 0 1-8 0"/><path d="M4.5 10.5 7 13l2.5-2.5"/></svg>';
+const HOOK_ICON = iconHTML('action-hook');
 function hookCount(hooks) {
   return (hooks.pre_deploy || []).length + (hooks.post_deploy || []).length;
 }
 
-const ROLLOUT_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/></svg>';
+const ROLLOUT_ICON = iconHTML('action-rollout');
 // Services a stack's zero-downtime rollout cuts over (ADR-0040); 0 when it declares none.
 function rolloutCount(rollout) {
   return rollout && rollout.services ? rollout.services.length : 0;
@@ -500,13 +495,22 @@ function rosterRowCellsHTML(m) {
   );
 }
 
+function hostColorAttr(slot) {
+  return slot === undefined ? '' : ' data-host-color="' + slot + '"';
+}
+
+// The drawer form of the host chip: the full name, not a button.
+function hostTagHTML(hostName, slot) {
+  return `<span class="host-chip" data-size="tag"${hostColorAttr(slot)}><span class="host-name">${escapeHtml(hostName)}</span></span>`;
+}
+
 // Colour-tinted host monogram (a labelled chip: a dot already means deploy status); empty on a single-host instance, CSS shows it only with more than one host in view.
 function hostChipHTML(hostName, slot) {
   if (!hostName) return '';
-  const attr = slot === undefined ? '' : ' data-host-color="' + slot + '"';
+  const attr = hostColorAttr(slot);
   // title for hover, data-taptip for touch; role/aria-label name it; it stays out of the tab order (the Hosts drawer filters by keyboard).
   return (
-    '<span class="host-mono" role="button" tabindex="-1" aria-label="Filter view to host ' +
+    '<span class="host-chip" data-size="inline" role="button" tabindex="-1" aria-label="Filter view to host ' +
     escapeAttr(hostName) +
     '"' +
     attr +
@@ -517,8 +521,7 @@ function hostChipHTML(hostName, slot) {
   );
 }
 
-const LINK_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h6"/></svg>';
+const LINK_ICON = iconHTML('action-link');
 
 // Stacks-row Version cell: the running version of the service the stack is named after, plus a muted "+N"; the full list lives in the containers panel.
 // health is empty while none exists (parked, stopped, first poll pending). A service with an available update (ADR-0054) outranks the lead, so the header badge count matches the list (see rosterVersion).
@@ -742,8 +745,7 @@ function autosyncRowHTML(entry, pos, item, nowMs) {
   );
 }
 
-const SHIP_ICON =
-  '<svg class="ds-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13h16l-2 4H6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="7.5" y="8" width="3.5" height="4" rx="0.5" stroke="currentColor" stroke-width="1.7"/><rect x="13" y="8" width="3.5" height="4" rx="0.5" stroke="currentColor" stroke-width="1.7"/><path d="M3 20q2-1.6 4 0t4 0 4 0 4 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const SHIP_ICON = iconHTML('run-ship', 'ds-ico');
 
 // Caps the names so a long run does not widen the header.
 function nextTrailHTML(up) {
@@ -821,8 +823,7 @@ function runListHTML(active, up) {
   return rows.length ? rows.join('') : emptyStateHTML('runNone');
 }
 
-const WARN_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h16.9a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>';
+const WARN_ICON = iconHTML('health-warn');
 
 function beaconPopHTML(att, incidentN) {
   const incidents =
@@ -962,7 +963,7 @@ function diffPanelHTML(diffs, commits, meta, repoBase) {
         return (
           `<div class="diff-file-section">` +
           `<div class="diff-file-header${singleFile ? ' expanded' : ''}">` +
-          `<svg viewBox="0 0 10 10"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>` +
+          iconHTML('action-chevron') +
           `<span>${escapeHtml(name)}</span>${diffStatHTML(diffs[f])}${changeAttributionHTML(fileChanges, f)}</div>` +
           `<div class="diff-content">${diffContentHTML(diffs[f])}</div>` +
           `</div>`
@@ -1199,10 +1200,8 @@ function clogSvcsHTML(services, selected) {
 
 // Detail panel (docs/dev/ui-redesign-plan.md §3.2); app-roster.js resolves state and wires clicks (controls carry data-action).
 
-const CLOSE_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-const JUMP_ICON =
-  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M10.3 5.7l-1.4 3.2-3.2 1.4 1.4-3.2z" stroke-linejoin="round"/></svg>';
+const CLOSE_ICON = iconHTML('action-close');
+const JUMP_ICON = iconHTML('action-jump');
 
 // Rollout panel (ADR-0040); reuses the hooks panel's bound frame; the DOM wrapper is createRolloutPanel (app-panels.js).
 function rolloutPanelHTML(stack, rollout) {
@@ -1213,7 +1212,7 @@ function rolloutPanelHTML(stack, rollout) {
     })
     .join('');
   return (
-    `<div class="hooks-head"><span class="hk-stack">${escapeHtml(stack)}</span><span class="hk-label">rollout services</span></div>` +
+    `<div class="hooks-head"><span class="hk-stack">${escapeHtml(stack)}</span><span class="eyebrow">rollout services</span></div>` +
     `<div class="hooks-group"><div class="hk-title">services<span class="hk-num">${services.length}</span></div>${lines}</div>`
   );
 }
@@ -1248,17 +1247,12 @@ function tapTipAttr(text) {
   return text ? ` data-taptip title="${escapeAttr(text)}"` : '';
 }
 
-const NOTICE_SVG = (paths) =>
-  `<svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const NOTICE_TRIANGLE = NOTICE_SVG(
-  '<path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
-);
 // warn and danger share the triangle, as the two worst statuses do.
 const NOTICE_ICONS = Object.freeze({
-  info: NOTICE_SVG('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>'),
-  warn: NOTICE_TRIANGLE,
-  ok: NOTICE_SVG('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),
-  danger: NOTICE_TRIANGLE,
+  info: iconHTML('notice-info', 'notice-ico'),
+  warn: iconHTML('notice-warn', 'notice-ico'),
+  ok: iconHTML('notice-ok', 'notice-ico'),
+  danger: iconHTML('notice-warn', 'notice-ico'),
 });
 
 // THE notice (K12): icon · text · [action] · [×]. opts: tone (info|warn|ok|danger), action (button HTML), dismiss, testid, attrs (raw, escaped by the caller).
@@ -1433,7 +1427,7 @@ function verdictHTML(lines, stack, opts) {
 function factsHTML(facts) {
   const cells = facts
     .map(function (f) {
-      return `<div class="dp-fact${f.wide ? ' dp-fact-wide' : ''}"><div class="dp-k">${escapeHtml(f.label)}</div><div class="dp-fv">${f.html}</div></div>`;
+      return `<div class="dp-fact${f.wide ? ' dp-fact-wide' : ''}"><div class="eyebrow">${escapeHtml(f.label)}</div><div class="dp-fv">${f.html}</div></div>`;
     })
     .join('');
   return `<div class="dp-facts" data-testid="detail-facts">${cells}</div>`;
@@ -1699,6 +1693,7 @@ if (typeof module !== 'undefined' && module.exports) {
     hookCount,
     rolloutCount,
     hostChipHTML,
+    hostTagHTML,
     rosterVersionInnerHTML,
     rosterVersionCellHTML,
     rosterUpdateChipHTML,
