@@ -278,8 +278,16 @@ test.describe('design-system eyebrow, host chip and icons', () => {
     expect(slot).not.toBeNull();
     const inline = page.locator(`.host-chip[data-size="inline"][data-host-color="${slot}"]`).first();
     await expect(inline).toBeAttached();
-    const paint = (l: typeof tag) => l.evaluate((e) => ({ color: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor }));
-    expect(await paint(tag)).toEqual(await paint(inline));
+    // One in-page read of both chips: a re-render between two separate reads detaches a node and its computed style comes back empty.
+    const paints = await page.evaluate((s) => {
+      const paint = (e: Element | null) => (e ? { color: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor } : null);
+      return {
+        tag: paint(document.querySelector(`[data-testid="hosts-drawer"] .host-chip[data-size="tag"][data-host-color="${s}"]`)),
+        inline: paint(document.querySelector(`.host-chip[data-size="inline"][data-host-color="${s}"]`)),
+      };
+    }, slot);
+    expect(paints.tag?.bg).toMatch(/^color\(srgb|^rgb/);
+    expect(paints.inline).toEqual(paints.tag);
     const icons = await page.evaluate(() =>
       [...document.querySelectorAll<SVGElement>('svg.badge-ico')].map((i) => i.getAttribute('viewBox') + '|' + i.getAttribute('stroke-width') + '|' + i.getAttribute('aria-hidden')),
     );
