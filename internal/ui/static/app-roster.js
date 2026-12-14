@@ -697,15 +697,19 @@ App.roster = (function () {
     const stack = btn.dataset.retryStack;
     const line = btn.closest('.dp-v');
     const msg = line && line.querySelector('[data-testid="retry-msg"]');
+    const label = btn.querySelector('.btn-lbl');
+    function busy(on) {
+      btn.disabled = on;
+      btn.toggleAttribute('aria-busy', on);
+      label.textContent = on ? RETRY_BUSY_LABEL : RETRY_LABEL;
+    }
     function refused(text) {
       if (msg) msg.textContent = text;
-      btn.disabled = false;
-      btn.textContent = RETRY_LABEL;
+      busy(false);
     }
     App.chrome.uiNote('debug', 'retry: requesting', stack);
     if (msg) msg.textContent = '';
-    btn.disabled = true;
-    btn.textContent = RETRY_BUSY_LABEL;
+    busy(true);
     fetch('/api/stacks/' + encodeURIComponent(stack) + '/retry', { method: 'POST' })
       .then(function (r) {
         if (r.ok) return;
@@ -792,7 +796,7 @@ App.roster = (function () {
       return;
     }
     // Retry a held change (ADR-0062), the held verdict's action.
-    const retryB = e.target.closest('.retry-btn');
+    const retryB = e.target.closest('[data-retry-stack]');
     if (retryB) {
       retryHeld(retryB);
       return;

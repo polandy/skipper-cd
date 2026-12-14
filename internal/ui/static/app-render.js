@@ -305,8 +305,16 @@ function healthStripHTML(phases, nowMs) {
   return html + '</div>';
 }
 
+// The fold toggle swaps a folded history for its raw list (app-panels.js); its label flips between data-label and data-fold-label.
+function foldToggleHTML(testid, controls, label, foldLabel) {
+  return btnHTML(label, {
+    size: 'sm',
+    attrs: ` data-fold-toggle data-testid="${testid}" aria-expanded="false"${controls} data-label="${escapeAttr(label)}" data-fold-label="${escapeAttr(foldLabel)}"`,
+  });
+}
+
 // One service's status timeline (ADR-0031): the strip, then folded phase items (foldPhases); incidents stay line-by-line.
-// The raw list sits behind `.hp-fold-toggle` (app-panels.js) when folding collapsed anything. '' when the watchdog is off or only a baseline phase exists.
+// The raw list sits behind the fold toggle (app-panels.js) when folding collapsed anything. '' when the watchdog is off or only a baseline phase exists.
 // repoBase: the timeline may belong to a peer; opts: {onDemand} also folds idle cycles, {id} is a page-unique slug for aria-controls.
 function healthHistoryHTML(phases, repoBase, nowMs, opts) {
   if (!phases || phases.length < 2) return '';
@@ -392,7 +400,12 @@ function healthHistoryHTML(phases, repoBase, nowMs, opts) {
     const rawID = o.id ? `hp-raw-${o.id}` : '';
     const controls = rawID ? ` aria-controls="${escapeAttr(rawID)}"` : '';
     html +=
-      `<button class="hp-fold-toggle" type="button" data-testid="health-fold-toggle" aria-expanded="false"${controls} data-label="all ${phases.length} phases" data-fold-label="fold routine cycles">all ${phases.length} phases</button>` +
+      foldToggleHTML(
+        'health-fold-toggle',
+        controls,
+        `all ${phases.length} phases`,
+        'fold routine cycles',
+      ) +
       `<div class="hp-raw"${rawID ? ` id="${escapeAttr(rawID)}"` : ''}>` +
       phases
         .map(function (p, i) {
@@ -1151,9 +1164,12 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
   const controls = rawID ? ` aria-controls="${escapeAttr(rawID)}"` : '';
   return (
     `<div class="ap-history"><div class="ap-folded">${folded}</div>` +
-    `<button class="hp-fold-toggle" type="button" data-testid="audit-fold-toggle" ` +
-    `aria-expanded="false"${controls} data-label="all ${records.length} deploys" ` +
-    `data-fold-label="fold routine outcomes">all ${records.length} deploys</button>` +
+    foldToggleHTML(
+      'audit-fold-toggle',
+      controls,
+      `all ${records.length} deploys`,
+      'fold routine outcomes',
+    ) +
     `<div class="ap-raw"${rawID ? ` id="${escapeAttr(rawID)}"` : ''}>${rows(records, false)}</div>` +
     `</div>`
   );
@@ -1200,13 +1216,36 @@ function rolloutPanelHTML(stack, rollout) {
   );
 }
 
+// The one button (K9): variant secondary (default), primary or ghost; tone warn; size sm marks a dense cluster.
+// o.attrs is a raw attribute string, already escaped by the caller; o.extra is trailing HTML; o.href renders a link.
+function btnHTML(label, opts) {
+  const o = opts || {};
+  const data =
+    ` data-variant="${escapeAttr(o.variant || 'secondary')}"` +
+    (o.tone ? ` data-tone="${escapeAttr(o.tone)}"` : '') +
+    (o.size ? ` data-size="${escapeAttr(o.size)}"` : '') +
+    (o.iconOnly ? ` aria-label="${escapeAttr(label)}"` : '') +
+    (o.attrs || '');
+  const inner =
+    (o.icon || '') +
+    (o.iconOnly ? '' : `<span class="btn-lbl">${escapeHtml(label)}</span>`) +
+    (o.extra || '');
+  if (o.href) return `<a class="btn"${data} href="${escapeAttr(o.href)}">${inner}</a>`;
+  return `<button type="button" class="btn"${data}>${inner}</button>`;
+}
+
 // attrs is the raw attribute string, already escaped by the caller.
-function detailActionHTML(action, testid, attrs, icon, label, extra) {
-  return `<button class="dp-act" type="button" data-action="${action}" data-testid="${testid}"${attrs}>${icon}<span class="dp-lbl">${label}</span>${extra || ''}</button>`;
+function detailActionHTML(action, testid, attrs, icon, label, extra, variant) {
+  return btnHTML(label, {
+    variant,
+    icon,
+    extra,
+    attrs: ` data-action="${action}" data-testid="${testid}"${attrs}`,
+  });
 }
 
 // A head action is an icon button in the side column, so its name rides aria-label.
-function headActionHTML(action, testid, attrs, icon, label, extra) {
+function headActionHTML(action, testid, attrs, icon, label, extra, variant) {
   return detailActionHTML(
     action,
     testid,
@@ -1214,13 +1253,15 @@ function headActionHTML(action, testid, attrs, icon, label, extra) {
     icon,
     label,
     extra,
+    variant,
   );
 }
 
 function detailAppLinkHTML(links) {
   if (!links || !links.length) return '';
   if (links.length === 1) {
-    return `<span class="link-wrap"><a class="dp-act" data-action="app" data-testid="app-link-btn" href="${escapeAttr('https://' + links[0])}" target="_blank" rel="noopener" title="${escapeAttr('Open ' + links[0])}" aria-label="Open app">${LINK_ICON}<span class="dp-lbl">Open app</span></a></span>`;
+    const attrs = ` data-action="app" data-testid="app-link-btn" target="_blank" rel="noopener" title="${escapeAttr('Open ' + links[0])}" aria-label="Open app"`;
+    return `<span class="link-wrap">${btnHTML('Open app', { icon: LINK_ICON, attrs, href: 'https://' + links[0] })}</span>`;
   }
   const items = links
     .map(function (h) {
@@ -1278,9 +1319,16 @@ function detailHeadHTML(m) {
       ` data-jump-view="${escapeAttr(view)}" data-jump-stack="${stack}" title="${JUMP_LABEL[view]}"`,
       JUMP_ICON,
       JUMP_LABEL[view],
+      '',
+      'ghost',
     );
   }
-  actions += `<button class="dp-act dp-close" type="button" data-action="close" data-testid="detail-close" title="Close" aria-label="${escapeAttr('Close ' + m.stack)}">${CLOSE_ICON}</button>`;
+  actions += btnHTML('Close ' + m.stack, {
+    variant: 'ghost',
+    icon: CLOSE_ICON,
+    iconOnly: true,
+    attrs: ' data-action="close" data-testid="detail-close" title="Close"',
+  });
   return (
     '<div class="dp-head">' +
     `<div class="dp-title">${stackIconHTML()}<span class="dp-name" title="${stack}">${escapeHtml(m.stack)}</span>${m.host || ''}${m.badge || ''}${m.meta ? `<span class="dp-meta">${escapeHtml(m.meta)}</span>` : ''}</div>` +
@@ -1305,7 +1353,10 @@ function verdictHTML(lines, stack, opts) {
       let action = '';
       let msg = '';
       if (l.action && l.action.kind === 'retry' && o.canRetry) {
-        action = `<button type="button" class="retry-btn" data-testid="retry-btn" data-retry-stack="${escapeAttr(stack)}">Retry once</button>`;
+        action = btnHTML('Retry once', {
+          tone: 'warn',
+          attrs: ` data-testid="retry-btn" data-retry-stack="${escapeAttr(stack)}"`,
+        });
         msg = '<div class="dp-v-msg" role="status" data-testid="retry-msg"></div>';
       } else if (l.action && l.action.kind === 'rollback') {
         const id = l.action.id ? ` data-rollback-id="${escapeAttr(l.action.id)}"` : '';
@@ -1640,6 +1691,7 @@ if (typeof module !== 'undefined' && module.exports) {
     auditRowsHTML,
     clogSvcsHTML,
     detailHeadHTML,
+    btnHTML,
     verdictHTML,
     factsHTML,
     tabsHTML,

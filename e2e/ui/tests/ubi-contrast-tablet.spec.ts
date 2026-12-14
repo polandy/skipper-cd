@@ -121,3 +121,127 @@ test('UBI3: every visible text uses a type-scale size and weight', async ({ page
   expect(stacks.checked).toBeGreaterThan(20);
   expect(stacks.off).toEqual([]);
 });
+
+// UBI4–UBI6 — the button component (K9/K10, design-system slice S9) on a held change with the first-run tour showing.
+// Buttons of other components (header controls, chips, pills, tabs, switches, menu and list items) are named here; every other visible button must be a .btn.
+const OTHER_COMPONENTS = [
+  'header button', // header controls (P8)
+  '.dp-tab', '.dp-more-btn', // tabs (K17)
+  '.filter-toggle', '.vo-theme-opt', // toggle (K14), options menu (K15)
+  '.clog-chip', '.clog-tail button', '.clog-btn', '.files-pill', '.commits-pill', // chips and pills (K4/K5)
+  '.empty-action', '.stack-filter-clear', '.hosts-all-btn', '.orphans-head', '.clog-newpill', // empty state (K13), fields, lists
+  '.beacon-item', '.attention-row', // attention menu (K15)
+].join(', ');
+
+async function strayButtons(page: Page): Promise<{ checked: number; stray: string[] }> {
+  return page.evaluate((others) => {
+    const visible = [...document.querySelectorAll<HTMLElement>('button')].filter((b) => b.checkVisibility({ visibilityProperty: true }));
+    const stray = visible
+      .filter((b) => !b.classList.contains('btn') && !b.matches(others))
+      .map((b) => `${b.className || '(no class)'} "${(b.textContent ?? '').trim().slice(0, 20)}"`);
+    return { checked: visible.filter((b) => b.classList.contains('btn')).length, stray };
+  }, OTHER_COMPONENTS);
+}
+
+test.describe('design-system buttons', () => {
+  test.use({ startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } }, seedTourSeen: false });
+
+  // Startup deploys, the next up fails and rolls back, so the deploy detail offers Retry; the fresh browser shows the tour.
+  async function holdAndOpen(page: Page, skipper: import('../fixtures/harness').Skipper): Promise<void> {
+    // Reduced motion: no new-row scale or panel slide while a box is measured.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="deploy-row"][data-stack="web"][data-status="success"]')).toHaveCount(1);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await page.locator('[data-testid="deploy-row"][data-stack="web"][data-status="rolled_back"]').click();
+    await expect(page.locator('[data-testid="detail-panel"] [data-testid="retry-btn"]')).toBeEnabled();
+    await expect(page.locator('[data-testid="header-tour"]')).toBeVisible();
+  }
+
+  // UBI4 — every visible button is a .btn or belongs to a named other component; the tour dismiss is the × of K10.
+  test('UBI4: every visible button is a .btn or a named other component', async ({ page, skipper }) => {
+    await holdAndOpen(page, skipper);
+    const detail = await strayButtons(page);
+    expect(detail.checked).toBeGreaterThanOrEqual(4);
+    expect(detail.stray).toEqual([]);
+    const dismiss = page.locator('[data-testid="header-tour-dismiss"]');
+    await expect(dismiss).toHaveText('×');
+    await expect(dismiss).toHaveAttribute('aria-label', 'Dismiss');
+    await expect(dismiss).toHaveClass(/\bbtn\b.*\bdismiss\b|\bdismiss\b.*\bbtn\b/);
+
+    await page.locator('[data-testid="autosync-btn"]').click();
+    await expect(page.locator('[data-testid="autosync-drawer"] [data-testid="drawer-close"]')).toBeVisible();
+    const drawer = await strayButtons(page);
+    expect(drawer.checked).toBeGreaterThanOrEqual(5);
+    expect(drawer.stray).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await page.locator('[data-testid="view-toggle"] button[data-view="logs"]').click();
+    await expect(page.locator('[data-testid="log-wrap"]')).toBeVisible();
+    const logs = await strayButtons(page);
+    expect(logs.checked).toBeGreaterThanOrEqual(3);
+    expect(logs.stray).toEqual([]);
+  });
+
+  // UBI6 — keyboard focus on Retry and the tour dismiss draws the one global ring in --accent.
+  test('UBI6: Retry and the tour dismiss take the global accent focus ring', async ({ page, skipper }) => {
+    await holdAndOpen(page, skipper);
+    const accent = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      document.body.append(probe);
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
+    });
+    for (const sel of ['[data-testid="detail-panel"] [data-testid="retry-btn"]', '[data-testid="header-tour-dismiss"]']) {
+      const ring = await page.locator(sel).evaluate((el: HTMLElement) => {
+        el.focus({ focusVisible: true });
+        const cs = getComputedStyle(el);
+        return { visible: el.matches(':focus-visible'), style: cs.outlineStyle, color: cs.outlineColor };
+      });
+      expect(ring, sel).toEqual({ visible: true, style: 'solid', color: accent });
+    }
+  });
+
+  test.describe('touch', () => {
+    test.use({ hasTouch: true });
+
+    // UBI5 — under pointer: coarse a free-standing .btn is at least 44×44px, a dense one has a ≥24px ::after hit area.
+    test('UBI5: free-standing buttons are 44px and dense ones keep a 24px hit area on touch', async ({ page, skipper }) => {
+      await holdAndOpen(page, skipper);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const measure = () =>
+        page.evaluate(() => {
+          const visible = [...document.querySelectorAll<HTMLElement>('.btn')].filter((b) => b.checkVisibility({ visibilityProperty: true }));
+          const label = (b: HTMLElement) => b.dataset.testid ?? b.getAttribute('aria-label') ?? b.textContent.trim();
+          const small: string[] = [];
+          let free = 0, dense = 0;
+          for (const b of visible) {
+            if (b.dataset.size === 'sm') {
+              dense++;
+              const a = getComputedStyle(b, '::after');
+              const w = Math.max(parseFloat(a.width) || 0, parseFloat(a.minWidth) || 0);
+              const h = Math.max(parseFloat(a.height) || 0, parseFloat(a.minHeight) || 0);
+              if (a.content === 'none' || w < 24 || h < 24) small.push(`${label(b)} ::after ${w}x${h}`);
+            } else {
+              free++;
+              const r = b.getBoundingClientRect();
+              if (r.width < 44 || r.height < 44) small.push(`${label(b)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+            }
+          }
+          return { free, dense, small };
+        });
+      const detail = await measure();
+      expect(detail.free).toBeGreaterThanOrEqual(4);
+      expect(detail.small).toEqual([]);
+
+      await page.locator('[data-testid="view-toggle"] button[data-view="logs"]').click();
+      await expect(page.locator('[data-testid="log-wrap"]')).toBeVisible();
+      const logs = await measure();
+      expect(logs.dense).toBeGreaterThanOrEqual(3);
+      expect(logs.small).toEqual([]);
+    });
+  });
+});

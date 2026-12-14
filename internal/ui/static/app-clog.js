@@ -255,28 +255,48 @@ App.clog = (function () {
       '</span></span>' +
       '<span class="clog-live" data-testid="clog-live" role="button" tabindex="0" title="Live — click to pause"><span class="clog-dot"></span><span class="clog-ltxt">live</span></span>' +
       '<span class="clog-grow"></span>' +
-      '<button class="clog-tool" data-clog="search" type="button" title="Search in log">' +
-      CLOG_ICONS.search +
-      '</button>' +
+      btnHTML('Search in log', {
+        variant: 'ghost',
+        size: 'sm',
+        icon: CLOG_ICONS.search,
+        iconOnly: true,
+        attrs: ' data-clog="search" aria-pressed="false" title="Search in log"',
+      }) +
       (hasServiceFilter()
-        ? '<button class="clog-tool" data-clog="svcfilter" type="button" title="Filter by service">' +
-          CLOG_ICONS.filter +
-          '</button>'
+        ? btnHTML('Filter by service', {
+            variant: 'ghost',
+            size: 'sm',
+            icon: CLOG_ICONS.filter,
+            iconOnly: true,
+            attrs: ' data-clog="svcfilter" aria-pressed="false" title="Filter by service"',
+          })
         : '') +
-      '<button class="clog-tool" data-clog="wrap" type="button" title="Wrap long lines">' +
-      CLOG_ICONS.wrap +
-      '</button>' +
-      '<button class="clog-tool on" data-clog="scroll" type="button" title="Auto-scroll — follow the tail">' +
-      CLOG_ICONS.scroll +
-      '</button>' +
+      btnHTML('Wrap long lines', {
+        variant: 'ghost',
+        size: 'sm',
+        icon: CLOG_ICONS.wrap,
+        iconOnly: true,
+        attrs: ' data-clog="wrap" aria-pressed="false" title="Wrap long lines"',
+      }) +
+      btnHTML('Auto-scroll — follow the tail', {
+        variant: 'ghost',
+        size: 'sm',
+        icon: CLOG_ICONS.scroll,
+        iconOnly: true,
+        attrs: ' data-clog="scroll" aria-pressed="true" title="Auto-scroll — follow the tail"',
+      }) +
       '<span class="clog-tail" data-testid="clog-tail">' +
       '<button data-tail="50" type="button">50</button>' +
       '<button data-tail="200" class="active" type="button">200</button>' +
       '<button data-tail="1000" type="button">1000</button>' +
       '</span>' +
-      '<button class="clog-tool" data-clog="fs" type="button" title="Fullscreen">' +
-      CLOG_ICONS.fs +
-      '</button>' +
+      btnHTML('Fullscreen', {
+        variant: 'ghost',
+        size: 'sm',
+        icon: CLOG_ICONS.fs,
+        iconOnly: true,
+        attrs: ' data-clog="fs" aria-pressed="false" title="Fullscreen"',
+      }) +
       '</div>' +
       svcRowHTML() +
       '<div class="clog-search clog-hide" data-testid="clog-search"><span class="clog-sic">' +
@@ -303,23 +323,24 @@ App.clog = (function () {
         live.click();
       }
     });
-    panel.querySelectorAll('.clog-tool[data-clog]').forEach(function (b) {
+    panel.querySelectorAll('[data-clog]').forEach(function (b) {
       b.addEventListener('click', function () {
         const k = b.dataset.clog;
         if (k === 'wrap') {
-          b.classList.toggle('on', body.classList.toggle('wrap'));
+          press(b, body.classList.toggle('wrap'));
         } else if (k === 'scroll') {
-          follow = b.classList.toggle('on');
+          follow = b.getAttribute('aria-pressed') !== 'true';
+          press(b, follow);
           if (follow) toBottom();
         } else if (k === 'fs') {
           fullscreen(!panel.classList.contains('clog-fullscreen'));
         } else if (k === 'svcfilter') {
           const row = panel.querySelector('.clog-svcs');
-          if (row) b.classList.toggle('on', row.classList.toggle('clog-hide') === false);
+          if (row) press(b, row.classList.toggle('clog-hide') === false);
         } else if (k === 'search') {
           const box = panel.querySelector('.clog-search');
           const show = box.classList.toggle('clog-hide') === false;
-          b.classList.toggle('on', show);
+          press(b, show);
           const inp = box.querySelector('input');
           if (show) inp.focus();
           else {
@@ -361,9 +382,13 @@ App.clog = (function () {
     });
   }
 
+  function press(b, on) {
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
   // <main> is its own stacking context (z-index:1), so a high z-index can't lift a fullscreen overlay above the sticky header; reparent to <body>, leaving a placeholder for exit.
   function fullscreen(on) {
-    const b = panel.querySelector('.clog-tool[data-clog="fs"]');
+    const b = panel.querySelector('[data-clog="fs"]');
     if (on) {
       if (!fsHolder) {
         fsHolder = document.createComment('clog-fs');
@@ -371,12 +396,12 @@ App.clog = (function () {
         document.body.appendChild(panel);
       }
       panel.classList.add('clog-fullscreen');
-      if (b) b.classList.add('on');
+      if (b) press(b, true);
       toBottom();
       return;
     }
     panel.classList.remove('clog-fullscreen');
-    if (b) b.classList.remove('on');
+    if (b) press(b, false);
     if (fsHolder && fsHolder.parentNode) {
       fsHolder.replaceWith(panel);
       fsHolder = null;
@@ -527,10 +552,10 @@ App.clog = (function () {
         return;
       if (e.key === 'Escape' || e.key.length !== 1 || e.key === ' ') return;
       const box = panel.querySelector('.clog-search');
-      const searchBtn = panel.querySelector('.clog-tool[data-clog="search"]');
+      const searchBtn = panel.querySelector('[data-clog="search"]');
       if (box.classList.contains('clog-hide')) {
         box.classList.remove('clog-hide');
-        if (searchBtn) searchBtn.classList.add('on');
+        if (searchBtn) press(searchBtn, true);
       }
       input.focus();
       input.value += e.key; // focus mid-keydown doesn't reliably route the char

@@ -361,3 +361,47 @@ test('every opacity after the token marker is 0, 1 or one of 0.3 / 0.5 / 0.62 / 
   const bad = declValues('opacity').filter((v) => !/^(0|1|0\.3|0\.5|0\.62|0\.72)$/.test(v));
   assert.deepEqual(bad, []);
 });
+
+// Button (S9): one .btn component; the parallel families, their own focus rings and per-family touch rules are gone.
+const MERGED_BUTTON_CLASSES = [
+  'dp-act', 'retry-btn', 'le-retry', 'update-banner-reload', 'header-tour-dismiss', 'hp-fold-toggle', 'clog-tool',
+  'drawer-close', 'theme-notice-close', 'update-banner-close', 'dp-close',
+];
+const uiSources = () =>
+  fs
+    .readdirSync(__dirname)
+    .filter((f) => /^app-.*\.js$/.test(f) && !f.endsWith('.test.js'))
+    .concat('index.html', 'app.css')
+    .map((f) => [f, fs.readFileSync(path.join(__dirname, f), 'utf8')]);
+
+test('the merged button and close classes no longer exist in the UI sources', () => {
+  const left = [];
+  for (const [f, src] of uiSources()) {
+    for (const c of MERGED_BUTTON_CLASSES) {
+      const asClass = new RegExp(`\\.${c}(?![\\w-])|class="[^"]*\\b${c}(?![\\w-])`);
+      if (asClass.test(stripComments(src))) left.push(`${f}: ${c}`);
+    }
+  }
+  assert.deepEqual(left, []);
+});
+
+test('no .btn rule sets its own focus ring: the global ring is the only one', () => {
+  const own = [...stripComments(rawCss).matchAll(/([^{}]*\.btn[^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)]
+    .filter((m) => /outline/.test(m[2]))
+    .map((m) => m[1].trim());
+  assert.deepEqual(own, []);
+});
+
+test('one pointer: coarse rule lifts every free-standing .btn and tab to 44px', () => {
+  const all = stripComments(rawCss);
+  const blocks = [...all.matchAll(/@media \(pointer: coarse\)\s*\{([\s\S]*?\})\s*\}/g)];
+  assert.equal(blocks.length, 1, 'exactly one pointer: coarse block');
+  assert.match(blocks[0][1], /\.btn:not\(\[data-size="sm"\]\)[^{]*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px/);
+});
+
+test('a dense .btn keeps a 24px hit area through ::after', () => {
+  assert.match(
+    stripComments(rawCss),
+    /\.btn\[data-size="sm"\]::after[^{]*\{[^}]*min-width:\s*24px;\s*min-height:\s*24px/,
+  );
+});

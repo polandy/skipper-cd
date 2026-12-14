@@ -884,7 +884,7 @@ App.deploys = (function () {
       };
 
       panel.addEventListener('click', function (e) {
-        const retryB = e.target.closest('.retry-btn');
+        const retryB = e.target.closest('[data-retry-stack]');
         if (retryB) {
           App.roster.retryHeld(retryB);
           return;

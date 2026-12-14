@@ -93,7 +93,7 @@ test('UAA6: a drawer closes from its close button and returns focus', async ({ p
 test('UAA8: every detail head action carries an aria-label', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await page.locator('[data-testid="deploy-row"][data-stack="web"] .row-toggle').click();
-  const acts = page.locator('[data-testid="detail-panel"][data-kind="deploy"] .dp-head .dp-act');
+  const acts = page.locator('[data-testid="detail-panel"][data-kind="deploy"] .dp-head .btn');
   await expect(acts.first()).toBeVisible();
   const labels = await acts.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   expect(labels.length).toBeGreaterThanOrEqual(2);
@@ -122,8 +122,8 @@ test.describe('UAA7: touch targets', () => {
 
     await page.locator('[data-testid="deploy-row"][data-stack="web"] .row-toggle').click();
     const panel = page.locator('[data-testid="detail-panel"][data-kind="deploy"]');
-    await expect(panel.locator('.dp-act').first()).toBeVisible();
-    for (const h of await heights(page, '[data-testid="detail-panel"] .dp-act'))
+    await expect(panel.locator('.dp-actions .btn').first()).toBeVisible();
+    for (const h of await heights(page, '[data-testid="detail-panel"] .dp-actions .btn'))
       expect(h).toBeGreaterThanOrEqual(44);
     for (const h of await heights(page, '[data-testid="detail-panel"] .dp-tab'))
       expect(h).toBeGreaterThanOrEqual(44);

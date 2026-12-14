@@ -1369,10 +1369,10 @@ overlays leave the rendered pixels unchanged); the 44px touch-screen targets do
   `Close`; opening still focuses `global-switch` (not the close button), and
   `Enter` on the close button closes the drawer and returns focus to `autosync-btn`.
 - **UAA7 — Touch targets.** Under `hasTouch` (so `pointer: coarse` matches — the
-  test asserts it), every `.dp-act` and `.dp-tab` of an open deploy detail and the
+  test asserts it), every head action (`.dp-actions .btn`) and `.dp-tab` of an open deploy detail and the
   drawer close button measure at least 44px.
 - **UAA8 — Head action names.** In an open deploy detail every icon-only head
-  action (`.dp-head .dp-act`) carries a non-empty `aria-label`, and the
+  action (`.dp-head .btn`) carries a non-empty `aria-label`, and the
   `jump-btn` label starts with `Show in `.
 
 ### 4.29 UI — Maske AB: Always-visible search trigger (T3.11)
@@ -1476,7 +1476,7 @@ why §5 needed no baseline churn.
   yet marked `header-tour-seen`. The view switch has **no** caption — its buttons
   carry their own labels at this width — which the test asserts positively, so
   the caption row cannot creep back and double-label them.
-- **UAG2 — Got it dismisses and persists.** Clicking **Got it** hides the banner
+- **UAG2 — The × dismisses and persists.** Clicking the dismiss `×` hides the banner
   and captions, marks `<html>.header-tour-seen`, and sets `headerTourSeen='1'`; a
   reload of the same context never re-shows the tour.
 - **UAG3 — Esc dismisses.** Pressing `Esc` is an equivalent dismiss (a keyboard
@@ -2438,7 +2438,7 @@ empty page and cannot see the repeat.)
   request `502` (fatal to `EventSource`), so the page reopens the stream itself;
   the request it makes carries `?lastEventId=<n>` and the rows stay at three.
 
-### 4.62 UI — Maske BI: light-theme contrast, the 820 px version chip and the type scale
+### 4.62 UI — Maske BI: light-theme contrast, the 820 px version chip, the type scale and the button
 
 `ubi-contrast-tablet.spec.ts`. The light theme took orange and green text from
 the same tones it uses as surfaces, and at 820 px a long image tag pushed the
@@ -2457,6 +2457,24 @@ roster's `+n` counter out of its cell.
   computes a font size from the `--fs-*` scale (10, 11, 12, 13, 15, 18px) and a
   weight of 400, 500 or 600; more than twenty elements are checked per view, so
   an empty page cannot pass.
+
+UBI4–UBI6 run on a held change (startup up succeeds, the next up fails and rolls
+back, so the deploy detail offers Retry) in a fresh browser (the first-run tour
+shows), with reduced motion so no entry animation scales a measured box.
+
+- **UBI4 — Every visible button is a `.btn`.** On the open deploy detail, with
+  the Autosync drawer open and on the Logs view, every visible `<button>` is a
+  `.btn` or one of the named other components (header controls, tabs, chips,
+  pills, switches, menu and list items); at least 4 / 5 / 3 `.btn` are checked
+  per surface, so an empty page cannot pass. The tour's dismiss is the `×` with
+  `aria-label="Dismiss"`.
+- **UBI5 — Touch sizes.** Under `pointer: coarse` (`hasTouch`) every visible
+  free-standing `.btn` measures at least 44×44px, and every dense
+  `.btn[data-size="sm"]` (the Logs tools) has an `::after` hit area of at least
+  24×24px.
+- **UBI6 — One focus ring.** Keyboard-visible focus on Retry and on the tour's
+  dismiss draws a solid outline in the resolved `--accent` (Retry used to draw
+  its own amber ring).
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -2706,7 +2724,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAF3** | heal_exhausted is a two-line chip with a warning icon | `uaf-status-icons.spec.ts` |
 | **UAF4** | heal_exhausted is opaque, a dim badge translucent | `uaf-status-icons.spec.ts` |
 | **UAG1** | a fresh browser shows the banner and control captions | `uag-header-tour.spec.ts` |
-| **UAG2** | Got it dismisses the tour and it stays gone after reload | `uag-header-tour.spec.ts` |
+| **UAG2** | the dismiss × ends the tour and it stays gone after reload | `uag-header-tour.spec.ts` |
 | **UAG3** | Esc dismisses the tour and returns focus to the header | `uag-header-tour.spec.ts` |
 | **UAG4** | a returning browser never shows the tour | `uag-header-tour.spec.ts` |
 | **UAG5** | the tour is suppressed on the compact mobile header | `uag-header-tour.spec.ts` |
@@ -2835,6 +2853,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
 | **UBI2** | the version chip shrinks, the counter does not, at 820 px | `ubi-contrast-tablet.spec.ts` |
 | **UBI3** | every visible text uses a type-scale size and weight | `ubi-contrast-tablet.spec.ts` |
+| **UBI4** | every visible button is a .btn or a named other component | `ubi-contrast-tablet.spec.ts` |
+| **UBI5** | free-standing buttons are 44px and dense ones keep a 24px hit area on touch | `ubi-contrast-tablet.spec.ts` |
+| **UBI6** | Retry and the tour dismiss take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
 
 ### 6.3 Known gaps
 

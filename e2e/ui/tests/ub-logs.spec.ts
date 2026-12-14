@@ -129,7 +129,7 @@ test.describe('UB4: follow toggle', () => {
 
     // Scrolling away from the tail unfollows by itself; a fresh line then leaves the position alone and shows the "N new lines" pill.
     await scrollAwayFromNewest(page);
-    await expect(followBtn(page)).not.toHaveClass(/\bon\b/);
+    await expect(followBtn(page)).toHaveAttribute('aria-pressed', 'false');
     expect(await followLogs(page)).toBe('false');
     const parked = await scrollTop(page);
     let count = await logLines(page).count();
@@ -307,17 +307,17 @@ test.describe('UB8: Logs view panel controls (no popover)', () => {
     await page.keyboard.press('Escape'); // close it before the wrap/fullscreen checks below
 
     await wrapBtn.click();
-    await expect(wrapBtn).toHaveClass(/\bon\b/);
+    await expect(wrapBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#log-pane')).toHaveClass(/wrap/);
 
     await fsBtn.click();
-    await expect(fsBtn).toHaveClass(/\bon\b/);
+    await expect(fsBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(panel).toHaveClass(/clog-fullscreen/);
 
     // Esc exits fullscreen (the header stays reachable to toggle it back off).
     await page.keyboard.press('Escape');
     await expect(panel).not.toHaveClass(/clog-fullscreen/);
-    await expect(fsBtn).not.toHaveClass(/\bon\b/);
+    await expect(fsBtn).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
