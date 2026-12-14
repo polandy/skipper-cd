@@ -2773,3 +2773,36 @@ test('activeNotice picks the highest-priority due notice, or none', () => {
   assert.equal(h.activeNotice({ update: false, theme: true }), 'theme');
   assert.equal(h.activeNotice({ bogus: true }), 'none');
 });
+
+test('every registry icon is <group>-<meaning> on a 24 viewBox, stroke 2, aria-hidden', () => {
+  const names = Object.keys(h.ICONS);
+  assert.ok(names.length >= 30, 'the registry is not empty');
+  for (const name of names) {
+    assert.match(name, /^[a-z]+-[a-z_]+$/, `${name} is <group>-<meaning>`);
+    const svg = h.iconHTML(name);
+    assert.match(
+      svg,
+      /^<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">/,
+      name,
+    );
+    assert.match(svg, /<\/svg>$/, name);
+  }
+});
+
+test('iconHTML puts the class on the svg and renders nothing for an unknown name', () => {
+  assert.match(
+    h.iconHTML('status-success', 'badge-ico'),
+    /^<svg class="badge-ico" viewBox="0 0 24 24"/,
+  );
+  assert.equal(h.iconHTML('status-nope'), '');
+  assert.equal(h.iconHTML(undefined), '');
+});
+
+test('the registry is the only place an <svg is written in the app scripts', () => {
+  const left = [];
+  for (const f of fs.readdirSync(__dirname)) {
+    if (!/^app-.*\.js$/.test(f) || f.endsWith('.test.js') || f === 'app-helpers.js') continue;
+    if (/<svg/.test(fs.readFileSync(path.join(__dirname, f), 'utf8'))) left.push(f);
+  }
+  assert.deepEqual(left, []);
+});

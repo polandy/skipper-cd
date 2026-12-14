@@ -247,6 +247,47 @@ test.describe('design-system buttons', () => {
   });
 });
 
+test.describe('design-system eyebrow, host chip and icons', () => {
+  // UBI9 — every visible .eyebrow computes the one style: 10px mono, weight 500, 0.06em, uppercase.
+  test('UBI9: every visible eyebrow has the one computed style', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="deploy-row"]').first()).toBeVisible();
+    await page.locator('[data-testid="hosts-btn"]').click();
+    await expect(page.locator('[data-testid="hosts-drawer"]')).toBeVisible();
+    await openStackDetail(page, 'web');
+    const styles = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.eyebrow')]
+        .filter((e) => e.checkVisibility())
+        .map((e) => {
+          const cs = getComputedStyle(e);
+          return { text: e.textContent.trim().slice(0, 20), size: cs.fontSize, weight: cs.fontWeight, track: cs.letterSpacing, upper: cs.textTransform };
+        }),
+    );
+    expect(styles.length).toBeGreaterThanOrEqual(3);
+    expect(styles.filter((x) => x.size !== '10px' || x.weight !== '500' || x.track !== '0.6px' || x.upper !== 'uppercase')).toEqual([]);
+  });
+
+  // UBI10 — the row chip and the drawer tag of one host share one colour mix; a registry icon is on a 24 viewBox.
+  test('UBI10: one host chip mix in both sizes, and registry icons', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="deploy-row"]').first()).toBeVisible();
+    await page.locator('[data-testid="hosts-btn"]').click();
+    const tag = page.locator('[data-testid="hosts-drawer"] .host-chip[data-size="tag"]').first();
+    await expect(tag).toBeVisible();
+    const slot = await tag.getAttribute('data-host-color');
+    expect(slot).not.toBeNull();
+    const inline = page.locator(`.host-chip[data-size="inline"][data-host-color="${slot}"]`).first();
+    await expect(inline).toBeAttached();
+    const paint = (l: typeof tag) => l.evaluate((e) => ({ color: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor }));
+    expect(await paint(tag)).toEqual(await paint(inline));
+    const icons = await page.evaluate(() =>
+      [...document.querySelectorAll<SVGElement>('svg.badge-ico')].map((i) => i.getAttribute('viewBox') + '|' + i.getAttribute('stroke-width') + '|' + i.getAttribute('aria-hidden')),
+    );
+    expect(icons.length).toBeGreaterThan(0);
+    expect([...new Set(icons)]).toEqual(['0 0 24 24|2|true']);
+  });
+});
+
 // The bar's state in one synchronous read: which notice it names and which notices are visible.
 function noticeState(page: Page) {
   return page.evaluate(() => ({

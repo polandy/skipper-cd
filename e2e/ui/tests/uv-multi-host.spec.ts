@@ -68,13 +68,13 @@ test('UV1: merged deploy feed shows peer rows with host dots', async ({ page, sk
   await expect(page.locator('[data-testid="deploy-row"][data-host="host-b"][data-stack="gitea"]')).toBeVisible();
 
   const gitea = page.locator('[data-testid="deploy-row"][data-host="host-b"][data-stack="gitea"]');
-  await expect(gitea.locator('.host-mono')).toBeVisible();
+  await expect(gitea.locator('.host-chip[data-size="inline"]')).toBeVisible();
 
-  await expect(rowsFor(page, 'host-a').first().locator('.host-mono')).toBeVisible();
+  await expect(rowsFor(page, 'host-a').first().locator('.host-chip[data-size="inline"]')).toBeVisible();
 
   // Two hosts must render visibly different colours: distinct palette slots and computed dot colours.
-  const dotA = rowsFor(page, 'host-a').first().locator('.host-mono');
-  const dotB = rowsFor(page, 'host-b').first().locator('.host-mono');
+  const dotA = rowsFor(page, 'host-a').first().locator('.host-chip[data-size="inline"]');
+  const dotB = rowsFor(page, 'host-b').first().locator('.host-chip[data-size="inline"]');
   const slotA = await dotA.getAttribute('data-host-color');
   const slotB = await dotB.getAttribute('data-host-color');
   expect(slotA).not.toBeNull();
@@ -90,13 +90,13 @@ test('UV2: clicking a host dot filters to that host and toggles back', async ({ 
   await page.goto(`${skipper.baseURL}/`);
   await expect(rowsFor(page, 'host-b')).toHaveCount(2);
 
-  await rowsFor(page, 'host-b').first().locator('.host-mono').click();
+  await rowsFor(page, 'host-b').first().locator('.host-chip[data-size="inline"]').click();
   await expect(table(page)).toHaveClass(/host-filter-active/);
   await expect(rowsFor(page, 'host-a').first()).toBeHidden();
   await expect(rowsFor(page, 'host-b').first()).toBeVisible();
   await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('1/3');
 
-  await rowsFor(page, 'host-b').first().locator('.host-mono').click();
+  await rowsFor(page, 'host-b').first().locator('.host-chip[data-size="inline"]').click();
   await expect(table(page)).not.toHaveClass(/host-filter-active/);
   await expect(rowsFor(page, 'host-a').first()).toBeVisible();
   await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('3/3');
@@ -152,14 +152,14 @@ test('UV5: the merged roster shows peer stacks, read-only', async ({ page, skipp
 
   const gitea = page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="gitea"]');
   await expect(gitea).toBeVisible();
-  await expect(gitea.locator('.host-mono')).toBeVisible();
+  await expect(gitea.locator('.host-chip[data-size="inline"]')).toBeVisible();
   await expect(gitea.locator('[data-testid="status-badge"]')).toHaveText('success');
   // Read-only mirror: no jump / logs affordances on a peer's stack.
   await expect(gitea.locator('[data-testid="jump-btn"]')).toHaveCount(0);
   await expect(gitea.locator('[data-testid="clog-btn"]')).toHaveCount(0);
 
   // The host filter reaches the roster: isolate to host-b via its dot.
-  await gitea.locator('.host-mono').click();
+  await gitea.locator('.host-chip[data-size="inline"]').click();
   await expect(rosterFor(page, 'host-a').first()).toBeHidden();
   await expect(gitea).toBeVisible();
 });
@@ -192,7 +192,7 @@ test('UV7: the host filter persists across a reload', async ({ page, skipper }) 
   await expect(rowsFor(page, 'host-b')).toHaveCount(2);
 
   // Isolate via the chip (UV2 shortcut): a drawer row click toggles that host out instead of isolating.
-  await rowsFor(page, 'host-b').first().locator('.host-mono').click();
+  await rowsFor(page, 'host-b').first().locator('.host-chip[data-size="inline"]').click();
   await expect(rowsFor(page, 'host-a').first()).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem('hostFilter'))).toBe('host-b');
 

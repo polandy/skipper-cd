@@ -453,3 +453,40 @@ test('one .notice rule set carries the four tones through one map', () => {
     assert.match(all, new RegExp(`\\.notice\\[data-tone="${tone}"\\]\\s*\\{[^}]*--nt:`), tone);
   }
 });
+
+const MERGED_EYEBROW_CLASSES = ['dp-k', 'drawer-title', 'vo-label', 'sec-label', 'hk-label', 'of-key'];
+const MERGED_HOST_CLASSES = ['host-mono', 'host-tag'];
+
+test('the six eyebrow classes and the two host chip forms no longer exist in the UI sources', () => {
+  const left = [];
+  for (const [f, src] of uiSources()) {
+    for (const c of [...MERGED_EYEBROW_CLASSES, ...MERGED_HOST_CLASSES]) {
+      const asClass = new RegExp(`\\.${c}(?![\\w-])|class(Name)?(=|\\s*=\\s*)['"][^'"]*\\b${c}(?![\\w-])|querySelector\\w*\\('[^']*\\.${c}`);
+      if (asClass.test(stripComments(src))) left.push(`${f}: ${c}`);
+    }
+  }
+  assert.deepEqual(left, []);
+});
+
+test('one .eyebrow rule: 10px mono uppercase, 0.06em, weight 500', () => {
+  const rule = stripComments(rawCss).match(/\n\s*\.eyebrow\s*\{([^}]*)\}/);
+  assert.ok(rule, '.eyebrow is defined');
+  assert.match(rule[1], /font-family:\s*var\(--font-mono\)/);
+  assert.match(rule[1], /font-size:\s*var\(--fs-2xs\)/);
+  assert.match(rule[1], /font-weight:\s*500/);
+  assert.match(rule[1], /letter-spacing:\s*var\(--track-eyebrow\)/);
+  assert.match(rule[1], /text-transform:\s*uppercase/);
+});
+
+test('the host chip has one colour mix for both sizes', () => {
+  const css = stripComments(rawCss);
+  const base = css.match(/\n\s*\.host-chip\s*\{([^}]*)\}/);
+  assert.ok(base, 'the base .host-chip rule exists');
+  assert.match(base[1], /\bcolor:\s*color-mix\(/);
+  assert.match(base[1], /background:\s*color-mix\(/);
+  for (const m of css.matchAll(/\.host-chip\[data-size="(?:inline|tag)"\]\s*\{([^}]*)\}/g)) {
+    assert.doesNotMatch(m[1], /(?:^|[;\s])color:/, 'a size sets no colour of its own');
+  }
+  assert.match(css, /\.host-chip\[data-size="tag"\]/);
+  assert.match(css, /\.host-chip\[data-size="inline"\]/);
+});

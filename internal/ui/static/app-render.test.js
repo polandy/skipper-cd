@@ -565,7 +565,7 @@ test('hookCount sums pre- and post-deploy commands, tolerating absent groups', (
 
 test('hostChipHTML renders the monogram chip with the supplied colour slot', () => {
   const html = r.hostChipHTML('nuc', 3);
-  assert.match(html, /^<span class="host-mono" role="button" tabindex="-1"/);
+  assert.match(html, /^<span class="host-chip" data-size="inline" role="button" tabindex="-1"/);
   assert.match(html, /aria-label="Filter view to host nuc"/);
   assert.match(html, /data-host-color="3"/);
   assert.match(html, /title="nuc">NUC<\/span>$/);
@@ -573,6 +573,15 @@ test('hostChipHTML renders the monogram chip with the supplied colour slot', () 
 
 test('hostChipHTML drops the colour attribute for an unassigned slot', () => {
   assert.doesNotMatch(r.hostChipHTML('nuc', undefined), /data-host-color/);
+});
+
+test('hostTagHTML renders the drawer form of the same chip: full name, no button role', () => {
+  const html = r.hostTagHTML('nuc', 2);
+  assert.equal(
+    html,
+    '<span class="host-chip" data-size="tag" data-host-color="2"><span class="host-name">nuc</span></span>',
+  );
+  assert.doesNotMatch(r.hostTagHTML('<b>', undefined), /data-host-color|<b>/);
 });
 
 test('hostChipHTML is empty on a single-host instance (no host name)', () => {
@@ -1830,7 +1839,7 @@ test('detailHeadHTML omits an empty rollout and marks the open pane pressed', ()
 
 test('rolloutPanelHTML lists the rolled services and escapes them', () => {
   const html = r.rolloutPanelHTML('web', { services: ['web', '<b>api'] });
-  assert.match(html, /class="hk-label">rollout services</);
+  assert.match(html, /class="eyebrow">rollout services</);
   const names = [...html.matchAll(/data-testid="rollout-service">([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(names, ['web', '&lt;b&gt;api']);
 });
@@ -1927,8 +1936,8 @@ test("factsHTML lays out labelled facts, a fact's html passed through", () => {
   assert.equal(
     html,
     '<div class="dp-facts" data-testid="detail-facts">' +
-      '<div class="dp-fact"><div class="dp-k">Running</div><div class="dp-fv"><i>v1</i></div></div>' +
-      '<div class="dp-fact"><div class="dp-k">Hooks</div><div class="dp-fv">none</div></div>' +
+      '<div class="dp-fact"><div class="eyebrow">Running</div><div class="dp-fv"><i>v1</i></div></div>' +
+      '<div class="dp-fact"><div class="eyebrow">Hooks</div><div class="dp-fv">none</div></div>' +
       '</div>',
   );
 });
@@ -2014,7 +2023,7 @@ test('stackFactsHTML gives a stack its running version, last deploy, health and 
     ],
   };
   const html = r.stackFactsHTML(entry, health, null, { repoBase: '', nowMs: now });
-  const labels = [...html.matchAll(/<div class="dp-k">([^<]*)</g)].map((m) => m[1]);
+  const labels = [...html.matchAll(/<div class="eyebrow">([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(labels, ['Running', 'Last deploy', 'Health', 'Hooks']);
   assert.match(html, /1h ago · /);
   assert.match(html, /data-testid="outcome-strip"/);
@@ -2115,14 +2124,14 @@ test('deployPanelHTML: a retry after a rollback links the rollback from its verd
 
 test('deployFactsHTML: Commit waits for the diff, Change lists every chip', () => {
   const facts = r.deployFactsHTML(FAILED_EVT, { commits: null });
-  const cells = [...facts.matchAll(/class="dp-k">([^<]*)</g)].map((m) => m[1]);
+  const cells = [...facts.matchAll(/class="eyebrow">([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(cells, ['Commit', 'Change', 'Duration', 'Files']);
-  assert.match(facts, /class="dp-k">Commit<\/div><div class="dp-fv">—</);
+  assert.match(facts, /class="eyebrow">Commit<\/div><div class="dp-fv">—</);
   assert.match(facts, /app<\/span>[\s\S]*1\.25[\s\S]*1\.26/);
   assert.equal(facts.match(/class="tag-delta/g).length, 2);
   assert.doesNotMatch(facts, /dp-more"/);
-  assert.match(facts, /class="dp-k">Duration<\/div><div class="dp-fv">4s</);
-  assert.match(facts, /class="dp-k">Files<\/div><div class="dp-fv">2 files</);
+  assert.match(facts, /class="eyebrow">Duration<\/div><div class="dp-fv">4s</);
+  assert.match(facts, /class="eyebrow">Files<\/div><div class="dp-fv">2 files</);
 });
 
 test('deployFactsHTML: the landed commit shows its SHA and subject', () => {
@@ -2133,7 +2142,7 @@ test('deployFactsHTML: the landed commit shows its SHA and subject', () => {
   assert.match(facts, /href="https:\/\/forge\/r\/commit\/abcdef1234567"[^>]*>abcdef1</);
   assert.match(
     facts,
-    /<div class="dp-fact dp-fact-wide"><div class="dp-k">Message<\/div><div class="dp-fv"><span class="dp-subject">bump &lt;nginx&gt;<\/span>/,
+    /<div class="dp-fact dp-fact-wide"><div class="eyebrow">Message<\/div><div class="dp-fv"><span class="dp-subject">bump &lt;nginx&gt;<\/span>/,
   );
 });
 

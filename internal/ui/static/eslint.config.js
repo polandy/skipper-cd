@@ -78,6 +78,7 @@ module.exports = [
       globals: {
         noticeHTML: 'readonly',
         tapTipAttr: 'readonly',
+        iconHTML: 'readonly',
         ...globals.browser,
         btnHTML: 'readonly',
         emptyStateHTML: 'readonly',
@@ -147,6 +148,7 @@ module.exports = [
         escapeHtml: 'readonly',
         deployRowCause: 'readonly',
         hostChipHTML: 'readonly',
+        hostTagHTML: 'readonly',
         repeatNoteHTML: 'readonly',
       },
     },
@@ -314,6 +316,7 @@ module.exports = [
       sourceType: 'script',
       globals: {
         titleAttr: 'readonly',
+        iconHTML: 'readonly',
         ...globals.browser,
         btnHTML: 'readonly',
         App: 'readonly',
@@ -384,6 +387,8 @@ module.exports = [
         shortImageTag: 'readonly',
         shortSHA: 'readonly',
         statusIcon: 'readonly',
+        ICONS: 'readonly',
+        iconHTML: 'readonly',
         statusText: 'readonly',
         waitedSince: 'readonly',
         watchedSummary: 'readonly',
@@ -412,6 +417,11 @@ module.exports = [
             'TemplateElement[value.raw=/class="([^"]*\\s)?badge-(?!ico|lbl)/], Literal[value=/class="([^"]*\\s)?badge-(?!ico|lbl)/]',
           message:
             'Status colour comes from data-status on .badge (app.css --st map), not a badge-<status> class.',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/<svg/], Literal[value=/<svg/]',
+          message:
+            'An icon comes from the registry: iconHTML(name) (app-helpers.js ICONS), never an inline <svg.',
         },
         {
           selector: 'TemplateElement[value.raw=/\\btitle="/], Literal[value=/\\btitle="/]',
