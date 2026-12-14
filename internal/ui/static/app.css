@@ -242,10 +242,11 @@
     font-family: var(--font-display);
     background: var(--bg-deep);
     color: var(--text-primary);
-    line-height: 1.5;
+    line-height: var(--lh-body);
     min-height: 100vh;
     overflow-x: hidden;
   }
+  b, strong { font-weight: 600; }
 
   /* Keyboard focus ring (T2.6) for every interactive control, keyboard focus only. Sits early on purpose: tuned rings declared later win on source order at equal specificity. */
   a:focus-visible,
@@ -322,15 +323,15 @@
     flex-direction: column;
     justify-content: center;
     min-width: 0;
-    line-height: 1.1;
+    line-height: var(--lh-tight);
   }
 
   .brand-name {
     font-family: var(--font-mono);
-    font-size: 15px;
+    font-size: var(--fs-lg);
     font-weight: 600;
     color: var(--text-primary);
-    letter-spacing: -0.3px;
+    letter-spacing: -0.01em;
     /* Clip, never wrap: a squeezed header broke `skipper-cd` across two lines under the control row. */
     overflow: hidden;
     text-overflow: ellipsis;
@@ -343,10 +344,9 @@
 
   .brand-version {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 500;
     color: var(--text-muted);
-    letter-spacing: 0.2px;
     /* Clips (ellipsis) only when the column runs out of width; no fixed character cap. */
     min-width: 0;
     overflow: hidden;
@@ -366,7 +366,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-weight: 500;
     color: var(--text-secondary);
     font-family: var(--font-mono);
@@ -419,7 +419,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-weight: 500;
     font-family: var(--font-mono);
     color: var(--text-muted);
@@ -463,7 +463,7 @@
 
   /* Mobile fallback: compact count chip, accent-tied to the active run (distinct from the yellow pending pill). */
   .ds-count {
-    font-family: var(--font-mono); font-size: 11px; font-weight: 600; line-height: 1;
+    font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; line-height: 1;
     color: var(--accent-text); background: var(--accent-dim);
     border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
     padding: 3px 7px; border-radius: var(--r-pill);
@@ -489,12 +489,12 @@
     color: var(--text-muted);
     text-align: center;
   }
-  .empty-main { font-size: 13px; }
-  .empty-sub { font-size: 12px; opacity: 0.72; }
+  .empty-main { font-size: var(--fs-md); }
+  .empty-sub { font-size: var(--fs-sm); opacity: 0.72; }
   .empty-q { font-family: var(--font-mono); }
   .empty[data-kind="loading"] { flex-direction: row; justify-content: center; gap: 8px; }
   .empty-action {
-    background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 12px;
+    background: none; border: 0; padding: 2px 4px; font: inherit; font-size: var(--fs-sm);
     color: var(--accent-text); text-decoration: underline; cursor: pointer;
   }
   .empty-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -510,8 +510,8 @@
   }
   .sk-status {
     display: flex; align-items: center; justify-content: center; gap: 9px;
-    color: var(--text-muted); font-family: var(--font-mono); font-size: 12px;
-    padding: 4px 0 14px; letter-spacing: -0.2px;
+    color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-sm);
+    padding: 4px 0 14px;
   }
   .sk-spin {
     width: 13px; height: 13px; border-radius: 50%;
@@ -550,7 +550,7 @@
     align-items: center;
     height: 36px;
     padding: 0 20px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-weight: 500;
     color: var(--text-muted);
     background: color-mix(in srgb, var(--bg-sunken) 45%, var(--bg-base));
@@ -609,9 +609,9 @@
     padding: 0 5px;
     border-radius: var(--r-chip);
     font-family: var(--font-mono);
-    font-size: 9.5px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
+    font-size: var(--fs-2xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
     cursor: pointer;
     color: color-mix(in srgb, var(--host-slot) 30%, var(--text));
     background: color-mix(in srgb, var(--host-slot) 18%, transparent);
@@ -651,7 +651,7 @@
     padding: 2px 8px 2px 7px;
     border-radius: var(--r-pill);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     color: color-mix(in srgb, var(--host-slot) 82%, var(--text));
     background: color-mix(in srgb, var(--host-slot) 14%, transparent);
@@ -718,7 +718,7 @@
 
   .cell-time {
     font-family: var(--font-display);
-    font-size: 13px;
+    font-size: var(--fs-md);
     font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
     white-space: nowrap;
@@ -734,10 +734,10 @@
     gap: 8px;
     min-width: 0;
     font-family: var(--font-display);
-    font-size: 15px;
+    font-size: var(--fs-lg);
     font-weight: 500;
     color: var(--text-primary);
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
   }
 
   /* The tag gives way before the name: overflow:hidden zeroes the name's flex minimum and the nowrap tag clipped `backup` to `bac`. flex-shrink, not min-width (which would pad short names); the cap only catches a pathological name. */
@@ -771,14 +771,14 @@
   .stack-icon.mono {
     background: var(--accent-dim);
     color: var(--accent-text);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     text-transform: uppercase;
   }
 
   .cell-duration {
     font-family: var(--font-display);
-    font-size: 13px;
+    font-size: var(--fs-md);
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
     white-space: nowrap;
@@ -788,7 +788,7 @@
   .cell-cause {
     padding-left: 26px;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--fs-xs);
     color: var(--text-muted);
     white-space: nowrap;
     overflow: hidden;
@@ -800,7 +800,7 @@
   .cell-when { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .cell-when .cell-time { min-width: 0; }
   .cell-sha {
-    font-family: var(--font-mono); font-size: 12px;
+    font-family: var(--font-mono); font-size: var(--fs-sm);
     color: var(--text-secondary); white-space: nowrap;
   }
   .event-row .status-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
@@ -813,9 +813,9 @@
     padding: 3px 0;
     border-radius: var(--r-pill);
     font-family: var(--font-display);
-    font-size: 13.5px;
+    font-size: var(--fs-md);
     font-weight: 500;
-    line-height: 1.25;
+    line-height: var(--lh-tight);
     white-space: nowrap;
     color: var(--text-primary);
   }
@@ -823,7 +823,7 @@
 
   /* Fixed icon slot so glyphs read at one optical size regardless of label (T3.14); deploying keeps its .spinner. */
   .badge-ico { flex: none; width: 13px; height: 13px; }
-  .badge-lbl { display: inline-flex; flex-direction: column; gap: 0; line-height: 1.15; }
+  .badge-lbl { display: inline-flex; flex-direction: column; gap: 0; line-height: var(--lh-tight); }
 
   /* Settled and good: the icon carries the colour, the word stays body colour. */
   .badge:is([data-status="success"], [data-status="healed"]) .badge-ico { color: var(--st-text); }
@@ -842,8 +842,8 @@
     background: var(--st);
     color: var(--crust);
     gap: 5px;
-    font-size: 11px;
-    line-height: 1.2;
+    font-size: var(--fs-xs);
+    line-height: var(--lh-tight);
     box-shadow: var(--shadow-danger);
   }
   .badge:is([data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"]) .badge-ico { width: 14px; height: 14px; }
@@ -870,9 +870,9 @@
     border: 0;
     border-radius: var(--r-pill);
     font-family: var(--font-display);
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     font-weight: 500;
-    line-height: 1.4;
+    line-height: var(--lh-tight);
     cursor: pointer;
     color: var(--hc);
     background: transparent;
@@ -902,7 +902,7 @@
   .health-beacon[hidden], .attention-band[hidden] { display: none; }
   .health-beacon {
     display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
-    font: inherit; font-size: 12px; font-weight: 600; font-family: var(--font-mono);
+    font: inherit; font-size: var(--fs-sm); font-weight: 600; font-family: var(--font-mono);
     color: var(--danger); background: var(--danger-dim);
     border: 0;
     border-radius: var(--r-pill); padding: 4px 11px 4px 9px;
@@ -919,12 +919,12 @@
   /* One Attention badge: the label word shows from 1200px; below it the pulsing dot and the count carry it. */
   .health-beacon .hb-lbl { display: none; }
   @media (min-width: 1200px) { .health-beacon .hb-lbl { display: inline; } }
-  .beacon-item .bi-ico { width: 7px; text-align: center; color: var(--rollback); font-size: 13px; line-height: 1; }
+  .beacon-item .bi-ico { width: 7px; text-align: center; color: var(--rollback); font-size: var(--fs-md); line-height: 1; }
 
   /* Update badge (UI_SPEC.md "Updates filter"): a pill in the queued amber; counts STACKS (the rows that come back) and is a filter, never a trigger. */
   .update-badge {
     display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-    font: inherit; font-size: 12px; font-weight: 600; font-family: var(--font-mono);
+    font: inherit; font-size: var(--fs-sm); font-weight: 600; font-family: var(--font-mono);
     color: var(--queued-text);
     /* Not --queued-dim (14%): too faint on the light ground. */
     background: color-mix(in srgb, var(--queued) 22%, transparent);
@@ -939,7 +939,7 @@
     background: color-mix(in srgb, var(--queued) 38%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--queued) 70%, transparent);
   }
-  .update-badge .ub-icon { font-size: 13px; line-height: 1; }
+  .update-badge .ub-icon { font-size: var(--fs-md); line-height: 1; }
   /* The component's display beats the UA [hidden] rule; hide at zero explicitly or an empty 42px pill shows. */
   .update-badge[hidden] { display: none; }
 
@@ -952,7 +952,7 @@
   }
   .beacon-pop.open { display: block; }
   .beacon-pop .bp-head {
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); letter-spacing: var(--track-eyebrow);
     text-transform: uppercase; color: var(--text-muted); padding: 5px 8px 7px;
   }
   .beacon-item {
@@ -963,7 +963,7 @@
   .beacon-item:hover { background: var(--bg-raised); }
   .beacon-item:focus-visible { outline: 2px solid var(--danger); outline-offset: -2px; }
   .beacon-item .bi-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hc); }
-  .beacon-item .bi-name { font-weight: 600; font-size: 13px; }
+  .beacon-item .bi-name { font-weight: 600; font-size: var(--fs-md); }
 
   /* Attention band: inside #deploy-table so it hides with the view. */
   .attention-band {
@@ -973,13 +973,13 @@
   }
   .attention-band .att-head {
     display: flex; align-items: center; gap: 9px; padding: 9px 14px;
-    color: var(--danger); font-weight: 600; font-size: 13px;
+    color: var(--danger); font-weight: 600; font-size: var(--fs-md);
     border-bottom: 1px solid color-mix(in srgb, var(--danger) 16%, transparent);
   }
   .attention-band .att-head svg { width: 15px; height: 15px; flex-shrink: 0; }
   .attention-band .att-title { color: var(--text-primary); }
   .attention-band .att-count {
-    margin-left: auto; font-family: var(--font-mono); font-size: 11px;
+    margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-xs);
     color: var(--danger); background: var(--danger-dim);
     border: 1px solid color-mix(in srgb, var(--danger) 26%, transparent);
     border-radius: var(--r-pill); padding: 1px 8px;
@@ -994,7 +994,7 @@
   .attention-row:hover { background: color-mix(in srgb, var(--danger) 8%, transparent); }
   .attention-row:focus-visible { outline: 2px solid var(--danger); outline-offset: -2px; }
   .attention-row .stack-icon { flex-shrink: 0; }
-  .attention-row .att-name { font-weight: 600; font-size: 14px; }
+  .attention-row .att-name { font-weight: 600; font-size: var(--fs-md); }
   .attention-row .att-pill { margin-left: auto; cursor: inherit; }
 
   /* Variant A: open row and panel share a health-coloured (--hc) left bar and tint, so the panel always reads as tied to its row. */
@@ -1010,12 +1010,12 @@
     gap: 8px;
     padding: 0 0 9px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
-  .health-panel .hp-head-label { color: var(--text-secondary); font-family: var(--font-display); font-size: 12px; font-weight: 600; }
-  .health-panel .hp-head-who { color: var(--text-primary); font-size: 12.5px; font-weight: 600; }
+  .health-panel .hp-head-label { color: var(--text-secondary); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; }
+  .health-panel .hp-head-who { color: var(--text-primary); font-size: var(--fs-md); font-weight: 600; }
   /* Update summary in the panel head (ADR-0054); takes over right-alignment when present. */
-  .health-panel .hp-head-check { margin-left: auto; color: var(--text-muted); font-size: 10.5px; white-space: nowrap; }
+  .health-panel .hp-head-check { margin-left: auto; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
   .health-panel .hp-head-check .hc-count { color: var(--queued-text); font-weight: 600; }
   .health-panel .hp-head-check + .hp-head-pill { margin-left: 0; }
   .health-panel .hp-head-pill {
@@ -1025,7 +1025,7 @@
     gap: 5px;
     padding: 2px 8px 2px 6px;
     border-radius: var(--r-pill);
-    font-size: 10.5px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     color: var(--hc);
     border: 1px solid color-mix(in srgb, var(--hc) 32%, transparent);
@@ -1040,7 +1040,7 @@
     align-items: center;
     padding: 5px 2px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     border-bottom: 1px solid color-mix(in srgb, var(--overlay2) 8%, transparent);
   }
   .health-panel.has-versions .hp-svc { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
@@ -1062,13 +1062,13 @@
   .health-panel .hp-history:last-child { border-bottom: 0; }
   .health-panel .hp-phase {
     display: flex; align-items: baseline; gap: 7px;
-    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted);
+    font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .health-panel .hp-phase .hdot { width: 5px; height: 5px; border-radius: 50%; background: var(--hc); flex: none; align-self: center; }
   .health-panel .hp-phase .hp-pstatus { color: var(--hc); font-weight: 600; }
   .health-panel .hp-commit, .audit-panel .hp-commit {
-    font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary);
+    font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-secondary);
     background: color-mix(in srgb, var(--overlay2) 8%, transparent);
     border: 1px solid var(--border);
     border-radius: var(--r-xs); padding: 0 4px;
@@ -1089,7 +1089,7 @@
   .hp-fold .hp-count { color: var(--text-primary); font-weight: 600; }
   .hp-fold-toggle {
     align-self: flex-start; margin: 2px 0; padding: 1px 7px;
-    font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
     color: var(--text-muted); background: none;
     border: 1px solid var(--border); border-radius: var(--r-chip); cursor: pointer;
   }
@@ -1148,9 +1148,9 @@
   }
   .audit-panel .ap-head {
     display: flex; align-items: center; gap: 8px; padding: 0 0 8px;
-    font-family: var(--font-mono); font-size: 11px;
+    font-family: var(--font-mono); font-size: var(--fs-xs);
   }
-  .audit-panel .ap-count { color: var(--text-secondary); font-family: var(--font-display); font-size: 12px; font-weight: 600; }
+  .audit-panel .ap-count { color: var(--text-secondary); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; }
   .watched-panel {
     padding: 9px 14px 12px;
     background: color-mix(in srgb, var(--accent) 5%, var(--bg-sunken));
@@ -1160,27 +1160,27 @@
     box-shadow: inset 3px 0 0 var(--accent);
     animation: expand var(--dur-slow) ease-out;
   }
-  .watched-panel .wp-head { padding: 0 0 8px; font-family: var(--font-mono); font-size: 11px; }
-  .watched-panel .wp-label { color: var(--text-secondary); font-family: var(--font-display); font-size: 12px; font-weight: 600; }
-  .watched-panel .wp-lead { color: var(--text-secondary); font-size: 12px; padding-bottom: 8px; }
+  .watched-panel .wp-head { padding: 0 0 8px; font-family: var(--font-mono); font-size: var(--fs-xs); }
+  .watched-panel .wp-label { color: var(--text-secondary); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; }
+  .watched-panel .wp-lead { color: var(--text-secondary); font-size: var(--fs-sm); padding-bottom: 8px; }
   .watched-panel .wp-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .watched-panel .wp-file {
-    font-family: var(--font-mono); font-size: 11px; color: var(--text-primary);
+    font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-primary);
     background: color-mix(in srgb, var(--overlay2) 7%, transparent);
     border: 1px solid var(--border); border-radius: var(--r-md); padding: 5px 9px;
     overflow-x: auto; white-space: nowrap;
   }
   /* Not a path — the stack's own settings, hashed under a synthetic key; a muted line, since a boxed entry read as a second file. */
   .watched-panel .wp-config {
-    padding: 2px 2px 0; font-size: 11.5px; color: var(--text-muted);
+    padding: 2px 2px 0; font-size: var(--fs-sm); color: var(--text-muted);
   }
-  .watched-panel .wp-config code { font-family: var(--font-mono); font-size: 10.5px; }
+  .watched-panel .wp-config code { font-family: var(--font-mono); font-size: var(--fs-xs); }
   .audit-row {
     display: grid;
     grid-template-columns: 150px 116px 66px 76px 1fr;
     align-items: center; gap: 8px;
     padding: 3px 0;
-    font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);
+    font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
     border-top: 1px solid color-mix(in srgb, var(--overlay2) 7%, transparent);
   }
   .audit-row:first-of-type { border-top: 0; }
@@ -1190,7 +1190,7 @@
   .audit-panel .ar-fold {
     display: flex; align-items: baseline; gap: 7px;
     padding: 3px 0;
-    font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);
+    font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
     border-top: 1px solid color-mix(in srgb, var(--overlay2) 7%, transparent);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -1211,7 +1211,7 @@
     background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-display);
-    font-size: 13px;
+    font-size: var(--fs-md);
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
@@ -1252,7 +1252,7 @@
     background: color-mix(in srgb, var(--overlay2) 9%, transparent);
     border: 1px solid var(--border);
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--fs-xs);
     white-space: nowrap;
   }
   /* The value tokens are one unwrappable group (see versionChipHTML): a wrapping chip breaks after the service label, never inside a version. */
@@ -1287,7 +1287,6 @@
   .tag-delta .td-kind {
     color: var(--text-secondary);
     font-weight: 600;
-    letter-spacing: 0.2px;
   }
   /* A file every service reads (project-wide --env-file, vars_file) names no container rather than guessing. */
   .tag-delta .td-wide, .tag-delta .td-count { color: var(--text-muted); }
@@ -1296,14 +1295,14 @@
   .fc-svc {
     margin-left: 8px;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     color: var(--text-secondary);
   }
   .fc-svc.fc-wide { color: var(--text-muted); font-style: italic; }
 
   /* "+3" / bare service count: a pointer to the containers panel, not a value. */
   .ver-count {
-    font-family: var(--font-mono); font-size: 10px;
+    font-family: var(--font-mono); font-size: var(--fs-2xs);
     color: var(--text-muted); white-space: nowrap;
   }
 
@@ -1320,16 +1319,16 @@
     align-items: center;
     gap: 8px;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--fs-xs);
   }
   .heal-drift-list .hd-name { color: var(--text-primary); }
   .heal-drift-list .hd-status {
     padding: 1px 7px;
     border-radius: var(--r-xs);
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--track-eyebrow);
     color: var(--h-unhealthy);
     background: color-mix(in srgb, var(--h-unhealthy) 14%, transparent);
   }
@@ -1340,9 +1339,9 @@
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     color: var(--text-secondary);
-    line-height: 2;
+    line-height: var(--lh-body);
     word-break: break-all;
     animation: expand var(--dur-slow) ease-out;
   }
@@ -1369,7 +1368,7 @@
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     box-shadow: inset 3px 0 0 var(--queued);
-    font-family: var(--font-mono); font-size: 11px;
+    font-family: var(--font-mono); font-size: var(--fs-xs);
     color: var(--text-secondary);
     animation: expand var(--dur-slow) ease-out;
   }
@@ -1378,7 +1377,7 @@
   .load-error .le-retry {
     margin-left: auto;
     display: inline-flex; align-items: center; gap: 5px;
-    font-family: var(--font-mono); font-size: 11px; cursor: pointer;
+    font-family: var(--font-mono); font-size: var(--fs-xs); cursor: pointer;
     background: transparent; color: var(--accent-text);
     border: none; padding: 3px 5px; border-radius: var(--r-xs);
     text-decoration: underline; text-underline-offset: 2px;
@@ -1398,7 +1397,7 @@
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     color: var(--text-secondary);
     overflow: hidden;
     animation: expand var(--dur-slow) ease-out;
@@ -1422,7 +1421,7 @@
     user-select: none;
     font-weight: 500;
     color: var(--text-primary);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     transition: background var(--dur-base);
   }
 
@@ -1447,7 +1446,7 @@
     padding: 0;
     overflow-x: auto;
     white-space: pre;
-    line-height: 1.6;
+    line-height: var(--lh-body);
   }
 
   .diff-file-header.expanded + .diff-content {
@@ -1505,10 +1504,10 @@
   .diff-commit .commit-glyph { width: 14px; height: 14px; margin-top: 1px; color: var(--text-muted); flex-shrink: 0; }
   .diff-commit .dh-subject {
     font-family: var(--font-display);
-    font-size: 13px;
+    font-size: var(--fs-md);
     font-weight: 600;
     color: var(--text-primary);
-    line-height: 1.35;
+    line-height: var(--lh-tight);
   }
   .diff-meta-line {
     display: flex;
@@ -1517,7 +1516,7 @@
     flex-wrap: wrap;
     padding-left: 23px;
     font-family: var(--font-display);
-    font-size: 11.5px;
+    font-size: var(--fs-sm);
     color: var(--text-secondary);
   }
   .diff-meta-line .m-item { display: inline-flex; align-items: center; gap: 5px; }
@@ -1525,7 +1524,7 @@
   .diff-meta-line .m-sep { color: var(--text-muted); }
   .diff-meta-line .m-sha {
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--fs-xs);
     color: var(--text-secondary);
     background: var(--bg-raised);
     border: 1px solid var(--border);
@@ -1536,7 +1535,7 @@
   .diff-meta-line .m-range .m-arr { color: var(--text-muted); }
   .diff-meta-line .commits-pill {
     font-family: var(--font-display);
-    font-size: 10.5px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     color: var(--text-secondary);
     background: var(--bg-raised);
@@ -1556,8 +1555,8 @@
   }
   .diff-commit-list.expanded { display: flex; }
   .diff-commit-list li { display: flex; gap: 9px; align-items: baseline; }
-  .diff-commit-list .cl-subject { font-family: var(--font-display); font-size: 12px; color: var(--text-primary); }
-  .diff-commit-list .cl-meta { font-family: var(--font-display); font-size: 10.5px; color: var(--text-muted); }
+  .diff-commit-list .cl-subject { font-family: var(--font-display); font-size: var(--fs-sm); color: var(--text-primary); }
+  .diff-commit-list .cl-meta { font-family: var(--font-display); font-size: var(--fs-xs); color: var(--text-muted); }
 
   .sep {
     display: flex;
@@ -1565,11 +1564,11 @@
     gap: 12px;
     padding: 16px 20px 8px;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     font-weight: 600;
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 1.2px;
+    letter-spacing: var(--track-eyebrow);
   }
 
   .sep::after {
@@ -1583,7 +1582,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-weight: 500;
     font-family: var(--font-mono);
     color: var(--text-muted);
@@ -1636,9 +1635,9 @@
     max-width: 240px;
     padding: 5px 9px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 500;
-    line-height: 1.35;
+    line-height: var(--lh-body);
     text-align: center;
     white-space: pre-line; /* honour \n in the title so multi-line tips wrap */
     color: var(--text-primary);
@@ -1670,7 +1669,7 @@
     border: 1px solid var(--border-lit);
     border-radius: var(--r-md);
     box-shadow: var(--shadow-2);
-    font-size: 12.5px;
+    font-size: var(--fs-md);
     color: var(--text-secondary);
     animation: theme-notice-in var(--dur-slow) ease;
   }
@@ -1680,7 +1679,7 @@
     border: none;
     color: var(--text-muted);
     cursor: pointer;
-    font-size: 16px;
+    font-size: var(--fs-xl);
     line-height: 1;
     padding: 2px 5px;
     border-radius: var(--r-chip);
@@ -1706,9 +1705,9 @@
   html:not(.header-tour-seen) .ht-lbl {
     display: block;
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--fs-2xs);
     font-weight: 600;
-    letter-spacing: 0.4px;
+    letter-spacing: var(--track-eyebrow);
     text-transform: uppercase;
     color: var(--text-muted);
     white-space: nowrap;
@@ -1719,7 +1718,7 @@
   /* Captions are wider than their glyphs, so the row tightens rather than overflow the viewport. */
   @media (min-width: 701px) and (max-width: 1000px) {
     html:not(.header-tour-seen) .status-area { gap: 10px; }
-    html:not(.header-tour-seen) .ht-lbl { font-size: 9px; }
+    html:not(.header-tour-seen) .ht-lbl { font-size: var(--fs-2xs); }
   }
   /* Drop a caption whose control isn't rendered (Hosts only exists on a multi-host instance), or it floats with no glyph. */
   html:not(.header-tour-seen) .ht-cap-hosts:not(:has(.hosts-btn.enabled)) .ht-lbl { display: none; }
@@ -1737,7 +1736,7 @@
     padding: 9px 28px;
     background: var(--accent-dim);
     border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-    font-size: 12.5px;
+    font-size: var(--fs-md);
     color: var(--text-primary);
     animation: ht-cap-in var(--dur-slow) ease;
   }
@@ -1747,7 +1746,7 @@
   .header-tour-dismiss {
     flex-shrink: 0;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-weight: 600;
     color: var(--crust);
     background: var(--accent);
@@ -1779,7 +1778,7 @@
     border: 1px solid var(--border-lit);
     border-radius: var(--r-md);
     box-shadow: var(--shadow-2);
-    font-size: 12.5px;
+    font-size: var(--fs-md);
     color: var(--text-secondary);
     animation: update-banner-in var(--dur-slow) ease;
   }
@@ -1791,7 +1790,7 @@
     color: var(--bg-base);
     border: none;
     cursor: pointer;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     font-weight: 600;
     padding: 5px 12px;
     border-radius: var(--r-md);
@@ -1803,7 +1802,7 @@
     border: none;
     color: var(--text-muted);
     cursor: pointer;
-    font-size: 16px;
+    font-size: var(--fs-xl);
     line-height: 1;
     padding: 2px 5px;
     border-radius: var(--r-chip);
@@ -1849,7 +1848,7 @@
     border-radius: var(--r-chip);
     padding: 5px 10px;
     font-family: var(--font-display);
-    font-size: 13px;
+    font-size: var(--fs-md);
     font-weight: 500;
     cursor: pointer;
     transition: color var(--dur-base), background var(--dur-base);
@@ -1931,7 +1930,7 @@
     width: 100%;
     padding: 8px 10px;
     border-radius: var(--r-md);
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .view-options .filter-toggle:hover { background: var(--bg-raised); }
   .view-options .filter-toggle .tg-ico { display: block; width: 16px; height: 16px; order: 0; }
@@ -1942,11 +1941,11 @@
   /* Palette choice (ui_theme_switcher): one row per palette, a dot marks the active one. */
   .view-options .vo-palette { display: none; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
   html[data-theme-switcher="on"] .view-options .vo-palette { display: block; }
-  .vo-label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); padding: 6px 10px 4px; }
+  .vo-label { font-family: var(--font-mono); font-size: var(--fs-2xs); letter-spacing: var(--track-eyebrow); text-transform: uppercase; color: var(--text-muted); padding: 6px 10px 4px; }
   .vo-theme-opt {
     display: flex; align-items: center; gap: 10px; width: 100%;
     padding: 7px 10px; border: none; border-radius: var(--r-md); background: none;
-    font: inherit; font-size: 12px; color: var(--text-secondary); text-align: left; cursor: pointer;
+    font: inherit; font-size: var(--fs-sm); color: var(--text-secondary); text-align: left; cursor: pointer;
   }
   .vo-theme-opt::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-muted); flex: none; }
   .vo-theme-opt:hover { background: var(--bg-raised); color: var(--text-primary); }
@@ -2001,8 +2000,8 @@
     border: 1px solid color-mix(in srgb, var(--queued) 32%, transparent);
     border-radius: var(--r-pill);
     padding: 1px 8px 1px 6px;
-    font-size: 11px;
-    line-height: 1.6;
+    font-size: var(--fs-xs);
+    line-height: var(--lh-body);
   }
   .autosync-btn.has-pending .pending-count { display: inline-flex; }
   .pending-count .pc-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--queued); animation: breathe 2s ease-in-out infinite; }
@@ -2028,14 +2027,14 @@
     align-items: center;
     gap: 4px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     color: var(--text-secondary);
     background: var(--bg-raised);
     border: 1px solid var(--border-lit);
     border-radius: var(--r-pill);
     padding: 1px 7px;
-    line-height: 1.6;
+    line-height: var(--lh-body);
   }
   .hosts-btn.filtered .hb-count {
     color: var(--accent-text);
@@ -2077,7 +2076,7 @@
   .host-row .hr-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
   .host-row .hr-self {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     color: var(--text-muted);
     border: 1px solid var(--border);
     border-radius: var(--r-pill);
@@ -2087,7 +2086,7 @@
   .host-dot.up { background: var(--h-healthy); }
   .host-dot.stale { background: var(--queued); }
   .host-dot.down { background: var(--danger); }
-  .hr-reach { font-size: 11px; white-space: nowrap; }
+  .hr-reach { font-size: var(--fs-xs); white-space: nowrap; }
   .hr-reach.stale { color: var(--queued); }
   .hr-reach.down { color: var(--danger); }
   .host-link { color: var(--text-muted); display: inline-flex; }
@@ -2097,7 +2096,7 @@
   .host-link-slot { flex: none; width: 15px; display: inline-flex; justify-content: center; }
   .hosts-all-btn {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
     color: var(--accent-text);
     background: none;
     border: none;
@@ -2114,7 +2113,7 @@
     margin: 0 0 10px;
     padding: 8px 12px;
     border-radius: var(--r-md);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     color: var(--queued-text);
     background: var(--queued-dim);
     border: 1px solid color-mix(in srgb, var(--queued) 30%, transparent);
@@ -2148,14 +2147,14 @@
   .drawer-close {
     flex: none; margin: -6px -8px -6px 0; padding: 4px 8px; min-width: 28px; min-height: 28px;
     background: none; border: none; border-radius: var(--r-chip); cursor: pointer;
-    font: inherit; font-size: 18px; line-height: 1; color: var(--text-muted);
+    font: inherit; font-size: var(--fs-xl); line-height: 1; color: var(--text-muted);
   }
   .drawer-close:hover { color: var(--text-primary); background: var(--bg-raised); }
   @media (pointer: coarse) { .drawer-close { min-width: 44px; min-height: 44px; } }
-  .drawer-title { font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: 0.3px; color: var(--text-primary); text-transform: uppercase; }
-  .drawer-sub { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
+  .drawer-title { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 600; letter-spacing: var(--track-eyebrow); color: var(--text-primary); text-transform: uppercase; }
+  .drawer-sub { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: 3px; }
   .drawer-sub b { color: var(--queued-text); font-weight: 600; }
-  .drawer-note { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+  .drawer-note { font-size: var(--fs-sm); color: var(--text-muted); margin-top: 4px; }
 
   .global-row {
     display: flex;
@@ -2168,8 +2167,8 @@
     padding: 10px 12px;
     margin: 12px 0 6px;
   }
-  .global-row .gr-label { font-size: 13px; font-weight: 600; }
-  .global-row .gr-note { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); }
+  .global-row .gr-label { font-size: var(--fs-md); font-weight: 600; }
+  .global-row .gr-note { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); }
 
   .sec-label {
     display: flex;
@@ -2177,9 +2176,9 @@
     gap: 8px;
     margin: 16px 2px 8px;
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     font-weight: 600;
-    letter-spacing: 1.2px;
+    letter-spacing: var(--track-eyebrow);
     text-transform: uppercase;
     color: var(--text-muted);
   }
@@ -2193,7 +2192,7 @@
   .stack-filter {
     width: 100%;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     color: var(--text-primary);
     background: var(--bg-sunken);
     border: 1px solid var(--border);
@@ -2206,7 +2205,7 @@
   .stack-filter:focus { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
   /* Keeps a visible focus ring (T2.6) despite the suppressed mouse-focus outline; offset inward so the drawer's clip can't hide it. */
   .stack-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .stack-filter-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; display: none; border-radius: var(--r-xs); }
+  .stack-filter-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: var(--fs-lg); line-height: 1; padding: 2px 4px; display: none; border-radius: var(--r-xs); }
   .stack-filter-clear:hover { color: var(--text-primary); }
   .stack-filter-wrap.has-value .stack-filter-clear { display: block; }
 
@@ -2220,13 +2219,13 @@
   .status-filter { display: none; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 2px 10px; }
   #deploy-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
   #roster-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
-  .status-chip .sc-count { margin-left: 6px; font-weight: 700; opacity: 0.75; }
+  .status-chip .sc-count { margin-left: 6px; font-weight: 600; opacity: 0.75; }
   .status-chip.active:is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"], [data-status="rolled_back"], [data-status="success"], [data-status="healed"], [data-status="queued"], [data-status="blocked"]) {
     color: var(--st-text); background: color-mix(in srgb, var(--st) 12%, transparent);
     border-color: color-mix(in srgb, var(--st) 40%, transparent);
   }
   .stack-filter-count { position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
-    font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); pointer-events: none; }
+    font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); pointer-events: none; }
 
   /* Disabled stacks (stack discovery): quiet inventory line for stacks parked with disabled: true; hidden when empty. */
   .disabled-stacks {
@@ -2240,16 +2239,16 @@
   .disabled-stacks.shown { display: flex; }
   .dis-label {
     font-family: var(--font-mono);
-    font-size: 9.5px;
+    font-size: var(--fs-2xs);
     font-weight: 600;
-    letter-spacing: 0.4px;
+    letter-spacing: var(--track-eyebrow);
     text-transform: uppercase;
     color: var(--text-muted);
     margin-right: 2px;
   }
   .dis-chip {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--fs-xs);
     color: var(--text-secondary);
     background: color-mix(in srgb, var(--text-muted) 9%, transparent);
     border: 1px dashed color-mix(in srgb, var(--text-muted) 35%, transparent);
@@ -2260,13 +2259,13 @@
   .event-list .filtered-out { display: none !important; }
   .event-list .fold-hidden { display: none !important; }
   .event-list .day-sep {
-    padding: 5px 20px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+    padding: 5px 20px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: var(--track-eyebrow);
     text-transform: uppercase; color: var(--text-muted);
     background: color-mix(in srgb, var(--overlay2) 5%, transparent);
   }
   .event-list .fold-row {
     display: block; width: 100%; padding: 4px 20px; text-align: left; cursor: pointer;
-    font: 11px var(--font-mono); color: var(--text-muted);
+    font: var(--fs-xs) var(--font-mono); color: var(--text-muted);
     background: none; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .event-list .fold-row:hover, .event-list .fold-row:focus-visible { color: var(--text-secondary); background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
@@ -2278,15 +2277,15 @@
   .orphans-head {
     display: flex; align-items: center; gap: 7px; width: 100%;
     background: none; border: 0; padding: 4px 0; cursor: pointer;
-    font-family: var(--font-mono); color: var(--text-muted); font-size: 10px;
-    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+    font-family: var(--font-mono); color: var(--text-muted); font-size: var(--fs-2xs);
+    font-weight: 600; letter-spacing: var(--track-eyebrow); text-transform: uppercase;
   }
-  .orphans-caret { font-size: 9px; transition: transform var(--dur-base); }
+  .orphans-caret { font-size: var(--fs-2xs); transition: transform var(--dur-base); }
   .orphans.open .orphans-caret { transform: rotate(90deg); }
   .orphans-count {
     background: color-mix(in srgb, var(--text-muted) 15%, transparent);
-    color: var(--text-muted); border-radius: var(--r-pill); padding: 0 7px;
-    font-size: 10px; line-height: 16px;
+    color: var(--text-muted); border-radius: var(--r-pill); padding: 2px 7px;
+    font-size: var(--fs-2xs); line-height: var(--lh-tight);
   }
   /* A formerly-managed project is news, not inventory: the pill takes its row's `orphaned` tag colour. */
   .orphans-count.has-orphaned {
@@ -2300,16 +2299,16 @@
     display: grid; grid-template-columns: 12px auto minmax(0, auto) 1fr auto;
     align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-chip);
     background: color-mix(in srgb, var(--overlay2) 5%, transparent);
-    font-family: var(--font-mono); font-size: 12px; width: 100%; text-align: left;
+    font-family: var(--font-mono); font-size: var(--fs-sm); width: 100%; text-align: left;
     border: 0; color: inherit;
   }
   button.orphan-row { cursor: pointer; }
   button.orphan-row:hover { background: color-mix(in srgb, var(--overlay2) 10%, transparent); }
-  .orphan-caret { font-size: 8px; color: var(--text-muted); transition: transform var(--dur-base); }
+  .orphan-caret { font-size: var(--fs-2xs); color: var(--text-muted); transition: transform var(--dur-base); }
   .orphan-item.open .orphan-caret { transform: rotate(90deg); }
   .orphan-caret.blank { visibility: hidden; }
   .orphan-tag {
-    font-size: 9px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+    font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--track-eyebrow); text-transform: uppercase;
     padding: 1px 7px; border-radius: var(--r-xs); white-space: nowrap;
   }
   .orphan-tag.orphaned { color: var(--rollback); background: color-mix(in srgb, var(--rollback) 14%, transparent); }
@@ -2318,19 +2317,19 @@
     border: 1px dashed color-mix(in srgb, var(--text-muted) 30%, transparent);
   }
   .orphan-name { color: var(--text); font-weight: 500; white-space: nowrap; }
-  .orphan-dir { color: var(--text-muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .orphan-meta { color: var(--text-muted); font-size: 10.5px; white-space: nowrap; }
+  .orphan-dir { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .orphan-meta { color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
 
   .orphan-detail { display: none; flex-direction: column; gap: 2px; padding: 4px 8px 8px 30px; }
   .orphan-item.open .orphan-detail { display: flex; }
   .orphan-facts { display: flex; flex-direction: column; gap: 2px; margin-bottom: 5px; }
-  .of-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-family: var(--font-mono); font-size: 10.5px; }
-  .of-key { color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.3px; font-size: 9px; font-weight: 600; min-width: 52px; }
+  .of-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-family: var(--font-mono); font-size: var(--fs-xs); }
+  .of-key { color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--track-eyebrow); font-size: var(--fs-2xs); font-weight: 600; min-width: 52px; }
   .of-val { color: var(--text-secondary); word-break: break-all; }
   .of-note { color: var(--text-muted); font-style: italic; }
   .orphan-cont {
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-    padding: 3px 0; font-family: var(--font-mono); font-size: 11px;
+    padding: 3px 0; font-family: var(--font-mono); font-size: var(--fs-xs);
   }
   .oc-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); flex: none; }
   .oc-dot.healthy { background: var(--h-healthy); }
@@ -2338,7 +2337,7 @@
   .oc-dot.stopped { background: var(--text-muted); }
   .oc-name { color: var(--text); }
   .oc-image { color: var(--text-muted); }
-  .oc-ports { color: var(--text-muted); font-size: 10px; }
+  .oc-ports { color: var(--text-muted); font-size: var(--fs-2xs); }
   .oc-status { color: var(--text-muted); margin-left: auto; white-space: nowrap; }
   .orphan-cont.filtered-out { display: none !important; }
   .orphan-item.filtered-out { display: none !important; }
@@ -2353,15 +2352,15 @@
     transition: background var(--dur-base);
   }
   .stack-row:hover { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
-  .qpos { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--queued-text); background: var(--queued-dim); border-radius: var(--r-chip); text-align: center; line-height: 20px; height: 20px; }
+  .qpos { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; color: var(--queued-text); background: var(--queued-dim); border-radius: var(--r-chip); display: grid; place-items: center; line-height: var(--lh-tight); height: 20px; }
   .qpos.blank { background: none; color: var(--text-muted); }
   .stack-meta { min-width: 0; }
   /* Scoped to the drawer row: unscoped, `display: flex` also hit the deploy table's stack name and silently disabled its text-overflow. */
-  .stack-row .stack-name { font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: -0.2px; display: flex; align-items: center; gap: 7px; }
-  .stack-detail { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stack-row .stack-name { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 500; letter-spacing: -0.01em; display: flex; align-items: center; gap: 7px; }
+  .stack-detail { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stack-detail .warn { color: var(--queued-text); }
 
-  .reason { font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; padding: 1px 6px; border-radius: var(--r-xs); }
+  .reason { font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--track-eyebrow); text-transform: uppercase; padding: 1px 6px; border-radius: var(--r-xs); }
   .reason-global { color: var(--accent-text); background: var(--accent-dim); border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent); }
   .reason-stack { color: var(--success-text); background: var(--success-dim); border: 1px solid color-mix(in srgb, var(--success) 26%, transparent); }
 
@@ -2382,15 +2381,15 @@
   }
   .run-row.active { background: color-mix(in srgb, var(--accent) 9%, transparent); }
   .run-badge {
-    font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+    font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600;
     color: var(--accent-text); background: var(--accent-dim);
     border-radius: var(--r-chip); text-align: center; height: 20px;
     display: grid; place-items: center;
   }
   .run-badge.ship { animation: breathe 2s ease-in-out infinite; }
   .run-badge .ds-ico { width: 13px; height: 13px; }
-  .run-name { font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: -0.2px; color: var(--text-primary); }
-  .run-detail { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); }
+  .run-name { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 500; letter-spacing: -0.01em; color: var(--text-primary); }
+  .run-detail { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); }
   .run-row.active .run-detail { color: var(--accent-text); }
   .sw.lg { width: 34px; height: 19px; border-radius: var(--r-pill); }
   .sw.lg::after { width: 13px; height: 13px; }
@@ -2420,7 +2419,7 @@
     margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0;
   }
   /* Full width earns the fullscreen type size — the same one .clog-fullscreen uses. */
-  body.view-logs #log-pane.clog-body { font-size: 12px; }
+  body.view-logs #log-pane.clog-body { font-size: var(--fs-sm); }
   /* position: relative anchors the "N new lines" pill; on `body.view-logs #log-view` it would out-specify the fullscreen rule's `position: fixed`, hence the :not(.clog-fullscreen) rule. */
   #log-view:not(.clog-fullscreen) { position: relative; }
   body.view-logs #deploy-table, body.view-logs #empty-state { display: none !important; }
@@ -2442,7 +2441,7 @@
     /* ...except in fullscreen, where the header magnifier is covered. */
     #log-view.clog-fullscreen #log-search-open { display: inline-flex; }
   }
-  .clog-quick-lbl { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-right: 2px; }
+  .clog-quick-lbl { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted); margin-right: 2px; }
   .clog-quick-sep { width: 1px; height: 14px; background: var(--border-lit); margin: 0 3px; }
   /* An active severity chip carries its severity hue so a narrowed pane doesn't look broken. */
   .clog-chip.active[data-sev="WARN"] {
@@ -2465,7 +2464,7 @@
   /* Shown only while auto-scroll is off, so a reader of history is told what arrived instead of being yanked to the tail. */
   .clog-newpill {
     position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: var(--z-row);
-    font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
     color: var(--accent-text); background: var(--bg-base);
     border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
     border-radius: var(--r-pill); padding: 4px 12px; cursor: pointer;
@@ -2532,8 +2531,8 @@
   .roster-list .filtered-out { display: none !important; }
   .roster-stack {
     display: flex; align-items: center; gap: 8px; min-width: 0;
-    font-family: var(--font-display); font-size: 15px; font-weight: 500;
-    color: var(--text-primary); letter-spacing: -0.005em;
+    font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 500;
+    color: var(--text-primary); letter-spacing: -0.01em;
   }
   .roster-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Host chip + icon + name are one never-wrapping group: as separate flex items a long name took its own line, putting the version above the name it describes. min-width: 0 lets it shrink; the full name stays in the title. */
@@ -2543,18 +2542,18 @@
   .roster-last { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 4px 8px; min-width: 0; }
   .roster-last .roster-status { display: inline-flex; align-items: center; gap: 6px; }
   .roster-when {
-    font-family: var(--font-display); font-size: 13px;
+    font-family: var(--font-display); font-size: var(--fs-md);
     font-variant-numeric: tabular-nums;
     color: var(--text-secondary); white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
   .roster-sha {
-    font-family: var(--font-mono); font-size: 12px;
+    font-family: var(--font-mono); font-size: var(--fs-sm);
     color: var(--text-secondary); white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
   .roster-flag {
-    font-size: 11px; color: var(--text-secondary);
+    font-size: var(--fs-xs); color: var(--text-secondary);
     padding: 2px 9px; border: 1px dashed var(--border); border-radius: var(--r-pill);
     white-space: nowrap;
   }
@@ -2562,14 +2561,14 @@
   .held-line { display: inline-flex; align-items: center; gap: 6px; }
   .held-chip {
     display: inline-flex; align-items: center; gap: 4px;
-    font-family: var(--font-display); font-size: 11.5px; font-weight: 500;
+    font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 500;
     color: var(--queued-text); background: var(--queued-dim);
     padding: 2px 7px; border-radius: var(--r-chip);
     white-space: nowrap;
   }
   .held-chip svg { width: 12px; height: 12px; }
   .retry-btn {
-    font: inherit; font-size: 11.5px; font-weight: 500;
+    font: inherit; font-size: var(--fs-sm); font-weight: 500;
     color: var(--queued-text); background: none;
     border: 1px solid var(--queued-dim); border-radius: var(--r-chip);
     padding: 1px 8px; cursor: pointer; white-space: nowrap;
@@ -2590,13 +2589,13 @@
   .dp-title { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
   .dp-title .host-mono { display: inline-flex; }
   .dp-name {
-    font-family: var(--font-display); font-size: 18px; font-weight: 600; letter-spacing: -0.01em;
+    font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em;
     color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .dp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .dp-act {
     display: inline-flex; align-items: center; gap: 6px;
-    font: inherit; font-size: 12.5px; padding: 5px 10px; cursor: pointer;
+    font: inherit; font-size: var(--fs-md); padding: 5px 10px; cursor: pointer;
     border: 1px solid var(--border-lit); border-radius: var(--r-md);
     background: var(--bg-base); color: var(--text-secondary); text-decoration: none; white-space: nowrap;
   }
@@ -2613,7 +2612,7 @@
   .dp-actions .link-wrap { margin-left: 0; }
   .dp-actions .link-pop { top: 34px; left: auto; right: 0; }
   .dp-n {
-    font-family: var(--font-mono); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums;
     color: var(--text-secondary); background: var(--bg-raised); border-radius: var(--r-pill); padding: 0 6px;
   }
   .dp-n.bad { color: var(--danger); background: var(--danger-dim); }
@@ -2621,16 +2620,16 @@
   .dp-verdict { display: grid; gap: 6px; margin: 0 20px; }
   .dp-v {
     display: flex; align-items: flex-start; gap: 10px;
-    padding: 9px 12px; border-radius: var(--r-md); font-size: 13.5px; color: var(--text-primary);
+    padding: 9px 12px; border-radius: var(--r-md); font-size: var(--fs-md); color: var(--text-primary);
   }
   .dp-v-ico { flex: none; width: 18px; text-align: center; font-weight: 600; }
   .dp-v-body { flex: 1; min-width: 0; }
   .dp-v-text b { font-weight: 600; }
-  .dp-v-sub { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; overflow-wrap: anywhere; }
-  .dp-v-msg { color: var(--danger); font-size: 12.5px; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
+  .dp-v-sub { color: var(--text-secondary); font-size: var(--fs-sm); margin-top: 2px; overflow-wrap: anywhere; }
+  .dp-v-msg { color: var(--danger); font-size: var(--fs-sm); font-weight: 600; margin-top: 4px; overflow-wrap: anywhere; }
   .dp-v-msg:empty { display: none; }
   .dp-v > .dp-act, .dp-v > .retry-btn { flex: none; align-self: center; }
-  .dp-v .retry-btn { font-size: 12.5px; padding: 4px 11px; border-radius: var(--r-md); }
+  .dp-v .retry-btn { font-size: var(--fs-md); padding: 4px 11px; border-radius: var(--r-md); }
   .dp-v[data-tone="danger"]   { background: var(--danger-dim); }
   .dp-v[data-tone="danger"]   .dp-v-ico { color: var(--danger); }
   .dp-v[data-tone="rollback"] { background: var(--rollback-dim); }
@@ -2648,20 +2647,20 @@
   }
   .dp-fact { background: var(--bg-base); padding: 8px 12px; min-width: 0; }
   .dp-k {
-    font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.06em;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 500; letter-spacing: var(--track-eyebrow);
     text-transform: uppercase; color: var(--text-muted); margin-bottom: 3px;
   }
   .dp-fv {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0;
-    font-size: 13px; color: var(--text-primary);
+    font-size: var(--fs-md); color: var(--text-primary);
   }
   .dp-fv .tag-delta, .dp-fv .tag-delta .td-val { flex-wrap: wrap; max-width: 100%; }
   .dp-fv .td-svc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .dp-fact-wide { grid-column: 1 / -1; }
   .dp-fact-wide .dp-subject { white-space: normal; overflow-wrap: anywhere; }
-  .dp-sha { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+  .dp-sha { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-secondary); }
   .dp-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
-  .dp-meta { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+  .dp-meta { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-muted); white-space: nowrap; }
 
   .dp-tabs {
     display: flex; gap: 2px; margin: 14px 20px 0; overflow-x: auto;
@@ -2669,7 +2668,7 @@
   }
   .dp-tab {
     display: flex; align-items: center; gap: 6px; white-space: nowrap;
-    font: inherit; font-size: 13px; color: var(--text-secondary); cursor: pointer;
+    font: inherit; font-size: var(--fs-md); color: var(--text-secondary); cursor: pointer;
     padding: 8px 12px; margin-bottom: -1px; background: none;
     border: 0; border-bottom: 2px solid transparent;
   }
@@ -2685,18 +2684,18 @@
   .dp-pane .health-panel .hp-head-who { display: none; }
   .dp-pane > .heal-drift-list, .dp-pane > .diff-commit-list, .dp-pane > .load-error { margin: 8px 14px; }
   .dp-pane > .diff-loading { padding: 10px 14px; }
-  .df-stat { display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: 11px; }
+  .df-stat { display: inline-flex; gap: 6px; font-family: var(--font-mono); font-size: var(--fs-xs); }
   .df-add { color: var(--success-text); }
   .df-del { color: var(--danger); }
   .dp-output {
     margin: 8px 14px 0; padding: 10px 12px; border-radius: var(--r-md);
     background: var(--bg-base); border: 1px solid var(--border);
-    font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6;
+    font-family: var(--font-mono); font-size: var(--fs-xs); line-height: var(--lh-body);
     color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere;
   }
   .dp-output.clamped { max-height: calc(6 * 1.6em + 20px); overflow: hidden; }
   .dp-more-btn {
-    margin: 6px 14px 0; padding: 2px 4px; font: inherit; font-size: 12px; cursor: pointer;
+    margin: 6px 14px 0; padding: 2px 4px; font: inherit; font-size: var(--fs-sm); cursor: pointer;
     background: none; border: 0; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px;
   }
   .dp-more-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -2731,9 +2730,9 @@
   .log-level {
     flex-shrink: 0;
     width: 44px;
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     font-weight: 600;
-    letter-spacing: 0.5px;
+    letter-spacing: var(--track-eyebrow);
     color: var(--text-secondary);
   }
 
@@ -2784,8 +2783,8 @@
     margin: 2px 0 4px var(--log-diff-indent);
     padding: 4px 0;
     border-left: 2px solid var(--border-lit);
-    font-size: 11px;
-    line-height: 1.6;
+    font-size: var(--fs-xs);
+    line-height: var(--lh-body);
     overflow-x: auto;
     white-space: pre;
   }
@@ -2890,9 +2889,9 @@
     /* Hosts compacts to its glyph plus the red dot (state, not decoration); the count and chevron restate what the drawer says. */
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
     /* Attention chips compact to one token + count so the badges fit the 48px row side by side. */
-    .health-beacon { padding: 3px 8px; gap: 5px; font-size: 11px; }
+    .health-beacon { padding: 3px 8px; gap: 5px; font-size: var(--fs-xs); }
     .health-beacon .hb-icon { display: none; }
-    .update-badge { padding: 3px 8px; gap: 4px; font-size: 11px; }
+    .update-badge { padding: 3px 8px; gap: 4px; font-size: var(--fs-xs); }
     /* The deploying stack name and look-ahead trail drop (still in title/aria, UI_SPEC §Responsive); the trail collapses to the +N count chip. */
     .deploy-status.active .ds-active,
     .deploy-status.active .ds-next { display: none; }
@@ -2919,7 +2918,7 @@
     .event-row .cell-when { grid-column: 2; grid-row: 1; justify-self: end; }
     .event-row .col-version { grid-column: 1; grid-row: 2; padding-left: 26px; }
     .event-list .event-row .status-cell { grid-column: 2; grid-row: 2; justify-self: end; }
-    .event-row .cell-time { font-size: 11px; }
+    .event-row .cell-time { font-size: var(--fs-xs); }
     .event-row .cell-duration, .event-row .cell-sha { display: none; }
 
     /* Roster rows go to two lines: identity + health, then version + last deploy right-aligned under the health. */
@@ -2934,7 +2933,7 @@
     .roster-health { grid-column: 2; grid-row: 1; justify-self: end; }
     .roster-row .col-version { grid-column: 1; grid-row: 2; }
     .roster-last   { grid-column: 2; grid-row: 2; justify-self: end; justify-content: flex-end; }
-    .roster-when   { font-size: 11px; }
+    .roster-when   { font-size: var(--fs-xs); }
     .roster-row .roster-sha { display: none; }
 
     /* Facts go two to a row and actions drop their labels (title / aria-label remain). */
@@ -3013,7 +3012,7 @@
   .link-pop a {
     display: flex; align-items: center; gap: 8px;
     padding: 7px 9px; border-radius: var(--r-chip);
-    font-family: var(--font-mono); font-size: 12px;
+    font-family: var(--font-mono); font-size: var(--fs-sm);
     color: var(--text-primary); text-decoration: none;
   }
   .link-pop a:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text); }
@@ -3023,8 +3022,8 @@
   .hooks-badge {
     appearance: none; display: inline-flex; align-items: center; gap: 3px;
     margin-left: 2px; padding: 1px 6px 1px 4px; flex: none; cursor: pointer;
-    border-radius: var(--r-pill); font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    line-height: 1.4; color: var(--accent-text);
+    border-radius: var(--r-pill); font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
+    line-height: var(--lh-tight); color: var(--accent-text);
     border: 0;
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     transition: background var(--dur-base);
@@ -3047,22 +3046,22 @@
   /* Newest bad outcome later successes papered over (server-side rule; absent when the badge says it). */
   .last-incident {
     display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
-    font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: 0.2px;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
     color: var(--rollback);
   }
 
   /* Repeat marker (ADR-0056): one row for a run of identical outcomes, muted tier (the count qualifies, it is not a second outcome), with the fold line's ↻. */
   .repeat-note {
     display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
-    font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: 0.2px;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
     color: var(--text-muted); font-variant-numeric: tabular-nums;
   }
-  .repeat-note .hp-fold-glyph { font-size: 9.5px; }
+  .repeat-note .hp-fold-glyph { font-size: var(--fs-2xs); }
   /* In the deploy-history panel the marker leads the error text it qualifies. */
   .audit-row .ar-err .repeat-note { margin-right: 6px; }
   .hook-phase, .rollout-phase {
     display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-    font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: 0.2px;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
     color: var(--accent-text);
   }
   .hook-phase .hk-dot, .rollout-phase .hk-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent);
@@ -3078,16 +3077,16 @@
   }
   .hooks-panel .hooks-head, .rollout-panel .hooks-head { display: flex; align-items: center; gap: 9px; padding: 9px 16px;
     border-bottom: 1px solid var(--border); }
-  .hooks-panel .hk-stack, .rollout-panel .hk-stack { font-weight: 600; font-size: 12px; }
-  .hooks-panel .hk-label, .rollout-panel .hk-label { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);
-    text-transform: uppercase; letter-spacing: 1px; }
+  .hooks-panel .hk-stack, .rollout-panel .hk-stack { font-weight: 600; font-size: var(--fs-sm); }
+  .hooks-panel .hk-label, .rollout-panel .hk-label { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: var(--track-eyebrow); }
   .hooks-group { padding: 10px 16px; }
   .hooks-group + .hooks-group { border-top: 1px solid var(--border); }
   .hooks-group .hk-title { display: flex; align-items: center; gap: 8px; margin: 0 0 7px;
-    font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 1px;
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--track-eyebrow);
     text-transform: uppercase; color: var(--accent-text); }
   .hooks-group .hk-num { color: var(--text-muted); font-weight: 500; }
-  .hooks-cmd { font-family: var(--font-mono); font-size: 12px; color: var(--text-primary);
+  .hooks-cmd { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-primary);
     background: color-mix(in srgb, var(--overlay2) 7%, transparent); border: 1px solid var(--border);
     border-radius: var(--r-md); padding: 7px 10px; overflow-x: auto; white-space: pre; }
   .hooks-cmd + .hooks-cmd { margin-top: 6px; }
@@ -3105,13 +3104,13 @@
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 6px;
     padding: 7px 10px 7px 12px; background: var(--mantle); border-bottom: 1px solid var(--border);
   }
-  .clog-title { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--accent-text);
+  .clog-title { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; color: var(--accent-text);
     display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
   .clog-title svg { width: 13px; height: 13px; }
   .clog-title .clog-scope { color: var(--text-muted); font-weight: 500; }
   .clog-grow { margin-left: auto; }
   .clog-live { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: 8px;
-    font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--diff-add-text);
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; color: var(--diff-add-text);
     padding: 2px 9px 2px 8px; border-radius: var(--r-pill);
     border: 1px solid color-mix(in srgb, var(--h-healthy) 30%, transparent);
     background: color-mix(in srgb, var(--h-healthy) 10%, transparent); }
@@ -3132,15 +3131,15 @@
   .clog-tool svg { width: 15px; height: 15px; }
 
   .clog-tail { display: inline-flex; border: 1px solid var(--border-lit); border-radius: var(--r-md); overflow: hidden; }
-  .clog-tail button { font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+  .clog-tail button { font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 500;
     padding: 3px 8px; color: var(--text-muted); background: transparent; border: 0; cursor: pointer; }
   .clog-tail button.active { background: var(--surface0); color: var(--text-primary); }
 
   /* Per-service filter (ADR-0037): collapsible multi-select chip row; "all" clears; suppressed under two services. */
   .clog-svcs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 12px;
     background: var(--base); border-bottom: 1px solid var(--border); }
-  .clog-svcs .clog-svcs-lbl { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-right: 2px; }
-  .clog-chip { font-family: var(--font-mono); font-size: 10px; font-weight: 500; padding: 3px 10px;
+  .clog-svcs .clog-svcs-lbl { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted); margin-right: 2px; }
+  .clog-chip { font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 500; padding: 3px 10px;
     border-radius: var(--r-pill); border: 1px solid var(--border-lit); background: transparent; color: var(--text-muted);
     cursor: pointer; white-space: nowrap; }
   .clog-chip:hover { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
@@ -3152,15 +3151,15 @@
   .clog-search .clog-sic { display: inline-flex; color: var(--text-muted); }
   .clog-search .clog-sic svg { width: 14px; height: 14px; }
   .clog-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
-    color: var(--text-primary); font-family: var(--font-mono); font-size: 12px; }
+    color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-sm); }
   /* Restore a keyboard focus ring on the borderless search input (T2.6). */
   .clog-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-xs); }
   .clog-search input::placeholder { color: var(--text-muted); }
-  .clog-search .clog-hits { font-family: var(--font-mono); font-size: 10px; color: var(--accent-text); white-space: nowrap; }
+  .clog-search .clog-hits { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--accent-text); white-space: nowrap; }
 
-  .clog-body { font-family: var(--font-mono); font-size: 11px; line-height: 1.6; padding: 9px 12px;
+  .clog-body { font-family: var(--font-mono); font-size: var(--fs-xs); line-height: var(--lh-body); padding: 9px 12px;
     max-height: 240px; overflow: auto; white-space: pre; scroll-behavior: smooth; }
-  .clog-panel.clog-fullscreen .clog-body { max-height: none; flex: 1; font-size: 12px; }
+  .clog-panel.clog-fullscreen .clog-body { max-height: none; flex: 1; font-size: var(--fs-sm); }
   .clog-body.wrap { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
   .clog-ln { display: block; }
   .clog-ln.clog-out { display: none; }
@@ -3171,7 +3170,7 @@
   .clog-svc { color: var(--accent-text); }
   .clog-warn { color: var(--h-starting); }
   .clog-err { color: var(--h-unhealthy); }
-  .clog-foot { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);
+  .clog-foot { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted);
     padding: 5px 12px; border-top: 1px solid var(--border); background: var(--mantle); }
   .clog-foot .clog-stat::before { content: "● "; color: var(--diff-add-text); }
   .clog-foot .clog-stat.paused::before { color: var(--text-muted); }
