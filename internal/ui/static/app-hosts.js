@@ -169,9 +169,11 @@ App.hosts = (function () {
         !h.self && httpURL(h.url)
           ? '<a class="host-link" href="' +
             escapeAttr(h.url) +
-            '" target="_blank" rel="noopener" title="Open ' +
-            escapeAttr(h.name) +
-            ' UI" data-testid="host-link">' +
+            '" target="_blank" rel="noopener"' +
+            titleAttr('Open ' + h.name + ' UI') +
+            ' aria-label="' +
+            escapeAttr('Open ' + h.name + ' UI') +
+            '" data-testid="host-link">' +
             LINK_ICON +
             '</a>'
           : '';
@@ -196,9 +198,9 @@ App.hosts = (function () {
           : '') +
         '<span class="host-dot ' +
         reach.dot +
-        '" title="' +
-        escapeAttr(reach.title) +
-        '"></span>' +
+        '"' +
+        titleAttr(reach.title) +
+        '></span>' +
         '<span class="host-link-slot">' +
         link +
         '</span>';
@@ -224,7 +226,7 @@ App.hosts = (function () {
     if (!S.peersSnap || !(S.peersSnap.peers || []).length) {
       table.classList.remove('show-hosts', 'host-filter-active');
       stacksView.classList.remove('show-hosts', 'host-filter-active');
-      banner.classList.remove('show');
+      banner.hidden = true;
       return;
     }
     // Dots stay visible with peers configured: they are the click target to clear the filter.
@@ -257,13 +259,17 @@ App.hosts = (function () {
           return p.name;
         })
         .join(', ');
-      document.getElementById('host-stale-text').textContent =
+      const text =
         staleSel.length === 1
           ? names + ' is unreachable — showing its last-known deploys.'
           : names + ' are unreachable — showing last-known deploys.';
-      banner.classList.add('show');
+      const textEl = document.getElementById('host-stale-text');
+      // A local notice is voiced through the announcer, once per change.
+      if (banner.hidden || textEl.textContent !== text) App.chrome.announceOutcome(text);
+      textEl.textContent = text;
+      banner.hidden = false;
     } else {
-      banner.classList.remove('show');
+      banner.hidden = true;
     }
     renderHosts();
 

@@ -1934,9 +1934,21 @@ const store = createStore(function () {
   return window.localStorage;
 });
 
+// Global notice bar (P7): one notice at a time, the first due one in this order; 'none' is the settled empty state.
+const NOTICE_PRIORITY = Object.freeze(['update', 'theme', 'tour']);
+function activeNotice(due) {
+  return (
+    NOTICE_PRIORITY.find(function (name) {
+      return !!(due && due[name]);
+    }) || 'none'
+  );
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
+    NOTICE_PRIORITY,
+    activeNotice,
     createStore,
     formatDuration,
     makeReconnector,

@@ -49,6 +49,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        activeNotice: 'readonly',
         STATUS: 'readonly',
         ...globals.browser,
         App: 'readonly',
@@ -75,6 +76,8 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        noticeHTML: 'readonly',
+        tapTipAttr: 'readonly',
         ...globals.browser,
         btnHTML: 'readonly',
         emptyStateHTML: 'readonly',
@@ -123,6 +126,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        titleAttr: 'readonly',
         STATUS: 'readonly',
         httpURL: 'readonly',
         ...globals.browser,
@@ -309,6 +313,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        titleAttr: 'readonly',
         ...globals.browser,
         btnHTML: 'readonly',
         App: 'readonly',
@@ -407,6 +412,11 @@ module.exports = [
             'TemplateElement[value.raw=/class="([^"]*\\s)?badge-(?!ico|lbl)/], Literal[value=/class="([^"]*\\s)?badge-(?!ico|lbl)/]',
           message:
             'Status colour comes from data-status on .badge (app.css --st map), not a badge-<status> class.',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/\\btitle="/], Literal[value=/\\btitle="/]',
+          message:
+            'Write a title through titleAttr() (repeats a visible label) or tapTipAttr() (load-bearing, rides the tap-tip), never a raw title=.',
         },
       ],
     },

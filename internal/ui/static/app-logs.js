@@ -349,7 +349,7 @@ App.logs = (function () {
         existing &&
         (existing.classList.contains('diff-panel') ||
           existing.classList.contains('files-list') ||
-          existing.classList.contains('load-error'))
+          existing.dataset.testid === 'load-error')
       ) {
         existing.remove();
         return;
