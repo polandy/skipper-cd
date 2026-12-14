@@ -253,14 +253,16 @@ App.clog = (function () {
       ' logs <span class="clog-scope">· ' +
       escapeHtml(scope) +
       '</span></span>' +
-      '<span class="clog-live" data-testid="clog-live" role="button" tabindex="0" title="Live — click to pause"><span class="clog-dot"></span><span class="clog-ltxt">live</span></span>' +
+      '<span class="clog-live" data-testid="clog-live" role="button" tabindex="0"' +
+      titleAttr('Live — click to pause') +
+      '><span class="clog-dot"></span><span class="clog-ltxt">live</span></span>' +
       '<span class="clog-grow"></span>' +
       btnHTML('Search in log', {
         variant: 'ghost',
         size: 'sm',
         icon: CLOG_ICONS.search,
         iconOnly: true,
-        attrs: ' data-clog="search" aria-pressed="false" title="Search in log"',
+        attrs: ' data-clog="search" aria-pressed="false"' + titleAttr('Search in log'),
       }) +
       (hasServiceFilter()
         ? btnHTML('Filter by service', {
@@ -268,7 +270,7 @@ App.clog = (function () {
             size: 'sm',
             icon: CLOG_ICONS.filter,
             iconOnly: true,
-            attrs: ' data-clog="svcfilter" aria-pressed="false" title="Filter by service"',
+            attrs: ' data-clog="svcfilter" aria-pressed="false"' + titleAttr('Filter by service'),
           })
         : '') +
       btnHTML('Wrap long lines', {
@@ -276,14 +278,15 @@ App.clog = (function () {
         size: 'sm',
         icon: CLOG_ICONS.wrap,
         iconOnly: true,
-        attrs: ' data-clog="wrap" aria-pressed="false" title="Wrap long lines"',
+        attrs: ' data-clog="wrap" aria-pressed="false"' + titleAttr('Wrap long lines'),
       }) +
       btnHTML('Auto-scroll — follow the tail', {
         variant: 'ghost',
         size: 'sm',
         icon: CLOG_ICONS.scroll,
         iconOnly: true,
-        attrs: ' data-clog="scroll" aria-pressed="true" title="Auto-scroll — follow the tail"',
+        attrs:
+          ' data-clog="scroll" aria-pressed="true"' + titleAttr('Auto-scroll — follow the tail'),
       }) +
       '<span class="clog-tail" data-testid="clog-tail">' +
       '<button data-tail="50" type="button">50</button>' +
@@ -295,7 +298,7 @@ App.clog = (function () {
         size: 'sm',
         icon: CLOG_ICONS.fs,
         iconOnly: true,
-        attrs: ' data-clog="fs" aria-pressed="false" title="Fullscreen"',
+        attrs: ' data-clog="fs" aria-pressed="false"' + titleAttr('Fullscreen'),
       }) +
       '</div>' +
       svcRowHTML() +

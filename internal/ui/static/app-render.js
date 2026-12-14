@@ -29,7 +29,7 @@ function commitLinkHTML(sha, opts) {
   const attrs =
     (cls ? ` class="${escapeAttr(cls)}"` : '') +
     (o.testid ? ` data-testid="${escapeAttr(o.testid)}"` : '') +
-    (o.title ? ` title="${escapeAttr(o.title)}"` : '');
+    titleAttr(o.title);
   if (!href) return `<span${attrs}>${escapeHtml(label)}</span>`;
   return `<a${attrs} href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
 }
@@ -38,7 +38,7 @@ function commitLinkHTML(sha, opts) {
 // Tokens ride in one .td-val group so a wrap never splits `1.22.3` from `↑1.22.6`.
 function versionChipHTML(service, body, aria, title) {
   const label = service ? `<span class="td-svc">${escapeHtml(service)}</span>` : '';
-  return `<span class="tag-delta" role="img" aria-label="${escapeAttr(aria)}" title="${escapeAttr(title)}">${label}<span class="td-val">${body}</span></span>`;
+  return `<span class="tag-delta" role="img" aria-label="${escapeAttr(aria)}"${titleAttr(title)}>${label}<span class="td-val">${body}</span></span>`;
 }
 
 // Per-service `service old→new` chips for the Changes column, one per line; only changed refs, every service listed.
@@ -138,7 +138,7 @@ function changeChips(fileChanges, imageChanges) {
     const aria = `${g.kind} changed for ${who}`;
     return (
       `<span class="tag-delta tag-change" role="img" aria-label="${escapeAttr(aria)}"` +
-      ` title="${escapeAttr(aria)}"><span class="td-val">${body}</span></span>`
+      `${titleAttr(aria)}><span class="td-val">${body}</span></span>`
     );
   });
 }
@@ -154,7 +154,7 @@ function changeCellHTML(imageChanges, fileChanges) {
   const extra = chips.length - 1;
   const more =
     extra > 0
-      ? `<span class="ver-count" data-testid="change-more" title="${extra} more change${extra === 1 ? '' : 's'} — open the row for every change">+${extra}</span>`
+      ? `<span class="ver-count" data-testid="change-more"${titleAttr(`${extra} more change${extra === 1 ? '' : 's'} — open the row for every change`)}>+${extra}</span>`
       : '';
   return `<span class="svc-delta" data-testid="svc-delta">${chips[0]}${more}</span>`;
 }
@@ -177,7 +177,7 @@ function changeAttributionHTML(fileChanges, path) {
   }
   return (
     `<span class="fc-svc${services.length ? '' : ' fc-wide'}" data-testid="file-services"` +
-    ` title="${escapeAttr(title)}">${escapeHtml(label)}</span>`
+    `${titleAttr(title)}>${escapeHtml(label)}</span>`
   );
 }
 
@@ -210,7 +210,7 @@ function renderCommitHead(commits, repoBase) {
   }
   line += `<span class="m-item">${personGlyph}${escapeHtml(head.author || '')}</span>`;
   if (head.date) {
-    line += `<span class="m-sep">·</span><span class="m-item" data-testid="commit-time" title="${escapeAttr(fullTime(head.date))}">${clockGlyph}${escapeHtml(formatTime(head.date))}</span>`;
+    line += `<span class="m-sep">·</span><span class="m-item" data-testid="commit-time"${titleAttr(fullTime(head.date))}>${clockGlyph}${escapeHtml(formatTime(head.date))}</span>`;
   }
   if (!multi) {
     line += `<span class="m-sep">·</span>` + shaHTML(head.sha, 'commit-sha');
@@ -281,8 +281,9 @@ function updateCheckMetaHTML(count, checkedAt, nowMs) {
   const age = checkedAt ? phaseDuration(nowMs - new Date(checkedAt).getTime()) : '';
   const freshness = age ? ` \u00b7 checked ${age} ago` : '';
   return (
-    `<span class="hp-head-check" data-testid="update-check-meta" ` +
-    `title="read-only registry check \u2014 applying an update stays a git commit">` +
+    `<span class="hp-head-check" data-testid="update-check-meta"` +
+    tapTipAttr('read-only registry check \u2014 applying an update stays a git commit') +
+    '>' +
     `<span class="hc-count">\u21e1 ${count} update${count === 1 ? '' : 's'}</span>${escapeHtml(freshness)}</span>`
   );
 }
@@ -300,7 +301,7 @@ function healthStripHTML(phases, nowMs) {
     const ms = end - new Date(phases[i].since).getTime();
     const dur = phaseDuration(ms);
     const title = `${phases[i].status} · ${phaseSince(phases[i].since, nowMs)} · ${i === 0 ? 'for ' + dur : dur}`;
-    html += `<span data-health="${escapeAttr(phases[i].status)}" style="flex-grow:${Math.max(1, Math.round(ms / 1000))}" title="${escapeAttr(title)}"></span>`;
+    html += `<span data-health="${escapeAttr(phases[i].status)}" style="flex-grow:${Math.max(1, Math.round(ms / 1000))}"${titleAttr(title)}></span>`;
   }
   return html + '</div>';
 }
@@ -370,7 +371,7 @@ function healthHistoryHTML(phases, repoBase, nowMs, opts) {
         })
         .join('') + (rest > 0 ? `<span class="hp-commit">+${rest}</span>` : '');
     return (
-      `<div class="hp-phase hp-fold" data-testid="health-fold" title="routine cycles, folded — each start settled within ${escapeAttr(phaseDuration(FOLD_START_MAX_MS))}">` +
+      `<div class="hp-phase hp-fold" data-testid="health-fold"${tapTipAttr(`routine cycles, folded — each start settled within ${phaseDuration(FOLD_START_MAX_MS)}`)}>` +
       `<span class="hp-fold-glyph">${it.idle ? '⏾' : '↻'}</span>` +
       `<span><span class="hp-count">${it.count}</span> ${noun} since ${escapeHtml(phaseSince(it.since, nowMs))}${escapeHtml(up)}</span>` +
       chips +
@@ -426,7 +427,7 @@ function clogBtnHTML(stack, service, host) {
     ? 'logs for ' + stack + ' / ' + service
     : 'logs for ' + stack + ' (all services)';
   const hostAttr = host ? ` data-clog-host="${escapeAttr(host)}"` : '';
-  return `<button class="clog-btn" type="button" data-testid="clog-btn" data-taptip data-clog-stack="${escapeAttr(stack)}" data-clog-service="${escapeAttr(service || '')}"${hostAttr} title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${CLOG_ICON}</button>`;
+  return `<button class="clog-btn" type="button" data-testid="clog-btn" data-clog-stack="${escapeAttr(stack)}" data-clog-service="${escapeAttr(service || '')}"${hostAttr}${tapTipAttr(label)} aria-label="${escapeAttr(label)}">${CLOG_ICON}</button>`;
 }
 
 const HOOK_ICON =
@@ -460,7 +461,7 @@ function stackIconHTML() {
 
 function deployRowCellsHTML(m) {
   const cause = m.cause
-    ? `<span class="cell-cause" data-testid="cause-line" title="${escapeAttr(m.cause)}">${escapeHtml(m.cause)}</span>`
+    ? `<span class="cell-cause" data-testid="cause-line"${titleAttr(m.cause)}>${escapeHtml(m.cause)}</span>`
     : '';
   return (
     `<span class="cell-who"><span class="cell-stack">${m.host}${stackIconHTML()}<span class="stack-name row-toggle"${ROW_TOGGLE_ATTRS}>${escapeHtml(m.stack)}</span></span>${cause}</span>` +
@@ -479,7 +480,7 @@ function deployWhenHTML(m) {
   const sha = m.commit ? deployShaHTML(m.commit, m.repoBase) : '';
   return (
     '<span class="cell-when">' +
-    `<span class="cell-time" data-testid="time-cell" data-ts="${escapeAttr(m.ts)}" title="${escapeAttr(t.title)}">${escapeHtml(t.text)}</span>` +
+    `<span class="cell-time" data-testid="time-cell" data-ts="${escapeAttr(m.ts)}"${titleAttr(t.title)}>${escapeHtml(t.text)}</span>` +
     `<span class="cell-duration" data-testid="duration-cell">${m.durationMs > 0 ? formatDuration(m.durationMs) : ''}</span>` +
     sha +
     '</span>'
@@ -489,11 +490,11 @@ function deployWhenHTML(m) {
 function rosterRowCellsHTML(m) {
   const t = timeLabelPair(m.lastAt, m.absolute);
   return (
-    `<span class="roster-stack"><span class="roster-ident">${m.host}${stackIconHTML()}<span class="roster-name row-toggle" title="${escapeAttr(m.stack)}"${ROW_TOGGLE_ATTRS}>${escapeHtml(m.stack)}</span></span></span>` +
+    `<span class="roster-stack"><span class="roster-ident">${m.host}${stackIconHTML()}<span class="roster-name row-toggle"${titleAttr(m.stack)}${ROW_TOGGLE_ATTRS}>${escapeHtml(m.stack)}</span></span></span>` +
     `<span class="roster-health" data-testid="roster-health">${m.health}</span>` +
     m.version +
     `<span class="roster-last"><span class="roster-status">${m.state}</span>` +
-    `<span class="roster-when"${t.title ? ` title="${escapeAttr(t.title)}"` : ''}>${escapeHtml(t.text)}</span>` +
+    `<span class="roster-when"${titleAttr(t.title)}>${escapeHtml(t.text)}</span>` +
     commitLinkHTML(m.commit, { cls: 'roster-sha', base: m.repoBase, title: m.commit }) +
     '</span>'
   );
@@ -509,9 +510,8 @@ function hostChipHTML(hostName, slot) {
     escapeAttr(hostName) +
     '"' +
     attr +
-    ' data-taptip title="' +
-    escapeAttr(hostName) +
-    '">' +
+    tapTipAttr(hostName) +
+    '>' +
     escapeHtml(hostMonogram(hostName)) +
     '</span>'
   );
@@ -528,11 +528,11 @@ function rosterVersionInnerHTML(stack, health, updates) {
   // No lead service: naming one of several equals would be arbitrary.
   if (!v.service) {
     const label = v.more + (v.more === 1 ? ' service' : ' services');
-    return `<span class="ver-count" title="No single main service — open the row for every version">${label}</span>`;
+    return `<span class="ver-count"${titleAttr('No single main service — open the row for every version')}>${label}</span>`;
   }
   const more =
     v.more > 0
-      ? `<span class="ver-count" title="${escapeAttr(v.more + ' more service' + (v.more === 1 ? '' : 's') + ' — open the row for every version')}">+${v.more}</span>`
+      ? `<span class="ver-count"${titleAttr(v.more + ' more service' + (v.more === 1 ? '' : 's') + ' — open the row for every version')}>+${v.more}</span>`
       : '';
   return serviceVersionHTML(v.service, v.image, true, updates && updates[v.service]) + more;
 }
@@ -585,7 +585,7 @@ function heldChipHTML(stack, held) {
       '.';
   }
   const label = backoff ? 'backoff' : 'held';
-  return `<span class="held-line"><span class="held-chip" data-testid="held-chip" title="${escapeAttr(title)}">${statusIcon(STATUS.HELD)}${label}</span></span>`;
+  return `<span class="held-line"><span class="held-chip" data-testid="held-chip"${titleAttr(title)}>${statusIcon(STATUS.HELD)}${label}</span></span>`;
 }
 
 // Live health as a dot and a word; not a control. Empty while the host reports none.
@@ -617,10 +617,10 @@ function outcomeStripHTML(recent, nowMs) {
         age +
         ' ago' +
         (r.commit ? ' · ' + shortSHA(r.commit) : '');
-      return `<span class="outcome-dot" data-testid="outcome-dot" data-status="${escapeAttr(r.status)}" title="${escapeAttr(title)}"></span>`;
+      return `<span class="outcome-dot" data-testid="outcome-dot" data-status="${escapeAttr(r.status)}"${titleAttr(title)}></span>`;
     })
     .join('');
-  return `<span class="outcome-strip" data-testid="outcome-strip" aria-hidden="true" title="${escapeAttr('Last ' + recs.length + ' deploys, oldest to newest')}">${dots}</span>`;
+  return `<span class="outcome-strip" data-testid="outcome-strip" aria-hidden="true"${titleAttr('Last ' + recs.length + ' deploys, oldest to newest')}>${dots}</span>`;
 }
 
 // Newest bad outcome when later successes took the badge; the server omits last_incident when the badge already says it.
@@ -628,7 +628,7 @@ function lastIncidentHTML(incident, nowMs) {
   if (!incident || !incident.status) return '';
   const glyph = incident.status.indexOf('rolled_back') === 0 ? '↺' : '✗';
   const age = phaseDuration(nowMs - new Date(incident.at).getTime());
-  return `<span class="last-incident" data-testid="last-incident" title="${escapeAttr(fullTime(incident.at))}">${glyph} ${escapeHtml(outcomeLabel(incident.status))} · ${escapeHtml(age)} ago</span>`;
+  return `<span class="last-incident" data-testid="last-incident"${titleAttr(fullTime(incident.at))}>${glyph} ${escapeHtml(outcomeLabel(incident.status))} · ${escapeHtml(age)} ago</span>`;
 }
 
 // Chip order, worst first; an unknown status sorts alphabetically after these.
@@ -670,8 +670,9 @@ function rosterUpdateChipHTML(count, active) {
   const on = !!active;
   return (
     `<button type="button" class="clog-chip status-chip${on ? ' active' : ''}" ` +
-    `data-status="queued" data-testid="roster-update-chip" aria-pressed="${on}" ` +
-    `title="Show only stacks a registry update is available for">` +
+    `data-status="queued" data-testid="roster-update-chip" aria-pressed="${on}"` +
+    titleAttr('Show only stacks a registry update is available for') +
+    '>' +
     `\u21e1 updates<span class="sc-count">${count}</span></button>`
   );
 }
@@ -681,7 +682,7 @@ function repeatNoteHTML(rec) {
   const note = repeatNote(rec);
   if (!note) return '';
   return (
-    `<span class="repeat-note" data-testid="repeat-note" title="${escapeAttr(note.title)}">` +
+    `<span class="repeat-note" data-testid="repeat-note"${tapTipAttr(note.title)}>` +
     `<span class="hp-fold-glyph">↻</span>${escapeHtml(note.label)}</span>`
   );
 }
@@ -735,8 +736,8 @@ function autosyncRowHTML(entry, pos, item, nowMs) {
     `<div class="stack-name">${escapeHtml(entry.name)}${autosyncReasonChipHTML(entry, item)}</div>` +
     `<div class="stack-detail">${autosyncDetailHTML(entry, item, nowMs)}</div>` +
     `</div>` +
-    `<div class="sw${entry.effective ? ' on' : ''}"${swTestid} data-taptip role="switch" aria-checked="${entry.effective}"` +
-    ` tabindex="0" data-stack="${escapeAttr(entry.name)}" title="${autosyncSwitchTitle(entry)}"></div>` +
+    `<div class="sw${entry.effective ? ' on' : ''}"${swTestid} role="switch" aria-checked="${entry.effective}"` +
+    ` tabindex="0" data-stack="${escapeAttr(entry.name)}"${tapTipAttr(autosyncSwitchTitle(entry))}></div>` +
     `</div>`
   );
 }
@@ -976,8 +977,8 @@ function hookPhaseHTML(hr) {
   const n = hr.total > 1 ? ' ' + hr.index + '/' + hr.total : '';
   return (
     `<span class="hk-dot"></span>${escapeHtml(hr.phase)} hook${n}` +
-    `<button class="clog-btn hook-log-btn" type="button" data-testid="clog-btn" data-taptip ` +
-    `data-hook-log="${escapeAttr(hr.stack)}" title="View this hook's output in the log" ` +
+    `<button class="clog-btn hook-log-btn" type="button" data-testid="clog-btn" ` +
+    `data-hook-log="${escapeAttr(hr.stack)}"${tapTipAttr("View this hook's output in the log")} ` +
     `aria-label="View hook log">${CLOG_ICON}</button>`
   );
 }
@@ -993,10 +994,10 @@ function logLineHTML(entry) {
   // The stack attr is a prominent prefix; hook output carries one too (ADR-0038). In the Logs view it filters to that stack (CSS and click handler scoped to #log-pane, so the hook-log panel's reuse stays inert).
   const stack = attrs.stack
     ? `<span class="log-stack" data-testid="stack-prefix" data-stack="${escapeAttr(attrs.stack)}"` +
-      ` role="button" tabindex="0" title="Filter the log to this stack">[${escapeHtml(attrs.stack)}]</span>`
+      ` role="button" tabindex="0"${titleAttr('Filter the log to this stack')}>[${escapeHtml(attrs.stack)}]</span>`
     : '';
   const msg = `<span class="log-msg">${escapeHtml(entry.msg)}</span>`;
-  let html = `<span class="log-time" title="${escapeAttr(fullTime(entry.time))}">${escapeHtml(logTime(entry.time))}</span>`;
+  let html = `<span class="log-time"${tapTipAttr(fullTime(entry.time))}>${escapeHtml(logTime(entry.time))}</span>`;
   if (logLineLevel(entry) === 'cmd') {
     return (
       html +
@@ -1034,7 +1035,7 @@ function narratedLineHTML(story, attrs) {
     // Only a real stack attr is a filter control (bracketed); a synthesised label like "peer argoneon" renders plain so the two are not confused.
     html += attrs.stack
       ? `<span class="log-stack" data-testid="stack-prefix" data-stack="${escapeAttr(attrs.stack)}"` +
-        ` role="button" tabindex="0" title="Filter the log to this stack">[${escapeHtml(attrs.stack)}]</span>`
+        ` role="button" tabindex="0"${titleAttr('Filter the log to this stack')}>[${escapeHtml(attrs.stack)}]</span>`
       : `<span class="log-stack">${escapeHtml(story.stack)}</span>`;
   }
   if (story.text) {
@@ -1105,7 +1106,8 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
         .join('') + (rest > 0 ? `<span class="hp-commit">+${rest}</span>` : '');
     return (
       `<div class="hp-phase hp-fold ar-fold" data-testid="audit-fold" data-status="${escapeAttr(run.status)}" ` +
-      `title="${what}, folded — the full history is one click away">` +
+      titleAttr(`${what}, folded — the full history is one click away`) +
+      '>' +
       `<span class="hp-fold-glyph">↻</span>` +
       `<span><span class="hp-count">${run.records.length}</span> more ` +
       `${escapeHtml(noun)} since ${escapeHtml(time(oldest.timestamp))}` +
@@ -1130,11 +1132,11 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
         const rep = repeatNoteHTML(r);
         const err =
           r.error || rep
-            ? `<span class="ar-err"${r.error ? ` title="${escapeAttr(r.error)}"` : ''}>${rep}${escapeHtml(r.error || '')}</span>`
+            ? `<span class="ar-err"${tapTipAttr(r.error)}>${rep}${escapeHtml(r.error || '')}</span>`
             : '';
         return (
           `<div class="audit-row"${withTestid ? ' data-testid="audit-row"' : ''} data-status="${escapeAttr(r.status)}">` +
-          `<span class="ar-time" data-ts="${escapeAttr(r.timestamp)}" title="${escapeAttr(absolute ? rel : abs)}">${escapeHtml(absolute ? abs : rel)}</span>` +
+          `<span class="ar-time" data-ts="${escapeAttr(r.timestamp)}"${titleAttr(absolute ? rel : abs)}>${escapeHtml(absolute ? abs : rel)}</span>` +
           `<span class="ar-status">${badgeHTML(r.status)}</span>` +
           `<span class="ar-dur">${escapeHtml(formatDuration(r.duration_ms))}</span>` +
           sha +
@@ -1234,6 +1236,49 @@ function btnHTML(label, opts) {
   return `<button type="button" class="btn"${data}>${inner}</button>`;
 }
 
+// A title that repeats what is visible or in aria-label (comfort on hover only).
+function titleAttr(text) {
+  // eslint-disable-next-line no-restricted-syntax -- the one place a redundant title is written
+  return text ? ` title="${escapeAttr(text)}"` : '';
+}
+
+// A load-bearing title: also shown on touch through the tap-tip (setupTapTips in app-chrome.js).
+function tapTipAttr(text) {
+  // eslint-disable-next-line no-restricted-syntax -- the one place a load-bearing title is written
+  return text ? ` data-taptip title="${escapeAttr(text)}"` : '';
+}
+
+const NOTICE_SVG = (paths) =>
+  `<svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const NOTICE_TRIANGLE = NOTICE_SVG(
+  '<path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+);
+// warn and danger share the triangle, as the two worst statuses do.
+const NOTICE_ICONS = Object.freeze({
+  info: NOTICE_SVG('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>'),
+  warn: NOTICE_TRIANGLE,
+  ok: NOTICE_SVG('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),
+  danger: NOTICE_TRIANGLE,
+});
+
+// THE notice (K12): icon · text · [action] · [×]. opts: tone (info|warn|ok|danger), action (button HTML), dismiss, testid, attrs (raw, escaped by the caller).
+// No role: the global bar is the one live region; a local notice is voiced through the announcer.
+function noticeHTML(text, opts) {
+  const o = opts || {};
+  const tone = Object.prototype.hasOwnProperty.call(NOTICE_ICONS, o.tone) ? o.tone : 'info';
+  return (
+    `<div class="notice" data-tone="${tone}"` +
+    (o.testid ? ` data-testid="${escapeAttr(o.testid)}"` : '') +
+    (o.attrs || '') +
+    '>' +
+    NOTICE_ICONS[tone] +
+    `<span class="notice-text">${escapeHtml(text)}</span>` +
+    (o.action || '') +
+    (o.dismiss ? '<button type="button" class="btn dismiss" aria-label="Dismiss">×</button>' : '') +
+    '</div>'
+  );
+}
+
 // attrs is the raw attribute string, already escaped by the caller.
 function detailActionHTML(action, testid, attrs, icon, label, extra, variant) {
   return btnHTML(label, {
@@ -1260,7 +1305,7 @@ function headActionHTML(action, testid, attrs, icon, label, extra, variant) {
 function detailAppLinkHTML(links) {
   if (!links || !links.length) return '';
   if (links.length === 1) {
-    const attrs = ` data-action="app" data-testid="app-link-btn" target="_blank" rel="noopener" title="${escapeAttr('Open ' + links[0])}" aria-label="Open app"`;
+    const attrs = ` data-action="app" data-testid="app-link-btn" target="_blank" rel="noopener"${titleAttr('Open ' + links[0])} aria-label="Open app"`;
     return `<span class="link-wrap">${btnHTML('Open app', { icon: LINK_ICON, attrs, href: 'https://' + links[0] })}</span>`;
   }
   const items = links
@@ -1268,7 +1313,7 @@ function detailAppLinkHTML(links) {
       return `<a href="${escapeAttr('https://' + h)}" target="_blank" rel="noopener">${LINK_ICON}${escapeHtml(h)}</a>`;
     })
     .join('');
-  return `<span class="link-wrap">${headActionHTML('app', 'app-link-btn', ` title="${links.length} app links"`, LINK_ICON, links.length + ' apps')}<div class="link-pop" data-testid="app-link-pop">${items}</div></span>`;
+  return `<span class="link-wrap">${headActionHTML('app', 'app-link-btn', titleAttr(links.length + ' app links'), LINK_ICON, links.length + ' apps')}<div class="link-pop" data-testid="app-link-pop">${items}</div></span>`;
 }
 
 const JUMP_LABEL = Object.freeze({ deploys: 'Show in Deploys', stacks: 'Show in Stacks' });
@@ -1283,7 +1328,7 @@ function detailHeadHTML(m) {
     actions += headActionHTML(
       'logs',
       'clog-btn',
-      ` data-clog-stack="${stack}" data-clog-service=""${host} title="Container logs of every service"`,
+      ` data-clog-stack="${stack}" data-clog-service=""${host}${titleAttr('Container logs of every service')}`,
       CLOG_ICON,
       'Logs',
     );
@@ -1294,7 +1339,7 @@ function detailHeadHTML(m) {
     actions += headActionHTML(
       'hooks',
       'hooks-badge',
-      ` data-hooks-stack="${stack}" aria-pressed="${m.hooksOpen ? 'true' : 'false'}" title="${escapeAttr(`pre-deploy hooks: ${pre}, post-deploy hooks: ${post}`)}"`,
+      ` data-hooks-stack="${stack}" aria-pressed="${m.hooksOpen ? 'true' : 'false'}"${titleAttr(`pre-deploy hooks: ${pre}, post-deploy hooks: ${post}`)}`,
       HOOK_ICON,
       'Hooks',
       `<span class="dp-n">${pre}+${post}</span>`,
@@ -1305,7 +1350,7 @@ function detailHeadHTML(m) {
     actions += headActionHTML(
       'rollout',
       'rollout-badge',
-      ` aria-pressed="${m.rolloutOpen ? 'true' : 'false'}" title="${escapeAttr(n + ' rollout service' + (n === 1 ? '' : 's'))}"`,
+      ` aria-pressed="${m.rolloutOpen ? 'true' : 'false'}"${titleAttr(n + ' rollout service' + (n === 1 ? '' : 's'))}`,
       ROLLOUT_ICON,
       'Rollout',
       `<span class="dp-n">${n}</span>`,
@@ -1316,7 +1361,7 @@ function detailHeadHTML(m) {
     actions += headActionHTML(
       'jump',
       'jump-btn',
-      ` data-jump-view="${escapeAttr(view)}" data-jump-stack="${stack}" title="${JUMP_LABEL[view]}"`,
+      ` data-jump-view="${escapeAttr(view)}" data-jump-stack="${stack}"${titleAttr(JUMP_LABEL[view])}`,
       JUMP_ICON,
       JUMP_LABEL[view],
       '',
@@ -1327,11 +1372,11 @@ function detailHeadHTML(m) {
     variant: 'ghost',
     icon: CLOSE_ICON,
     iconOnly: true,
-    attrs: ' data-action="close" data-testid="detail-close" title="Close"',
+    attrs: ' data-action="close" data-testid="detail-close"' + titleAttr('Close'),
   });
   return (
     '<div class="dp-head">' +
-    `<div class="dp-title">${stackIconHTML()}<span class="dp-name" title="${stack}">${escapeHtml(m.stack)}</span>${m.host || ''}${m.badge || ''}${m.meta ? `<span class="dp-meta">${escapeHtml(m.meta)}</span>` : ''}</div>` +
+    `<div class="dp-title">${stackIconHTML()}<span class="dp-name"${titleAttr(m.stack)}>${escapeHtml(m.stack)}</span>${m.host || ''}${m.badge || ''}${m.meta ? `<span class="dp-meta">${escapeHtml(m.meta)}</span>` : ''}</div>` +
     `<div class="dp-actions">${actions}</div>` +
     '</div>'
   );
@@ -1357,7 +1402,7 @@ function verdictHTML(lines, stack, opts) {
           tone: 'warn',
           attrs: ` data-testid="retry-btn" data-retry-stack="${escapeAttr(stack)}"`,
         });
-        msg = '<div class="dp-v-msg" role="status" data-testid="retry-msg"></div>';
+        msg = '<div class="dp-v-msg" data-testid="retry-msg"></div>';
       } else if (l.action && l.action.kind === 'rollback') {
         const id = l.action.id ? ` data-rollback-id="${escapeAttr(l.action.id)}"` : '';
         action = detailActionHTML('rollback', 'rollback-link', id, '↺', 'Open rollback');
@@ -1624,6 +1669,9 @@ function deployPaneHTML(tab, evt, d) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     escapeHtml,
+    noticeHTML,
+    titleAttr,
+    tapTipAttr,
     deployFactsHTML,
     deployPanelHTML,
     deployOutputHTML,

@@ -27,7 +27,7 @@
 
 <header data-taptip>
   <div class="brand">
-    <div class="brand-icon">
+    <div class="brand-icon" data-taptip>
       <svg viewBox="0 5 64 64" fill="none" role="img" aria-label="skipper-cd">
         <path d="M9 41 H55 L45 53 H19 Z" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/>
         <rect x="19" y="30" width="12" height="9" rx="2" fill="var(--accent)"/>
@@ -146,7 +146,7 @@
       <span class="ht-lbl" aria-hidden="true">Hosts</span>
     </span>
     <span class="ht-cap">
-    <div class="autosync-btn" id="autosync-btn" data-testid="autosync-btn" role="button" tabindex="0" aria-expanded="false" title="Autosync">
+    <div class="autosync-btn" id="autosync-btn" data-testid="autosync-btn" role="button" tabindex="0" aria-expanded="false" title="Autosync" aria-label="Autosync">
       <svg class="as-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17 3v4h-4M7 21v-4h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>Autosync</span>
       <span class="pending-count" data-testid="pending-pill"><span class="pc-dot"></span><span id="autosync-count">0</span></span>
@@ -155,7 +155,7 @@
     </span>
     <span class="hdr-sep" aria-hidden="true"></span>
     <span class="ht-cap">
-    <button class="filter-toggle" id="theme-toggle" data-testid="theme-toggle" title="Switch to light theme">
+    <button class="filter-toggle" id="theme-toggle" data-testid="theme-toggle" title="Switch to light theme" aria-label="Switch to light theme">
       <div class="toggle-track"><div class="toggle-thumb"></div></div>
       <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path class="tg-moon" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><g class="tg-sun"><circle cx="12" cy="12" r="4.3" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.4 4.4l1.6 1.6M18 18l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.4 19.6l1.6-1.6M18 6l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg>
       <span>Light</span>
@@ -172,26 +172,28 @@
   </div>
 </header>
 
-<!-- First-run header tour (T3.15); hidden when <html> carries .header-tour-seen (set pre-paint). -->
-<div class="header-tour" id="header-tour" data-testid="header-tour" role="region" aria-label="Getting started">
-  <svg class="ht-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/></svg>
-  <span class="ht-text">New here? The labels name each header control — they tuck away once you're set.</span>
-  <button class="btn dismiss" id="header-tour-dismiss" data-testid="header-tour-dismiss" type="button" aria-label="Dismiss">&times;</button>
-</div>
-
-<!-- Off-screen live region announcing terminal deploy outcomes (T2.8). -->
-<div class="sr-only" id="a11y-announce" data-testid="a11y-announce" role="status" aria-live="polite" aria-atomic="true"></div>
-
-<div class="theme-notice" id="theme-notice" data-testid="theme-notice" role="status" hidden>
-  <span id="theme-notice-text"></span>
-  <button class="btn dismiss" id="theme-notice-close" data-testid="theme-notice-close" type="button" aria-label="Dismiss">&times;</button>
-</div>
-
-<div class="update-banner" id="update-banner" data-testid="update-banner" role="status" hidden>
-  <span class="update-banner-text">A new version of skipper-cd is available.</span>
+<!-- The one global notice bar (P7): app-chrome.js shows at most one, priority Update > Theme > Tour. The tour also hides pre-paint via .header-tour-seen. -->
+<section class="notice-bar" id="notice-bar" data-testid="notice-bar" role="status" aria-live="polite" aria-label="Notices">
+<div class="notice" data-tone="info" id="update-banner" data-testid="update-banner" data-notice="update" hidden>
+  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
+  <span class="notice-text">A new version of skipper-cd is available.</span>
   <button class="btn" data-variant="primary" id="update-banner-reload" data-testid="update-banner-reload" type="button">Reload</button>
   <button class="btn dismiss" id="update-banner-close" data-testid="update-banner-close" type="button" aria-label="Dismiss">&times;</button>
 </div>
+<div class="notice" data-tone="info" id="theme-notice" data-testid="theme-notice" data-notice="theme" hidden>
+  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
+  <span class="notice-text" id="theme-notice-text"></span>
+  <button class="btn dismiss" id="theme-notice-close" data-testid="theme-notice-close" type="button" aria-label="Dismiss">&times;</button>
+</div>
+<div class="notice" data-tone="info" id="header-tour" data-testid="header-tour" data-notice="tour">
+  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
+  <span class="notice-text">New here? The labels name each header control — they tuck away once you're set.</span>
+  <button class="btn dismiss" id="header-tour-dismiss" data-testid="header-tour-dismiss" type="button" aria-label="Dismiss">&times;</button>
+</div>
+</section>
+
+<!-- Off-screen live region announcing terminal deploy outcomes (T2.8) and local notices. -->
+<div class="sr-only" id="a11y-announce" data-testid="a11y-announce" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <div class="drawer" id="hosts-drawer" data-testid="hosts-drawer" role="dialog" aria-modal="true" aria-label="Hosts" tabindex="-1">
   <div class="drawer-inner">
@@ -280,9 +282,9 @@
       <button class="stack-filter-clear" id="deploy-filter-clear" data-testid="deploy-filter-clear" type="button" aria-label="Clear filter">&times;</button>
     </div>
     <div class="status-filter" id="deploy-status-filter" data-testid="deploy-status-filter" role="group" aria-label="Filter deploys by status"></div>
-    <div class="host-stale-banner" id="host-stale-banner" data-testid="host-stale-banner" role="status">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.5" r="1.1" fill="currentColor"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-      <span id="host-stale-text"></span>
+    <div class="notice" data-tone="warn" id="host-stale-banner" data-testid="host-stale-banner" hidden>
+      <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+      <span class="notice-text" id="host-stale-text"></span>
     </div>
     <div class="attention-band" id="attention-band" data-testid="attention-band" hidden></div>
     <div class="detail-layout">
@@ -323,7 +325,7 @@
     <aside class="detail-side" id="roster-side" data-testid="detail-side" data-detail-view="stacks" aria-label="Stack detail"></aside>
     </div>
 
-  <div class="disabled-stacks" id="disabled-stacks" data-testid="disabled-stacks" title="Parked with disabled: true in the repo skipper.yaml — not deployed, not health-checked.">
+  <div class="disabled-stacks" id="disabled-stacks" data-testid="disabled-stacks" data-taptip title="Parked with disabled: true in the repo skipper.yaml — not deployed, not health-checked.">
     <span class="dis-label">disabled</span>
     <span class="dis-list" id="disabled-list" style="display:contents"></span>
   </div>

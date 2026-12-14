@@ -744,7 +744,7 @@ identity is baked into the `sw.js` cache name. So `beforeAll` builds an updated
 binary (`-ldflags` version/commit differing from `globalSetup`'s) with `go`, and
 the cases relaunch onto it on the same origin/ports. When `go` is unavailable
 (the snapshot-regeneration container mounts a prebuilt `SKIPPER_E2E_BIN`), the
-cases `test.skip` — they carry no snapshots, so nothing is lost there. Both start
+cases `test.skip` — they carry no snapshots, so nothing is lost there. All start
 stack-free (`stacks: []`): the PWA surface needs no deploys.
 
 - **UE1 — Accept + reload.** Open the app on the shipped build: a service worker
@@ -759,6 +759,13 @@ stack-free (`stacks: []`): the PWA surface needs no deploys.
   `update-banner-close` hides it and, crucially, leaves `brand-version` on the
   **old** identity — no `SKIP_WAITING`, so the worker stays waiting and the page
   never reloads.
+- **UE3 — Update outranks theme.** With the theme switcher on, the same journey
+  to the visible update notice, then a non-server palette is picked, so the
+  theme notice is due as well: `body[data-notice-active]` stays `update`, the
+  update notice shows and the theme notice stays hidden. Dismissing the update
+  notice and reading the bar in the same task shows the theme notice
+  (`data-notice-active="theme"`); its auto-hide timer only starts once it
+  shows, so it cannot expire unseen.
 
 ### 4.7 UI — Maske F: Upcoming-deploys look-ahead
 
@@ -2438,7 +2445,7 @@ empty page and cannot see the repeat.)
   request `502` (fatal to `EventSource`), so the page reopens the stream itself;
   the request it makes carries `?lastEventId=<n>` and the rows stay at three.
 
-### 4.62 UI — Maske BI: light-theme contrast, the 820 px version chip, the type scale and the button
+### 4.62 UI — Maske BI: light-theme contrast, the 820 px version chip, the type scale, the button and the notice
 
 `ubi-contrast-tablet.spec.ts`. The light theme took orange and green text from
 the same tones it uses as surfaces, and at 820 px a long image tag pushed the
@@ -2475,6 +2482,25 @@ shows), with reduced motion so no entry animation scales a measured box.
 - **UBI6 — One focus ring.** Keyboard-visible focus on Retry and on the tour's
   dismiss draws a solid outline in the resolved `--accent` (Retry used to draw
   its own amber ring).
+
+UBI7–UBI8 run in a fresh browser (the first-run tour is due).
+
+- **UBI7 — One notice anatomy, one notice region.** With an unreachable peer
+  (the stale-host notice) and a history fetch answered 503 (the load-error
+  notice), the tour, the stale-host and the load-error notices are each visible,
+  and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
+  a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
+  three found are named, so an empty page cannot pass. The only `role="status"`
+  / `aria-live` elements are the connection indicator, the announcer and the
+  notice bar; the bar shows exactly the tour (`data-notice-active="tour"`).
+- **UBI8 — One notice at a time.** With the theme switcher on and a saved
+  palette override, the theme and the tour notice are both due: the bar shows
+  only the theme notice and `body[data-notice-active]` reads `theme` (the
+  positive signal that the hidden tour was decided against, not missed). After
+  the theme notice's dismiss it reads `tour` with only the tour visible, after
+  the tour's dismiss `none` with nothing visible. The clock is paused, so the
+  theme notice's auto-hide never runs; each state is read right after the
+  dismiss click.
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -2626,6 +2652,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD15** | header controls are named "Autosync" and "Light" | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
+| **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |
 | **UF1** | the indicator shows the active stack and the upcoming trail | `uf-upcoming.spec.ts` |
 | **UF2** | clicking the indicator opens the run panel with the ordered run | `uf-upcoming.spec.ts` |
 | **UF3** | the trail collapses to a +N count chip on mobile | `uf-upcoming.spec.ts` |
@@ -2856,6 +2883,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI4** | every visible button is a .btn or a named other component | `ubi-contrast-tablet.spec.ts` |
 | **UBI5** | free-standing buttons are 44px and dense ones keep a 24px hit area on touch | `ubi-contrast-tablet.spec.ts` |
 | **UBI6** | Retry and the tour dismiss take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
+| **UBI7** | every visible notice has one anatomy and the bar is the one live region | `ubi-contrast-tablet.spec.ts` |
+| **UBI8** | one notice at a time, the next after a dismiss | `ubi-contrast-tablet.spec.ts` |
 
 ### 6.3 Known gaps
 

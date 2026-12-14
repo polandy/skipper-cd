@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../fixtures/test';
 import { visualSnapshot } from '../fixtures/snapshot';
 import type { Page } from '@playwright/test';
+import { openStackDetail } from '../fixtures/stack-detail';
 
 // Maske BI: colour contrast per theme, the 820 px version chip and the type scale. See docs/dev/e2e-tests.md §4.62.
 // One axe run per theme (UBI1) and a tablet chip with a long tag (UBI2). A pixel baseline backs UBI2 in CI only.
@@ -242,6 +243,91 @@ test.describe('design-system buttons', () => {
       const logs = await measure();
       expect(logs.dense).toBeGreaterThanOrEqual(3);
       expect(logs.small).toEqual([]);
+    });
+  });
+});
+
+// The bar's state in one synchronous read: which notice it names and which notices are visible.
+function noticeState(page: Page) {
+  return page.evaluate(() => ({
+    active: document.body.dataset.noticeActive ?? null,
+    visible: [...document.querySelectorAll<HTMLElement>('#notice-bar [data-notice]')]
+      .filter((n) => n.checkVisibility())
+      .map((n) => n.dataset.notice),
+  }));
+}
+
+// Every visible notice by its test id, those that break the anatomy, and every live region.
+function noticeReport(page: Page) {
+  return page.evaluate(() => {
+    const ids = ['update-banner', 'theme-notice', 'header-tour', 'host-stale-banner', 'load-error'];
+    const visible = ids
+      .flatMap((id) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)])
+      .filter((n) => n.checkVisibility());
+    const bad = visible
+      .filter((n) => {
+        const kids = [...n.children];
+        return (
+          !n.classList.contains('notice') ||
+          !['info', 'warn', 'ok', 'danger'].includes(n.dataset.tone ?? '') ||
+          n.hasAttribute('role') ||
+          !kids[0]?.classList.contains('notice-ico') ||
+          !kids[1]?.classList.contains('notice-text') ||
+          kids.slice(2).some((k) => !k.classList.contains('btn'))
+        );
+      })
+      .map((n) => n.dataset.testid);
+    const live = [...document.querySelectorAll<HTMLElement>('[role="status"], [aria-live]')].map((n) => n.dataset.testid);
+    return { checked: visible.map((n) => n.dataset.testid ?? ''), bad, live: [...new Set(live)].sort() };
+  });
+}
+
+test.describe('design-system notices', () => {
+  test.use({ seedTourSeen: false });
+
+  // UBI7 — tour, stale-host notice and a load error at once: each is .notice with one known tone, icon first, text second; the bar is the one notice live region.
+  test('UBI7: every visible notice has one anatomy and the bar is the one live region', async ({ page, skipper }) => {
+    await page.route('**/api/audit**', (route) => route.fulfill({ status: 503, body: 'down' }));
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="host-stale-banner"]')).toBeVisible();
+    await expect(page.locator('[data-testid="header-tour"]')).toBeVisible();
+    const deploys = await noticeReport(page);
+    await openStackDetail(page, 'web', 'history');
+    await expect(page.locator('[data-testid="load-error"]')).toBeVisible();
+    const stacks = await noticeReport(page);
+
+    expect([...deploys.checked, ...stacks.checked].sort()).toEqual(['header-tour', 'header-tour', 'host-stale-banner', 'load-error']);
+    expect([...deploys.bad, ...stacks.bad]).toEqual([]);
+    expect(stacks.live).toEqual(['a11y-announce', 'conn-indicator', 'notice-bar']);
+    expect(await noticeState(page)).toEqual({ active: 'tour', visible: ['tour'] });
+  });
+
+  test.describe('theme picker', () => {
+    test.use({ startOptions: { stacks: ['web'], themeSwitcher: true }, seedTourSeen: false });
+
+    // UBI8 — theme and tour both due: only the theme shows (Theme > Tour), the tour follows its dismiss, then the bar is empty. data-notice-active is the positive signal for every absence.
+    test('UBI8: one notice at a time, the next after a dismiss', async ({ page, skipper }) => {
+      // Frozen clock: the theme notice's auto-hide never fires mid-test.
+      await page.clock.install({ time: new Date('2026-12-14T10:00:00Z') });
+      await page.clock.pauseAt(new Date('2026-12-14T10:00:01Z'));
+      await page.goto(`${skipper.baseURL}/`);
+      await page.evaluate(() => {
+        const server = document.documentElement.getAttribute('data-server-theme');
+        localStorage.setItem('themeOverride', server === 'nord' ? 'gruvbox' : 'nord');
+      });
+      await page.reload();
+      await expect(page.locator('body')).toHaveAttribute('data-notice-active', 'theme');
+      expect(await noticeState(page)).toEqual({ active: 'theme', visible: ['theme'] });
+
+      const dismissThen = (testid: string) =>
+        page.evaluate((id) => {
+          document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
+          return null;
+        }, testid);
+      await dismissThen('theme-notice-close');
+      expect(await noticeState(page)).toEqual({ active: 'tour', visible: ['tour'] });
+      await dismissThen('header-tour-dismiss');
+      expect(await noticeState(page)).toEqual({ active: 'none', visible: [] });
     });
   });
 });

@@ -92,6 +92,8 @@ test.describe("Maske AZ: held change", () => {
     const refused = page.waitForEvent("console", (m) =>
       m.text().includes("retry: refused for web"),
     );
+    // The announcer speaks only once the replay gate opened.
+    await expect(page.locator('[data-testid="a11y-announce"]')).toHaveAttribute("data-announce-ready", "1");
     await retryBtn(page).click();
     const msg = await refused;
     expect(msg.text()).toContain("409");
@@ -101,7 +103,11 @@ test.describe("Maske AZ: held change", () => {
     await expect(retryMsg(page)).toHaveText(
       "Retry refused: stack web has no held change to retry.",
     );
-    await expect(retryMsg(page)).toHaveAttribute("role", "status");
+    // The line is no live region of its own (one notice region, S10); the announcer voices the refusal.
+    await expect(retryMsg(page)).not.toHaveAttribute("role", /./);
+    await expect(page.locator('[data-testid="a11y-announce"]')).toHaveText(
+      "Retry refused: stack web has no held change to retry.",
+    );
     await expect(heldChip(page)).toBeVisible();
     const notes = (
       await page.evaluate(

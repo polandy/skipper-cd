@@ -28,14 +28,19 @@ App.roster = (function () {
     row.setAttribute('data-testid', 'orphan-cont');
     const dot = document.createElement('span');
     dot.className = 'oc-dot ' + orphanStateClass(c.state);
+    // The state is only the dot's colour, so it rides the tap-tip and the accessible name.
     dot.title = c.state || '';
+    dot.dataset.taptip = '';
+    dot.setAttribute('role', 'img');
+    dot.setAttribute('aria-label', c.state || 'unknown');
     const name = document.createElement('span');
     name.className = 'oc-name';
     name.textContent = c.name || c.service || '';
     const image = document.createElement('span');
     image.className = 'oc-image';
     image.textContent = c.image || '';
-    image.title = c.image || '';
+    image.title = c.image || ''; // ellipsised: the full reference rides the tap-tip
+    image.dataset.taptip = '';
     row.append(dot, name, image);
     if (c.ports) {
       const ports = document.createElement('span');
@@ -134,7 +139,8 @@ App.roster = (function () {
       const dir = document.createElement('span');
       dir.className = 'orphan-dir';
       dir.textContent = o.repo_path || o.working_dir || '';
-      dir.title = dir.textContent;
+      dir.title = dir.textContent; // ellipsised: the full path rides the tap-tip
+      dir.dataset.taptip = '';
       const meta = document.createElement('span');
       meta.className = 'orphan-meta';
       meta.textContent = orphanMeta(o);
@@ -705,6 +711,7 @@ App.roster = (function () {
     }
     function refused(text) {
       if (msg) msg.textContent = text;
+      App.chrome.announceOutcome(text);
       busy(false);
     }
     App.chrome.uiNote('debug', 'retry: requesting', stack);

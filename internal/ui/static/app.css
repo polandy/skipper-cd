@@ -1353,24 +1353,34 @@
     margin: var(--sp-1) 0;
   }
 
-  /* Load error (T4.16): amber, not danger red — the deploy is fine, only a panel fetch failed; retryable via its warn Retry. */
-  .load-error {
+  /* Notice (K12): icon · text · [action] · [×], the tone through one map. A framed box in a view or panel; in the global bar (P7) a strip under the header. */
+  .notice[data-tone="info"]   { --nt: var(--accent);  --nt-text: var(--accent-text);  --nt-dim: var(--accent-dim); }
+  .notice[data-tone="warn"]   { --nt: var(--queued);  --nt-text: var(--queued-text);  --nt-dim: var(--queued-dim); }
+  .notice[data-tone="ok"]     { --nt: var(--success); --nt-text: var(--success-text); --nt-dim: var(--success-dim); }
+  .notice[data-tone="danger"] { --nt: var(--danger);  --nt-text: var(--danger-text);  --nt-dim: var(--danger-dim); }
+  .notice {
     display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap;
     padding: var(--sp-4) var(--sp-5);
-    background: color-mix(in srgb, var(--queued) 6%, var(--bg-sunken));
-    border: 1px solid var(--border);
+    background: var(--nt-dim);
+    border: 1px solid color-mix(in srgb, var(--nt) 30%, transparent);
     border-radius: var(--r-md);
-    box-shadow: inset 3px 0 0 var(--queued);
-    font-family: var(--font-mono); font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     color: var(--text-secondary);
-    animation: expand var(--dur-slow) ease-out;
+    animation: notice-in var(--dur-slow) ease;
   }
-  .load-error .le-ico { width: 14px; height: 14px; color: var(--queued); flex-shrink: 0; }
-  .load-error .le-msg { color: var(--text-secondary); word-break: break-word; }
-  .load-error > .btn { margin-left: auto; }
+  .notice[hidden] { display: none; }
+  .notice-ico { width: 15px; height: 15px; flex: none; color: var(--nt-text); }
+  .notice-text { flex: 1; min-width: 0; word-break: break-word; }
+  .notice > .btn { flex: none; }
+  .notice-bar > .notice { border-width: 0 0 1px; border-radius: 0; padding: var(--sp-4) var(--sp-8); font-size: var(--fs-md); }
+  .header-tour-seen [data-notice="tour"] { display: none; }
+  @keyframes notice-in {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
 
-  /* Standing in for a panel body, it strips the host panel's own bar/tint/padding so the two bars don't stack. */
-  .audit-panel:has(> .load-error) { padding: 0; background: transparent; border: none; box-shadow: none; }
+  /* Standing in for a panel body, a notice strips the host panel's own bar/tint/padding so the two frames don't stack. */
+  .audit-panel:has(> .notice) { padding: 0; background: transparent; border: none; box-shadow: none; }
 
   .diff-panel {
     padding: 0;
@@ -1634,32 +1644,6 @@
   }
   .tap-tip.show { opacity: 1; transform: translateY(0); }
 
-  .theme-notice {
-    position: fixed;
-    z-index: var(--z-notice);
-    top: 66px;
-    right: 14px;
-    max-width: min(360px, calc(100vw - 28px));
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    padding: var(--sp-4) var(--sp-5);
-    background: color-mix(in srgb, var(--bg-base) 97%, transparent);
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
-    border: 1px solid var(--border-lit);
-    border-radius: var(--r-md);
-    box-shadow: var(--shadow-2);
-    font-size: var(--fs-md);
-    color: var(--text-secondary);
-    animation: theme-notice-in var(--dur-slow) ease;
-  }
-  .theme-notice[hidden] { display: none; }
-  @keyframes theme-notice-in {
-    from { opacity: 0; transform: translateY(-6px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
   /* First-run tour (T3.15): captions only on a fresh browser. The seen state (applied pre-paint) must be byte-identical to the pre-tour header, so caption wrappers are display:contents when seen and become columns only during the tour. */
   .ht-cap { display: contents; }
   .ht-lbl { display: none; }
@@ -1695,52 +1679,6 @@
   @keyframes ht-cap-in {
     from { opacity: 0; transform: translateY(-4px); }
     to { opacity: 1; transform: translateY(0); }
-  }
-
-  /* Dismiss banner under the header; hidden once the tour is seen. */
-  .header-tour {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    padding: var(--sp-4) var(--sp-8);
-    background: var(--accent-dim);
-    border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-    font-size: var(--fs-md);
-    color: var(--text-primary);
-    animation: ht-cap-in var(--dur-slow) ease;
-  }
-  .header-tour-seen .header-tour { display: none; }
-  .header-tour .ht-ico { width: 17px; height: 17px; flex-shrink: 0; color: var(--accent-text); }
-  .header-tour .ht-text { color: var(--text-secondary); margin-right: auto; }
-
-
-  /* PWA update banner (docs/user/pwa.md, UI_SPEC): bottom-centred so it never collides with the header (z 100) or top-right theme notice; above the drawer (z 90). */
-  .update-banner {
-    position: fixed;
-    z-index: var(--z-notice);
-    bottom: 14px;
-    left: 50%;
-    transform: translateX(-50%);
-    max-width: min(420px, calc(100vw - 28px));
-    display: flex;
-    align-items: center;
-    gap: var(--sp-5);
-    padding: var(--sp-4) var(--sp-5) var(--sp-4) var(--sp-5);
-    background: color-mix(in srgb, var(--bg-base) 97%, transparent);
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
-    border: 1px solid var(--border-lit);
-    border-radius: var(--r-md);
-    box-shadow: var(--shadow-2);
-    font-size: var(--fs-md);
-    color: var(--text-secondary);
-    animation: update-banner-in var(--dur-slow) ease;
-  }
-  .update-banner[hidden] { display: none; }
-  .update-banner-text { flex: 1; }
-  @keyframes update-banner-in {
-    from { opacity: 0; transform: translate(-50%, 8px); }
-    to { opacity: 1; transform: translate(-50%, 0); }
   }
 
   .filter-toggle.active .toggle-thumb {
@@ -1845,7 +1783,7 @@
     box-shadow: var(--shadow-2);
     display: none;
   }
-  .view-options.open { display: block; animation: theme-notice-in var(--dur-base) ease; }
+  .view-options.open { display: block; animation: notice-in var(--dur-base) ease; }
   /* No .vo-group for "logs": its controls live inline in the log panel header. */
   .vo-group { display: none; }
   body:not(.view-logs):not(.view-stacks) .view-options .vo-group[data-view="deploys"] { display: block; }
@@ -2033,22 +1971,6 @@
     padding: var(--sp-2) var(--sp-1);
     margin-top: var(--sp-1);
   }
-
-  /* Stale banner when a selected peer is unreachable: its rows show last-known, dimmed. */
-  .host-stale-banner {
-    display: none;
-    align-items: center;
-    gap: var(--sp-4);
-    margin: 0 0 var(--sp-4);
-    padding: var(--sp-4) var(--sp-5);
-    border-radius: var(--r-md);
-    font-size: var(--fs-sm);
-    color: var(--queued-text);
-    background: var(--queued-dim);
-    border: 1px solid color-mix(in srgb, var(--queued) 30%, transparent);
-  }
-  .host-stale-banner.show { display: flex; }
-  .host-stale-banner svg { width: 15px; height: 15px; flex: none; }
 
   .drawer {
     position: fixed;
@@ -2621,7 +2543,7 @@
     background: none; box-shadow: none; border: 0; border-radius: 0; animation: none;
   }
   .dp-pane .health-panel .hp-head-who { display: none; }
-  .dp-pane > .heal-drift-list, .dp-pane > .diff-commit-list, .dp-pane > .load-error { margin: var(--sp-4) var(--sp-5); }
+  .dp-pane > .heal-drift-list, .dp-pane > .diff-commit-list, .dp-pane > .notice { margin: var(--sp-4) var(--sp-5); }
   .dp-pane > .diff-loading { padding: var(--sp-4) var(--sp-5); }
   .df-stat { display: inline-flex; gap: var(--sp-3); font-family: var(--font-mono); font-size: var(--fs-xs); }
   .df-add { color: var(--success-text); }
@@ -2903,11 +2825,11 @@
     .audit-row .ar-files { display: none; }
     .audit-row .ar-err   { grid-column: 1 / -1; }
 
-    /* The first-run tour is desktop/tablet only: a phone header can't fit captions. Reset the tour layout and hide the banner (later than the base tour rules so the cascade lands); headerTourSeen stays unset, so it still greets on a wider viewport. */
+    /* The first-run tour is desktop/tablet only: a phone header can't fit captions. Reset the tour layout and hide the tour notice (later than the base tour rules so the cascade lands); headerTourSeen stays unset, so it still greets on a wider viewport. */
     html:not(.header-tour-seen) .ht-cap { display: contents; }
     html:not(.header-tour-seen) .ht-lbl { display: none; }
     html:not(.header-tour-seen) header { height: 48px; min-height: 0; }
-    .header-tour { display: none; }
+    [data-notice="tour"] { display: none; }
   }
 
   /* Container logs (ADR-0037): live `docker compose logs` panel, per stack or container, one open at a time; the skipper Logs view reuses its wrap/search/fullscreen affordances. */
@@ -3133,14 +3055,11 @@
     .files-list,
     .audit-panel,
     .watched-panel,
-    .load-error,
+    .notice,
     .sk-spin,
     .sk-bar,
     .btn[aria-busy="true"]::before,
-    .theme-notice,
     .ht-lbl,
-    .header-tour,
-    .update-banner,
     .btn[data-hook-active],
     .hooks-badge[data-hook-active],
     .hook-phase .hk-dot,

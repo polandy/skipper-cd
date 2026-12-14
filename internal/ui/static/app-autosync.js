@@ -119,10 +119,12 @@ App.autosync = (function () {
     asBtn.classList.toggle('paused', anyPaused());
     if (S.autosyncSnap) asBtn.dataset.global = String(S.autosyncSnap.global);
     asCountEl.textContent = count;
-    asBtn.title =
+    const label =
       count > 0
         ? `${count} stack${count === 1 ? '' : 's'} queued — autosync paused`
         : 'Autosync — all in sync';
+    asBtn.title = label;
+    asBtn.setAttribute('aria-label', label);
   }
 
   function renderSub() {

@@ -185,7 +185,9 @@ App.chrome = (function () {
     document.documentElement.classList.toggle('light', lightTheme);
     themeToggles.forEach(function (btn) {
       btn.classList.toggle('active', lightTheme);
-      btn.title = lightTheme ? 'Switch to dark theme' : 'Switch to light theme';
+      const label = lightTheme ? 'Switch to dark theme' : 'Switch to light theme';
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
     });
   }
 
@@ -338,6 +340,24 @@ App.chrome = (function () {
     renderAttentionBand(att);
   }
 
+  // Global notice bar (P7): at most one notice shows (activeNotice); body[data-notice-active] names it, 'none' when the bar is empty.
+  const noticeDue = {};
+  const noticeOnShow = {};
+  const noticeOnHide = {};
+  let shownNotice = null;
+  function setNoticeDue(name, due) {
+    noticeDue[name] = !!due;
+    const active = activeNotice(noticeDue);
+    document.querySelectorAll('#notice-bar [data-notice]').forEach(function (el) {
+      el.hidden = el.dataset.notice !== active;
+    });
+    document.body.dataset.noticeActive = active;
+    if (active === shownNotice) return;
+    if (noticeOnHide[shownNotice]) noticeOnHide[shownNotice]();
+    shownNotice = active;
+    if (noticeOnShow[active]) noticeOnShow[active]();
+  }
+
   // PWA (ADR-0023)
 
   // Banner shown once a new worker waits; deduped by worker identity (statechange and on-load reg.waiting can both reach here).
@@ -347,7 +367,6 @@ App.chrome = (function () {
   function showUpdateBanner(worker) {
     if (promptedWorker === worker) return;
     promptedWorker = worker;
-    const banner = document.getElementById('update-banner');
     const reload = document.getElementById('update-banner-reload');
     const close = document.getElementById('update-banner-close');
     reload.onclick = function () {
@@ -356,9 +375,9 @@ App.chrome = (function () {
       worker.postMessage({ type: 'SKIP_WAITING' });
     };
     close.onclick = function () {
-      banner.hidden = true;
+      setNoticeDue('update', false);
     };
-    banner.hidden = false;
+    setNoticeDue('update', true);
   }
 
   function registerServiceWorker() {
@@ -467,7 +486,6 @@ App.chrome = (function () {
       };
       const serverTheme = document.documentElement.getAttribute('data-server-theme');
       const themeOptions = document.querySelectorAll('.vo-theme-opt');
-      const themeNotice = document.getElementById('theme-notice');
       const themeNoticeText = document.getElementById('theme-notice-text');
       let themeNoticeTimer = null;
 
@@ -479,11 +497,23 @@ App.chrome = (function () {
       }
       markTheme();
 
+      // Pure information: it leaves a few seconds after it was seen, so the timer starts only once it shows.
+      function startThemeNoticeTimer() {
+        clearTimeout(themeNoticeTimer);
+        themeNoticeTimer = setTimeout(function () {
+          setNoticeDue('theme', false);
+        }, 6000);
+      }
+      noticeOnShow.theme = startThemeNoticeTimer;
+      noticeOnHide.theme = function () {
+        clearTimeout(themeNoticeTimer);
+      };
+
       function updateThemeNotice() {
         clearTimeout(themeNoticeTimer);
         const override = store.get('themeOverride');
         if (!override || override === serverTheme) {
-          themeNotice.hidden = true;
+          setNoticeDue('theme', false);
           return;
         }
         themeNoticeText.textContent =
@@ -492,10 +522,8 @@ App.chrome = (function () {
           ' in this browser — this environment is configured for ' +
           (THEME_LABELS[serverTheme] || serverTheme) +
           '.';
-        themeNotice.hidden = false;
-        themeNoticeTimer = setTimeout(function () {
-          themeNotice.hidden = true;
-        }, 6000);
+        setNoticeDue('theme', true);
+        if (shownNotice === 'theme') startThemeNoticeTimer();
       }
 
       themeOptions.forEach(function (opt) {
@@ -514,7 +542,7 @@ App.chrome = (function () {
 
       document.getElementById('theme-notice-close').addEventListener('click', function () {
         clearTimeout(themeNoticeTimer);
-        themeNotice.hidden = true;
+        setNoticeDue('theme', false);
       });
 
       updateThemeNotice(); // show on load if a saved override already differs from the server theme
@@ -524,10 +552,13 @@ App.chrome = (function () {
     (function () {
       const root = document.documentElement;
       const dismiss = document.getElementById('header-tour-dismiss');
-      if (!dismiss || root.classList.contains('header-tour-seen')) return;
+      const seen = !dismiss || root.classList.contains('header-tour-seen');
+      setNoticeDue('tour', !seen);
+      if (seen) return;
       function endTour() {
         if (root.classList.contains('header-tour-seen')) return;
         root.classList.add('header-tour-seen');
+        setNoticeDue('tour', false);
         try {
           store.set('headerTourSeen', '1');
         } catch (e) {
@@ -539,7 +570,7 @@ App.chrome = (function () {
       }
       dismiss.addEventListener('click', endTour);
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') endTour();
+        if (e.key === 'Escape' && shownNotice === 'tour') endTour();
       });
     })();
 

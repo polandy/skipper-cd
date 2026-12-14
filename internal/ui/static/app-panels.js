@@ -34,30 +34,26 @@ App.panels = (function () {
     return el;
   }
 
-  // Amber, not red, "couldn't load" line (T4.16): the deploy is fine, only the panel fetch failed. onRetry re-runs the caller's fetch.
+  // Warn notice, not danger (T4.16): the deploy is fine, only the panel fetch failed. onRetry re-runs the caller's fetch; the announcer voices it.
   function createLoadError(message, onRetry) {
-    const el = document.createElement('div');
-    el.className = 'load-error';
-    el.dataset.testid = 'load-error';
-    el.innerHTML =
-      '<svg class="le-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
-      '<path d="M12 8v5"/><circle cx="12" cy="16.6" r="1" fill="currentColor" stroke="none"/>' +
-      '<path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linejoin="round"/>' +
-      '</svg>' +
-      '<span class="le-msg">' +
-      escapeHtml(message) +
-      '</span>' +
-      btnHTML('Retry', {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = noticeHTML(message, {
+      tone: 'warn',
+      testid: 'load-error',
+      action: btnHTML('Retry', {
         tone: 'warn',
         icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
         attrs: ' data-testid="load-retry" aria-label="Retry loading"',
-      });
+      }),
+    });
+    const el = tmp.firstChild;
+    App.chrome.announceOutcome(message);
     const btn = el.querySelector('[data-testid="load-retry"]');
     btn.addEventListener('click', function () {
       if (btn.disabled) return;
       btn.disabled = true;
       btn.setAttribute('aria-busy', 'true');
-      el.querySelector('.le-msg').textContent = RETRY_BUSY_LABEL;
+      el.querySelector('.notice-text').textContent = RETRY_BUSY_LABEL;
       onRetry(el);
     });
     return el;
@@ -251,7 +247,7 @@ App.panels = (function () {
   }
 
   function renderAuditRecords(el, stack, records, err, base) {
-    // Fetch failed: amber load-error with retry (T4.16); :has(> .load-error) flattens the panel bar.
+    // Fetch failed: warn notice with retry (T4.16); :has(> .notice) flattens the panel bar.
     if (err) {
       el.innerHTML = '';
       el.appendChild(
@@ -336,7 +332,9 @@ App.panels = (function () {
           // On-demand services are labelled so their stopped state reads as intended idle.
           const state = s.on_demand ? s.state + ' · on-demand' : s.state;
           const svcTitle = s.on_demand
-            ? ' title="on-demand container: stopped by skipper after the deploy, started by the scheduler on request"'
+            ? tapTipAttr(
+                'on-demand container: stopped by skipper after the deploy, started by the scheduler on request',
+              )
             : '';
           // Same version chip as Deploys/roster; an empty cell without an image keeps lines aligned.
           const ver = withVersions
