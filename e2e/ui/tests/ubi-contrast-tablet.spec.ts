@@ -3,7 +3,7 @@ import { test, expect } from '../fixtures/test';
 import { visualSnapshot } from '../fixtures/snapshot';
 import type { Page } from '@playwright/test';
 
-// Maske BI: colour contrast per theme and the 820 px version chip. See docs/dev/e2e-tests.md §4.62.
+// Maske BI: colour contrast per theme, the 820 px version chip and the type scale. See docs/dev/e2e-tests.md §4.62.
 // One axe run per theme (UBI1) and a tablet chip with a long tag (UBI2). A pixel baseline backs UBI2 in CI only.
 
 const LONG_TAG = 'v2026.12.2-rc.1-very-long-build-metadata-tag';
@@ -39,6 +39,8 @@ async function openStacks(page: Page, baseURL: string): Promise<void> {
 for (const scheme of ['dark', 'light'] as const) {
   test(`UBI1: ${scheme} theme has no colour-contrast violation`, async ({ page, skipper }) => {
     await page.addInitScript((s) => localStorage.setItem('colorScheme', s), scheme);
+    // Reduced motion zeroes every --dur-* transition, so axe never samples a colour mid-fade.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(`${skipper.baseURL}/`);
     await expect(page.locator('[data-testid="deploy-row"]').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.classList.contains('light'))).toBe(scheme === 'light');
@@ -80,4 +82,42 @@ test('UBI2: the version chip shrinks, the +n counter does not, at 820 px', async
     .toEqual({ chipClearsCount: true, countInsideCell: true, countKeepsWidth: true, tagEllipsized: true });
 
   await visualSnapshot(page.locator('[data-testid="roster-row"][data-stack="immich"]'), 'tablet-version-chip.png');
+});
+
+// UBI3 — every visible text renders on the type scale: a size from --fs-*, a weight of 400/500/600.
+const TYPE_SCALE_PX = ['10px', '11px', '12px', '13px', '15px', '18px'];
+
+async function offScaleText(page: Page): Promise<{ checked: number; off: string[] }> {
+  return page.evaluate((scale) => {
+    const off: string[] = [];
+    let checked = 0;
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '');
+      if (!ownText || !el.checkVisibility()) continue;
+      const box = el.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
+      checked++;
+      const cs = getComputedStyle(el);
+      const label = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} "${el.textContent.trim().slice(0, 24)}"`;
+      if (!scale.includes(cs.fontSize)) off.push(`${label} size ${cs.fontSize}`);
+      if (!['400', '500', '600'].includes(cs.fontWeight)) off.push(`${label} weight ${cs.fontWeight}`);
+    }
+    return { checked, off };
+  }, TYPE_SCALE_PX);
+}
+
+test('UBI3: every visible text uses a type-scale size and weight', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  const row = page.locator('[data-testid="deploy-row"]').first();
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page.locator('[data-testid="detail-side"][data-detail-view="deploys"] .dp-name')).toBeVisible();
+  const deploys = await offScaleText(page);
+  expect(deploys.checked).toBeGreaterThan(20);
+  expect(deploys.off).toEqual([]);
+
+  await openStacks(page, skipper.baseURL);
+  const stacks = await offScaleText(page);
+  expect(stacks.checked).toBeGreaterThan(20);
+  expect(stacks.off).toEqual([]);
 });

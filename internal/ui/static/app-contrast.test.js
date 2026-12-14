@@ -305,3 +305,34 @@ test('the --radius alias is gone and the radius scale is defined', () => {
     assert.match(all, new RegExp(`--r-${name}:\\s*${value};`));
   }
 });
+
+// Type scale (S7): sizes, weights, tracking and line heights after the marker come from the scale.
+const afterMarker = () =>
+  stripComments(rawCss.slice(rawCss.indexOf(TOKENS_END) + TOKENS_END.length))
+    .split('\n')
+    .map((l) => l.trim());
+const declValues = (prop) =>
+  afterMarker().flatMap((l) => [...l.matchAll(new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;}]+)`, 'g'))].map((m) => m[1].trim()));
+
+test('every font-size after the token marker is an --fs-* token', () => {
+  const bad = declValues('font-size').filter((v) => !/^var\(--fs-(2xs|xs|sm|md|lg|xl)\)$/.test(v) && v !== 'inherit');
+  assert.deepEqual(bad, []);
+  const shorthand = declValues('font').filter((v) => /\d(px|em|rem)/.test(v));
+  assert.deepEqual(shorthand, []);
+});
+
+test('font weights are 400, 500 or 600 and <b>/<strong> do not synthesise 700', () => {
+  const bad = declValues('font-weight').filter((v) => !/^(400|500|600|inherit)$/.test(v));
+  assert.deepEqual(bad, []);
+  assert.match(stripComments(rawCss), /(^|[\s,}])b,\s*strong\s*\{[^}]*font-weight:\s*600/);
+});
+
+test('letter-spacing is --track-eyebrow or -0.01em', () => {
+  const bad = declValues('letter-spacing').filter((v) => v !== 'var(--track-eyebrow)' && v !== '-0.01em');
+  assert.deepEqual(bad, []);
+});
+
+test('line-height is --lh-tight, --lh-body or 1 for a glyph box', () => {
+  const bad = declValues('line-height').filter((v) => !/^(var\(--lh-(tight|body)\)|1)$/.test(v));
+  assert.deepEqual(bad, []);
+});

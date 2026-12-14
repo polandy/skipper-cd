@@ -204,7 +204,7 @@ export interface StartOptions {
   nixosRebuild?: boolean;
   /** This instance's host label in the multi-host view (ADR-0048); defaults to the OS hostname. Maske V. */
   hostName?: string;
-  /** Peers to fan in (ADR-0048): reachable ones get a stub HTTP server, unreachable ones a dead port. Maske V. */
+  /** Peers to fan in (ADR-0048): reachable ones get a stub HTTP server, unreachable ones a stub that drops every connection. Maske V. */
   peers?: PeerSpec[];
   /** Enable the update check (ADR-0054, Maske AO) against a local registry stub; `{{registry}}` in composes, images and repoDigests resolves to its host:port. Off by default. */
   updateCheck?: {
@@ -233,7 +233,7 @@ export interface PeerSpec {
   diffs?: Record<string, unknown>;
   /** Container-log lines streamed as SSE at `/api/container-logs/{stack}` (ADR-0048), one `data:` frame each, held open until the client disconnects. */
   logsByStack?: Record<string, string[]>;
-  /** false → no server; the peer URL points at a dead port (offline banner). Default true. */
+  /** false → a stub that drops every connection (offline banner). Default true. */
   reachable?: boolean;
 }
 
@@ -457,7 +457,7 @@ async function scaffoldWorkspace(opts: StartOptions): Promise<Workspace> {
   };
 }
 
-/** startPeerStubs serves the fan-in's peers (ADR-0048): servers to close at teardown plus the `peers:` config; a spec with no server keeps a dead port (offline peer). */
+/** startPeerStubs serves the fan-in's peers (ADR-0048): servers to close at teardown plus the `peers:` config; an offline peer's stub drops every connection. */
 async function startPeerStubs(
   peerSpecs: PeerSpec[],
   peerPorts: number[],
@@ -470,8 +470,11 @@ async function startPeerStubs(
       const spec = peerSpecs[i];
       const peerPort = peerPorts[i];
       peersCfg += `  - name: ${JSON.stringify(spec.name)}\n    url: ${JSON.stringify(`http://127.0.0.1:${peerPort}`)}\n`;
-      if (spec.reachable === false) continue; // dead port → unreachable
-      const server = createHttpServer((req, res) => {
+      // Unreachable: the stub holds the port and drops every connection; a released port could be bound by another worker's skipper.
+      const server =
+        spec.reachable === false
+          ? createHttpServer((req) => void req.socket.destroy())
+          : createHttpServer((req, res) => {
         const path = (req.url ?? "").split("?")[0];
         res.setHeader("Content-Type", "application/json");
         if (path === "/api/v1/snapshot")

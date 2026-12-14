@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske V: multi-host federated UI (UV1-UV7; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
-// The harness stands up a reachable stub peer (host-b) and an unreachable one (host-c, a dead port). Host-colour assignment is unit-tested (app-helpers.test.js).
+// The harness stands up a reachable stub peer (host-b) and an unreachable one (host-c, a stub that drops every connection). Host-colour assignment is unit-tested (app-helpers.test.js).
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
 

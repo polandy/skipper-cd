@@ -1205,7 +1205,7 @@ The read-data fan-in: the primary (`host_name: host-a`) merges each peer's
 deploys, stacks and health into one UI. The harness stands up a **reachable stub
 peer** (`host-b`) — a small HTTP server serving its `/api/v1/snapshot` (curated
 to `stacks`/`health`/`app_links`) and `/api/audit` — plus an **unreachable
-peer** (`host-c`, a dead port), via the `peers` / `hostName` start options. No
+peer** (`host-c`, a stub that drops every connection), via the `peers` / `hostName` start options. No
 real second skipper; the stub is enough to exercise the merge, filter and
 offline paths. Behaviour-only: the multi-host surface only appears when peers are
 configured, so no existing snapshot shifts, and the colour assignment is
@@ -2438,7 +2438,7 @@ empty page and cannot see the repeat.)
   request `502` (fatal to `EventSource`), so the page reopens the stream itself;
   the request it makes carries `?lastEventId=<n>` and the rows stay at three.
 
-### 4.62 UI — Maske BI: light-theme contrast and the 820 px version chip
+### 4.62 UI — Maske BI: light-theme contrast, the 820 px version chip and the type scale
 
 `ubi-contrast-tablet.spec.ts`. The light theme took orange and green text from
 the same tones it uses as surfaces, and at 820 px a long image tag pushed the
@@ -2452,6 +2452,11 @@ roster's `+n` counter out of its cell.
   very long tag: the chip ends before the `+n` counter, the counter sits whole
   inside the cell, the current tag ellipsizes, and the row matches the
   `tablet-version-chip.png` baseline.
+- **UBI3 — Every visible text is on the type scale.** With a deploy detail open
+  and then on the Stacks view, every visible element carrying its own text
+  computes a font size from the `--fs-*` scale (10, 11, 12, 13, 15, 18px) and a
+  weight of 400, 500 or 600; more than twenty elements are checked per view, so
+  an empty page cannot pass.
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -2829,6 +2834,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 | **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
 | **UBI2** | the version chip shrinks, the counter does not, at 820 px | `ubi-contrast-tablet.spec.ts` |
+| **UBI3** | every visible text uses a type-scale size and weight | `ubi-contrast-tablet.spec.ts` |
 
 ### 6.3 Known gaps
 
