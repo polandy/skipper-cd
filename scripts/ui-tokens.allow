@@ -1,0 +1,6 @@
+^colour:[0-9]+:.*--[a-z-]+-text: # derived and per-theme -text definitions: a palette, the one place a colour is written
+^light:[0-9]+:.*:root\[data-theme # the theme override blocks are where .light lives
+^duration:[0-9]+:.*animation:.*infinite # looping pulse/spin periods are not UI timing; no --dur token fits
+^box-shadow:[0-9]+:.*inset # inset bars and rings mark state edges, not elevation
+^box-shadow:[0-9]+:.*(0 0 12px|0 0 0 2px var\(--bg-base\)) # accent glow and host-chip halo, not elevation
+^outline-none:[0-9]+:\.detail-side \.detail-panel # programmatic focus target in the side panel; its controls carry their own rings

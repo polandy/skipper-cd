@@ -96,7 +96,7 @@ jobs:
       - run: go vet -tags e2e ./e2e
       - run: go test -tags e2e -v -count=1 ./e2e
 
-  # Report mode until S12: lists style literals that should be tokens, fails only on a broken check.
+  # Blocking: a style literal that should be a token, or an allow-list over 10 lines, fails.
   ui-tokens:
     runs-on: ubuntu-latest
     timeout-minutes: 5

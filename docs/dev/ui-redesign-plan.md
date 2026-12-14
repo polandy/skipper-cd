@@ -1,6 +1,6 @@
 # UI redesign plan — one design for the Stacks and Deploys views
 
-Status: **approved** (2026-11-17), implementation in the PR sequence of §6.
+Status: **done** (approved 2026-11-17; the design system that grew out of it landed with slices S1–S12 of [ui-design-concept.md](ui-design-concept.md)). Implementation was the PR sequence of §6.
 Mockup: the private artifact "Stacks view mockup" (toggle *View → Deploys* for
 the second view, *Layout → Side panel* for the side panel).
 
