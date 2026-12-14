@@ -336,3 +336,28 @@ test('line-height is --lh-tight, --lh-body or 1 for a glyph box', () => {
   const bad = declValues('line-height').filter((v) => !/^(var\(--lh-(tight|body)\)|1)$/.test(v));
   assert.deepEqual(bad, []);
 });
+
+// Spacing scale (S8): gap, padding and margin after the marker come from --sp-*; dimming opacities from four values.
+const SPACING_PROPS = '(?:row-gap|column-gap|gap|padding(?:-(?:top|right|bottom|left|inline|block)[a-z-]*)?|margin(?:-(?:top|right|bottom|left|inline|block)[a-z-]*)?)';
+const spacingDecls = () =>
+  afterMarker().flatMap((l) =>
+    [...l.matchAll(new RegExp(`(?:^|[;{\\s])(${SPACING_PROPS}):\\s*([^;}]+)`, 'g'))].map((m) => `${m[1]}: ${m[2].trim()}`),
+  );
+
+test('gap, padding and margin after the token marker carry no positive px literal', () => {
+  const bad = spacingDecls().filter((d) => /(^|[^-\w.])\d+(\.\d+)?px/.test(d));
+  assert.deepEqual(bad, []);
+});
+
+test('the row padding is --sp-5 --sp-7 on desktop and --sp-4 --sp-5 on a phone', () => {
+  const all = stripComments(rawCss);
+  const rowRule = (sel) => all.match(new RegExp(`(?:^|\\n)\\s*${sel}\\s*\\{([^}]*)\\}`))[1];
+  assert.match(rowRule('\\.event-row'), /padding:\s*var\(--sp-5\) var\(--sp-7\);/);
+  assert.match(rowRule('\\.roster-row'), /padding:\s*var\(--sp-5\) var\(--sp-7\);/);
+  assert.match(all, /padding:\s*var\(--sp-4\) var\(--sp-5\);/);
+});
+
+test('every opacity after the token marker is 0, 1 or one of 0.3 / 0.5 / 0.62 / 0.72', () => {
+  const bad = declValues('opacity').filter((v) => !/^(0|1|0\.3|0\.5|0\.62|0\.72)$/.test(v));
+  assert.deepEqual(bad, []);
+});

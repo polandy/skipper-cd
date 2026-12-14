@@ -50,6 +50,7 @@ scan() {
 	grep -nE 'box-shadow:' "$s" | grep -vE 'box-shadow:[[:space:]]*(var\(|none)' |
 		sed 's/^\([0-9]*\):[[:space:]]*/box-shadow:\1:/' || true
 	hit letter-spacing 'letter-spacing:[^;]*[0-9]px' "$s"
+	hit spacing '(gap|padding|margin)[a-z-]*:([^;]*[^-[:alnum:].])?[0-9]+px' "$s"
 	hit light '\.light' "$s"
 	hit state-text '(^|[^-])color:[[:space:]]*var\(--(danger|rollback|accent|success|diff-add|queued)\)' "$s"
 	# outline none|0 needs :focus-visible on the same or the next six lines
@@ -112,7 +113,7 @@ $MARKER
 .a { color: var(--text-primary); font-size: var(--fs-md); border-radius: var(--r-md); z-index: var(--z-row);
   box-shadow: var(--shadow-1); letter-spacing: var(--track-eyebrow); transition: color var(--dur-fast) var(--ease-std); }
 /* a comment: #fff 13px z-index: 9 */
-.b { outline: none; }
+.b { outline: none; margin: -1px 0 var(--sp-1); }
 .b:focus-visible { outline: 2px solid var(--accent); }
 @media (prefers-reduced-motion: reduce) { .a { animation: none; } }
 CSS
@@ -135,6 +136,7 @@ $MARKER
 /* multi
    line #fff */
 .k { font-size: var(--fs-md); }
+.l { padding: 0 var(--sp-3) 7px; gap: var(--sp-2); }
 CSS
 	cat >"$d/dirty.expected" <<'EXP'
 colour:3
@@ -150,6 +152,7 @@ outline-none:11
 state-text:12
 light:13
 reduced-motion:15
+spacing:19
 EXP
 	cat >"$d/doc.md" <<'DOC'
 `--fs-md` `--sp-1` `--sp-9`
