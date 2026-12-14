@@ -1369,10 +1369,10 @@ overlays leave the rendered pixels unchanged); the 44px touch-screen targets do
   `Close`; opening still focuses `global-switch` (not the close button), and
   `Enter` on the close button closes the drawer and returns focus to `autosync-btn`.
 - **UAA7 — Touch targets.** Under `hasTouch` (so `pointer: coarse` matches — the
-  test asserts it), every `.dp-act` and `.dp-tab` of an open deploy detail and the
+  test asserts it), every head action (`.dp-actions .btn`) and `.dp-tab` of an open deploy detail and the
   drawer close button measure at least 44px.
 - **UAA8 — Head action names.** In an open deploy detail every icon-only head
-  action (`.dp-head .dp-act`) carries a non-empty `aria-label`, and the
+  action (`.dp-head .btn`) carries a non-empty `aria-label`, and the
   `jump-btn` label starts with `Show in `.
 
 ### 4.29 UI — Maske AB: Always-visible search trigger (T3.11)
