@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.38.0](https://github.com/polandy/skipper-cd/compare/v0.37.1...v0.38.0) (2026-12-14)
+
+
+### Features
+
+* **ui:** design system slice S1, wording and empty states ([#531](https://github.com/polandy/skipper-cd/issues/531)) ([4fe6c57](https://github.com/polandy/skipper-cd/commit/4fe6c5750b4bbbfb34b01340b20f4111b290346b))
+* **ui:** design system slice S10, one .notice[data-tone] and classified tooltips ([#540](https://github.com/polandy/skipper-cd/issues/540)) ([2c22dad](https://github.com/polandy/skipper-cd/commit/2c22dada6014cb6f1752ac91d7f672b19c47eb99))
+* **ui:** design system slice S11, eyebrow, host chip and icon registry ([#541](https://github.com/polandy/skipper-cd/issues/541)) ([68482bf](https://github.com/polandy/skipper-cd/commit/68482bfddb309f1d72d2d8a8c5a49c3feb7db2a5))
+* **ui:** design system slice S12, enforcement on ([#542](https://github.com/polandy/skipper-cd/issues/542)) ([00fb84e](https://github.com/polandy/skipper-cd/commit/00fb84e3af11e0beaf43952d2c6f63a1a4d352cc))
+* **ui:** design system slice S2, two -text tokens and the contrast test ([#532](https://github.com/polandy/skipper-cd/issues/532)) ([91b9953](https://github.com/polandy/skipper-cd/commit/91b9953eec274fbadf71100e2f009d3d8fdc7a17))
+* **ui:** design system slice S3, one status and one health colour map ([#533](https://github.com/polandy/skipper-cd/issues/533)) ([ec4d644](https://github.com/polandy/skipper-cd/commit/ec4d644b1eec33b09a4471286e472c075055a981))
+* **ui:** design system slice S4, token layer and the report-mode token check ([#534](https://github.com/polandy/skipper-cd/issues/534)) ([b1a2d63](https://github.com/polandy/skipper-cd/commit/b1a2d632c3e4f3085cfcf9c5e7e8af2313a4548c))
+* **ui:** design system slice S5, shadows, z-index, transitions and reduced motion as tokens ([#535](https://github.com/polandy/skipper-cd/issues/535)) ([10499c3](https://github.com/polandy/skipper-cd/commit/10499c3a9b593a9760b6f7bece2d4d8c4d7b105b))
+* **ui:** design system slice S6, apply the radius scale ([#536](https://github.com/polandy/skipper-cd/issues/536)) ([3ac3b83](https://github.com/polandy/skipper-cd/commit/3ac3b8381fccd69a82ee63bc226e0f8c2ea4ef3b))
+* **ui:** design system slice S7, apply the type scale ([#537](https://github.com/polandy/skipper-cd/issues/537)) ([cc74305](https://github.com/polandy/skipper-cd/commit/cc74305e596a6026df140843f557a4f981ca5626))
+* **ui:** design system slice S8, apply the spacing scale ([#538](https://github.com/polandy/skipper-cd/issues/538)) ([49f4b26](https://github.com/polandy/skipper-cd/commit/49f4b26263281fb21222f5e543e82957802dc23e))
+* **ui:** design system slice S9, one .btn with variants, dismiss and focus ([#539](https://github.com/polandy/skipper-cd/issues/539)) ([799f3cd](https://github.com/polandy/skipper-cd/commit/799f3cd703f525242a6d8a692affaedd309f8546))
+
+
+### Bug Fixes
+
+* **deploy:** rollback also restores the stack's env_files and vars_file ([#527](https://github.com/polandy/skipper-cd/issues/527)) ([8164620](https://github.com/polandy/skipper-cd/commit/8164620afbca14a7f7a4a1c9bdccb15b78911250))
+* **e2e:** read both host chips in one call and refresh the autosync drawer baseline ([#543](https://github.com/polandy/skipper-cd/issues/543)) ([05e2235](https://github.com/polandy/skipper-cd/commit/05e2235ef3433b291d2b19993238f2c5094acfac))
+
 ## [0.37.1](https://github.com/polandy/skipper-cd/compare/v0.37.0...v0.37.1) (2026-12-12)
 
 
