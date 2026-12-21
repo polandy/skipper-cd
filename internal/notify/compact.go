@@ -31,10 +31,10 @@ const (
 
 // compactMessage is a deploy outcome reduced to a title, short body and optional link.
 type compactMessage struct {
-	Title   string
-	Body    string
-	Click   string // release notes of the new tag, "" when not derivable
-	Success bool
+	Title        string
+	Body         string
+	ReleaseNotes string // release notes URL of the new tag, "" when not derivable
+	Success      bool
 }
 
 // serviceChange is one ServiceImageChange classified for display.
@@ -82,9 +82,9 @@ func composeSuccess(stack string, changes []serviceChange) compactMessage {
 	if allOfKind(changes, changeKindTag) && len(groups) == 1 {
 		g := groups[0]
 		return compactMessage{
-			Title: stack + ": " + g.from + arrow + g.to,
-			Body:  joinNames(g.names),
-			Click: releaseURL(changes[0]),
+			Title:        stack + ": " + g.from + arrow + g.to,
+			Body:         joinNames(g.names),
+			ReleaseNotes: releaseURL(changes[0]),
 		}
 	}
 	if allOfKind(changes, changeKindDigest) && changes[0].tag != "" && sameTag(changes) {

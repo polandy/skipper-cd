@@ -125,7 +125,7 @@ apc-monitor, authelia, changedetection, crowdsec, duckdns, gitea, homepage, immi
 ```
 
 `ntfy` carries the same title and body (title header, low priority,
-`white_check_mark` tag, no `Click` link).
+`white_check_mark` tag, no release-notes action).
 
 Rules:
 
