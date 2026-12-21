@@ -21,10 +21,13 @@ const (
 	ntfyHdrTags     = "Tags"
 	ntfyHdrPriority = "Priority"
 	ntfyHdrActions  = "Actions"
-	// A view action, not a Click header: a tap on the notification opens the ntfy app, not a browser.
-	ntfyActionView         = "view"
-	ntfyLabelReleaseNotes  = "Release notes"
-	ntfyActionKeepOnAction = "clear=false"
+)
+
+// The release notes ride a view action, not a Click header, so a tap opens the ntfy app.
+const (
+	ntfyActionView        = "view"
+	ntfyLabelReleaseNotes = "Release notes"
+	ntfyActionNoClear     = "clear=false"
 )
 
 // ntfyFormatter publishes the compact deploy message to an ntfy topic URL.
@@ -59,7 +62,7 @@ func ntfyPost(ctx context.Context, url string, headers map[string]string, m ntfy
 	req.Header.Set(ntfyHdrTags, m.tag)
 	req.Header.Set(ntfyHdrPriority, m.priority)
 	if m.releaseNotes != "" {
-		req.Header.Set(ntfyHdrActions, strings.Join([]string{ntfyActionView, ntfyLabelReleaseNotes, m.releaseNotes, ntfyActionKeepOnAction}, ", "))
+		req.Header.Set(ntfyHdrActions, strings.Join([]string{ntfyActionView, ntfyLabelReleaseNotes, m.releaseNotes, ntfyActionNoClear}, ", "))
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
