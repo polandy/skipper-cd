@@ -5,6 +5,7 @@ import (
 	"context"
 	"mime"
 	"net/http"
+	"strings"
 
 	"github.com/polandy/skipper-cd/internal/events"
 )
@@ -19,7 +20,14 @@ const (
 	ntfyHdrTitle    = "Title"
 	ntfyHdrTags     = "Tags"
 	ntfyHdrPriority = "Priority"
-	ntfyHdrClick    = "Click"
+	ntfyHdrActions  = "Actions"
+)
+
+// The release notes ride a view action, not a Click header, so a tap opens the ntfy app.
+const (
+	ntfyActionView        = "view"
+	ntfyLabelReleaseNotes = "Release notes"
+	ntfyActionNoClear     = "clear=false"
 )
 
 // ntfyFormatter publishes the compact deploy message to an ntfy topic URL.
@@ -35,11 +43,11 @@ func (f ntfyFormatter) Format(ctx context.Context, ev events.DeployEvent) (*http
 	if m.Success {
 		tag, prio = ntfyTagOK, ntfyPrioLow
 	}
-	return ntfyPost(ctx, f.url, f.headers, ntfyMessage{title: prefixed(f.prefix, m.Title), body: m.Body, tag: tag, priority: prio, click: m.Click})
+	return ntfyPost(ctx, f.url, f.headers, ntfyMessage{title: prefixed(f.prefix, m.Title), body: m.Body, tag: tag, priority: prio, releaseNotes: m.ReleaseNotes})
 }
 
 type ntfyMessage struct {
-	title, body, tag, priority, click string
+	title, body, tag, priority, releaseNotes string
 }
 
 // ntfyPost applies static headers last so an operator can override ours.
@@ -53,8 +61,8 @@ func ntfyPost(ctx context.Context, url string, headers map[string]string, m ntfy
 	req.Header.Set(ntfyHdrTitle, mime.QEncoding.Encode("utf-8", m.title))
 	req.Header.Set(ntfyHdrTags, m.tag)
 	req.Header.Set(ntfyHdrPriority, m.priority)
-	if m.click != "" {
-		req.Header.Set(ntfyHdrClick, m.click)
+	if m.releaseNotes != "" {
+		req.Header.Set(ntfyHdrActions, strings.Join([]string{ntfyActionView, ntfyLabelReleaseNotes, m.releaseNotes, ntfyActionNoClear}, ", "))
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)

@@ -620,11 +620,11 @@ apc-monitor, authelia, changedetection, crowdsec, duckdns, gitea, homepage, immi
 - One `•` line per image that moved, as `<stack>/<container>`, reduced like a single message; at most 10, then `• +N weitere`.
 - A run with exactly one success sends the ordinary single-stack message; a run with none sends nothing.
 - Failures are never held back: a run in which one stack fails and others succeed sends the failure first, as it happens, and the digest of the successes at the end — the digest does not repeat the failure.
-- `ntfy` sends the digest at `low` priority without a `Click` link. `generic` posts one body per run: `{"kind": "run_digest", "stacks": [...], "events": [...]}` with each event as a single notification would carry it.
+- `ntfy` sends the digest at `low` priority without a release-notes action. `generic` posts one body per run: `{"kind": "run_digest", "stacks": [...], "events": [...]}` with each event as a single notification would carry it.
 - On shutdown, the successes of the run still in progress are sent as a partial digest.
 - `digest: off` sends every success as its own message, the moment it happens — the choice for a `generic` target that feeds a log or dashboard.
 
-The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success, `high` on any failure), not emoji in the text. On a success whose new image comes from `ghcr.io/<owner>/<name>`, a `Click` header links `https://github.com/<owner>/<name>/releases/tag/<new tag>` (assumes the package is named like its repository); other registries set none. `headers` are applied last, so they can override any of these.
+The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success, `high` on any failure), not emoji in the text. On a success whose new image comes from `ghcr.io/<owner>/<name>`, an `Actions` header adds a **Release notes** view button linking `https://github.com/<owner>/<name>/releases/tag/<new tag>` (assumes the package is named like its repository); other registries add none. No `Click` header is set, so tapping the notification opens the ntfy app. `headers` are applied last, so they can override any of these.
 
 ### Target Fields
 
@@ -644,7 +644,7 @@ The `ntfy` format publishes the title as the `Title` header and the body as plai
 | Format | Body sent | Use for |
 |---|---|---|
 | `signal` | `{"message": …, "number": …, "recipients": […]}` to `<url>/v2/send` | The `bbernhard/signal-cli-rest-api` service. |
-| `ntfy` | Plain-text body plus `Title`/`Tags`/`Priority`/`Click` headers, POSTed to the topic URL | An [ntfy](https://ntfy.sh) topic. |
+| `ntfy` | Plain-text body plus `Title`/`Tags`/`Priority`/`Actions` headers, POSTed to the topic URL | An [ntfy](https://ntfy.sh) topic. |
 | `generic` | The full deploy event as JSON (diffs and commit metadata stripped; changed services under `image_changes`, and which services each changed file reached under `file_changes`), plus any `headers` | Gotify, or your own endpoint. |
 
 > **Reachability.** `url` must be reachable from wherever skipper-cd runs. As a **host service** (e.g. the [NixOS module](nixos.md)), a container's host-published port is `http://localhost:8020` — reaching it directly, bypassing any reverse proxy/auth. When skipper-cd itself runs **in a container**, `localhost` is the container, not the host (see [Docker](docker.md)).

@@ -30,8 +30,8 @@ func TestComposeDeploy_SingleVersionGroupsContainersUnderOneTitle(t *testing.T) 
 	if m.Body != "app, immich-machine-learning (openvino)" {
 		t.Errorf("body = %q", m.Body)
 	}
-	if m.Click != "https://github.com/immich-app/immich-server/releases/tag/v3.4.1" {
-		t.Errorf("click = %q", m.Click)
+	if m.ReleaseNotes != "https://github.com/immich-app/immich-server/releases/tag/v3.4.1" {
+		t.Errorf("release notes = %q", m.ReleaseNotes)
 	}
 	if !m.Success {
 		t.Error("success expected")
@@ -50,8 +50,8 @@ func TestComposeDeploy_MixedVersionsListEachChange(t *testing.T) {
 	if want := "app, cron: 29.0.1 → 29.0.2\nredis: 7.2 → 7.4"; m.Body != want {
 		t.Errorf("body = %q, want %q", m.Body, want)
 	}
-	if m.Click != "" {
-		t.Errorf("click = %q, want none", m.Click)
+	if m.ReleaseNotes != "" {
+		t.Errorf("release notes = %q, want none", m.ReleaseNotes)
 	}
 }
 
@@ -65,8 +65,8 @@ func TestComposeDeploy_DigestOnlyShowsShortDigests(t *testing.T) {
 	if m.Body != "app: ab12cd3 → 9f8e7d6" {
 		t.Errorf("body = %q", m.Body)
 	}
-	if m.Click != "" {
-		t.Errorf("click = %q", m.Click)
+	if m.ReleaseNotes != "" {
+		t.Errorf("release notes = %q", m.ReleaseNotes)
 	}
 }
 
@@ -82,8 +82,8 @@ func TestComposeDeploy_FailureUsesFirstErrorLine(t *testing.T) {
 	if m.Body != "compose up failed: exit 1" {
 		t.Errorf("body = %q", m.Body)
 	}
-	if m.Success || m.Click != "" {
-		t.Errorf("success=%v click=%q", m.Success, m.Click)
+	if m.Success || m.ReleaseNotes != "" {
+		t.Errorf("success=%v release notes=%q", m.Success, m.ReleaseNotes)
 	}
 }
 
@@ -147,8 +147,40 @@ func TestNtfyFormatter_HeadersAndPlainBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNtfy(t, req, "[host-a] immich: v3.4.0 → v3.4.1", "low", "white_check_mark", "app, immich-machine-learning (openvino)")
-	if req.Header.Get("Click") == "" || req.Header.Get("Authorization") != "Bearer t" {
+	if req.Header.Get("Authorization") != "Bearer t" {
 		t.Errorf("headers = %v", req.Header)
+	}
+}
+
+// A Click header makes a tap open the browser instead of the ntfy app; the link rides a view action.
+func TestNtfyFormatter_ReleaseNotesAreAViewActionNotAClick(t *testing.T) {
+	tests := []struct {
+		name, actions string
+		ev            events.DeployEvent
+	}{
+		{"release notes url", "view, Release notes, https://github.com/immich-app/immich-server/releases/tag/v3.4.1, clear=false",
+			events.DeployEvent{Stack: "immich", Status: events.StatusSuccess, ImageChanges: immichBump()}},
+		{"no derivable url", "",
+			events.DeployEvent{Stack: "web", Status: events.StatusSuccess, ImageChanges: []events.ServiceImageChange{{Service: "web", Old: "docker.io/library/nginx:1.25", New: "docker.io/library/nginx:1.27"}}}},
+		{"failure", "",
+			events.DeployEvent{Stack: "immich", Status: events.StatusFailed, Error: "boom", ImageChanges: immichBump()}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := ntfyFormatter{url: "https://ntfy.example/skipper"}.Format(context.Background(), tc.ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := req.Header.Values("Click"); len(got) != 0 {
+				t.Errorf("Click = %q, want none", got)
+			}
+			if got := req.Header.Get("Actions"); got != tc.actions {
+				t.Errorf("Actions = %q, want %q", got, tc.actions)
+			}
+			if req.Header.Get("Title") == "" {
+				t.Error("Title header missing: request was not built")
+			}
+		})
 	}
 }
 
@@ -159,9 +191,6 @@ func TestNtfyFormatter_FailureIsHighPriorityWithCross(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNtfy(t, req, "api: Deploy fehlgeschlagen", "high", "x", "boom")
-	if req.Header.Get("Click") != "" {
-		t.Error("no click expected")
-	}
 }
 
 func assertNtfy(t *testing.T, req *http.Request, title, prio, tag, body string) {
