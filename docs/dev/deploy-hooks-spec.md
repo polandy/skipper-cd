@@ -99,6 +99,9 @@ test can still reach a service that is about to be stopped.
   ceiling (hooks go through the same runner as docker/git). `timeout_seconds: 0`
   (the default) means "bounded only by the global"; a value larger than the
   global has no extra effect. A timeout counts as a failure of that hook.
+  The kill reaches the hook's whole process group, so a pipeline or script leaves
+  nothing running on the host; a process inside a container (`docker exec`) is
+  not reached.
 - Hooks run under the deploy mutex like everything else in a deploy — a slow
   hook delays the sync, same as a slow `pull`. That is the accepted cost; the
   timeout bounds it. A backup slower than `command_timeout_seconds` needs that

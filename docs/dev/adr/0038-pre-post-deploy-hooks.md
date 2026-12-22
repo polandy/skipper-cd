@@ -101,6 +101,8 @@ rollback all run zero hooks.
   raised — the simplest, most consistent knob, since it already bounds `pull`
   and `up`. A no-second-runner design was chosen deliberately over letting a
   hook exceed the global ceiling. A timed-out hook counts as a failure.
+  The timeout kills the hook's process group, not a process inside a container it
+  reached through `docker exec`; such a command needs its own `timeout` in there.
 - The `sh -c` execution means hook strings are shell-interpreted on the
   skipper-cd host — same trust boundary as the compose files and `vars_file`
   the repo already controls, so no new privilege is granted, but it is
