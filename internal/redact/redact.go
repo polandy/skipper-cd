@@ -72,7 +72,12 @@ func isSecret(k, v string) bool {
 	if len(v) < minSecretLen || plainValue.MatchString(v) {
 		return false
 	}
-	return slices.ContainsFunc(strings.Split(k, "_"), secretWord.MatchString)
+	return IsSecretKey(k)
+}
+
+// IsSecretKey reports whether one of key's "_"-separated words names a secret.
+func IsSecretKey(key string) bool {
+	return slices.ContainsFunc(strings.Split(key, "_"), secretWord.MatchString)
 }
 
 // newReplacer masks the longest value first, so a secret containing a shorter one is masked whole.
