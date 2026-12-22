@@ -9,6 +9,7 @@ import { groupAlive, killGroup, procStat } from "./procgroup.ts";
 void test("procStat reads state and group past a command name with spaces and parens", () => {
   assert.deepEqual(procStat("42 (sh (x) y) S 1 4242 4242 0 -1"), {
     state: "S",
+    ppid: 1,
     pgrp: 4242,
   });
 });

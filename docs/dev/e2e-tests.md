@@ -186,12 +186,14 @@ binary):
   subscribed to while it runs: attaching a console or network listener is itself
   enough to change the timing of a race, which is how the UC11 investigation
   repeatedly lost its own flake (T8).
-- **Teardown kills the whole process group.** Each skipper starts as the
-  leader of its own process group, and `stop()` SIGKILLs the group and waits
-  until no member is left running (`fixtures/procgroup.ts`). Killing only
-  skipper orphaned a stub `docker` or hook that kept writing into the temp tree
-  while it was removed (`ENOTEMPTY` in the leak check). Zombies don't count: a
-  container whose PID 1 does not reap keeps them forever.
+- **Teardown kills every process group skipper started.** Each skipper starts as
+  the leader of its own process group, and each command it runs leads another.
+  `stop()` stops skipper's group and the groups of its descendants, SIGKILLs
+  them all and waits until no member is left running (`fixtures/procgroup.ts`).
+  Killing only skipper orphaned a stub `docker` or hook that kept writing into
+  the temp tree while it was removed (`ENOTEMPTY` in the leak check). A command
+  whose skipper already died has no parent link left and is not found. Zombies
+  don't count: a container whose PID 1 does not reap keeps them forever.
 - **No retries.** `retries` is 0 everywhere, CI included: a test that fails
   only sometimes is missing a deterministic seam, and a re-run would hide it.
   A failed test keeps its trace (`retain-on-failure`).

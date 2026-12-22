@@ -100,8 +100,9 @@ test can still reach a service that is about to be stopped.
   (the default) means "bounded only by the global"; a value larger than the
   global has no extra effect. A timeout counts as a failure of that hook.
   The kill reaches the hook's whole process group, so a pipeline or script leaves
-  nothing running on the host; a process inside a container (`docker exec`) is
-  not reached.
+  nothing running on the host. Not reached: a process that moved to its own group
+  (`setsid`, a daemon), a background child that outlives the hook's shell, and a
+  process inside a container (`docker exec`).
 - Hooks run under the deploy mutex like everything else in a deploy — a slow
   hook delays the sync, same as a slow `pull`. That is the accepted cost; the
   timeout bounds it. A backup slower than `command_timeout_seconds` needs that

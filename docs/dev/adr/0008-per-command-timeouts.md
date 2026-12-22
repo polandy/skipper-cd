@@ -26,7 +26,9 @@ have no overall deadline — the total is naturally bounded by
   regardless of how long the rest of the run took; healthy long runs are no
   longer killed. The kill covers the command's whole process group, so the
   children of a shell die with it; a process inside a container started through
-  `docker exec` is not reached.
+  `docker exec` is not reached. A signal sent to skipper's own group (Ctrl-C)
+  no longer reaches running commands; systemd and Docker stop the whole cgroup or
+  container, and skipper runs as a daemon.
 - The config documentation is accurate again.
 - There is no single knob to cap a whole run; if that is ever needed it must
   be added explicitly.
