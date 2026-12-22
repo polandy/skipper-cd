@@ -156,10 +156,7 @@ func (o *openValue) mask(line string, envFile bool) string {
 	if mapped {
 		value = nodeProperties.ReplaceAllString(value, "")
 	}
-	quote, rest := entryQuote, value
-	if quote == "" && value != "" && (value[0] == '"' || value[0] == '\'') {
-		quote, rest = value[:1], value[1:]
-	}
+	quote, rest := openingQuote(entryQuote, value, envFile)
 	open := quote != "" && !strings.Contains(rest, quote)
 	// A mapping's siblings start in the key's column, also behind a list dash.
 	o.indent = indent
@@ -189,15 +186,37 @@ func (o *openValue) mask(line string, envFile bool) string {
 	return masked
 }
 
+// openingQuote returns the quote the value still has to close and what follows its opening.
+func openingQuote(entryQuote, value string, envFile bool) (quote, rest string) {
+	if entryQuote != "" || value == "" || value[0] != '"' && value[0] != '\'' {
+		return entryQuote, value
+	}
+	n := 1
+	if !envFile {
+		n = quoteLen(value)
+	}
+	return value[:n], value[n:]
+}
+
 // openScalar tracks a value found on a line below its key: a block header or an unclosed quote.
 func (o *openValue) openScalar(value string) {
 	value = nodeProperties.ReplaceAllString(value, "")
 	switch {
 	case blockScalar.MatchString(value):
 		o.block = true
-	case value != "" && (value[0] == '"' || value[0] == '\'') && !strings.Contains(value[1:], value[:1]):
-		o.quote = value[:1]
+	case value != "" && (value[0] == '"' || value[0] == '\''):
+		if n := quoteLen(value); !strings.Contains(value[n:], value[:n]) {
+			o.quote = value[:n]
+		}
 	}
+}
+
+// quoteLen is the length of the quote that opens value: 3 for a TOML triple quote, else 1.
+func quoteLen(value string) int {
+	if strings.HasPrefix(value, `"""`) || strings.HasPrefix(value, "'''") {
+		return 3
+	}
+	return 1
 }
 
 // maskUnkeyed masks an env-file line that is no KEY=VALUE entry; a comment stays readable up to its first "=".
