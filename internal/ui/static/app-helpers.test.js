@@ -1343,6 +1343,19 @@ test('logKind separates child-process output, the deploy lifecycle and everythin
   assert.equal(logKindOf('WARN', 'peer unreachable', { peer: 'argoneon' }), 'plain');
 });
 
+test('a running self-heal counts as deploy and is narrated', () => {
+  // The message HealStack logs (internal/deploy/heal.go).
+  const msg = 'self-heal: restoring stack to its deployed version';
+  assert.equal(logKindOf('INFO', msg, { stack: 'gitea', drift: '1' }), 'deploy');
+  assert.deepEqual(h.logNarrative(logEntry('INFO', msg, { stack: 'gitea', drift: '1' })), {
+    glyph: '⟲',
+    tone: 'ok',
+    stack: 'gitea',
+    text: 'self-heal: restoring',
+    textTone: 'ok',
+  });
+});
+
 function logKindOf(level, msg, attrs) {
   return h.logKind(logEntry(level, msg, attrs));
 }

@@ -238,7 +238,6 @@ func (e *Engine) evaluate(ctx context.Context, stack string, sh health.StackHeal
 	e.mu.Unlock()
 
 	// Outside the lock: the redeploy takes the deploy mutex and can block.
-	slog.Debug("self-heal triggering corrective redeploy", "stack", stack)
 	drift := driftedServices(sh)
 	ran, err := e.healer.Heal(ctx, stack, drift)
 	if !ran {
