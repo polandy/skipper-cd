@@ -26,7 +26,6 @@ var outcomeMessages = map[string]bool{
 	"deploy failed":                 true,
 	"deploy failed but rolled back": true,
 	"deploy failed, rollback ran but stack is still unhealthy":           true,
-	"self-heal: stack restored":                                          true,
 	"self-heal exhausted: stack still degraded after repeated redeploys": true,
 	msgRunComplete: true,
 }

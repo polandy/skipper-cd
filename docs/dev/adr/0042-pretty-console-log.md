@@ -35,7 +35,7 @@ New package `internal/prettylog`. `Handler.Handle` renders one colored,
 icon-led line per `slog.Record`. A small table (`anchors` in `render.go`)
 recognizes skipper's own deploy-lifecycle message strings — `"deploying
 stack"`, `"deploy complete"`, `"deploy failed but rolled back"`,
-`"running deploy hook"`, `"self-heal: stack restored"`, and so on — and gives
+`"running deploy hook"`, `"self-heal: restoring stack to its deployed version"`, and so on — and gives
 each a custom icon, color, and a hand-picked subset of its attrs (e.g.
 `deploying stack` shows the stack name and a file-count summary, not the
 noisy `dir`/`project_dir` paths). Any message *not* in the table — which is
