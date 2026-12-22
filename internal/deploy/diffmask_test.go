@@ -65,6 +65,12 @@ func TestMaskDiff_KeyedValuesByContent(t *testing.T) {
 		{"list at the key's indent", "+  API_TOKENS: # all\n+  - abc123\n+# old\n+  - def456\n+  image: app:1\n", "+  API_TOKENS: ***\n+  ***\n+# old\n+  ***\n+  image: app:1\n"},
 		{"siblings stay readable", "+  - password: abc123\n+    user: bob\n+      - DB_PASSWORD=\n+      - TZ=UTC\n", "+  - password: ***\n+    user: bob\n+      - DB_PASSWORD=\n+      - TZ=UTC\n"},
 		{"list value looking like a block header", "+      - DB_PASSWORD=>#hunter2\n", "+      - DB_PASSWORD=***\n"},
+		{"triple double quote over lines", "+password = \"\"\"\n+line1\n+hunter2\n+\"\"\"\n+port = 1\n", "+password = ***\n+***\n+***\n+***\n+port = 1\n"},
+		{"triple single quote over lines", "+password = '''\n+line1\n+hunter2\n+'''\n+port = 1\n", "+password = ***\n+***\n+***\n+***\n+port = 1\n"},
+		{"triple quote closed on its line", "+token = \"\"\"abc\"\"\"\n+port = 1\n", "+token = ***\n+port = 1\n"},
+		{"triple quote under a plain key stays readable", "+note = \"\"\"\n+hello\n+\"\"\"\n", "+note = \"\"\"\n+hello\n+\"\"\"\n"},
+		{"triple quote on the line below the key", "+  DB_PASSWORD:\n+    \"\"\"\n+    hunter2\n+    \"\"\"\n+  image: app:1\n", "+  DB_PASSWORD:\n+    ***\n+    ***\n+    ***\n+  image: app:1\n"},
+		{"dedented line in a triple quote below the key", "+  DB_PASSWORD:\n+    \"\"\"\n+hunter2\n+    \"\"\"\n+  image: app:1\n", "+  DB_PASSWORD:\n+    ***\n+***\n+    ***\n+  image: app:1\n"},
 		{"empty diff body", "", ""},
 	}
 	for _, tt := range tests {
@@ -87,6 +93,13 @@ func TestMaskDiff_EnvFileMasksMultiLineValues(t *testing.T) {
 	want := "@@ -1,4 +1,4 @@\n+PRIVATE_KEY=***\n+***\n+***\n+***\n PORT=***\n"
 	if got := maskDiff(in, true, diffSources{}); got != want {
 		t.Errorf("maskDiff:\n got %q\nwant %q", got, want)
+	}
+}
+
+// Compose knows no triple quote: the first two quotes close each other.
+func TestMaskDiff_EnvFileKnowsNoTripleQuote(t *testing.T) {
+	if got, want := maskDiff("@@ -1,2 +1,2 @@\n+PW=\"\"\"\n+PORT=80\n", true, diffSources{}), "@@ -1,2 +1,2 @@\n+PW=***\n+PORT=***\n"; got != want {
+		t.Errorf("maskDiff = %q, want %q", got, want)
 	}
 }
 
