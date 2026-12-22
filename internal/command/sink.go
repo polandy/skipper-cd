@@ -1,6 +1,10 @@
 package command
 
-import "bytes"
+import (
+	"bytes"
+
+	"github.com/polandy/skipper-cd/internal/redact"
+)
 
 // LineSink receives child output lines; must be concurrency-safe since stdout and stderr write concurrently.
 type LineSink interface {
@@ -17,6 +21,7 @@ type lineWriter struct {
 	stream string
 	stack  string // deploy stack for attribution (empty for unattributed output)
 	buf    bytes.Buffer
+	envErr redact.EnvFileFilter
 }
 
 func (w *lineWriter) Write(p []byte) (int, error) {
@@ -48,5 +53,7 @@ func (w *lineWriter) Close() error {
 
 func (w *lineWriter) emit(line []byte) {
 	line = bytes.TrimSuffix(line, []byte("\r"))
-	w.sink.ChildLine(w.cmd, w.stream, string(line), w.stack)
+	if published, ok := w.envErr.Line(string(line)); ok {
+		w.sink.ChildLine(w.cmd, w.stream, published, w.stack)
+	}
 }

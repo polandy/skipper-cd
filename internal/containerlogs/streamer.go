@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/polandy/skipper-cd/internal/command"
+	"github.com/polandy/skipper-cd/internal/redact"
 )
 
 // maxLogLine guards against output that never emits a newline.
@@ -49,18 +50,33 @@ func (ExecStreamer) Stream(ctx context.Context, dir string, env []string, name s
 		mu.Unlock()
 	}
 	var wg sync.WaitGroup
-	scan := func(r io.Reader) {
+	scan := func(r io.Reader, publish func(string) (string, bool)) {
 		defer wg.Done()
 		sc := bufio.NewScanner(r)
 		sc.Buffer(make([]byte, 0, 64*1024), maxLogLine)
 		for sc.Scan() {
-			emit(strings.TrimRight(sc.Text(), "\r"))
+			if line, ok := publish(strings.TrimRight(sc.Text(), "\r")); ok {
+				emit(line)
+			}
 		}
 	}
 	wg.Add(2)
-	go scan(stdout)
-	go scan(stderr)
+	go scan(stdout, func(s string) (string, bool) { return s, true })
+	go scan(stderr, composeStderr())
 	wg.Wait()
 
 	return cmd.Wait()
+}
+
+// composeStderr filters compose's own env-file error; a container's line never starts with it, being timestamped.
+func composeStderr() func(string) (string, bool) {
+	var filter redact.EnvFileFilter
+	var failed bool
+	return func(line string) (string, bool) {
+		if !failed && !strings.HasPrefix(line, "failed to read /") {
+			return line, true
+		}
+		failed = true
+		return filter.Line(line)
+	}
 }

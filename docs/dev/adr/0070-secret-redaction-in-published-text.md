@@ -27,6 +27,17 @@ for URL credentials. It is applied where text leaves skipper:
 - `logbuf.Log` masks every entry's message and attr values, slog records and
   child-process lines alike, before it is stored or streamed.
 
+An env file that does not parse has no pair to match: compose quotes the
+faulty line, whatever it holds. `redact.EnvFileError` keeps the file and line
+number of compose's `failed to read <path>:` message and replaces the rest with
+a fixed text per known form, so an unknown form quotes nothing either. It runs
+where command output is taken in: the line writer behind the log ring and the
+stderr tail, the deploy failure cause, and the stderr of a container-log read.
+Lines following the message on the same stream are withheld, since a multi-line
+value continues it. skipper's own env-file parser names the line number only.
+Compose names no line for a template error, so the file name stands alone; no
+second parser guesses one. The console keeps compose's raw output, as below.
+
 The set is filled where env is resolved for a compose call, hook or log read
 (`Deployer.resolveEnv`): the vars file, the stack's env files and the process
 environment. A value is registered only when one of its key's

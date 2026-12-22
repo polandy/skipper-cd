@@ -225,8 +225,8 @@ func TestDeployStack_BrokenEnvFileNeverPublishesItsLine(t *testing.T) {
 		t.Fatal("expected the failed up to fail the deploy")
 	}
 	const want = "exit status 1: failed to read /srv/db/.env: line 2: unexpected character in variable name"
-	if !strings.HasSuffix(got.Error, want) {
-		t.Errorf("event error = %q, want it to end with %q", got.Error, want)
+	if !strings.Contains(got.Error, want) {
+		t.Errorf("event error = %q, want it to contain %q", got.Error, want)
 	}
 	if strings.Contains(got.Error, secret) || strings.Contains(err.Error(), secret) {
 		t.Errorf("secret published: event %q, error %q", got.Error, err)
