@@ -447,8 +447,8 @@ func TestHTTPClient_RefusesRedirects(t *testing.T) {
 
 			// A redirected snapshot fails the peer; the audit fetch stays best-effort.
 			if redirected == "/api/v1/snapshot" {
-				if err == nil || !strings.Contains(err.Error(), "status 302") && !strings.Contains(err.Error(), "redirect") {
-					t.Errorf("err = %v, want a refused redirect", err)
+				if !errors.Is(err, peers.ErrRedirect) {
+					t.Errorf("err = %v, want ErrRedirect", err)
 				}
 			} else if err != nil || len(data.State) != 1 || data.Deploys != nil {
 				t.Errorf("data = %+v, err = %v; want the live state without deploys", data, err)

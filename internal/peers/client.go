@@ -3,6 +3,7 @@ package peers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -27,8 +28,18 @@ type httpClient struct {
 	hc *http.Client
 }
 
-// NewHTTPClient returns a Client reading peers through hc.
-func NewHTTPClient(hc *http.Client) Client { return &httpClient{hc: hc} }
+// ErrRedirect is the refusal of a peer's redirect.
+var ErrRedirect = errors.New("peer answered with a redirect")
+
+// RefuseRedirect is an http.Client.CheckRedirect keeping a request on the configured peer.
+func RefuseRedirect(*http.Request, []*http.Request) error { return ErrRedirect }
+
+// NewHTTPClient returns a Client reading peers through a copy of hc that follows no redirect.
+func NewHTTPClient(hc *http.Client) Client {
+	own := *hc
+	own.CheckRedirect = RefuseRedirect
+	return &httpClient{hc: &own}
+}
 
 // Fetch errors when the snapshot fails; audit is best-effort and never marks the peer unreachable.
 func (c *httpClient) Fetch(ctx context.Context, baseURL string) (Data, error) {

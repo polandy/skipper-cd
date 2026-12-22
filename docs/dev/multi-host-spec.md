@@ -208,9 +208,11 @@ no per-host reskin.
   `?services=`) — the streaming sibling of the diff proxy (`PeerContainerLogsURL` /
   `PeerContainerLogsHandler`), forwarding frames with a flush and tearing the
   upstream down when the browser disconnects. So a peer's per-service log button
-  behaves like a local one. Neither proxy follows a redirect: if a peer answers with
-  one, the proxy's caller gets `502`, so a peer cannot make the primary fetch
-  another address.
+  behaves like a local one.
+- **No redirects.** Neither the poller nor the proxies follow one, so a peer cannot
+  make the primary fetch another address. A redirected snapshot marks the peer
+  unreachable, a redirected audit read only omits its deploy rows, and a proxy's
+  caller gets `502`.
 - **Unreachable peer → flagged, not blanked.** In the merged view an
   unreachable peer's last-known rows stay but are dimmed (`.peer-stale`) and
   a stale banner names them ("host-c is unreachable — showing its last-known
