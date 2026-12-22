@@ -448,7 +448,7 @@ module.exports = [
     },
   },
   {
-    files: ['app-helpers.test.js', 'app-render.test.js'],
+    files: ['app-helpers.test.js', 'app-render.test.js', 'app-contrast.test.js'],
     languageOptions: {
       sourceType: 'commonjs',
       globals: globals.node,
