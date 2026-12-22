@@ -232,3 +232,10 @@ func TestDeployStack_BrokenEnvFileNeverPublishesItsLine(t *testing.T) {
 		t.Errorf("secret published: event %q, error %q", got.Error, err)
 	}
 }
+
+func TestFailureCause_HookReadErrorKeepsTheRealError(t *testing.T) {
+	tail := []string{"failed to read /etc/app/conf: permission denied", "error: backup aborted"}
+	if got := failureCause(tail); got != "error: backup aborted" {
+		t.Errorf("failureCause = %q, want the hook's own error line", got)
+	}
+}

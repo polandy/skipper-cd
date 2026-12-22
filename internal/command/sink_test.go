@@ -155,3 +155,25 @@ func TestLineWriter_WithholdsAnEnvFilesContent(t *testing.T) {
 		t.Errorf("lines = %q, want %q", got, want)
 	}
 }
+
+// A hook's own complaint is neither rewritten nor cuts off its output, while compose's unknown forms are.
+func TestLineWriter_FiltersUnknownFormsFromDockerOnly(t *testing.T) {
+	const line = "failed to read /etc/app/conf: permission denied"
+	for cmd, want := range map[string][]string{
+		"sh":     {line, "next"},
+		"docker": {"failed to read /etc/app/conf: cannot parse env file"},
+	} {
+		sink := &recordingSink{}
+		w := &lineWriter{sink: sink, cmd: cmd, stream: "stderr"}
+
+		_, _ = w.Write([]byte(line + "\nnext\n"))
+
+		var got []string
+		for _, c := range sink.all() {
+			got = append(got, c.line)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: lines = %q, want %q", cmd, got, want)
+		}
+	}
+}

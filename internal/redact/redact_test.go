@@ -151,3 +151,20 @@ func TestEnvFileFilter_WithholdsEverythingAfterTheError(t *testing.T) {
 		t.Errorf("lines = %q, want %q", got, want)
 	}
 }
+
+// Another program's output of a similar shape is published as it is.
+func TestEnvFileError_LeavesOtherProgramsLinesAlone(t *testing.T) {
+	for _, line := range []string{
+		"error: failed to read /etc/app/conf: permission denied",
+		"#6 1.204 failed to read /etc/app/conf: line 2: unexpected character",
+		"failed to read /etc/app/conf: permission denied",
+	} {
+		var f EnvFileFilter
+		if got, _ := f.Line(line); got != line {
+			t.Errorf("Line(%q) = %q, want it unchanged", line, got)
+		}
+		if got, ok := f.Line("next"); !ok || got != "next" {
+			t.Errorf("after %q the next line = %q, %v; want it published", line, got, ok)
+		}
+	}
+}
