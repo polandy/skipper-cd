@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -256,8 +258,9 @@ func TestLoadRepoStacks_UnknownOverrideEntryReported(t *testing.T) {
 
 func TestLoadRepoStacks_MissingBaseDirIsFileLevel(t *testing.T) {
 	repoDir := t.TempDir()
-	if _, _, err := LoadRepoStacks(filepath.Join(repoDir, "missing"), nil, ""); err == nil {
-		t.Fatal("expected a file-level error for a missing stacks_base_dir")
+	_, _, err := LoadRepoStacks(filepath.Join(repoDir, "missing"), nil, "")
+	if err == nil || !strings.Contains(err.Error(), "read stacks_base_dir") || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want a read stacks_base_dir error wrapping fs.ErrNotExist", err)
 	}
 }
 

@@ -57,31 +57,34 @@ stacks: []
 
 func TestLoad_RejectsPortOutOfRange(t *testing.T) {
 	for _, port := range []int{0, -1, 65536, 99999} {
-		if _, err := loadStringToConfig(t, minimalConfig+fmt.Sprintf("port: %d\n", port)); err == nil {
-			t.Errorf("port %d: expected an out-of-range error, got nil", port)
+		want := fmt.Sprintf("port must be between 1 and 65535, got %d", port)
+		// HasPrefix, not Contains: "metrics_port must be between ..." contains the same text.
+		if _, err := loadStringToConfig(t, minimalConfig+fmt.Sprintf("port: %d\n", port)); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("port %d: err = %v, want it to start with %q", port, err, want)
 		}
 	}
 }
 
 func TestLoad_RejectsMetricsPortOutOfRange(t *testing.T) {
 	for _, port := range []int{0, -1, 65536} {
-		if _, err := loadStringToConfig(t, minimalConfig+fmt.Sprintf("metrics_port: %d\n", port)); err == nil {
-			t.Errorf("metrics_port %d: expected an out-of-range error, got nil", port)
+		want := fmt.Sprintf("metrics_port must be between 1 and 65535, got %d", port)
+		if _, err := loadStringToConfig(t, minimalConfig+fmt.Sprintf("metrics_port: %d\n", port)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("metrics_port %d: err = %v, want it to contain %q", port, err, want)
 		}
 	}
 }
 
 func TestLoad_RejectsPortEqualToMetricsPort(t *testing.T) {
 	_, err := loadStringToConfig(t, minimalConfig+"port: 8080\nmetrics_port: 8080\n")
-	if err == nil {
-		t.Fatal("expected an error when port equals metrics_port")
+	if err == nil || !strings.Contains(err.Error(), "port and metrics_port must differ, both are 8080") {
+		t.Fatalf("err = %v, want it to contain %q", err, "port and metrics_port must differ, both are 8080")
 	}
 }
 
 func TestLoad_RejectsNegativeCommandTimeout(t *testing.T) {
 	_, err := loadStringToConfig(t, minimalConfig+"command_timeout_seconds: -1\n")
-	if err == nil {
-		t.Fatal("expected an error for a negative command_timeout_seconds")
+	if err == nil || !strings.Contains(err.Error(), "command_timeout_seconds must be >= 0, got -1") {
+		t.Fatalf("err = %v, want it to contain %q", err, "command_timeout_seconds must be >= 0, got -1")
 	}
 }
 
@@ -152,8 +155,8 @@ stacks_base_dir: modules
 stacks: []
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Error("expected error for missing repo_url, got nil")
+	if err == nil || !strings.Contains(err.Error(), "repo_url is required") {
+		t.Errorf("err = %v, want it to contain %q", err, "repo_url is required")
 	}
 }
 
@@ -182,8 +185,8 @@ stacks:
   - name: gitea
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Error("expected error for duplicate stack names, got nil")
+	if err == nil || !strings.Contains(err.Error(), `duplicate stack name "gitea"`) {
+		t.Errorf("err = %v, want it to contain %q", err, `duplicate stack name "gitea"`)
 	}
 }
 
@@ -196,8 +199,8 @@ stacks:
   - name: _nixos
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Error("expected error for reserved stack name _nixos, got nil")
+	if err == nil || !strings.Contains(err.Error(), `stack name "_nixos" is reserved`) {
+		t.Errorf("err = %v, want it to contain %q", err, `stack name "_nixos" is reserved`)
 	}
 }
 
@@ -209,8 +212,8 @@ stacks:
   - env_files: [/etc/foo.env]
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Error("expected error for stack without name, got nil")
+	if err == nil || !strings.Contains(err.Error(), "stacks[0] has no name") {
+		t.Errorf("err = %v, want it to contain %q", err, "stacks[0] has no name")
 	}
 }
 
@@ -263,8 +266,8 @@ log_format: xml
 stacks: []
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Error("expected error for unknown log_format, got nil")
+	if err == nil || !strings.Contains(err.Error(), `log_format must be "pretty", "text" or "json", got "xml"`) {
+		t.Errorf("err = %v, want it to contain %q", err, `log_format must be "pretty", "text" or "json", got "xml"`)
 	}
 }
 
@@ -307,8 +310,12 @@ ui_theme: monokai
 stacks: []
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Error("expected error for unknown ui_theme, got nil")
+	// Two checks, so adding a theme does not break the test.
+	if err == nil || !strings.Contains(err.Error(), "ui_theme must be one of") {
+		t.Errorf("err = %v, want it to contain %q", err, "ui_theme must be one of")
+	}
+	if err == nil || !strings.Contains(err.Error(), `got "monokai"`) {
+		t.Errorf("err = %v, want it to contain %q", err, `got "monokai"`)
 	}
 }
 
@@ -394,8 +401,8 @@ stacks: []
 nixos_rebuild: {}
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Error("expected error when nixos_rebuild is enabled but flake is missing")
+	if err == nil || !strings.Contains(err.Error(), "nixos_rebuild.flake is required") {
+		t.Errorf("err = %v, want it to contain %q", err, "nixos_rebuild.flake is required")
 	}
 }
 
@@ -548,8 +555,8 @@ func TestLoad_HealthPollIntervalExplicitValue(t *testing.T) {
 
 func TestLoad_HealthPollIntervalNegativeIsRejected(t *testing.T) {
 	_, err := loadStringToConfig(t, minimalConfig+"runtime_health_poll_interval_seconds: -5\n")
-	if err == nil {
-		t.Fatal("expected an error for a negative interval")
+	if err == nil || !strings.Contains(err.Error(), "runtime_health_poll_interval_seconds must be >= 0, got -5") {
+		t.Fatalf("err = %v, want it to contain %q", err, "runtime_health_poll_interval_seconds must be >= 0, got -5")
 	}
 }
 
@@ -588,8 +595,8 @@ func TestLoad_ReconcileIntervalExplicitValue(t *testing.T) {
 
 func TestLoad_ReconcileIntervalNegativeIsRejected(t *testing.T) {
 	_, err := loadStringToConfig(t, minimalConfig+"reconcile_interval_seconds: -5\n")
-	if err == nil {
-		t.Fatal("expected an error for a negative interval")
+	if err == nil || !strings.Contains(err.Error(), "reconcile_interval_seconds must be >= 0, got -5") {
+		t.Fatalf("err = %v, want it to contain %q", err, "reconcile_interval_seconds must be >= 0, got -5")
 	}
 }
 

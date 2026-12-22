@@ -94,7 +94,7 @@ stacks:
     depends_on: [_nixos]
 `
 	_, err := loadStringToConfig(t, content)
-	if err == nil {
-		t.Fatal("expected error for depends_on referencing _nixos, got nil")
+	if err == nil || !strings.Contains(err.Error(), `stack "app": depends_on references unknown stack "_nixos"`) {
+		t.Fatalf("err = %v, want it to contain %q", err, `stack "app": depends_on references unknown stack "_nixos"`)
 	}
 }

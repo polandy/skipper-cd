@@ -61,8 +61,8 @@ stacks:
     rollout:
       services: ["  "]
 `)
-	if err == nil {
-		t.Fatal("expected error for a blank rollout service name")
+	if err == nil || !strings.Contains(err.Error(), `stack "web": rollout: services[0] is empty`) {
+		t.Fatalf("err = %v, want it to contain %q", err, `stack "web": rollout: services[0] is empty`)
 	}
 }
 
@@ -74,8 +74,8 @@ stacks:
       services: [web]
       health_timeout_seconds: -1
 `)
-	if err == nil {
-		t.Fatal("expected error for negative rollout health_timeout_seconds")
+	if err == nil || !strings.Contains(err.Error(), "rollout: health_timeout_seconds must not be negative, got -1") {
+		t.Fatalf("err = %v, want it to contain %q", err, "rollout: health_timeout_seconds must not be negative, got -1")
 	}
 }
 
@@ -87,8 +87,8 @@ stacks:
       services: [web]
       drain_seconds: -1
 `)
-	if err == nil {
-		t.Fatal("expected error for negative rollout drain_seconds")
+	if err == nil || !strings.Contains(err.Error(), "rollout: drain_seconds must not be negative, got -1") {
+		t.Fatalf("err = %v, want it to contain %q", err, "rollout: drain_seconds must not be negative, got -1")
 	}
 }
 

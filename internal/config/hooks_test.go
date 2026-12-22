@@ -75,7 +75,8 @@ stacks:
         - "echo hi"
       timeout_seconds: -5
 `
-	if _, err := loadStringToConfig(t, content); err == nil {
-		t.Fatal("expected error for negative hook timeout_seconds, got nil")
+	_, err := loadStringToConfig(t, content)
+	if err == nil || !strings.Contains(err.Error(), `stack "web": hooks: timeout_seconds must not be negative, got -5`) {
+		t.Fatalf("err = %v, want it to contain %q", err, `stack "web": hooks: timeout_seconds must not be negative, got -5`)
 	}
 }
