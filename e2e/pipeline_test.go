@@ -3,6 +3,8 @@
 package e2e
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // TestE2E_WebhookTriggersDeploy is the smoke test: a signed webhook drives a new `up` after the startup deploy.
@@ -925,4 +928,57 @@ func traefikCompose(tag string) string {
 		"      traefik.http.routers.web.rule: Host(`web.test`)\n" +
 		"      traefik.http.services.web.loadbalancer.server.port: \"80\"\n" +
 		"    healthcheck:\n      test: [\"CMD\", \"true\"]\n"
+}
+
+// TestE2E_ShutdownDrainsReconcileDeploy (P40): SIGINT during a reconcile-started `up` lets it finish (ADR-0014).
+func TestE2E_ShutdownDrainsReconcileDeploy(t *testing.T) {
+	gate := filepath.Join(t.TempDir(), "release-up")
+	writeFile(t, gate, "") // open for the startup deploy
+	s := newSkipper(t, map[string]string{"STUB_DOCKER_HOLD_UP": gate}, "reconcile_interval_seconds: 1\n", []string{"web"})
+	s.bootstrap(t)
+	release := func() { writeFile(t, gate, "") }
+	t.Cleanup(release) // runs before stop, so a failed test leaves no held stub behind
+
+	if err := os.Remove(gate); err != nil {
+		t.Fatalf("close gate: %v", err)
+	}
+	s.setStackImage("web", "1.26") // no webhook: only reconcile can deploy it
+	s.waitFor("reconcile-started up of web", func() bool { return s.dockerUps("web") == 2 })
+
+	if err := s.proc.Process.Signal(os.Interrupt); err != nil {
+		t.Fatalf("signal skipper: %v", err)
+	}
+	s.waitFor("shutdown to reach the drain", func() bool {
+		return strings.Contains(s.stderr.String(), "waiting for in-flight deploy to finish")
+	})
+	release()
+	s.awaitExit()
+
+	compose, err := os.ReadFile(filepath.Join(s.origin, "web", "docker-compose.yml"))
+	if err != nil {
+		t.Fatalf("read compose: %v", err)
+	}
+	state, err := os.ReadFile(filepath.Join(s.stateDir, "state.yaml"))
+	if err != nil {
+		t.Fatalf("read state: %v", err)
+	}
+	sum := sha256.Sum256(compose)
+	if !strings.Contains(string(state), hex.EncodeToString(sum[:])) {
+		t.Errorf("state.yaml does not record the drained deploy:\n%s\nskipper output:\n%s", state, s.stderr.String())
+	}
+}
+
+// awaitExit waits for a signalled skipper to end; the timeout only guards against a hang.
+func (s *skipper) awaitExit() {
+	s.t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- s.proc.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			s.t.Fatalf("skipper exit: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		s.t.Fatal("skipper did not exit after the drain")
+	}
 }

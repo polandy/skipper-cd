@@ -451,6 +451,10 @@ UI suite reuses.
 - **P39 — A moved `repo_dir` redeploys nothing** (ADR-0076): restarted with
   `repo_dir` pointing at a new path and an explicit `state_dir`, skipper clones
   afresh, `web` is `skipped` and no further `up` runs.
+- **P40 — Shutdown drains a reconcile-started deploy** (ADR-0014): with
+  `reconcile_interval_seconds: 1`, a push without webhook and the stub's `up`
+  held, SIGINT arrives; once skipper waits for the deploy the `up` is released,
+  skipper exits cleanly and `state.yaml` records the new compose hash.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
@@ -2600,6 +2604,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P37** | `TestE2E_MCPExplainsAHeldChange` | `mcp_test.go` |
 | **P38** | `TestE2E_RefusedStateFileDeploysNothing` | `pipeline_test.go` |
 | **P39** | `TestE2E_MovedRepoDirDoesNotRedeploy` | `pipeline_test.go` |
+| **P40** | `TestE2E_ShutdownDrainsReconcileDeploy` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 

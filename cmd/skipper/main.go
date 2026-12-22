@@ -275,7 +275,7 @@ func main() {
 	}
 	asPublisher.publish() // initialize the gauges
 
-	// Webhook, autosync and startup runs end on this context, cancelled when shutdown outwaits runDrainTimeout.
+	// Webhook, autosync, startup and reconcile runs end on this context, cancelled when shutdown outwaits runDrainTimeout.
 	runCtx, cancelRuns := context.WithCancel(context.Background())
 	defer cancelRuns()
 
@@ -285,7 +285,7 @@ func main() {
 	// Reconcile covers missed webhooks and must run headless (ADR-0028).
 	if interval := *cfg.ReconcileIntervalSeconds; interval > 0 {
 		loop := reconcile.New(time.Duration(interval)*time.Second, deployReconciler{deployer, cfg})
-		loops.Go("reconcile", func() { loop.Run(signalCtx) })
+		loops.Go("reconcile", func() { loop.Run(signalCtx, runCtx) })
 		slog.Info("periodic reconcile enabled", "interval_seconds", interval)
 	}
 
