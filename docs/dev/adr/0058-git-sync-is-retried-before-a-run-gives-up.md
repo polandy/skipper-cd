@@ -47,6 +47,13 @@ There is no config key. The delay is a `SyncRetryDelay` seam on
 never need operator judgement, and long enough to cover a container that is
 still coming up.
 
+Before it fetches, a sync removes an `index.lock` in skipper's own clone that
+is older than the command timeout, with a warning. A killed `git reset` leaves
+that file behind and it would fail every later sync. skipper kills its own git
+commands at that timeout and runs are serialized, so an older lock has no
+living owner; a younger one is left alone and the sync fails with git's own
+error.
+
 ## Alternatives considered
 
 **Order the units on the host.** systemd can start skipper after the proxy
@@ -68,3 +75,6 @@ failures rather than absorb a transient one. Only the sync is retried.
   Concurrent webhooks wait, as they always do (Invariant 7).
 - `Health()` and the `failed` state are unchanged for a remote that is really
   unreachable — they just report it ~15s later.
+- A run that gives up counts in `skipper_git_sync_failures_total`;
+  `skipper_last_sync_success_timestamp_seconds` holds the time of the last good
+  sync. A sync ended by shutdown counts as neither.

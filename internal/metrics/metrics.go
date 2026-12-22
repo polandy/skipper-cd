@@ -91,6 +91,18 @@ var (
 		Help: "Total number of failed state.yaml writes.",
 	})
 
+	// GitSyncFailures counts runs that gave up because the repository sync failed (ADR-0058).
+	GitSyncFailures = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "skipper_git_sync_failures_total",
+		Help: "Total number of runs that ended because the git sync failed after its retries.",
+	})
+
+	// LastSyncSuccess is the Unix time of the last successful repository sync, 0 before the first.
+	LastSyncSuccess = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "skipper_last_sync_success_timestamp_seconds",
+		Help: "Unix timestamp of the last successful git sync; 0 before the first.",
+	})
+
 	// DeploysQueued counts deploys deferred while autosync was paused, per stack.
 	DeploysQueued = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "skipper_deploys_queued_total",

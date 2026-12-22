@@ -407,8 +407,12 @@ func (d *Deployer) syncAndDeployLocked(ctx context.Context, cfg *config.Config) 
 		if err := d.syncRepository(ctx); err != nil {
 			slog.Error("git sync failed, aborting deploy", "err", err)
 			d.lastSyncErr.Store(&syncOutcome{err: err})
+			if ctx.Err() == nil { // a shutdown says nothing about the remote
+				metrics.GitSyncFailures.Inc()
+			}
 			return
 		}
+		metrics.LastSyncSuccess.Set(float64(d.now().Unix()))
 	}
 	d.lastSyncErr.Store(&syncOutcome{})
 	d.DeployAllStacks(ctx, cfg)
