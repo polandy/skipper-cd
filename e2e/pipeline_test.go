@@ -435,9 +435,9 @@ func TestE2E_RefusedStateFileDeploysNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read state: %v", err)
 	}
-	newer := []byte(strings.Replace(string(recorded), "version: 1", "version: 99", 1))
+	newer := []byte(strings.Replace(string(recorded), "version: 2", "version: 99", 1))
 	if string(newer) == string(recorded) {
-		t.Fatalf("state.yaml carries no `version: 1` line:\n%s", recorded)
+		t.Fatalf("state.yaml carries no `version: 2` line:\n%s", recorded)
 	}
 	if err := os.WriteFile(statePath, newer, 0o644); err != nil {
 		t.Fatalf("write state: %v", err)
