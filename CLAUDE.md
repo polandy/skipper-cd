@@ -9,6 +9,7 @@ Lightweight Docker Compose CD tool in Go. Receives Git push webhooks (Gitea/GitH
 - Verify before finishing any change:
   `go build ./... && go vet ./... && go test ./... && test -z "$(gofmt -l cmd internal)"`
   (the `test -z` wrapper is required — `gofmt -l` exits 0 even when files need formatting; the paths `cmd internal` keep `vendor/` out)
+- Fast local gate: `make check` (one `ok`/`FAIL` line per step; what only CI runs is its last line)
 - Lint: `golangci-lint run ./...` (config in `.golangci.yml`; locally via `nix run nixpkgs#golangci-lint -- run ./...`). CI runs it plus `go test -race`.
 - Nix: `nix build` / `nix develop`. After dependency changes run `go mod tidy && go mod vendor` — the flake uses `vendorHash = null`, so `vendor/` must stay committed and in sync.
 
