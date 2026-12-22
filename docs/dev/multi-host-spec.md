@@ -211,8 +211,8 @@ no per-host reskin.
   behaves like a local one.
 - **No redirects.** Neither the poller nor the proxies follow one, so a peer cannot
   make the primary fetch another address. A redirected snapshot marks the peer
-  unreachable, a redirected audit read only omits its deploy rows, and a proxy's
-  caller gets `502`.
+  unreachable, a redirected audit read only omits its deploy rows, and a proxy
+  answers `502` when a peer redirects.
 - **Unreachable peer → flagged, not blanked.** In the merged view an
   unreachable peer's last-known rows stay but are dimmed (`.peer-stale`) and
   a stale banner names them ("host-c is unreachable — showing its last-known
