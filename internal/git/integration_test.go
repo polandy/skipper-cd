@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/polandy/skipper-cd/internal/command"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -318,5 +320,29 @@ func TestIntegration_FastForwardRefusesABranchWithNoUpstream(t *testing.T) {
 
 	if _, _, err := NewCheckout(clone, time.Minute, nil).FastForward(context.Background()); !errors.Is(err, ErrNoUpstream) {
 		t.Fatalf("expected ErrNoUpstream, got %v", err)
+	}
+}
+
+func TestIntegration_SyncRecoversFromAStaleIndexLock(t *testing.T) {
+	requireGit(t)
+	repoDir := filepath.Join(t.TempDir(), "repo")
+	s := NewRepoSync(makeOriginRepo(t), repoDir, "main", time.Minute, nil)
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatalf("initial sync: %v", err)
+	}
+	lock := filepath.Join(repoDir, ".git", "index.lock")
+	writeFile(t, lock, "")
+
+	err := s.Sync(context.Background())
+	if tail := strings.Join(command.StderrTail(err), "\n"); err == nil || !strings.Contains(tail, "index.lock") {
+		t.Fatalf("sync with a fresh lock: err = %v, stderr %q; want git's own index.lock error", err, tail)
+	}
+
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatalf("sync with a stale lock: %v", err)
 	}
 }

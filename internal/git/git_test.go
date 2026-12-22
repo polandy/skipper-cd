@@ -3,12 +3,14 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 )
@@ -441,6 +443,110 @@ func TestParseCommitLog_SkipsMalformedLines(t *testing.T) {
 func TestParseCommitLog_EmptyOutput(t *testing.T) {
 	if commits := parseCommitLog("   \n  "); commits != nil {
 		t.Errorf("expected nil for blank output, got %v", commits)
+	}
+}
+
+func TestSync_RemovesStaleIndexLock(t *testing.T) {
+	const maxAge = 5 * time.Minute
+	locked := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name        string
+		age         time.Duration
+		wantRemoved bool
+	}{
+		{"a lock as old as the command timeout stays", maxAge, false},
+		{"an older lock is removed", maxAge + time.Second, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repoDir := makeFakeClone(t)
+			lock := filepath.Join(repoDir, ".git", "index.lock")
+			if err := os.WriteFile(lock, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(lock, locked, locked); err != nil {
+				t.Fatal(err)
+			}
+			runner := &recordingRunner{}
+			s := newRepoSyncWithRunner(runner, "ssh://git@example.com/repo.git", repoDir, "main")
+			s.staleLockAge = maxAge
+			s.now = func() time.Time { return locked.Add(tt.age) }
+
+			if err := s.Sync(context.Background()); err != nil {
+				t.Fatalf("Sync: %v", err)
+			}
+
+			if len(runner.calls) == 0 {
+				t.Fatal("the sync never reached git")
+			}
+			if _, err := os.Stat(lock); errors.Is(err, os.ErrNotExist) != tt.wantRemoved {
+				t.Errorf("lock removed = %v, want %v", errors.Is(err, os.ErrNotExist), tt.wantRemoved)
+			}
+		})
+	}
+}
+
+func TestSync_KeepsAnOldIndexLockWithoutALockAge(t *testing.T) {
+	repoDir := makeFakeClone(t)
+	lock := filepath.Join(repoDir, ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	runner := &recordingRunner{}
+	s := newRepoSyncWithRunner(runner, "ssh://git@example.com/repo.git", repoDir, "main")
+
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+
+	if len(runner.calls) == 0 {
+		t.Fatal("the sync never reached git")
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Errorf("lock: %v, want it to stay", err)
+	}
+}
+
+func TestSync_WarnsWhenTheStaleIndexLockCannotBeRemoved(t *testing.T) {
+	repoDir := makeFakeClone(t)
+	lock := filepath.Join(repoDir, ".git", "index.lock")
+	// A non-empty directory makes os.Remove fail, for root too.
+	if err := os.MkdirAll(filepath.Join(lock, "child"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	locked := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(lock, locked, locked); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+	runner := &recordingRunner{}
+	s := newRepoSyncWithRunner(runner, "ssh://git@example.com/repo.git", repoDir, "main")
+	s.staleLockAge = time.Minute
+	s.now = func() time.Time { return locked.Add(time.Hour) }
+
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+
+	if len(runner.calls) == 0 {
+		t.Fatal("the sync never reached git")
+	}
+	out := buf.String()
+	if !strings.Contains(out, "could not remove stale git index lock") {
+		t.Errorf("missing the failed-removal warning in %q", out)
+	}
+	if strings.Contains(out, "removed stale git index lock") {
+		t.Errorf("reported a removal that failed: %q", out)
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Errorf("lock: %v, want it to stay", err)
 	}
 }
 
