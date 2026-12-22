@@ -216,7 +216,9 @@ Sets a runtime override. Body:
 ```
 
 Returns the new snapshot (same shape as `GET`). When the change **enables** sync,
-a `SyncAndDeployAll` run is triggered to drain the queue.
+a `SyncAndDeployAll` run is triggered to drain the queue. However often the route
+is called, at most one such run is active and one more follows it
+([ADR-0010](adr/0010-no-deploy-coalescing.md)).
 
 ### `GET /api/queue`
 
