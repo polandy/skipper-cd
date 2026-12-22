@@ -3,10 +3,13 @@
 package e2e
 
 import (
+	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,8 +17,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -1081,6 +1086,62 @@ func TestE2E_ShutdownDrainsSelfHeal(t *testing.T) {
 	}
 	if out := s.stderr.String(); strings.Contains(out, "corrective redeploy errored") || strings.Contains(out, "cancelled by shutdown") {
 		t.Errorf("the heal in progress did not finish:\n%s", out)
+	}
+}
+
+// TestE2E_ShutdownKillsLogStreamGroup (P45): SIGINT with an open log stream leaves no process of its group behind.
+func TestE2E_ShutdownKillsLogStreamGroup(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "plugin-alive")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	s := startSkipperEnv(t, map[string]string{"STUB_DOCKER_LOGS_PLUGIN_FIFO": fifo}, "web")
+
+	// EOF arrives only once every process holding the write end is gone.
+	gone := make(chan error, 1)
+	go func() {
+		f, err := os.Open(fifo)
+		if err == nil {
+			defer f.Close()
+			_, err = io.Copy(io.Discard, f)
+		}
+		gone <- err
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // hang guard only
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/api/container-logs/web", nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("open log stream: %v", err)
+	}
+	defer resp.Body.Close()
+	plugin := 0
+	for lines := bufio.NewScanner(resp.Body); plugin == 0 && lines.Scan(); {
+		if pid, ok := strings.CutPrefix(lines.Text(), "data: plugin "); ok {
+			plugin, _ = strconv.Atoi(pid)
+		}
+	}
+	if plugin <= 1 {
+		t.Fatalf("the stream never reported the plugin's pid (status %d)", resp.StatusCode)
+	}
+
+	if err := s.proc.Process.Signal(os.Interrupt); err != nil {
+		t.Fatalf("signal skipper: %v", err)
+	}
+	s.awaitExit()
+
+	select {
+	case err := <-gone:
+		if err != nil {
+			t.Fatalf("read fifo: %v", err)
+		}
+	case <-time.After(10 * time.Second): // hang guard only
+		_ = syscall.Kill(plugin, syscall.SIGKILL)
+		t.Fatal("the log stream's plugin process outlived skipper")
 	}
 }
 
