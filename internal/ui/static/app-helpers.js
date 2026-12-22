@@ -433,7 +433,6 @@ const LOG_OUTCOME_MESSAGES = [
   'deploy failed',
   'deploy failed but rolled back',
   'deploy failed, rollback ran but stack is still unhealthy',
-  'self-heal: stack restored',
   'self-heal exhausted: stack still degraded after repeated redeploys',
   'run complete',
 ];

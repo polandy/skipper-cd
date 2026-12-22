@@ -59,15 +59,9 @@ func TestHandler_RendersAnchoredMessages(t *testing.T) {
 		},
 		{
 			name:  "self-heal restoring",
-			msg:   "self-heal: restoring stack to its deployed running state",
+			msg:   "self-heal: restoring stack to its deployed version",
 			attrs: []any{"stack", "nextcloud"},
 			want:  "⟲ nextcloud  self-heal: restoring",
-		},
-		{
-			name:  "self-heal restored",
-			msg:   "self-heal: stack restored",
-			attrs: []any{"stack", "nextcloud"},
-			want:  "⟲ nextcloud  self-heal: restored",
 		},
 		{
 			name:  "stacks resolved headers the roster",
