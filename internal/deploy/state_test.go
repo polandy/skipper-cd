@@ -466,22 +466,26 @@ func TestLoadState_RefusesReadableYAMLOfTheWrongShape(t *testing.T) {
 	}
 }
 
-// A version 1 hold cannot say whether its restore was skipped; only a failed one after start is read as skipped.
-func TestLoadState_MigratesVersionOneFailedHoldsToUnrestored(t *testing.T) {
-	dir := t.TempDir()
-	writeRawState(t, dir, `version: 1
-held:
+// A hold older than version 2 cannot say whether its restore was skipped; only a failed one after start is read as skipped.
+func TestLoadState_MigratesOlderFailedHoldsToUnrestored(t *testing.T) {
+	const holds = `held:
   left: {fingerprint: a, since: 2026-12-01T00:00:00Z, status: failed}
   before-start: {fingerprint: b, since: 2026-12-01T00:00:00Z, status: failed, attempts: 3}
   rolled-back: {fingerprint: c, since: 2026-12-01T00:00:00Z, status: rolled_back}
 stacks: {}
-`)
+`
+	for name, versionLine := range map[string]string{"no version field": "", "version 1": "version: 1\n"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRawState(t, dir, versionLine+holds)
 
-	state, err := loadPersistedDeployState(dir, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := map[string]bool{"left": true}; !maps.Equal(state.Unrestored, want) {
-		t.Errorf("unrestored = %v, want %v", state.Unrestored, want)
+			state, err := loadPersistedDeployState(dir, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := map[string]bool{"left": true}; !maps.Equal(state.Unrestored, want) {
+				t.Errorf("unrestored = %v, want %v", state.Unrestored, want)
+			}
+		})
 	}
 }

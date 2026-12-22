@@ -12,8 +12,7 @@ An `unrestored` map names each stack that still runs a failed new version becaus
 
 The file carries a `version` field (currently `2`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
 
-- A file without `version` (written by an older skipper) is migrated on load: nothing redeploys, and the next save rewrites it in the current format.
-- A version 1 file is migrated the same way. It did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
+- A file without `version`, or with version 1 (both written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. Neither version recorded whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
 - A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
 
 ```yaml
