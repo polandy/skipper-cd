@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.39.1](https://github.com/polandy/skipper-cd/compare/v0.39.0...v0.39.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deploy:** recreate a stack whose own network changed and never pass a crash loop as healthy ([#557](https://github.com/polandy/skipper-cd/issues/557)) ([137663f](https://github.com/polandy/skipper-cd/commit/137663f3828d2d9cbc80061feee229710b728b6e))
+* **logs:** kill the whole process group when a log stream is cancelled ([#560](https://github.com/polandy/skipper-cd/issues/560)) ([c8cd815](https://github.com/polandy/skipper-cd/commit/c8cd8151a3b274290c326aa9f9f85bf107d05488))
+* **selfheal:** stop self-heal on shutdown before the next stack and cancel a stuck heal ([#559](https://github.com/polandy/skipper-cd/issues/559)) ([6130fa2](https://github.com/polandy/skipper-cd/commit/6130fa2847d03304ca122adc32815d0ddb6f4ec7))
+* **ui:** bound UI-triggered deploy runs and refuse peer proxy redirects ([#561](https://github.com/polandy/skipper-cd/issues/561)) ([1a3dfac](https://github.com/polandy/skipper-cd/commit/1a3dfac11217f9501cba451860ca6b7ac507a615))
+
 ## [0.39.0](https://github.com/polandy/skipper-cd/compare/v0.38.0...v0.39.0) (2026-12-22)
 
 
