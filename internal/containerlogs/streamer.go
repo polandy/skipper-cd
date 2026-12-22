@@ -70,7 +70,7 @@ func (ExecStreamer) Stream(ctx context.Context, dir string, env []string, name s
 
 // composeStderr filters compose's own env-file error; a container's line never starts with it, being timestamped.
 func composeStderr() func(string) (string, bool) {
-	var filter redact.EnvFileFilter
+	filter := redact.EnvFileFilter{FromCompose: true}
 	var failed bool
 	return func(line string) (string, bool) {
 		if !failed && !strings.HasPrefix(line, "failed to read /") {

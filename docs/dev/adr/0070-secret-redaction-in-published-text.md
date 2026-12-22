@@ -28,9 +28,12 @@ for URL credentials. It is applied where text leaves skipper:
   child-process lines alike, before it is stored or streamed.
 
 An env file that does not parse has no pair to match: compose quotes the
-faulty line, whatever it holds. `redact.EnvFileError` keeps the file and line
-number of compose's `failed to read <path>:` message and replaces the rest with
-a fixed text per known form, so an unknown form quotes nothing either. It runs
+faulty line, whatever it holds. `internal/redact` keeps the file and line
+number of compose's `failed to read <path>:` message, matched only at the start
+of a line, and replaces the rest with a fixed text per known form. In `docker`
+output an unknown form quotes nothing either; other programs (a hook running
+compose) are rewritten for the known forms only, so their own read errors stay.
+It runs
 where command output is taken in: the line writer behind the log ring and the
 stderr tail, the deploy failure cause, and the stderr of a container-log read.
 Lines following the message on the same stream are withheld, since a multi-line
