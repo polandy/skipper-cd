@@ -158,7 +158,11 @@ func (o *openValue) mask(line string, envFile bool) string {
 	}
 	quote, rest := entryQuote, value
 	if quote == "" && value != "" && (value[0] == '"' || value[0] == '\'') {
-		quote, rest = value[:1], value[1:]
+		n := 1
+		if !envFile {
+			n = quoteLen(value)
+		}
+		quote, rest = value[:n], value[n:]
 	}
 	open := quote != "" && !strings.Contains(rest, quote)
 	// A mapping's siblings start in the key's column, also behind a list dash.
@@ -195,9 +199,19 @@ func (o *openValue) openScalar(value string) {
 	switch {
 	case blockScalar.MatchString(value):
 		o.block = true
-	case value != "" && (value[0] == '"' || value[0] == '\'') && !strings.Contains(value[1:], value[:1]):
-		o.quote = value[:1]
+	case value != "" && (value[0] == '"' || value[0] == '\''):
+		if n := quoteLen(value); !strings.Contains(value[n:], value[:n]) {
+			o.quote = value[:n]
+		}
 	}
+}
+
+// quoteLen is the length of the quote that opens value: 3 for a TOML triple quote, else 1.
+func quoteLen(value string) int {
+	if strings.HasPrefix(value, `"""`) || strings.HasPrefix(value, "'''") {
+		return 3
+	}
+	return 1
 }
 
 // maskUnkeyed masks an env-file line that is no KEY=VALUE entry; a comment stays readable up to its first "=".
