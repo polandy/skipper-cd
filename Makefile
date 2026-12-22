@@ -1,8 +1,8 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse
 
 # Everything CI runs that needs no docker daemon.
-ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
+ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
 
 ## --- test job -------------------------------------------------------------
 # `./...` would also pick up stray .go files in npm's node_modules and skew coverage.
@@ -140,6 +140,11 @@ check-no-sleeps:
 # Every test ID in the suite is specified in docs/dev/e2e-tests.md and used once.
 check-e2e-trace:
 	@node scripts/check-e2e-trace.mjs
+
+## --- check-ci-reuse (part of the ui-unit job) ------------------------------
+# When a push to main may skip jobs; a wrong "reuse" would leave main unchecked.
+check-ci-reuse:
+	@node --test scripts/ci-tree-reuse.test.mjs
 
 ## --- ui-tokens (own CI job, blocking) -----------------------
 # Self-test must pass; the report itself never fails the build yet.

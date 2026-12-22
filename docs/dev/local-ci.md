@@ -36,6 +36,30 @@ Every CI job **except** `docker-build`, which needs a running Docker daemon
 make docker-build
 ```
 
+## What a push to main runs
+
+The `CI` workflow on main runs `reuse`, `test`, `ui-unit`, `baselines` and `e2e-ui`, and skips the other eight jobs, when the pull request run already passed on the very same tree.
+
+These always run:
+
+- `reuse` decides; its step log says why.
+- `test` and `ui-unit` are one real check on every main commit and refresh the Go and npm caches that pull requests read.
+- `baselines` and `e2e-ui`: a pull request without the `snapshots` label compares no pixels, so main does.
+
+The others are skipped only if all of this holds (`scripts/ci-tree-reuse.mjs`, tests: `make check-ci-reuse`):
+
+- exactly one merged pull request into `main` has the pushed commit as its merge commit;
+- that commit and the pull request head have the same git tree;
+- the pull request head contains the pushed commit's first parent, the previous `main`. A `pull_request` run tests the merge of the head into its base, not the head itself, and only then are the two the same;
+- the newest `pull_request` run of `ci.yml` on that head is completed and successful;
+- every job of that run is received and successful; only `baselines` may be skipped.
+
+Anything unproven (a direct push, a pending run, an API error) is a full run. A release tag always runs everything, as do `workflow_dispatch` and pull request runs.
+
+One limit: a pull request retargeted to `main` after its run is not detected. That run tested the merge into the old base; if the old base held content that the head lacks, the reused result covers a tree that was never run. Push to the branch after a retarget to get a new run.
+
+The accepted risk: the second run on an identical tree is gone, so a test that fails only sometimes shows less often on `main`. Otherwise that run could only differ through things outside the tree (time, network, runner image, vulnerability database). A vulnerability published between the pull request run and the merge shows on the next pull request, and every release tag still scans.
+
 ## PR title and body check
 
 `make check-pr` (the `pr-meta` workflow in CI, re-run when the PR is edited) reads the branch's open PR through `gh` and fails unless:

@@ -21,6 +21,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Runs on every trigger, so no job depends on a skipped one (docs/dev/local-ci.md).
+  reuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      reuse: ${{ steps.verdict.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      # The ref check is a release guard: a tag build is also a `push`.
+      - id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          reuse=false
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && node scripts/ci-tree-reuse.mjs "$REPO" "$SHA"; then reuse=true; fi
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -78,11 +106,14 @@ jobs:
       - run: make check-no-sleeps
       # Test-title IDs must match the cases in docs/dev/e2e-tests.md, once each.
       - run: make check-e2e-trace
+      - run: make check-ci-reuse
       # Catches a forgotten `await` on an assertion, which would pass vacuously.
       - run: make e2e-ui-lint
 
   # The real binary against a local origin and a stub docker; the "e2e" tag keeps it out of `go test ./...`.
   e2e:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -98,6 +129,8 @@ jobs:
 
   # Blocking: a style literal that should be a token, or an allow-list over 10 lines, fails.
   ui-tokens:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -108,6 +141,8 @@ jobs:
 
   # Startup smoke test with the richest config. No path filter: it last broke on an internal/config rename.
   ui-preview-smoke:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -184,6 +219,8 @@ jobs:
           retention-days: 7
 
   lint:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -199,6 +236,8 @@ jobs:
 
   # Tool versions come from the flake's pinned nixpkgs, the same as the dev shell.
   lint-workflows:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -210,6 +249,8 @@ jobs:
 
   # The Go jobs never evaluate the NixOS module.
   nix-flake-check:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -221,6 +262,8 @@ jobs:
 
   # Only vulnerabilities reachable from called code.
   govulncheck:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -233,6 +276,8 @@ jobs:
 
   # docker.yml only builds on release, so Dependabot base-image bumps would go untested.
   docker-build:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
