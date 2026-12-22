@@ -45,7 +45,7 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 
 	slog.Info("self-heal: restoring stack to its deployed version", "stack", stack.Name, "drift", len(drift), "restored_from", commit)
 	// A plain up — no readiness wait/health gate, no rollback (see the doc comment).
-	if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {
+	if err := d.runDockerCompose(ctx, run, run.upArgs("--remove-orphans")...); err != nil {
 		return true, fmt.Errorf("self-heal up %q: %w", stack.Name, err)
 	}
 	metrics.LastDeployTimestamp.WithLabelValues(stack.Name).Set(float64(time.Now().Unix()))
@@ -76,6 +76,7 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	differing := differingInputs(current, recorded)
 	switch {
 	case len(differing) == 0:
+		run.recreateContainers = d.networksChanged(ctx, run, state.possiblyRunningCommits(run.stack.Name, current.fingerprint()))
 		return run, "", func() {}, nil
 	case !slices.Equal(differing, []string{run.composePath}):
 		return stackRun{}, "", nil, fmt.Errorf("%w: pending change in %v", ErrHealDeferred, d.repoRelativePaths(differing))
@@ -91,6 +92,7 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	if err != nil {
 		return stackRun{}, "", nil, err
 	}
+	restored.recreateContainers = d.networksDifferBetween(ctx, run, base, state.possiblyRunningCommits(run.stack.Name, current.fingerprint()))
 	return restored, base, cleanup, nil
 }
 

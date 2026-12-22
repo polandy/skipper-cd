@@ -616,6 +616,9 @@ func TestDeployStack_RolloutTakesCutoverPathAndSucceeds(t *testing.T) {
 	runner := &recordingRunner{}
 	canaryReads := 0
 	runner.outputFn = func(_ int, args []string) ([]byte, error) {
+		if isHealthcheckInspect(args) {
+			return []byte("null\n"), nil // db has no healthcheck
+		}
 		if isReadinessRead(args) {
 			return psArray(cl("db1", "db", ""), cl("new1", "web", "healthy")), nil
 		}

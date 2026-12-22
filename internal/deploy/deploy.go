@@ -256,6 +256,18 @@ type stackRun struct {
 
 	// extraComposeFiles are further -f files; only the apply sets one, to pin build contexts.
 	extraComposeFiles []string
+
+	// recreateContainers makes every up of the run replace the containers, since one of the stack's networks changed (ADR-0078).
+	recreateContainers bool
+}
+
+// upArgs returns the args of an up of the whole stack.
+func (r stackRun) upArgs(flags ...string) []string {
+	args := append([]string{"up", "-d"}, flags...)
+	if r.recreateContainers {
+		args = append(args, "--force-recreate")
+	}
+	return args
 }
 
 // effectiveProjectDir is compose's working_dir label (Invariant 1), which orphan detection matches.

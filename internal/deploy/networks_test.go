@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
@@ -341,5 +342,70 @@ func TestHealStack_RecreatesContainersAfterAFailedRollbackOfANetworkChange(t *te
 				t.Errorf("heal up = %v, want --force-recreate: %v", ups[0], tt.want)
 			}
 		})
+	}
+}
+
+// A still-starting version is retried once healthy, so the retry must leave its containers alone.
+func TestDeployStack_RetryOfNetworkChangeLeftRunningRecreatesNothing(t *testing.T) {
+	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
+	changed := composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24")))
+	for name, tt := range map[string]struct {
+		unrestored bool
+		want       []string
+	}{
+		"left running":    {true, plainUp},
+		"failed rollback": {false, recreateUp},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newNetworkEnv(t, recorded, changed)
+			env.commit("failed-sha", changed)
+			prep, err := New(Config{}).prepareStackRun(context.Background(), env.stack, env.baseDir, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A due backoff stands in for the operator's retry: both pass isHeld with the same inputs.
+			env.state.hold("web", heldChange{Fingerprint: prep.currentHashes.fingerprint(), Status: events.StatusFailed, Commit: "failed-sha", RetryAt: time.Unix(1, 0)})
+			env.state.recordRestoreOutcome("web", tt.unrestored)
+			if err := env.deploy(t); err != nil {
+				t.Fatal(err)
+			}
+			assertUps(t, env.ups(), tt.want)
+		})
+	}
+}
+
+func TestDeployStack_NetworkChangeWithNewEnvFileRecreatesContainers(t *testing.T) {
+	env := newNetworkEnv(t,
+		composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24"))),
+		map[string]string{
+			"docker-compose.yml": composeWithNetworks("nginx:1", subnet("${SUBNET}")),
+			"net.env":            "SUBNET=10.2.0.0/24\n",
+		})
+	env.stack.EnvFiles = []string{filepath.Join(env.dir, "net.env")}
+	if err := env.deploy(t); err != nil {
+		t.Fatal(err)
+	}
+	assertUps(t, env.ups(), recreateUp)
+}
+
+func TestSubstitute_ReplacesVariablesLikeCompose(t *testing.T) {
+	env := map[string]string{"SET": "x", "EMPTY": ""}
+	for in, want := range map[string]string{
+		"$SET/${SET}":   "x/x",
+		"$$SET":         "$SET",
+		"${UNSET}":      "",
+		"${EMPTY:-def}": "def",
+		"${EMPTY-def}":  "",
+		"${UNSET-def}":  "def",
+		"${SET:-def}":   "x",
+		"${SET:?msg}":   "x",
+		"${SET:+alt}":   "alt",
+		"${EMPTY:+alt}": "",
+		"${EMPTY+alt}":  "alt",
+		"${UNSET+alt}":  "",
+	} {
+		if got := substitute(in, env); got != want {
+			t.Errorf("substitute(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

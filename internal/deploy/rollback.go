@@ -102,7 +102,7 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 	defer envCleanup()
 
 	slog.Info("rolling back with previous compose and env files", "stack", run.stack.Name, "commit", base)
-	if err := d.runDockerCompose(ctx, rbRun, "up", "-d"); err != nil {
+	if err := d.runDockerCompose(ctx, rbRun, rbRun.upArgs()...); err != nil {
 		if run.stack.DeployHealthCheck != nil {
 			return fmt.Errorf("restored version did not come up healthy: %w (%w)", err, ErrRollbackUnhealthy)
 		}
@@ -120,7 +120,7 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 // rollForward reapplies the new version once after an unhealthy rollback (ADR-0072): a plain up, since a rollout cutover has nothing healthy left to protect, then the same gates.
 func (d *Deployer) rollForward(ctx context.Context, run stackRun) error {
 	slog.Warn("rolling forward to the new version once", "stack", run.stack.Name)
-	if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {
+	if err := d.runDockerCompose(ctx, run, run.upArgs("--remove-orphans")...); err != nil {
 		return fmt.Errorf("docker compose up: %w", err)
 	}
 	if stage, err := d.verifyNewVersion(ctx, run); err != nil {

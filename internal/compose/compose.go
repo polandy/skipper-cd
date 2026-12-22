@@ -27,6 +27,7 @@ const DefaultDockerfile = "Dockerfile"
 type File struct {
 	Include  []any              `yaml:"include"`
 	Services map[string]Service `yaml:"services"`
+	Networks map[string]any     `yaml:"networks"`
 }
 
 // Service is one compose service. Only the fields skipper acts on are read.
@@ -100,6 +101,10 @@ func Parse(path string) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read compose file: %w", err)
 	}
+	return parseBytes(data)
+}
+
+func parseBytes(data []byte) (*File, error) {
 	var f File
 	if err := yaml.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("parse compose file: %w", err)
@@ -140,14 +145,10 @@ func ReferencedFiles(path string) []string {
 
 // references lists the paths include: and extends: file: name, resolved against dir; env_file of an include entry counts too.
 func (f *File) references(dir string) []string {
-	var raw []string
+	raw := f.includePaths()
 	for _, inc := range f.Include {
-		switch v := inc.(type) {
-		case string:
-			raw = append(raw, v)
-		case map[string]any:
-			raw = append(raw, stringsOf(v["path"])...)
-			raw = append(raw, stringsOf(v["env_file"])...)
+		if entry, ok := inc.(map[string]any); ok {
+			raw = append(raw, stringsOf(entry["env_file"])...)
 		}
 	}
 	for _, svc := range f.Services {
@@ -155,6 +156,25 @@ func (f *File) references(dir string) []string {
 			raw = append(raw, stringsOf(ext["file"])...)
 		}
 	}
+	return resolvePaths(raw, dir)
+}
+
+// includePaths lists the compose files include: names, as written.
+func (f *File) includePaths() []string {
+	var raw []string
+	for _, inc := range f.Include {
+		switch v := inc.(type) {
+		case string:
+			raw = append(raw, v)
+		case map[string]any:
+			raw = append(raw, stringsOf(v["path"])...)
+		}
+	}
+	return raw
+}
+
+// resolvePaths makes paths absolute against dir, leaving out interpolated ones.
+func resolvePaths(raw []string, dir string) []string {
 	var out []string
 	for _, r := range raw {
 		if r == "" || strings.Contains(r, "$") {

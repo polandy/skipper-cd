@@ -83,6 +83,12 @@ pre_deploy hooks                     ── unchanged; runs while the OLD versio
   → stop on-demand containers → record hashes/images → save state
 ```
 
+**A changed network of the stack skips the rollout for that deploy.** Compose
+replaces the network by stopping every container on it, so no old version is
+left to serve beside a canary. The whole stack is recreated in place with
+`up -d --remove-orphans --force-recreate` and then passes the usual gates
+([ADR-0078](adr/0078-changed-network-recreates-containers.md)).
+
 `pre_deploy` still runs first, before any container is touched — the old
 container is still up, so a backup captures the running old version exactly as
 with recreate (ADR-0038). Rollout keeps the old container alive *longer* (through

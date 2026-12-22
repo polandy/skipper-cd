@@ -27,7 +27,11 @@ injectable clock, until one of:
 
 - **ready**: every container is `running` and, if it has a healthcheck,
   `healthy`. A container that exited 0 is a finished one-shot and counts as
-  ready.
+  ready. A `running` container without a health value is ready only if it has
+  no healthcheck: compose reports a restarting container that way for a moment,
+  so skipper reads the healthcheck from the container itself
+  (`docker inspect`, `.Config.Healthcheck`) and keeps waiting when there is
+  one or the read fails.
 - **decided failure**: a container is `unhealthy`, exited/dead with a
   non-zero code, or restarting after one (a crash loop). This goes through
   the usual rollback path.
@@ -86,7 +90,12 @@ running under that ceiling.
 - A gated deploy now waits as long as the healthcheck needs. With
   `interval: 60s`, that is several minutes before an undecided outcome.
   `start_interval` keeps this short (user docs).
-- One more `ps` call per poll. Tests drive the wait through `Config.Now`, with
+- A crash loop between two restarts never reads as ready for a service with a
+  healthcheck; at the latest the expired budget reports it as still starting.
+  Whether the gate runs at all is unchanged (ADR-0046): a healthcheck that only
+  the image declares does not start it.
+- One more `ps` call per poll, plus one `docker inspect` for a snapshot that
+  would otherwise be ready and lists a running container without a health value. Tests drive the wait through `Config.Now`, with
   no sleeps.
 - The Go e2e stub's empty `ps --all` output counts as ready. The UI e2e for
   `rolled_back_unhealthy` now fails the roll-forward `up` as well.

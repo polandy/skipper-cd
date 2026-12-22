@@ -21,7 +21,7 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 	defer cleanup()
 
 	before := d.runningImages(ctx, prep.run)
-	upArgs := []string{"up", "-d", "--remove-orphans"}
+	upArgs := run.upArgs("--remove-orphans")
 	if len(prep.dockerfilePaths) > 0 {
 		upArgs = append(upArgs, "--build")
 	}
@@ -37,6 +37,7 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 // settleReleasedHold converges a reverted but still held stack before releasing the hold; a failed converge keeps it. Reports whether it emitted the terminal event.
 func (d *Deployer) settleReleasedHold(ctx context.Context, prep stackPrep, state *persistedState) (emitted bool, err error) {
 	name := prep.run.stack.Name
+	prep.run.recreateContainers = d.networksChanged(ctx, prep.run, state.possiblyRunningCommits(name, prep.currentHashes.fingerprint()))
 	changes, running, err := d.convergeToRecorded(ctx, prep)
 	if err != nil {
 		d.emitDeployFailure(name, 0, err, changeSet{})

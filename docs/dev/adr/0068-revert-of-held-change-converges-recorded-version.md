@@ -31,7 +31,9 @@ release that hold, it converges the stack to the recorded version first:
   recorded inputs, through the same project identity, env and pinned build
   contexts as a deploy (Invariant 1). A stack with Dockerfiles adds `--build`,
   without `--pull`, so the recorded Dockerfile's build replaces the held one's
-  and no base image moves unasked (the same reasoning as ADR-0051).
+  and no base image moves unasked (the same reasoning as ADR-0051). A stack
+  whose failed version may still run on a changed network adds
+  `--force-recreate` (ADR-0078).
 - No hooks, no pull, no health gate, no rollback: the recorded version already
   deployed, so this is a restore like self-heal's (ADR-0029), not a deploy.
 - `on_demand_containers` are stopped again right after the `up`, as after any

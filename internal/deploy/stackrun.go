@@ -115,6 +115,8 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	d.clearQueued(stack.Name)
 
 	fingerprint := prep.currentHashes.fingerprint()
+	// Read before isHeld, which drops the hold of an older change.
+	runningCommits := state.possiblyRunningCommits(stack.Name, fingerprint)
 	if d.isHeld(stack.Name, fingerprint, state, d.now()) {
 		// Live-only: the causing failure is already in history, and this recurs every tick.
 		logHeld(stack.Name, state)
@@ -159,6 +161,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		d.emitDeployFailure(stack.Name, time.Since(deployStart), err, cs)
 	}()
 	metrics.DeploysTriggered.WithLabelValues(stack.Name).Inc()
+	prep.run.recreateContainers = d.networksChanged(ctx, prep.run, runningCommits)
 
 	if err := d.applyStack(ctx, prep, state); err != nil {
 		return err
@@ -219,13 +222,14 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 
 // applyNewVersion ups and verifies the new version, rolling back on a decided failure and holding an undecided one (ADR-0072).
 func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *composeFile, state *persistedState) error {
-	if run.stack.Rollout != nil {
+	// A replaced network stops every container, so there is no old version left for a canary to stand beside.
+	if run.stack.Rollout != nil && !run.recreateContainers {
 		if err := d.rollout(ctx, run, compose, state); err != nil {
 			return err
 		}
 	} else {
 		// --remove-orphans removes containers for services deleted from docker-compose.yml.
-		if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {
+		if err := d.runDockerCompose(ctx, run, run.upArgs("--remove-orphans")...); err != nil {
 			return d.rollBackFailedDeploy(ctx, run, compose, state, "docker compose up", err)
 		}
 	}
