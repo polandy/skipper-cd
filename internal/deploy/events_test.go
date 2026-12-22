@@ -374,6 +374,42 @@ func TestCollectDiffs_MasksEnvFileValues(t *testing.T) {
 	}
 }
 
+func TestCollectDiffs_MasksInlineComposeSecrets(t *testing.T) {
+	cr := &fakeCommitReader{diffs: map[string]string{
+		"/repo/docker-compose.yml": "-      - DB_PASSWORD=old-hunter\n+      - DB_PASSWORD=new-hunter\n     image: app:1\n",
+	}}
+	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
+
+	var diffs map[string]string
+	out := captureLogAt(t, slog.LevelInfo, func(t *testing.T) {
+		diffs = d.collectDiffs(context.Background(), []string{"/repo/docker-compose.yml"}, "old-sha", nil)
+	})
+
+	want := "-      - DB_PASSWORD=***\n+      - DB_PASSWORD=***\n     image: app:1\n"
+	if got := diffs["/repo/docker-compose.yml"]; got != want {
+		t.Errorf("stored diff = %q, want %q", got, want)
+	}
+	if !strings.Contains(out, "image: app:1") || strings.Contains(out, "hunter") {
+		t.Errorf("logged diff must keep the image line and hide the password, got %q", out)
+	}
+}
+
+func TestCollectDiffs_MasksAHunkDeepInsideASecret(t *testing.T) {
+	const path = "/repo/docker-compose.yml"
+	old := "x:\n  PRIVATE_KEY: |\n    hunter1\n    hunter2\n  image: app:1\n"
+	cr := &fakeCommitReader{
+		diffs: map[string]string{path: "@@ -4,2 +4,2 @@\n-    hunter2\n+    hunter3\n   image: app:1\n"},
+		files: map[string][]byte{"old-sha:" + path: []byte(old), "HEAD:" + path: []byte(strings.Replace(old, "hunter2", "hunter3", 1))},
+	}
+	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
+
+	diffs := d.collectDiffs(context.Background(), []string{path}, "old-sha", nil)
+
+	if got, want := diffs[path], "@@ -4,2 +4,2 @@\n-    ***\n+    ***\n   image: app:1\n"; got != want {
+		t.Errorf("stored diff = %q, want %q", got, want)
+	}
+}
+
 func TestCollectDiffs_NilWithoutCommitReader(t *testing.T) {
 	d := New(Config{Runner: &recordingRunner{}, StateDir: t.TempDir()})
 	diffs := d.collectDiffs(context.Background(), []string{"file.yml"}, "old-sha", nil)
