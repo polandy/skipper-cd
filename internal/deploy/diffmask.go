@@ -156,14 +156,7 @@ func (o *openValue) mask(line string, envFile bool) string {
 	if mapped {
 		value = nodeProperties.ReplaceAllString(value, "")
 	}
-	quote, rest := entryQuote, value
-	if quote == "" && value != "" && (value[0] == '"' || value[0] == '\'') {
-		n := 1
-		if !envFile {
-			n = quoteLen(value)
-		}
-		quote, rest = value[:n], value[n:]
-	}
+	quote, rest := openingQuote(entryQuote, value, envFile)
 	open := quote != "" && !strings.Contains(rest, quote)
 	// A mapping's siblings start in the key's column, also behind a list dash.
 	o.indent = indent
@@ -191,6 +184,18 @@ func (o *openValue) mask(line string, envFile bool) string {
 		return line
 	}
 	return masked
+}
+
+// openingQuote returns the quote the value still has to close and what follows its opening.
+func openingQuote(entryQuote, value string, envFile bool) (quote, rest string) {
+	if entryQuote != "" || value == "" || value[0] != '"' && value[0] != '\'' {
+		return entryQuote, value
+	}
+	n := 1
+	if !envFile {
+		n = quoteLen(value)
+	}
+	return value[:n], value[n:]
 }
 
 // openScalar tracks a value found on a line below its key: a block header or an unclosed quote.
