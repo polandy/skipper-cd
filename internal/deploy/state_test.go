@@ -134,6 +134,18 @@ func TestStackCommits_RoundTripAndForget(t *testing.T) {
 }
 
 // A run that dies after one stack must not redeploy it: its hashes and base are on disk before the next stack runs.
+func TestForgetStack_DropsUnrestored(t *testing.T) {
+	state := newEmptyState()
+	state.recordRestoreOutcome("web", true)
+	state.recordRestoreOutcome("db", true)
+
+	state.forgetStack("web")
+
+	if want := map[string]bool{"db": true}; !maps.Equal(state.Unrestored, want) {
+		t.Errorf("unrestored = %v, want only the remaining stack %v", state.Unrestored, want)
+	}
+}
+
 func TestDeployAllStacks_SavesStateAfterEachStack(t *testing.T) {
 	baseDir := t.TempDir()
 	stateDir := t.TempDir()
@@ -364,7 +376,7 @@ func TestSaveState_StoresRepoRelativeKeysAndVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"version: 1", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
+	for _, want := range []string{"version: 2", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("state file lacks %q:\n%s", want, raw)
 		}
@@ -451,5 +463,25 @@ func TestLoadState_RefusesReadableYAMLOfTheWrongShape(t *testing.T) {
 				t.Fatalf("err = %v, want ErrStateIncompatible", err)
 			}
 		})
+	}
+}
+
+// A version 1 hold cannot say whether its restore was skipped; only a failed one after start is read as skipped.
+func TestLoadState_MigratesVersionOneFailedHoldsToUnrestored(t *testing.T) {
+	dir := t.TempDir()
+	writeRawState(t, dir, `version: 1
+held:
+  left: {fingerprint: a, since: 2026-12-01T00:00:00Z, status: failed}
+  before-start: {fingerprint: b, since: 2026-12-01T00:00:00Z, status: failed, attempts: 3}
+  rolled-back: {fingerprint: c, since: 2026-12-01T00:00:00Z, status: rolled_back}
+stacks: {}
+`)
+
+	state, err := loadPersistedDeployState(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]bool{"left": true}; !maps.Equal(state.Unrestored, want) {
+		t.Errorf("unrestored = %v, want %v", state.Unrestored, want)
 	}
 }

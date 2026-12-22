@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -560,5 +561,165 @@ func TestNew_SeedsHeldViewFromState(t *testing.T) {
 	fresh := New(Config{Runner: env.runner, StateDir: env.stateDir})
 	if _, ok := fresh.HeldStacks()["signal"]; !ok {
 		t.Error("a restarted deployer must report the held stack before its first run")
+	}
+}
+
+// Unrestored outlives the hold: it says what runs, not what is waiting.
+func TestDeployAllStacks_RecordsStackLeftOnAFailedVersion(t *testing.T) {
+	never, patchOnly := rollbackPolicy(config.RollbackNever), rollbackPolicy(config.RollbackPatchOnly)
+	for _, tc := range []struct {
+		name     string
+		rollback *config.RollbackPolicy
+		then     func(t *testing.T, env *heldEnv)
+		want     bool
+	}{
+		{"rollback off", never, nil, true},
+		{"beyond patch_only", patchOnly, nil, true},
+		{"rolled back", nil, nil, false},
+		{"next push fails before start", never, func(t *testing.T, env *heldEnv) {
+			env.failStart, env.failPull = false, true
+			writeFile(t, env.composePath, composeWithImage("signal:3"))
+			env.run("signal")
+			if h := env.state().Held["signal"]; h.Attempts != 1 {
+				t.Fatalf("setup: held = %+v, want a first failure before start", h)
+			}
+		}, true},
+		{"next push succeeds", never, func(t *testing.T, env *heldEnv) {
+			env.failStart = false
+			writeFile(t, env.composePath, composeWithImage("signal:3"))
+			env.run("signal")
+			if _, held := env.state().Held["signal"]; held {
+				t.Fatal("setup: the fix must have deployed")
+			}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: tc.rollback})
+			env.failStart = true
+			env.run("signal")
+			if _, held := env.state().Held["signal"]; !held {
+				t.Fatal("setup: the failed change must be held")
+			}
+			if tc.then != nil {
+				tc.then(t, env)
+			}
+			if got := env.state().Unrestored["signal"]; got != tc.want {
+				t.Errorf("unrestored = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// A revert converges the containers, so the stack runs its recorded version again.
+func TestDeployAllStacks_RevertClearsUnrestored(t *testing.T) {
+	env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(config.RollbackNever)})
+	holdThenRevert(t, env)
+	if !env.state().Unrestored["signal"] {
+		t.Fatal("setup: the failed signal:3 must be recorded as left running")
+	}
+	env.run("signal")
+	if env.state().Unrestored["signal"] {
+		t.Error("unrestored must end once the revert converged")
+	}
+}
+
+// Once the policy allows the restore again, a rolled-back change ends the mark an earlier one left.
+func TestDeployAllStacks_AttemptedRestoreClearsUnrestored(t *testing.T) {
+	env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(config.RollbackNever)})
+	env.failStart = true
+	env.run("signal")
+	if !env.state().Unrestored["signal"] {
+		t.Fatal("setup: the failed signal:2 must be recorded as left running")
+	}
+
+	env.cfg.Stacks[0].Rollback = nil
+	writeFile(t, env.composePath, composeWithImage("signal:3"))
+	statuses, _ := env.run("signal")
+	if !slices.Contains(statuses, events.StatusRolledBack) {
+		t.Fatalf("setup: statuses %v, want rolled_back", statuses)
+	}
+	if env.state().Unrestored["signal"] {
+		t.Error("unrestored must end once a restore ran")
+	}
+}
+
+// Shutdown stores no hold, but the containers may already run the new version.
+func TestDeployAllStacks_ShutdownDuringUpRecordsUnrestored(t *testing.T) {
+	env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(config.RollbackNever)})
+	ctx, cancel := context.WithCancel(context.Background())
+	env.runner.failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "up") {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	}
+	env.d.DeployAllStacks(ctx, env.cfg)
+
+	state := env.state()
+	if _, held := state.Held["signal"]; held || ctx.Err() == nil {
+		t.Fatalf("setup: want a shutdown during up without a hold, held = %t, ctx err = %v", held, ctx.Err())
+	}
+	if !state.Unrestored["signal"] {
+		t.Error("unrestored = false, want true: the restore was skipped")
+	}
+}
+
+// Removing push B's unhealthy canary restores nothing: push A's canary keeps running.
+func TestDeployStack_RemovedCanaryKeepsUnrestored(t *testing.T) {
+	d, runner, run := rolloutSetup(t, rolloutCompose)
+	state := newEmptyState()
+	state.Stacks["app"] = stackFileHashes{"old": "oldhash"}
+	baseDir := filepath.Dir(filepath.Dir(run.composePath))
+	push := func(image string, before, after []containerLine) error {
+		writeFile(t, run.composePath, strings.Replace(rolloutCompose, "nginx:1.25", image, 1))
+		canaryUp := false
+		runner.failFn = func(_ string, args []string) error {
+			canaryUp = canaryUp || slices.Contains(args, "--scale")
+			return nil
+		}
+		runner.outputFn = func(_ int, args []string) ([]byte, error) {
+			switch {
+			case !slices.Contains(args, "web"):
+				return psArray(cl("db1", "db", "")), nil
+			case canaryUp:
+				return psArray(after...), nil
+			default:
+				return psArray(before...), nil
+			}
+		}
+		return d.deployStackIfChanged(context.Background(), run.stack, baseDir, "", nil, state)
+	}
+	old, canaryA := cl("old1", "web", "healthy"), cl("newA", "web", "starting")
+
+	if err := push("nginx:1.26", []containerLine{old}, []containerLine{old, canaryA}); !errors.Is(err, errStillStarting) {
+		t.Fatalf("setup: push A err = %v, want still starting", err)
+	}
+	if !state.Unrestored["app"] {
+		t.Fatal("setup: push A's canary must be recorded as left running")
+	}
+
+	err := push("nginx:1.27", []containerLine{old, canaryA}, []containerLine{old, canaryA, cl("newB", "web", "unhealthy")})
+	if !errors.Is(err, errCanaryUnhealthy) || !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("setup: push B err = %v, want its canary removed as rolled back", err)
+	}
+	if !dockerArgvMentions(runner.calls, "newB") || dockerArgvMentions(runner.calls, "newA") {
+		t.Fatalf("setup: only push B's canary may be removed; docker calls=%v", dockerArgv(runner.calls))
+	}
+	if !state.Unrestored["app"] {
+		t.Error("unrestored was cleared although nothing was restored")
+	}
+}
+
+// A version still starting at the deadline is never rolled back, so it is left running whatever the policy.
+func TestDeployStack_StillStartingIsRecordedAsUnrestored(t *testing.T) {
+	env := newReadinessEnv(t)
+	env.health(func(int) containerLine { return appContainer("running", "starting", 0) })
+
+	if err := env.deploy(t, config.Stack{Name: "mystack"}); !errors.Is(err, errStillStarting) {
+		t.Fatalf("setup: err = %v, want still starting", err)
+	}
+	if !env.state.Unrestored["mystack"] {
+		t.Error("unrestored = false, want true: the new version keeps running")
 	}
 }
