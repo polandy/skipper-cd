@@ -14,8 +14,8 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// ErrHealDeferred means the recorded version cannot be proven to be what a heal would apply; returned with ran=false so no attempt is spent (ADR-0029).
-var ErrHealDeferred = errors.New("self-heal deferred: the deployed version cannot be reproduced")
+// ErrHealDeferred means the recorded version cannot be reproduced, or must not replace a failed one left running; returned with ran=false so no attempt is spent (ADR-0029).
+var ErrHealDeferred = errors.New("self-heal deferred")
 
 // HealStack runs a corrective `docker compose up -d` of the recorded version (ADR-0029): no hashes, hooks, pull, gate or rollback, never a queued or held change.
 // It takes the deploy mutex (Invariant 7) but returns ran=false instead of waiting; an up error is a failed attempt, and EmitHealed, not HealStack, emits the event.
@@ -79,6 +79,8 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 		return run, "", func() {}, nil
 	case !slices.Equal(differing, []string{run.composePath}):
 		return stackRun{}, "", nil, fmt.Errorf("%w: pending change in %v", ErrHealDeferred, d.repoRelativePaths(differing))
+	case state.Unrestored[run.stack.Name]:
+		return stackRun{}, "", nil, fmt.Errorf("%w: the failed new version was left running because its rollback was skipped; revert the change in Git, push a fix or retry it", ErrHealDeferred)
 	}
 
 	base := state.baseCommitFor(run.stack.Name)
