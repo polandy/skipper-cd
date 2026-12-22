@@ -83,14 +83,18 @@ func New(cfg Config) *Engine {
 	}
 }
 
-// Observe evaluates one poll's snapshot and heals opted-in stacks past the debounce, within cooldown and attempt cap.
-func (e *Engine) Observe(ctx context.Context, snap health.Snapshot) {
+// Observe heals opted-in stacks past the debounce, within cooldown and attempt cap.
+// No stack is started once ctx is done; a heal runs on passCtx, so stopping does not cut it (ADR-0029).
+func (e *Engine) Observe(ctx, passCtx context.Context, snap health.Snapshot) {
 	e.prune(snap)
 	for name, sh := range snap.Stacks {
+		if ctx.Err() != nil {
+			return
+		}
 		if !e.isEnabled(name) {
 			continue
 		}
-		e.evaluate(ctx, name, sh)
+		e.evaluate(passCtx, name, sh)
 	}
 }
 
@@ -242,6 +246,10 @@ func (e *Engine) evaluate(ctx context.Context, stack string, sh health.StackHeal
 	ran, err := e.healer.Heal(ctx, stack, drift)
 	if !ran {
 		e.logSkipped(stack, err)
+		return
+	}
+	if err != nil && ctx.Err() != nil {
+		slog.Info("self-heal corrective redeploy cancelled by shutdown", "stack", stack, "err", err)
 		return
 	}
 	if err != nil {

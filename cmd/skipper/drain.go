@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // runDrainTimeout is how long shutdown lets an in-flight deploy run on before cancelling it.
 const runDrainTimeout = 10 * time.Minute
@@ -19,4 +22,17 @@ func drainRuns(idle func(), cancel func(), grace <-chan time.Time) {
 	}
 	cancel()
 	<-done
+}
+
+// waiter is what idleAfter needs from bgLoops.
+type waiter interface {
+	Wait(ctx context.Context) error
+}
+
+// idleAfter waits for the loops, which may be running a self-heal, before waitIdle.
+func idleAfter(loops waiter, waitIdle func()) func() {
+	return func() {
+		_ = loops.Wait(context.Background()) // never errs: the context has no end
+		waitIdle()
+	}
 }
