@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -421,5 +422,40 @@ func TestHTTPClient_OversizedSnapshotFailsTheFetch(t *testing.T) {
 	_, err := peers.NewHTTPClient(srv.Client()).Fetch(context.Background(), srv.URL)
 	if err == nil || !strings.Contains(err.Error(), "decode") {
 		t.Fatalf("expected a decode error for a body past the cap, got %v", err)
+	}
+}
+
+func TestHTTPClient_RefusesRedirects(t *testing.T) {
+	for _, redirected := range []string{"/api/v1/snapshot", "/api/v1/audit"} {
+		t.Run(redirected, func(t *testing.T) {
+			var followed atomic.Int32
+			elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				followed.Add(1)
+				_, _ = w.Write([]byte("{}"))
+			}))
+			defer elsewhere.Close()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == redirected {
+					http.Redirect(w, r, elsewhere.URL, http.StatusFound)
+					return
+				}
+				_, _ = w.Write([]byte(`{"stacks":{}}`))
+			}))
+			defer srv.Close()
+
+			data, err := peers.NewHTTPClient(&http.Client{}).Fetch(context.Background(), srv.URL)
+
+			// A redirected snapshot fails the peer; the audit fetch stays best-effort.
+			if redirected == "/api/v1/snapshot" {
+				if err == nil || !strings.Contains(err.Error(), "status 302") && !strings.Contains(err.Error(), "redirect") {
+					t.Errorf("err = %v, want a refused redirect", err)
+				}
+			} else if err != nil || len(data.State) != 1 || data.Deploys != nil {
+				t.Errorf("data = %+v, err = %v; want the live state without deploys", data, err)
+			}
+			if n := followed.Load(); n != 0 {
+				t.Errorf("the redirect target was called %d times, want 0", n)
+			}
+		})
 	}
 }
