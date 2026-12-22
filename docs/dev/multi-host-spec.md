@@ -212,7 +212,7 @@ no per-host reskin.
 - **No redirects.** Neither the snapshot/audit poller nor the two proxies follow
   one, so a peer cannot make the primary fetch another address. A redirected
   snapshot marks the peer unreachable, a redirected audit only omits its deploy
-  rows, and a proxy's caller gets `502`.
+  rows, and when a peer redirects a proxy, the proxy answers `502`.
 - **Unreachable peer → flagged, not blanked.** In the merged view an
   unreachable peer's last-known rows stay but are dimmed (`.peer-stale`) and
   a stale banner names them ("host-c is unreachable — showing its last-known
