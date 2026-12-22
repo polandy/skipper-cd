@@ -23,7 +23,7 @@ func TestSelfHealSink_HealRunsOnTheRunContext(t *testing.T) {
 	})
 	pollCtx, stopPolling := context.WithCancel(context.Background())
 	runCtx, cancelRuns := context.WithCancel(context.Background())
-	sink := selfHealSink(engine, runCtx)
+	sink := selfHealSink(runCtx, engine)
 
 	done := make(chan struct{})
 	go func() {

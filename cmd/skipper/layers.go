@@ -211,7 +211,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 }
 
 // selfHealSink heals on runCtx, while the poll's own ctx stops further heals (ADR-0029).
-func selfHealSink(engine *selfheal.Engine, runCtx context.Context) func(context.Context, health.Snapshot) {
+func selfHealSink(runCtx context.Context, engine *selfheal.Engine) func(context.Context, health.Snapshot) {
 	return func(pollCtx context.Context, s health.Snapshot) { engine.Observe(pollCtx, runCtx, s) }
 }
 
@@ -244,7 +244,7 @@ func buildHealthLayer(runCtx context.Context, cfg *config.Config, views stackVie
 	}
 	var snapshotSinks []func(context.Context, health.Snapshot)
 	if selfHealEngine != nil {
-		snapshotSinks = append(snapshotSinks, selfHealSink(selfHealEngine, runCtx))
+		snapshotSinks = append(snapshotSinks, selfHealSink(runCtx, selfHealEngine))
 	}
 	if healthWatcher != nil {
 		snapshotSinks = append(snapshotSinks, func(_ context.Context, s health.Snapshot) { healthWatcher.Observe(s) })
