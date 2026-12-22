@@ -28,6 +28,7 @@ The heal is a plain `up -d`, not a gated deploy and not a rollback. Change detec
 
 - **Equal:** heal from the clone.
 - **Only the compose file differs:** restore it from the stack's base commit ([ADR-0061](0061-per-stack-rollback-base.md)) into a temp file, as a rollback does, and heal from that (the common case: a queued or held image bump).
+- **Only the compose file differs, but the failed new version was left running** (`unrestored` in `state.yaml`: rollback off, an update beyond `patch_only`, or a gate that ran out while still starting): the heal is declined with `ErrHealDeferred`. Restoring the old version is what the skipped rollback prevents (ADR-0050, ADR-0074). It ends when a push, a retry or a revert settles the stack.
 - **Anything else differs, or nothing is recorded:** the deployed version cannot be rebuilt from one file; the heal is declined (`ErrHealDeferred`), spends no attempt and is logged once per outage. A failure to read the base commit is a failed attempt, not a deferral.
 
 Self-heal is independent of the autosync pause: a paused stack with `self_heal: true` is still healed, to the version it runs.

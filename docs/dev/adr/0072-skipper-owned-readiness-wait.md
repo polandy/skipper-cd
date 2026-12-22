@@ -33,7 +33,7 @@ injectable clock, until one of:
   the usual rollback path.
 - **undecided**: the budget runs out while a container is still starting
   (`errStillStarting`). The deploy is `failed` and held (it carries
-  `errNewVersionMark`) and is **never rolled back**. The message says
+  `errLeftRunningMark`) and is **never rolled back**. The message says
   "not rolled back" and names `POST /api/stacks/<stack>/retry`.
 
 **The budget comes from the healthcheck.** It is

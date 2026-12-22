@@ -39,7 +39,7 @@ only when no step is larger than a patch:
 
 The largest step across services decides. A skipped rollback behaves exactly
 like `rollback: false`: the failed version stays up, the plain error carries
-`errNewVersionMark` (held), the event is `failed`, and there is no
+`errLeftRunningMark` (held), the event is `failed`, and there is no
 roll-forward. The error and the log line name the step
 (`rollback skipped: postgres 15 -> 16 is a major update`), so the event, the UI
 and the notification say why without a new field.

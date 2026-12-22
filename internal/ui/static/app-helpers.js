@@ -539,9 +539,7 @@ const LOG_DEPLOY_MESSAGES = [
   'run complete',
   'nixos-rebuild complete',
   'nixos-rebuild failed, aborting all stack deploys',
-  'self-heal: restoring stack to its deployed running state',
-  'self-heal: stack restored',
-  'self-heal triggering corrective redeploy',
+  'self-heal: restoring stack to its deployed version',
 ];
 
 // Mirrors internal/prettylog's narrative; message strings duplicated by hand, a drifted one falls back to raw rendering.
@@ -608,10 +606,8 @@ function logNarrative(entry) {
         text: 'deferred · autosync paused',
         textTone: 'warn',
       };
-    case 'self-heal: restoring stack to its deployed running state':
+    case 'self-heal: restoring stack to its deployed version':
       return { glyph: '⟲', tone: 'ok', stack: stack, text: 'self-heal: restoring', textTone: 'ok' };
-    case 'self-heal: stack restored':
-      return { glyph: '⟲', tone: 'ok', stack: stack, text: 'self-heal: restored', textTone: 'ok' };
     case 'multi-host fan-in enabled':
       return {
         glyph: '⇢',

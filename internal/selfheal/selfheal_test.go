@@ -512,6 +512,9 @@ func TestEngine_DeclinedHealSpendsNoBudgetAndLogsOnce(t *testing.T) {
 	if n := strings.Count(buf.String(), "self-heal not run"); n != 1 {
 		t.Fatalf("expected the deferral logged once, got %d:\n%s", n, buf.String())
 	}
+	if n := strings.Count(buf.String(), "\n"); n != 1 {
+		t.Errorf("expected no line per declined poll at info level, got %d:\n%s", n, buf.String())
+	}
 
 	h.ran, h.err = true, nil
 	eng.Observe(context.Background(), snap("web", health.Unhealthy))
