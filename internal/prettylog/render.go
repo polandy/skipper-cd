@@ -13,7 +13,7 @@ const (
 	ansiDim      = "\x1b[2m"
 	ansiBold     = "\x1b[1m"
 	ansiAccent   = "\x1b[36m" // cyan: system/lifecycle events (sync, webhook, startup)
-	ansiSuccess  = "\x1b[32m" // green: deployed, self-heal restored
+	ansiSuccess  = "\x1b[32m" // green: deployed, self-heal
 	ansiWarn     = "\x1b[33m" // yellow: queued/deferred
 	ansiDanger   = "\x1b[31m" // red: failed, unhealthy
 	ansiRollback = "\x1b[35m" // magenta: rolled back (recovered, but not the intended outcome)
@@ -49,12 +49,11 @@ var anchors = map[string]style{
 	"deploy complete":               {glyph: "✓", color: ansiSuccess, body: bodyDeployComplete},
 	"deploy failed":                 {glyph: "✗", color: ansiDanger, body: bodyFailed("failed", ansiDanger)},
 	"deploy failed but rolled back": {glyph: "↺", color: ansiRollback, body: bodyFailed("rolled back", ansiRollback)},
-	"deploy failed, rollback ran but stack is still unhealthy":           {glyph: "↺", color: ansiDanger, body: bodyFailed("rolled back · still unhealthy", ansiDanger)},
-	"skipping stack, no changes detected":                                {glyph: "▪", color: ansiDim, body: bodySkipped},
-	"deploy deferred: autosync paused":                                   {glyph: "▪", color: ansiWarn, body: bodyDeferred},
-	"self-heal: restoring stack to its deployed running state":           {glyph: "⟲", color: ansiSuccess, body: bodySelfHeal("self-heal: restoring")},
-	"self-heal: stack restored":                                          {glyph: "⟲", color: ansiSuccess, body: bodySelfHeal("self-heal: restored")},
-	"file changed":                                                       {glyph: "↳", indent: true, body: bodyFileChanged, block: blockDiff},
+	"deploy failed, rollback ran but stack is still unhealthy": {glyph: "↺", color: ansiDanger, body: bodyFailed("rolled back · still unhealthy", ansiDanger)},
+	"skipping stack, no changes detected":                      {glyph: "▪", color: ansiDim, body: bodySkipped},
+	"deploy deferred: autosync paused":                         {glyph: "▪", color: ansiWarn, body: bodyDeferred},
+	"self-heal: restoring stack to its deployed version":       {glyph: "⟲", color: ansiSuccess, body: bodySelfHeal("self-heal: restoring")},
+	"file changed": {glyph: "↳", indent: true, body: bodyFileChanged, block: blockDiff},
 	"stack removed from the deploy set, its containers are left running": {glyph: "−", color: ansiRollback, body: bodyRemoved},
 
 	"multi-host fan-in enabled": {glyph: "⇢", color: ansiAccent, body: bodyFanIn},
