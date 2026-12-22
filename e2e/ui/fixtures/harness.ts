@@ -745,7 +745,7 @@ export class Skipper {
     const proc = spawn(skipperBinPath(), ["-config", cfgPath], {
       env: spawnEnv,
       stdio: ["ignore", "pipe", "pipe"],
-      detached: true, // own process group, so stop() reaches skipper's children too
+      detached: true, // own process group, which stop() kills along with skipper's descendants
     });
 
     const s = new Skipper({
@@ -1053,7 +1053,7 @@ export class Skipper {
       this.proc.exitCode !== null || this.proc.signalCode !== null
         ? Promise.resolve()
         : new Promise<void>((res) => this.proc.once("exit", () => res()));
-    // The whole group, even after skipper exited: an orphaned stub docker or hook would write into the removed tree.
+    // Even after skipper exited: an orphaned stub docker or hook would write into the removed tree.
     await killGroup(this.proc.pid!);
     await exited;
   }

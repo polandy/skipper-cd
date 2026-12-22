@@ -1,10 +1,15 @@
 package command
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -267,5 +272,71 @@ func TestStderrTail_NilForOtherErrors(t *testing.T) {
 	}
 	if got := StderrTail(nil); got != nil {
 		t.Errorf("StderrTail(nil) = %q, want nil", got)
+	}
+}
+
+// The hook and backup case: the direct child is a shell, the real work runs in its children.
+func TestShellRunner_CancelKillsGrandchildren(t *testing.T) {
+	requireCommands(t, "sh", "cat")
+
+	runs := map[string]func(ShellRunner, context.Context, []string, string) error{
+		"Run": func(r ShellRunner, ctx context.Context, env []string, script string) error {
+			return r.Run(ctx, "", env, "sh", "-c", script)
+		},
+		"OutputEnv": func(r ShellRunner, ctx context.Context, env []string, script string) error {
+			_, err := r.OutputEnv(ctx, "", env, "sh", "-c", script)
+			return err
+		},
+	}
+	for name, run := range runs {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			gatePath, outPath := filepath.Join(dir, "gate"), filepath.Join(dir, "out")
+			for _, p := range []string{gatePath, outPath} {
+				if err := syscall.Mkfifo(p, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// O_RDWR keeps the gate open, so the grandchild blocks on it and never sees EOF.
+			gate, err := os.OpenFile(gatePath, os.O_RDWR, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer gate.Close()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			env := append(os.Environ(), "GATE="+gatePath, "OUT="+outPath)
+			// The braces are a pipeline member, so they run in a child of the shell skipper started.
+			const script = `{ echo started; read -r _; echo survived; } <"$GATE" >"$OUT" 2>/dev/null | cat`
+			done := make(chan error, 1)
+			go func() { done <- run(ShellRunner{waitDelay: time.Millisecond}, ctx, env, script) }()
+
+			out, err := os.Open(outPath) // returns once the grandchild holds the other end
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer out.Close()
+			lines := bufio.NewReader(out)
+			if got, err := lines.ReadString('\n'); got != "started\n" {
+				t.Fatalf("grandchild said %q (%v), want started", got, err)
+			}
+
+			cancel()
+			if err := <-done; err == nil {
+				t.Fatal("a cancelled command must return an error")
+			}
+			// A survivor reads this line and answers; a killed one leaves only EOF.
+			if _, err := gate.WriteString("go\n"); err != nil {
+				t.Fatal(err)
+			}
+			rest, err := io.ReadAll(lines)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(rest) != "" {
+				t.Errorf("grandchild outlived the cancelled command and wrote %q", rest)
+			}
+		})
 	}
 }

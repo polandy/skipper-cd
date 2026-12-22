@@ -9,6 +9,7 @@ import { groupAlive, killGroup, procStat } from "./procgroup.ts";
 void test("procStat reads state and group past a command name with spaces and parens", () => {
   assert.deepEqual(procStat("42 (sh (x) y) S 1 4242 4242 0 -1"), {
     state: "S",
+    ppid: 1,
     pgrp: 4242,
   });
 });
@@ -44,6 +45,38 @@ void test("killGroup without a /proc falls back to signal 0", async () => {
   await killGroup(pgid, undefined, "/nonexistent-proc");
   assert.equal(groupAlive(pgid, "/nonexistent-proc"), false);
 });
+
+/** startOwnGroupChild spawns a group leader whose child leads another group, as skipper's commands do. */
+async function startOwnGroupChild(): Promise<{ leader: number; child: number }> {
+  const script = `
+    const { spawn } = require("node:child_process");
+    const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+    child.once("spawn", () => console.log(child.pid));
+  `;
+  const proc = spawn(process.execPath, ["-e", script], {
+    detached: true,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const child = await new Promise<number>((res) =>
+    proc.stdout.once("data", (d) => res(Number(String(d).trim()))),
+  );
+  proc.stdout.destroy();
+  proc.unref();
+  return { leader: proc.pid!, child };
+}
+
+for (const procRoot of ["/proc", "/nonexistent-proc"]) {
+  void test(`killGroup reaches a descendant that leads its own group (${procRoot})`, async () => {
+    const { leader, child } = await startOwnGroupChild();
+    try {
+      assert.equal(groupAlive(child), true);
+      await killGroup(leader, undefined, procRoot);
+      assert.equal(groupAlive(child), false);
+    } finally {
+      if (groupAlive(child)) process.kill(-child, "SIGKILL");
+    }
+  });
+}
 
 void test("groupAlive ignores zombies, other groups and entries that vanish mid-scan", () => {
   const root = mkdtempSync(join(tmpdir(), "skipper-procgroup-test-"));

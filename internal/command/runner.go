@@ -3,9 +3,11 @@ package command
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
+	"syscall"
 	"time"
 )
 
@@ -53,6 +55,7 @@ func (r ShellRunner) Run(ctx context.Context, dir string, env []string, name str
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, name, args...)
+	killGroupOnCancel(cmd)
 	cmd.WaitDelay = r.waitDelay
 	cmd.Dir = dir
 	cmd.Env = env
@@ -90,6 +93,7 @@ func (r ShellRunner) OutputEnv(ctx context.Context, dir string, env []string, na
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, name, args...)
+	killGroupOnCancel(cmd)
 	cmd.WaitDelay = r.waitDelay
 	cmd.Dir = dir
 	cmd.Env = env
@@ -107,6 +111,19 @@ func (r ShellRunner) OutputEnv(ctx context.Context, dir string, env []string, na
 	}
 	_ = tw.Close() // flushes an unterminated last line into tail; never fails
 	return out, &ExitError{Err: err, Tail: tail.snapshot()}
+}
+
+// killGroupOnCancel makes a cancelled or timed-out command take its children with it: the child leads its own process group and the whole group is killed.
+// A process that left the group, or that runs inside a container behind `docker exec`, is not reached.
+func killGroupOnCancel(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
 }
 
 func (r ShellRunner) commandContext(ctx context.Context) (context.Context, context.CancelFunc) {
