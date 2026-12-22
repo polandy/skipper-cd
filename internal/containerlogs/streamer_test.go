@@ -3,6 +3,7 @@ package containerlogs
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -60,5 +61,24 @@ func TestExecStreamer_ContextCancelStops(t *testing.T) {
 		_ = err
 	case <-time.After(5 * time.Second):
 		t.Fatal("stream did not stop promptly after context cancel")
+	}
+}
+
+// A broken .env makes `compose logs` fail with the faulty line on stderr; see ADR-0070.
+func TestExecStreamer_WithholdsAnEnvFilesContent(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skipf("sh not available: %v", err)
+	}
+	var got []string
+	script := `echo 'failed to read /srv/.env: line 1: unterminated quoted value "Zx9-invented' >&2; echo Zx9-continued >&2`
+
+	err := ExecStreamer{}.Stream(context.Background(), "", nil, "sh", []string{"-c", script}, func(s string) { got = append(got, s) })
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"failed to read /srv/.env: line 1: unterminated quoted value"}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
 	}
 }

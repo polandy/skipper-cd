@@ -93,6 +93,9 @@ GET /api/container-logs/{stack}?tail=200&services=api[,db][&since=<ts>]      # S
   deployment (UI behind front-auth, LAN-only); nothing stored server-side —
   skipper pipes and forgets. Called out in `docs/`.
 - Endpoints exist only with `ui_enabled: true`.
+- A broken env file makes `docker compose logs` fail with the faulty line on
+  stderr. From that message on, stderr publishes the file name, the line number
+  and a fixed text only (ADR-0070).
 
 ## Package layout
 

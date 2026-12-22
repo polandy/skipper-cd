@@ -45,7 +45,7 @@ func parseEnvFile(path string) ([]string, error) {
 func checkEnvLine(line string) error {
 	key, _, found := strings.Cut(line, "=")
 	if !found || !envKeyPattern.MatchString(key) {
-		return fmt.Errorf("%q is not a KEY=VALUE entry; the key must match %s (no \"export\", no spaces)", line, envKeyPattern)
+		return fmt.Errorf("not a KEY=VALUE entry; the key must match %s (no \"export\", no spaces)", envKeyPattern)
 	}
 	if slices.Contains(reservedEnvKeys, key) || slices.ContainsFunc(reservedEnvKeyPrefixes, func(p string) bool { return strings.HasPrefix(key, p) }) {
 		return fmt.Errorf("key %s is reserved: it changes how skipper runs docker compose and hooks; remove it from the env file", key)
