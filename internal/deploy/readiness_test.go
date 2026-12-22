@@ -366,3 +366,82 @@ func TestAwaitReady_ReadsWithTheStackEnvFiles(t *testing.T) {
 		t.Errorf("expected one readiness read deciding healthy, got %d", got)
 	}
 }
+
+// isHealthcheckInspect tells the read of the containers' own healthcheck.
+func isHealthcheckInspect(args []string) bool {
+	return len(args) > 0 && args[0] == "inspect"
+}
+
+// Compose reports a restarting container as running without a health value for a moment; that is not ready.
+func TestAwaitReady_CrashLoopingServiceWithHealthcheckIsNeverASuccess(t *testing.T) {
+	env := newReadinessEnv(t)
+	env.health(func(read int) containerLine {
+		if read%2 == 0 {
+			return appContainer("running", "", 0)
+		}
+		return appContainer("restarting", "", 0)
+	})
+	ps := env.runner.outputFn
+	env.runner.outputFn = func(call int, args []string) ([]byte, error) {
+		if isHealthcheckInspect(args) {
+			return []byte(`{"Test":["CMD","true"]}` + "\n"), nil
+		}
+		return ps(call, args)
+	}
+
+	err := env.deploy(t, config.Stack{Name: "mystack"})
+
+	if !errors.Is(err, ErrNewVersionFailed) || !IsStillStarting(err.Error()) {
+		t.Fatalf("expected the held still-starting failure, got %v", err)
+	}
+	if last := env.events[len(env.events)-1]; last.Status != events.StatusFailed {
+		t.Errorf("expected a failed event, got %q", last.Status)
+	}
+	if env.state.Stacks["mystack"]["old"] != "oldhash" {
+		t.Error("a version that never became healthy must not be recorded as deployed")
+	}
+	if got := len(upCalls(env.runner.calls)); got != 1 {
+		t.Errorf("an undecided wait must not roll back, got %d up calls", got)
+	}
+}
+
+func TestAwaitReady_RunningWithoutHealthIsReadyOnlyWithoutAHealthcheck(t *testing.T) {
+	tests := map[string]struct {
+		inspect string
+		err     error
+		ready   bool
+	}{
+		"no healthcheck":        {inspect: "null\n", ready: true},
+		"healthcheck disabled":  {inspect: `{"Test":["NONE"]}` + "\n", ready: true},
+		"healthcheck":           {inspect: `{"Test":["CMD","true"]}` + "\n"},
+		"container gone":        {err: errors.New("no such object")},
+		"incomplete inspection": {inspect: ""},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := newReadinessEnv(t)
+			env.health(func(int) containerLine { return appContainer("running", "", 0) })
+			ps := env.runner.outputFn
+			inspects := 0
+			env.runner.outputFn = func(call int, args []string) ([]byte, error) {
+				if isHealthcheckInspect(args) {
+					inspects++
+					return []byte(tt.inspect), tt.err
+				}
+				return ps(call, args)
+			}
+
+			err := env.deploy(t, config.Stack{Name: "mystack"})
+
+			if inspects == 0 {
+				t.Error("expected the container's healthcheck read")
+			}
+			if tt.ready && err != nil {
+				t.Errorf("expected a success, got %v", err)
+			}
+			if !tt.ready && !errors.Is(err, errStillStarting) {
+				t.Errorf("expected still starting, got %v", err)
+			}
+		})
+	}
+}
