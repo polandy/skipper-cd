@@ -25,6 +25,12 @@ var ErrNewVersionFailed = errors.New("new version failed after it started")
 // errNewVersionMark tags ErrNewVersionFailed without changing the error text the event and UI show.
 var errNewVersionMark error = silentMark{ErrNewVersionFailed}
 
+// errRestoreSkipped marks a failed new version left running on purpose: rollback off, beyond patch_only, or still starting.
+var errRestoreSkipped = errors.New("restore skipped")
+
+// errLeftRunningMark is errNewVersionMark for a failure that also skipped the restore.
+var errLeftRunningMark error = silentMark{errors.Join(ErrNewVersionFailed, errRestoreSkipped)}
+
 // errRolledForward marks an unhealthy rollback whose roll-forward passed every gate, recorded as a success (ADR-0072).
 var errRolledForward = errors.New("rolled forward to the new version")
 
@@ -40,18 +46,22 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 	switch rollbackPolicyOf(run.stack) {
 	case config.RollbackNever:
 		slog.Error(stage+" failed; automatic rollback is disabled for this stack, leaving the failed version running for inspection", "stack", run.stack.Name, "err", cause)
-		return fmt.Errorf("%s: %w%w", stage, cause, errNewVersionMark)
+		return fmt.Errorf("%s: %w%w", stage, cause, errLeftRunningMark)
 	case config.RollbackPatchOnly:
 		// Restoring an older image over data a bigger update migrated (ADR-0074).
 		if reason := updateBeyondPatch(compose, state.imagesFor(run.stack.Name)); reason != "" {
 			slog.Error(stage+" failed; rollback skipped (rollback: patch_only), leaving the failed version running for inspection", "stack", run.stack.Name, "reason", reason, "err", cause)
-			return fmt.Errorf("%s: %w (rollback skipped: %s)%w", stage, cause, reason, errNewVersionMark)
+			return fmt.Errorf("%s: %w (rollback skipped: %s)%w", stage, cause, reason, errLeftRunningMark)
 		}
 	}
 
 	slog.Error(stage+" failed, attempting rollback", "stack", run.stack.Name, "err", cause)
 
-	if rbErr := d.rollbackStack(ctx, run, state); rbErr != nil {
+	rbErr := d.rollbackStack(ctx, run, state)
+	if ctx.Err() == nil {
+		state.recordRestoreOutcome(run.stack.Name, false)
+	}
+	if rbErr != nil {
 		if errors.Is(rbErr, ErrRollbackUnhealthy) {
 			slog.Error("rollback ran but the restored version is still unhealthy", "stack", run.stack.Name, "err", rbErr)
 			if errors.Is(rbErr, errStillStarting) {

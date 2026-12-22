@@ -100,7 +100,7 @@ func stillStartingError(run stackRun, err error, shortfall string) error {
 	if shortfall != "" {
 		shortfall = "; " + shortfall
 	}
-	return fmt.Errorf("health check: %w"+notRolledBackNote+": POST /api/stacks/%s/retry%s%w", err, run.stack.Name, shortfall, errNewVersionMark)
+	return fmt.Errorf("health check: %w"+notRolledBackNote+": POST /api/stacks/%s/retry%s%w", err, run.stack.Name, shortfall, errLeftRunningMark)
 }
 
 // IsStillStarting reports whether a deploy event error is a still-starting hold that was not rolled back.

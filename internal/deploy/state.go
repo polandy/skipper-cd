@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/fsatomic"
 	"github.com/polandy/skipper-cd/internal/metrics"
 	"github.com/polandy/skipper-cd/internal/nixos"
@@ -19,8 +20,8 @@ import (
 
 const stateFileName = "state.yaml"
 
-// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys.
-const stateVersion = 1
+// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys; version 1 has no unrestored map.
+const stateVersion = 2
 
 // ErrStateIncompatible marks a state file skipper must not overwrite: written by a newer version, or readable YAML with fields or types this build does not know.
 var ErrStateIncompatible = errors.New("deploy state is incompatible with this skipper version")
@@ -44,6 +45,9 @@ type persistedState struct {
 
 	// Held maps each stack whose change is held (ADR-0062).
 	Held map[string]heldChange `yaml:"held,omitempty"`
+
+	// Unrestored marks each stack left on a failed new version because its rollback was skipped; it outlives the hold and ends once the recorded version is applied again or a restore was attempted.
+	Unrestored map[string]bool `yaml:"unrestored,omitempty"`
 
 	// settled lists the stacks this run left at their desired state; run-local.
 	settled []string
@@ -91,9 +95,22 @@ func (s *persistedState) baseCommitFor(stack string) string {
 	return s.LastDeployedCommit
 }
 
-// markSettled lets advanceCommitBases move the stack's base to HEAD.
+// markSettled lets advanceCommitBases move the stack's base to HEAD; the stack runs its recorded version again.
 func (s *persistedState) markSettled(stack string) {
 	s.settled = append(s.settled, stack)
+	delete(s.Unrestored, stack)
+}
+
+// recordRestoreOutcome marks a stack whose restore was skipped, or ends the mark once a restore was attempted.
+func (s *persistedState) recordRestoreOutcome(stack string, skipped bool) {
+	if !skipped {
+		delete(s.Unrestored, stack)
+		return
+	}
+	if s.Unrestored == nil {
+		s.Unrestored = map[string]bool{}
+	}
+	s.Unrestored[stack] = true
 }
 
 // advanceCommitBases moves settled stacks' bases to head, first pinning a base-less stack to the global base so a failure cannot fall back to a broken commit. Call before advancing LastDeployedCommit.
@@ -138,6 +155,7 @@ func (s *persistedState) forgetStack(stack string) {
 	delete(s.RunningImages, stack)
 	delete(s.StackCommits, stack)
 	delete(s.Held, stack)
+	delete(s.Unrestored, stack)
 }
 
 // markNixOSRebuildInFlight records a rebuild about to run, for reconcile after a self-restart.
@@ -286,7 +304,15 @@ func corruptState(path, repoDir string, err error) (*persistedState, error) {
 }
 
 // migrateState lifts an older format to stateVersion. Version 0 only differs in its absolute hash keys, which resolveHashKeys accepts as they are; the next save writes them relative.
+// Before version 2 a failed hold did not say whether its restore was skipped; it counts as skipped, since that never replaces a running version.
 func migrateState(s *persistedState) {
+	if s.Version < 2 {
+		for stack, h := range s.Held {
+			if h.Status == events.StatusFailed && h.Attempts == 0 {
+				s.recordRestoreOutcome(stack, true)
+			}
+		}
+	}
 	s.Version = stateVersion
 }
 

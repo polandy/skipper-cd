@@ -8,13 +8,15 @@ Each stack also keeps its own base in `stack_commits`: the `HEAD` of the last ru
 
 A `held` map records each stack whose change is [held](configuration.md#held-changes) after its new version failed: a fingerprint of the exact inputs that failed, when, the failure's status and its newest commit. A run skips a held stack while its inputs still match that fingerprint; a new push, a retry or a revert releases it. A change that failed before it started is recorded there too, with `attempts` (its consecutive failures) and, until the third one, `retry_at`: the run skips it until then and attempts it again afterwards.
 
-The file carries a `version` field (currently `1`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
+An `unrestored` map names each stack that still runs a failed new version because its rollback was skipped: rollback is off, the update is beyond `patch_only`, or the version was still starting when the health gate ran out. The entry ends when a deploy or a revert brings the stack to its recorded version, when a later failed change is rolled back (even if that rollback fails), or when the stack leaves the deploy set. Removing an unhealthy rollout canary restores nothing, so it keeps the entry.
+
+The file carries a `version` field (currently `2`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
 
 - A file without `version` (written by an older skipper) is migrated on load: nothing redeploys, and the next save rewrites it in the current format.
 - A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
 
 ```yaml
-version: 1
+version: 2
 last_deployed_commit: abc123def456...
 stack_commits:
   traefik: abc123def456...

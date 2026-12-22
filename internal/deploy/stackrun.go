@@ -142,6 +142,9 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		if err == nil {
 			return
 		}
+		if errors.Is(err, errRestoreSkipped) {
+			state.recordRestoreOutcome(stack.Name, true)
+		}
 		switch {
 		case ctx.Err() != nil:
 			// Cut short by shutdown: says nothing about the change, even one tagged ErrNewVersionFailed.
