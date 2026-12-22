@@ -395,3 +395,26 @@ func TestHealStack_DefersAfterAFixFailedBeforeStart(t *testing.T) {
 		t.Errorf("self-heal applied %q over the failed version", *applied)
 	}
 }
+
+// With the change reverted, Git asks for exactly the recorded version, so the heal runs although the failed one was left running.
+func TestHealStack_RunsFromTheCloneOnceTheUnrestoredChangeIsReverted(t *testing.T) {
+	d, r, cfg := failedOverV1(t, config.RollbackNever, "unhealthy")
+	v1 := composeWithHealthcheck("postgres:16")
+	writeFile(t, filepath.Join(cfg.StacksBaseDir, "db", "docker-compose.yml"), v1)
+	state, err := loadPersistedDeployState(d.stateDir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !state.Unrestored["db"] {
+		t.Fatal("setup: the failed version must be recorded as left running")
+	}
+	applied := composeAtUp(t, r)
+
+	ran, err := d.HealStack(context.Background(), cfg, "db", nil)
+	if !ran || err != nil {
+		t.Fatalf("ran=%v err=%v, want the heal to run", ran, err)
+	}
+	if want := []string{v1}; !slices.Equal(*applied, want) {
+		t.Errorf("heal applied %q, want the recorded version %q", *applied, want)
+	}
+}
