@@ -133,7 +133,6 @@ func TestStackCommits_RoundTripAndForget(t *testing.T) {
 	}
 }
 
-// A run that dies after one stack must not redeploy it: its hashes and base are on disk before the next stack runs.
 func TestForgetStack_DropsUnrestored(t *testing.T) {
 	state := newEmptyState()
 	state.recordRestoreOutcome("web", true)
@@ -146,6 +145,7 @@ func TestForgetStack_DropsUnrestored(t *testing.T) {
 	}
 }
 
+// A run that dies after one stack must not redeploy it: its hashes and base are on disk before the next stack runs.
 func TestDeployAllStacks_SavesStateAfterEachStack(t *testing.T) {
 	baseDir := t.TempDir()
 	stateDir := t.TempDir()
