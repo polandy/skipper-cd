@@ -252,10 +252,23 @@ type stackRun struct {
 	composePath string   // compose file, always from the repo clone
 	projectDir  string   // --project-directory; "" = compose file's own dir
 	baseEnv     []string // os.Environ() + vars_file (env_files are added per call)
+	commit      string   // commit the applied version is from; "" when unknown
 	varsFile    string   // vars_file baseEnv was built from; rollback restores it (ADR-0077)
 
 	// extraComposeFiles are further -f files; only the apply sets one, to pin build contexts.
 	extraComposeFiles []string
+
+	// recreateContainers makes every up of the run replace the containers, since one of the stack's networks changed (ADR-0078).
+	recreateContainers bool
+}
+
+// upArgs returns the args of an up of the whole stack.
+func (r stackRun) upArgs(flags ...string) []string {
+	args := append([]string{"up", "-d"}, flags...)
+	if r.recreateContainers {
+		args = append(args, "--force-recreate")
+	}
+	return args
 }
 
 // effectiveProjectDir is compose's working_dir label (Invariant 1), which orphan detection matches.

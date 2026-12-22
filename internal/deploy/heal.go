@@ -34,7 +34,11 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 	if err != nil {
 		return true, fmt.Errorf("self-heal: %w", err)
 	}
-	run, commit, cleanup, err := d.deployedVersionRun(ctx, newStackRun(stack, cfg.StacksBaseDir, baseEnv), cfg)
+	state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
+	if err != nil {
+		return true, fmt.Errorf("self-heal %q: load deploy state: %w", stack.Name, err)
+	}
+	run, commit, cleanup, err := d.deployedVersionRun(ctx, newStackRun(stack, cfg.StacksBaseDir, baseEnv), cfg, state)
 	if errors.Is(err, ErrHealDeferred) {
 		return false, err
 	}
@@ -45,7 +49,7 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 
 	slog.Info("self-heal: restoring stack to its deployed version", "stack", stack.Name, "drift", len(drift), "restored_from", commit)
 	// A plain up — no readiness wait/health gate, no rollback (see the doc comment).
-	if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {
+	if err := d.healUp(ctx, run, state); err != nil {
 		return true, fmt.Errorf("self-heal up %q: %w", stack.Name, err)
 	}
 	metrics.LastDeployTimestamp.WithLabelValues(stack.Name).Set(float64(time.Now().Unix()))
@@ -53,12 +57,21 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 	return true, nil
 }
 
-// deployedVersionRun returns the run that applies the recorded version; commit is the restored compose file's base, empty when the clone is used as is.
-func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *config.Config) (_ stackRun, commit string, cleanup func(), err error) {
-	state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
-	if err != nil {
-		return stackRun{}, "", nil, fmt.Errorf("load deploy state: %w", err)
+// healUp ups the recorded version, saving the state only when it names another version that may have run.
+func (d *Deployer) healUp(ctx context.Context, run stackRun, state *persistedState) error {
+	if _, uncertain := state.PossiblyRunning[run.stack.Name]; !uncertain {
+		return d.runDockerCompose(ctx, run, run.upArgs("--remove-orphans")...)
 	}
+	run.commit = state.baseCommitFor(run.stack.Name)
+	upErr := d.upStack(ctx, run, state, "--remove-orphans")
+	if err := saveDeployState(d.stateDir, state); err != nil {
+		slog.Error("could not save deploy state", "err", err)
+	}
+	return upErr
+}
+
+// deployedVersionRun returns the run that applies the recorded version; commit is the restored compose file's base, empty when the clone is used as is.
+func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *config.Config, state *persistedState) (_ stackRun, commit string, cleanup func(), err error) {
 	recorded := state.hashesFor(run.stack.Name)
 	if len(recorded) == 0 {
 		return stackRun{}, "", nil, fmt.Errorf("%w: no deployed version is recorded", ErrHealDeferred)
@@ -76,6 +89,7 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	differing := differingInputs(current, recorded)
 	switch {
 	case len(differing) == 0:
+		run.recreateContainers = d.networksChanged(ctx, run, state.possiblyRunningCommits(run.stack.Name))
 		return run, "", func() {}, nil
 	case !slices.Equal(differing, []string{run.composePath}):
 		return stackRun{}, "", nil, fmt.Errorf("%w: pending change in %v", ErrHealDeferred, d.repoRelativePaths(differing))
@@ -91,6 +105,7 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	if err != nil {
 		return stackRun{}, "", nil, err
 	}
+	restored.recreateContainers = d.networksDifferBetween(ctx, run, base, state.possiblyRunningCommits(run.stack.Name))
 	return restored, base, cleanup, nil
 }
 

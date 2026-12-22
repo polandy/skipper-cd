@@ -267,6 +267,20 @@ stacks:                     # optional — only the exceptions
 - **Reported once** — a configuration error stands until someone fixes it, so it is reported (row, log line, notification) when it appears and again only when its message changes — not on every sync in between. The stack stays excluded, and its dependents stay blocked, the whole time; the `skipper_stack_config_error` [metric](metrics.md) is what stays raised while the error lasts. Restarting skipper-cd reports each standing error once more.
 - **Self-heal** — activation is global-only here: the poller runs only when the host config sets `self_heal: true`. A per-stack `self_heal: true` cannot turn it on by itself (it never activates); once global is on, per-stack `self_heal: false` opts a stack out. A `stacks:` override that sets `self_heal: true` while the global flag stays off logs a startup warning, since it looks like a working opt-in but silently never activates.
 
+## Changed networks
+
+When a deploy changes the definition of a network the stack owns (for example its `ipam` subnet), skipper recreates all of the stack's containers in that deploy: `docker compose up -d --remove-orphans --force-recreate`. A plain `up` replaces the network but restarts the old containers without their service names, so services can no longer find each other.
+
+- Compared with the version the stack last deployed: the compose file's top-level `networks:`, those of its `include:` files, and the variables they use from `env_files` and `vars_file`. The implicit `default` network counts too.
+- A deploy without such a change recreates only what compose itself finds changed. A network that is only added or removed needs no extra step.
+- `external: true` networks are never touched, and volumes are never removed.
+- A rollback of such a change recreates the containers as well.
+- A [zero-downtime rollout](#zero-downtime-rollout) is not possible in that deploy: the stack is recreated in place, with a short downtime.
+- After a failed deploy, skipper also compares with the failed version while its containers may still run.
+- Not detected, so recreate the stack by hand after such a change (`docker compose up -d --force-recreate`):
+    - a value that changes only in a `.env` file, in the `env_file` of an `include:` entry, or in an env file outside the repo clone;
+    - networks declared in an `include:` from a URL (`https://…`, `oci://…`) or with a variable in its path (`${DIR}/net.yml`).
+
 ## Health-check-gated rollback
 
 Without any gate, a rollback only happens when `docker compose up` itself fails. A deploy whose containers *start* but stay broken (crash-loop, 500s) would be marked successful. A `healthcheck:` in the compose file closes that gap automatically (see Stage 1 below); a `deploy_health_check` section in this config adds an HTTP probe on top, or overrides the wait budget:
@@ -296,7 +310,7 @@ services:
       retries: 5
 ```
 
-As soon as any service in the stack's compose file declares a `healthcheck:`, skipper-cd applies this gate **automatically** — no `deploy_health_check` section needed in this config at all. After `docker compose up`, skipper-cd polls the containers until every service is `running` (services without a healthcheck) or `healthy` (services with one). A container that exits with code 0 counts as a finished one-shot, not a failure.
+As soon as any service in the stack's compose file declares a `healthcheck:`, skipper-cd applies this gate **automatically** — no `deploy_health_check` section needed in this config at all. After `docker compose up`, skipper-cd polls the containers until every service is `running` (services without a healthcheck) or `healthy` (services with one). A container that exits with code 0 counts as a finished one-shot, not a failure. A service with a healthcheck that keeps restarting is never counted as ready, even while Docker briefly lists it as `running`.
 
 The wait ends in one of three ways:
 
@@ -407,7 +421,7 @@ A hold is released by:
 
 - **A new push that changes the stack** — any tracked input (compose file, env files, vars file, watched dirs, Dockerfiles, `include:`/`extends:` files, the stack's deploy config). The new version deploys as usual.
 - **A retry** — the **retry** button in the stack's detail in the Stacks view (or in the detail of the failed deploy in the Deploys view), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
-- A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again.
+- A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images, and `--force-recreate` when the failed version may still run on a [changed network](#changed-networks)). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again.
 
 A failure **before** any container was touched — a `pre_deploy` hook, `pull`, `build` — may be transient (a registry hiccup), so it is retried, but not on every tick:
 
@@ -466,6 +480,7 @@ stacks:
 - **Failure is zero-downtime too:** if the new container turns `unhealthy` (or exits non-zero), skipper removes it at once and leaves the old one serving. The deploy is reported as `rolled_back`. This holds when the failing service is the first one rolled. If earlier services were already switched to the new version, the old containers of those are gone: skipper then restores the previous compose file like any [rollback](#health-check-gated-rollback) (or, with [rollback disabled](#disabling-rollback), fails the deploy naming the services already switched).
 - **A canary still starting when the timeout runs out** is not removed: it may only be slow. The deploy is marked `failed` and [held](#held-changes), the old container keeps serving, and the canary keeps running beside it — once healthy, the proxy serves both. Retry with `POST /api/stacks/<stack>/retry` to finish the cutover (it drains the old container and the earlier canary), or push a fix.
 - **`health_timeout_seconds`** defaults to the stack's health-gate timeout, else the [wait budget](#health-check-gated-rollback) derived from the compose healthchecks (at least 60 seconds). A value below that budget logs the same warning as a short `deploy_health_check.timeout_seconds`.
+- A deploy that [changes one of the stack's own networks](#changed-networks) recreates the whole stack in place instead of rolling.
 - `rollout` is **not** hash-tracked: switching a service to/from rollout does not itself redeploy.
 - On a service's first-ever deploy (nothing running yet) there is no gap to avoid, so it comes up with a plain `up`.
 - While a service cuts over, the web UI shows it under the stack's `deploying` badge, e.g. `rolling web (1/2)`.

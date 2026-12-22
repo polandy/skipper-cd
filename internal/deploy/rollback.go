@@ -67,7 +67,7 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 			if errors.Is(rbErr, errStillStarting) {
 				return fmt.Errorf("%s: %w (%w)%w", stage, cause, rbErr, errNewVersionMark)
 			}
-			fwdErr := d.rollForward(ctx, run)
+			fwdErr := d.rollForward(ctx, run, state)
 			if fwdErr == nil {
 				slog.Warn("rolled forward: the new version passed its gates on the second try", "stack", run.stack.Name, "first_failure", cause)
 				return fmt.Errorf("%s: %w (%w)", stage, cause, errRolledForward)
@@ -101,8 +101,10 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 	}
 	defer envCleanup()
 
+	rbRun.recreateContainers = run.recreateContainers || d.networksDifferBetween(ctx, run, base, state.possiblyRunningCommits(run.stack.Name))
+
 	slog.Info("rolling back with previous compose and env files", "stack", run.stack.Name, "commit", base)
-	if err := d.runDockerCompose(ctx, rbRun, "up", "-d"); err != nil {
+	if err := d.upStack(ctx, rbRun, state); err != nil {
 		if run.stack.DeployHealthCheck != nil {
 			return fmt.Errorf("restored version did not come up healthy: %w (%w)", err, ErrRollbackUnhealthy)
 		}
@@ -118,9 +120,10 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 }
 
 // rollForward reapplies the new version once after an unhealthy rollback (ADR-0072): a plain up, since a rollout cutover has nothing healthy left to protect, then the same gates.
-func (d *Deployer) rollForward(ctx context.Context, run stackRun) error {
+func (d *Deployer) rollForward(ctx context.Context, run stackRun, state *persistedState) error {
 	slog.Warn("rolling forward to the new version once", "stack", run.stack.Name)
-	if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {
+	run.recreateContainers = run.recreateContainers || d.networksChanged(ctx, run, state.possiblyRunningCommits(run.stack.Name))
+	if err := d.upStack(ctx, run, state, "--remove-orphans"); err != nil {
 		return fmt.Errorf("docker compose up: %w", err)
 	}
 	if stage, err := d.verifyNewVersion(ctx, run); err != nil {
@@ -157,6 +160,7 @@ func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string)
 	}
 
 	restored := run
+	restored.commit = commit
 	restored.composePath = tmpFile.Name()
 	if restored.projectDir == "" {
 		restored.projectDir = filepath.Dir(run.composePath)
@@ -181,6 +185,8 @@ type envRestore struct {
 	d      *Deployer
 	commit string
 	dir    string
+	// keepUnreadable leaves a file that cannot be read at commit at its current content; only a comparison may do that.
+	keepUnreadable bool
 }
 
 func (rs *envRestore) apply(ctx context.Context, run stackRun) (stackRun, error) {
@@ -191,6 +197,10 @@ func (rs *envRestore) apply(ctx context.Context, run stackRun) (stackRun, error)
 			continue
 		}
 		tmp, err := rs.restore(ctx, f, fmt.Sprintf("%d-%s", i, filepath.Base(f)))
+		if err != nil && rs.keepUnreadable {
+			slog.Debug("env file not readable at the commit, using its current content", "file", rs.d.repoRelative(f), "commit", rs.commit, "err", err)
+			continue
+		}
 		if err != nil {
 			return stackRun{}, err
 		}
@@ -198,6 +208,10 @@ func (rs *envRestore) apply(ctx context.Context, run stackRun) (stackRun, error)
 	}
 	if rs.d.inClone(run.varsFile) {
 		tmp, err := rs.restore(ctx, run.varsFile, "vars-"+filepath.Base(run.varsFile))
+		if err != nil && rs.keepUnreadable {
+			slog.Debug("vars_file not readable at the commit, using its current content", "commit", rs.commit, "err", err)
+			return restored, nil
+		}
 		if err != nil {
 			return stackRun{}, err
 		}

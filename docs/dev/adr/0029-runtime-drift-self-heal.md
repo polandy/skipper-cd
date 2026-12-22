@@ -22,7 +22,7 @@ An **opt-in, per-stack self-heal**: when the health poller reports a stack degra
 
 ### A restore, not a deploy
 
-The heal is a plain `up -d`, not a gated deploy and not a rollback. Change detection would do nothing (git has not changed), and a rollback would move the stack to an older commit than git wants. Only a git deploy changes *what* is deployed; self-heal changes *whether it is running*.
+The heal is a plain `up -d`, not a gated deploy and not a rollback. It adds `--force-recreate` only when a failed, not cleanly rolled back change had changed one of the stack's networks (ADR-0078). Change detection would do nothing (git has not changed), and a rollback would move the stack to an older commit than git wants. Only a git deploy changes *what* is deployed; self-heal changes *whether it is running*.
 
 **It heals the recorded version, not the clone's HEAD.** The clone and the deployed version differ whenever a change is pending (queued behind an autosync pause, or held after a failure, [ADR-0062](0062-held-changes.md)); applying the clone would bring a held, known-bad version back without approval, hooks, pull, gate or rollback. `HealStack` compares the clone's tracked inputs with the hashes recorded for the stack:
 

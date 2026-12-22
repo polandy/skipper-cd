@@ -10,13 +10,15 @@ A `held` map records each stack whose change is [held](configuration.md#held-cha
 
 An `unrestored` map names each stack that still runs a failed new version because its rollback was skipped: rollback is off, the update is beyond `patch_only`, or the version was still starting when the health gate ran out. The entry ends when a deploy or a revert brings the stack to its recorded version, when a later failed change is rolled back (even if that rollback fails), or when the stack leaves the deploy set. Removing an unhealthy rollout canary restores nothing, so it keeps the entry.
 
-The file carries a `version` field (currently `2`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
+A `possibly_running` map lists, after a failed deploy of a stack, the commits its containers may run: the failed version when it was left running, both versions when an `up` failed or was cut short by a shutdown, or the restored one after a rollback. The next deploy, revert or self-heal compares the stack's [networks](configuration.md#changed-networks) with these commits. The entry ends when a deploy or a revert brings the stack to its recorded version.
 
-- A file without `version`, or with version 1 (both written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. Neither version recorded whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
+The file carries a `version` field (currently `3`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
+
+- A file without `version`, or with version 1 or 2 (all written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
 - A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
 
 ```yaml
-version: 2
+version: 3
 last_deployed_commit: abc123def456...
 stack_commits:
   traefik: abc123def456...

@@ -20,8 +20,8 @@ import (
 
 const stateFileName = "state.yaml"
 
-// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys; version 1 has no unrestored map.
-const stateVersion = 2
+// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys; version 1 has no unrestored map; version 2 has no possibly_running map.
+const stateVersion = 3
 
 // ErrStateIncompatible marks a state file skipper must not overwrite: written by a newer version, or readable YAML with fields or types this build does not know.
 var ErrStateIncompatible = errors.New("deploy state is incompatible with this skipper version")
@@ -48,6 +48,9 @@ type persistedState struct {
 
 	// Unrestored marks each stack left on a failed new version because its rollback was skipped; it outlives the hold and ends once the recorded version is applied again or a restore was attempted.
 	Unrestored map[string]bool `yaml:"unrestored,omitempty"`
+
+	// PossiblyRunning lists, per stack, the commits whose version the containers may run when that is not simply the base commit: a failed version left running, or an up with an unknown outcome (ADR-0078).
+	PossiblyRunning map[string][]string `yaml:"possibly_running,omitempty"`
 
 	// settled lists the stacks this run left at their desired state; run-local.
 	settled []string
@@ -156,6 +159,7 @@ func (s *persistedState) forgetStack(stack string) {
 	delete(s.StackCommits, stack)
 	delete(s.Held, stack)
 	delete(s.Unrestored, stack)
+	delete(s.PossiblyRunning, stack)
 }
 
 // markNixOSRebuildInFlight records a rebuild about to run, for reconcile after a self-restart.
@@ -305,11 +309,23 @@ func corruptState(path, repoDir string, err error) (*persistedState, error) {
 
 // migrateState lifts an older format to stateVersion. Version 0 only differs in its absolute hash keys, which resolveHashKeys accepts as they are; the next save writes them relative.
 // Before version 2 a failed hold did not say whether its restore was skipped; it counts as skipped, since that never replaces a running version.
+// Before version 3 only the hold named the version a failed change may have left running.
 func migrateState(s *persistedState) {
 	if s.Version < 2 {
 		for stack, h := range s.Held {
 			if h.Status == events.StatusFailed && h.Attempts == 0 {
 				s.recordRestoreOutcome(stack, true)
+			}
+		}
+	}
+	if s.Version < 3 {
+		for stack, h := range s.Held {
+			if h.Commit == "" || h.Attempts > 0 || (h.Status != events.StatusFailed && h.Status != events.StatusRolledBackUnhealthy) {
+				continue
+			}
+			s.upStarting(stack, h.Commit)
+			if s.Unrestored[stack] {
+				s.upSucceeded(stack, h.Commit)
 			}
 		}
 	}

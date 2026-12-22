@@ -159,6 +159,8 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		d.emitDeployFailure(stack.Name, time.Since(deployStart), err, cs)
 	}()
 	metrics.DeploysTriggered.WithLabelValues(stack.Name).Inc()
+	prep.run.recreateContainers = d.networksChanged(ctx, prep.run, state.possiblyRunningCommits(stack.Name))
+	prep.run.commit = d.headCommit(ctx)
 
 	if err := d.applyStack(ctx, prep, state); err != nil {
 		return err
@@ -219,13 +221,14 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 
 // applyNewVersion ups and verifies the new version, rolling back on a decided failure and holding an undecided one (ADR-0072).
 func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *composeFile, state *persistedState) error {
-	if run.stack.Rollout != nil {
+	// A replaced network stops every container, so there is no old version left for a canary to stand beside.
+	if run.stack.Rollout != nil && !run.recreateContainers {
 		if err := d.rollout(ctx, run, compose, state); err != nil {
 			return err
 		}
 	} else {
 		// --remove-orphans removes containers for services deleted from docker-compose.yml.
-		if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans"); err != nil {
+		if err := d.upStack(ctx, run, state, "--remove-orphans"); err != nil {
 			return d.rollBackFailedDeploy(ctx, run, compose, state, "docker compose up", err)
 		}
 	}
@@ -271,6 +274,7 @@ func (d *Deployer) stopOnDemandContainers(ctx context.Context, stack config.Stac
 func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, deployStart time.Time, cs changeSet, running serviceImageByName) {
 	name := prep.run.stack.Name
 	state.recordStack(name, prep.currentHashes)
+	state.runsRecordedVersion(name)
 	state.release(name) // a retried or backed-off change that now deployed
 	if prep.currentImages != nil {
 		state.recordImages(name, prep.currentImages)

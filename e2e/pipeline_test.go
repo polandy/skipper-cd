@@ -389,6 +389,75 @@ func TestE2E_StillStartingHoldsWithoutRollback(t *testing.T) {
 	es.waitEventCount("web", "success", successes+1)
 }
 
+// TestE2E_CrashLoopWithHealthcheckIsNoSuccess (P42): compose lists a restarting container as running without
+// a health value for a moment; with a healthcheck of its own that is `failed` and held, not `success` (ADR-0072).
+func TestE2E_CrashLoopWithHealthcheckIsNoSuccess(t *testing.T) {
+	readiness := filepath.Join(t.TempDir(), "readiness.json")
+	s := newSkipper(t, map[string]string{
+		"STUB_DOCKER_READINESS_FILE": readiness,
+		"STUB_DOCKER_HEALTHCHECK":    `{"Test":["CMD","true"]}`,
+	}, "", []string{"web"})
+	s.stackCfg = map[string]string{"web": "    deploy_health_check:\n      timeout_seconds: 1\n"}
+	s.bootstrap(t)
+
+	es := s.openEvents()
+	es.awaitStreamReady("web")
+	successes := es.count("web", "success") // the startup deploy's
+
+	writeFile(t, readiness, `{"ID":"c1","Name":"web-app-1","Service":"app","State":"running","Health":""}`+"\n")
+	s.setStackImage("web", "1.26")
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	es.waitEvent("web", "failed")
+
+	if msg := strings.Join(es.errors("web", "failed"), "\n"); !strings.Contains(msg, "still starting") || !strings.Contains(msg, "web-app-1") {
+		t.Errorf("failed event error %q, want it still starting and naming web-app-1", msg)
+	}
+	if got := es.count("web", "success"); got != successes {
+		t.Errorf("success events = %d, want %d: the service never became healthy", got, successes)
+	}
+	s.waitFor("the change to be held", func() bool {
+		v, ok := metricValue(s.metricsBody(), `skipper_stack_held{stack="web"}`)
+		return ok && v == 1
+	})
+}
+
+// TestE2E_ChangedNetworkRecreatesContainers (P41): a new subnet of the stack's own network deploys with
+// `--force-recreate`; the image bump after it does not (ADR-0078).
+func TestE2E_ChangedNetworkRecreatesContainers(t *testing.T) {
+	compose := func(tag, subnet string) string {
+		return "services:\n  app:\n    image: nginx:" + tag + "\nnetworks:\n  default:\n    ipam:\n      config:\n        - subnet: " + subnet + "\n"
+	}
+	s := newSkipper(t, nil, "", []string{"web"})
+	s.seedFiles = map[string]string{"web/docker-compose.yml": compose("1.25", "10.1.0.0/24")}
+	s.bootstrap(t)
+
+	es := s.openEvents()
+	es.awaitStreamReady("web")
+
+	push := func(content, message string) {
+		t.Helper()
+		successes := es.count("web", "success")
+		writeFile(t, filepath.Join(s.origin, "web", "docker-compose.yml"), content)
+		git(t, s.origin, "commit", "-am", message)
+		if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+			t.Fatalf("webhook status = %d, want 202", code)
+		}
+		es.waitEventCount("web", "success", successes+1)
+	}
+
+	push(compose("1.25", "10.2.0.0/24"), "move the network")
+	if ups, forced := s.dockerUps("web"), s.dockerCalls("web", "--force-recreate"); ups != 2 || forced != 1 {
+		t.Fatalf("ups = %d (%d with --force-recreate), want startup + recreate = 2 (1)", ups, forced)
+	}
+
+	push(compose("1.26", "10.2.0.0/24"), "bump the image")
+	if ups, forced := s.dockerUps("web"), s.dockerCalls("web", "--force-recreate"); ups != 3 || forced != 1 {
+		t.Errorf("ups = %d (%d with --force-recreate), want 3 (1): the network did not change", ups, forced)
+	}
+}
+
 // TestE2E_BootstrapRunSkipsPull (P20): the first run on empty state skips `pull` and `build --pull`;
 // the next real change pulls again (ADR-0051).
 func TestE2E_BootstrapRunSkipsPull(t *testing.T) {
@@ -438,9 +507,9 @@ func TestE2E_RefusedStateFileDeploysNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read state: %v", err)
 	}
-	newer := []byte(strings.Replace(string(recorded), "version: 2", "version: 99", 1))
+	newer := []byte(strings.Replace(string(recorded), "version: 3", "version: 99", 1))
 	if string(newer) == string(recorded) {
-		t.Fatalf("state.yaml carries no `version: 2` line:\n%s", recorded)
+		t.Fatalf("state.yaml carries no `version: 3` line:\n%s", recorded)
 	}
 	if err := os.WriteFile(statePath, newer, 0o644); err != nil {
 		t.Fatalf("write state: %v", err)

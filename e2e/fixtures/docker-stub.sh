@@ -25,6 +25,16 @@ case " $* " in
     ;;
 esac
 
+# Own healthcheck of a running container without a health value (ADR-0072): STUB_DOCKER_HEALTHCHECK for every
+# inspected id, default none.
+case " $* " in
+  *" inspect --format {{json .Config.Healthcheck}} -- "*)
+    shift 4
+    for _ in "$@"; do printf '%s\n' "${STUB_DOCKER_HEALTHCHECK:-null}"; done
+    exit 0
+    ;;
+esac
+
 # Readiness wait (ADR-0072): STUB_DOCKER_READINESS_FILE answers `compose ps --all`; absent means empty, i.e. ready.
 if [ -n "$STUB_DOCKER_READINESS_FILE" ] && [ -f "$STUB_DOCKER_READINESS_FILE" ]; then
   case " $* " in

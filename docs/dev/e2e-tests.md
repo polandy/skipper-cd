@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P31 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P42 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -180,6 +180,8 @@ binary):
   - `STUB_DOCKER_READINESS_FILE=<path>` → once the file exists, answers the
     readiness wait's `compose ps --all` with its JSON lines; absent, the read is
     empty and counts as ready (P26).
+  - `STUB_DOCKER_HEALTHCHECK=<json>` → the healthcheck `docker inspect` reports
+    for a running container without a health value; default none (P42).
 - **Failure attachments.** A failed test attaches the instance's stdout/stderr
   (`skipper-output`) *and* the UI's own diagnostics (`ui-notes`, read from
   `window.__uiNotes`). Both are collected **after** the test finishes, never
@@ -455,6 +457,14 @@ UI suite reuses.
   `reconcile_interval_seconds: 1`, a push without webhook and the stub's `up`
   held, SIGINT arrives; once skipper waits for the deploy the `up` is released,
   skipper exits cleanly and `state.yaml` records the new compose hash.
+- **P41 — A changed network recreates the containers** (ADR-0078): a push that
+  only changes the `subnet` of the stack's own network runs `up` with
+  `--force-recreate` and ends in `success`; the image bump pushed after it runs
+  a plain `up`.
+- **P42 — A crash loop with a healthcheck is no success** (ADR-0072): the
+  readiness read lists the container as `running` without a health value while
+  the container has a healthcheck (`STUB_DOCKER_HEALTHCHECK`); after the 1s
+  budget the deploy is `failed` (`still starting`) and held, with no `success`.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 

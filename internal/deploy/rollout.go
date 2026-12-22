@@ -39,6 +39,8 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		rolled[s] = true
 	}
 
+	state.upStarting(run.stack.Name, run.commit)
+
 	// Non-rolled services first, so a canary's dependencies are up.
 	if nonRolled := cf.servicesExcept(rolled); len(nonRolled) > 0 {
 		upArgs := append([]string{"up", "-d", "--remove-orphans", "--"}, nonRolled...)

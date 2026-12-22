@@ -53,6 +53,9 @@ func (d *Deployer) awaitReady(ctx context.Context, run stackRun, services ...str
 				return failure
 			}
 			if waiting == "" {
+				waiting = d.missingHealth(ctx, lines)
+			}
+			if waiting == "" {
 				return nil
 			}
 			pending = waiting
@@ -92,6 +95,51 @@ func readinessOf(lines []containerLine) (waiting string, failure error) {
 		}
 	}
 	return waiting, nil
+}
+
+// healthcheckFormat prints one line of JSON per inspected container, "null" without a healthcheck.
+const healthcheckFormat = "{{json .Config.Healthcheck}}"
+
+// missingHealth names a running container that has a healthcheck but no health value, which compose reports for a moment of every restart; "" when there is none.
+func (d *Deployer) missingHealth(ctx context.Context, lines []containerLine) string {
+	var ids []string
+	for _, c := range lines {
+		if c.ID != "" && c.Health == "" && strings.EqualFold(c.State, containerStateRunning) {
+			ids = append(ids, c.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	out, err := d.outputter.Output(ctx, "", "docker", append([]string{"inspect", "--format", healthcheckFormat, "--"}, ids...)...)
+	if err != nil {
+		return fmt.Sprintf("read container healthchecks: %v", err)
+	}
+	checks, err := parseComposeJSON[*struct {
+		Test []string `json:"Test"`
+	}](out)
+	if err != nil {
+		return fmt.Sprintf("read container healthchecks: %v", err)
+	}
+	if len(checks) != len(ids) {
+		return fmt.Sprintf("read container healthchecks: got %d of %d", len(checks), len(ids))
+	}
+	for i, hc := range checks {
+		if hc != nil && len(hc.Test) > 0 && hc.Test[0] != "NONE" {
+			return fmt.Sprintf("container %s reports no health yet", containerName(lines, ids[i]))
+		}
+	}
+	return ""
+}
+
+// containerName returns the name of the container with the given ID.
+func containerName(lines []containerLine, id string) string {
+	for _, c := range lines {
+		if c.ID == id {
+			return firstNonEmpty(c.Name, c.Service)
+		}
+	}
+	return id
 }
 
 // stillStartingError makes an undecided wait the deploy's failure: held, never rolled back, with how to release it and the likely timeout shortfall.
