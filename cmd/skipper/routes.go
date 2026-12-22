@@ -36,6 +36,7 @@ func metricsMux() *http.ServeMux {
 type webhookDeps struct {
 	icons           *iconResolver
 	runCtx          context.Context
+	serveCtx        context.Context // ends when the servers stop serving
 	cfg             *config.Config
 	stacks          func() []config.Stack
 	deployer        *deploy.Deployer
@@ -126,7 +127,7 @@ func webhookHandler(d webhookDeps) http.Handler {
 		registerIconRoutes(mux, d.icons)
 		registerAutosyncRoutes(mux, d.autosync)
 		registerRetryRoute(mux, d.deployer, d.autosync.trigger)
-		registerContainerLogRoutes(mux, d.cfg, d.deployer, d.healthPoller)
+		registerContainerLogRoutes(d.serveCtx, mux, d.cfg, d.deployer, d.healthPoller)
 	}
 	return mainHandler(core, mux, d.cfg.AllowedHosts)
 }
@@ -241,13 +242,23 @@ func registerRetryRoute(mux *http.ServeMux, deployer *deploy.Deployer, trigger f
 	mux.Handle("POST /api/stacks/{stack}/retry", ui.RequireSameOrigin(ui.RetryHandler(deployer.RequestRetry, trigger)))
 }
 
+// endingWith also cancels each request's context when ctx ends, which Server.Shutdown alone does not.
+func endingWith(ctx context.Context, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqCtx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		defer context.AfterFunc(ctx, cancel)()
+		h.ServeHTTP(w, r.WithContext(reqCtx))
+	})
+}
+
 // registerContainerLogRoutes wires the live container-log stream (ADR-0037); skipped without a health poller.
-func registerContainerLogRoutes(mux *http.ServeMux, cfg *config.Config, deployer *deploy.Deployer, hp *health.Poller) {
+func registerContainerLogRoutes(serveCtx context.Context, mux *http.ServeMux, cfg *config.Config, deployer *deploy.Deployer, hp *health.Poller) {
 	if hp == nil {
 		return
 	}
 	h := containerlogs.Handler(containerlogs.ExecStreamer{}, containerLogResolver{cfg: cfg, deployer: deployer, health: hp})
-	mux.Handle("GET /api/container-logs/{stack}", h)
+	mux.Handle("GET /api/container-logs/{stack}", endingWith(serveCtx, h))
 }
 
 // stateSnapshot gathers the initial SSE state burst a newly connected client receives.

@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+
+	"github.com/polandy/skipper-cd/internal/command"
 )
 
 // maxLogLine guards against output that never emits a newline.
@@ -17,12 +19,13 @@ type LogStreamer interface {
 	Stream(ctx context.Context, dir string, env []string, name string, args []string, onLine func(line string)) error
 }
 
-// ExecStreamer is the os/exec LogStreamer; cancelling ctx kills the child.
+// ExecStreamer is the os/exec LogStreamer; cancelling ctx kills the child's process group.
 type ExecStreamer struct{}
 
 // Stream implements LogStreamer.
 func (ExecStreamer) Stream(ctx context.Context, dir string, env []string, name string, args []string, onLine func(string)) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	command.KillGroupOnCancel(cmd)
 	cmd.Dir = dir
 	cmd.Env = env
 

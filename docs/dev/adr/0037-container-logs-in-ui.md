@@ -52,7 +52,7 @@ package is `internal/containerlogs`, not `internal/logs` (too close to
 Only one log can be open in the UI at a time: opening a log closes any other
 open one. So a viewer holds **at most one** `docker compose logs --follow`
 child. This removes any need for a concurrent-stream limit or queue — the old
-stream's context is cancelled (killing its child) the moment a new log opens.
+stream's context is cancelled (killing its process group) the moment a new log opens.
 
 ### Streaming seam: a consumer-side interface, not a change to `command.Runner`
 
@@ -91,11 +91,12 @@ line with its service.
   (`CurrentStacks`, discovery-aware — Invariant 8); `{service}` must appear in
   the stack's current health snapshot; `tail` is clamped. Anything else → 404.
   Nothing user-supplied reaches the argv unvalidated.
-- **Disconnect** cancels the request context, which kills the child (context
-  exec) — no orphaned `logs -f`.
-- **Shutdown** never blocks on a log stream: the child is tied to the request
-  context and abandoned, consistent with the "never block shutdown on a child"
-  rule (ADR-0014). Read-only — no interaction with the deploy mutex or state.
+- **Disconnect** cancels the request context, which kills the child's whole
+  process group (`docker compose` is a plugin process below `docker`) — no
+  orphaned `logs -f`.
+- **Shutdown** also cancels open log requests and so kills their groups, which
+  no longer receive a terminal's Ctrl-C. Read-only — no interaction with the
+  deploy mutex or state.
 - **Reconnect**: EventSource reconnects automatically; the client passes the
   last seen timestamp so the server resumes with `--since <ts>`, avoiding a
   re-replayed backlog and duplicate lines.

@@ -323,6 +323,7 @@ func main() {
 	metricsServer := startServer("metrics", cfg.MetricsAddr(), metricsMux(), serverFail)
 	webhookServer := startServer("webhook", cfg.ListenAddr(), webhookHandler(webhookDeps{
 		runCtx:          runCtx,
+		serveCtx:        signalCtx,
 		icons:           icons,
 		cfg:             cfg,
 		stacks:          views.effective,
