@@ -73,3 +73,28 @@ Dependabot (`.github/dependabot.yml`) watches Go modules, Actions, the Dockerfil
 - **vendor-check** scopes its `git diff` to `go.mod`, `go.sum`, and `vendor/`
   (CI runs it on a clean checkout), so it still passes with unrelated
   uncommitted edits while you work.
+
+## How a change gets to main
+
+How a change gets from an idea to `main`. These rules exist because several sessions may work this repo in parallel.
+
+- **An ADR describes the current decision only.** A change is edited into its ADR, never stacked as an amendment section; git keeps the history. Docs describe the current target state, and what is no longer current is deleted.
+- **Releases are bundled weekly**, not cut per merge.
+
+- **Never commit or push to `main`.** Every change starts as a branch in **its own git worktree** (`.claude/worktrees/<name>/`) — a shared checkout gets its branch swapped underneath a concurrent session, mixing two features' uncommitted work. Push the branch, open a PR, let CI run.
+- **The shell's working directory is the real hazard**, not intent: one `cd` into the main checkout persists for every later command, so a later `git commit && git push` silently lands there. Compare against main with `git -C` / `git show main:<path>` instead of `cd`, and check `git branch --show-current` immediately before any commit or push.
+- **Merging is a separate, explicitly-granted step.** "Open a PR", "commit", "push" authorise the branch — never the merge. Green CI is the default stopping point: stop there and wait. Permission to merge one PR never carries to the next.
+- **Merge style** (once granted): squash with a hand-written Conventional Commit `--subject`/`--body`, not the auto-generated message. Then delete the worktree and the local branch right away (`git worktree remove …` → `git branch -D …`; `-d` refuses a squash-merged branch), as part of the merge — not a later cleanup round.
+- **PR title and body are checked** by the `pr-meta` workflow (`make check-pr`, rules in "PR title and body check" above): Conventional title, a real body, `BREAKING CHANGE:` for `!`, an image when a UI source changes, and the mapped document (`docs/dev/docs-duty.json`) changes with its code path or the body carries `Docs-Unchanged: <reason>`.
+- **Every PR is reviewed by a fresh agent, never the author's session**: the `pr-review` skill (`.claude/skills/pr-review/`) runs in a forked context (`context: fork`) that sees `CLAUDE.md` and the PR, not the author's conversation, and hunts for real findings rather than rubber-stamping. Invoke it with the PR number; it reports findings and posts the verdict but never edits the branch — the author fixes and pushes.
+- **One PR carries the whole feature**: implementation + tests + its spec/ADR + its UI surface. Don't merge a spec- or ADR-only PR ahead of the code (a decision documented on `main` with nothing running behind it drifts), and don't defer the UI to a follow-up.
+- **New ADR only for a real tradeoff** — an alternative that was considered and rejected, or a non-obvious consequence a future reader needs. A purely additive, mechanical config field is a `docs/user/configuration.md` entry plus a code comment, not an ADR.
+- **"Next free" identifiers are a race**: ADR numbers (`docs/dev/adr/NNNN-*.md`) and e2e mask letters (`e2e/ui/tests/uX-*.spec.ts` + its `UXn` test IDs + the `docs/dev/e2e-tests.md` section) can be claimed by two open branches at once. Pick against live state — `git fetch` plus open branches, open PRs, and sibling worktrees — and re-check after merging the base branch in, because a PR that sat open can have its number taken.
+- **CI is the source of truth for the heavy layers.** Always verify the cheap ones locally (`go build/vet/test`, the Go-level `make e2e`), then push. The strict MkDocs build belongs to CI — don't run it locally. `make e2e-ui` is worth running locally on a machine with the headroom for it (an Apple-silicon laptop); on a small or shared host, skip it and let the `e2e-ui` job report. Pixel comparisons (`RUN_SNAPSHOTS=1`) still need the pinned container to match CI's rendering.
+
+### UI changes
+
+- Start from a **clickable mockup** built with the app's own tokens (`internal/ui/static/app.css`) when the feature is still a prose idea — the feel of an interaction can't be reviewed from a description.
+- The rendered UI gets **eyeballed manually before the e2e test is finalized**, so a layout still in flux doesn't get locked into assertions and snapshots. Implement + update `UI_SPEC.md` → hand over for the manual look → then write the mask.
+- **Never assert what the UI renders by reading CSS.** Specificity reasoning misses per-property cascade and pseudo-element budgets. Look at pixels: a committed snapshot PNG, or `make ui-preview`.
+- A UI PR **shows its change as rendered screenshots**, not prose. Keep them cheap so the repo doesn't grow: 1x (not 2x), `pngquant`ed (~45 KB), 2–3 images cropped to what changed, hosted on a throwaway `assets/pr-<n>-*` branch that is deleted at merge.
