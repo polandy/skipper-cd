@@ -1,6 +1,7 @@
 package command
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -134,5 +135,23 @@ func TestLineWriter_WriteNeverReturnsError(t *testing.T) {
 	}
 	if n != 5 {
 		t.Errorf("expected full write of 5 bytes, got %d", n)
+	}
+}
+
+// The sink feeds the published log and the error tail; see ADR-0070.
+func TestLineWriter_WithholdsAnEnvFilesContent(t *testing.T) {
+	sink := &recordingSink{}
+	w := &lineWriter{sink: sink, cmd: "docker", stream: "stderr"}
+
+	_, _ = w.Write([]byte("failed to read /srv/.env: line 1: unterminated quoted value \"Zx9-invented\nZx9-continued\n"))
+	_ = w.Close()
+
+	want := []string{"failed to read /srv/.env: line 1: unterminated quoted value"}
+	var got []string
+	for _, c := range sink.all() {
+		got = append(got, c.line)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
 	}
 }
