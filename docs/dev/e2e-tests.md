@@ -2604,6 +2604,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P37** | `TestE2E_MCPExplainsAHeldChange` | `mcp_test.go` |
 | **P38** | `TestE2E_RefusedStateFileDeploysNothing` | `pipeline_test.go` |
 | **P39** | `TestE2E_MovedRepoDirDoesNotRedeploy` | `pipeline_test.go` |
+| **P40** | `TestE2E_ShutdownDrainsReconcileDeploy` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 
