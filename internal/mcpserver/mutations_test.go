@@ -44,6 +44,21 @@ func toolNames(t *testing.T, h *harness) []string {
 	return names
 }
 
+func TestTools_DeployDescriptionSaysEveryDiffIsMasked(t *testing.T) {
+	res, err := connect(t, scenario(), nil).session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(res.Tools, func(tool *mcp.Tool) bool { return tool.Name == "skipper_deploy" })
+	if i < 0 {
+		t.Fatal("skipper_deploy is not listed")
+	}
+	const want = "env files show keys only, other files hide the values of secret-named keys"
+	if got := res.Tools[i].Description; !strings.Contains(got, want) {
+		t.Errorf("description = %q, want it to say %q", got, want)
+	}
+}
+
 func TestMutations_NotRegisteredWithoutAllowMutations(t *testing.T) {
 	h := connect(t, scenario(), nil)
 	names := toolNames(t, h)

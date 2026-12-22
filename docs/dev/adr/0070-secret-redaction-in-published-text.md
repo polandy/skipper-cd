@@ -61,7 +61,8 @@ verbatim, so one that looks like a YAML block header is masked like any other.
 In any other file
 the value of a key that names a secret by the rule above is replaced, in
 `KEY=value`, `KEY: value` and JSON form; a value spanning lines or starting
-below its key (an open quote, a YAML block scalar, a plain scalar or a list) is
+below its key (an open quote, a value in triple quotes, a YAML block scalar, a
+plain scalar or a list) is
 replaced line by line, and so is a service's list of `secrets:` names. Switches
 and plain variable references stay readable.
 A hunk may start inside such a value, so the old and the new file are replayed up

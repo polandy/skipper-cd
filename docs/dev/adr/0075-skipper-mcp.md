@@ -41,8 +41,8 @@ held change, the autosync override) come later behind `--allow-mutations` and
 elicitation; a rollback or redeploy tool never comes, since skipper deploys
 only from Git (the scope rule in CLAUDE.md).
 
-**A second redaction line.** skipper masks env values and URL credentials in
-what it publishes (ADR-0070). skipper-mcp runs every free-text field through
+**A second redaction line.** skipper masks secrets in what it publishes, every
+diff included (ADR-0070). skipper-mcp runs every free-text field through
 `redact.FreeText` again: URL userinfo, private-key PEM blocks, `Bearer`/`Basic`
 credentials, known token formats and `key=value` pairs whose key names a
 secret. A non-secret pair does not hide a secret pair inside its value
