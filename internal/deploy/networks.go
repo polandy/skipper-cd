@@ -7,12 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/polandy/skipper-cd/internal/compose"
-	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
@@ -22,22 +20,53 @@ const defaultNetwork = "default"
 // networkDefinitions maps each network the stack owns to its definitions with variables substituted.
 type networkDefinitions map[string][]any
 
-// possiblyRunningCommits returns the commits whose version the containers may run: the stack's base, plus a held change's that was not cleanly rolled back.
-// A retry (fingerprint is the held change's) of a version left running names only that version: it may be healthy by now and must not be recreated.
-func (s *persistedState) possiblyRunningCommits(stack, fingerprint string) []string {
-	h, held := s.heldFor(stack)
-	leftRunning := held && h.Attempts == 0 && (h.Status == events.StatusFailed || h.Status == events.StatusRolledBackUnhealthy)
-	if leftRunning && s.Unrestored[stack] && h.Fingerprint == fingerprint {
-		return slices.DeleteFunc([]string{h.Commit}, func(c string) bool { return c == "" })
+// possiblyRunningCommits returns the commits whose version the containers may run; the stack's base unless an up recorded otherwise.
+func (s *persistedState) possiblyRunningCommits(stack string) []string {
+	if commits := s.PossiblyRunning[stack]; len(commits) > 0 {
+		return commits
 	}
-	var commits []string
 	if base := s.baseCommitFor(stack); base != "" && len(s.hashesFor(stack)) > 0 {
-		commits = append(commits, base)
+		return []string{base}
 	}
-	if leftRunning && h.Commit != "" && !slices.Contains(commits, h.Commit) {
-		commits = append(commits, h.Commit)
+	return nil
+}
+
+// upStarting adds commit to what may run: an up that fails or is cut short leaves either version.
+func (s *persistedState) upStarting(stack, commit string) {
+	commits := s.possiblyRunningCommits(stack)
+	if commit == "" || slices.Contains(commits, commit) {
+		return
 	}
-	return commits
+	s.setPossiblyRunning(stack, append(slices.Clone(commits), commit))
+}
+
+// upSucceeded leaves commit as the only version that may run.
+func (s *persistedState) upSucceeded(stack, commit string) {
+	if commit != "" {
+		s.setPossiblyRunning(stack, []string{commit})
+	}
+}
+
+func (s *persistedState) setPossiblyRunning(stack string, commits []string) {
+	if s.PossiblyRunning == nil {
+		s.PossiblyRunning = map[string][]string{}
+	}
+	s.PossiblyRunning[stack] = commits
+}
+
+// runsRecordedVersion ends the entry: the containers run the recorded version, which the base commit names.
+func (s *persistedState) runsRecordedVersion(stack string) {
+	delete(s.PossiblyRunning, stack)
+}
+
+// upStack ups the whole stack and records which version may run afterwards.
+func (d *Deployer) upStack(ctx context.Context, run stackRun, state *persistedState, flags ...string) error {
+	state.upStarting(run.stack.Name, run.commit)
+	if err := d.runDockerCompose(ctx, run, run.upArgs(flags...)...); err != nil {
+		return err
+	}
+	state.upSucceeded(run.stack.Name, run.commit)
+	return nil
 }
 
 // networksChanged reports whether the clone defines a network of the stack differently than one of the commits.
@@ -123,16 +152,16 @@ func (n networkDefinitions) changedFrom(old networkDefinitions) string {
 	return ""
 }
 
-// envMapAt returns the stack's env as of commit ("" is the clone), or today's when an env file cannot be read there.
+// envMapAt returns the stack's env as of commit ("" is the clone); an env file that cannot be read there keeps today's content.
 func (d *Deployer) envMapAt(ctx context.Context, run stackRun, commit string) (map[string]string, error) {
 	if commit != "" {
-		restored, cleanup, err := d.envAtCommit(ctx, run, commit)
+		rs := &envRestore{d: d, commit: commit, keepUnreadable: true}
+		defer rs.cleanup()
+		restored, err := rs.apply(ctx, run)
 		if err != nil {
-			slog.Debug("comparing networks with the current env", "stack", run.stack.Name, "commit", commit, "err", err)
-		} else {
-			defer cleanup()
-			run = restored
+			return nil, err
 		}
+		run = restored
 	}
 	entries, err := d.resolveEnv(run)
 	if err != nil {
@@ -157,9 +186,6 @@ func usesVariables(networks map[string][]any) bool {
 	return false
 }
 
-// variablePattern matches `$$`, `$NAME`, `${NAME}` and `${NAME<op>word}`.
-var variablePattern = regexp.MustCompile(`\$\$|\$([A-Za-z_][A-Za-z0-9_]*)|\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-+?])([^}]*))?\}`)
-
 // substitute returns the YAML value with every scalar as a string and its variables replaced as compose does.
 func substitute(value any, env map[string]string) any {
 	switch v := value.(type) {
@@ -178,25 +204,5 @@ func substitute(value any, env map[string]string) any {
 	case nil:
 		return nil
 	}
-	return variablePattern.ReplaceAllStringFunc(fmt.Sprint(value), func(ref string) string {
-		if ref == "$$" {
-			return "$"
-		}
-		m := variablePattern.FindStringSubmatch(ref)
-		current, set := env[m[1]+m[2]]
-		op, word := m[3], m[4]
-		if strings.HasPrefix(op, ":") {
-			set = current != ""
-		}
-		switch {
-		case strings.HasSuffix(op, "-") && !set:
-			return word
-		case strings.HasSuffix(op, "+"):
-			if set {
-				return word
-			}
-			return ""
-		}
-		return current
-	})
+	return expandVariables(fmt.Sprint(value), env)
 }

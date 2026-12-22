@@ -276,7 +276,10 @@ When a deploy changes the definition of a network the stack owns (for example it
 - `external: true` networks are never touched, and volumes are never removed.
 - A rollback of such a change recreates the containers as well.
 - A [zero-downtime rollout](#zero-downtime-rollout) is not possible in that deploy: the stack is recreated in place, with a short downtime.
-- Not detected: a network value that changes only in a `.env` file or in an env file outside the repo clone. Recreate the stack by hand after such a change (`docker compose up -d --force-recreate`).
+- After a failed deploy, skipper also compares with the failed version while its containers may still run.
+- Not detected, so recreate the stack by hand after such a change (`docker compose up -d --force-recreate`):
+    - a value that changes only in a `.env` file, in the `env_file` of an `include:` entry, or in an env file outside the repo clone;
+    - networks declared in an `include:` from a URL (`https://…`, `oci://…`) or with a variable in its path (`${DIR}/net.yml`).
 
 ## Health-check-gated rollback
 

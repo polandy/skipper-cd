@@ -262,38 +262,120 @@ func TestDeployStack_NetworkChangeReplacesRolloutWithRecreate(t *testing.T) {
 	assertUps(t, env.ups(), recreateUp)
 }
 
-// A failed version left running still holds its network, which the last successful commit does not show.
-func TestDeployStack_RevertOfNetworkLeftRunningRecreatesContainers(t *testing.T) {
-	recorded := composeWithNetworks("nginx:1", subnet("10.1.0.0/24"))
-	failed := composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24")))
+// attempt runs one deploy with the clone at files, committed as sha; fail names the compose subcommand that fails ("" for none).
+func (env *networkEnv) attempt(t *testing.T, sha string, files map[string]string, fail string) error {
+	t.Helper()
+	env.reader.head = sha
+	env.commit(sha, files)
+	for name, content := range files {
+		writeFile(t, filepath.Join(env.dir, name), content)
+	}
+	env.runner.calls = nil
+	env.runner.errOnCommand = fail
+	if h, ok := env.state.heldFor("web"); ok {
+		h.RetryAt = time.Unix(1, 0) // due, so the same inputs are tried again like by an operator's retry
+		env.state.hold("web", h)
+	}
+	return env.deploy(t)
+}
 
-	t.Run("fix with another change", func(t *testing.T) {
-		env := newNetworkEnv(t, composeOnly(recorded), composeOnly(composeWithNetworks("nginx:2", subnet("10.1.0.0/24"))))
-		env.commit("failed-sha", failed)
-		env.state.hold("web", heldChange{Fingerprint: "failed", Status: events.StatusFailed, Commit: "failed-sha"})
-		if err := env.deploy(t); err != nil {
+// A failed version left running still holds its network, whatever fails or is reverted after it.
+func TestDeployStack_NetworkOfVersionLeftRunningIsRemembered(t *testing.T) {
+	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
+	leftRunning := composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24")))
+	fix := composeOnly(composeWithNetworks("nginx:2", subnet("10.1.0.0/24")))
+	setup := func(t *testing.T) *networkEnv {
+		t.Helper()
+		env := newNetworkEnv(t, recorded, recorded)
+		env.recordCurrent(t)
+		env.state.recordImages("web", serviceImageByName{"app": "nginx:1"})
+		env.stack.Rollback = rollbackPolicy(config.RollbackNever)
+		if err := env.attempt(t, "a-sha", leftRunning, "up"); !errors.Is(err, ErrNewVersionFailed) {
+			t.Fatalf("setup: want the failed version left running, got %v", err)
+		}
+		return env
+	}
+
+	t.Run("fix", func(t *testing.T) {
+		env := setup(t)
+		if err := env.attempt(t, "b-sha", fix, ""); err != nil {
 			t.Fatal(err)
 		}
 		assertUps(t, env.ups(), recreateUp)
 	})
+	t.Run("plain revert", func(t *testing.T) {
+		env := setup(t)
+		if err := env.attempt(t, "b-sha", recorded, ""); err != nil {
+			t.Fatal(err)
+		}
+		assertUps(t, env.ups(), recreateUp)
+	})
+	t.Run("retry after a failure before start", func(t *testing.T) {
+		env := setup(t)
+		if err := env.attempt(t, "b-sha", fix, "pull"); err == nil {
+			t.Fatal("setup: the pull must fail")
+		}
+		if err := env.attempt(t, "b-sha", fix, ""); err != nil {
+			t.Fatal(err)
+		}
+		assertUps(t, env.ups(), recreateUp)
+	})
+	t.Run("revert after a failure before start", func(t *testing.T) {
+		env := setup(t)
+		if err := env.attempt(t, "b-sha", fix, "pull"); err == nil {
+			t.Fatal("setup: the pull must fail")
+		}
+		if err := env.attempt(t, "c-sha", recorded, ""); err != nil {
+			t.Fatal(err)
+		}
+		assertUps(t, env.ups(), recreateUp)
+	})
+	t.Run("next deploy after the fix", func(t *testing.T) {
+		env := setup(t)
+		if err := env.attempt(t, "b-sha", fix, ""); err != nil {
+			t.Fatal(err)
+		}
+		env.state.advanceCommitBases("b-sha")
+		next := composeOnly(composeWithNetworks("nginx:3", subnet("10.1.0.0/24")))
+		if err := env.attempt(t, "c-sha", next, ""); err != nil {
+			t.Fatal(err)
+		}
+		assertUps(t, env.ups(), plainUp)
+	})
+}
 
-	for name, tt := range map[string]struct {
-		status events.Status
-		want   []string
-	}{
-		"plain revert, left running": {events.StatusFailed, recreateUp},
-		"plain revert, rolled back":  {events.StatusRolledBack, plainUp},
-	} {
-		t.Run(name, func(t *testing.T) {
-			env := newNetworkEnv(t, composeOnly(recorded), composeOnly(recorded))
-			env.commit("failed-sha", failed)
-			env.recordCurrent(t)
-			env.state.hold("web", heldChange{Fingerprint: "failed", Status: tt.status, Commit: "failed-sha"})
-			if err := env.deploy(t); err != nil {
-				t.Fatal(err)
-			}
-			assertUps(t, env.ups(), tt.want)
-		})
+func TestDeployStack_RevertOfRolledBackNetworkChangeRecreatesNothing(t *testing.T) {
+	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
+	env := newNetworkEnv(t, recorded, recorded)
+	env.recordCurrent(t)
+	env.stack.Hooks.PostDeploy = []string{"false"}
+	env.runner.failFn = func(_ string, args []string) error {
+		if !slices.Contains(args, "compose") {
+			return errors.New("hook failed")
+		}
+		return nil
+	}
+	changed := composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24")))
+	if err := env.attempt(t, "a-sha", changed, ""); !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("setup: want a rollback, got %v", err)
+	}
+	if err := env.attempt(t, "b-sha", recorded, ""); err != nil {
+		t.Fatal(err)
+	}
+	assertUps(t, env.ups(), plainUp)
+}
+
+// An up that failed, or was cut short by a shutdown, may or may not have replaced the network.
+func TestDeployStack_FailedUpLeavesBothVersionsPossiblyRunning(t *testing.T) {
+	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
+	env := newNetworkEnv(t, recorded, recorded)
+	env.recordCurrent(t)
+	changed := composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24")))
+	if err := env.attempt(t, "a-sha", changed, "up"); err == nil {
+		t.Fatal("setup: the up must fail")
+	}
+	if got, want := env.state.possiblyRunningCommits("web"), []string{"old-sha", "a-sha"}; !slices.Equal(got, want) {
+		t.Errorf("possibly running = %v, want %v", got, want)
 	}
 }
 
@@ -310,11 +392,11 @@ func (env *networkEnv) recordCurrent(t *testing.T) {
 func TestHealStack_RecreatesContainersAfterAFailedRollbackOfANetworkChange(t *testing.T) {
 	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
 	for name, tt := range map[string]struct {
-		status events.Status
-		want   bool
+		running []string
+		want    bool
 	}{
-		"failed rollback":     {events.StatusFailed, true},
-		"successful rollback": {events.StatusRolledBack, false},
+		"failed rollback":     {[]string{"old-sha", "failed-sha"}, true},
+		"successful rollback": {nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := newNetworkEnv(t, recorded, recorded)
@@ -322,7 +404,9 @@ func TestHealStack_RecreatesContainersAfterAFailedRollbackOfANetworkChange(t *te
 			failed := composeWithNetworks("nginx:1", subnet("10.2.0.0/24"))
 			env.commit("failed-sha", composeOnly(failed))
 			writeFile(t, filepath.Join(env.dir, "docker-compose.yml"), failed)
-			env.state.hold("web", heldChange{Fingerprint: "failed", Status: tt.status, Commit: "failed-sha"})
+			if tt.running != nil {
+				env.state.PossiblyRunning = map[string][]string{"web": tt.running}
+			}
 			stateDir := t.TempDir()
 			if err := saveDeployState(stateDir, env.state); err != nil {
 				t.Fatal(err)
@@ -341,32 +425,38 @@ func TestHealStack_RecreatesContainersAfterAFailedRollbackOfANetworkChange(t *te
 			if got := slices.Contains(ups[0], "--force-recreate"); got != tt.want {
 				t.Errorf("heal up = %v, want --force-recreate: %v", ups[0], tt.want)
 			}
+			healed, err := loadPersistedDeployState(stateDir, env.baseDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := healed.possiblyRunningCommits("web"); !slices.Equal(got, []string{"old-sha"}) {
+				t.Errorf("possibly running after the heal = %v, want the deployed version", got)
+			}
 		})
 	}
 }
 
 // A still-starting version is retried once healthy, so the retry must leave its containers alone.
-func TestDeployStack_RetryOfNetworkChangeLeftRunningRecreatesNothing(t *testing.T) {
+func TestDeployStack_RetryOfNetworkChangeLeftRunning(t *testing.T) {
 	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
 	changed := composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24")))
 	for name, tt := range map[string]struct {
-		unrestored bool
-		want       []string
+		failOn string
+		want   []string
 	}{
-		"left running":    {true, plainUp},
-		"failed rollback": {false, recreateUp},
+		"up done, a later step failed": {"hook", plainUp},
+		"up failed":                    {"up", recreateUp},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := newNetworkEnv(t, recorded, changed)
-			env.commit("failed-sha", changed)
-			prep, err := New(Config{}).prepareStackRun(context.Background(), env.stack, env.baseDir, "", nil)
-			if err != nil {
-				t.Fatal(err)
+			env := newNetworkEnv(t, recorded, recorded)
+			env.recordCurrent(t)
+			env.stack.Rollback = rollbackPolicy(config.RollbackNever)
+			env.stack.Hooks.PostDeploy = []string{"hook"}
+			if err := env.attempt(t, "a-sha", changed, tt.failOn); !errors.Is(err, ErrNewVersionFailed) {
+				t.Fatalf("setup: want a failed version left running, got %v", err)
 			}
-			// A due backoff stands in for the operator's retry: both pass isHeld with the same inputs.
-			env.state.hold("web", heldChange{Fingerprint: prep.currentHashes.fingerprint(), Status: events.StatusFailed, Commit: "failed-sha", RetryAt: time.Unix(1, 0)})
-			env.state.recordRestoreOutcome("web", tt.unrestored)
-			if err := env.deploy(t); err != nil {
+			assertUps(t, env.ups(), recreateUp)
+			if err := env.attempt(t, "a-sha", changed, ""); err != nil {
 				t.Fatal(err)
 			}
 			assertUps(t, env.ups(), tt.want)
@@ -388,6 +478,19 @@ func TestDeployStack_NetworkChangeWithNewEnvFileRecreatesContainers(t *testing.T
 	assertUps(t, env.ups(), recreateUp)
 }
 
+// One env file the old commit does not have must not hide what the others held there.
+func TestDeployStack_AddedEnvFileDoesNotHideAChangeInAnother(t *testing.T) {
+	compose := composeWithNetworks("nginx:1", subnet("${SUBNET}"))
+	env := newNetworkEnv(t,
+		map[string]string{"docker-compose.yml": compose, "net.env": "SUBNET=10.1.0.0/24\n"},
+		map[string]string{"docker-compose.yml": compose, "net.env": "SUBNET=10.2.0.0/24\n", "added.env": "TZ=UTC\n"})
+	env.stack.EnvFiles = []string{filepath.Join(env.dir, "net.env"), filepath.Join(env.dir, "added.env")}
+	if err := env.deploy(t); err != nil {
+		t.Fatal(err)
+	}
+	assertUps(t, env.ups(), recreateUp)
+}
+
 func TestSubstitute_ReplacesVariablesLikeCompose(t *testing.T) {
 	env := map[string]string{"SET": "x", "EMPTY": ""}
 	for in, want := range map[string]string{
@@ -403,6 +506,14 @@ func TestSubstitute_ReplacesVariablesLikeCompose(t *testing.T) {
 		"${EMPTY:+alt}": "",
 		"${EMPTY+alt}":  "alt",
 		"${UNSET+alt}":  "",
+
+		"${UNSET:-${SET}}":             "x",
+		"${UNSET:-$SET}/24":            "x/24",
+		"${UNSET:-${EMPTY:-${SET}}}.1": "x.1",
+		"${SET:+a${SET}b}":             "axb",
+		"${UNSET:-$${SET}}":            "${SET}",
+		"${SET":                        "${SET",
+		"${1}$":                        "${1}$",
 	} {
 		if got := substitute(in, env); got != want {
 			t.Errorf("substitute(%q) = %q, want %q", in, got, want)

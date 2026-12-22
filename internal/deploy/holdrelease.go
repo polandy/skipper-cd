@@ -37,13 +37,15 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 // settleReleasedHold converges a reverted but still held stack before releasing the hold; a failed converge keeps it. Reports whether it emitted the terminal event.
 func (d *Deployer) settleReleasedHold(ctx context.Context, prep stackPrep, state *persistedState) (emitted bool, err error) {
 	name := prep.run.stack.Name
-	prep.run.recreateContainers = d.networksChanged(ctx, prep.run, state.possiblyRunningCommits(name, prep.currentHashes.fingerprint()))
+	prep.run.recreateContainers = d.networksChanged(ctx, prep.run, state.possiblyRunningCommits(name))
 	changes, running, err := d.convergeToRecorded(ctx, prep)
 	if err != nil {
+		state.upStarting(name, state.baseCommitFor(name)) // the failed up may have applied it
 		d.emitDeployFailure(name, 0, err, changeSet{})
 		return true, err
 	}
 	state.release(name)
+	state.runsRecordedVersion(name)
 	state.recordRunningImages(name, running)
 	if len(changes) == 0 {
 		return false, nil

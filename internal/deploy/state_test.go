@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -376,7 +377,7 @@ func TestSaveState_StoresRepoRelativeKeysAndVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"version: 2", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
+	for _, want := range []string{"version: 3", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("state file lacks %q:\n%s", want, raw)
 		}
@@ -487,5 +488,48 @@ stacks: {}
 				t.Errorf("unrestored = %v, want %v", state.Unrestored, want)
 			}
 		})
+	}
+}
+
+func TestLoadState_MigratesTheVersionAHoldLeftRunning(t *testing.T) {
+	dir := t.TempDir()
+	writeRawState(t, dir, `version: 2
+last_deployed_commit: base
+stacks:
+  kept: {a: h}
+  failed: {a: h}
+  unhealthy: {a: h}
+  rolled: {a: h}
+  prestart: {a: h}
+  unknown: {a: h}
+held:
+  kept: {fingerprint: f, status: failed, commit: new}
+  failed: {fingerprint: f, status: failed, commit: new}
+  unhealthy: {fingerprint: f, status: rolled_back_unhealthy, commit: new}
+  rolled: {fingerprint: f, status: rolled_back, commit: new}
+  prestart: {fingerprint: f, status: failed, commit: new, attempts: 1}
+  unknown: {fingerprint: f, status: failed}
+unrestored: {kept: true}
+`)
+
+	state, err := loadPersistedDeployState(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"kept": {"new"}, "failed": {"base", "new"}, "unhealthy": {"base", "new"}}
+	if !reflect.DeepEqual(state.PossiblyRunning, want) {
+		t.Errorf("possibly_running = %v, want %v", state.PossiblyRunning, want)
+	}
+}
+
+func TestForgetStack_DropsPossiblyRunning(t *testing.T) {
+	state := newEmptyState()
+	state.upSucceeded("web", "a")
+	state.upSucceeded("db", "b")
+
+	state.forgetStack("web")
+
+	if want := map[string][]string{"db": {"b"}}; !reflect.DeepEqual(state.PossiblyRunning, want) {
+		t.Errorf("possibly_running = %v, want only the remaining stack %v", state.PossiblyRunning, want)
 	}
 }

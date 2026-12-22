@@ -252,6 +252,7 @@ type stackRun struct {
 	composePath string   // compose file, always from the repo clone
 	projectDir  string   // --project-directory; "" = compose file's own dir
 	baseEnv     []string // os.Environ() + vars_file (env_files are added per call)
+	commit      string   // commit the applied version is from; "" when unknown
 	varsFile    string   // vars_file baseEnv was built from; rollback restores it (ADR-0077)
 
 	// extraComposeFiles are further -f files; only the apply sets one, to pin build contexts.
