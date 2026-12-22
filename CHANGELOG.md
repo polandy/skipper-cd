@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.39.0](https://github.com/polandy/skipper-cd/compare/v0.38.0...v0.39.0) (2026-12-22)
+
+
+### Features
+
+* **state:** record stacks whose failed version was left running ([#550](https://github.com/polandy/skipper-cd/issues/550)) ([7ff81ab](https://github.com/polandy/skipper-cd/commit/7ff81ab7267344543a7ce57b343d7925234896fe))
+
+
+### Bug Fixes
+
+* **command:** kill a timed-out command together with its children ([#554](https://github.com/polandy/skipper-cd/issues/554)) ([cef7ac2](https://github.com/polandy/skipper-cd/commit/cef7ac2ebf0f2264c23a644f8939a19f7354f7ed))
+* **logging:** drop the self-heal message keys nothing logs ([#555](https://github.com/polandy/skipper-cd/issues/555)) ([42af7a1](https://github.com/polandy/skipper-cd/commit/42af7a1a3544ca3dfa44ba5753204ce760133f86))
+* **reconcile:** drain a reconcile-started deploy and stop a cancelled run cleanly ([#556](https://github.com/polandy/skipper-cd/issues/556)) ([f676af9](https://github.com/polandy/skipper-cd/commit/f676af9665df6de80f0d1a19b741f82dfcccf62a))
+* **selfheal:** leave a version alone whose rollback was skipped ([#552](https://github.com/polandy/skipper-cd/issues/552)) ([4dcaf60](https://github.com/polandy/skipper-cd/commit/4dcaf60f4e23ff92aa9576ab9ad02ef1a46964fa))
+
 ## [0.38.0](https://github.com/polandy/skipper-cd/compare/v0.37.1...v0.38.0) (2026-12-21)
 
 
