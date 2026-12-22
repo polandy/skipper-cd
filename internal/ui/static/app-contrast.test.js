@@ -227,13 +227,22 @@ test('each health colour is assigned to --hc by exactly one rule', () => {
 test('the health map is one grouped rule over every health surface', () => {
   const m = css.match(/:is\(([^)]*)\)\[data-health="healthy"\]\s*\{\s*--hc/);
   assert.ok(m, 'no grouped :is(...)[data-health="healthy"] { --hc } rule');
-  for (const sel of ['.health-pill', '.bi-dot', '.health-panel', '.hp-status', '.hp-phase', '.hp-strip span']) {
+  for (const sel of [
+    '.health-pill',
+    '.bi-dot',
+    '.health-panel',
+    '.hp-status',
+    '.hp-phase',
+    '.hp-strip span',
+  ]) {
     assert.ok(m[1].includes(sel), `${sel} missing from the health map`);
   }
 });
 
 test('no status colour class .badge-<status> remains in the stylesheet', () => {
-  const left = [...css.matchAll(/\.badge-([a-z_]+)/g)].map((x) => x[1]).filter((n) => n !== 'ico' && n !== 'lbl');
+  const left = [...css.matchAll(/\.badge-([a-z_]+)/g)]
+    .map((x) => x[1])
+    .filter((n) => n !== 'ico' && n !== 'lbl');
   assert.deepEqual(left, []);
 });
 
@@ -241,7 +250,8 @@ test('badge, status chip and event row take --st from the one status map', () =>
   const map = css.match(/\{\s*--st:\s*var\(--danger\);\s*--st-text/);
   assert.ok(map, 'the danger group of the map sets --st and --st-text together');
   const sel = css.match(/([^{}]*)\{\s*--st:\s*var\(--danger\)/)[1];
-  for (const c of ['.badge', '.status-chip', '.event-row']) assert.ok(sel.includes(c), `${c} not in the status map`);
+  for (const c of ['.badge', '.status-chip', '.event-row'])
+    assert.ok(sel.includes(c), `${c} not in the status map`);
 });
 
 // S5 token floor: shadows, z-index, durations and reduced motion are tokens.
@@ -258,7 +268,9 @@ test('marker exists, so the scan covers the rules', () => {
 });
 
 test('every elevation shadow is a --shadow-* token (inset bars, rings and glows are not elevation)', () => {
-  const elevation = hits(/box-shadow:/).filter((l) => !/box-shadow:\s*(var\(|none|inset |0 0 )/.test(l));
+  const elevation = hits(/box-shadow:/).filter(
+    (l) => !/box-shadow:\s*(var\(|none|inset |0 0 )/.test(l),
+  );
   assert.deepEqual(elevation, []);
 });
 
@@ -267,12 +279,16 @@ test('no z-index literal', () => {
 });
 
 test('no duration literal in a transition or a one-shot animation', () => {
-  const lit = hits(/(transition|animation)[a-z-]*:[^;]*[\d.]+m?s([^a-z]|$)/).filter((l) => !/infinite/.test(l));
+  const lit = hits(/(transition|animation)[a-z-]*:[^;]*[\d.]+m?s([^a-z]|$)/).filter(
+    (l) => !/infinite/.test(l),
+  );
   assert.deepEqual(lit, []);
 });
 
 test('looping pulses use only the four named keyframes', () => {
-  const names = new Set(hits(/animation:[^;]*infinite/).map((l) => l.match(/animation:\s*([\w-]+)/)[1]));
+  const names = new Set(
+    hits(/animation:[^;]*infinite/).map((l) => l.match(/animation:\s*([\w-]+)/)[1]),
+  );
   assert.deepEqual([...names].sort(), ['breathe', 'hpulse', 'shimmer', 'spin']);
 });
 
@@ -295,13 +311,22 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 test('no border-radius after the token marker is a px literal', () => {
   const after = stripComments(rawCss.slice(rawCss.indexOf(TOKENS_END) + TOKENS_END.length));
   const hits = after.split('\n').filter((l) => /border-radius:[^;]*\d+px/.test(l));
-  assert.deepEqual(hits.map((l) => l.trim()), []);
+  assert.deepEqual(
+    hits.map((l) => l.trim()),
+    [],
+  );
 });
 
 test('the --radius alias is gone and the radius scale is defined', () => {
   const all = stripComments(rawCss);
   assert.doesNotMatch(all, /var\(--radius\)|--radius:/);
-  for (const [name, value] of [['xs', '4px'], ['chip', '5px'], ['md', '8px'], ['sheet', '12px'], ['pill', '999px']]) {
+  for (const [name, value] of [
+    ['xs', '4px'],
+    ['chip', '5px'],
+    ['md', '8px'],
+    ['sheet', '12px'],
+    ['pill', '999px'],
+  ]) {
     assert.match(all, new RegExp(`--r-${name}:\\s*${value};`));
   }
 });
@@ -312,10 +337,14 @@ const afterMarker = () =>
     .split('\n')
     .map((l) => l.trim());
 const declValues = (prop) =>
-  afterMarker().flatMap((l) => [...l.matchAll(new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;}]+)`, 'g'))].map((m) => m[1].trim()));
+  afterMarker().flatMap((l) =>
+    [...l.matchAll(new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;}]+)`, 'g'))].map((m) => m[1].trim()),
+  );
 
 test('every font-size after the token marker is an --fs-* token', () => {
-  const bad = declValues('font-size').filter((v) => !/^var\(--fs-(2xs|xs|sm|md|lg|xl)\)$/.test(v) && v !== 'inherit');
+  const bad = declValues('font-size').filter(
+    (v) => !/^var\(--fs-(2xs|xs|sm|md|lg|xl)\)$/.test(v) && v !== 'inherit',
+  );
   assert.deepEqual(bad, []);
   const shorthand = declValues('font').filter((v) => /\d(px|em|rem)/.test(v));
   assert.deepEqual(shorthand, []);
@@ -328,7 +357,9 @@ test('font weights are 400, 500 or 600 and <b>/<strong> do not synthesise 700', 
 });
 
 test('letter-spacing is --track-eyebrow or -0.01em', () => {
-  const bad = declValues('letter-spacing').filter((v) => v !== 'var(--track-eyebrow)' && v !== '-0.01em');
+  const bad = declValues('letter-spacing').filter(
+    (v) => v !== 'var(--track-eyebrow)' && v !== '-0.01em',
+  );
   assert.deepEqual(bad, []);
 });
 
@@ -338,10 +369,13 @@ test('line-height is --lh-tight, --lh-body or 1 for a glyph box', () => {
 });
 
 // Spacing scale (S8): gap, padding and margin after the marker come from --sp-*; dimming opacities from four values.
-const SPACING_PROPS = '(?:row-gap|column-gap|gap|padding(?:-(?:top|right|bottom|left|inline|block)[a-z-]*)?|margin(?:-(?:top|right|bottom|left|inline|block)[a-z-]*)?)';
+const SPACING_PROPS =
+  '(?:row-gap|column-gap|gap|padding(?:-(?:top|right|bottom|left|inline|block)[a-z-]*)?|margin(?:-(?:top|right|bottom|left|inline|block)[a-z-]*)?)';
 const spacingDecls = () =>
   afterMarker().flatMap((l) =>
-    [...l.matchAll(new RegExp(`(?:^|[;{\\s])(${SPACING_PROPS}):\\s*([^;}]+)`, 'g'))].map((m) => `${m[1]}: ${m[2].trim()}`),
+    [...l.matchAll(new RegExp(`(?:^|[;{\\s])(${SPACING_PROPS}):\\s*([^;}]+)`, 'g'))].map(
+      (m) => `${m[1]}: ${m[2].trim()}`,
+    ),
   );
 
 test('gap, padding and margin after the token marker carry no positive px literal', () => {
@@ -364,8 +398,17 @@ test('every opacity after the token marker is 0, 1 or one of 0.3 / 0.5 / 0.62 / 
 
 // Button (S9): one .btn component; the parallel families, their own focus rings and per-family touch rules are gone.
 const MERGED_BUTTON_CLASSES = [
-  'dp-act', 'retry-btn', 'le-retry', 'update-banner-reload', 'header-tour-dismiss', 'hp-fold-toggle', 'clog-tool',
-  'drawer-close', 'theme-notice-close', 'update-banner-close', 'dp-close',
+  'dp-act',
+  'retry-btn',
+  'le-retry',
+  'update-banner-reload',
+  'header-tour-dismiss',
+  'hp-fold-toggle',
+  'clog-tool',
+  'drawer-close',
+  'theme-notice-close',
+  'update-banner-close',
+  'dp-close',
 ];
 const uiSources = () =>
   fs
@@ -386,7 +429,9 @@ test('the merged button and close classes no longer exist in the UI sources', ()
 });
 
 test('no .btn rule sets its own focus ring: the global ring is the only one', () => {
-  const own = [...stripComments(rawCss).matchAll(/([^{}]*\.btn[^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)]
+  const own = [
+    ...stripComments(rawCss).matchAll(/([^{}]*\.btn[^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g),
+  ]
     .filter((m) => /outline/.test(m[2]))
     .map((m) => m[1].trim());
   assert.deepEqual(own, []);
@@ -396,7 +441,10 @@ test('one pointer: coarse rule lifts every free-standing .btn and tab to 44px', 
   const all = stripComments(rawCss);
   const blocks = [...all.matchAll(/@media \(pointer: coarse\)\s*\{([\s\S]*?\})\s*\}/g)];
   assert.equal(blocks.length, 1, 'exactly one pointer: coarse block');
-  assert.match(blocks[0][1], /\.btn:not\(\[data-size="sm"\]\)[^{]*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px/);
+  assert.match(
+    blocks[0][1],
+    /\.btn:not\(\[data-size="sm"\]\)[^{]*\{[^}]*min-height:\s*44px;[^}]*min-width:\s*44px/,
+  );
 });
 
 test('a dense .btn keeps a 24px hit area through ::after', () => {
@@ -407,14 +455,26 @@ test('a dense .btn keeps a 24px hit area through ::after', () => {
 });
 
 // Notice (S10, K12): one .notice[data-tone] anatomy; the five parallel frames are gone; one role="status" for notices.
-const MERGED_NOTICE_CLASSES = ['theme-notice', 'update-banner', 'header-tour', 'host-stale-banner', 'load-error', 'le-msg', 'le-ico', 'ht-text', 'ht-ico'];
+const MERGED_NOTICE_CLASSES = [
+  'theme-notice',
+  'update-banner',
+  'header-tour',
+  'host-stale-banner',
+  'load-error',
+  'le-msg',
+  'le-ico',
+  'ht-text',
+  'ht-ico',
+];
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 
 test('the five notice frames no longer exist as classes in the UI sources', () => {
   const left = [];
   for (const [f, src] of uiSources()) {
     for (const c of MERGED_NOTICE_CLASSES) {
-      const asClass = new RegExp(`\\.${c}(?![\\w-])|class(Name)?(=|\\s*=\\s*)['"][^'"]*\\b${c}(?![\\w-])|classList\\.\\w+\\('${c}'`);
+      const asClass = new RegExp(
+        `\\.${c}(?![\\w-])|class(Name)?(=|\\s*=\\s*)['"][^'"]*\\b${c}(?![\\w-])|classList\\.\\w+\\('${c}'`,
+      );
       if (asClass.test(stripComments(src))) left.push(`${f}: ${c}`);
     }
   }
@@ -431,16 +491,25 @@ test('every notice in index.html is .notice with one tone: icon, text, then its 
   }
   const body = (id) => html.slice(html.indexOf(`id="${id}"`)).split('\n</div>')[0];
   for (const id of ['update-banner', 'theme-notice', 'header-tour']) {
-    assert.match(body(id), /<svg class="notice-ico"[^]*<span class="notice-text"[^]*<button class="btn dismiss"[^>]*aria-label="Dismiss">&times;<\/button>$/, id);
+    assert.match(
+      body(id),
+      /<svg class="notice-ico"[^]*<span class="notice-text"[^]*<button class="btn dismiss"[^>]*aria-label="Dismiss">&times;<\/button>$/,
+      id,
+    );
   }
 });
 
 test('the notice bar is the one role="status" for notices; live regions are exactly three', () => {
-  const live = [...html.matchAll(/<[^>]*role="status"[^>]*>/g)].map((m) => (m[0].match(/data-testid="([^"]+)"/) || [])[1]);
+  const live = [...html.matchAll(/<[^>]*role="status"[^>]*>/g)].map(
+    (m) => (m[0].match(/data-testid="([^"]+)"/) || [])[1],
+  );
   assert.deepEqual(live.sort(), ['a11y-announce', 'conn-indicator', 'notice-bar']);
   const bar = html.slice(html.indexOf('data-testid="notice-bar"'));
   for (const id of ['update-banner', 'theme-notice', 'header-tour']) {
-    assert.ok(bar.indexOf(`id="${id}"`) < bar.indexOf('</section>'), `${id} sits in the notice bar`);
+    assert.ok(
+      bar.indexOf(`id="${id}"`) < bar.indexOf('</section>'),
+      `${id} sits in the notice bar`,
+    );
   }
   for (const [f, src] of uiSources()) {
     if (f.endsWith('.js')) assert.doesNotMatch(src, /role="status"/, `${f} renders no live region`);
@@ -454,14 +523,23 @@ test('one .notice rule set carries the four tones through one map', () => {
   }
 });
 
-const MERGED_EYEBROW_CLASSES = ['dp-k', 'drawer-title', 'vo-label', 'sec-label', 'hk-label', 'of-key'];
+const MERGED_EYEBROW_CLASSES = [
+  'dp-k',
+  'drawer-title',
+  'vo-label',
+  'sec-label',
+  'hk-label',
+  'of-key',
+];
 const MERGED_HOST_CLASSES = ['host-mono', 'host-tag'];
 
 test('the six eyebrow classes and the two host chip forms no longer exist in the UI sources', () => {
   const left = [];
   for (const [f, src] of uiSources()) {
     for (const c of [...MERGED_EYEBROW_CLASSES, ...MERGED_HOST_CLASSES]) {
-      const asClass = new RegExp(`\\.${c}(?![\\w-])|class(Name)?(=|\\s*=\\s*)['"][^'"]*\\b${c}(?![\\w-])|querySelector\\w*\\('[^']*\\.${c}`);
+      const asClass = new RegExp(
+        `\\.${c}(?![\\w-])|class(Name)?(=|\\s*=\\s*)['"][^'"]*\\b${c}(?![\\w-])|querySelector\\w*\\('[^']*\\.${c}`,
+      );
       if (asClass.test(stripComments(src))) left.push(`${f}: ${c}`);
     }
   }
