@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/events"
 )
 
 func TestDeployAllStacks_RunEndHookFollowsPostRunHook(t *testing.T) {
@@ -64,5 +65,55 @@ func TestDeployAllStacks_RunEndHookFiresOnAbortedRun(t *testing.T) {
 				t.Errorf("RunEndHook ran %d times, want 1", end)
 			}
 		})
+	}
+}
+
+// cancelDuringUp makes the first `up` cancel the run, as shutdown does once the drain has timed out.
+func cancelDuringUp(r *recordingRunner) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	r.failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "up") {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	}
+	return ctx
+}
+
+// The stacks behind the interrupted one were never looked at, so they must not be reported as failed.
+func TestDeployAllStacks_CancelledRunEmitsNothingForRemainingStacks(t *testing.T) {
+	repoDir, cfg := discoveryRepo(t, []string{"a", "b", "c"}, nil)
+	r := &recordingRunner{}
+	var got []string
+	d := New(Config{Runner: r, RepoDir: repoDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
+		got = append(got, e.Stack+" "+string(e.Status))
+	}})
+	d.DeployAllStacks(context.Background(), cfg)
+	writeFile(t, filepath.Join(repoDir, "stacks", "a", "docker-compose.yml"), composeWithImage("nginx:1.26"))
+	got = nil
+
+	d.DeployAllStacks(cancelDuringUp(r), cfg)
+
+	if want := []string{"a deploying", "a failed"}; !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+}
+
+// A cancelled first run records nothing, so its resume does not refresh images either (ADR-0051).
+func TestDeployAllStacks_CancelledBootstrapRunLeavesStateEmpty(t *testing.T) {
+	repoDir, cfg := discoveryRepo(t, []string{"a", "b"}, nil)
+	r := &recordingRunner{}
+	d := New(Config{Runner: r, RepoDir: repoDir, StateDir: t.TempDir(), CommitReader: &fakeCommitReader{}})
+
+	d.DeployAllStacks(cancelDuringUp(r), cfg)
+
+	assertCommandCalled(t, r.calls, "up")
+	state, err := loadPersistedDeployState(d.stateDir, repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !state.isEmpty() {
+		t.Errorf("state = %+v, want empty after a cancelled bootstrap run", state)
 	}
 }
