@@ -143,6 +143,7 @@ allowed_hosts:
 - `/webhook` and `/healthz` answer every host, so the forge and health probes need no entry.
 - A [multi-host](#multi-host) primary reaches each peer by the host in its `url`; a peer that sets `allowed_hosts` must list that name.
 - `listen_address` binds the main `port` and `metrics_port` alike. Scrape `/metrics` from the same host, or leave `listen_address` empty and restrict the port elsewhere. Running skipper [in a container](docker.md), leave it empty and restrict the published port instead (`127.0.0.1:8080:8080`) — inside the container, loopback is the container itself.
+- Resuming autosync and retrying a held change start a deploy run. However often they are called, at most one such run is active and one more follows it.
 
 Every response also carries a strict `Content-Security-Policy` (scripts, styles, images, fonts and connections from skipper itself only), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`. A proxy in front does not need to add them.
 
@@ -747,7 +748,7 @@ peers:
 ```
 
 - **Only the primary needs `peers`.** A peer needs no extra config — just `ui_enabled: true` (it already serves the read API) and to be reachable from the primary.
-- `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN (`http(s)://host:port`; a URL with credentials is rejected).
+- `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN (`http(s)://host:port`; a URL with credentials is rejected). Use the final address: the diff and container-log proxies do not follow redirects.
 - `host_name` is the primary's own label (defaults to the OS hostname); set it to match how the hosts name each other.
 - **What you get:** the Deploys and Stacks views merge every host's rows, each tagged with a colour **host dot**. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a host dot to isolate the view to that host; click again to clear. The filter is remembered per browser.
 - **Read-only peers.** Peer rows mirror state only — clicking one shows that deploy's commit, its **containers/health**, its **container logs**, its app link and diff (all loaded from the peer), but no local actions. To watch a peer deploy live or see its full history, open its own UI from the Hosts control.

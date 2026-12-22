@@ -16,8 +16,10 @@ all tracked files (milliseconds), then per-stack skip decisions.
 start, so the last queued run always deploys the newest state; the runs in
 between are wasted work, not wrong work. The cost of the status quo is
 k−1 redundant no-op runs per push burst and linearly growing latency for the
-newest push. Goroutine pile-up is bounded in practice: producing queued runs
-requires a validly signed webhook, and each waiting goroutine costs a few KB.
+newest push. Goroutine pile-up is bounded: a webhook run requires a valid
+signature, and the UI's POST routes (autosync, retry), which need no login,
+share one trigger (`cmd/skipper/trigger.go`) that has at most one run active and
+starts one follow-up for all calls made meanwhile.
 
 The alternative is coalescing: when the lock is held, set a `pending` flag
 and return; the lock holder loops while the flag was set. Sketch:
@@ -48,10 +50,12 @@ no-op runs per burst.
 
 ## Decision
 
-Keep serialize-and-wait. Do not implement coalescing now. Instead,
-instrument the contention: the counter
-`skipper_deploy_lock_waits_total` increments whenever a run has to wait for
-the lock, making the actual queueing frequency visible in Grafana.
+Keep serialize-and-wait. Do not implement coalescing now. The bound for the UI
+routes sits in front of the deployer and leaves its lock alone; a call during an
+active run always gets a follow-up, because the active run may already be past
+the caller's change. Instead of coalescing, instrument the contention: the
+counter `skipper_deploy_lock_waits_total` increments whenever a run has to wait
+for the lock, making the actual queueing frequency visible in Grafana.
 
 ## Consequences
 

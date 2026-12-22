@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -186,8 +187,18 @@ func registerPeerRoutes(mux *http.ServeMux, reg *peers.Registry) {
 	}
 	mux.Handle("GET /api/peers", ui.PeersHandler(func() any { return reg.Hosts() }))
 	mux.Handle("GET /api/peers/{name}/events/{id}/diffs",
-		ui.PeerDiffsHandler(reg.PeerDiffsURL, &http.Client{Timeout: peerPollTimeout}))
+		peerDiffsHandler(reg.PeerDiffsURL))
 	mux.Handle("GET /api/peers/{name}/container-logs/{stack}", peerLogsHandler(reg.PeerContainerLogsURL))
+}
+
+// peerDiffsHandler is the peer diffs proxy.
+func peerDiffsHandler(resolve func(name string, id int64) (string, bool)) http.Handler {
+	return ui.PeerDiffsHandler(resolve, &http.Client{Timeout: peerPollTimeout, CheckRedirect: refusePeerRedirect})
+}
+
+// refusePeerRedirect keeps a proxied request on the configured peer; the handlers answer 502.
+func refusePeerRedirect(*http.Request, []*http.Request) error {
+	return errors.New("peer answered with a redirect")
 }
 
 // maxPeerLogStreams caps open peer container-log proxies, each holding an upstream connection.
@@ -196,7 +207,7 @@ const maxPeerLogStreams = 16
 // peerLogsHandler is the peer logs proxy behind the stream cap.
 func peerLogsHandler(resolve func(name, stack string) (string, bool)) http.Handler {
 	// No timeout: the SSE follow is open-ended and ends with the client's request context.
-	return ui.LimitConcurrent(maxPeerLogStreams, ui.PeerContainerLogsHandler(resolve, &http.Client{}))
+	return ui.LimitConcurrent(maxPeerLogStreams, ui.PeerContainerLogsHandler(resolve, &http.Client{CheckRedirect: refusePeerRedirect}))
 }
 
 // registerIconRoutes wires per-stack icon resolution and the cache-refresh hook.

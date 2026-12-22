@@ -308,7 +308,7 @@ func main() {
 		stateB:  uiw.stateB,
 		order:   views.order,
 		publish: asPublisher.publish,
-		trigger: func() { safego.Go("autosync-trigger", func() { deployer.SyncAndDeployAll(runCtx, cfg) }) },
+		trigger: newRunTrigger(signalCtx, func() { deployer.SyncAndDeployAll(runCtx, cfg) }).fire,
 	}
 
 	bi, ok := debug.ReadBuildInfo()
