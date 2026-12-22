@@ -1,0 +1,151 @@
+// Behaviour of scripts/check.sh, run in a throwaway tree with stub go, gofmt, make and git.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+
+const STUBS = {
+  go: `if [ "$1" = list ]; then printf '%s\\n' $GO_LIST; exit "\${GO_LIST_EXIT:-0}"; fi`,
+  gofmt: `printf '%s' "$GOFMT_OUT"; [ "\${GOFMT_EXIT:-0}" = 0 ] || exit "$GOFMT_EXIT"`,
+  make: '',
+  git: `[ "\${GIT_EXIT:-0}" = 0 ] || exit "$GIT_EXIT"
+case $1 in diff) printf '%s' "$GIT_DIFF" ;; status) printf '%s' "$GIT_STATUS" ;; esac`,
+};
+
+const STEPS = [
+  'gofmt', 'build', 'vet', 'no-sleeps', 'e2e-trace', 'action-pins',
+  'host-colors', 'playwright-pin', 'ci-reuse', 'ui-tokens', 'test',
+];
+const UI_STEPS = ['ui-fmt', 'ui-lint', 'ui-unit', 'e2e-ui-lint'];
+const SKIP = 'skip ui (no UI file changed)';
+const CI_ONLY = 'CI only: golangci-lint, govulncheck, go test -race, vendor-check, lint-workflows, ' +
+  'nix flake check, e2e, e2e-ui, pixel compare, check-baselines, ui-preview-smoke, docker-build, docs, check-pr';
+
+const lines = (names) => names.map((name) => `ok   ${name}`);
+
+function check(t, env = {}, args = []) {
+  const root = mkdtempSync(join(tmpdir(), 'check-sh-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'scripts'));
+  mkdirSync(join(root, 'bin'));
+  const script = join(root, 'scripts', 'check.sh');
+  copyFileSync(new URL('check.sh', import.meta.url), script);
+  chmodSync(script, 0o755);
+  const calls = join(root, 'calls');
+  writeFileSync(calls, '');
+  for (const [name, body] of Object.entries(STUBS)) {
+    const stub = `#!/bin/sh
+echo "${name} $*" >>"$CALLS"
+if [ "${name} $*" = "$FAIL_CALL" ]; then echo boom; echo oops >&2; exit 3; fi
+${body}
+`;
+    writeFileSync(join(root, 'bin', name), stub, { mode: 0o755 });
+  }
+  const run = spawnSync(script, args, {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PATH: join(root, 'bin') + delimiter + process.env.PATH,
+      CALLS: calls,
+      GO_LIST: 'ex/cmd ex/internal/a',
+      ...env,
+    },
+  });
+  return {
+    status: run.status,
+    out: run.stdout.trimEnd().split('\n'),
+    err: run.stderr,
+    calls: readFileSync(calls, 'utf8').trimEnd().split('\n'),
+  };
+}
+
+test('a clean tree prints ok per step, the skip line and the CI only line, and exits 0', (t) => {
+  const run = check(t);
+  assert.deepEqual(run.out, [...lines(STEPS), SKIP, CI_ONLY]);
+  assert.equal(run.status, 0);
+});
+
+test('a failing step prints its whole output, the run goes on and exits 1', (t) => {
+  const run = check(t, { FAIL_CALL: 'make -s check-no-sleeps' });
+  const want = lines(STEPS);
+  want.splice(STEPS.indexOf('no-sleeps'), 1, 'FAIL no-sleeps', 'boom', 'oops');
+  assert.deepEqual(run.out, [...want, SKIP, CI_ONLY]);
+  assert.equal(run.status, 1);
+});
+
+test('the check targets of the ui-unit CI job are steps', (t) => {
+  const run = check(t);
+  for (const target of ['check-host-colors', 'check-playwright-pin', 'check-ci-reuse']) {
+    assert.ok(run.calls.includes(`make -s ${target}`), `${target} did not run`);
+  }
+});
+
+test('gofmt fails and names the unformatted files', (t) => {
+  const run = check(t, { GOFMT_OUT: 'cmd/a.go\n' });
+  assert.deepEqual(run.out.slice(0, 3), ['FAIL gofmt', 'not formatted, run gofmt -w on:', 'cmd/a.go']);
+  assert.equal(run.status, 1);
+});
+
+test('gofmt fails when gofmt itself fails without listing a file', (t) => {
+  const run = check(t, { GOFMT_EXIT: '2' });
+  assert.equal(run.out[0], 'FAIL gofmt');
+  assert.equal(run.status, 1);
+});
+
+test('build, vet and test leave out node_modules packages', (t) => {
+  const run = check(t, { GO_LIST: 'ex/cmd ex/e2e/ui/node_modules/flatted/golang ex/internal/a' });
+  for (const verb of ['build', 'vet', 'test']) {
+    assert.ok(run.calls.includes(`go ${verb} ex/cmd ex/internal/a`), run.calls.join('\n'));
+  }
+});
+
+test('a failing go list fails build, vet and test instead of checking nothing', (t) => {
+  const run = check(t, { GO_LIST_EXIT: '1' });
+  for (const name of ['build', 'vet', 'test']) assert.ok(run.out.includes(`FAIL ${name}`), name);
+  assert.equal(run.status, 1);
+});
+
+for (const [name, env] of [
+  ['a committed static file', { GIT_DIFF: 'internal/ui/static/app.css\n' }],
+  ['a committed e2e/ui file', { GIT_DIFF: 'README.md\ne2e/ui/tests/a.spec.ts\n' }],
+  ['a modified file', { GIT_STATUS: ' M internal/ui/static/app.css\n' }],
+  ['an untracked file', { GIT_STATUS: '?? e2e/ui/tests/new.spec.ts\n' }],
+  ['a rename into the UI', { GIT_STATUS: 'R  old.js -> internal/ui/static/new.js\n' }],
+  ['a quoted path', { GIT_STATUS: '?? "e2e/ui/a b.ts"\n' }],
+]) {
+  test(`the UI steps run for ${name}`, (t) => {
+    const run = check(t, env);
+    assert.deepEqual(run.out, [...lines([...STEPS, ...UI_STEPS]), CI_ONLY]);
+    assert.ok(run.calls.includes('git diff --name-only origin/main...HEAD'));
+  });
+}
+
+test('the UI steps are skipped for paths that only resemble UI paths', (t) => {
+  const run = check(t, {
+    GIT_DIFF: 'internal/ui/UI_SPEC.md\ndocs/e2e/ui/a.md\n',
+    GIT_STATUS: ' M internal/ui/static.go\n',
+  });
+  assert.deepEqual(run.out, [...lines(STEPS), SKIP, CI_ONLY]);
+});
+
+test('a failing UI step exits 1', (t) => {
+  const run = check(t, { GIT_STATUS: ' M e2e/ui/a.ts\n', FAIL_CALL: 'make -s ui-lint' });
+  assert.ok(run.out.includes('FAIL ui-lint'));
+  assert.equal(run.status, 1);
+});
+
+test('unlistable changes (no origin/main) exit 1 and say what to do', (t) => {
+  const run = check(t, { GIT_EXIT: '128' });
+  assert.match(run.err, /cannot list changed files; run git fetch origin/);
+  assert.deepEqual(run.out, lines(STEPS));
+  assert.equal(run.status, 1);
+});
+
+test('an unknown argument exits 2 without running a step', (t) => {
+  const run = check(t, {}, ['--fast']);
+  assert.match(run.err, /usage: .*\[--self-test\]/);
+  assert.equal(run.status, 2);
+  assert.deepEqual(run.calls, ['']);
+});

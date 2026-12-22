@@ -1,8 +1,13 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check
 
 # Everything CI runs that needs no docker daemon.
 ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
+
+## --- check (not a CI job) --------------------------------------------------
+# Every fast check, one ok/FAIL line each. See docs/dev/local-ci.md.
+check:
+	@scripts/check.sh
 
 ## --- test job -------------------------------------------------------------
 # `./...` would also pick up stray .go files in npm's node_modules and skew coverage.
@@ -18,6 +23,8 @@ fmt:
 	test -z "$$(gofmt -l cmd internal)"
 
 test: build vet fmt
+	@scripts/check.sh --self-test
+	@node --test scripts/check.test.mjs
 	go test $(GO_PKGS) -race -coverprofile=coverage.out
 	go tool cover -func=coverage.out | tail -1
 
