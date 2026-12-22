@@ -283,9 +283,9 @@ func TestSelfHealResetSink_DeployingGrantsFreshHealBudget(t *testing.T) {
 	degraded := health.Snapshot{Stacks: map[string]health.StackHealth{"web": {Status: health.Unhealthy}}}
 	ctx := context.Background()
 
-	engine.Observe(ctx, degraded) // heals once
-	engine.Observe(ctx, degraded) // still degraded: budget exhausted
-	engine.Observe(ctx, degraded) // exhausted: no further heals
+	engine.Observe(ctx, ctx, degraded) // heals once
+	engine.Observe(ctx, ctx, degraded) // still degraded: budget exhausted
+	engine.Observe(ctx, ctx, degraded) // exhausted: no further heals
 	if healer.calls != 1 {
 		t.Fatalf("heal calls before reset = %d, want 1 (budget exhausted)", healer.calls)
 	}
@@ -294,14 +294,14 @@ func TestSelfHealResetSink_DeployingGrantsFreshHealBudget(t *testing.T) {
 
 	// A terminal status must not reset the breaker.
 	sink(events.DeployEvent{Stack: "web", Status: events.StatusSuccess})
-	engine.Observe(ctx, degraded)
+	engine.Observe(ctx, ctx, degraded)
 	if healer.calls != 1 {
 		t.Fatalf("a success event must not grant a fresh budget, heal calls = %d", healer.calls)
 	}
 
 	// A real deploy starting does: the next degraded poll heals again.
 	sink(events.DeployEvent{Stack: "web", Status: events.StatusDeploying})
-	engine.Observe(ctx, degraded)
+	engine.Observe(ctx, ctx, degraded)
 	if healer.calls != 2 {
 		t.Fatalf("heal calls after deploying reset = %d, want 2 (fresh budget)", healer.calls)
 	}

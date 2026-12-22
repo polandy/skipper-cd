@@ -5,10 +5,13 @@ package e2e
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1037,17 +1040,95 @@ func TestE2E_ShutdownDrainsReconcileDeploy(t *testing.T) {
 	}
 }
 
+// TestE2E_ShutdownDrainsSelfHeal (P43): SIGINT during a self-heal `up` lets it finish and starts no other (ADR-0029).
+func TestE2E_ShutdownDrainsSelfHeal(t *testing.T) {
+	dir := t.TempDir()
+	gate, healthFile := filepath.Join(dir, "release-up"), filepath.Join(dir, "health.tsv")
+	writeFile(t, gate, "") // open for the startup deploy
+	s := newSkipper(t, map[string]string{"STUB_DOCKER_HOLD_UP": gate, "STUB_DOCKER_HEALTH_FILE": healthFile},
+		"runtime_health_poll_interval_seconds: 1\nself_heal: true\nself_heal_min_unhealthy_polls: 1\n", []string{"api", "web"})
+	table := func(health string) string {
+		var b strings.Builder
+		for _, stack := range []string{"api", "web"} {
+			fmt.Fprintf(&b, "%s-app\t%s\tapp\t/%s-app-1\trunning\t%s\t0\t\n", stack, filepath.Join(s.repoDir, stack), stack, health)
+		}
+		return b.String()
+	}
+	writeFile(t, healthFile, table("healthy")) // an empty table reads as stopped, which would heal at once
+	s.bootstrap(t)
+	release := func() { writeFile(t, gate, "") }
+	t.Cleanup(release) // runs before stop, so a failed test leaves no held stub behind
+	ups := func() int { return s.dockerUps("api") + s.dockerUps("web") }
+	started := ups()
+
+	if err := os.Remove(gate); err != nil {
+		t.Fatalf("close gate: %v", err)
+	}
+	writeFile(t, healthFile, table("unhealthy"))
+	s.waitFor("self-heal up", func() bool { return ups() == started+1 })
+
+	if err := s.proc.Process.Signal(os.Interrupt); err != nil {
+		t.Fatalf("signal skipper: %v", err)
+	}
+	s.waitFor("shutdown to reach the drain", func() bool {
+		return strings.Contains(s.stderr.String(), "waiting for in-flight deploy to finish")
+	})
+	release()
+	s.awaitExit()
+
+	if got := ups(); got != started+1 {
+		t.Errorf("ups = %d, want %d: no further heal after the signal", got, started+1)
+	}
+	if out := s.stderr.String(); strings.Contains(out, "corrective redeploy errored") || strings.Contains(out, "cancelled by shutdown") {
+		t.Errorf("the heal in progress did not finish:\n%s", out)
+	}
+}
+
+// TestE2E_ServerFailureExits (P44): a taken webhook port ends skipper with status 1 instead of hanging in the drain.
+func TestE2E_ServerFailureExits(t *testing.T) {
+	s := newSkipper(t, nil, "", []string{"web"})
+	requireGit(t)
+	if err := os.MkdirAll(s.stateDir, 0o755); err != nil {
+		t.Fatalf("mkdir state dir: %v", err)
+	}
+	s.initOrigin()
+	stubDir := s.writeStubDocker()
+	cfgPath := s.writeConfig(s.base)
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(s.baseURL, "http://"))
+	if err != nil {
+		t.Fatalf("split base URL: %v", err)
+	}
+	taken, err := net.Listen("tcp", ":"+port)
+	if err != nil {
+		t.Fatalf("take webhook port: %v", err)
+	}
+	t.Cleanup(func() { _ = taken.Close() })
+	s.launch(cfgPath, stubDir)
+
+	var exit *exec.ExitError
+	if err := s.wait(); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("skipper exit = %v, want status 1:\n%s", err, s.stderr.String())
+	}
+}
+
 // awaitExit waits for a signalled skipper to end; the timeout only guards against a hang.
 func (s *skipper) awaitExit() {
+	s.t.Helper()
+	if err := s.wait(); err != nil {
+		s.t.Fatalf("skipper exit: %v", err)
+	}
+}
+
+// wait returns how skipper ended; the timeout only guards against a hang.
+func (s *skipper) wait() error {
 	s.t.Helper()
 	done := make(chan error, 1)
 	go func() { done <- s.proc.Wait() }()
 	select {
 	case err := <-done:
-		if err != nil {
-			s.t.Fatalf("skipper exit: %v", err)
-		}
+		return err
 	case <-time.After(20 * time.Second):
-		s.t.Fatal("skipper did not exit after the drain")
+		s.t.Fatalf("skipper did not exit:\n%s", s.stderr.String())
+		return nil
 	}
 }

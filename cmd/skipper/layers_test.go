@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"testing"
 
 	dto "github.com/prometheus/client_model/go"
@@ -166,7 +167,7 @@ func TestBuildHealthLayer_NothingWhenPollingDisabled(t *testing.T) {
 	cfg := uiConfig(true) // interval 0: polling explicitly off
 	views := stackViews{cfg: cfg, deployer: &deployerRef{}}
 
-	hl := buildHealthLayer(cfg, views, events.NewStateBroadcaster(), nil, nil)
+	hl := buildHealthLayer(context.Background(), cfg, views, events.NewStateBroadcaster(), nil, nil)
 
 	if hl.poller != nil || hl.orphans != nil || hl.appLinks != nil {
 		t.Errorf("expected an empty health layer with interval 0, got %+v", hl)
@@ -178,7 +179,7 @@ func TestBuildHealthLayer_NothingWithoutAnyConsumer(t *testing.T) {
 	cfg.RuntimeHealthPollIntervalSeconds = ptr(30)
 	views := stackViews{cfg: cfg, deployer: &deployerRef{}}
 
-	hl := buildHealthLayer(cfg, views, nil, nil, nil)
+	hl := buildHealthLayer(context.Background(), cfg, views, nil, nil, nil)
 
 	if hl.poller != nil {
 		t.Error("expected no poller when neither UI, self-heal nor health-watch consumes it")
@@ -190,7 +191,7 @@ func TestBuildHealthLayer_UIGetsPollerAndDetectors(t *testing.T) {
 	cfg.RuntimeHealthPollIntervalSeconds = ptr(30)
 	views := stackViews{cfg: cfg, deployer: &deployerRef{}}
 
-	hl := buildHealthLayer(cfg, views, events.NewStateBroadcaster(), nil, nil)
+	hl := buildHealthLayer(context.Background(), cfg, views, events.NewStateBroadcaster(), nil, nil)
 
 	if hl.poller == nil {
 		t.Fatal("expected a poller with the UI on")
@@ -206,7 +207,7 @@ func TestBuildHealthLayer_HeadlessSelfHealGetsPollerWithoutDetectors(t *testing.
 	views := stackViews{cfg: cfg, deployer: &deployerRef{}}
 	engine := selfheal.New(selfheal.Config{})
 
-	hl := buildHealthLayer(cfg, views, nil, engine, nil)
+	hl := buildHealthLayer(context.Background(), cfg, views, nil, engine, nil)
 
 	if hl.poller == nil {
 		t.Fatal("expected a poller for headless self-heal (AlwaysPoll)")

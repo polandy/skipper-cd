@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P42 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P44 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -465,6 +465,11 @@ UI suite reuses.
   readiness read lists the container as `running` without a health value while
   the container has a healthcheck (`STUB_DOCKER_HEALTHCHECK`); after the 1s
   budget the deploy is `failed` (`still starting`) and held, with no `success`.
+- **P43 — Shutdown drains a self-heal** (ADR-0029): with two degraded
+  `self_heal` stacks and SIGINT while the first heal `up` is held, that `up`
+  finishes and the second stack is not healed.
+- **P44 — A server failure exits** (ADR-0029): with the webhook port taken,
+  skipper stops its loops and exits with status 1.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
@@ -2615,6 +2620,8 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P38** | `TestE2E_RefusedStateFileDeploysNothing` | `pipeline_test.go` |
 | **P39** | `TestE2E_MovedRepoDirDoesNotRedeploy` | `pipeline_test.go` |
 | **P40** | `TestE2E_ShutdownDrainsReconcileDeploy` | `pipeline_test.go` |
+| **P43** | `TestE2E_ShutdownDrainsSelfHeal` | `pipeline_test.go` |
+| **P44** | `TestE2E_ServerFailureExits` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 
