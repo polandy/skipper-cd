@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -421,5 +422,64 @@ func TestHTTPClient_OversizedSnapshotFailsTheFetch(t *testing.T) {
 	_, err := peers.NewHTTPClient(srv.Client()).Fetch(context.Background(), srv.URL)
 	if err == nil || !strings.Contains(err.Error(), "decode") {
 		t.Fatalf("expected a decode error for a body past the cap, got %v", err)
+	}
+}
+
+func TestHTTPClient_RefusesRedirects(t *testing.T) {
+	for _, redirected := range []string{"/api/v1/snapshot", "/api/v1/audit"} {
+		t.Run(redirected, func(t *testing.T) {
+			var followed atomic.Int32
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				followed.Add(1)
+				if r.URL.Path == "/api/v1/audit" {
+					_, _ = w.Write([]byte(`[{"stack":"elsewhere"}]`))
+					return
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer target.Close()
+			peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == redirected {
+					http.Redirect(w, r, target.URL+r.URL.Path, http.StatusFound)
+					return
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer peer.Close()
+
+			data, err := peers.NewHTTPClient(&http.Client{}).Fetch(context.Background(), peer.URL)
+
+			if n := followed.Load(); n != 0 {
+				t.Errorf("redirect target got %d requests, want 0", n)
+			}
+			if redirected == "/api/v1/audit" {
+				if err != nil {
+					t.Fatalf("Fetch: %v (a redirected audit is best-effort)", err)
+				}
+				if len(data.Deploys) != 0 {
+					t.Errorf("deploys = %+v, want none", data.Deploys)
+				}
+				return
+			}
+			want := "GET " + peer.URL + "/api/v1/snapshot: status 302 Found: redirect to " + target.URL +
+				"/api/v1/snapshot is not followed; set peers[].url to the address the peer itself answers on"
+			if err == nil || err.Error() != want {
+				t.Errorf("Fetch error = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestHTTPClient_RedirectWithoutLocationReportsTheStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+
+	_, err := peers.NewHTTPClient(&http.Client{}).Fetch(context.Background(), srv.URL)
+
+	want := "GET " + srv.URL + "/api/v1/snapshot: status 302 Found"
+	if err == nil || err.Error() != want {
+		t.Errorf("Fetch error = %v, want %q", err, want)
 	}
 }
