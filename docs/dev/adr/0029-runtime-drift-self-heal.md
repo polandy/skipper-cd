@@ -55,6 +55,15 @@ The event carries the services degraded when the heal fired (`DriftedService{nam
 
 A heal takes the same deploy mutex as every deploy source (Invariant 7) and reuses the single-stack compose invocation (`runDockerCompose`) with the stack's compose path and `--project-directory`. The `healed` and `heal_exhausted` events let the timeline and notifications ([ADR-0020](0020-outbound-deploy-notifications.md)) tell a heal from a git deploy.
 
+### Shutdown
+
+A heal is a deploy, so shutdown treats it like one ([ADR-0014](0014-self-restart-resilient-nixos-rebuild.md)):
+
+- A heal in progress runs on the run context: it survives the signal and is cancelled only once the drain grace period is over.
+- The signal, or a server failure, ends the poll context, which the engine checks before each stack: no further heal starts.
+- A skipped or cancelled heal spends no attempt, emits no `heal_exhausted` and sends no notification.
+- The drain waits for the health poller to return before it waits for the deploy mutex, so a heal that has not yet taken the mutex is covered too.
+
 ### The poller runs headless when self-heal is on
 
 The poller is otherwise UI- and subscriber-gated ([ADR-0027](0027-live-stack-health-in-ui.md)), which is wrong for a correctness feature on an unattended host. It is instantiated whenever `self_heal` is on or the UI health feed is on; the subscriber gate guards only the display publish, never the heal evaluation. Cadence rides `health_poll_interval_seconds`.

@@ -210,6 +210,11 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 	return checker, nil
 }
 
+// selfHealSink heals on runCtx, while the poll's own ctx stops further heals (ADR-0029).
+func selfHealSink(engine *selfheal.Engine, runCtx context.Context) func(context.Context, health.Snapshot) {
+	return func(pollCtx context.Context, s health.Snapshot) { engine.Observe(pollCtx, runCtx, s) }
+}
+
 // healthLayer bundles the health poller and the detectors on its cadence; detectors are nil while the UI is off.
 type healthLayer struct {
 	poller   *health.Poller
@@ -218,7 +223,7 @@ type healthLayer struct {
 }
 
 // buildHealthLayer constructs the health poller: subscriber-gated for the UI, AlwaysPoll for self-heal/watchdog (ADR-0027).
-func buildHealthLayer(cfg *config.Config, views stackViews, stateB *events.Broadcaster[events.StateEvent], selfHealEngine *selfheal.Engine, healthWatcher *healthwatch.Watcher) healthLayer {
+func buildHealthLayer(runCtx context.Context, cfg *config.Config, views stackViews, stateB *events.Broadcaster[events.StateEvent], selfHealEngine *selfheal.Engine, healthWatcher *healthwatch.Watcher) healthLayer {
 	selfHealActive := selfHealEngine != nil
 	hasConsumer := *cfg.UIEnabled || selfHealActive || healthWatcher != nil
 	interval := *cfg.RuntimeHealthPollIntervalSeconds
@@ -239,8 +244,7 @@ func buildHealthLayer(cfg *config.Config, views stackViews, stateB *events.Broad
 	}
 	var snapshotSinks []func(context.Context, health.Snapshot)
 	if selfHealEngine != nil {
-		// A heal is a deploy: like the webhook's, it must not be cut short by shutdown.
-		snapshotSinks = append(snapshotSinks, func(_ context.Context, s health.Snapshot) { selfHealEngine.Observe(context.Background(), s) })
+		snapshotSinks = append(snapshotSinks, selfHealSink(selfHealEngine, runCtx))
 	}
 	if healthWatcher != nil {
 		snapshotSinks = append(snapshotSinks, func(_ context.Context, s health.Snapshot) { healthWatcher.Observe(s) })

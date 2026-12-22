@@ -137,9 +137,13 @@ func main() {
 		logRosterOnce(cfg.Stacks, nil)
 	}
 
-	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	notifyCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	var loops bgLoops // the signalCtx-bound loops, joined at shutdown
+	// Ends on a signal or a server failure; stop() would also unregister the handler for the drain.
+	signalCtx, endServing := context.WithCancel(notifyCtx)
+	defer endServing()
+	var loops bgLoops      // the signalCtx-bound loops, joined at shutdown
+	var healthLoop bgLoops // joined by the drain: its tick may be running a self-heal
 
 	repoSync := git.NewRepoSync(cfg.RepoURL, cfg.RepoDir, cfg.Branch, timeout, sink)
 	repoReader := git.NewRepoReader(repoSync.RepoDir(), timeout, sink)
@@ -169,6 +173,10 @@ func main() {
 		slog.Info("notifications enabled", "targets", len(cfg.Notifications))
 	}
 
+	// Webhook, autosync, startup, reconcile and self-heal runs end on this context, cancelled when shutdown outwaits runDrainTimeout.
+	runCtx, cancelRuns := context.WithCancel(context.Background())
+	defer cancelRuns()
+
 	selfHealEngine := buildSelfHeal(cfg, views, ref)
 
 	healthWatcher, err := buildHealthWatch(signalCtx, cfg, stateDir, uiw.stateB)
@@ -177,7 +185,7 @@ func main() {
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
 	}
 
-	hl := buildHealthLayer(cfg, views, uiw.stateB, selfHealEngine, healthWatcher)
+	hl := buildHealthLayer(runCtx, cfg, views, uiw.stateB, selfHealEngine, healthWatcher)
 
 	tally := newRunTally()
 	eventSink := buildEventFanout(
@@ -268,16 +276,12 @@ func main() {
 
 	// Started only now: a snapshot may trigger a self-heal through the deployer.
 	if hl.poller != nil {
-		loops.Go("health-poller", func() { hl.poller.Run(signalCtx) })
+		healthLoop.Go("health-poller", func() { hl.poller.Run(signalCtx) })
 	}
 	if updChecker != nil {
 		loops.Go("update-check", func() { updChecker.Run(signalCtx) })
 	}
 	asPublisher.publish() // initialize the gauges
-
-	// Webhook, autosync, startup and reconcile runs end on this context, cancelled when shutdown outwaits runDrainTimeout.
-	runCtx, cancelRuns := context.WithCancel(context.Background())
-	defer cancelRuns()
 
 	// Catch changes made while skipper-cd was not running.
 	safego.Go("startup-sync", func() { deployer.SyncAndDeployAll(runCtx, cfg) })
@@ -347,6 +351,7 @@ func main() {
 		slog.Error("shutting down after a server error", "err", err)
 		failed = true
 	}
+	endServing() // the drain joins loops that only this context stops
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
@@ -355,7 +360,7 @@ func main() {
 	}
 
 	slog.Info("waiting for in-flight deploy to finish")
-	drainRuns(deployer.WaitIdle, cancelRuns, time.After(runDrainTimeout))
+	drainRuns(idleAfter(&healthLoop, deployer.WaitIdle), cancelRuns, time.After(runDrainTimeout))
 
 	// Metrics shut down last, on their own deadline, so scrapes during the drain still answer.
 	metricsCtx, cancelMetrics := context.WithTimeout(context.Background(), shutdownTimeout)
