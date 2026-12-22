@@ -70,7 +70,7 @@ GET /api/container-logs/{stack}?tail=200&services=api[,db][&since=<ts>]      # S
 
 - **One follow child per viewer.** The "one log open at a time" rule means the
   server runs at most one `docker compose logs --follow` per client. Opening a
-  new log cancels the previous request context → its child is killed.
+  new log cancels the previous request context → its process group is killed.
 - **A server-side cap all the same** (`maxConcurrentStreams`, 16). The
   one-per-viewer rule is a property of skipper's own UI, not of the endpoint:
   it is unauthenticated like the rest of the read surface, so anything that can
@@ -81,9 +81,11 @@ GET /api/container-logs/{stack}?tail=200&services=api[,db][&since=<ts>]      # S
   (`/api/peers/{name}/container-logs/…`, ADR-0048) deliberately holds no slot:
   it spawns no child on the primary, and the peer applies its own cap to the
   upstream request — a refusal there is forwarded as the `429` it is.
-- **Disconnect** cancels the request context (context exec), killing the child.
-- **Shutdown** never blocks on a stream: the child is tied to the request
-  context and abandoned (ADR-0014 rule).
+- **Disconnect** cancels the request context, which kills the child's whole
+  process group: `docker compose` runs as a plugin process below `docker`, and
+  killing only `docker` would leave it following and holding the stream open.
+- **Shutdown** also cancels open log requests, so their process groups are
+  killed: the group no longer receives a terminal's Ctrl-C.
 
 ## Security
 

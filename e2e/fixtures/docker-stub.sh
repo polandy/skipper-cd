@@ -14,6 +14,17 @@ health_table() {
     cat "$STUB_DOCKER_PS_DIR"/health-*.tsv 2>/dev/null
   fi
 }
+# `compose logs` as the real plugin runs: a child process holding the pipes, here also the FIFO (P45).
+if [ -n "$STUB_DOCKER_LOGS_PLUGIN_FIFO" ]; then
+  case " $* " in
+    *" logs "*)
+      sh -c 'echo "plugin $$"; exec sleep 1000' 3>"$STUB_DOCKER_LOGS_PLUGIN_FIFO" &
+      wait
+      exit 0
+      ;;
+  esac
+fi
+
 case " $* " in
   *" label=com.docker.compose.project.working_dir "*)
     health_table | awk -F'\t' -v OFS='\t' '{ n = $4; sub("^/", "", n); print $1, $8, $2, $3, n }'
