@@ -315,3 +315,83 @@ func TestHealStack_CountsAnUnreadableBaseCommitAsAFailedAttempt(t *testing.T) {
 		t.Fatalf("no docker call expected without a restorable compose file, got %+v", r.calls)
 	}
 }
+
+// failedOverV1 records db at v1 (postgres:16), then fails postgres:17 with the given policy and container health.
+func failedOverV1(t *testing.T, policy config.RollbackPolicy, health string) (*Deployer, *recordingRunner, *config.Config) {
+	t.Helper()
+	r := &recordingRunner{}
+	cfg := healConfig(t, "db")
+	cfg.Stacks[0].Rollback = &policy
+	composePath := filepath.Join(cfg.StacksBaseDir, "db", "docker-compose.yml")
+	v1 := composeWithHealthcheck("postgres:16")
+	writeFile(t, composePath, v1)
+	reader := &fakeCommitReader{head: "v1", files: map[string][]byte{"v1:" + composePath: []byte(v1)}}
+	clock := newTestClock()
+	current := "healthy"
+	r.outputFn = func(_ int, args []string) ([]byte, error) {
+		if !isReadinessRead(args) {
+			return nil, nil
+		}
+		clock.Advance(time.Hour) // one undecided read uses up the gate
+		return psArray(appContainer("running", current, 0)), nil
+	}
+	d := New(Config{Runner: r, Outputter: r, CommitReader: reader, StateDir: t.TempDir(), Now: clock.Now, RolloutPollInterval: time.Nanosecond})
+	d.DeployAllStacks(context.Background(), cfg)
+
+	writeFile(t, composePath, composeWithHealthcheck("postgres:17"))
+	reader.head, current = "v2", health
+	d.DeployAllStacks(context.Background(), cfg)
+	if h, held := d.HeldStacks()["db"]; !held || h.Status != events.StatusFailed {
+		t.Fatalf("setup: held = %+v (%t), want a failed hold", h, held)
+	}
+	return d, r, cfg
+}
+
+// Starting the old version over data the new one may have migrated is what the skipped restore prevents (ADR-0050, ADR-0074).
+func TestHealStack_DefersWhenTheRestoreWasSkipped(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		policy config.RollbackPolicy
+		health string
+	}{
+		{"rollback off", config.RollbackNever, "unhealthy"},
+		{"major update under patch_only", config.RollbackPatchOnly, "unhealthy"},
+		{"still starting", config.RollbackAlways, "starting"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, r, cfg := failedOverV1(t, tc.policy, tc.health)
+			applied := composeAtUp(t, r)
+
+			ran, err := d.HealStack(context.Background(), cfg, "db", nil)
+			if ran || !errors.Is(err, ErrHealDeferred) {
+				t.Errorf("ran=%v err=%v, want a deferred heal (ran=false, ErrHealDeferred)", ran, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "its rollback was skipped") {
+				t.Errorf("err = %v, want it to name the skipped rollback", err)
+			}
+			if len(*applied) != 0 {
+				t.Errorf("self-heal applied %q over the failed version", *applied)
+			}
+		})
+	}
+}
+
+// The version left running outlives its hold: a fix that fails before start must not let a heal go back either.
+func TestHealStack_DefersAfterAFixFailedBeforeStart(t *testing.T) {
+	d, r, cfg := failedOverV1(t, config.RollbackNever, "unhealthy")
+	writeFile(t, filepath.Join(cfg.StacksBaseDir, "db", "docker-compose.yml"), composeWithHealthcheck("postgres:17.1"))
+	r.errOnCommand = "pull"
+	d.DeployAllStacks(context.Background(), cfg)
+	if h := d.HeldStacks()["db"]; h.Attempts != 1 {
+		t.Fatalf("setup: held = %+v, want a first failure before start", h)
+	}
+	applied := composeAtUp(t, r)
+
+	ran, err := d.HealStack(context.Background(), cfg, "db", nil)
+	if ran || !errors.Is(err, ErrHealDeferred) {
+		t.Errorf("ran=%v err=%v, want a deferred heal", ran, err)
+	}
+	if len(*applied) != 0 {
+		t.Errorf("self-heal applied %q over the failed version", *applied)
+	}
+}
