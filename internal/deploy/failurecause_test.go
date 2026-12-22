@@ -203,3 +203,39 @@ func TestDeployStack_FailureCauseMasksSecrets(t *testing.T) {
 		t.Errorf("event error = %q, want the password and URL credential masked", got.Error)
 	}
 }
+
+// Compose quotes the faulty line of a broken .env; a later line may continue a multi-line value.
+func TestDeployStack_BrokenEnvFileNeverPublishesItsLine(t *testing.T) {
+	const secret = "Zx9-invented-secret"
+	baseDir, _ := hookStackDir(t, "db")
+	runner := &recordingRunner{failFn: func(_ string, args []string) error {
+		if slices.Contains(args, "up") {
+			return &command.ExitError{Err: errors.New("exit status 1"), Tail: []string{
+				`failed to read /srv/db/.env: line 2: unexpected character "!" in variable name "` + secret + `!"`,
+				"error: " + secret,
+			}}
+		}
+		return nil
+	}}
+	var got events.DeployEvent
+	d := New(Config{Runner: runner, EventSink: func(e events.DeployEvent) { got = e }})
+
+	err := d.deployStackIfChanged(context.Background(), config.Stack{Name: "db"}, baseDir, "", nil, newEmptyState())
+	if err == nil {
+		t.Fatal("expected the failed up to fail the deploy")
+	}
+	const want = "exit status 1: failed to read /srv/db/.env: line 2: unexpected character in variable name"
+	if !strings.Contains(got.Error, want) {
+		t.Errorf("event error = %q, want it to contain %q", got.Error, want)
+	}
+	if strings.Contains(got.Error, secret) || strings.Contains(err.Error(), secret) {
+		t.Errorf("secret published: event %q, error %q", got.Error, err)
+	}
+}
+
+func TestFailureCause_HookReadErrorKeepsTheRealError(t *testing.T) {
+	tail := []string{"failed to read /etc/app/conf: permission denied", "error: backup aborted"}
+	if got := failureCause(tail); got != "error: backup aborted" {
+		t.Errorf("failureCause = %q, want the hook's own error line", got)
+	}
+}

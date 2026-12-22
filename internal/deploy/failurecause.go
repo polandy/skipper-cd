@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/polandy/skipper-cd/internal/command"
+	"github.com/polandy/skipper-cd/internal/redact"
 )
 
 const (
@@ -52,6 +53,12 @@ func withFailureCause(err error) error {
 
 // failureCause condenses stderr into one stable line: a failed BuildKit step's first error plus the verdict, else the last error line, else the last line.
 func failureCause(tail []string) string {
+	// Returned whole: later lines may continue the quoted value, and a cut would lose the line number.
+	for _, raw := range tail {
+		if cause, ok := redact.EnvFileError(raw); ok {
+			return cause
+		}
+	}
 	lines := normalizeCauseLines(tail)
 	for i := len(lines) - 1; i >= 0; i-- {
 		l := lines[i]

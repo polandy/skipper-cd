@@ -1,6 +1,8 @@
 package redact
 
 import (
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -81,5 +83,88 @@ func TestSecrets_ConcurrentAddAndText(t *testing.T) {
 	wg.Wait()
 	if got := s.Text("value-12345"); got != Mask {
 		t.Errorf("Text = %q, want %q", got, Mask)
+	}
+}
+
+func TestEnvFileError_NeverQuotesTheFile(t *testing.T) {
+	const secret = "Zx9-invented-secret"
+	const path = "/srv/stacks/web/.env"
+	const head = "failed to read " + path + ": "
+	tests := []struct {
+		name, detail, want string
+	}{
+		{"missing =", `line 2: unexpected character "!" in variable name "` + secret + `!x"`, "line 2: unexpected character in variable name"},
+		{"bad variable name", `line 1: unexpected character "$" in variable name "A$B=` + secret + `"`, "line 1: unexpected character in variable name"},
+		{"unterminated double quote", `line 3: unterminated quoted value "` + secret, "line 3: unterminated quoted value"},
+		{"unterminated single quote", `line 1: unterminated quoted value '` + secret, "line 1: unterminated quoted value"},
+		{"key with a space", "line 1: key cannot contain a space", "line 1: key cannot contain a space"},
+		{"empty key", "line 1: key cannot be empty", "line 1: key cannot be empty"},
+		{"unclosed reference", `Invalid template: "${` + secret + `"`, "invalid template"},
+		{"required variable", "required variable " + secret + " is missing a value: " + secret, "required variable is missing a value"},
+		{"unknown form with a line", "line 7: some new complaint about " + secret, "line 7: cannot parse env file"},
+		{"unknown form without a line", "some new complaint: " + secret, "cannot parse env file"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := ComposeEnvFileError(head + tc.detail)
+			if !ok || got != head+tc.want {
+				t.Fatalf("ComposeEnvFileError = %q, %v; want %q, true", got, ok, head+tc.want)
+			}
+			if strings.Contains(got, secret) {
+				t.Errorf("secret published: %q", got)
+			}
+			if again, _ := ComposeEnvFileError(got); again != got {
+				t.Errorf("second pass = %q, want %q unchanged", again, got)
+			}
+		})
+	}
+}
+
+func TestEnvFileError_LeavesOtherErrorsAlone(t *testing.T) {
+	for _, line := range []string{
+		"",
+		"failed to read dockerfile: open Dockerfile: no such file or directory",
+		"env file /srv/stacks/web/app.env not found: stat /srv/stacks/web/app.env: no such file or directory",
+		"Error response from daemon: port is already allocated",
+	} {
+		if got, ok := EnvFileError(line); ok || got != line {
+			t.Errorf("EnvFileError(%q) = %q, %v; want it unchanged, false", line, got, ok)
+		}
+	}
+}
+
+// A multi-line value can continue the message on further lines.
+func TestEnvFileFilter_WithholdsEverythingAfterTheError(t *testing.T) {
+	var f EnvFileFilter
+	var got []string
+	for _, line := range []string{
+		"level=warning msg=before",
+		"failed to read /srv/.env: required variable A is missing a value: first",
+		"Zx9-invented-secret",
+	} {
+		if out, ok := f.Line(line); ok {
+			got = append(got, out)
+		}
+	}
+	want := []string{"level=warning msg=before", "failed to read /srv/.env: required variable is missing a value"}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+}
+
+// Another program's output of a similar shape is published as it is.
+func TestEnvFileError_LeavesOtherProgramsLinesAlone(t *testing.T) {
+	for _, line := range []string{
+		"error: failed to read /etc/app/conf: permission denied",
+		"#6 1.204 failed to read /etc/app/conf: line 2: unexpected character",
+		"failed to read /etc/app/conf: permission denied",
+	} {
+		var f EnvFileFilter
+		if got, _ := f.Line(line); got != line {
+			t.Errorf("Line(%q) = %q, want it unchanged", line, got)
+		}
+		if got, ok := f.Line("next"); !ok || got != "next" {
+			t.Errorf("after %q the next line = %q, %v; want it published", line, got, ok)
+		}
 	}
 }

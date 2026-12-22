@@ -117,3 +117,29 @@ func TestParseEnvFile_RejectsFileOverLimit(t *testing.T) {
 		t.Fatalf("err = %v, want ErrTooLarge", err)
 	}
 }
+
+// skipper parses env_files itself, so its own error must not quote the line either.
+func TestParseEnvFile_ErrorNeverQuotesTheLine(t *testing.T) {
+	const secret = "Zx9-invented-secret"
+	for name, content := range map[string]string{
+		"missing =":           "A=1\n" + secret + "\n",
+		"bad variable name":   "A=1\nB C=" + secret + "\n",
+		"unterminated quote":  "A=1\n\"" + secret + "\n",
+		"multi-line value":    "A=\"first\n" + secret + "\"\n",
+		"stray export prefix": "A=1\nexport B=" + secret + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "app.env")
+			writeFile(t, path, content)
+
+			_, err := parseEnvFile(path)
+
+			if err == nil || !strings.HasPrefix(err.Error(), "line 2: not a KEY=VALUE entry") {
+				t.Fatalf("error = %v, want line 2 named", err)
+			}
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("secret published: %v", err)
+			}
+		})
+	}
+}
