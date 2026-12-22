@@ -13,9 +13,9 @@ the event stream, the history, the audit log and notifications, and the slog
 line next to it, like every child process's output, is teed into the in-memory
 log served at `/api/logs`. Neither surface needs authentication. A hook that
 echoes `$DB_PASSWORD`, a compose error quoting an interpolated value, or git
-printing a credentialed remote URL therefore published the secret. Env-file
-diffs were already masked (`maskEnvDiff`), but by syntax only: nothing knew the
-values themselves.
+printing a credentialed remote URL therefore published the secret. Diffs are a
+third way out: a compose file or a watched file can hold a secret inline that no
+env file ever names.
 
 ## Decision
 
@@ -41,13 +41,30 @@ secret stays masked for the life of the process. URL userinfo in any text is
 masked the way `git.RedactURL` masks `repo_url`: a password always, a lone
 username (an access token) except on `ssh://`.
 
+Diffs are also masked by position (`maskDiff`), before they are stored or
+logged, console included. An env file's diff keeps keys only; its values are
+verbatim, so one that looks like a YAML block header is masked like any other.
+In any other file
+the value of a key that names a secret by the rule above is replaced, in
+`KEY=value`, `KEY: value` and JSON form; a value spanning lines or starting
+below its key (an open quote, a YAML block scalar, a plain scalar or a list) is
+replaced line by line, and so is a service's list of `secrets:` names. Switches
+and plain variable references stay readable.
+A hunk may start inside such a value, so the old and the new file are replayed up
+to the hunk; when a file cannot be read, the whole hunk is masked. Git's three
+context lines alone cannot tell, and asking git for the whole file as context
+would change the diff every other consumer reads. The value filter does not apply here: only that one
+position is hidden, so a short or numeric password is masked too.
+
 ## Consequences
 
-- The console (journal) keeps the full text. It is the operator's own surface,
+- The console (journal) keeps the full text of errors and command output; diffs
+  are masked there too. It is the operator's own surface,
   readable only by those who can read the env files anyway, and the one place
   left to debug a masked line.
 - A secret under a key the rule misses is not masked, unless it is a URL
-  password, which the URL rule catches.
+  password, which the URL rule catches. The same holds in a diff for a secret
+  inside a command line, a flow mapping (`{KEY: value}`) or a raw key file.
 - A secret is masked only after the first run read it, so output from before
   that (startup, the first sync) is covered by the URL rule alone.
 - `/api/container-logs` streams the containers' own output and is not masked;

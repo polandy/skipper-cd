@@ -180,7 +180,7 @@ const (
 	maxDiffTotal   = 50 * 1024 // 50 KB total per event
 )
 
-// collectDiffs returns file→diff for changed files inside the repo, env files masked, large diffs truncated; nil without a commit reader or base.
+// collectDiffs returns file→diff for changed files inside the repo, secrets masked, large diffs truncated; nil without a commit reader or base.
 func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, lastDeployedCommit string, envFiles map[string]bool) map[string]string {
 	if d.commitReader == nil || lastDeployedCommit == "" {
 		return nil
@@ -199,9 +199,8 @@ func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, 
 		if diff == "" {
 			continue
 		}
-		if envFiles[filePath] {
-			diff = maskEnvDiff(diff)
-		}
+		src := diffSources{before: d.sourceAt(ctx, lastDeployedCommit, filePath), after: d.sourceAt(ctx, "HEAD", filePath)}
+		diff = maskDiff(diff, envFiles[filePath], src)
 		if len(diff) > maxDiffPerFile {
 			diff = diff[:maxDiffPerFile] + "\n... (truncated)"
 		}
@@ -222,6 +221,16 @@ func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, 
 		return nil
 	}
 	return result
+}
+
+// sourceAt returns a diffed file's content at commit; nil when unreadable, as for an added or deleted file.
+func (d *Deployer) sourceAt(ctx context.Context, commit, filePath string) []byte {
+	content, err := d.commitReader.FileAtCommit(ctx, commit, filePath)
+	if err != nil {
+		slog.Debug("no file content to mask the diff against", "file", d.repoRelative(filePath), "commit", commit, "err", err)
+		return nil
+	}
+	return content
 }
 
 // collectCommits returns the commits since lastDeployedCommit that touched the changed files; nil under the same conditions as collectDiffs.
