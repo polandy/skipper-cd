@@ -22,6 +22,9 @@ type RepoSync struct {
 	repoURL string
 	repoDir string
 	branch  string
+
+	staleLockAge time.Duration // an index.lock older than this has no living owner; 0 never removes one
+	now          func() time.Time
 }
 
 // NewRepoSync returns a RepoSync; a non-nil sink also receives git's output.
@@ -29,7 +32,8 @@ func NewRepoSync(repoURL, repoDir, branch string, commandTimeout time.Duration, 
 	if repoDir == "" {
 		repoDir = config.DefaultRepoDir
 	}
-	return &RepoSync{runner: command.NewShellRunnerWithSink(commandTimeout, sink), repoURL: repoURL, repoDir: repoDir, branch: branch}
+	return &RepoSync{runner: command.NewShellRunnerWithSink(commandTimeout, sink), repoURL: repoURL, repoDir: repoDir, branch: branch,
+		staleLockAge: commandTimeout, now: time.Now}
 }
 
 // syncRunner runs git for RepoSync; command.ShellRunner satisfies it.
@@ -42,7 +46,7 @@ type syncRunner interface {
 const repoDirMode os.FileMode = 0o700
 
 func newRepoSyncWithRunner(r syncRunner, repoURL, repoDir, branch string) *RepoSync {
-	return &RepoSync{runner: r, repoURL: repoURL, repoDir: repoDir, branch: branch}
+	return &RepoSync{runner: r, repoURL: repoURL, repoDir: repoDir, branch: branch, now: time.Now}
 }
 
 // Sync clones or fetches and resets; it checks for .git since a failed clone leaves an empty repoDir.
@@ -71,6 +75,7 @@ func (s *RepoSync) pullLatestCommits(ctx context.Context) error {
 	// Debug: every reconcile tick syncs, so info would only report the poll cadence.
 	slog.Debug("pulling latest commits", "dir", s.repoDir, "branch", s.branch)
 	s.restrictRepoDir()
+	s.removeStaleIndexLock()
 	if err := s.pinOriginURL(ctx); err != nil {
 		return err
 	}
@@ -79,6 +84,27 @@ func (s *RepoSync) pullLatestCommits(ctx context.Context) error {
 	}
 	// --quiet: the reset prints "HEAD is now at" on every sync, changed or not.
 	return s.runner.Run(ctx, s.repoDir, nil, "git", "reset", "--hard", "--quiet", "origin/"+s.branch)
+}
+
+// removeStaleIndexLock clears the lock a killed git reset left behind; a younger one is left for git to report (ADR-0058).
+func (s *RepoSync) removeStaleIndexLock() {
+	if s.staleLockAge <= 0 {
+		return
+	}
+	lock := filepath.Join(s.repoDir, ".git", "index.lock")
+	info, err := os.Lstat(lock)
+	if err != nil {
+		return
+	}
+	age := s.now().Sub(info.ModTime())
+	if age <= s.staleLockAge {
+		return
+	}
+	if err := os.Remove(lock); err != nil {
+		slog.Warn("could not remove stale git index lock", "path", lock, "err", err)
+		return
+	}
+	slog.Warn("removed stale git index lock", "path", lock, "age", age.Round(time.Second))
 }
 
 // pinOriginURL follows a repo_url change, running set-url only on a difference to keep credentials off the cmdline.

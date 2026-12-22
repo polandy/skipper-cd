@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/metrics"
+	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 )
 
@@ -642,6 +643,42 @@ func TestTrySyncAndDeployAll_SkipsWhenDeployInProgress(t *testing.T) {
 	}
 }
 
+func syncMetric(t *testing.T, m prometheus.Metric) float64 {
+	t.Helper()
+	var out dto.Metric
+	if err := m.Write(&out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Counter != nil {
+		return out.GetCounter().GetValue()
+	}
+	return out.GetGauge().GetValue()
+}
+
+func TestSyncAndDeployAll_ExportsSyncOutcome(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	syncer := &fakeRepoSyncer{err: errors.New("remote unreachable")}
+	d := New(Config{Runner: &recordingRunner{}, Syncer: syncer, StateDir: t.TempDir(), SyncRetryDelay: testSyncRetryDelay, Now: func() time.Time { return now }})
+	cfg := &config.Config{StacksBaseDir: t.TempDir()}
+	failures := syncMetric(t, metrics.GitSyncFailures)
+	metrics.LastSyncSuccess.Set(0)
+	d.SyncAndDeployAll(context.Background(), cfg)
+	if got := syncMetric(t, metrics.GitSyncFailures) - failures; got != 1 {
+		t.Errorf("failures delta = %v", got)
+	}
+	if got := syncMetric(t, metrics.LastSyncSuccess); got != 0 {
+		t.Errorf("success = %v", got)
+	}
+	syncer.err = nil
+	d.SyncAndDeployAll(context.Background(), cfg)
+	if got := syncMetric(t, metrics.LastSyncSuccess); got != float64(now.Unix()) {
+		t.Errorf("success = %v", got)
+	}
+	if got := syncMetric(t, metrics.GitSyncFailures) - failures; got != 1 {
+		t.Errorf("failures delta = %v", got)
+	}
+}
+
 func runStartedValue(t *testing.T) float64 {
 	t.Helper()
 	var m dto.Metric
@@ -1047,10 +1084,14 @@ func TestSyncAndDeployAll_StopsRetryingOnShutdown(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+	failures := syncMetric(t, metrics.GitSyncFailures)
 	d.SyncAndDeployAll(ctx, cfg)
 
 	if got := syncer.called.Load(); got != 1 {
 		t.Errorf("expected a cancelled context to stop after the first attempt, got %d", got)
+	}
+	if got := syncMetric(t, metrics.GitSyncFailures) - failures; got != 0 {
+		t.Errorf("a sync ended by shutdown counted as a failure: delta = %v", got)
 	}
 }
 
