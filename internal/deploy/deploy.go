@@ -508,6 +508,10 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	slog.Debug("starting deploy run", "stacks", len(cfg.Stacks))
 	head := d.headCommit(ctx)
 	d.deployStacksGated(ctx, cfg, baseEnv, state, stackErrs, head)
+	if d.bootstrapRun && ctx.Err() != nil {
+		// Like a killed bootstrap run: an empty state makes the resume a bootstrap run too (ADR-0051).
+		return
+	}
 	d.finishRun(state, head)
 }
 
@@ -561,7 +565,13 @@ func (d *Deployer) deployStacksGated(ctx context.Context, cfg *config.Config, ba
 		gate.record(se.Stack, depBlocked)
 	}
 	checkpoint := newStateCheckpoint(d.stateDir, state)
-	for _, stack := range orderStacks(cfg.Stacks) {
+	ordered := orderStacks(cfg.Stacks)
+	for i, stack := range ordered {
+		if ctx.Err() != nil {
+			// Hashing under a dead context would report every remaining stack as failed.
+			slog.Warn("deploy run cancelled, leaving the remaining stacks to the next run", "remaining", len(ordered)-i)
+			break
+		}
 		// Resolved here, where the global default is in scope (ADR-0050).
 		rollback := cfg.RollbackPolicyFor(stack.Name)
 		stack.Rollback = &rollback

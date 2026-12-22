@@ -24,23 +24,28 @@ func New(interval time.Duration, r Reconciler) *Loop {
 }
 
 // Run runs a pass every interval until ctx is cancelled; it returns at once for a non-positive interval.
-func (l *Loop) Run(ctx context.Context) {
+// Each pass runs on passCtx, so stopping the loop does not cut a deploy it started (ADR-0014).
+func (l *Loop) Run(ctx, passCtx context.Context) {
 	if l.interval <= 0 {
 		return
 	}
 	t := time.NewTicker(l.interval)
 	defer t.Stop()
-	l.run(ctx, t.C)
+	l.run(ctx, passCtx, t.C)
 }
 
 // run takes the ticks as a parameter so tests can drive it without a real clock.
-func (l *Loop) run(ctx context.Context, ticks <-chan time.Time) {
+func (l *Loop) run(ctx, passCtx context.Context, ticks <-chan time.Time) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticks:
-			if !l.reconciler.Reconcile(ctx) {
+			// select picks at random when both are ready; no deploy may start once the loop is stopped.
+			if ctx.Err() != nil {
+				return
+			}
+			if !l.reconciler.Reconcile(passCtx) {
 				slog.Debug("reconcile tick skipped: deploy already in progress")
 			}
 		}
