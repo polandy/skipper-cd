@@ -10,7 +10,7 @@ A `held` map records each stack whose change is [held](configuration.md#held-cha
 
 An `unrestored` map names each stack that still runs a failed new version because its rollback was skipped: rollback is off, the update is beyond `patch_only`, or the version was still starting when the health gate ran out. The entry ends when a deploy or a revert brings the stack to its recorded version, when a later failed change is rolled back (even if that rollback fails), or when the stack leaves the deploy set. Removing an unhealthy rollout canary restores nothing, so it keeps the entry.
 
-A `possibly_running` map lists, for a stack whose containers may not run its base commit, the commits they may run instead: a failed version that was left running, or both versions when an `up` failed or was cut short. The next deploy, revert or self-heal compares the stack's [networks](configuration.md#changed-networks) with these commits. The entry ends when a deploy or a revert brings the stack to its recorded version.
+A `possibly_running` map lists, after a failed deploy of a stack, the commits its containers may run: the failed version when it was left running, both versions when an `up` failed or was cut short by a shutdown, or the restored one after a rollback. The next deploy, revert or self-heal compares the stack's [networks](configuration.md#changed-networks) with these commits. The entry ends when a deploy or a revert brings the stack to its recorded version.
 
 The file carries a `version` field (currently `3`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
 

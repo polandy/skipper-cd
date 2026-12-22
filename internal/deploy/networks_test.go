@@ -344,6 +344,33 @@ func TestDeployStack_NetworkOfVersionLeftRunningIsRemembered(t *testing.T) {
 	})
 }
 
+// A failed converge may have put the recorded network back, so the one left running before it is a change again.
+func TestDeployStack_FailedConvergeMakesTheRecordedNetworkPossibleAgain(t *testing.T) {
+	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
+	leftRunning := composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24")))
+	env := newNetworkEnv(t, recorded, recorded)
+	env.recordCurrent(t)
+	env.stack.Rollback = rollbackPolicy(config.RollbackNever)
+	env.stack.Hooks.PostDeploy = []string{"hook"}
+	// The up succeeds and only the hook fails, so a-sha alone is known to run.
+	if err := env.attempt(t, "a-sha", leftRunning, "hook"); !errors.Is(err, ErrNewVersionFailed) {
+		t.Fatalf("setup: want a failed version left running, got %v", err)
+	}
+	if got := env.state.possiblyRunningCommits("web"); !slices.Equal(got, []string{"a-sha"}) {
+		t.Fatalf("setup: possibly running = %v, want only a-sha", got)
+	}
+	if err := env.attempt(t, "b-sha", recorded, "up"); !errors.Is(err, errReleaseConverge) {
+		t.Fatalf("setup: want the converge to fail, got %v", err)
+	}
+	assertUps(t, env.ups(), recreateUp)
+
+	next := composeOnly(composeWithNetworks("nginx:2", subnet("10.2.0.0/24")))
+	if err := env.attempt(t, "c-sha", next, ""); err != nil {
+		t.Fatal(err)
+	}
+	assertUps(t, env.ups(), recreateUp)
+}
+
 func TestDeployStack_RevertOfRolledBackNetworkChangeRecreatesNothing(t *testing.T) {
 	recorded := composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
 	env := newNetworkEnv(t, recorded, recorded)

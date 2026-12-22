@@ -32,8 +32,8 @@ attached to it change with it, and compose recreates those itself.
 **Which commit is running** (`possibly_running` in `state.yaml`): normally the
 stack's base commit (ADR-0061). Around every `up`, skipper records what may run
 afterwards: before it, the applied commit joins the list; after it succeeded,
-that commit is the only one left. So a failed or interrupted `up` leaves both
-versions, a rollback the base, and a version left running itself. The list
+that commit is the only one left. So an `up` that failed or was cancelled by a
+shutdown leaves both versions, a rollback the base, and a version left running itself. The list
 outlives the hold: a later attempt that fails before its `up`, or a shutdown,
 does not change it. It ends when a deploy or a revert reaches the recorded
 version. A difference from any listed commit recreates. A still-starting version
@@ -83,5 +83,7 @@ from that commit.
   contains a variable.
 - Any other `include:` that cannot be read as a file, at either revision, logs
   the warning and the stack gets a plain `up`.
+- The list is saved with the rest of the state after each stack, so a skipper
+  killed during an `up` (not shut down) does not record that `up`.
 - An older skipper refuses the version 3 state file after a downgrade
   (ADR-0076).
