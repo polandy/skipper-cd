@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/roster"
@@ -51,6 +52,19 @@ func TestInitialize_InstructionsFrameUntrustedFields(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions lack %q: %s", want, got)
 		}
+	}
+}
+
+func TestToolsList_DeployToolNamesTheDiffMasking(t *testing.T) {
+	h := connect(t, scenario(), nil)
+	res, err := h.session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "env files show keys only, other files hide the values of secret-named keys"
+	i := slices.IndexFunc(res.Tools, func(tool *mcp.Tool) bool { return tool.Name == "skipper_deploy" })
+	if i < 0 || !strings.Contains(res.Tools[i].Description, want) {
+		t.Errorf("skipper_deploy (index %d) description lacks %q", i, want)
 	}
 }
 
