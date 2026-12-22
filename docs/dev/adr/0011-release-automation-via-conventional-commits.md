@@ -30,7 +30,9 @@ without a personal access token.
 - Version numbers and CHANGELOG.md are derived from commit messages;
   a malformed commit type now affects versioning, not just history hygiene.
 - The release PR itself is created by `GITHUB_TOKEN` and therefore does not
-  run CI; the commits it contains were already tested on `main`.
+  run CI; the commits it contains were already tested, on `main` or, for the
+  jobs a push to `main` skips, by the pull request run on the same tree
+  (`docs/dev/local-ci.md`, "What a push to main runs").
 - Manual `v*` tags keep working (docker.yml still triggers on tag push),
   but should no longer be needed.
 
