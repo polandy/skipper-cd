@@ -3,7 +3,6 @@ package peers
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -28,16 +27,10 @@ type httpClient struct {
 	hc *http.Client
 }
 
-// ErrRedirect is the refusal of a peer's redirect.
-var ErrRedirect = errors.New("peer answered with a redirect")
-
-// RefuseRedirect is an http.Client.CheckRedirect keeping a request on the configured peer.
-func RefuseRedirect(*http.Request, []*http.Request) error { return ErrRedirect }
-
 // NewHTTPClient returns a Client reading peers through a copy of hc that follows no redirect.
 func NewHTTPClient(hc *http.Client) Client {
 	own := *hc
-	own.CheckRedirect = RefuseRedirect
+	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &httpClient{hc: &own}
 }
 
@@ -89,13 +82,22 @@ func getJSON[T any](ctx context.Context, hc *http.Client, url string) (*T, error
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GET %s: status %s", url, resp.Status)
+		return nil, statusError(url, resp)
 	}
 	var v T
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxPeerResponseBytes)).Decode(&v); err != nil {
 		return nil, fmt.Errorf("GET %s: decode: %w", url, err)
 	}
 	return &v, nil
+}
+
+func statusError(url string, resp *http.Response) error {
+	// Location fails on a response without that header, leaving nothing to name.
+	if target, err := resp.Location(); err == nil && resp.StatusCode/100 == 3 {
+		return fmt.Errorf("GET %s: status %s: redirect to %s is not followed; set peers[].url to the address the peer itself answers on",
+			url, resp.Status, target.Redacted())
+	}
+	return fmt.Errorf("GET %s: status %s", url, resp.Status)
 }
 
 func normalizeBaseURL(u string) string { return strings.TrimRight(u, "/") }
