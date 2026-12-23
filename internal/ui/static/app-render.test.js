@@ -951,6 +951,23 @@ test('attentionBandHTML escapes the stack name and the health status', () => {
   assert.match(html, /class="hlabel">un"healthy</);
 });
 
+test('the beacon and the band name a peer stack with its host tag', () => {
+  const hostTag = r.hostTagHTML('host-b', 1);
+  const att = [
+    { stack: 'db', status: 'unhealthy' },
+    { stack: 'web', status: 'unhealthy', host: 'host-b', hostTag },
+  ];
+  for (const html of [r.beaconPopHTML(att), r.attentionBandHTML(att)]) {
+    assert.match(html, /data-stack="db" data-host=""/);
+    assert.match(html, /data-stack="web" data-host="host-b"/);
+    assert.equal(html.split(hostTag).length, 2, 'one tag, on the peer entry only');
+  }
+  assert.match(
+    r.beaconPopHTML([{ stack: 'web', status: 'unhealthy', host: 'a"b' }]),
+    /data-host="a&quot;b"/,
+  );
+});
+
 test('watchedLeadHTML links the commit the settled lead names', () => {
   const entry = { last_status: 'success', last_commit: 'deadbeefcafe1234' };
   const html = r.watchedLeadHTML(entry, 2, 'https://git.example/repo');
