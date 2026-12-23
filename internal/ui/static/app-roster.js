@@ -155,12 +155,18 @@ App.roster = (function () {
       const detail = document.createElement('div');
       detail.className = 'orphan-detail';
       const vols = o.volumes || [];
-      if (o.config_file || vols.length) {
+      const down = orphanDownCommand(o);
+      if (o.config_file || vols.length || down) {
         const facts = document.createElement('div');
         facts.className = 'orphan-facts';
         if (o.config_file) facts.appendChild(orphanFactRow('config', o.config_file));
         if (vols.length)
           facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'never removed'));
+        if (down) {
+          const line = orphanFactRow('remove', down, 'run it on the host; keeps volumes');
+          line.dataset.testid = 'orphan-remove';
+          facts.appendChild(line);
+        }
         detail.appendChild(facts);
       }
       const anyContMatch =

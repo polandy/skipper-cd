@@ -3374,3 +3374,20 @@ test('liveStackHealthStatus reads a live host and nothing from an unreachable or
     '',
   );
 });
+
+test('orphanDownCommand names the one command for an orphaned project with containers', () => {
+  const o = (over) => ({
+    project: 'old-blog_2',
+    class: 'orphaned',
+    containers: [{ name: 'a' }],
+    ...over,
+  });
+  assert.equal(h.orphanDownCommand(o()), 'docker compose -p old-blog_2 down');
+  assert.equal(h.orphanDownCommand(o({ class: 'unmanaged' })), '');
+  assert.equal(h.orphanDownCommand(o({ name_shared: true })), '');
+  assert.equal(h.orphanDownCommand(o({ containers: [] })), '');
+  assert.equal(h.orphanDownCommand(o({ containers: undefined, state_only: true })), '');
+  for (const project of ['', '-x', '_x', 'Blog', 'a b', 'a;reboot', 'a$(id)', 'a\nb', '../a']) {
+    assert.equal(h.orphanDownCommand(o({ project })), '', String(project));
+  }
+});

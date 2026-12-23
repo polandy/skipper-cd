@@ -1241,6 +1241,15 @@ function snapshotIsFresh(appliedVersion, payload) {
   return appliedVersion === null || v >= appliedVersion;
 }
 
+// The name goes into a command the reader pastes into a shell, so only compose's own project-name form qualifies.
+const COMPOSE_PROJECT_NAME = /^[a-z0-9][a-z0-9_-]*$/;
+
+// orphanDownCommand is the command that removes an orphaned project, '' when there is none to show.
+function orphanDownCommand(o) {
+  if (o.class !== 'orphaned' || o.name_shared || !(o.containers || []).length) return '';
+  return COMPOSE_PROJECT_NAME.test(o.project) ? 'docker compose -p ' + o.project + ' down' : '';
+}
+
 function orphanMeta(o) {
   if (o.state_only) return 'state only';
   const n = (o.containers || []).length;
@@ -2363,6 +2372,7 @@ if (typeof module !== 'undefined' && module.exports) {
     waitedSince,
     snapshotIsFresh,
     orphanMeta,
+    orphanDownCommand,
     orphanStateClass,
     containerMatchesQuery,
     orphanMatchesQuery,

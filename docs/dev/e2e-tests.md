@@ -1217,6 +1217,10 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   Deploys view and shown in the Stacks view (UQ1–UQ3 run there). An orphan under
   the repo clone shows its path relative to it (`legacy-cache`); one outside it
   keeps its absolute path (`/opt/portainer`).
+- **UQ5 — An orphaned project names its removal command.** Expanding the orphaned
+  row shows `docker compose -p legacy-cache down` as text, without a button or
+  link; the expanded unmanaged project shows its container and no command.
+  Nothing in the Stacks view scrolls sideways at 360x800, 390x844 or 1194x834.
 
 ### 4.19 UI — Maske R: Stacks roster view (stack-roster-spec)
 
@@ -3006,6 +3010,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UQ2** | the stack search scans orphans — matches auto-expand, non-matches hide, counts follow | `uq-orphans.spec.ts` |
 | **UQ3** | a manually expanded orphan stays open across an orphan-data refresh | `uq-orphans.spec.ts` |
 | **UQ4** | orphans live in the Stacks view only, the path relative to the repo | `uq-orphans.spec.ts` |
+| **UQ5** | an orphaned project shows the command that removes it, an unmanaged one none | `uq-orphans.spec.ts` |
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |

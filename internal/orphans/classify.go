@@ -3,6 +3,7 @@ package orphans
 
 import (
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -34,6 +35,7 @@ type Project struct {
 	ConfigFile string   // com.docker.compose.project.config_files label
 	Volumes    []string // named volumes compose created for this project
 	Containers []Container
+	MixedDirs  bool // containers disagree on working_dir
 }
 
 // Orphan is one non-managed project (or stale state entry) surfaced to the UI.
@@ -49,6 +51,8 @@ type Orphan struct {
 	Prunable   bool        `json:"prunable"`
 	// StateOnly marks an orphan with no containers, surfaced from a stale state.yaml entry.
 	StateOnly bool `json:"state_only,omitempty"`
+	// NameShared marks a project name that `compose -p` would not limit to this orphan.
+	NameShared bool `json:"name_shared,omitempty"`
 }
 
 // Snapshot is the full orphan-detection result published to the UI.
@@ -73,6 +77,7 @@ type Managed struct {
 // Classify returns orphaned and unmanaged projects plus stale state-only orphans, sorted by name.
 func Classify(projects []Project, m Managed) Snapshot {
 	running := make(map[string]bool, len(projects))
+	managed := managedNames(m.ActiveDirs, m.DisabledDirs)
 	var orphans []Orphan
 	for _, p := range projects {
 		running[p.WorkingDir] = true
@@ -88,6 +93,7 @@ func Classify(projects []Project, m Managed) Snapshot {
 			ConfigFile: p.ConfigFile,
 			Volumes:    p.Volumes,
 			Containers: p.Containers,
+			NameShared: p.MixedDirs || managed[p.Name],
 		}
 		if formerly {
 			o.Class = Orphaned
@@ -113,6 +119,21 @@ func Classify(projects []Project, m Managed) Snapshot {
 	sort.Slice(orphans, func(i, j int) bool { return orphans[i].Project < orphans[j].Project })
 	return Snapshot{Orphans: orphans}
 }
+
+// managedNames holds the project names compose derives from the managed stacks' dirs.
+func managedNames(dirSets ...map[string]bool) map[string]bool {
+	names := map[string]bool{}
+	for _, dirs := range dirSets {
+		for dir := range dirs {
+			name := notInProjectName.ReplaceAllString(strings.ToLower(filepath.Base(dir)), "")
+			names[strings.TrimLeft(name, "_-")] = true
+		}
+	}
+	return names
+}
+
+// notInProjectName matches what compose strips from a dir name to form a project name.
+var notInProjectName = regexp.MustCompile(`[^a-z0-9_-]`)
 
 // repoRelative returns path relative to repoDir, or "" when it lies outside it.
 func repoRelative(path, repoDir string) string {
