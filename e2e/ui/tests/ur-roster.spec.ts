@@ -398,3 +398,100 @@ test.describe('state chips on touch screens', () => {
     }
   });
 });
+
+// UR14 — the search needs no key press or header icon.
+test('UR14: the search field is visible without any action', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(input(page)).toBeVisible();
+  await expect(input(page)).toHaveAttribute('placeholder', 'Search name, image, version, commit');
+});
+
+test.describe('search by image', () => {
+  test.use({
+    startOptions: {
+      stacks: ['api', 'web'],
+      healthPoll: 1,
+      initialCompose: { web: 'services:\n  web:\n    image: nginx:9.8.7-distinct\n' },
+      initialHealth: {
+        api: [{ Service: 'api', State: 'running', Health: 'healthy' }],
+        web: [{ Service: 'web', State: 'running', Health: 'healthy' }],
+      },
+    },
+  });
+
+  // UR15 — the tag of a running image finds its stack.
+  test('UR15: the search finds a stack by its image tag', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(row(page, 'web').locator('[data-testid="roster-version"]')).toContainText('9.8.7-distinct');
+    await input(page).fill('9.8.7-DIST');
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(row(page, 'web')).toBeVisible();
+    await expect(countLine(page)).toHaveText('Showing 1 of 2 stacks');
+  });
+});
+
+test.describe('sort choice', () => {
+  test.use({
+    startOptions: {
+      stacks: ['a', 'b', 'c'],
+      healthPoll: 1,
+      initialHealth: {
+        a: [{ Service: 'a', State: 'running', Health: 'healthy' }],
+        b: [{ Service: 'b', State: 'running', Health: 'healthy' }],
+        c: [{ Service: 'c', State: 'running', Health: 'unhealthy' }],
+      },
+    },
+  });
+  const names = (page: Page) => rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack));
+
+  // UR16 — the order is chosen and remembered in the browser.
+  test('UR16: Sort by Name orders the rows and survives a reload', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect.poll(() => names(page)).toEqual(['c', 'a', 'b']);
+    const sort = page.getByLabel('Sort by');
+    await expect(sort).toHaveValue('trouble');
+
+    await row(page, 'b').click();
+    await sort.selectOption({ label: 'Name' });
+    expect(await names(page)).toEqual(['a', 'b', 'c']);
+    await expect(row(page, 'b')).toHaveClass(/audit-open/);
+
+    await page.reload();
+    await expect(row(page, 'c')).toHaveAttribute('data-health', 'unhealthy');
+    await expect(page.getByTestId('roster-sort')).toHaveValue('name');
+    expect(await names(page)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+// UR17 — the bar stays inside a 320 px page and is big enough for a finger.
+test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  for (const size of [
+    { width: 320, height: 640 },
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    await page.setViewportSize(size);
+    await input(page).fill('a');
+    const fit = await page.evaluate(() => {
+      const root = document.documentElement;
+      const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
+        .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
+        .map((e) => e.className || e.tagName);
+      const heights = ['roster-filter', 'roster-sort'].map(
+        (id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight,
+      );
+      return { overflow: root.scrollWidth - root.clientWidth, past, heights };
+    });
+    expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
+    expect(fit.past, `${size.width}px`).toEqual([]);
+    if (size.width <= 700) for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(40);
+  }
+});
