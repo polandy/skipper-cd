@@ -637,8 +637,8 @@ UI suite reuses.
   guess.
 - **UC3 — Drawer open/close.** Clicking the control opens `autosync-drawer`;
   `Esc` and outside-click close it.
-- **UC4 — Global switch.** Toggling `global-switch` posts
-  `POST /api/autosync {scope:"global"}`; the header mirrors the new state live.
+- **UC4 — Global switch.** Toggling `global-switch` (turning it off after the
+  confirm dialog) posts `POST /api/autosync {scope:"global"}`; the header mirrors the new state live.
 - **UC5 — Per-stack switch.** Toggling a `stack-switch` posts
   `{scope:"stack",stack}`; state reflected on reopen.
 - **UC6 — Queued list.** Paused + change → `queue-item`s appear in deploy order
@@ -692,7 +692,7 @@ UI suite reuses.
   `aria-disabled` and does not accept a click (`pointer-events: none`). The test
   stalls `/api/events` with `page.route` to hold that window open, clicks the
   switch while it is inert, then releases the stream: the click must have *waited*
-  and then landed (switch `false`, header `data-global="false"`), not been
+  and then opened the confirm dialog, which the test accepts, and landed (switch `false`, header `data-global="false"`), not been
   swallowed. Every other drawer case opens through the `openDrawer` helper, which
   waits for `data-ready="true"` — the deterministic seam that replaces hoping the
   snapshot won the race.
@@ -714,6 +714,31 @@ UI suite reuses.
   reads "Changes here last until skipper restarts. Set autosync in the config to
   keep them.". A stack whose config sets `autosync: false` shows the chip
   `paused in config`; pausing another from the drawer shows `paused here`.
+- **UC18 — Pausing asks first.** Turning `global-switch` off opens the confirm
+  dialog with its texts; cancelling returns focus to `autosync-btn` and leaves the
+  switch on; confirming writes. The recorded `/api/autosync` requests then hold
+  exactly one POST, and `pause-banner` shows.
+- **UC19 — The banner is on every view.** A pause from a second client shows the
+  banner on Deploys, Stacks and Logs, and again after a reload.
+- **UC20 — Resume without a waiting change.** The banner button writes at once,
+  no dialog, and the banner goes.
+- **UC21 — Resume with a waiting change.** A change pushed while paused makes the
+  banner button ask and name the stack; nothing is written before the confirm,
+  which drains the queue and removes the banner. Cancelling first
+  returns focus to the banner button.
+- **UC22 — The banner fits narrow screens.** At 320×640, 360×800, 390×844 and
+  1194×834 no view scrolls sideways and nothing outside the log pane reaches past
+  the viewport; up to 700 px `Resume…` is at least 44 px high.
+- **UC23 — A stack paused by itself stays out.** With `web` paused by its config
+  and a change waiting, pausing and resuming all asks nothing on the way back and
+  `web` stays queued.
+- **UC24 — A collapsed stack pause is named.** `web` paused from the drawer with a
+  change waiting loses its override under pause all, so the resume dialog names it
+  although the queue still says `stack`.
+- **UC25 — Peers name the host.** With a peer, the banner after a load and the
+  pause dialog say `on host-a`.
+- **UC26 — The banner stands beside a bar notice.** The header tour and the pause
+  banner show at the same time.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -2662,14 +2687,14 @@ shows), with reduced motion so no entry animation scales a measured box.
 
 UBI7–UBI8 run in a fresh browser (the first-run tour is due).
 
-- **UBI7 — One notice anatomy, one notice region.** With an unreachable peer
+- **UBI7 — One notice anatomy, two notice regions.** With an unreachable peer
   (the stale-host notice) and a history fetch answered 503 (the load-error
   notice), the tour, the stale-host and the load-error notices are each visible,
   and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   three found are named, so an empty page cannot pass. The only `role="status"`
-  / `aria-live` elements are the connection indicator, the announcer and the
-  notice bar; the bar shows exactly the tour (`data-notice-active="tour"`).
+  / `aria-live` elements are the connection indicator, the announcer, the
+  notice bar and the (here hidden) pause banner; the bar shows exactly the tour (`data-notice-active="tour"`).
 - **UBI8 — One notice at a time.** With the theme switcher on and a saved
   palette override, the theme and the tour notice are both due: the bar shows
   only the theme notice and `body[data-notice-active]` reads `theme` (the
@@ -2836,6 +2861,15 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC15** | a re-render keeps the switch nodes | `uc-autosync.spec.ts` |
 | **UC17** | the restart note and the paused in config vs paused here chips | `uc-autosync.spec.ts` |
 | **UC16** | the drawer opens at its top | `uc-autosync.spec.ts` |
+| **UC18** | pausing asks first: cancel writes nothing, confirm writes once | `uc-autosync.spec.ts` |
+| **UC19** | the pause banner is on every view and survives a reload | `uc-autosync.spec.ts` |
+| **UC20** | resume without a waiting change is immediate | `uc-autosync.spec.ts` |
+| **UC21** | resume with a waiting change asks and names the stack | `uc-autosync.spec.ts` |
+| **UC22** | the banner does not widen the page on narrow screens | `uc-autosync.spec.ts` |
+| **UC23** | a stack paused by itself is not named when all resume | `uc-autosync.spec.ts` |
+| **UC24** | a collapsed stack pause is named by resume all | `uc-autosync.spec.ts` |
+| **UC25** | with a peer the banner and dialog name this host | `uc-autosync.spec.ts` |
+| **UC26** | the pause banner shows beside a bar notice | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | deploy indicator names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |
@@ -3122,7 +3156,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI4** | every visible button is a .btn or a named other component | `ubi-contrast-tablet.spec.ts` |
 | **UBI5** | free-standing buttons are 44px and dense ones keep a 24px hit area on touch | `ubi-contrast-tablet.spec.ts` |
 | **UBI6** | Retry and the tour dismiss take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
-| **UBI7** | every visible notice has one anatomy and the bar is the one live region | `ubi-contrast-tablet.spec.ts` |
+| **UBI7** | every visible notice has one anatomy and only the bar and the pause banner are live | `ubi-contrast-tablet.spec.ts` |
 | **UBI8** | one notice at a time, the next after a dismiss | `ubi-contrast-tablet.spec.ts` |
 | **UBI9** | every visible eyebrow has the one computed style | `ubi-contrast-tablet.spec.ts` |
 | **UBI10** | one host chip mix in both sizes, and registry icons | `ubi-contrast-tablet.spec.ts` |

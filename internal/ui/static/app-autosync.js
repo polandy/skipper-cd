@@ -15,6 +15,8 @@ App.autosync = (function () {
   const asFilter = document.getElementById('autosync-filter');
   const asFilterWrap = document.getElementById('autosync-filter-wrap');
   const asFilterClear = document.getElementById('autosync-filter-clear');
+  const pauseBanner = document.getElementById('pause-banner');
+  const pauseText = document.getElementById('pause-banner-text');
 
   function autosyncStacks() {
     return (S.autosyncSnap && S.autosyncSnap.stacks) || [];
@@ -151,6 +153,35 @@ App.autosync = (function () {
       : 'off · stacks pause unless individually enabled';
   }
 
+  function peerHost() {
+    return S.peersSnap && S.peersSnap.peers && S.peersSnap.peers.length ? S.selfHost : '';
+  }
+
+  function renderBanner() {
+    const text = pauseBannerText(S.autosyncSnap, peerHost());
+    pauseBanner.hidden = !text;
+    // A live region: rewriting the same text would announce it again.
+    if (pauseText.textContent !== text) pauseText.textContent = text;
+  }
+
+  // opener gets the focus back after the dialog; Safari does not focus a clicked control itself.
+  function askPauseAll(opener) {
+    opener.focus();
+    App.chrome.confirm(pauseAllConfirm(peerHost(), ownOnCount(S.autosyncSnap)), function () {
+      autosyncPost('global', '', false);
+    });
+  }
+
+  function resumeAll(opener) {
+    const waiting = waitingForGlobal(S.queueSnap.pending, autosyncStacks());
+    const send = function () {
+      autosyncPost('global', '', true);
+    };
+    if (waiting.length === 0) return send();
+    opener.focus();
+    App.chrome.confirm(resumeAllConfirm(peerHost(), waiting), send);
+  }
+
   function renderQueueList() {
     const pending = S.queueSnap.pending || [];
     asQCount.textContent = pending.length ? `(${pending.length})` : '';
@@ -201,6 +232,7 @@ App.autosync = (function () {
     renderQueueList();
     renderStackList();
     renderSub();
+    renderBanner();
   }
 
   function setDrawer(open) {
@@ -271,13 +303,20 @@ App.autosync = (function () {
     });
 
     asGlobalSw.addEventListener('click', function () {
-      if (S.autosyncSnap) autosyncPost('global', '', !S.autosyncSnap.global);
+      if (!S.autosyncSnap) return;
+      // The dialog closes the drawer, so the focus returns to its button.
+      if (S.autosyncSnap.global) askPauseAll(asBtn);
+      else resumeAll(asBtn);
     });
     asGlobalSw.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         asGlobalSw.click();
       }
+    });
+
+    document.getElementById('pause-banner-resume').addEventListener('click', function (e) {
+      resumeAll(e.currentTarget);
     });
 
     asDrawer.addEventListener('click', function (e) {
