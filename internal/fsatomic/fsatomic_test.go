@@ -196,3 +196,13 @@ func TestWriteFile_DirectorySyncFailureIsReported(t *testing.T) {
 		t.Errorf("expected only the renamed state.yaml in dir, got %v", entries)
 	}
 }
+
+// A temp file in the default temp directory would make the rename fail across file systems.
+func TestWriteFile_DoesNotUseTheDefaultTempDirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.yaml")
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+
+	if err := fsatomic.WriteFile(path, []byte("x"), 0o644); err != nil {
+		t.Fatalf("WriteFile needs the default temp directory: %v", err)
+	}
+}
