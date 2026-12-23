@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,10 +47,26 @@ type commitStack struct {
 	Health  health.Status      `json:"health,omitempty"`
 }
 
-func (o *commitStatusOut) shrink() bool { return halve(&o.Stacks) }
+// shrink puts the stacks that are not applied first, so the cap drops them last.
+func (o *commitStatusOut) shrink() bool {
+	slices.SortStableFunc(o.Stacks, func(a, b commitStack) int { return cutRank(a.State) - cutRank(b.State) })
+	return halve(&o.Stacks)
+}
+
+func cutRank(s commitstatus.State) int {
+	switch s {
+	case commitstatus.Failed:
+		return 0
+	case commitstatus.Blocked:
+		return 1
+	case commitstatus.Applied:
+		return 3
+	}
+	return 2
+}
 
 func (t *tools) commit(ctx context.Context, in commitIn) (*commitStatusOut, string, error) {
-	if in.Commit == "" || strings.Contains(in.Commit, "/") {
+	if in.Commit == "" || in.Commit == "." || in.Commit == ".." || strings.Contains(in.Commit, "/") {
 		return nil, "", errors.New("commit: give a commit SHA of the deploy repo, at least 7 characters")
 	}
 	var s commitstatus.Status
