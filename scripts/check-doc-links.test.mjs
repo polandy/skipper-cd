@@ -9,13 +9,18 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('check-doc-links.mjs', import.meta.url));
 
-function check(t, files) {
+function check(t, files, deleted = []) {
   const root = mkdtempSync(join(tmpdir(), 'doc-links-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   assert.equal(spawnSync('git', ['init', '-q', root]).status, 0);
   for (const [path, body] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body);
+  }
+  // Staged, then removed: git still lists them.
+  for (const path of deleted) {
+    assert.equal(spawnSync('git', ['-C', root, 'add', path]).status, 0);
+    rmSync(join(root, path));
   }
   const run = spawnSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' });
   return { status: run.status, out: run.stdout.trimEnd().split('\n') };
@@ -85,9 +90,13 @@ test('checks anchors with GitHub heading slugs', (t) => {
 
 test('checks anchors under docs/user with MkDocs heading slugs', (t) => {
   const run = check(t, {
-    'docs/user/a.md': '# A — b\n## Twice\n## Twice\n## Set {#own}\n[1](#a-b) [2](#twice_1) [3](#own) [4](#a--b)\n',
+    'docs/user/a.md': '# A — b\n## Twice\n## Twice\n## Set {#own}\n[1](#a-b) [2](#twice_1) [3](#set-own) [4](#a--b) [5](#own)\n',
   });
-  assertBreaches(run, ['docs/user/a.md:5: #a--b (no such heading in docs/user/a.md)']);
+  // mkdocs.yml enables no attr_list, so `{#own}` is heading text.
+  assertBreaches(run, [
+    'docs/user/a.md:5: #a--b (no such heading in docs/user/a.md)',
+    'docs/user/a.md:5: #own (no such heading in docs/user/a.md)',
+  ]);
 });
 
 test('checks links to this repository written as GitHub URLs', (t) => {
@@ -123,6 +132,68 @@ test('ignores external URLs, code, comments, generated screenshots and vendor', 
 test('a stray backtick does not hide the links of the next paragraph', (t) => {
   const run = check(t, { 'README.md': 'a ` tick\n\n[x](gone.md) and `code`\n' });
   assertBreaches(run, ['README.md:3: gone.md (no such file: gone.md)']);
+});
+
+test('treats a tracked file deleted from disk as absent and does not read it', (t) => {
+  const run = check(t, { 'a.md': '[x](gone.md)\n', 'gone.md': '# G\n' }, ['gone.md']);
+  assertBreaches(run, ['a.md:1: gone.md (no such file: gone.md)']);
+});
+
+test('a comment opener in inline code hides no link', (t) => {
+  const run = check(t, { 'README.md': 'Write `<!--` to open.\n[x](gone.md)\n<!-- c -->\n' });
+  assertBreaches(run, ['README.md:2: gone.md (no such file: gone.md)']);
+});
+
+test('a fence inside a comment opens no code block', (t) => {
+  const run = check(t, { 'README.md': '<!--\n```\n-->\n[x](gone.md)\n' });
+  assertBreaches(run, ['README.md:4: gone.md (no such file: gone.md)']);
+});
+
+test('ignores links and fences in indented code blocks', (t) => {
+  const run = check(t, {
+    'README.md': 'Text:\n\n    [a](gone.md)\n    ```\n\n    [b](gone.md)\n\n- item\n\n      [c](gone.md)\n\n[d](d.md)\n',
+  });
+  assertBreaches(run, ['README.md:12: d.md (no such file: d.md)']);
+});
+
+test('checks indented text that continues a paragraph, list item or admonition', (t) => {
+  const run = check(t, {
+    'README.md': [
+      'para', '    [a](a.md)', '',
+      '1. item', '', '    [b](b.md)', '',
+      '- outer', '  - inner', '', '      [c](c.md)', '',
+      '!!! note', '    [d](d.md)', '', '    [e](e.md)',
+    ].join('\n'),
+  });
+  assertBreaches(run, [
+    'README.md:2: a.md (no such file: a.md)',
+    'README.md:6: b.md (no such file: b.md)',
+    'README.md:11: c.md (no such file: c.md)',
+    'README.md:14: d.md (no such file: d.md)',
+    'README.md:16: e.md (no such file: e.md)',
+  ]);
+});
+
+test('accepts line anchors where GitHub renders the file', (t) => {
+  const url = 'https://github.com/polandy/skipper-cd/blob/main/README.md?plain=1#L10';
+  const run = check(t, {
+    'README.md': '# T\n',
+    'a.md': `[u](${url}) [r](README.md#L1-L3)\n`,
+    'docs/user/b.md': `[u](${url})\n[r](../../README.md#L1)\n[s](c.md#L1)\n`,
+    'docs/user/c.md': '# C\n',
+  });
+  assertBreaches(run, ['docs/user/b.md:3: c.md#L1 (no such heading in docs/user/c.md)']);
+});
+
+test('checks single-quoted attributes and every srcset candidate', (t) => {
+  const run = check(t, {
+    'README.md': "<a href='gone-a.md'>a</a>\n<img src='x.png' srcset=\"x.png 1x, gone-b.png 2x\">\n<a id='here'></a> [h](#here)\n",
+    'x.png': '',
+  });
+  assertBreaches(run, [
+    'README.md:1: gone-a.md (no such file: gone-a.md)',
+    'README.md:2: gone-b.png (no such file: gone-b.png)',
+  ]);
 });
 
 test('fails when it finds no markdown file to check', (t) => {
