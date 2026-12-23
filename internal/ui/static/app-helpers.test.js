@@ -3384,6 +3384,7 @@ test('orphanDownCommand names the one command for an orphaned project with conta
   });
   assert.equal(h.orphanDownCommand(o()), 'docker compose -p old-blog_2 down');
   assert.equal(h.orphanDownCommand(o({ class: 'unmanaged' })), '');
+  assert.equal(h.orphanDownCommand(o({ name_shared: true })), '');
   assert.equal(h.orphanDownCommand(o({ containers: [] })), '');
   assert.equal(h.orphanDownCommand(o({ containers: undefined, state_only: true })), '');
   for (const project of ['', '-x', '_x', 'Blog', 'a b', 'a;reboot', 'a$(id)', 'a\nb', '../a']) {

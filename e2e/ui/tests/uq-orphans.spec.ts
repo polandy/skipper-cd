@@ -216,6 +216,9 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
   await expect(remove.locator(".of-val")).toHaveText(
     "docker compose -p legacy-cache down",
   );
+  await expect(remove.locator(".of-note")).toHaveText(
+    "run it on the host; keeps volumes",
+  );
   await expect(remove.locator("button, a")).toHaveCount(0);
 
   const portainer = item(page, "portainer");
