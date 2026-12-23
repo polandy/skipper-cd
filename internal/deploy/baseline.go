@@ -114,10 +114,19 @@ func (s *persistedState) dropBaseline(stack string) {
 	delete(s.Baselines, stack)
 }
 
-// baselinesView returns a copy of every baseline, partial from the running images where none is recorded; never nil.
+// mayRunFailedVersion reports a stack whose running images may still name the version before a failed one.
+func (s *persistedState) mayRunFailedVersion(stack string) bool {
+	_, uncertain := s.PossiblyRunning[stack]
+	return uncertain || s.Unrestored[stack]
+}
+
+// baselinesView returns a copy of every baseline, partial from the running images where none is recorded and they still hold; never nil.
 func (s *persistedState) baselinesView() map[string]Baseline {
 	out := make(map[string]Baseline, len(s.Baselines))
 	for stack, images := range s.RunningImages {
+		if s.mayRunFailedVersion(stack) {
+			continue
+		}
 		services := make(map[string]ServiceBaseline, len(images))
 		for name, ref := range images {
 			services[name] = partialBaseline(ref)

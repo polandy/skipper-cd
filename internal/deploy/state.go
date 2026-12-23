@@ -49,7 +49,7 @@ type persistedState struct {
 	// Unrestored marks each stack left on a failed new version because its rollback was skipped; it outlives the hold and ends once the recorded version is applied again or a restore was attempted.
 	Unrestored map[string]bool `yaml:"unrestored,omitempty"`
 
-	// PossiblyRunning lists, per stack, the commits whose version the containers may run when that is not simply the base commit: a failed version left running, or an up with an unknown outcome (ADR-0078).
+	// PossiblyRunning lists, per stack, the commits whose version the containers may run since an up that did not end in a success; an entry can name only the base commit, or none (ADR-0078).
 	PossiblyRunning map[string][]string `yaml:"possibly_running,omitempty"`
 
 	// settled lists the stacks this run left at their desired state; run-local.

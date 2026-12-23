@@ -454,3 +454,46 @@ func TestBuildHealthLayer_HeadlessIntervalOnlyWithATarget(t *testing.T) {
 		})
 	}
 }
+
+// A version 3 state file has no baselines, so the running images stand in for them.
+func TestDeviationSink_FirstStartReportsNoFailedVersionLeftRunning(t *testing.T) {
+	stateDir := t.TempDir()
+	state := `version: 3
+unrestored:
+  web: true
+possibly_running:
+  web: [new-sha]
+  shop: [old-sha, new-sha]
+stacks: {}
+running_images:
+  web: {app: nginx:1@0123456789ab}
+  shop: {app: nginx:1@0123456789ab}
+  other: {app: nginx:1@0123456789ab}
+`
+	if err := os.WriteFile(filepath.Join(stateDir, "state.yaml"), []byte(state), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := newSinkEnv(t, nil, "web", "shop", "other")
+	d := deploy.New(deploy.Config{StateDir: stateDir})
+	env.check.source = func() deviationSource { return d }
+	snap := changedSnapshot("other")
+	for _, name := range []string{"web", "shop"} {
+		snap.Stacks[name] = changedSnapshot(name).Stacks[name]
+	}
+
+	env.poll(snap)
+	env.poll(snap)
+
+	if v, ok := deviationGauge(t, "other"); !ok || v != 1 {
+		t.Errorf("gauge of other = %v, %v; want 1: its containers really changed", v, ok)
+	}
+	for _, name := range []string{"web", "shop"} {
+		if v, ok := deviationGauge(t, name); ok {
+			t.Errorf("gauge of %s = %v, want none: skipper left the new version running", name, v)
+		}
+	}
+	const changed = `msg="stack changed on the host"`
+	if logs := env.logs.String(); strings.Count(logs, changed) != 1 || !strings.Contains(logs, changed+" stack=other") {
+		t.Errorf("logs = %s, want one change, of other", logs)
+	}
+}

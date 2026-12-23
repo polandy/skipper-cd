@@ -73,9 +73,9 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		slog.Debug("skipping stack, no changes detected", "stack", stack.Name)
 		d.clearQueued(stack.Name) // nothing pending anymore
 		d.takeRetryRequest(stack.Name)
-		// A revert releases the hold once the containers run the recorded version (ADR-0068); a failed converge leaves the stack unsettled.
-		if _, held := state.heldFor(stack.Name); held {
-			emitted, err := d.settleReleasedHold(ctx, prep, state)
+		// A revert settles once the containers run the recorded version (ADR-0068), also without a hold after a shutdown; a failed converge leaves the stack unsettled.
+		if _, held := state.heldFor(stack.Name); held || state.mayRunFailedVersion(stack.Name) {
+			emitted, err := d.settleReverted(ctx, prep, state)
 			if err != nil {
 				return err
 			}
