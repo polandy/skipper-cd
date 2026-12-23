@@ -8,6 +8,7 @@ App.logs = (function () {
   };
   let logSearchToggle = function () {};
   let logSearchApply = function () {};
+  let logSearchClear = function () {};
   // A view switch calls this: fullscreen is a viewport-filling overlay that would cover whichever view the viewer moved to.
   let exitLogFullscreen = function () {};
 
@@ -26,7 +27,7 @@ App.logs = (function () {
   function logView() {
     return mergeLogView(pinnedLogEntries, logEntries);
   }
-  let logVisible = logPageSize; // number of newest rows currently rendered
+  let logVisible = logPageSize; // number of newest shown rows currently rendered
   let pausedView = null; // the view as it was when paused, for a render during the pause
   let followLogs = store.get('followLogs') !== 'false';
   let logSource = null;
@@ -37,7 +38,6 @@ App.logs = (function () {
   // Lines that arrived while auto-scroll was off, so the pill can offer a jump without moving the viewport.
   let pendingLogLines = 0;
 
-  // Also used by the hook log, with an entry alone.
   function renderLogLine(entry, count, first) {
     const line = document.createElement('div');
     line.className = 'log-line';
@@ -76,6 +76,29 @@ App.logs = (function () {
       return true;
     }
     return false;
+  }
+
+  // The hook log renders the same lines, but the Logs view's filters do not apply to it.
+  function renderHookLogLine(entry) {
+    const line = renderLogLine(entry);
+    line.classList.remove('log-out');
+    return line;
+  }
+
+  // Outside the lines' markup, so a repaint re-appends the same element.
+  const noMatch = document.createElement('div');
+  noMatch.className = 'empty-slot';
+  noMatch.dataset.testid = 'log-show-all';
+  const noMatchText = EMPTY_STATES.logNoMatch;
+  noMatch.innerHTML = emptyHTML(noMatchText.kind, noMatchText.text, '', 'Show everything');
+  noMatch.hidden = true;
+  logPane.appendChild(noMatch);
+
+  // Call after anything that changes which lines are visible.
+  function syncNoMatch() {
+    noMatch.hidden =
+      !logPane.querySelector('.log-line') ||
+      !!logPane.querySelector('.log-line:not(.log-out):not(.clog-out)');
   }
 
   function scrollToNewest() {
@@ -206,11 +229,22 @@ App.logs = (function () {
 
   // Drops from the older (top) edge; dropped entries stay in the buffer so scrolling back reveals them.
   function trimLogDom() {
-    const lines = logPane.querySelectorAll('.log-line');
-    const over = lines.length - logVisible;
+    const lines = Array.from(logPane.querySelectorAll('.log-line'));
+    const shown = lines.map(function (line) {
+      return !line.classList.contains('log-out');
+    });
+    const over = logWindowDrop(shown, logVisible, maxLogBuffer + maxPinnedLog);
     for (let i = 0; i < over; i++) {
       removeLogLine(lines[i]);
     }
+  }
+
+  // The newest `size` shown rows and the hidden ones between them.
+  function lastLogRows(rows, size) {
+    const shown = rows.map(function (row) {
+      return logQuickVisible(row.entry, logFilters);
+    });
+    return rows.slice(logWindowDrop(shown, size, maxLogBuffer + maxPinnedLog));
   }
 
   // Rebuilding the pane drops the elements, so open panels and a focused stack prefix are carried over.
@@ -229,22 +263,22 @@ App.logs = (function () {
       empty.className = 'empty-slot';
       empty.id = 'log-empty';
       empty.innerHTML = emptyStateHTML('logLoading');
-      logPane.appendChild(empty);
+      logPane.append(empty, noMatch);
+      syncNoMatch();
       return;
     }
     const frag = document.createDocumentFragment();
-    logWindowRows(view, logFilters)
-      .slice(-logVisible)
-      .forEach(function (row) {
-        frag.appendChild(renderLogLine(row.entry, row.count, row.first));
-      });
-    logPane.appendChild(frag);
+    lastLogRows(logWindowRows(view, logFilters), logVisible).forEach(function (row) {
+      frag.appendChild(renderLogLine(row.entry, row.count, row.first));
+    });
+    logPane.append(noMatch, frag);
     logPane.querySelectorAll('.log-diff-pill').forEach(function (pill) {
       const panel = panels.get(pill.dataset.eventId);
       if (panel) pill.closest('.log-line').after(panel);
     });
     updateLogQuickCount();
     logSearchApply();
+    syncNoMatch();
     if (focusedEntry) refocusStackPrefix(focusedEntry);
   }
 
@@ -274,13 +308,18 @@ App.logs = (function () {
   function loadMoreLogs() {
     const first = logPane.querySelector('.log-line');
     if (!first) return;
-    const older = logWindowRows(pausedView || logView(), logFilters)
-      .filter(function (row) {
-        return row.entry.id < first.logEntry.id;
-      })
-      .slice(-logPageSize);
+    const rows = logWindowRows(pausedView || logView(), logFilters).filter(function (row) {
+      return row.entry.id < first.logEntry.id;
+    });
+    const older = lastLogRows(rows, logPageSize);
     if (older.length === 0) return;
-    logVisible = Math.max(logVisible, logPane.querySelectorAll('.log-line').length + older.length);
+    const shownOlder = older.filter(function (row) {
+      return logQuickVisible(row.entry, logFilters);
+    });
+    logVisible = Math.max(
+      logVisible,
+      logPane.querySelectorAll('.log-line:not(.log-out)').length + shownOlder.length,
+    );
     const fromBottom = logPane.scrollHeight - logPane.scrollTop;
     const frag = document.createDocumentFragment();
     older.forEach(function (row) {
@@ -289,6 +328,7 @@ App.logs = (function () {
     first.before(frag);
     updateLogQuickCount();
     logSearchApply();
+    syncNoMatch();
     logPane.scrollTop = logPane.scrollHeight - fromBottom;
   }
 
@@ -315,6 +355,7 @@ App.logs = (function () {
       trimLogDom();
     }
     logSearchApply();
+    syncNoMatch();
     if (followLogs) {
       scrollToNewest();
     } else if (visible) {
@@ -459,6 +500,14 @@ App.logs = (function () {
       if (chip.dataset.stack) toggleLogStackFilter(chip.dataset.stack);
     });
 
+    noMatch.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-empty-action]')) return;
+      logSearchClear();
+      setLogFilters(Object.assign({}, NO_LOG_FILTERS));
+      // The button is hidden now; hand the focus to the chip that describes the result.
+      logQuickBar.querySelector('[data-sev="ALL"]').focus();
+    });
+
     logPane.addEventListener('click', function (e) {
       const prefix = e.target.closest('.log-stack');
       if (!prefix) return;
@@ -561,6 +610,7 @@ App.logs = (function () {
         }
       });
       count.textContent = q ? n + (n === 1 ? ' hit' : ' hits') : '';
+      syncNoMatch();
     }
     function revealLogFilter(on) {
       wrap.classList.toggle('revealed', on);
@@ -575,6 +625,9 @@ App.logs = (function () {
         input.blur();
       }
     }
+    logSearchClear = function () {
+      clearLogFilter(true);
+    };
     logSearchApply = function () {
       if (wrap.classList.contains('revealed') && input.value.trim()) applyLogSearch();
     };
@@ -657,7 +710,7 @@ App.logs = (function () {
   }
 
   return {
-    renderLogLine,
+    renderLogLine: renderHookLogLine,
     handleDiffToggle,
     renderLogWindow,
     connectLogs,

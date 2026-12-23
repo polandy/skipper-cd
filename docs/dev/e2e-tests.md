@@ -185,6 +185,10 @@ binary):
     empty and counts as ready (P26).
   - `STUB_DOCKER_HEALTHCHECK=<json>` → the healthcheck `docker inspect` reports
     for a running container without a health value; default none (P42).
+- **Stored log filter.** A fresh browser opens the Logs view on `Problems`, so
+  the Playwright fixture seeds the stored filter "everything" (`logQuickFilters`,
+  only when the key is missing) and every mask sees every line. The option
+  `seedLogFilters: false` switches it off.
 - **Failure attachments.** A failed test attaches the instance's stdout/stderr
   (`skipper-output`) *and* the UI's own diagnostics (`ui-notes`, read from
   `window.__uiNotes`). Both are collected **after** the test finishes, never
@@ -601,8 +605,8 @@ UI suite reuses.
   `log-fold` note; a fourth grows that row while a search keeps its mark and hit
   count. "A different line in between ends the fold": two, an info line (push to
   another branch), one more give counts 2, 1 and 1. "A filter that hides the line
-  in between folds across it": the warnings chip turns the same four into one
-  line with count 3, and `all` splits it again.
+  in between folds across it": the `Problems` chip turns the same four into one
+  line with count 3, and `Everything` splits it again.
 - **UB12 — Filtering while paused.** A quick-filter change renders the window
   again but shows nothing that arrived during the pause (arrival is counted on
   the `EventSource` first); going live shows the folded count.
@@ -612,13 +616,30 @@ UI suite reuses.
 - **UB14 — A folded line fits.** At 360×800, 390×844 and 1194×834 the fold note
   is wholly in view, the document does not scroll sideways and no element of the
   Logs view ends past the viewport (only an inline diff scrolls, in its block).
-- **UB15 — Live arrivals into a fold.** With the warnings chip on, a repeat folds
+- **UB15 — Live arrivals into a fold.** With the `Problems` chip on, a repeat folds
   across the hidden info line and the grown row moves behind it; with follow off,
   the new-lines pill counts folded arrivals.
 - **UB16 — Diff panel across a re-render.** An open diff panel survives a filter
   change, and `Retry` on a failed diff load still opens it after one.
 - **UB17 — Loading older lines.** With a stubbed stream of 600 lines, scrolling
   to the top adds the older 100 above and keeps the rendered line elements.
+- **UB18 — A fresh browser opens on Problems.** Without a stored filter the
+  `Problems` chip is active, a rejected webhook's warning is shown, the count's
+  total exceeds what is shown, no info line is visible and nothing is stored.
+- **UB19 — An empty result.** `Errors` without an error shows `No line matches.`,
+  also after a warning arrives; `Show everything` reveals the lines, clears the
+  kind chip, the stack chip and the search and is remembered after a reload. A search without a
+  hit shows the same state until it is cleared.
+- **UB20 — A stored choice wins.** `Errors` is still active after a reload.
+- **UB21 — Hook log on a fresh browser.** The Logs view's filters do not hide
+  the lines of the inline hook log.
+- **UB22 — An old problem stays.** With a stubbed stream of one warning and 599
+  info lines, the warning is on screen, also after a filter change. With 600 info
+  lines and 500 warnings behind it, scrolling to the top loads the old warning.
+- **UB23 — The empty result fits.** At 360×800, 390×844 and 1194×834 the
+  `Show everything` button is wholly in view and nothing scrolls sideways.
+- **UB24 — An empty buffer.** With an empty stream, a filter and a search keep
+  the loading state and never show `No line matches.`.
 
 ### 4.4 UI — Maske C: Autosync-Drawer
 
@@ -2019,7 +2040,7 @@ surface keeps the rollback readable
   retry papered over.
 - **UAQ5 — Logs.** The severity chips are thresholds and narrated outcome
   lines classify by outcome: the WARN-level `rolled back` outcome line stays
-  visible under the `errors` chip (hiding it there is the incident's exact
+  visible under the `Errors` chip (hiding it there is the incident's exact
   failure mode), while an ordinary INFO line is narrowed away.
 
 Behaviour-only, no snapshot. The pinning exemption (no-op run summaries are
@@ -2844,6 +2865,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UB15** | live repeats fold across hidden lines and count as new | `ub-logs.spec.ts` |
 | **UB16** | diff panel survives a re-render, also via Retry | `ub-logs.spec.ts` |
 | **UB17** | loading older lines keeps the rendered ones | `ub-logs.spec.ts` |
+| **UB18** | a fresh browser opens the log view on Problems | `ub-logs.spec.ts` |
+| **UB19** | empty log result, Show everything, remembered after a reload | `ub-logs.spec.ts` |
+| **UB20** | a stored log filter wins | `ub-logs.spec.ts` |
+| **UB21** | the view filter does not hide the hook log | `ub-logs.spec.ts` |
+| **UB22** | an old warning stays behind a burst of routine lines | `ub-logs.spec.ts` |
+| **UB23** | the empty log result fits phone and tablet | `ub-logs.spec.ts` |
+| **UB24** | an empty log buffer keeps the loading state | `ub-logs.spec.ts` |
 | **UC1** | header state | `uc-autosync.spec.ts` |
 | **UC2** | pending pill | `uc-autosync.spec.ts` |
 | **UC3** | drawer open/close | `uc-autosync.spec.ts` |
@@ -3062,7 +3090,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAQ2** | status chips narrow the deploy log and Esc clears them | `uaq-rollback-visibility.spec.ts` |
 | **UAQ3** | the incident row toggles the pre-filtered Deploys view | `uaq-rollback-visibility.spec.ts` |
 | **UAQ4** | outcome strip and last-incident line in the detail panel | `uaq-rollback-visibility.spec.ts` |
-| **UAQ5** | the errors chip keeps the rollback outcome line | `uaq-rollback-visibility.spec.ts` |
+| **UAQ5** | the `Errors` chip keeps the rollback outcome line | `uaq-rollback-visibility.spec.ts` |
 | **UAQ6** | the Attention beacon occupies no space with nothing to report | `uaq-rollback-visibility.spec.ts` |
 | **UAQ7** | a deploying stack keeps its open panel and outcome strip | `uaq-rollback-visibility.spec.ts` |
 | **UAR1** | tablet | `uar-logs-fit.spec.ts` |
