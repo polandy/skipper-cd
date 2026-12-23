@@ -648,6 +648,8 @@ test.describe('UB17: loading older lines', () => {
     await openLogsView(page);
 
     const lines = page.locator('[data-testid="log-line"]');
+    // The window holds 500 from the 500th event on; only the newest line shows the stream is in.
+    await expect(lines.last()).toContainText('line 600');
     await expect(lines).toHaveCount(500);
     const oldest = await lines.first().elementHandle();
 
