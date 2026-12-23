@@ -13,9 +13,10 @@ const HELPER_NAME = /(test|testutil)$/;
 const EXIT_BROKEN = 1;
 const EXIT_UNREADABLE = 2;
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// Unquoted paths: git would wrap a non-ASCII name in quotes and escapes.
+const git = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-// The path classes match fanind's review fact, so the two verdicts agree.
+// The path classes follow fanind's review fact.
 function kindOf(path) {
   const base = posix.basename(path);
   for (const dir of path.split('/').slice(0, -1)) {
@@ -67,9 +68,8 @@ function isTestHelper(path, commit, head) {
   if (!path.endsWith('.go') || !HELPER_NAME.test(posix.basename(dir))) return false;
   const importPath = importPathOf(commit, dir);
   if (!importPath) return false;
-  const importers = filesImporting(commit, importPath);
-  const production = [...importers, ...filesImporting(head, importPath)].filter((f) => !f.endsWith('_test.go'));
-  return production.length === 0 && importers.some((f) => posix.dirname(f) !== dir);
+  const importers = [...filesImporting(commit, importPath), ...filesImporting(head, importPath)];
+  return importers.every((f) => f.endsWith('_test.go')) && importers.some((f) => posix.dirname(f) !== dir);
 }
 
 function orderOf(commits, kind) {
