@@ -68,8 +68,9 @@ asserting **behaviour + visual snapshots**.
 > upcoming-deploys look-ahead — **UF1** (trail), **UF2** (run panel), **UF3**
 > (mobile `+N` chip) — driven by a multi-stack run held on its first stack. **Mask
 > G** (§4.8) covers the deploys stack search — **UG1** (type-to-reveal + filter +
-> Esc fold), **UG2** (no-match note), **UG3** (mobile popover entry), **UG4**–**UG7**
-> (commit id on the row, search by commit, unknown commit, narrow placeholder) — a
+> Esc fold), **UG2** (no-match note), **UG3** (mobile popover entry), **UG4**–**UG9**
+> (commit id on the row, search by commit, unknown commit, narrow placeholder,
+> peer commit, chip-only count) — a
 > client-side filter over the deploy rows. **Mask H** (§4.9) covers the
 > stack-health pill — **UH1** (pill per stack), **UH2** (the Containers tab lists
 > every service), **UH3** (deploy rows carry no health pill), **UH4** (health-watch status history:
@@ -854,7 +855,8 @@ from `deploy-filter-wrap` (collapsed to zero height until revealed).
   which typing `db` filters exactly as on desktop.
 - **UG4 — Commit id on the row.** `web` and `api` each get a push of their own (a
   startup deploy records no commit). Both new rows show a 7-character commit id
-  without being opened, the replay after a reload shows the same one, and at
+  without being opened, the replay after a reload shows the same one as a link to
+  `<forge>/commit/<full id>`, and at
   360x800, 390x844 and 1194x834 nothing in the table reaches past the viewport.
 - **UG5 — Search by commit.** Typing the first 7 characters of `web`'s commit
   leaves exactly that row; the field's placeholder is `Search stack or commit id`.
@@ -862,6 +864,10 @@ from `deploy-filter-wrap` (collapsed to zero height until revealed).
   `deploy-filter-empty` note naming it.
 - **UG7 — Narrow phone.** At 320, 360 and 390px the empty field shows its whole
   placeholder.
+- **UG8 — Peer commit.** Typing the first 7 characters of a peer record's
+  `commit_sha` leaves exactly that peer's row.
+- **UG9 — Chip-only count.** At 360px with a status chip active and an empty
+  field, the field's pixels equal those of a field without a placeholder.
 
 ### 4.9 UI — Maske H: Stack health (ADR-0027)
 
@@ -2817,6 +2823,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UG5** | typing the first 7 characters of a commit leaves exactly that deploy | `ug-search.spec.ts` |
 | **UG6** | an unknown commit id shows the no-match state | `ug-search.spec.ts` |
 | **UG7** | the search placeholder is not clipped on a narrow phone | `ug-search.spec.ts` |
+| **UG8** | a commit id finds the deploy of a peer | `ug-search.spec.ts` |
+| **UG9** | beside a chip-only count the narrow placeholder is not drawn | `ug-search.spec.ts` |
 | **UH1** | health pill per stack | `uh-health.spec.ts` |
 | **UH2** | per-service panel | `uh-health.spec.ts` |
 | **UH3** | deploy rows carry no health pill | `uh-health.spec.ts` |

@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
-import type { Skipper } from '../fixtures/harness';
+import { FORGE_URL } from '../fixtures/harness';
+import type { PeerSpec, Skipper } from '../fixtures/harness';
 
 // Maske G: Deploys stack search. See docs/dev/e2e-tests.md §4.8.
 // Three startup deploys give three rows to filter; the filter is purely client-side.
@@ -117,6 +118,11 @@ test('UG4: a deploy row shows its commit id without being opened', async ({ page
   await page.reload();
   await expect(rows(page)).toHaveCount(5);
   await expect(commitId(page, 'web')).toHaveText(live!);
+  // The forge URL arrives after the replay; the replayed row must still link.
+  await expect(commitId(page, 'web')).toHaveAttribute(
+    'href',
+    new RegExp(`^${FORGE_URL}/commit/${live}[0-9a-f]{33}$`),
+  );
 
   for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
     await page.setViewportSize(size);
@@ -181,4 +187,51 @@ test('UG7: the search placeholder is not clipped on a narrow phone', async ({ pa
       )
       .toBe(0);
   }
+});
+
+test('UG9: beside a chip-only count the narrow placeholder is not drawn', async ({
+  page,
+  skipper,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(rows(page)).toHaveCount(3);
+  await page.keyboard.type('a');
+  await input(page).fill('');
+  await page.locator('[data-testid="deploy-status-filter"] button').first().click();
+  await expect(page.locator('#deploy-filter-count')).toHaveText('3/3');
+
+  const drawn = await input(page).screenshot({ animations: 'disabled' });
+  await input(page).evaluate((el: HTMLInputElement) => (el.placeholder = ''));
+  const blank = await input(page).screenshot({ animations: 'disabled' });
+  expect(drawn.equals(blank)).toBe(true);
+});
+
+const PEER_SHA = 'c0ffee1234567890c0ffee1234567890c0ffee12';
+
+const hostB: PeerSpec = {
+  name: 'host-b',
+  state: {
+    queue: { queued: [] },
+    stacks: { roster: [] },
+    health: { stacks: {} },
+    app_links: { stacks: {} },
+  },
+  audit: [
+    { stack: 'gitea', status: 'success', timestamp: new Date().toISOString(), duration_ms: 1400, changed_files: 1, commit_sha: PEER_SHA, id: 42 },
+  ],
+};
+
+test.describe('with a peer', () => {
+  test.use({ startOptions: { stacks: ['web'], hostName: 'host-a', peers: [hostB] } });
+
+  test('UG8: a commit id finds the deploy of a peer', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(rows(page)).toHaveCount(2);
+
+    await page.locator('[data-testid="stack-search-btn"]').click();
+    await input(page).fill(PEER_SHA.slice(0, 7));
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(visibleRows(page)).toHaveAttribute('data-host', 'host-b');
+  });
 });
