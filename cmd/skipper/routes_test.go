@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/audit"
+	"github.com/polandy/skipper-cd/internal/autosync"
+	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/deploy"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/logbuf"
@@ -130,4 +133,27 @@ func TestStateSnapshot_HealthEventMarksAnOutdatedReplayStale(t *testing.T) {
 	if got.Name != events.StateHealth || !ok || !data.Stale {
 		t.Errorf("healthEvent() = %+v, want a health event marked stale: nothing has polled yet", got)
 	}
+}
+
+func TestStateSnapshot_CarriesPolicies(t *testing.T) {
+	cfg := policyConfig()
+	snap := stateSnapshot{
+		cfg:      cfg,
+		stacks:   func() []config.Stack { return cfg.Stacks },
+		deployer: deploy.New(deploy.Config{}),
+		auditLog: audit.NewLog(t.TempDir()),
+		autosync: &autosyncDeps{
+			ctrl:  autosync.NewController(nil, nil),
+			queue: autosync.NewQueue(),
+			order: func() []string { return nil },
+		},
+	}
+
+	for _, e := range snap.collect() {
+		if e.Name == events.StateStacks {
+			assertPolicies(t, e)
+			return
+		}
+	}
+	t.Fatal("collect returned no stacks event")
 }

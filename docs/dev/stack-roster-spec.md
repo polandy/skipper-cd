@@ -50,6 +50,9 @@ type Entry struct {
     Hooks      *Hooks        `json:"hooks,omitempty"`    // declared deploy hooks
     Watched       []string   `json:"watched,omitempty"`        // hashed input paths
     WatchedConfig bool       `json:"watched_config,omitempty"` // config hash tracked
+    Rollback      string     `json:"rollback,omitempty"`       // effective policy: always, never, patch_only
+    SelfHeal      bool       `json:"self_heal,omitempty"`      // self-heal corrects this stack
+    DependsOn     []string   `json:"depends_on,omitempty"`     // stacks that deploy before this one
 }
 
 func Build(stacks []config.Stack, disabled []string,
@@ -57,6 +60,16 @@ func Build(stacks []config.Stack, disabled []string,
     watched func(name string) []string) []Entry
 ```
 
+- **`rollback`, `self_heal`**: the effective values (global default plus
+  per-stack override) of the rollback policy (ADR-0074) and self-heal
+  (ADR-0029), set by `State.WithPolicies`. Both are omitted for a parked stack.
+  `self_heal` is also omitted when false, and is false for every stack when no
+  self-heal engine runs: under discovery with the global `self_heal` off, a
+  per-stack `self_heal: true` has no effect.
+- **`depends_on`**: the stacks that deploy before this one (ADR-0032), a copy of
+  the configured list. Omitted when there are none and for a parked stack.
+  These three fields are read-only: no deploy input, not hashed. A peer's
+  entries pass them through; an older peer sends none.
 - **`healed_7d`**: how many `healed` records the stack's audit log holds in the
   last 7 days (`healWindow`), counted while the `stacks` snapshot is built; a
   record exactly 7 days old counts. Omitted at 0 and for a parked stack. The

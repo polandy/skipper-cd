@@ -324,3 +324,44 @@ func TestWithIcons_FlagsOnlyStacksReportedIconless(t *testing.T) {
 		t.Error("nil noIcon must leave the state unflagged")
 	}
 }
+
+func TestWithPolicies_SetsRollbackAndSelfHeal(t *testing.T) {
+	base := BuildState([]config.Stack{{Name: "web"}}, []string{"parked"}, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	policies := map[string]Policy{
+		"web":    {Rollback: "patch_only", SelfHeal: true},
+		"parked": {Rollback: "never"},
+	}
+
+	got := base.WithPolicies(func(stack string) Policy { return policies[stack] })
+
+	if len(got.Roster) != 2 {
+		t.Fatalf("roster = %+v, want two entries", got.Roster)
+	}
+	for _, e := range got.Roster {
+		want := policies[e.Name]
+		if e.Disabled {
+			want = Policy{}
+		}
+		if e.Rollback != want.Rollback || e.SelfHeal != want.SelfHeal {
+			t.Errorf("%s = rollback %q self_heal %v, want %+v", e.Name, e.Rollback, e.SelfHeal, want)
+		}
+	}
+	for _, e := range base.Roster {
+		if e.Rollback != "" || e.SelfHeal {
+			t.Errorf("WithPolicies must not mutate the input roster, %s got %q %v", e.Name, e.Rollback, e.SelfHeal)
+		}
+	}
+}
+
+func TestWithPolicies_NilLeavesFieldsEmpty(t *testing.T) {
+	base := BuildState([]config.Stack{{Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+
+	got := base.WithPolicies(nil)
+
+	if len(got.Roster) != 1 || got.Roster[0].Name != "web" {
+		t.Fatalf("roster = %+v, want web", got.Roster)
+	}
+	if got.Roster[0].Rollback != "" || got.Roster[0].SelfHeal {
+		t.Errorf("web = rollback %q self_heal %v, want empty", got.Roster[0].Rollback, got.Roster[0].SelfHeal)
+	}
+}

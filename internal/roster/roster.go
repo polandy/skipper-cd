@@ -2,6 +2,7 @@
 package roster
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -56,6 +57,12 @@ type Entry struct {
 	NoIcon bool `json:"no_icon,omitempty"`
 	// Held is set while the pending change is held (ADR-0062) or backing off (ADR-0064); nil otherwise.
 	Held *Held `json:"held,omitempty"`
+	// Rollback is the effective rollback policy: "always", "never" or "patch_only" (ADR-0074); empty when the builder was given none.
+	Rollback string `json:"rollback,omitempty"`
+	// SelfHeal says self-heal corrects this stack (ADR-0029).
+	SelfHeal bool `json:"self_heal,omitempty"`
+	// DependsOn lists the stacks that deploy before this one (ADR-0032).
+	DependsOn []string `json:"depends_on,omitempty"`
 }
 
 // Held describes a held change; for a pre-start failure Attempts counts failures and RetryAt is the backoff (ADR-0064).
@@ -83,7 +90,7 @@ func Build(stacks []config.Stack, disabled []string, history func(name string) [
 	entries := make([]Entry, 0, len(stacks)+len(disabled))
 
 	for _, s := range stacks {
-		e := Entry{Name: s.Name}
+		e := Entry{Name: s.Name, DependsOn: slices.Clone(s.DependsOn)}
 		if recs := history(s.Name); len(recs) > 0 {
 			ts := recs[0].Timestamp
 			e.LastStatus = recs[0].Status

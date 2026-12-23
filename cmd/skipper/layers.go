@@ -323,7 +323,15 @@ func (p autosyncPublisher) publishStacks() {
 	if p.updates != nil {
 		updates = p.updates()
 	}
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(p.views.effective(), d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithIcons(p.noIcon)})
+	stacks := p.views.effective()
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks))})
+}
+
+// rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.
+func rosterPolicies(cfg *config.Config, stacks []config.Stack) func(string) roster.Policy {
+	return func(name string) roster.Policy {
+		return roster.Policy{Rollback: string(cfg.EffectiveRollback(stacks, name)), SelfHeal: cfg.SelfHealActive() && cfg.EffectiveSelfHeal(stacks, name)}
+	}
 }
 
 func rosterHeld(held map[string]deploy.HeldStack) map[string]roster.Held {

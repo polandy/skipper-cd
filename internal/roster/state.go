@@ -90,6 +90,30 @@ func (s State) WithHeld(held map[string]Held) State {
 	return s
 }
 
+// Policy is what skipper does for a stack beyond deploying it.
+type Policy struct {
+	Rollback string
+	SelfHeal bool
+}
+
+// WithPolicies sets each deployable entry's rollback policy and self-heal flag; a nil func leaves them empty.
+func (s State) WithPolicies(policy func(stack string) Policy) State {
+	if policy == nil {
+		return s
+	}
+	roster := make([]Entry, len(s.Roster))
+	copy(roster, s.Roster)
+	for i := range roster {
+		if roster[i].Disabled {
+			continue
+		}
+		p := policy(roster[i].Name)
+		roster[i].Rollback, roster[i].SelfHeal = p.Rollback, p.SelfHeal
+	}
+	s.Roster = roster
+	return s
+}
+
 // recentIncidents collects the window's bad records across stacks, newest first, capped.
 func recentIncidents(auditLog *audit.Log, now time.Time) []OutcomeRef {
 	cutoff := now.Add(-incidentWindow)
