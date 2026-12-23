@@ -82,7 +82,8 @@ asserting **behaviour + visual snapshots**.
 > its row), **UJ2** (diff carried on the rolled-back event, the
 > rollback verdict before it) — driven by a failing `up` that rolls back. **Mask K**
 > (§4.12) covers self-heal — **UK1** (a degraded stack is restored, `healed`
-> row), **UK2** (a stack that stays unhealthy exhausts into `heal_exhausted`) —
+> row), **UK2** (a stack that stays unhealthy exhausts into `heal_exhausted`),
+> **UK3** (the Stacks row of a twice-healed stack says so) —
 > driving the real self-heal loop off the scripted health poller. **Mask L**
 > (§4.13) covers the one-open-detail-per-table rule — **UL2** (a panel on another
 > row closes the open one). **Mask M**
@@ -929,6 +930,10 @@ snapshots badge colouring, and the two new badges are covered there in spirit).
   whose deploy detail reads `Self-heal gave up` with the give-up error in its
   Output tab, emitted once (not per poll), and
   no `healed` row — the redeploy that did not restore it is no heal.
+- **UK3 — Keeps healing.** A stack is degraded and restored twice. After the
+  first heal its Stacks row has the `healed` badge and no `heal-count` note;
+  after the second it reads `healed ×2 in 7 days`. The page is reloaded for the
+  view, because a heal republishes no `stacks` snapshot.
 
 ### 4.13 UI — Maske L: one open detail per deploy table
 
@@ -2730,6 +2735,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UJ2** | the rollback verdict comes before the diff, in one panel | `uj-rollback-error.spec.ts` |
 | **UK1** | self-heal restores a degraded stack | `uk-selfheal.spec.ts` |
 | **UK2** | self-heal gives up after repeated failures | `uk-selfheal.spec.ts` |
+| **UK3** | a twice-healed stack says so in the Stacks view | `uk-selfheal.spec.ts` |
 | **UL2** | a panel on another row closes the open one | `ul-panel-exclusive.spec.ts` |
 | **UM1** | per-stack deploy history | `um-audit.spec.ts` |
 | **UM5** | routine outcomes fold, verbatim list behind the toggle | `um-audit.spec.ts` |
