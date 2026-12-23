@@ -383,6 +383,18 @@
   </div>
 </main>
 
+<dialog class="confirm" id="confirm-dialog" data-testid="confirm-dialog" aria-labelledby="confirm-title">
+  <div class="confirm-box">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-lead"></p>
+    <ul id="confirm-points"></ul>
+    <div class="confirm-actions">
+      <button type="button" class="btn" data-variant="secondary" id="confirm-cancel" data-testid="confirm-cancel"><span class="btn-lbl">Cancel</span></button>
+      <button type="button" class="btn" data-variant="primary" id="confirm-ok" data-testid="confirm-ok"><span class="btn-lbl"></span></button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Plain scripts in load order (ADR-0035), rendered from appScripts in internal/ui/static.go. -->
 __APP_SCRIPTS__
 </body>
