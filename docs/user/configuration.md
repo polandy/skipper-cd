@@ -471,7 +471,15 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
 | `SKIPPER_UPDATE_LEVEL` | The largest image step: `digest`, `patch`, `minor`, `major` or `unclassifiable`. Empty when no image can change. |
 
 - References are the ones written in the compose file, so for an image such as `app:${TAG}` a new value of `TAG` does not appear in `SKIPPER_IMAGE_CHANGES`.
-- An empty `SKIPPER_UPDATE_LEVEL` means no image can change, so a backup script may skip (limits below).
+- An empty `SKIPPER_UPDATE_LEVEL` means no image can change, so a backup script may skip (limits below). Skip only when the variable is **set** and empty: skipper before 0.41.0 does not set it, so after a downgrade a script that only tests for empty would skip every backup.
+
+    ```sh
+    # In the backup script; an unset variable reads as "unset" and does not skip.
+    if [ "${SKIPPER_UPDATE_LEVEL-unset}" = "" ]; then
+      exit 0
+    fi
+    ```
+
 - `SKIPPER_UPDATE_LEVEL` is `unclassifiable` whenever an image could change unseen:
   - on a first deploy;
   - when the compose file does not parse, or has `build:`, `include:`, `extends:` or a `$` in an `image:`, on every deploy, whatever changed;
