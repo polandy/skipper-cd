@@ -71,10 +71,10 @@ The hook environment is the stack's deploy env (Invariant 6 precedence:
 `env_files` > `vars_file` > `os.Environ()`), plus `SKIPPER_STACK`,
 `SKIPPER_HOOK` (`pre_deploy`/`post_deploy`), `SKIPPER_COMMIT`,
 `SKIPPER_CHANGE_KINDS`, `SKIPPER_IMAGE_CHANGES` and `SKIPPER_UPDATE_LEVEL` so a
-shared backup script can branch on context. An unknown step reads as
-`unclassifiable`, never as empty, so a script that skips on an empty level cannot
-skip a real update. The working directory is the stack's effective project
-directory.
+shared backup script can branch on context. An image that can move unseen reads
+as `unclassifiable`, never as empty, so a script may skip on an empty level; the
+[spec](../deploy-hooks-spec.md#user-model) names the rules and the accepted
+limits. The working directory is the stack's effective project directory.
 
 **Hooks are excluded from change detection.** They are not hashed inputs
 (Invariant 2 is untouched) and, in stack-discovery mode, `hooks` is excluded

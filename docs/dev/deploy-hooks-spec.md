@@ -52,10 +52,17 @@ stacks:
     sorted by service; references as written in the compose file.
   - `SKIPPER_UPDATE_LEVEL` — the largest image step (`imageref.Compare`), empty
     when no image can change. A backup script skips on empty, so it is
-    `unclassifiable` whenever an image can move without an `image:` line showing
-    it: the compose file does not parse, a service has `build:`, an
-    `include:`/`extends:` file changed, or an env or vars file changed while an
-    `image:` contains `$` or the compose file uses `include:`/`extends:`.
+    `unclassifiable` whenever an image can move unseen:
+    - the compose file does not parse, or has `build:`, `include:`, `extends:`
+      or `$` in an `image:` — whatever changed, since an unhashed `.env` can move
+      a tag;
+    - the compose file changed and the previously deployed one had any of those,
+      or cannot be read;
+    - an `image:` changed, so skipper pulls, and a pulled service has a
+      non-version tag and no digest.
+
+    Accepted limits: a version tag that moves within itself (`postgres:16`) and a
+    compose `pull_policy` that refreshes images are not counted.
 
   The last four are set for both phases with the same value, after the env files,
   so none of those can override them; compose calls do not get them.

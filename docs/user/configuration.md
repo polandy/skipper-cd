@@ -459,7 +459,7 @@ stacks:
 - Hooks run only when the stack actually deploys — never on a skip, a self-heal, or a rollback.
 - `timeout_seconds` bounds each hook; `command_timeout_seconds` is the hard ceiling (a larger value has no effect — and logs a startup warning). For a backup slower than that, raise `command_timeout_seconds`. A hook that runs out of time is killed with everything it started on the host, except a process that moved to its own process group (`setsid`, a daemon) and a background child that outlives the hook's shell. A process inside a container (`docker exec …`) keeps running, so give that command its own limit: `docker exec db timeout 240 pg_dump …`.
 
-skipper sets these for every hook, possibly to the empty string, with the same value before and after the deploy. They override a variable of the same name from an env file.
+skipper sets these for every hook, possibly to the empty string. All but `SKIPPER_HOOK` have the same value before and after the deploy. They override a variable of the same name from an env file.
 
 | Variable | Value |
 |---|---|
@@ -470,9 +470,14 @@ skipper sets these for every hook, possibly to the empty string, with the same v
 | `SKIPPER_IMAGE_CHANGES` | One `service=old->new` line per changed `image:`, sorted by service. `old` is empty for a new service, `new` for a removed one. |
 | `SKIPPER_UPDATE_LEVEL` | The largest image step: `digest`, `patch`, `minor`, `major` or `unclassifiable`. Empty when no image can change. |
 
-- References are the ones written in the compose file, so an image such as `app:${TAG}` whose tag lives in an env file does not appear in `SKIPPER_IMAGE_CHANGES`; `SKIPPER_UPDATE_LEVEL` is `unclassifiable` then.
-- An empty `SKIPPER_UPDATE_LEVEL` means no image can change, so a backup script may skip.
-- `SKIPPER_UPDATE_LEVEL` is also `unclassifiable` on a first deploy, when the compose file does not parse, when a service has `build:`, when an `include:`/`extends:` file changed, and when an env or vars file changed while the compose file uses `include:`/`extends:`.
+- References are the ones written in the compose file, so for an image such as `app:${TAG}` a new value of `TAG` does not appear in `SKIPPER_IMAGE_CHANGES`.
+- An empty `SKIPPER_UPDATE_LEVEL` means no image can change, so a backup script may skip (limits below).
+- `SKIPPER_UPDATE_LEVEL` is `unclassifiable` whenever an image could change unseen:
+  - on a first deploy;
+  - when the compose file does not parse, or has `build:`, `include:`, `extends:` or a `$` in an `image:`, on every deploy, whatever changed;
+  - when the compose file changed and the previously deployed one had any of those, or cannot be read;
+  - when an `image:` changed and a pulled service has a tag that is not a version (`latest`, no tag) and no digest.
+- Not counted: a version tag such as `postgres:16` that a pull moves to a newer release, and images refreshed by a `pull_policy` such as `always`.
 
 In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Deploys and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
 
