@@ -2594,3 +2594,31 @@ test('logLineHTML escapes the title of the fold note', () => {
     Date.prototype.toLocaleString = real;
   }
 });
+
+test('badgeHTML marks a success whose stack is unhealthy now', () => {
+  const html = r.badgeHTML('success', 'unhealthy');
+  assert.match(html, /^<span class="badge" data-status="success" data-testid="status-badge" /);
+  assert.match(html, / data-health="unhealthy" role="img" aria-label="deployed, not healthy">/);
+  assert.ok(
+    html.endsWith(
+      '<span class="badge-lbl"><span>deployed, </span><span>not healthy</span></span></span>',
+    ),
+    html,
+  );
+});
+
+test('badgeHTML stays plain without a marking health, and for any status but success', () => {
+  const plain = r.badgeHTML('success');
+  assert.doesNotMatch(plain, /data-health|aria-label|not healthy/);
+  assert.equal(r.badgeHTML('success', ''), plain);
+  assert.equal(r.badgeHTML('success', 'healthy'), plain);
+  assert.equal(r.badgeHTML('failed', 'unhealthy'), r.badgeHTML('failed'));
+});
+
+test('rosterStatusHTML marks the last success of an unhealthy stack', () => {
+  const entry = { name: 'web', last_status: 'success' };
+  assert.equal(r.rosterStatusHTML(entry, false, 'unhealthy'), r.badgeHTML('success', 'unhealthy'));
+  assert.equal(r.rosterStatusHTML(entry, false, 'starting'), r.badgeHTML('success'));
+  assert.equal(r.rosterStatusHTML(entry, false), r.badgeHTML('success'));
+  assert.equal(r.rosterStatusHTML(entry, true, 'unhealthy'), r.badgeHTML('deploying'));
+});

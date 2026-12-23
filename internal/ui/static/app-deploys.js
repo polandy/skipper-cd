@@ -302,6 +302,33 @@ App.deploys = (function () {
     replaceRow(prev, row);
   }
 
+  // Brings every success badge in line with the health snapshot; only the newest of a stack can be marked.
+  function refreshBadgeHealth() {
+    const rows = Array.from(tbody.querySelectorAll(':scope > [data-testid="deploy-row"]'));
+    const newest = newestTerminalDeploys(
+      rows.map(function (row) {
+        return { stack: row.dataset.stack, host: row.dataset.host, status: row.dataset.status };
+      }),
+    );
+    rows.forEach(function (row, i) {
+      if (row.dataset.status !== STATUS.SUCCESS) return;
+      const health = deployBadgeHealth(
+        row.dataset.status,
+        newest[i],
+        liveStackHealthStatus(
+          S.peersSnap,
+          S.selfHost,
+          row.dataset.host,
+          S.healthSnap,
+          row.dataset.stack,
+        ),
+      );
+      const badge = row.querySelector('[data-testid="status-badge"]');
+      if ((badge.dataset.health || '') !== health)
+        badge.outerHTML = badgeHTML(row.dataset.status, health);
+    });
+  }
+
   // ISO timestamps compare lexicographically, so string compare is chronological.
   function insertRowByTime(row, ts) {
     const rows = tbody.querySelectorAll('.event-row');
@@ -938,6 +965,7 @@ App.deploys = (function () {
     applyQueueSnapshot,
     handleEvent,
     insertRowByTime,
+    refreshBadgeHealth,
     refilterDeploys,
     scheduleRefold,
     clearDeployFilter,

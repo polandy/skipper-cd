@@ -116,6 +116,9 @@ practical the *same CSS rules* are shared rather than duplicated.
   so green comes to mean "self-heal acted"). The roster follows the same rule on
   its own axis: it draws the bar only for a health state that needs it
   (unhealthy, stopped), since status there is the badge.
+- **A contradiction is said together.** A deploy outcome and the current health
+  are shown together where they contradict: the newest `success` of an
+  unhealthy stack reads "deployed, not healthy" on its own badge.
 - **No row tint.** A status is said once by the bar and once by the badge; the
   full-row wash that used to say it a third time is gone. What still tints is the
   **error strip** under a failed row, which is the part that needs the alarm, and
@@ -409,7 +412,7 @@ classes that fold into the component (target state, by slice).
 |---|---|---|---|---|---|
 | K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks, orphans section; empty shows K13 | `app.css`, `index.html` | – |
 | K2 | Row `.event-row` / `.roster-row` | one row, four tracks (`--row-cols`) | deploy, roster, peer row; hover, open, new, filtered-out, host-hidden, peer-stale, gutter via `[data-status]` | `app-render.js` `rowHTML` | `.expanded` → `.side-open` |
-| K3 | Status badge `.badge[data-status]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held) | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
+| K3 | Status badge `.badge[data-status]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held) | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
 | K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
 | K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
 | K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |

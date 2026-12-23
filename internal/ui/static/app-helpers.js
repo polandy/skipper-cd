@@ -1001,6 +1001,33 @@ const HEALTH = {
   UNKNOWN: 'unknown',
 };
 
+// '' unless the newest success of a stack contradicts its health right now (UI_SPEC "Status badges").
+function deployBadgeHealth(status, isNewestOfStack, stackHealthStatus) {
+  const marked =
+    status === STATUS.SUCCESS && isNewestOfStack && stackHealthStatus === HEALTH.UNHEALTHY;
+  return marked ? HEALTH.UNHEALTHY : '';
+}
+
+// Rows newest first. Live and pending rows are no outcome, so the next one down is the newest.
+const NO_OUTCOME_STATUSES = [
+  STATUS.DEPLOYING,
+  STATUS.QUEUED,
+  STATUS.BLOCKED,
+  STATUS.HELD,
+  STATUS.SKIPPED,
+];
+
+function newestTerminalDeploys(rows) {
+  const seen = new Set();
+  return rows.map(function (r) {
+    if (NO_OUTCOME_STATUSES.indexOf(r.status) !== -1) return false;
+    const key = r.host + '/' + r.stack;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 // A starting phase this short that settled healthy is routine churn and folded away.
 const FOLD_START_MAX_MS = 5 * 60 * 1000;
 
@@ -1343,6 +1370,14 @@ function resolveHealthwatchMap(peersSnap, selfHost, host, selfHealthwatch) {
 function resolveAppLinksMap(peersSnap, selfHost, host, selfAppLinks) {
   const p = resolvePeerView(peersSnap, selfHost, host);
   return p ? peerStacksMap(p, 'app_links') : selfAppLinks;
+}
+
+// The health a row is marked by: '' when unknown, or the host is a peer that is unreachable or stale.
+function liveStackHealthStatus(peersSnap, selfHost, host, selfHealth, stack) {
+  const p = resolvePeerView(peersSnap, selfHost, host);
+  if (p && (!p.reachable || p.stale)) return '';
+  const h = resolveHealthMap(peersSnap, selfHost, host, selfHealth)[stack];
+  return (h && h.status) || '';
 }
 
 // A host's update-check snapshot (ADR-0054); null when the check is off, has not run, or the peer predates the field.
@@ -2369,5 +2404,8 @@ if (typeof module !== 'undefined' && module.exports) {
     updateBadgeLabel,
     updatePresetActive,
     incidentPresetActive,
+    deployBadgeHealth,
+    newestTerminalDeploys,
+    liveStackHealthStatus,
   };
 }

@@ -828,6 +828,18 @@
     color: var(--st-text);
   }
 
+  /* Deployed, but unhealthy now. The layout box stays the plain badge's, so no neighbour moves; the outline paints the pill around it. */
+  .badge[data-status="success"][data-health="unhealthy"] {
+    --st-text: var(--danger-text);
+    gap: var(--sp-1);
+    padding: 0;
+    margin-block: calc(-1 * var(--sp-2));
+    background: var(--danger-dim);
+    outline: var(--sp-2) solid var(--danger-dim);
+    color: var(--danger-text);
+    font-size: var(--fs-xs);
+  }
+
   /* The two worst terminal states: solid danger fill with a warning icon (T3.14); the label stacks two lines via .badge-lbl while the badge stays a row. */
   .badge:is([data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"]) {
     background: var(--st);
