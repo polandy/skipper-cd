@@ -70,7 +70,7 @@ The others are skipped only if all of this holds (`scripts/ci-tree-reuse.mjs`, t
 - the newest `pull_request` run of `ci.yml` on that head is completed and successful;
 - every job of that run is received and successful; only `baselines` may be skipped.
 
-Anything unproven (a direct push, a pending run, an API error) is a full run. A release tag always runs everything, as do `workflow_dispatch` and pull request runs.
+Anything unproven (a direct push, a pending run, an API error) is a full run. A release tag always runs everything, as do `workflow_dispatch` and pull request runs. The ref check for this is shell in the `reuse` job of `ci.yml`; `scripts/ci-reuse-guard.test.mjs` (also `make check-ci-reuse`) runs that step and fails if a tag ref yields `reuse=true`.
 
 One limit: a pull request retargeted to `main` after its run is not detected. That run tested the merge into the old base; if the old base held content that the head lacks, the reused result covers a tree that was never run. Push to the branch after a retarget to get a new run.
 
