@@ -104,6 +104,7 @@ jobs:
       # The container that renders the baselines and the npm package that
       # compares against them must agree, or the only symptom is a pixel diff.
       - run: make check-playwright-pin
+      - run: make check-ci-ui
       - run: make check-no-sleeps
       # Test-title IDs must match the cases in docs/dev/e2e-tests.md, once each.
       - run: make check-e2e-trace
@@ -160,7 +161,7 @@ jobs:
           cache-dependency-path: internal/ui/static/package-lock.json
       - run: make ui-preview-smoke
 
-  # LFS baselines (ADR-0052) are fetched here because the pinned Playwright container has no git-lfs.
+  # LFS baselines (ADR-0052) are fetched here, so only runs that compare pixels download them.
   # Pixel compares run on main/tags/dispatch or with the `snapshots` label; a skipped job still satisfies a required check.
   baselines:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'snapshots')
@@ -184,8 +185,6 @@ jobs:
     if: ${{ !cancelled() && needs.baselines.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,20 +195,33 @@ jobs:
         with:
           name: ui-baselines
           path: e2e/ui/__screenshots__
-      # Fail at the hand-off, not inside a pixel compare. Called directly: the container has no make.
+      # Fail at the hand-off, not inside a pixel compare.
       - if: needs.baselines.result == 'success'
-        run: ./scripts/check-baselines.sh
+        run: make check-baselines
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - id: playwright
+        run: echo "image=$(scripts/ci-ui.sh image)" >> "$GITHUB_OUTPUT"
+      # Restore and save are split so that only main writes the cache.
+      - id: image-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-image.tar
+          key: ${{ steps.playwright.outputs.image }}
+      - name: Load the Playwright image
+        run: scripts/ci-ui.sh load "$RUNNER_TEMP/playwright-image.tar"
+      - if: github.ref == 'refs/heads/main' && steps.image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-image.tar
+          key: ${{ steps.playwright.outputs.image }}
       - name: Install UI E2E deps
-        working-directory: e2e/ui
-        run: npm ci
+        run: scripts/ci-ui.sh run e2e/ui npm ci
       - name: Run UI E2E
-        working-directory: e2e/ui
         env:
           RUN_SNAPSHOTS: ${{ needs.baselines.result == 'success' && '1' || '' }}
-        run: npx playwright test
+        run: scripts/ci-ui.sh run e2e/ui npx playwright test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

@@ -53,12 +53,13 @@ rewrite. Per asset class:
    in LFS storage, and GitHub renders LFS images in diffs normally.
 3. **Write-once binaries** — unchanged, committed as normal files.
 
-Because Playwright's pinned container ships no `git-lfs`, the baselines are
-fetched in a small `baselines` CI job on a runner that has it and handed to the
-`e2e-ui` job as an artifact, which overwrites the pointer files the container's
-own checkout wrote. The container itself stays untouched: it is pinned precisely
-so font rasterisation matches how the baselines were generated, and installing
-packages into it at run time would undermine that.
+The baselines are fetched in a small `baselines` CI job, which runs only when
+pixel compares do (`main`, tags, dispatch or the `snapshots` label), so other
+runs download no LFS bytes. It hands them to the `e2e-ui` job as an artifact,
+which overwrites the pointer files that job's checkout wrote. `e2e-ui` compares
+them inside Playwright's pinned container, which stays untouched: it is pinned
+precisely so font rasterisation matches how the baselines were generated, and
+installing packages into it at run time would undermine that.
 
 ## Alternatives considered
 

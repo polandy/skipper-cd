@@ -31,7 +31,7 @@ make docker-build    # NOT in `make ci` — see below
 
 `make check` (`scripts/check.sh`) runs every fast check before a push. Each step prints one `ok` or `FAIL` line, a failing step also its full output, and the run goes on to the next step. It exits 1 when any step failed.
 
-The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `host-colors`, `playwright-pin`, `ci-reuse`, `ui-tokens`, `doc-links`, `test-first`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/`; otherwise the run prints one `skip ui` line. The last line names what only CI runs.
+The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `host-colors`, `playwright-pin`, `ci-ui`, `ci-reuse`, `ui-tokens`, `doc-links`, `test-first`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/`; otherwise the run prints one `skip ui` line. The last line names what only CI runs.
 
 `make test` runs the script's self-test (`scripts/check.sh --self-test`) and its tests (`scripts/check.test.mjs`).
 

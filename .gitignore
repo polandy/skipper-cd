@@ -13,9 +13,6 @@ skipper.yml
 # Local Claude Code worktrees (not repo content)
 /.claude/worktrees/
 
-# Local scratch binary for generating UI snapshot baselines in the pinned
-# Playwright container (see docs/dev/e2e-tests.md §5). Built ad hoc, never committed.
-/.pw-bin/
 
 # Docs landing-page screenshots — GENERATED, never committed: a screenshot of the
 # UI is derived from it, and a PNG never delta-compresses, so committing one on
