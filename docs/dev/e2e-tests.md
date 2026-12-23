@@ -1323,7 +1323,8 @@ snapshot shifts).
   top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
   `gitea`. Nothing scrolls sideways at 360x800, 390x844 or 1194x834.
 - **UX7 — Order holds under an open panel.** With the peer `gitea` panel open, a
-  peers refresh that swaps the two healths leaves the rows where they are.
+  peers refresh that swaps the two healths leaves the rows where they are, and
+  an unhealthy stack new in that refresh lands at the end of the group.
 
 ### 4.26 UI — Maske Y: Peer container logs (ADR-0048)
 

@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX4; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX4, UX6, UX7; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -147,18 +147,24 @@ test('UX7: an open peer panel keeps the peer rows where they are', async ({ page
   await rosterRow(page, 'host-b', 'gitea').click();
   await expect(page.locator('[data-testid="detail-panel"][data-stack="gitea"]')).toBeVisible();
   const order = await page.evaluate(() => {
-    type Peer = { name: string; state: { health: { stacks: Record<string, { status: string }> } } };
+    type Peer = {
+      name: string;
+      state: { stacks: { roster: { name: string; disabled: boolean }[] }; health: { stacks: Record<string, { status: string }> } };
+    };
     const { App } = window as unknown as {
       App: { state: { peersSnap: { peers: Peer[] } }; roster: { refreshPeerRosterRows(): void } };
     };
     const peer = App.state.peersSnap.peers.find((p) => p.name === 'host-b')!;
     peer.state.health.stacks.postgres.status = 'healthy';
     peer.state.health.stacks.gitea.status = 'unhealthy';
+    // New, unhealthy and first in the snapshot: only the kept order can put it last.
+    peer.state.stacks.roster.unshift({ name: 'redis', disabled: false });
+    peer.state.health.stacks.redis = { status: 'unhealthy' };
     App.roster.refreshPeerRosterRows();
     return Array.from(document.querySelectorAll<HTMLElement>('.roster-row.peer-row'), (e) => {
       const pill = e.querySelector<HTMLElement>('[data-testid="health-pill"]');
       return e.dataset.stack + ':' + pill?.dataset.health;
     });
   });
-  expect(order).toEqual(['postgres:healthy', 'gitea:unhealthy']);
+  expect(order).toEqual(['postgres:healthy', 'gitea:unhealthy', 'redis:unhealthy']);
 });
