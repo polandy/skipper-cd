@@ -2315,6 +2315,10 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBC14 — A peer link waits for its row.** Loading `/#stacks/host-b/cache`
   opens the peer panel (its `held` verdict the positive signal) once the peer
   poll brings the row; UBC8 checks a click on it writes that hash.
+- **UBC15 — Safe areas.** The viewport meta carries `viewport-fit=cover`. At
+  448 px, with `--safe-top: 59px` and `--safe-bottom: 34px` set on the document
+  element (Chromium reports no insets), neither the view toggle nor the panel
+  name lies in the top 59 px, and the sheet's bottom padding is 34 px.
 
 ## 5. Visual snapshot strategy
 
@@ -2944,6 +2948,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC12** | the hash follows the open detail and its tab | `ubc-stack-detail.spec.ts` |
 | **UBC13** | loading a link opens the stack it names | `ubc-stack-detail.spec.ts` |
 | **UBC14** | a peer link opens once the peer row arrives | `ubc-stack-detail.spec.ts` |
+| **UBC15** | header and sheet keep clear of the safe areas | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
