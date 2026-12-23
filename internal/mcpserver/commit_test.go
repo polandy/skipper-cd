@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,7 @@ func TestCommit_UnknownIsAnAnswerNotAnError(t *testing.T) {
 
 func TestCommit_RefusesWhatIsNoSHA(t *testing.T) {
 	h := connect(t, scenario(), nil)
-	for _, sha := range []string{"", "../deploys", "a/b"} {
+	for _, sha := range []string{"", ".", "..", "../deploys", "a/b"} {
 		res := h.call(t, "skipper_commit", map[string]any{"commit": sha})
 		if !res.IsError || !strings.Contains(text(res), "give a commit SHA of the deploy repo") {
 			t.Errorf("%q: got %s", sha, text(res))
@@ -103,5 +104,55 @@ func TestCommit_OlderSkipperNamesTheUpdate(t *testing.T) {
 
 	if !res.IsError || !strings.Contains(text(res), "has no commit status route; update skipper") {
 		t.Errorf("got %s", text(res))
+	}
+}
+
+func TestCommit_TruncationKeepsTheStacksThatAreNotApplied(t *testing.T) {
+	f := scenario()
+	long := strings.Repeat("up failed\n", 30)
+	s := commitstatus.Status{Commit: "abcdef0", State: commitstatus.Failed}
+	for _, name := range []string{"a1", "a2", "a3", "a4", "a5", "a6"} {
+		s.Stacks = append(s.Stacks, commitstatus.Stack{Stack: name, State: commitstatus.Applied, Error: long})
+	}
+	s.Stacks = append(s.Stacks,
+		commitstatus.Stack{Stack: "p", State: commitstatus.Pending, Error: long},
+		commitstatus.Stack{Stack: "q", State: commitstatus.Blocked, Error: long},
+		commitstatus.Stack{Stack: "z", State: commitstatus.Failed, Error: long})
+	f.commits["abcdef0"] = s
+	var out commitAnswer
+	res := connect(t, f, func(o *Options) { o.MaxBytes = 4 << 10 }).ok(t, "skipper_commit", map[string]any{"commit": "abcdef0"}, &out)
+
+	var kept []string
+	for _, st := range out.Stacks {
+		kept = append(kept, st.Stack)
+	}
+	if len(kept) == 0 || len(kept) >= len(s.Stacks) {
+		t.Fatalf("kept %v, want a truncated list", kept)
+	}
+	if want := []string{"z", "q", "p", "a1"}; len(kept) < 2 || !slices.Equal(kept, want[:min(len(kept), len(want))]) {
+		t.Errorf("kept %v, want the failed, blocked and pending stacks first", kept)
+	}
+	if !strings.Contains(text(res), "9 stacks touched") {
+		t.Errorf("got %s, want the full count", text(res))
+	}
+}
+
+func TestCommit_CleansNamesImagesAndReasons(t *testing.T) {
+	const dirty, shown = "x\u202Ey", "x<U+202E>y"
+	f := scenario()
+	f.commits["abcdef0"] = commitstatus.Status{Commit: dirty, State: commitstatus.Failed, Head: dirty, AbortedBy: dirty,
+		Stacks: []commitstatus.Stack{{Stack: dirty, State: commitstatus.Failed, Reason: dirty, Images: map[string]string{dirty: dirty}}}}
+	var out commitAnswer
+	connect(t, f, nil).ok(t, "skipper_commit", map[string]any{"commit": "abcdef0"}, &out)
+
+	if len(out.Stacks) != 1 {
+		t.Fatalf("stacks %+v, want one", out.Stacks)
+	}
+	st := out.Stacks[0]
+	for field, got := range map[string]string{"commit": out.Commit, "head": out.Head, "aborted_by": out.AbortedBy,
+		"stack": st.Stack, "reason": st.Reason, "image": st.Images[shown]} {
+		if got != shown {
+			t.Errorf("%s = %q, want %q", field, got, shown)
+		}
 	}
 }
