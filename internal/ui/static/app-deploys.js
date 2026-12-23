@@ -172,10 +172,14 @@ App.deploys = (function () {
   function setRowCommit(row, sha) {
     if (row.dataset.commit === sha) return;
     row.dataset.commit = sha;
+    renderRowCommit(row);
+  }
+
+  function renderRowCommit(row) {
     const when = row.querySelector('.cell-when');
     const old = when.querySelector('.cell-sha');
     if (old) old.remove();
-    when.insertAdjacentHTML('beforeend', deployShaHTML(sha, S.repoWebURL));
+    when.insertAdjacentHTML('beforeend', deployShaHTML(row.dataset.commit, S.repoWebURL));
   }
 
   function setCauseLine(row, text) {
@@ -880,7 +884,6 @@ App.deploys = (function () {
               : "Couldn't load the diff.";
           d.diffs = diffs;
           d.commits = commits || [];
-          if (!peer && d.commits.length) setRowCommit(row, d.commits[0].sha);
           render();
         });
       };
@@ -919,7 +922,13 @@ App.deploys = (function () {
     },
   });
 
+  // The forge URL arrives after the replayed rows.
+  function relinkRowCommits() {
+    tbody.querySelectorAll('[data-commit]:not(.peer-row)').forEach(renderRowCommit);
+  }
+
   return {
+    relinkRowCommits,
     isDeploying,
     showTable,
     settleInitialState,
