@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -329,12 +330,161 @@ func TestNotify_RegistryErrorKeepsDedup(t *testing.T) {
 	// Registry down: the service is skipped, but the dedup record survives …
 	reg.err = errors.New("registry unreachable")
 	c.RunOnce(context.Background())
+	if _, listed := c.Snapshot().Failed["gitea"]["server"]; !listed {
+		t.Errorf("the failed check is not listed: %v", c.Snapshot().Failed)
+	}
+	if len(alerts) != 1 {
+		t.Errorf("a kept result alerted: %+v", alerts)
+	}
 
 	// … so recovery with the same standing update does not page again.
 	reg.err = nil
 	c.RunOnce(context.Background())
 	if len(alerts) != 1 {
 		t.Errorf("a registry outage caused a duplicate alert: %+v", alerts)
+	}
+}
+
+// A failed check must not read as "up to date": the last result stays until the image changes.
+func TestRunOnce_FailedCheckKeepsTheLastResultAndSaysSo(t *testing.T) {
+	running, reg := newerTagFixture()
+	now := time.Date(2026, 12, 2, 6, 0, 0, 0, time.UTC)
+	good := now
+	out := &fakeInspector{}
+	cfg := testConfig(running, reg, out)
+	cfg.Now = func() time.Time { return now }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+	if c.Snapshot().Failed != nil {
+		t.Fatalf("a good check reports failures: %v", c.Snapshot().Failed)
+	}
+
+	reg.err = errors.New("registry unreachable")
+	for range 2 { // the time is the last good check's, not the previous check's
+		now = now.Add(6 * time.Hour)
+		c.RunOnce(context.Background())
+	}
+	snap := c.Snapshot()
+	if got := snap.Stacks["gitea"]["server"].Latest; got != "1.22.6" {
+		t.Errorf("kept update = %q, want 1.22.6", got)
+	}
+	if at := snap.Failed["gitea"]["server"]; at == nil || !at.Equal(good) {
+		t.Errorf("last good check = %v, want %v", at, good)
+	}
+
+	// Another image runs now: the kept result is not about it.
+	running["gitea"]["server"] = "gitea/gitea:1.22.6"
+	c.RunOnce(context.Background())
+	snap = c.Snapshot()
+	at, listed := snap.Failed["gitea"]["server"]
+	if len(snap.Stacks) != 0 || !listed || at != nil {
+		t.Errorf("after the image changed: stacks %v, failed %v (listed %v)", snap.Stacks, at, listed)
+	}
+
+	reg.err = nil
+	reg.tags["gitea/gitea:1.22.6"] = []string{"1.22.6"}
+	reg.digests = map[string]string{"gitea/gitea:1.22.6": "sha256:x"}
+	out.repoDigests = map[string]string{"gitea/gitea:1.22.6": `["gitea/gitea@sha256:x"]`}
+	c.RunOnce(context.Background())
+	if c.Snapshot().Failed != nil {
+		t.Errorf("a recovered check still reports failures: %v", c.Snapshot().Failed)
+	}
+	data, err := json.Marshal(c.Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"failed"`) {
+		t.Errorf("a recovered snapshot still carries failed: %s", data)
+	}
+}
+
+// A half-failed check updates the tags it could list and keeps the rebuild it could not ask about.
+func TestRunOnce_FailedRebuildCheckKeepsTheLastRebuildBesideTheFreshMajor(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"16", "17"}}, digests: map[string]string{ref: "sha256:new"}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+	reg.tags[ref] = []string{"16", "18"}
+	reg.digests = nil
+	c.RunOnce(context.Background())
+
+	want := ServiceUpdate{Running: "16", Latest: "18", Level: "major", Rebuilt: true}
+	if got := c.Snapshot().Stacks["db"]["postgres"]; got != want {
+		t.Errorf("update = %+v, want %+v", got, want)
+	}
+	if at := c.Snapshot().Failed["db"]["postgres"]; at == nil {
+		t.Errorf("failed = %v, want the last good time", c.Snapshot().Failed)
+	}
+	wantAlerts := []Alert{
+		{Stack: "db", Service: "postgres", Running: "16", Rebuilt: true},
+		{Stack: "db", Service: "postgres", Running: "16", Latest: "17"},
+		{Stack: "db", Service: "postgres", Running: "16", Latest: "18"},
+	}
+	if !slices.Equal(alerts, wantAlerts) {
+		t.Errorf("alerts = %+v, want %+v", alerts, wantAlerts)
+	}
+}
+
+// What a half-failed check published must survive the next failed one.
+func TestRunOnce_FailedCheckKeepsWhatTheHalfFailedOnePublished(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	for name, hadGoodCheck := range map[string]bool{"after a good check": true, "with no good check": false} {
+		t.Run(name, func(t *testing.T) {
+			reg := &fakeRegistry{tags: map[string][]string{ref: {"16", "17"}}, digests: map[string]string{ref: "sha256:old"}}
+			c := New(testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{}))
+			if hadGoodCheck {
+				c.RunOnce(context.Background())
+			}
+			reg.tags[ref] = []string{"16", "18"}
+			reg.digests = nil
+			c.RunOnce(context.Background())
+			reg.err = errors.New("registry unreachable")
+			c.RunOnce(context.Background())
+
+			want := ServiceUpdate{Running: "16", Latest: "18", Level: "major"}
+			if got := c.Snapshot().Stacks["db"]["postgres"]; got != want {
+				t.Errorf("update = %+v, want %+v", got, want)
+			}
+			at, listed := c.Snapshot().Failed["db"]["postgres"]
+			if !listed || (at != nil) != hadGoodCheck {
+				t.Errorf("last good check = %v (listed %v), had one: %v", at, listed, hadGoodCheck)
+			}
+		})
+	}
+}
+
+// Listed tags win even when they offer nothing: a withdrawn tag must not come back.
+func TestRunOnce_HalfFailedCheckDropsAWithdrawnTag(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	tests := []struct {
+		name, firstDigest string
+		want              map[string]ServiceUpdate
+	}{
+		{"nothing left to say", "sha256:old", nil},
+		{"the rebuild stays", "sha256:new", map[string]ServiceUpdate{"postgres": {Running: "16", Rebuilt: true}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reg := &fakeRegistry{tags: map[string][]string{ref: {"16", "17"}}, digests: map[string]string{ref: tt.firstDigest}}
+			c := New(testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{}))
+			c.RunOnce(context.Background())
+
+			reg.tags[ref] = []string{"16"}
+			reg.digests = nil
+			c.RunOnce(context.Background())
+
+			if got := c.Snapshot().Stacks["db"]; !maps.Equal(got, tt.want) {
+				t.Errorf("updates = %+v, want %+v", got, tt.want)
+			}
+			if _, listed := c.Snapshot().Failed["db"]["postgres"]; !listed {
+				t.Errorf("failed = %v, want the service listed", c.Snapshot().Failed)
+			}
+		})
 	}
 }
 
@@ -659,7 +809,7 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := New(Config{Registry: tt.registry, Outputter: tt.outputter})
 
-			upd, _, err := c.checkService(context.Background(), tt.ref)
+			upd, _, _, err := c.checkService(context.Background(), tt.ref)
 
 			if got := len(tt.registry.tagCalls); got != tt.wantTagCalls {
 				t.Errorf("checkService(%q) listed tags %d times, want %d", tt.ref, got, tt.wantTagCalls)

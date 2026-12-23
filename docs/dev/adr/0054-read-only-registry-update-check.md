@@ -118,8 +118,13 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
 
 - **Runtime-only snapshot**, held like live health and carried on the existing
   `stacks` SSE snapshot — never in a hashed input, never in the pull decision
-  (Invariants 2 and 5 untouched). A check failure degrades to "no marker" and
-  a log line; it never invents staleness and never blocks anything.
+  (Invariants 2 and 5 untouched). A failed check keeps the service's last
+  result while the same image runs, lists the service under `failed` with the
+  time of its last good check, and logs the reason; it never blocks anything.
+  Dropping the result would read as "up to date". When the tags were listed but
+  the digest question failed, the fresh tags, even if they offer nothing newer,
+  stand beside the last rebuild answer, and the next failed check keeps that
+  published result. A kept result sends no notification, and it lives in memory only.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.
@@ -159,7 +164,7 @@ the *doing*; shape B stays rejected.
   than compete.
 - skipper gains an outbound HTTP surface toward registries: new failure modes
   (auth, rate limits, air-gapped hosts) confined to one package, degrading to
-  an absent marker plus a log line. `interval_seconds: 0` removes the surface
+  the last known result, marked as failed, plus a log line. `interval_seconds: 0` removes the surface
   entirely.
 - Tag-shape matching is deliberately conservative, so some real updates go
   unadvertised (a repo that switches from `1.22` to `1.22.0`-style tags, a
