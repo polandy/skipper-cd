@@ -115,6 +115,11 @@ func buildEventFanout(sinks ...func(events.DeployEvent)) func(events.DeployEvent
 	}
 }
 
+// recordThenPublish stores first, so a snapshot taken after a row is visible counts it.
+func recordThenPublish(record, publish func(events.DeployEvent)) func(events.DeployEvent) {
+	return buildEventFanout(record, publish)
+}
+
 // selfHealResetSink resets a stack's self-heal breaker when a git deploy of it starts (ADR-0029).
 func selfHealResetSink(engine *selfheal.Engine) func(events.DeployEvent) {
 	if engine == nil {

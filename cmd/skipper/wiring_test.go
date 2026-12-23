@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
 	"github.com/polandy/skipper-cd/internal/events"
@@ -304,5 +305,19 @@ func TestSelfHealResetSink_DeployingGrantsFreshHealBudget(t *testing.T) {
 	engine.Observe(ctx, ctx, degraded)
 	if healer.calls != 2 {
 		t.Fatalf("heal calls after deploying reset = %d, want 2 (fresh budget)", healer.calls)
+	}
+}
+
+func TestRecordThenPublish_StoresTheOutcomeBeforeItsRowIsVisible(t *testing.T) {
+	auditLog := audit.NewLog("")
+	storedAtPublish := -1
+
+	sink := recordThenPublish(auditLog.Record, func(e events.DeployEvent) {
+		storedAtPublish = len(auditLog.Stack(e.Stack, 0))
+	})
+	sink(events.DeployEvent{Stack: "web", Status: events.StatusHealed})
+
+	if storedAtPublish != 1 {
+		t.Errorf("records stored when the event was published = %d, want 1", storedAtPublish)
 	}
 }

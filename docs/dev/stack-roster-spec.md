@@ -46,6 +46,7 @@ type Entry struct {
     LastStatus events.Status `json:"last_status,omitempty"` // empty = never deployed
     LastAt     *time.Time    `json:"last_at,omitempty"`
     LastCommit string        `json:"last_commit,omitempty"`
+    Healed7d   int           `json:"healed_7d,omitempty"` // self-heals of the last 7 days
     Hooks      *Hooks        `json:"hooks,omitempty"`    // declared deploy hooks
     Watched       []string   `json:"watched,omitempty"`        // hashed input paths
     WatchedConfig bool       `json:"watched_config,omitempty"` // config hash tracked
@@ -56,6 +57,13 @@ func Build(stacks []config.Stack, disabled []string,
     watched func(name string) []string) []Entry
 ```
 
+- **`healed_7d`**: how many `healed` records the stack's audit log holds in the
+  last 7 days (`healWindow`), counted while the `stacks` snapshot is built; a
+  record exactly 7 days old counts. Omitted at 0 and for a parked stack. The
+  count refreshes with each snapshot, so it can stand still on an idle host; a
+  peer's rows carry the count of the peer's own snapshot. An outcome is stored in
+  the audit log before its deploy event is published, so a snapshot built after a
+  `healed` row is visible counts it.
 - **`Watched`**: the input paths whose hashes decide whether the stack
   redeploys (Invariant 2), as recorded by its last successful deploy
   (`Deployer.CurrentTrackedFiles`, published after every run like the project
