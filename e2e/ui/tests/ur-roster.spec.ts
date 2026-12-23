@@ -587,7 +587,7 @@ test('UR25: keyboard focus stays on its row when the roster is rebuilt', async (
 
   skipper.setStackImage('api', '1.26');
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-  await page.waitForFunction((el) => !el!.isConnected, before);
+  await page.waitForFunction((el) => !el?.isConnected, before);
   await expect(toggle).toBeFocused();
 });
 
