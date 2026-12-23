@@ -1526,27 +1526,46 @@ test('kind and stack filters are membership tests, and an empty set means no res
 test('logQuickVisible without filters shows everything', () => {
   const e = logEntry('INFO', 'web UI enabled', {});
   assert.equal(h.logQuickVisible(e, null), true);
-  assert.equal(h.logQuickVisible(e, h.DEFAULT_LOG_FILTERS), true);
+  assert.equal(h.logQuickVisible(e, h.NO_LOG_FILTERS), true);
+  assert.equal(h.logQuickVisible(e, h.DEFAULT_LOG_FILTERS), false);
 });
 
 test('logFiltersActive reports whether the view is narrowed', () => {
-  assert.equal(h.logFiltersActive(h.DEFAULT_LOG_FILTERS), false);
+  assert.equal(h.logFiltersActive(h.NO_LOG_FILTERS), false);
+  assert.equal(h.logFiltersActive(h.DEFAULT_LOG_FILTERS), true);
   assert.equal(h.logFiltersActive(null), false);
   assert.equal(h.logFiltersActive({ sev: 'WARN', kinds: [], stacks: [] }), true);
   assert.equal(h.logFiltersActive({ sev: 'ALL', kinds: ['deploy'], stacks: [] }), true);
   assert.equal(h.logFiltersActive({ sev: 'ALL', kinds: [], stacks: ['gitea'] }), true);
 });
 
-test('parseLogFilters falls back to unfiltered for anything it cannot trust', () => {
-  assert.deepEqual(h.parseLogFilters(null), h.DEFAULT_LOG_FILTERS);
-  assert.deepEqual(h.parseLogFilters('not json'), h.DEFAULT_LOG_FILTERS);
-  assert.deepEqual(h.parseLogFilters('[1,2]'), h.DEFAULT_LOG_FILTERS);
-  assert.deepEqual(h.parseLogFilters('"a string"'), h.DEFAULT_LOG_FILTERS);
-  assert.equal(h.parseLogFilters('{"sev":"LOUD"}').sev, 'ALL');
-  assert.equal(h.parseLogFilters('{"sev":"DEBUG"}').sev, 'ALL');
-  assert.equal(h.parseLogFilters('{"sev":"INFO"}').sev, 'ALL');
+test('parseLogFilters opens on Problems for anything it cannot trust', () => {
+  const problems = { sev: 'WARN', kinds: [], stacks: [] };
+  assert.deepEqual(h.parseLogFilters(null), problems);
+  assert.deepEqual(h.parseLogFilters('not json'), problems);
+  assert.deepEqual(h.parseLogFilters('[1,2]'), problems);
+  assert.deepEqual(h.parseLogFilters('"a string"'), problems);
+  assert.equal(h.parseLogFilters('{"sev":"LOUD"}').sev, 'WARN');
+  assert.equal(h.parseLogFilters('{"sev":"DEBUG"}').sev, 'WARN');
+  assert.equal(h.parseLogFilters('{"sev":"INFO"}').sev, 'WARN');
   assert.deepEqual(h.parseLogFilters('{"kinds":["deploy","nonsense",7]}').kinds, ['deploy']);
   assert.deepEqual(h.parseLogFilters('{"stacks":["gitea","",null]}').stacks, ['gitea']);
+});
+
+test('parseLogFilters keeps a stored "everything"', () => {
+  const stored = '{"sev":"ALL","kinds":[],"stacks":[]}';
+  assert.deepEqual(h.parseLogFilters(stored), { sev: 'ALL', kinds: [], stacks: [] });
+});
+
+test('logWindowDrop counts the window in shown rows, capped at the buffer', () => {
+  const shown = [true, false, true, false, false];
+  assert.equal(h.logWindowDrop([], 2, 10), 0);
+  assert.equal(h.logWindowDrop([true, true, true], 2, 10), 1);
+  assert.equal(h.logWindowDrop(shown, 2, 10), 0);
+  assert.equal(h.logWindowDrop(shown, 1, 10), 2);
+  assert.equal(h.logWindowDrop(shown, 3, 10), 0);
+  assert.equal(h.logWindowDrop(shown, 3, 4), 1);
+  assert.equal(h.logWindowDrop(shown, 1, 2), 3);
 });
 
 test('parseLogFilters round-trips a state the UI wrote', () => {
