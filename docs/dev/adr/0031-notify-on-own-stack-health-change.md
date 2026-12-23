@@ -5,17 +5,10 @@ Date: 2026-07-16
 
 ## Context
 
-[ADR-0027](0027-live-stack-health-in-ui.md) added a **display-only** health
-poller: it reads the runtime health of skipper's own compose stacks and renders a
-pill in the UI. It deliberately does *not* alert, and it is gated twice — it runs
-only when the UI is enabled, and it polls only while a client is watching. Its
-Consequences section flagged the obvious next step and parked it:
-
-> Notifying on a health *change* of an own stack (via the existing
-> `internal/notify` layer) is a plausible later step but is **out of scope here**:
-> it turns skipper from a viewer into a watchdog and would need its own ADR.
-
-This is that ADR. The motivation is to notify (Signal, via the existing outbound
+[ADR-0027](0027-live-stack-health-in-ui.md) covers the **display-only** side of
+the runtime-health poller: it reads the health of skipper's own compose stacks
+and renders a pill in the UI. Alerting on a change of that health is this ADR's
+decision. The motivation is to notify (Signal, via the existing outbound
 layer) when one of skipper's own stacks turns unhealthy *after* a green deploy — a
 crash-loop an hour later is today invisible unless someone has the dashboard open.
 
@@ -52,13 +45,13 @@ display `Publish`) and `OnSnapshot` (a consumer feed on the poller goroutine) so
 self-heal can watch an unattended host. `healthwatch.Watcher` registers as a
 **second `OnSnapshot` consumer** — `main.go` fans the feed out to self-heal and
 the watcher — and enabling `health_watch` sets `AlwaysPoll` the same way
-self-heal does. So there is exactly **one** `docker compose ps` sweep per
+self-heal does. So there is exactly **one** health poll per
 interval, shared by the UI view, self-heal, and the watchdog, and the compose
 identity (Invariant 1) stays in the poller — the watcher cannot drift from what
 the UI shows or what was deployed.
 
 The watchdog therefore rides the poller's cadence
-(`health_poll_interval_seconds`) and, like self-heal, **requires it to be
+(`runtime_health_poll_interval_seconds`) and, like self-heal, **requires it to be
 positive** (config validation enforces this). It is enabled by the presence of
 the `health_watch:` section, with deliberately **no requirement to configure a
 target**: with no targets the watcher still logs every transition to the journal
@@ -157,7 +150,7 @@ successful deploy as `{commit, at}` (the event's newest `CommitInfo`; deploy
 events carry commit metadata since PR #86). That record is persisted in the
 watcher's own state file so it survives a restart — deliberately *not* seeded
 from `events.History`, which only exists with the UI on. Interplay worth noting:
-stacks with `health_check` gating
+stacks with `deploy_health_check` gating
 ([ADR-0022](0022-health-check-gated-rollback.md)) roll a bad deploy back before
 the container stays unhealthy, so post-deploy attribution matters most for
 ungated stacks, or for failures that pass the gate and degrade shortly after.
@@ -224,7 +217,7 @@ service, transition, duration of the previous phase, and — when deploy-correla
 A new top-level block, isolated from `notifications`:
 
 ```yaml
-health_watch:                      # cadence = health_poll_interval_seconds (must be > 0)
+health_watch:                      # cadence = runtime_health_poll_interval_seconds (must be > 0)
   debounce_polls: 2                # consecutive confirmations before a transition is accepted
   attribution_window_seconds: 300  # a phase beginning within this window after a deploy is deploy-correlated
   targets:                         # optional; same shape as `notifications` minus `on:`
@@ -236,12 +229,9 @@ health_watch:                      # cadence = health_poll_interval_seconds (mus
 ```
 
 There is deliberately no `interval_seconds` of its own — the watchdog rides the
-shared poller's `health_poll_interval_seconds` (like self-heal), and validation
+shared poller's `runtime_health_poll_interval_seconds` (like self-heal), and validation
 rejects `health_watch` when that is 0. Omitting the whole section disables the
-feature, so existing installs are unaffected. Per-host control follows the
-established pattern (a NixOS module option in the style of
-`healthPollIntervalSeconds`/`uiTheme`): host-b can disable it while host-a
-runs it. The history bound (10) is intentionally not exposed.
+feature, so existing installs are unaffected. The history bound (10) is intentionally not exposed.
 
 ### Observability — logging + metrics
 
@@ -284,8 +274,7 @@ implementation PR is backend-only and deliberately exposes no unused API.
 - **This is a scope shift, and it is bounded on purpose.** skipper becomes a
   watchdog for **its own stacks only**. It still does not watch host containers,
   emit node-lifecycle events, or run a cooldown/incident state machine —
-  system-monitor keeps all of that. The two coexist exactly as ADR-0027's table
-  describes; this ADR moves only the "alert on own-stack health" cell.
+  system-monitor keeps all of that.
 - The deploy path, the `internal/health` UI poller's loop, and the deploy-event
   notifier are behaviourally untouched. The shared code is the pure `Probe`
   function (extracted for DRY compose-identity), the notify transport helpers,
@@ -301,11 +290,9 @@ implementation PR is backend-only and deliberately exposes no unused API.
   correlation (within `attribution_window_seconds` of a deploy), never a stored
   causal claim — the record cannot assert that a steady-state failure was caused
   by an unchanged commit.
-- One `docker compose ps` sweep per interval serves the UI view, self-heal, and
+- One health poll per interval serves the UI view, self-heal, and
   the watchdog — enabling the watchdog adds **no** additional docker work, only
-  the `AlwaysPoll` headless cadence when nothing else already forces it. The
-  batched-`docker ps` lever from ADR-0027 remains the escape hatch if an ARM
-  host ever feels the per-stack calls.
+  the `AlwaysPoll` headless cadence when nothing else already forces it.
 
 ## Alternatives considered
 
@@ -366,7 +353,7 @@ default.
   and keeps the original behaviour bit-for-bit — no delivery records are kept
   and `healthwatch.yaml` is unchanged. The field is a pointer in config so an
   omitted field (→ default) and an explicit `0` (→ off) stay distinguishable,
-  the `health_poll_interval_seconds` pattern.
+  the `runtime_health_poll_interval_seconds` pattern.
 - **Per service *and* per direction**: the cooldown is the minimum gap between
   delivered `→ unhealthy` alerts of one service, and independently between its
   `recovered` alerts. An ordinary incident (one failure, one recovery) is

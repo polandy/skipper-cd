@@ -90,17 +90,15 @@ subscribers.
 ### Configuration
 
 A single `reconcile_interval_seconds` (global, in the style of
-`health_poll_interval_seconds`):
+`runtime_health_poll_interval_seconds`):
 
 - default **300** (5 min), and **on by default** — the feature's entire value is
   covering the case the operator *didn't* notice, so skipper is self-correcting out
   of the box (the ArgoCD posture). 300 s is looser than ArgoCD's 180 s because
   pushes here are usually delivered promptly and the interval only needs to bound
   *worst-case* drift, not be the primary path;
-- **`0` disables** the loop entirely, restoring today's pure webhook-plus-startup
-  behaviour for anyone who wants it;
-- per-host control via a NixOS module option (`reconcileIntervalSeconds`, matching
-  `healthPollIntervalSeconds` / `uiTheme`), so a host can widen or disable it.
+- **`0` disables** the loop entirely, leaving pure webhook-plus-startup
+  behaviour for anyone who wants it.
 
 ## Consequences
 

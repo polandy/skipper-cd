@@ -4,7 +4,7 @@ Date: 2026-11-12
 
 ## Status
 
-Accepted. Adopts the batched alternative [ADR-0027](0027-live-stack-health-in-ui.md) deferred, without its `Status` scraping.
+Accepted.
 
 ## Context
 
@@ -13,9 +13,8 @@ once per stack on every tick. Each of those is a compose process plus a
 container list and one inspect per container on the daemon side. With the
 watchdog and self-heal making the poll headless (ADR-0029, ADR-0031), it runs
 every 30 s whether a browser is open or not; on a host with 29 stacks that cost
-about 18 % of a core. ADR-0027 already named one batched `docker ps` as the
-lever and deferred it only because `docker ps` reports health as free text
-inside `Status`.
+about 18 % of a core. One batched `docker ps` is the
+lever, but it reports health only as free text inside `Status`.
 
 ## Decision
 
@@ -74,7 +73,7 @@ plumbing are removed.
 ## Alternatives considered
 
 - **Keep one `docker compose ps` per stack.** The cost this ADR removes.
-- **One `docker ps` and parse `Status`** (ADR-0027's deferred option). Health
+- **One `docker ps` and parse `Status`**. Health
   appears only as `(healthy)` / `(health: starting)` inside free text, and the
   exit code as `Exited (1) 3 minutes ago`; the inspect call costs one process and
   reads both as fields.

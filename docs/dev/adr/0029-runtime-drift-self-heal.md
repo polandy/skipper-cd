@@ -66,11 +66,11 @@ A heal is a deploy, so shutdown treats it like one ([ADR-0014](0014-self-restart
 
 ### The poller runs headless when self-heal is on
 
-The poller is otherwise UI- and subscriber-gated ([ADR-0027](0027-live-stack-health-in-ui.md)), which is wrong for a correctness feature on an unattended host. It is instantiated whenever `self_heal` is on or the UI health feed is on; the subscriber gate guards only the display publish, never the heal evaluation. Cadence rides `health_poll_interval_seconds`.
+The poller is otherwise UI- and subscriber-gated ([ADR-0027](0027-live-stack-health-in-ui.md)), which is wrong for a correctness feature on an unattended host. It is instantiated whenever `self_heal` is on or the UI health feed is on; the subscriber gate guards only the display publish, never the heal evaluation. Cadence rides `runtime_health_poll_interval_seconds`.
 
 ### Configuration
 
-`self_heal` is a per-stack boolean with a global default (the autosync shape, [ADR-0016](0016-autosync-and-queue-via-leave-dirty.md)), default off; the pacing constants have fixed defaults overridable globally; the NixOS module exposes `selfHeal`.
+`self_heal` is a per-stack boolean with a global default (the autosync shape, [ADR-0016](0016-autosync-and-queue-via-leave-dirty.md)), default off; the pacing constants have fixed defaults overridable globally.
 
 ## Consequences
 
@@ -78,7 +78,7 @@ The poller is otherwise UI- and subscriber-gated ([ADR-0027](0027-live-stack-hea
 - It is the first trigger that acts on runtime state rather than git, a genuine scope extension, hence off by default.
 - Bounded and non-destructive: at most `max_attempts` corrective `up`s per outage, never a version change, never a loop, never a stack that did not opt in.
 - Overlap with `restart:` is accepted: Docker usually wins the race below the debounce.
-- Enabling it adds one `docker compose ps` per stack per interval on headless hosts.
+- Enabling it adds one health poll per interval on headless hosts, two docker calls whatever the stack count ([ADR-0069](0069-health-poll-batches-container-state.md)).
 
 ## Alternatives considered
 

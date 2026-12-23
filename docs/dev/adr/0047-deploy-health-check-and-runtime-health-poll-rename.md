@@ -6,8 +6,8 @@ Date: 2026-07-21
 ## Context
 
 Four config keys share a "health" prefix but name unrelated mechanisms:
-per-stack `health_check` is a one-shot deploy-time gate (`up --wait` + optional
-HTTP probe, triggers rollback on failure, ADR-0022); global
+per-stack `health_check` is a one-shot deploy-time gate (a readiness wait +
+optional HTTP probe, triggers rollback on failure, ADR-0022, ADR-0072); global
 `health_poll_interval_seconds` is the cadence of the continuous runtime
 poller that feeds the UI's stack-health view (ADR-0027); `health_watch` is the
 alerting watchdog built on that poller's feed (ADR-0031); `self_heal` is the
@@ -58,17 +58,7 @@ stack's `ConfigHash`, so its rename triggers no redeploy.
   `docker compose up -d` per stack is the entire effect (idempotent, no
   downtime for an unchanged deploy) — accepted, not worth a migration shim for
   two single-admin hosts.
-- **Migration required on both homelab hosts**: every `health_check:` /
-  `health_poll_interval_seconds:` in host-a's and host-b's NixOS config must
-  become `deploy_health_check:` / `runtime_health_poll_interval_seconds:`
-  before or alongside the upgrade. A leftover `health_check:` silently stops
-  gating the stack (falls back to the automatic compose-`healthcheck:` gate
-  of ADR-0046, or ungated if the compose file has none) rather than erroring;
-  a leftover `health_poll_interval_seconds:` silently falls back to the
-  default 30s cadence rather than erroring — YAML has no way to flag an
-  unknown field as fatal the way `LoadRepoStacks`' strict decoding does for
-  the in-repo override file.
-- ADR-0022, ADR-0027, ADR-0028, ADR-0029, ADR-0031, ADR-0032, ADR-0034,
-  ADR-0038, ADR-0040, ADR-0043 and ADR-0046 keep their original `health_check`
-  / `health_poll_interval_seconds` wording — ADRs are point-in-time decision
-  records, not living docs; CLAUDE.md and `docs/` carry the current names.
+- **Every config must be migrated with the upgrade.** A leftover `health_check:`
+  or `health_poll_interval_seconds:` fails the config load with an error that
+  names the new key ([ADR-0043](0043-single-config-file.md)); it is never
+  silently ignored.
