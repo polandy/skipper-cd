@@ -222,7 +222,9 @@ of skipped/self-heal/rollback runs (they never execute — nothing to show).
    validation expecting it to matter. So: any post-`up` failure (probe *or*
    post_deploy hook) takes the rollback path; without `deploy_health_check` the restore
    `up` runs without a readiness wait. One
-   mental model: *everything after `up` that fails, rolls back.*
+   mental model: *everything after `up` that fails, rolls back.* The one
+   exception is a readiness wait that runs out while containers are still
+   starting: the deploy is `failed` and held, without a rollback (ADR-0072).
 
 2. **No automatic restore-on-rollback (no `on_rollback` hooks).** An
    `on_rollback` hook that e.g. `psql < /backup/paperless-….sql` was considered

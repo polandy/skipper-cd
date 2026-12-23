@@ -55,7 +55,8 @@ resolution point in `prepareStackRun`):**
      automatic one. Plain `up`, no readiness wait.
    - `deploy_health_check: true` — enable at the defaults; equivalent to the
      empty mapping `{}`. Included for symmetry and to gate a stack whose compose
-     file has no `healthcheck:` (the wait still requires every container to run).
+     file has no `healthcheck:` (the wait still requires every container to be
+     running or to have exited 0).
    - A mapping (`{…}`) — unchanged: explicit gate config.
    - Omitted — the automatic behavior above (on-demand suppression, else
      ADR-0046 compose-healthcheck gate).

@@ -117,15 +117,19 @@ dependency has a known, undeployed change, so the dependent waits.
 
 `depends_on` guarantees the dependency's deploy **completed successfully**
 before the dependent starts. By default `docker compose up -d` returns once
-containers are started, not once they are ready. Operators who need
-*readiness* (DB accepting connections before the app migrates) configure a
-`deploy_health_check` on the **dependency**: its `up` is then followed by
-skipper's readiness wait ([ADR-0072](0072-skipper-owned-readiness-wait.md)) and
-the optional HTTP probe ([ADR-0022](0022-health-check-gated-rollback.md)), and
-because deploys are sequential, the dependent only starts after the dependency
-proved healthy — or is blocked when it did not. `depends_on` +
-`deploy_health_check` together give the health-gated wave; neither feature needs to
-know about the other.
+containers are started, not once they are ready. For *readiness* (DB accepting
+connections before the app migrates) the **dependency** needs a health gate: a
+compose `healthcheck:` gates it automatically
+([ADR-0046](0046-automatic-health-check-from-compose-healthcheck.md)); an
+explicit `deploy_health_check` is needed without one, for an HTTP probe
+([ADR-0022](0022-health-check-gated-rollback.md)), or for a stack with
+`on_demand_containers`
+([ADR-0049](0049-explicit-deploy-health-check-opt-out.md)). A gated `up` is
+followed by skipper's readiness wait
+([ADR-0072](0072-skipper-owned-readiness-wait.md)), and because deploys are
+sequential, the dependent only starts after the dependency proved healthy — or
+is blocked when it did not. `depends_on` and the health gate together give the
+health-gated wave; neither feature needs to know about the other.
 
 ### Surfaces
 
@@ -157,7 +161,8 @@ know about the other.
 - A broken dependency does not fail again on every tick: its change is held or
   backs off ([ADR-0062](0062-held-changes.md),
   [ADR-0064](0064-failures-before-start-back-off-then-hold.md)). Its changed
-  dependents are `blocked` on every run until then, without a notification.
+  dependents are `blocked` on every run while the dependency's change is held or
+  backing off, without a notification.
 - **Use edges sparsely.** A hub edge like "every stack depends_on traefik"
   makes one bad ingress deploy block the entire host: dozens of pending
   entries and no availability gain — a

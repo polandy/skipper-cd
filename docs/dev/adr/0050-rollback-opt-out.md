@@ -57,9 +57,10 @@ any restore.
 Because every git-restore path (`up` failure, health-probe failure,
 `post_deploy` hook failure, and the rollout mid-cutover restore) funnels through
 `rollBackFailedDeploy`, the opt-out is one guard at the top of that function. The
-rollout *canary-unhealthy* path is unaffected: it never git-restores — the old
-container simply keeps serving and the discarded canary is removed — so it stays
-`rolled_back` regardless of this flag (it carries no data risk).
+rollout *canary-unhealthy* path is unaffected as long as no service has been
+switched yet: it does not git-restore — the old container simply keeps serving
+and the discarded canary is removed — so it stays `rolled_back` regardless of
+this flag (it carries no data risk).
 
 The effective policy is resolved once in `DeployAllStacks`, where the global
 default is in scope, onto `stack.Rollback` before the deploy loop — the same
