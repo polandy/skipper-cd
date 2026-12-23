@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
+import type { Skipper } from '../fixtures/harness';
 
 // Maske B: Logs-View. See docs/dev/e2e-tests.md §4.3.
 
@@ -108,9 +109,9 @@ test.describe('UB4: follow toggle', () => {
   const newPill = (page: Page) => page.locator('[data-testid="log-newpill"]');
 
   test('autoscrolls to the newest edge only while following, and persists', async ({ page, skipper }) => {
-    // Fill the ring so the pane overflows; each signed push to another branch adds one unthrottled INFO line and starts no deploy.
+    // Fill the ring so the pane overflows; each signed push to another branch adds one unthrottled INFO line and starts no deploy. Distinct refs keep the lines from folding.
     for (let i = 0; i < 60; i++) {
-      expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
+      expect(await skipper.sendWebhook(`refs/heads/other-${i}`)).toBe(200);
     }
 
     await page.goto(`${skipper.baseURL}/`);
@@ -133,7 +134,7 @@ test.describe('UB4: follow toggle', () => {
     expect(await followLogs(page)).toBe('false');
     const parked = await scrollTop(page);
     let count = await logLines(page).count();
-    expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
+    expect(await skipper.sendWebhook('refs/heads/parked')).toBe(200);
     await expect(logLines(page)).toHaveCount(count + 1);
     expect(await scrollTop(page)).toBe(parked);
     await expect(newPill(page)).toBeVisible();
@@ -144,7 +145,7 @@ test.describe('UB4: follow toggle', () => {
     await expect(newPill(page)).toBeHidden();
 
     count = await logLines(page).count();
-    expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
+    expect(await skipper.sendWebhook('refs/heads/again')).toBe(200);
     await expect(logLines(page)).toHaveCount(count + 1);
     expect(await atTail(page)).toBe(true);
 
@@ -355,7 +356,9 @@ test.describe('UB9: Logs view live/pause pill', () => {
     await live.click();
     await expect(live).not.toHaveClass(/paused/);
     await expect(stat).toHaveText('live · streaming');
-    await expect(lines).toHaveCount(before + 2);
+    // The two identical warnings catch up as one folded line.
+    await expect(lines).toHaveCount(before + 1);
+    await expect(lines.last()).toHaveAttribute('data-count', '2');
   });
 });
 
@@ -381,5 +384,281 @@ test.describe('UB10: Logs view live/pause pill — keyboard', () => {
     await page.keyboard.press(' ');
     await expect(live).not.toHaveClass(/paused/);
     await expect(stat).toHaveText('live · streaming');
+  });
+});
+
+const REJECTED = 'webhook rejected: invalid signature';
+const rejected = (page: Page) =>
+  page.locator('[data-testid="log-line"]:not(.log-out)').filter({ hasText: REJECTED });
+const shownLines = (page: Page) => page.locator('[data-testid="log-line"]:not(.log-out)');
+
+// The server throttles from the sixth bad signature within a minute, so no case sends more than five.
+async function rejectWebhooks(skipper: Skipper, n: number): Promise<void> {
+  for (let i = 0; i < n; i++) {
+    expect(await skipper.sendBadWebhook('refs/heads/main')).toBe(401);
+  }
+}
+
+// Two rejections, one info line, one more rejection.
+async function rejectAroundAnInfoLine(skipper: Skipper): Promise<void> {
+  await rejectWebhooks(skipper, 2);
+  expect(await skipper.sendWebhook('refs/heads/other')).toBeLessThan(300);
+  await rejectWebhooks(skipper, 1);
+}
+
+async function openLiveLogs(page: Page, skipper: Skipper): Promise<void> {
+  await page.goto(`${skipper.baseURL}/`);
+  await openLogsView(page);
+  await expect(page.locator('[data-testid="logs-stat"]')).toHaveText('live · streaming');
+}
+
+test.describe('UB11: identical lines', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('identical lines fold into one with a count', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectWebhooks(skipper, 3);
+
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    const note = rejected(page).locator('[data-testid="log-fold"]');
+    await expect(note).toHaveText('×3, same line folded');
+    await expect(note).toHaveAttribute('title', /^3 identical lines between .+ and .+$/);
+
+    // A fourth arrival grows the same row while a search is highlighting it.
+    await page.keyboard.type('rejected');
+    await expect(rejected(page).locator('mark')).toHaveText('rejected');
+    await rejectWebhooks(skipper, 1);
+    await expect(note).toHaveText('×4, same line folded');
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page).locator('mark')).toHaveText('rejected');
+    await expect(page.locator('#log-filter-count')).toHaveText('1 hit');
+  });
+
+  test('a different line in between ends the fold', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectAroundAnInfoLine(skipper);
+
+    await expect(rejected(page)).toHaveCount(2);
+    await expect(rejected(page).first()).toHaveAttribute('data-count', '2');
+    await expect(rejected(page).last()).not.toHaveAttribute('data-count');
+    const lines = shownLines(page);
+    const total = await lines.count();
+    await expect(lines.nth(total - 3)).toContainText(REJECTED);
+    await expect(lines.nth(total - 2)).not.toContainText(REJECTED);
+    await expect(lines.nth(total - 2)).not.toHaveAttribute('data-count');
+    await expect(lines.nth(total - 1)).toContainText(REJECTED);
+  });
+
+  test('a filter that hides the line in between folds across it', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectAroundAnInfoLine(skipper);
+    await expect(rejected(page)).toHaveCount(2);
+
+    await page.locator('[data-testid="log-sev-WARN"]').click();
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    // "N of M" counts log lines: the folded row stands for three.
+    const shown = (await shownLines(page).count()) + 2;
+    await expect(page.locator('#log-quick-count')).toHaveText(new RegExp(`^${shown} of \\d+$`));
+
+    await page.locator('[data-testid="log-sev-ALL"]').click();
+    await expect(rejected(page)).toHaveCount(2);
+  });
+});
+
+test.describe('UB12: filtering while paused', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('a filter change keeps the paused pane frozen', async ({ page, skipper }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { logEvents: number };
+      w.logEvents = 0;
+      window.EventSource = class extends EventSource {
+        constructor(url: string | URL, init?: EventSourceInit) {
+          super(url, init);
+          this.addEventListener('log', () => void w.logEvents++);
+        }
+      };
+    });
+    const received = () =>
+      page.evaluate(() => (window as unknown as { logEvents: number }).logEvents);
+
+    await openLiveLogs(page, skipper);
+    await rejectWebhooks(skipper, 1);
+    await expect(rejected(page)).toHaveCount(1);
+    await page.locator('[data-testid="logs-live"]').click();
+
+    const before = await received();
+    await rejectWebhooks(skipper, 2);
+    await expect.poll(received).toBe(before + 2);
+
+    await page.locator('[data-testid="log-sev-WARN"]').click();
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).not.toHaveAttribute('data-count');
+
+    await page.locator('[data-testid="logs-live"]').click();
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+  });
+});
+
+test.describe('UB13: stack prefix focus', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      stubEnv: { STUB_DOCKER_FAIL_ON: 'up' },
+      readiness: 'listening',
+    },
+  });
+
+  test('filtering by keyboard keeps the focus on the prefix', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+    const prefix = page
+      .locator('[data-testid="log-line"][data-level="ERROR"]:not(.log-out)')
+      .locator('[data-testid="stack-prefix"]')
+      .first();
+    const chip = page.locator('[data-testid="log-stack-chip"]');
+
+    await prefix.focus();
+    await page.keyboard.press('Enter');
+    await expect(chip).toHaveCount(1);
+    await expect(prefix).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(chip).toHaveCount(0);
+    await expect(prefix).toBeFocused();
+  });
+});
+
+test.describe('UB14: a folded line fits the display', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  for (const viewport of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    test(`nothing scrolls sideways at ${viewport.width}x${viewport.height}`, async ({
+      page,
+      skipper,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openLiveLogs(page, skipper);
+      await rejectWebhooks(skipper, 3);
+      await expect(rejected(page).locator('[data-testid="log-fold"]')).toBeInViewport({ ratio: 1 });
+
+      const fit = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        // An inline diff scrolls inside its own block.
+        past: [...document.querySelectorAll('#log-view *')]
+          .filter((el) => !el.closest('.log-diff'))
+          .filter(
+            (el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5,
+          )
+          .map((el) => el.className),
+      }));
+      expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+      expect(fit.past).toEqual([]);
+    });
+  }
+});
+
+test.describe('UB15: live arrivals into a fold', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('a live repeat folds across a line the filter hides', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await page.locator('[data-testid="log-sev-WARN"]').click();
+    await rejectAroundAnInfoLine(skipper);
+
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    // The grown row moves behind the hidden line, where a full render puts it.
+    await expect(page.locator('[data-testid="log-line"]').last()).toContainText(REJECTED);
+  });
+
+  test('the new-lines pill counts folded arrivals', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectWebhooks(skipper, 1);
+    await expect(rejected(page)).toHaveCount(1);
+    await page.locator('#follow-logs').click();
+
+    await rejectWebhooks(skipper, 2);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    await expect(page.locator('#log-newpill')).toHaveText('↓ 2 new lines');
+  });
+});
+
+test.describe('UB16: diff panel across a re-render', () => {
+  async function deployAndOpenLogs(page: Page, skipper: Skipper): Promise<void> {
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="diff-pill"]')).toHaveCount(2);
+  }
+  const newestPill = (page: Page) =>
+    page.locator('[data-testid="log-line"] [data-testid="diff-pill"]').last();
+  const panelAfterNewestPill = (page: Page) =>
+    newestPill(page).evaluate(
+      (pill) =>
+        pill.closest('[data-testid="log-line"]')?.nextElementSibling?.getAttribute('data-testid') ??
+        null,
+    );
+
+  test('an open panel survives a filter change', async ({ page, skipper }) => {
+    await deployAndOpenLogs(page, skipper);
+    await newestPill(page).click();
+    await expect(page.locator('[data-testid="diff-panel"]')).toBeVisible();
+
+    await page.locator('[data-testid="log-kind-deploy"]').click();
+    await expect(page.locator('[data-testid="diff-panel"]')).toBeVisible();
+    expect(await panelAfterNewestPill(page)).toBe('diff-panel');
+  });
+
+  test('Retry after a filter change opens the panel', async ({ page, skipper }) => {
+    let fail = true;
+    await page.route(/\/api\/events\/[^/]+\/diffs$/, (route) =>
+      fail ? route.fulfill({ status: 503 }) : route.continue(),
+    );
+    await deployAndOpenLogs(page, skipper);
+    await newestPill(page).click();
+    await expect(page.locator('[data-testid="load-error"]')).toBeVisible();
+
+    await page.locator('[data-testid="log-kind-deploy"]').click();
+    fail = false;
+    await page.locator('[data-testid="load-retry"]').click();
+    await expect(page.locator('[data-testid="diff-panel"]')).toBeVisible();
+    expect(await panelAfterNewestPill(page)).toBe('diff-panel');
+  });
+});
+
+test.describe('UB17: loading older lines', () => {
+  test('keeps the rendered lines', async ({ page, skipper }) => {
+    const body = Array.from({ length: 600 }, (_, i) => {
+      const entry = { id: i + 1, time: new Date(i * 1000).toISOString(), level: 'INFO' };
+      return `id: ${i + 1}\nevent: log\ndata: ${JSON.stringify({ ...entry, msg: `line ${i + 1}` })}\n\n`;
+    }).join('');
+    // The long retry keeps the ended stream from replaying within the test.
+    await page.route('**/api/logs', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: `retry: 3600000\n\n${body}` }),
+    );
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+
+    const lines = page.locator('[data-testid="log-line"]');
+    // The window holds 500 from the 500th event on; only the newest line shows the stream is in.
+    await expect(lines.last()).toContainText('line 600');
+    await expect(lines).toHaveCount(500);
+    const oldest = await lines.first().elementHandle();
+
+    await page.locator('#log-pane').evaluate((pane) => {
+      pane.scrollTop = 0;
+    });
+    await expect(lines).toHaveCount(600);
+    await expect(lines.first()).toContainText('line 1');
+    expect(await oldest?.evaluate((el) => el.isConnected)).toBe(true);
+    await expect(lines.nth(100)).toContainText('line 101');
   });
 });

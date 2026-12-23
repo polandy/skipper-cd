@@ -547,7 +547,8 @@ UI suite reuses.
 - **UB4 — Follow toggle.** Following (the default) pins the pane to the newest
   edge when a fresh line streams in; unfollowing leaves the scroll position
   alone. Driven against the real backend: the ring is filled so the pane
-  overflows, then live lines (bad-signature webhooks) are streamed and the pane
+  overflows, then live lines (pushes to other branches, each with its own ref so
+  they do not fold) are streamed and the pane
   is asserted to snap to `scrollTop 0` only while following. Persists
   (`localStorage followLogs`).
 - **UB5 — Prefixes.** A structured deploy line with a `stack` attr renders the
@@ -585,12 +586,36 @@ UI suite reuses.
   anything — unlike the container-log panel's pause, which drops lines
   outright. Two lines are streamed in (real backend, bad-signature webhooks)
   while paused and proven absent from the DOM (`log-line` count unchanged);
-  going live again catches both up in one render. `logs-stat` tracks
+  going live again catches both up in one render, as one folded line. `logs-stat` tracks
   live/paused text in the panel footer.
 - **UB10 — Live/pause pill, keyboard.** `logs-live` is a `role="button"` span
   (tabindex 0), so it must activate on Enter and Space, not only a mouse click.
   The pill is focused, `Enter` pauses it (`paused` class + `logs-stat` text) and
   `Space` resumes it — proving both activation keys are wired.
+- **UB11 — Identical lines fold.** Rejected webhooks (at most five per case, the
+  server throttles from the sixth) produce identical warnings. "Identical lines
+  fold into one with a count": three give one line with `data-count="3"` and the
+  `log-fold` note; a fourth grows that row while a search keeps its mark and hit
+  count. "A different line in between ends the fold": two, an info line (push to
+  another branch), one more give counts 2, 1 and 1. "A filter that hides the line
+  in between folds across it": the warnings chip turns the same four into one
+  line with count 3, and `all` splits it again.
+- **UB12 — Filtering while paused.** A quick-filter change renders the window
+  again but shows nothing that arrived during the pause (arrival is counted on
+  the `EventSource` first); going live shows the folded count.
+- **UB13 — Stack prefix focus.** Filtering by `Enter` on a `[stack]` prefix, and
+  removing the filter again, keeps the focus on that prefix although the window
+  is rendered again.
+- **UB14 — A folded line fits.** At 360×800, 390×844 and 1194×834 the fold note
+  is wholly in view, the document does not scroll sideways and no element of the
+  Logs view ends past the viewport (only an inline diff scrolls, in its block).
+- **UB15 — Live arrivals into a fold.** With the warnings chip on, a repeat folds
+  across the hidden info line and the grown row moves behind it; with follow off,
+  the new-lines pill counts folded arrivals.
+- **UB16 — Diff panel across a re-render.** An open diff panel survives a filter
+  change, and `Retry` on a failed diff load still opens it after one.
+- **UB17 — Loading older lines.** With a stubbed stream of 600 lines, scrolling
+  to the top adds the older 100 above and keeps the rendered line elements.
 
 ### 4.4 UI — Maske C: Autosync-Drawer
 
@@ -2765,6 +2790,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UB8** | Logs view panel controls (no popover) | `ub-logs.spec.ts` |
 | **UB9** | Logs view live/pause pill | `ub-logs.spec.ts` |
 | **UB10** | Logs view live/pause pill — keyboard | `ub-logs.spec.ts` |
+| **UB11** | identical log lines fold into one with a count | `ub-logs.spec.ts` |
+| **UB12** | filtering while paused keeps the pane frozen | `ub-logs.spec.ts` |
+| **UB13** | stack prefix keeps focus across a filter change | `ub-logs.spec.ts` |
+| **UB14** | a folded line fits phone and tablet | `ub-logs.spec.ts` |
+| **UB15** | live repeats fold across hidden lines and count as new | `ub-logs.spec.ts` |
+| **UB16** | diff panel survives a re-render, also via Retry | `ub-logs.spec.ts` |
+| **UB17** | loading older lines keeps the rendered ones | `ub-logs.spec.ts` |
 | **UC1** | header state | `uc-autosync.spec.ts` |
 | **UC2** | pending pill | `uc-autosync.spec.ts` |
 | **UC3** | drawer open/close | `uc-autosync.spec.ts` |

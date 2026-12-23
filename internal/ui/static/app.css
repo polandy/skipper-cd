@@ -2585,6 +2585,7 @@
   }
 
   .log-line:hover { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
+  .log-line .repeat-note { flex-shrink: 0; }
 
   .log-time {
     color: var(--text-muted);
@@ -2755,6 +2756,7 @@
     /* On a phone the message and the dim attrs blob can't share one row (a vertical ribbon), so the row wraps: attrs take their own full-width line; a message that doesn't fit wraps too (min-width). Nothing is dropped (UI_SPEC §Responsive). */
     .log-line .log-msg { min-width: 14ch; }
     .log-line .log-attrs { flex: 1 0 100%; padding-left: var(--sp-5); }
+    .log-line .log-attrs + .repeat-note { padding-left: var(--sp-5); }
     .log-diff { --log-diff-indent: 12px; }
     /* The row must never scroll sideways: a tighter gap and no light/dark toggle (a set-once preference, unlike the state-reporting controls) buy the room; it moves into the view-options popover (.vo-theme). */
     .status-area { gap: var(--sp-3); }

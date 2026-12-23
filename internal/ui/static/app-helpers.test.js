@@ -2904,3 +2904,88 @@ test('deployMatchesQuery matches the stack name or a commit id prefix', () => {
     assert.equal(h.deployMatchesQuery(stack, commit, q), want, label);
   }
 });
+
+// A log entry at a given second, so the oldest and newest of a run are distinguishable.
+function logAt(second, msg, attrs, level = 'WARN') {
+  return {
+    id: second,
+    time: `2026-07-28T10:00:${String(second).padStart(2, '0')}Z`,
+    level,
+    msg,
+    attrs,
+  };
+}
+
+test('sameLogLine ignores time and id, and the order of the attributes', () => {
+  const a = logAt(1, 'webhook rejected', { stack: 'web', a: '1', b: '2' });
+  assert.equal(
+    h.sameLogLine(a, logAt(2, 'webhook rejected', { b: '2', a: '1', stack: 'web' })),
+    true,
+  );
+  assert.equal(h.sameLogLine(logAt(1, 'x'), logAt(2, 'x', {})), true);
+});
+
+test('sameLogLine tells level, message, stack and attributes apart', () => {
+  const a = logAt(1, 'x', { stack: 'web', a: '1' });
+  assert.equal(h.sameLogLine(a, logAt(1, 'x', { stack: 'web', a: '1' }, 'ERROR')), false);
+  assert.equal(h.sameLogLine(a, logAt(1, 'y', { stack: 'web', a: '1' })), false);
+  assert.equal(h.sameLogLine(a, logAt(1, 'x', { stack: 'db', a: '1' })), false);
+  assert.equal(h.sameLogLine(a, logAt(1, 'x', { a: '1' })), false);
+  assert.equal(h.sameLogLine(a, logAt(1, 'x', { stack: 'web', a: '2' })), false);
+});
+
+test('foldLogLines folds nothing in an empty list or without a repeat', () => {
+  assert.deepEqual(h.foldLogLines([]), []);
+  const a = logAt(1, 'a');
+  const b = logAt(2, 'b');
+  assert.deepEqual(h.foldLogLines([a, b]), [
+    { entry: a, count: 1, first: a.time },
+    { entry: b, count: 1, first: b.time },
+  ]);
+});
+
+test('foldLogLines shows a run as its newest entry with the oldest time', () => {
+  const run = [logAt(1, 'a'), logAt(2, 'a'), logAt(3, 'a')];
+  assert.deepEqual(h.foldLogLines(run), [{ entry: run[2], count: 3, first: run[0].time }]);
+});
+
+test('foldLogLines keeps separate runs apart and folds neighbours only', () => {
+  const rows = h.foldLogLines([
+    logAt(1, 'a'),
+    logAt(2, 'a'),
+    logAt(3, 'b'),
+    logAt(4, 'b'),
+    logAt(5, 'a'),
+  ]);
+  assert.deepEqual(
+    rows.map((r) => [r.entry.msg, r.count]),
+    [
+      ['a', 2],
+      ['b', 2],
+      ['a', 1],
+    ],
+  );
+});
+
+test('foldLogLines never folds an outcome line', () => {
+  const rows = h.foldLogLines([logAt(1, 'deploy failed'), logAt(2, 'deploy failed')]);
+  assert.deepEqual(
+    rows.map((r) => r.count),
+    [1, 1],
+  );
+});
+
+test('logWindowRows folds across hidden lines and keeps each hidden line as its own row', () => {
+  const view = [logAt(1, 'a'), logAt(2, 'i', {}, 'INFO'), logAt(3, 'i', {}, 'INFO'), logAt(4, 'a')];
+  const rows = h.logWindowRows(view, { sev: 'WARN', kinds: [], stacks: [] });
+  assert.deepEqual(
+    rows.map((r) => [r.entry.id, r.count]),
+    [
+      [2, 1],
+      [3, 1],
+      [4, 2],
+    ],
+  );
+  assert.equal(rows[2].first, view[0].time);
+  assert.deepEqual(h.logWindowRows([], { sev: 'ALL', kinds: [], stacks: [] }), []);
+});
