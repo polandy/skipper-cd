@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 )
 
@@ -31,6 +32,8 @@ type RepoRef struct {
 const (
 	incidentWindow = 24 * time.Hour
 	incidentsCap   = 50
+	// healWindow is the span Entry.Healed7d covers.
+	healWindow = 7 * 24 * time.Hour
 )
 
 // BuildState assembles the `stacks` snapshot; updates is nil while no check has run.
@@ -38,13 +41,19 @@ func BuildState(stacks []config.Stack, disabled []string, auditLog *audit.Log, t
 	return buildState(stacks, disabled, auditLog, tracked, repo, updates, time.Now())
 }
 
-// buildState is BuildState with an injected clock for the incident window.
+// buildState is BuildState with an injected clock for the incident and heal windows.
 func buildState(stacks []config.Stack, disabled []string, auditLog *audit.Log, tracked map[string][]string, repo RepoRef, updates *updatecheck.Snapshot, now time.Time) State {
 	history := func(name string) []audit.Record { return auditLog.Stack(name, 0) }
 	watched := func(name string) ([]string, bool) { return splitTrackedPaths(tracked[name], repo.Dir) }
+	entries := Build(stacks, disabled, history, watched)
+	for i := range entries {
+		if !entries[i].Disabled {
+			entries[i].Healed7d = healsSince(history(entries[i].Name), now.Add(-healWindow))
+		}
+	}
 	return State{
 		Disabled:     disabled,
-		Roster:       Build(stacks, disabled, history, watched),
+		Roster:       entries,
 		RepoWebURL:   repo.WebURL,
 		Updates:      updates,
 		Incidents24h: recentIncidents(auditLog, now),
@@ -98,6 +107,17 @@ func recentIncidents(auditLog *audit.Log, now time.Time) []OutcomeRef {
 		}
 	}
 	return out
+}
+
+// healsSince counts the healed records at or after cutoff.
+func healsSince(recs []audit.Record, cutoff time.Time) int {
+	n := 0
+	for _, r := range recs {
+		if r.Status == events.StatusHealed && !r.Timestamp.Before(cutoff) {
+			n++
+		}
+	}
+	return n
 }
 
 // splitTrackedPaths shows clone paths repo-relative, host paths absolute, and splits out the synthetic config key, which is no real file.

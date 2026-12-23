@@ -42,6 +42,8 @@ type Entry struct {
 	Recent []OutcomeRef `json:"recent,omitempty"`
 	// LastIncident is the newest bad record once later successes took LastStatus; nil when none or the newest is bad.
 	LastIncident *OutcomeRef `json:"last_incident,omitempty"`
+	// Healed7d counts the self-heals of the last healWindow; 0 is omitted.
+	Healed7d int `json:"healed_7d,omitempty"`
 	// Hooks carries the deploy-hook command lines (ADR-0038); nil when none.
 	Hooks *Hooks `json:"hooks,omitempty"`
 	// Rollout carries the zero-downtime rollout services (ADR-0040); nil when none.
