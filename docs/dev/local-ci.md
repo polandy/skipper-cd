@@ -31,7 +31,7 @@ make docker-build    # NOT in `make ci` — see below
 
 `make check` (`scripts/check.sh`) runs every fast check before a push. Each step prints one `ok` or `FAIL` line, a failing step also its full output, and the run goes on to the next step. It exits 1 when any step failed.
 
-The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `host-colors`, `playwright-pin`, `ci-reuse`, `ui-tokens`, `doc-links`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/`; otherwise the run prints one `skip ui` line. The last line names what only CI runs.
+The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `host-colors`, `playwright-pin`, `ci-reuse`, `ui-tokens`, `doc-links`, `test-first`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/`; otherwise the run prints one `skip ui` line. The last line names what only CI runs.
 
 `make test` runs the script's self-test (`scripts/check.sh --self-test`) and its tests (`scripts/check.test.mjs`).
 
@@ -88,6 +88,16 @@ The accepted risk: the second run on an identical tree is gone, so a test that f
 
 Bot PRs (Dependabot, release-please) are exempt. With no PR yet the local target passes; the rules have unit tests in `scripts/check-pr.test.mjs`.
 
+## Test-first order check
+
+`make check-test-first` (part of `make test` and `make check`; the `test-first` job of the `pr-meta` workflow in CI) reads the branch's own commits, oldest first, a merge from `main` listing no files. It applies when a commit subject or the PR title is a `feat` or `fix`; other types and docs-only changes pass. It fails unless a commit that changes a test file comes strictly before the first commit that changes a source file.
+
+- **Test file**: `*_test.go`, `*.test.*`, `*.spec.*`, `*.bats`, a name starting `test_`/`test-` or ending `_test`/`-test`, anything below `testdata/`, `test/`, `tests/`, `fixtures/`, `__tests__/` or `e2e/`, and a Go package named `…test` or `…testutil` that only tests import.
+- **Neither**: `*.md`, `*.txt`, `*.lock`, `*.sum`, `LICENSE`, anything below `docs/` or `vendor/`.
+- **Source**: every other file.
+
+To repair a red run, reorder the branch so the failing test is a commit of its own, and push with `git push --force-with-lease`. An owner waiver is recorded as a `Test-First-Waived: <reason>` line in a commit message of the branch. The check only reads the order; that the test fails without the source is the reviewer's part. Tests: `scripts/check-test-first.test.mjs`.
+
 ## Workflow lint
 
 `make lint-workflows` (the `lint-workflows` CI job) runs `actionlint` and `zizmor` (medium severity and up) over `.github/`. Both ship in the dev shell; actions stay pinned by commit SHA (`make check-action-pins`). A finding that is intended is silenced inline with `# zizmor: ignore[<rule>] <reason>`.
@@ -121,6 +131,7 @@ How a change gets from an idea to `main`. These rules exist because several sess
 - **An ADR describes the current decision only.** A change is edited into its ADR, never stacked as an amendment section; git keeps the history. Docs describe the current target state, and what is no longer current is deleted.
 - **Releases are bundled weekly**, not cut per merge.
 
+- **A `feat` or `fix` commits its failing test first**, on its own ("Test-first order check" above).
 - **Never commit or push to `main`.** Every change starts as a branch in **its own git worktree** (`.claude/worktrees/<name>/`) — a shared checkout gets its branch swapped underneath a concurrent session, mixing two features' uncommitted work. Push the branch, open a PR, let CI run.
 - **The shell's working directory is the real hazard**, not intent: one `cd` into the main checkout persists for every later command, so a later `git commit && git push` silently lands there. Compare against main with `git -C` / `git show main:<path>` instead of `cd`, and check `git branch --show-current` immediately before any commit or push.
 - **Merging is a separate, explicitly-granted step.** "Open a PR", "commit", "push" authorise the branch — never the merge. Green CI is the default stopping point: stop there and wait. Permission to merge one PR never carries to the next.
