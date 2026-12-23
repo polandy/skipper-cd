@@ -184,7 +184,7 @@ test.describe('Maske AR: the Logs view fits the display', () => {
       });
 
     test.describe('phone', () => {
-      // 375 px: narrowest phone class (SE); a fully lit header fits from 360 px.
+      // 375 px: narrowest phone class (SE); the header fits (fully lit exception: UI_SPEC, Responsive).
       test.use({ viewport: { width: 375, height: 667 } });
 
       test('every control fits without horizontal scroll', async ({ page, skipper }) => {

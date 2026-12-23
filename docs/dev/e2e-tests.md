@@ -718,6 +718,18 @@ UI suite reuses.
   changed files opens its deploy detail as the phone sheet (Maske BF). The 1280px control asserts
   the wordmark is visible with likewise no sideways scroll. *Snapshot: mobile
   layout.*
+- **UD16 — Nothing scrolls sideways at 320 px.** A phone (`isMobile`, touch) with
+  two peers (one unreachable), the theme switcher and an unhealthy stack: with the
+  attention beacon shown, Deploys, Stacks and Logs have no sideways scroll and
+  nothing in the header or `main` past the right edge at 320×640, 360×800,
+  390×844 and 1194×834 (no allowlist). The case then lights every header control
+  (pending count, running deploy with one more stack queued, update badge) and
+  repeats the check at 320×640.
+- **UD17 — The detail can be closed at 320 px.** A 40-character stack's sheet has
+  its close button inside the screen and nothing past the edge, and its other
+  head actions sit below the title, clear of the close button; a click closes it
+  and the row is visible again. A stack with an update then opens with nothing
+  past the edge and the same action placement.
 - **UD8 — View-options popover.** The view-specific toggle (`time-mode`, shared
   by deploys/stacks) lives in the `view-options` popover opened from the
   *active* view button, not the header row — so switching views never surfaces
@@ -2740,6 +2752,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD13** | light/dark follows the OS until a choice is saved | `ud-chrome.spec.ts` |
 | **UD14** | on mobile the view-options popover carries the light/dark toggle | `ud-chrome.spec.ts` |
 | **UD15** | header controls are named "Autosync" and "Light" | `ud-chrome.spec.ts` |
+| **UD16** | nothing scrolls sideways at 320 px | `ud-chrome.spec.ts` |
+| **UD17** | the detail can be closed at 320 px | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |
