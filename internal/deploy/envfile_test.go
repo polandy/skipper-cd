@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,8 +47,8 @@ func TestParseEnvFile_IgnoresCommentsAndBlankLines(t *testing.T) {
 
 func TestParseEnvFile_MissingFileReturnsError(t *testing.T) {
 	_, err := parseEnvFile("/nonexistent/vars.env")
-	if err == nil {
-		t.Error("expected error for missing file, got nil")
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("err = %v, want fs.ErrNotExist", err)
 	}
 }
 
