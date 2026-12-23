@@ -6,8 +6,8 @@ Date: 2026-07-19
 ## Context
 
 Every deploy today recreates a stack's containers in place:
-`docker compose up -d --remove-orphans` (optionally `--wait` + an HTTP probe,
-ADR-0022). For a single-replica service that means the old container stops
+`docker compose up -d --remove-orphans` (optionally followed by a readiness wait
+and an HTTP probe, ADR-0022, ADR-0072). For a single-replica service that means the old container stops
 before the new one serves — a few seconds of 502 on every image bump. For a
 homelab web app behind Traefik that is the one visible rough edge of an
 otherwise hands-off CD flow.
@@ -80,12 +80,14 @@ Key decisions:
   Traefik does all three via its docker provider out of the box; no
   Traefik-specific code enters skipper. Traefik is the documented, tested
   prerequisite, not an integration.
-- **Failure is zero-downtime by construction.** If the canary never turns
-  healthy within the timeout, skipper removes the canary and leaves the old
-  container serving — the stack never went down. This reuses `ErrRolledBack` →
+- **Failure is zero-downtime by construction.** If the canary turns unhealthy or
+  exits non-zero, skipper removes the canary and leaves the old
+  container serving — the stack never went down. A canary still starting at the
+  timeout is kept beside the old container and the change is held (ADR-0072). Removing
+  a canary reuses `ErrRolledBack` →
   the `rolled_back` event/alert (identical *outcome*: stack on the old version),
   with **no new status**. The "rollback" is canary cleanup, not a git restore,
-  so it needs no `--wait` restore leg. Non-health docker errors mid-cutover fall
+  so nothing is restored. Non-health docker errors mid-cutover fall
   through to the existing git-restore `rollBackFailedDeploy` for a defined
   recovery.
 - **First deploy of a service** (no running container) skips the canary dance —
@@ -135,8 +137,8 @@ in tests.
   runtime-state inspection to a package that has so far only *applied* compose
   files — kept isolated in `rollout.go` and validated against the same
   `--format json` output the health poller already consumes.
-- The stack-level `health_check.url` probe still runs once after all cutovers.
-  Rolled services should rely on their compose `healthcheck:`; `health_check.url`
+- The stack-level `deploy_health_check.url` probe still runs once after all cutovers.
+  Rolled services should rely on their compose `healthcheck:`; `deploy_health_check.url`
   is documented as the whole-stack smoke test to avoid confusing double-gating.
 - Multi-service atomic cutover, connection-draining tuning (`drain_seconds`),
   and multi-replica scale management are explicitly deferred (see spec Open

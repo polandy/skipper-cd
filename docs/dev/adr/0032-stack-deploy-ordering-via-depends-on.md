@@ -54,15 +54,20 @@ stacks:
 
 ### Validation (config load)
 
-`depends_on` entries must name stacks that exist; self-references and cycles
-are rejected at load time with an error naming the offending stacks. A broken
-graph is a config bug, not a runtime condition.
+`depends_on` entries must name stacks that exist; self-references and cycles are
+rejected with an error naming the offending stacks. With `stack_discovery: false`
+that happens at load time and skipper does not start. With discovery on (the
+default, [ADR-0034](0034-stack-discovery-from-repo.md)) the edges are checked
+against the discovered set on every sync: only the stacks with a broken edge are
+excluded and reported as a configuration error
+([ADR-0055](0055-standing-config-errors-are-reported-once.md)).
 
 ### The failure edge: block and stay dirty
 
 Within one deploy run, each stack's outcome is tracked. A stack with pending
 changes does **not** deploy when any of its dependencies (transitively) ended
-this run as `failed`, `rolled_back`, or `rolled_back_unhealthy`. Instead it:
+this run as `failed`, `rolled_back` or `rolled_back_unhealthy`, is held
+([ADR-0062](0062-held-changes.md)) or has a configuration error. Instead it:
 
 - emits a new event status **`blocked`**, carrying the same changed files /
   diffs / commits context a failed deploy would, so the UI shows *what* is
@@ -75,12 +80,10 @@ this run as `failed`, `rolled_back`, or `rolled_back_unhealthy`. Instead it:
   ([ADR-0016](0016-autosync-and-queue-via-leave-dirty.md)); no new retry
   machinery exists;
 - **marks the pending registry** (reason `blocked by <name>`), exactly like a
-  queued stack. This is not just for the queue drawer: end-of-run
-  `LastDeployedCommit` advancement is gated on the pending registry being empty
-  (the diff-base fix that previously landed for queued stacks) — without the
-  mark, the diff base would advance past the blocked change and its eventual
-  deploy would show an empty diff and roll back to the wrong commit. Blocked
-  and queued must pin the base through the same mechanism;
+  queued stack, so the queue drawer shows it. The stack's own base commit
+  ([ADR-0061](0061-per-stack-rollback-base.md)) moves only once the stack
+  settles, so the eventual deploy still shows the full diff and rolls back to
+  the version that runs;
 - is **not** a notification status: `blocked` stays out of the notifier's
   terminal-status whitelist (like `queued`). The operator is already paged by
   the dependency's own `failed`/`rolled_back` notification, and a blocked
@@ -114,14 +117,19 @@ dependency has a known, undeployed change, so the dependent waits.
 
 `depends_on` guarantees the dependency's deploy **completed successfully**
 before the dependent starts. By default `docker compose up -d` returns once
-containers are started, not once they are ready. Operators who need
-*readiness* (DB accepting connections before the app migrates) configure a
-`health_check` on the **dependency**: its `up` then runs with `--wait` and the
-optional HTTP probe ([ADR-0022](0022-health-check-gated-rollback.md)), and
-because deploys are sequential, the dependent only starts after the dependency
-proved healthy — or is blocked when it rolled back. `depends_on` +
-`health_check` together give the health-gated wave; neither feature needs to
-know about the other.
+containers are started, not once they are ready. For *readiness* (DB accepting
+connections before the app migrates) the **dependency** needs a health gate: a
+compose `healthcheck:` gates it automatically
+([ADR-0046](0046-automatic-health-check-from-compose-healthcheck.md)); an
+explicit `deploy_health_check` is needed without one, for an HTTP probe
+([ADR-0022](0022-health-check-gated-rollback.md)), or for a stack with
+`on_demand_containers`
+([ADR-0049](0049-explicit-deploy-health-check-opt-out.md)). A gated `up` is
+followed by skipper's readiness wait
+([ADR-0072](0072-skipper-owned-readiness-wait.md)), and because deploys are
+sequential, the dependent only starts after the dependency proved healthy — or
+is blocked when it did not. `depends_on` and the health gate together give the
+health-gated wave; neither feature needs to know about the other.
 
 ### Surfaces
 
@@ -133,7 +141,7 @@ know about the other.
   `skipper_deploys_blocked_total{stack}` counter.
 - **Docs**: `docs/user/configuration.md` gains the `depends_on` stack field and a
   short "Deploy ordering" section covering the failure/queue semantics and the
-  health_check composition.
+  `deploy_health_check` composition.
 
 ## Consequences
 
@@ -147,30 +155,24 @@ know about the other.
   because every stack may depend on the host configuration).
 - A long chain behind a paused dependency accumulates in the pending registry —
   the queue drawer shows the entire held-back chain with reasons, which is the
-  desired visibility, not a leak. The flip side: while anything is blocked or
-  queued, `LastDeployedCommit` stays pinned at the last fully-deployed commit
-  (correct for diffs and rollback, but a permanently failing dependency keeps
-  the base — and the shown diffs — growing until it is fixed).
-- While a dependency stays broken, each reconcile tick re-emits the
-  dependency's `failed` and the dependents' `blocked` events into the history —
-  the same recurrence a persistently failing stack already has today, just with
-  more rows per tick. Notifications do not repeat (only the dependency's own
-  failure pages, and repeat pages are the operator's existing reconcile-tick
-  behaviour).
+  desired visibility, not a leak. A blocked stack's own base commit stays where
+  it is, so its shown diff grows until the dependency is fixed; other stacks'
+  bases move on independently (ADR-0061).
+- A broken dependency does not fail again on every tick: its change is held or
+  backs off ([ADR-0062](0062-held-changes.md),
+  [ADR-0064](0064-failures-before-start-back-off-then-hold.md)). Its changed
+  dependents are `blocked` on every run while the dependency's change is held or
+  backing off, without a notification.
 - **Use edges sparsely.** A hub edge like "every stack depends_on traefik"
   makes one bad ingress deploy block the entire host: dozens of pending
-  entries, a pinned diff base for everything, and no availability gain — a
+  entries and no availability gain — a
   blocked stack just keeps running its old version, which is also what it
   would have done deploying normally. Declare an edge only where deploying
   *before* the dependency is actually wrong, not wherever a runtime arrow
   exists (reverse-proxy discovery, scraping, dashboards are runtime couplings
   and need no edge).
-- Config validation rejecting cycles/unknown names means a bad `depends_on`
-  stops skipper from starting. On hosts where skipper.yml is produced by the
-  NixOS module and shipped via skipper's own nixos-rebuild, that would brick
-  the CD loop until a manual rebuild — the module should therefore validate
-  the names at eval time (assertion over the stack list) so a typo fails
-  `nix build`, never the running service.
+- With `stack_discovery: false`, a bad `depends_on` stops skipper from starting.
+  `skipper -validate` checks a config before it is rolled out.
 - Self-heal is unaffected: `HealStack` restores the *currently deployed*
   version of a single stack, so ordering (a property of applying *new*
   versions) does not apply.
