@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.40.0](https://github.com/polandy/skipper-cd/compare/v0.39.1...v0.40.0) (2026-12-23)
+
+
+### Features
+
+* **metrics:** export git sync health and recover from a stale index lock ([#568](https://github.com/polandy/skipper-cd/issues/568)) ([0493a2f](https://github.com/polandy/skipper-cd/commit/0493a2fb93175e7c120c25440f65232c39369dec))
+* **notify:** a target can subscribe to removed stacks ([#595](https://github.com/polandy/skipper-cd/issues/595)) ([9a6a8b3](https://github.com/polandy/skipper-cd/commit/9a6a8b37dfcbfd0fdeba8d40af98083198c990e9))
+* **ui:** a stack that keeps healing says so ([#589](https://github.com/polandy/skipper-cd/issues/589)) ([af239ba](https://github.com/polandy/skipper-cd/commit/af239bafd7999a5d248fca85b6a8e15eff340ac2))
+
+
+### Bug Fixes
+
+* **deploy:** mask a triple-quoted secret value on every line ([#571](https://github.com/polandy/skipper-cd/issues/571)) ([f6afa10](https://github.com/polandy/skipper-cd/commit/f6afa108034b7596f0a54e086c5bd866303bafe4))
+* **deploy:** mask secret-keyed values in every published diff ([#563](https://github.com/polandy/skipper-cd/issues/563)) ([af9e7df](https://github.com/polandy/skipper-cd/commit/af9e7df190f746aa3086cab97c8de789308e5178))
+* **deploy:** rollback removes services the failed version added ([#577](https://github.com/polandy/skipper-cd/issues/577)) ([5c08ff0](https://github.com/polandy/skipper-cd/commit/5c08ff017a5eafc2972d074f83c058ff0466c955))
+* **log:** keep compose warnings of repeated status reads out of the log ([#580](https://github.com/polandy/skipper-cd/issues/580)) ([87c8ad5](https://github.com/polandy/skipper-cd/commit/87c8ad54da2b9bd3c6854054056e31fe8f70c4fa))
+* **log:** log a deferred deploy at info once, not on every run ([#579](https://github.com/polandy/skipper-cd/issues/579)) ([e84eb9b](https://github.com/polandy/skipper-cd/commit/e84eb9ba947a092b1edbba333cddda460d18c8fd))
+* **peers:** refuse redirects in the peer snapshot and audit poller ([#565](https://github.com/polandy/skipper-cd/issues/565)) ([a040147](https://github.com/polandy/skipper-cd/commit/a040147ab1f1c5cf27aed511b729efe966ba0331))
+* **redact:** a broken env file never shows its faulty line in a deploy error ([#569](https://github.com/polandy/skipper-cd/issues/569)) ([b40fc85](https://github.com/polandy/skipper-cd/commit/b40fc85d8ac2b486c7fc3dc604b4ac59084b1368))
+* **ui:** a peer's unhealthy stack leads its host's rows ([#585](https://github.com/polandy/skipper-cd/issues/585)) ([dbe9307](https://github.com/polandy/skipper-cd/commit/dbe9307e8ec1c7e05c8f577feb9c4aecdc71879c))
+* **ui:** a peer's unhealthy stack raises the same alarm ([#588](https://github.com/polandy/skipper-cd/issues/588)) ([c7c158b](https://github.com/polandy/skipper-cd/commit/c7c158b811c7b8dee4e537ae0b59a94d3a5a38f8))
+* **ui:** no sideways scroll and a reachable close button at 320 px ([#596](https://github.com/polandy/skipper-cd/issues/596)) ([6555a14](https://github.com/polandy/skipper-cd/commit/6555a1436f2f1fa16eb680acb4014cb0d11d3d1c))
+* **ui:** the header count keeps a held stack after a day ([#582](https://github.com/polandy/skipper-cd/issues/582)) ([3c7f7c9](https://github.com/polandy/skipper-cd/commit/3c7f7c9a15bc777ab2ffb16e5c653c2f4e74bac8))
+* **ui:** the installed app keeps clear of the notch, the status bar and the home indicator ([#594](https://github.com/polandy/skipper-cd/issues/594)) ([56e7ac8](https://github.com/polandy/skipper-cd/commit/56e7ac87ab38bc23328973a2b00768606d69c243))
+* **ui:** the roster puts trouble first ([#581](https://github.com/polandy/skipper-cd/issues/581)) ([d02be07](https://github.com/polandy/skipper-cd/commit/d02be0774327def449481b09b488cd37185e741c))
+* **updatecheck:** stop three wrong update results ([#578](https://github.com/polandy/skipper-cd/issues/578)) ([85a982b](https://github.com/polandy/skipper-cd/commit/85a982b9b043dec960b298761fb5194060056a00))
+
 ## [0.39.1](https://github.com/polandy/skipper-cd/compare/v0.39.0...v0.39.1) (2026-12-22)
 
 
