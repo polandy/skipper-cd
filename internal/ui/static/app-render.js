@@ -857,13 +857,17 @@ function beaconPopHTML(att, incidentN, held) {
         return (
           '<button type="button" class="beacon-item" data-testid="health-beacon-item" data-stack="' +
           escapeAttr(a.stack) +
+          '" data-host="' +
+          escapeAttr(a.host || '') +
           '">' +
           '<span class="bi-dot" data-health="' +
           escapeAttr(a.status) +
           '"></span>' +
           '<span class="bi-name">' +
           escapeHtml(a.stack) +
-          '</span></button>'
+          '</span>' +
+          (a.hostTag || '') +
+          '</button>'
         );
       })
       .join('') +
@@ -898,11 +902,14 @@ function attentionBandHTML(att) {
         return (
           '<button type="button" class="attention-row" data-testid="attention-row" data-stack="' +
           escapeAttr(a.stack) +
+          '" data-host="' +
+          escapeAttr(a.host || '') +
           '">' +
           '<span class="stack-icon" data-testid="stack-icon"></span>' +
           '<span class="att-name">' +
           escapeHtml(a.stack) +
           '</span>' +
+          (a.hostTag || '') +
           '<span class="health-pill att-pill" data-health="' +
           escapeAttr(a.status) +
           '"><span class="hdot"></span><span class="hlabel">' +

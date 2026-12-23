@@ -34,6 +34,9 @@ App.hosts = (function () {
   function hostChip(hostName) {
     return hostChipHTML(hostName, hostColors[hostName]);
   }
+  function hostTag(hostName) {
+    return hostTagHTML(hostName, hostColors[hostName]);
+  }
   // Keyboard activation of a focused host chip (T2.10).
   function hostChipKeydown(e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -100,6 +103,7 @@ App.hosts = (function () {
       App.deploys.insertRowByTime(createPeerRow(it.rec, it.host, it.stale), it.rec.timestamp);
     });
     if (peerOpen) App.detail.reapply(DETAIL_VIEW.deploys, tbody.querySelectorAll('.peer-row'));
+    App.chrome.carryFlash(tbody.querySelectorAll('.peer-row'));
     App.clog.reattach();
   }
 
@@ -317,6 +321,7 @@ App.hosts = (function () {
     applyHostFilter();
     App.deploys.refilterDeploys();
     App.roster.refilterRoster();
+    App.chrome.renderHealthAttention();
   }
 
   const hostsBtn = document.getElementById('hosts-btn');
@@ -329,6 +334,12 @@ App.hosts = (function () {
     hostsBtn.setAttribute('aria-expanded', String(open));
     hostsDrawer.dataset.settled = 'false'; // geometry moves until the transition ends (trackDrawerSettle)
     App.chrome.manageSurfaceFocus(hostsDrawer, hostsBtn, open);
+  }
+
+  function showAllHosts() {
+    hostSelected = null;
+    applyHostFilter();
+    App.deploys.refilterDeploys();
   }
 
   // Deselecting the last host is a no-op: an empty merged feed is never useful.
@@ -378,11 +389,7 @@ App.hosts = (function () {
       if (again) again.focus();
     });
 
-    document.getElementById('hosts-all-btn').addEventListener('click', function () {
-      hostSelected = null;
-      applyHostFilter();
-      App.deploys.refilterDeploys();
-    });
+    document.getElementById('hosts-all-btn').addEventListener('click', showAllHosts);
 
     App.chrome.registerSurface({
       surface: hostsDrawer,
@@ -398,6 +405,8 @@ App.hosts = (function () {
 
   return {
     hostChip,
+    hostTag,
+    showAllHosts,
     peerRecord,
     hostChipKeydown,
     applyHostFilter,
