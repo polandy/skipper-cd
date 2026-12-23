@@ -70,8 +70,8 @@ func TestMutations_NotRegisteredWithoutAllowMutations(t *testing.T) {
 			t.Errorf("%s listed without --allow-mutations: %v", m, names)
 		}
 	}
-	if _, err := h.session.CallTool(context.Background(), &mcp.CallToolParams{Name: "skipper_retry", Arguments: map[string]any{"stack": "nextcloud"}}); err == nil {
-		t.Error("skipper_retry answered without --allow-mutations")
+	if _, err := h.session.CallTool(context.Background(), &mcp.CallToolParams{Name: "skipper_retry", Arguments: map[string]any{"stack": "nextcloud"}}); err == nil || !strings.Contains(err.Error(), `unknown tool "skipper_retry"`) {
+		t.Errorf("err = %v, want it to contain %q", err, `unknown tool "skipper_retry"`)
 	}
 	if got := h.fake.posted(); len(got) != 0 {
 		t.Errorf("POSTs without --allow-mutations: %v", got)

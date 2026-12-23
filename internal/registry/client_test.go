@@ -134,8 +134,8 @@ func TestTags_UnauthorizedWithoutCreds(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := testClient(nil).Tags(context.Background(), hostOf(t, srv)+"/app:1.0"); err == nil {
-		t.Fatal("expected an error for an unauthorized request without credentials")
+	if _, err := testClient(nil).Tags(context.Background(), hostOf(t, srv)+"/app:1.0"); err == nil || !strings.Contains(err.Error(), "registry requires credentials and none are configured") {
+		t.Fatalf("err = %v, want it to contain %q", err, "registry requires credentials and none are configured")
 	}
 }
 
@@ -171,8 +171,8 @@ func TestManifestDigest_MissingHeader(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := testClient(nil).ManifestDigest(context.Background(), hostOf(t, srv)+"/app:1.0"); err == nil {
-		t.Fatal("expected an error when the digest header is missing")
+	if _, err := testClient(nil).ManifestDigest(context.Background(), hostOf(t, srv)+"/app:1.0"); err == nil || !strings.Contains(err.Error(), "registry returned no Docker-Content-Digest") {
+		t.Fatalf("err = %v, want it to contain %q", err, "registry returned no Docker-Content-Digest")
 	}
 }
 
@@ -182,8 +182,8 @@ func TestTags_HTTPError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := testClient(nil).Tags(context.Background(), hostOf(t, srv)+"/gone:1.0"); err == nil {
-		t.Fatal("expected an error for a 404")
+	if _, err := testClient(nil).Tags(context.Background(), hostOf(t, srv)+"/gone:1.0"); err == nil || !strings.Contains(err.Error(), "registry returned 404 Not Found") {
+		t.Fatalf("err = %v, want it to contain %q", err, "registry returned 404 Not Found")
 	}
 }
 
@@ -385,7 +385,7 @@ func TestTags_ErrorPaths(t *testing.T) {
 		name     string
 		ref      string
 		steps    []fakeStep
-		wantErr  string   // substring of the expected error; "" expects success
+		wantErr  string   // substring of the expected error
 		wantReqs []string // "METHOD URL" per request the doer must see
 	}{
 		{
@@ -491,15 +491,8 @@ func TestTags_ErrorPaths(t *testing.T) {
 			}
 			c, doer := testClientOn(t, tt.steps)
 			_, err := c.Tags(context.Background(), useRef)
-			if tt.wantErr != "" {
-				if err == nil {
-					t.Fatalf("Tags(%q) succeeded, want error containing %q", useRef, tt.wantErr)
-				}
-				if !strings.Contains(err.Error(), tt.wantErr) {
-					t.Errorf("err = %q, want it to contain %q", err.Error(), tt.wantErr)
-				}
-			} else if err == nil {
-				t.Fatalf("Tags(%q) succeeded, want an error", useRef)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
 			}
 			if got, want := fmt.Sprint(doer.reqs), fmt.Sprint(tt.wantReqs); got != want {
 				t.Errorf("requests = %s, want %s", got, want)
@@ -687,14 +680,16 @@ func TestSend_UnparsableURLFails(t *testing.T) {
 	resp, err := c.send(context.Background(), http.MethodGet, "://no-scheme", "", "")
 	if err == nil {
 		_ = resp.Body.Close()
-		t.Fatal("expected an error for a URL the http package cannot parse")
+	}
+	if err == nil || !strings.Contains(err.Error(), "missing protocol scheme") {
+		t.Fatalf("err = %v, want it to contain %q", err, "missing protocol scheme")
 	}
 }
 
 func TestNextPageURL_UnparsablePageURLFails(t *testing.T) {
 	resp := &http.Response{Header: http.Header{"Link": {`<next>; rel="next"`}}}
-	if _, err := nextPageURL(resp, "http://reg\x7f"); err == nil {
-		t.Fatal("expected an error for an unparsable page URL")
+	if _, err := nextPageURL(resp, "http://reg\x7f"); err == nil || !strings.Contains(err.Error(), "invalid control character in URL") {
+		t.Fatalf("err = %v, want it to contain %q", err, "invalid control character in URL")
 	}
 }
 
