@@ -379,8 +379,11 @@ func TestHTTPClient_SnapshotFailureIsUnreachable(t *testing.T) {
 	defer srv.Close()
 
 	c := peers.NewHTTPClient(srv.Client())
-	if _, err := c.Fetch(context.Background(), srv.URL); err == nil {
-		t.Fatal("expected error when snapshot returns 500")
+	_, err := c.Fetch(context.Background(), srv.URL)
+	for _, want := range []string{"/api/v1/snapshot", "status 500"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %v, want it to contain %q", err, want)
+		}
 	}
 }
 

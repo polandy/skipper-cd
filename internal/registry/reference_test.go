@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseReference(t *testing.T) {
 	tests := []struct {
@@ -69,8 +72,8 @@ func TestParseReference(t *testing.T) {
 }
 
 func TestParseReference_Empty(t *testing.T) {
-	if _, err := ParseReference(""); err == nil {
-		t.Fatal("ParseReference(\"\") should fail")
+	if _, err := ParseReference(""); err == nil || !strings.Contains(err.Error(), "empty image reference") {
+		t.Fatalf("err = %v, want it to contain %q", err, "empty image reference")
 	}
 }
 
