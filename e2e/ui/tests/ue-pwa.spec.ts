@@ -19,16 +19,9 @@ test.use({ startOptions: { stacks: [] } });
 
 const binDirs = new TempDirs();
 let updatedBin = '';
-let goAvailable = true;
 
 test.beforeAll(() => {
-  // Built with go like globalSetup; without go (snapshot-regeneration container) the cases skip, they carry no snapshots.
-  try {
-    execFileSync('go', ['version'], { stdio: 'ignore' });
-  } catch {
-    goAvailable = false;
-    return;
-  }
+  // Built with go like globalSetup.
   updatedBin = join(binDirs.create('skipper-ui-e2e-updated-'), 'skipper');
   execFileSync(
     'go',
@@ -79,8 +72,6 @@ async function deployUpdate(page: Page, skipper: Skipper) {
 
 // UE1 — Accept: Reload activates the waiting worker and the page reloads once onto the new build.
 test('UE1: the update banner reloads onto the new version', async ({ page, skipper }) => {
-  test.skip(!goAvailable, 'go toolchain unavailable — cannot build the updated binary');
-
   const { banner, version } = await deployUpdate(page, skipper);
 
   await page.locator('[data-testid="update-banner-reload"]').click();
@@ -91,8 +82,6 @@ test('UE1: the update banner reloads onto the new version', async ({ page, skipp
 
 // UE2 — Dismiss: the × hides the banner without SKIP_WAITING, so the page never reloads.
 test('UE2: dismissing the banner keeps the current version', async ({ page, skipper }) => {
-  test.skip(!goAvailable, 'go toolchain unavailable — cannot build the updated binary');
-
   const { banner, version } = await deployUpdate(page, skipper);
 
   await page.locator('[data-testid="update-banner-close"]').click();
@@ -106,7 +95,6 @@ test.describe('notice priority', () => {
 
   // UE3 — update and theme notices both due: the update shows alone (Update > Theme); its dismiss brings the theme notice. data-notice-active is the positive signal for the hidden one.
   test('UE3: the update notice outranks a due theme notice', async ({ page, skipper }) => {
-    test.skip(!goAvailable, 'go toolchain unavailable — cannot build the updated binary');
     const { banner } = await deployUpdate(page, skipper);
     // Picking a non-server palette makes the theme notice due while the update notice shows; it stays hidden and its auto-hide never starts.
     const server = await page.evaluate(() => document.documentElement.getAttribute('data-server-theme'));

@@ -10,6 +10,7 @@ on:
       - "docs/user/**"
       - "mkdocs.yml"
       - ".github/workflows/docs.yml"
+      - "scripts/ci-ui.sh"
       - "internal/ui/**"
       - "e2e/ui/**"
   pull_request:
@@ -17,6 +18,7 @@ on:
       - "docs/user/**"
       - "mkdocs.yml"
       - ".github/workflows/docs.yml"
+      - "scripts/ci-ui.sh"
       - "internal/ui/**"
       - "e2e/ui/**"
 
@@ -33,8 +35,6 @@ jobs:
   screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,19 +46,31 @@ jobs:
           go-version-file: go.mod
       - name: Build skipper for the renderer
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')
           CGO_ENABLED=0 go build -buildvcs=false \
             -ldflags "-X main.version=${VERSION:-0.0.0} -X main.commit=$(git rev-parse --short HEAD)" \
             -o e2e/ui/.docs-shot-bin ./cmd/skipper
+      - id: playwright
+        run: echo "image=$(scripts/ci-ui.sh image)" >> "$GITHUB_OUTPUT"
+      # Restore and save are split so that only main writes the cache.
+      - id: image-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-image.tar
+          key: ${{ steps.playwright.outputs.image }}
+      - name: Load the Playwright image
+        run: scripts/ci-ui.sh load "$RUNNER_TEMP/playwright-image.tar"
+      - if: github.ref == 'refs/heads/main' && steps.image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-image.tar
+          key: ${{ steps.playwright.outputs.image }}
       - name: Install UI E2E deps
-        working-directory: e2e/ui
-        run: npm ci
+        run: scripts/ci-ui.sh run e2e/ui npm ci
       - name: Render the screenshots
-        working-directory: e2e/ui
         env:
-          SKIPPER_E2E_BIN: ${{ github.workspace }}/e2e/ui/.docs-shot-bin
-        run: npx playwright test --config screenshots/shots.config.ts
+          SKIPPER_E2E_BIN: /work/e2e/ui/.docs-shot-bin
+        run: scripts/ci-ui.sh run e2e/ui npx playwright test --config screenshots/shots.config.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-screenshots

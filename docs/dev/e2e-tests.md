@@ -788,10 +788,8 @@ The installable PWA prompts to reload when a newer version has been deployed
 when the browser installs a service worker whose bytes differ, and the build
 identity is baked into the `sw.js` cache name. So `beforeAll` builds an updated
 binary (`-ldflags` version/commit differing from `globalSetup`'s) with `go`, and
-the cases relaunch onto it on the same origin/ports. When `go` is unavailable
-(the snapshot-regeneration container mounts a prebuilt `SKIPPER_E2E_BIN`), the
-cases `test.skip` — they carry no snapshots, so nothing is lost there. All start
-stack-free (`stacks: []`): the PWA surface needs no deploys.
+the cases relaunch onto it on the same origin/ports. They carry no snapshots. All
+start stack-free (`stacks: []`): the PWA surface needs no deploys.
 
 - **UE1 — Accept + reload.** Open the app on the shipped build: a service worker
   takes control, no `update-banner` shows, and `brand-version` reads the shipped
@@ -2445,27 +2443,19 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
   served same-origin from `/fonts/` and preloaded — ADR-0035), so there is no
   external request and no font load-timing / offline nondeterminism.
   Even so, baselines are generated and compared **in Playwright's pinned Docker
-  container** (`mcr.microsoft.com/playwright:v1.65.2-noble`, matching
-  `@playwright/test` in the lockfile) to fix OS-level font rasterisation.
+  container** (pinned in `scripts/ci-ui.sh`, matching `@playwright/test` in the
+  lockfile) to fix OS-level font rasterisation.
 - **Baselines** live under `e2e/ui/__screenshots__/` (via `snapshotPathTemplate`)
   and are reviewed like code; updates are explicit, never automatic.
 - **Regenerating baselines** (after an intentional UI change) — run the suite in
-  the same pinned container so pixels match CI. Build a static binary and mount
-  it in, then update snapshots:
+  the same pinned container so pixels match CI:
 
   ```sh
-  # The version/commit MUST match the harness constants (buildVersion/buildCommit
-  # in fixtures/harness.ts), not the release manifest — the header label is baked
-  # into the full-page snapshots, and UD5 asserts it against those fixed values.
-  CGO_ENABLED=0 go build -buildvcs=false -ldflags "-X main.version=10.10.10 -X main.commit=e2ee2ee" -o .pw-bin/skipper ./cmd/skipper
-  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -v "$PWD":/work -w /work/e2e/ui \
-    -e SKIPPER_E2E_BIN=/work/.pw-bin/skipper -e CI=1 -e RUN_SNAPSHOTS=1 \
-    mcr.microsoft.com/playwright:v1.65.2-noble \
-    sh -c "npm ci && npx playwright test --update-snapshots"
+  scripts/ci-ui.sh load /tmp/playwright-image.tar
+  CI=1 RUN_SNAPSHOTS=1 scripts/ci-ui.sh run e2e/ui sh -c "npm ci && npx playwright test --update-snapshots"
   ```
 
-  Then review the changed PNGs before committing. (`.pw-bin/` is gitignored.)
+  Then review the changed PNGs before committing.
 
 ### 4.57 UI — Maske BD: day separators and the fold of routine deploys
 
@@ -3098,9 +3088,9 @@ already pins actions:
 
 - **e2e**: `go test -tags e2e ./e2e` on `ubuntu-latest` (stub docker on PATH, git
   preinstalled). Uploads the stub docker log + skipper stderr on failure.
-- **e2e-ui**: runs the UI project inside Playwright's pinned container
-  (`mcr.microsoft.com/playwright:v1.65.2-noble`) — which ships Node + the
-  browsers — with only Go installed on top for `globalSetup`'s binary build.
+- **e2e-ui**: runs the UI project inside Playwright's pinned container, which
+  ships Node + the browsers — with only the runner's Go mounted on top for the
+  binary builds ([the container](#the-playwright-container)).
   `RUN_SNAPSHOTS=1` turns on the pixel compares against the committed baselines
   (§5). Uploads the Playwright HTML report + `test-results/` (traces and snapshot
   diffs) on failure.
@@ -3121,7 +3111,7 @@ already pins actions:
 
 - **baselines**: fetches the LFS-tracked visual baselines on a runner that has
   git-lfs and uploads them as an artifact, which `e2e-ui` unpacks over the pointer
-  files its in-container checkout wrote (ADR-0052).
+  files its checkout wrote (ADR-0052).
 
 `make check-e2e-trace` (the `ui-unit` job) fails when a test-title ID (`UA1:` in
 Playwright, `TestP1_` in Go) has no `- **ID — …` case in this document or is used
@@ -3132,3 +3122,23 @@ A third job lives in `.github/workflows/docs.yml`, not here:
 - **screenshots**: renders the docs landing-page images (§5.1) in the same pinned
   container and hands them to the docs build as an artifact. It asserts nothing
   about the product — it exists so those PNGs never have to be committed.
+
+### The Playwright container
+
+`e2e-ui` and `screenshots` run on the runner and start the container themselves
+through `scripts/ci-ui.sh`: a job-level `container:` is pulled from the registry
+before any step, so every registry outage turned the job red.
+
+- `image` prints the pinned reference, the only place it is written down.
+- `load <archive>` loads the image from the archive; without one it pulls the
+  image once and saves the archive.
+- `run <dir> <command...>` runs the command in the image with the checkout at
+  `/work` and the caller's Go toolchain, as the caller's user, passing `CI`,
+  `RUN_SNAPSHOTS` and `SKIPPER_E2E_BIN` through. It never pulls. The image has
+  no Go, and the specs build skipper themselves, so the script fails without a
+  toolchain to mount.
+
+The archive is kept in the GitHub Actions cache under the image reference. Only
+runs on `main` write it, so pull requests read it and the registry is contacted
+only while the pinned version is not cached. `make check-ci-ui` tests the script
+against a stub docker.

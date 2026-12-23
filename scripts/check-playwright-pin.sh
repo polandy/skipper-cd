@@ -23,10 +23,8 @@ report() {
 }
 
 echo 'Playwright version pins:'
-report .github/workflows/ci.yml \
-	"$(sed -n 's|.*mcr\.microsoft\.com/playwright:v\([0-9][0-9.]*\)-.*|\1|p' .github/workflows/ci.yml | head -1)"
-report .github/workflows/docs.yml \
-	"$(sed -n 's|.*mcr\.microsoft\.com/playwright:v\([0-9][0-9.]*\)-.*|\1|p' .github/workflows/docs.yml | head -1)"
+report scripts/ci-ui.sh \
+	"$(sed -n 's|^IMAGE=mcr\.microsoft\.com/playwright:v\([0-9][0-9.]*\)-.*|\1|p' scripts/ci-ui.sh | head -1)"
 report e2e/ui/package.json \
 	"$(sed -n 's|.*"@playwright/test": *"\([0-9][0-9.]*\)".*|\1|p' e2e/ui/package.json | head -1)"
 report e2e/ui/package-lock.json \
