@@ -1131,55 +1131,63 @@ test('makeReconnector resume keeps the offline state until a connection succeeds
   assert.equal(r.isOffline(), true, 'only a connection that works may retract "offline"');
 });
 
-test('rosterAttentionRank: unhealthy first, held or badly ended second, a parked stack never', () => {
-  const health = {
-    bad: { status: h.HEALTH.UNHEALTHY },
-    parked: { status: h.HEALTH.UNHEALTHY },
-    ok: { status: h.HEALTH.HEALTHY },
-    warming: { status: h.HEALTH.STARTING },
-    idle: { status: h.HEALTH.STOPPED },
-  };
-  assert.equal(h.rosterAttentionRank({ name: 'bad' }, health), 0);
-  for (const status of ['failed', 'rolled_back', 'rolled_back_unhealthy', 'heal_exhausted']) {
-    assert.equal(h.rosterAttentionRank({ name: 'ok', last_status: status }, health), 1, status);
-  }
-  const held = { status: 'failed', since: '2026-08-05T10:00:00Z' };
-  assert.equal(h.rosterAttentionRank({ name: 'ok', last_status: 'success', held }, health), 1);
-  assert.equal(h.rosterAttentionRank({ name: 'bad', last_status: 'failed', held }, health), 0);
-  assert.equal(
-    h.rosterAttentionRank({ name: 'parked', disabled: true, last_status: 'failed', held }, health),
-    2,
+const NOW = Date.parse('2026-08-10T12:00:00Z');
+const ago = (days) => new Date(NOW - days * 86400000).toISOString();
+const testFmt = {
+  clock: (ms) => `clock(${new Date(ms).toISOString()})`,
+  ago: (ms, now) => `${Math.round((now - ms) / 86400000)}d ago`,
+};
+// The input of stackState for one roster entry under a health snapshot, everything else quiet.
+const stateUnder = (health) => (entry) =>
+  h.stackState(
+    { entry, health: (health || {})[entry.name], autosyncOn: true, nowMs: NOW },
+    testFmt,
   );
-  for (const name of ['ok', 'warming', 'idle', 'ghost']) {
-    assert.equal(h.rosterAttentionRank({ name, last_status: 'success' }, health), 2, name);
-  }
-  assert.equal(h.rosterAttentionRank({ name: 'ghost' }, undefined), 2);
+
+test('rosterAttentionRank is the rank of the stack state', () => {
+  const stateOf = stateUnder({ bad: { status: 'unhealthy', services: [] } });
+  assert.equal(h.rosterAttentionRank({ name: 'bad', last_status: 'success' }, stateOf), 0);
+  assert.equal(h.rosterAttentionRank({ name: 'ok', last_status: 'success' }, stateOf), 3);
+  assert.equal(h.rosterAttentionRank({ name: 'new' }, stateOf), 4);
 });
 
-test('rosterOrdered floats unhealthy stacks, preserving backend order within each group', () => {
-  const snap = [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }, { name: 'e' }];
-  const health = {
-    b: { status: h.HEALTH.UNHEALTHY },
-    d: { status: h.HEALTH.UNHEALTHY },
-    a: { status: h.HEALTH.HEALTHY },
-  };
-  const names = (list) =>
-    list.map((e) => {
-      return e.name;
-    });
-  // Stability is the contract: backend order kept within each group.
-  assert.deepEqual(names(h.rosterOrdered(snap, health)), ['b', 'd', 'a', 'c', 'e']);
-  assert.deepEqual(names(snap), ['a', 'b', 'c', 'd', 'e']);
-  assert.deepEqual(names(h.rosterOrdered(snap, {})), ['a', 'b', 'c', 'd', 'e']);
-  assert.deepEqual(h.rosterOrdered(undefined, health), []);
-  const mixed = [
+test('rosterOrdered sorts by rank, parked last, backend order kept within a rank', () => {
+  const names = (list) => list.map((e) => e.name);
+  const snap = [
+    { name: 'parked', disabled: true, last_status: 'failed' },
     { name: 'a', last_status: 'success' },
+    { name: 'new' },
     { name: 'b', last_status: 'rolled_back' },
+    { name: 'slow', last_status: 'success' },
     { name: 'c', last_status: 'success' },
-    { name: 'd', last_status: 'success' },
-    { name: 'e', disabled: true, last_status: 'failed' },
+    { name: 'healed', last_status: 'success', healed_7d: 2 },
+    { name: 'sick', last_status: 'success' },
   ];
-  assert.deepEqual(names(h.rosterOrdered(mixed, { c: health.b })), ['c', 'b', 'a', 'd', 'e']);
+  const stateOf = stateUnder({
+    sick: { status: 'unhealthy', services: [] },
+    slow: { status: 'starting', services: [] },
+  });
+  assert.deepEqual(names(h.rosterOrdered(snap, stateOf)), [
+    'b',
+    'sick',
+    'slow',
+    'healed',
+    'a',
+    'c',
+    'new',
+    'parked',
+  ]);
+  assert.equal(snap[0].name, 'parked');
+  assert.deepEqual(h.rosterOrdered(undefined, stateOf), []);
+});
+
+test('rosterOrdered keeps parked stacks last among the rows of a lost host', () => {
+  const lost = (entry) => h.stackState({ entry, hostLost: true, nowMs: NOW }, testFmt);
+  const snap = [{ name: 'off', disabled: true }, { name: 'on' }];
+  assert.deepEqual(
+    h.rosterOrdered(snap, lost).map((e) => e.name),
+    ['on', 'off'],
+  );
 });
 
 test('rosterMatchesQuery finds a stack by name, service, image, tag and commit', () => {
@@ -1211,7 +1219,7 @@ test('rosterMatchesQuery needs no health, services, image or commit', () => {
 });
 
 const sortedNames = (entries, health, sort) =>
-  h.rosterSorted(entries, health, sort).map((e) => e.name);
+  h.rosterSorted(entries, stateUnder(health), sort).map((e) => e.name);
 const at = (day) => `2026-01-${day}T10:00:00Z`;
 const SORT_SNAP = [
   { name: 'Charlie', last_at: at('03') },
@@ -1223,11 +1231,15 @@ const SORT_SNAP = [
 ];
 
 test('rosterSorted trouble keeps rosterOrdered, with parked stacks last', () => {
-  const health = { delta: { status: h.HEALTH.UNHEALTHY } };
-  const want = ['delta', 'Charlie', 'alpha', 'bravo', 'parked-z', 'parked-a'];
-  assert.deepEqual(sortedNames(SORT_SNAP, health, 'trouble'), want);
-  assert.deepEqual(sortedNames(SORT_SNAP, health, 'bogus'), want);
-  assert.deepEqual(sortedNames(SORT_SNAP, health, null), want);
+  const health = { delta: { status: h.HEALTH.UNHEALTHY, services: [] } };
+  // Charlie and bravo were deployed, alpha never: it ranks behind them.
+  const snap = SORT_SNAP.map((e) =>
+    e.name === 'alpha' || e.disabled ? e : { ...e, last_status: 'success' },
+  );
+  const want = ['delta', 'Charlie', 'bravo', 'alpha', 'parked-z', 'parked-a'];
+  assert.deepEqual(sortedNames(snap, health, 'trouble'), want);
+  assert.deepEqual(sortedNames(snap, health, 'bogus'), want);
+  assert.deepEqual(sortedNames(snap, health, null), want);
 });
 
 test('rosterSorted name is alphabetical ignoring case, parked stacks last', () => {
@@ -1267,7 +1279,7 @@ test('rosterSorted leaves its input alone and takes an empty snapshot', () => {
     ['b', 'a'],
   );
   for (const sort of ['trouble', 'name', 'deployed']) {
-    assert.deepEqual(h.rosterSorted(undefined, {}, sort), []);
+    assert.deepEqual(h.rosterSorted(undefined, stateUnder(), sort), []);
   }
 });
 
@@ -3481,79 +3493,295 @@ test('orphanDownCommand names the one command for an orphaned project with conta
   }
 });
 
-describe('rosterFilterGroup', () => {
-  const ok = { name: 'web', last_status: 'success' };
-  const sick = { status: 'unhealthy' };
-  const group = (entry, health, pending, paused) =>
-    h.rosterFilterGroup(entry, health, pending, paused);
-
-  test('a disabled entry is idle', () => {
-    assert.equal(group({ ...ok, disabled: true }, null, false, false), 'idle');
-  });
-  test('an entry without outcome and hold is idle', () => {
-    assert.equal(group({ name: 'web' }, null, false, false), 'idle');
-    assert.equal(group({ name: 'web', last_status: '' }, sick, true, true), 'idle');
-  });
-  test('an unhealthy stack needs you', () => {
-    assert.equal(group(ok, sick, false, false), 'need');
-  });
-  test('a hold without retry_at needs you', () => {
-    assert.equal(group({ ...ok, held: {} }, null, false, false), 'need');
-  });
-  test('every bad last status needs you', () => {
-    for (const s of h.AUDIT_BAD_STATUSES) {
-      assert.equal(group({ name: 'web', last_status: s }, null, false, false), 'need', s);
-    }
-  });
-  test('a hold with retry_at waits', () => {
-    assert.equal(group({ ...ok, held: { retry_at: 'x' } }, null, false, false), 'wait');
-  });
-  test('a pending change waits', () => {
-    assert.equal(group(ok, undefined, true, false), 'wait');
-  });
-  test('a paused stack waits', () => {
-    assert.equal(group(ok, { status: 'healthy' }, false, true), 'wait');
-  });
-  test('everything else is ok', () => {
-    assert.equal(group(ok, { status: 'starting' }, false, false), 'ok');
-    assert.equal(group(ok, null, false, false), 'ok');
-  });
-  test('a disabled unhealthy stack is idle', () => {
-    assert.equal(group({ ...ok, disabled: true }, sick, false, false), 'idle');
-  });
-  test('an unhealthy stack with a pending change needs you', () => {
-    assert.equal(group(ok, sick, true, false), 'need');
-  });
-  test('a never deployed stack with a hold is not idle', () => {
-    assert.equal(group({ name: 'web', held: {} }, null, false, false), 'need');
-    assert.equal(group({ name: 'web', held: { retry_at: 'x' } }, null, false, false), 'wait');
-  });
-});
-
-test('rosterChipCounts counts every chip, an update beside its state', () => {
+test('rosterChipCounts counts every chip, an update beside its category', () => {
   const items = [
-    { group: 'need', update: true },
-    { group: 'ok', update: false },
-    { group: 'ok', update: true },
+    { cat: 'need', update: true },
+    { cat: 'ok', update: false },
+    { cat: 'look', update: true },
+    { cat: 'wait', update: false },
+    { cat: 'idle', update: false },
+    { cat: 'stale', update: true },
   ];
   assert.deepEqual(h.rosterChipCounts(items), {
-    all: 3,
+    all: 6,
     need: 1,
-    wait: 0,
+    wait: 1,
     ok: 2,
     update: 2,
-    idle: 0,
+    idle: 1,
   });
   assert.equal(h.rosterChipCounts([]).all, 0);
 });
 
-test('rosterChipMatches matches all, updates or the group', () => {
-  const item = { group: 'wait', update: false };
-  assert.equal(h.rosterChipMatches('all', item), true);
-  assert.equal(h.rosterChipMatches('wait', item), true);
-  assert.equal(h.rosterChipMatches('ok', item), false);
-  assert.equal(h.rosterChipMatches('update', item), false);
-  assert.equal(h.rosterChipMatches('update', { group: 'ok', update: true }), true);
+test('rosterChipMatches maps the categories onto the chips', () => {
+  const chips = ['all', 'need', 'wait', 'ok', 'idle'];
+  const matched = (cat) => chips.filter((c) => h.rosterChipMatches(c, { cat, update: false }));
+  assert.deepEqual(matched('need'), ['all', 'need']);
+  assert.deepEqual(matched('wait'), ['all', 'wait']);
+  assert.deepEqual(matched('ok'), ['all', 'ok']);
+  assert.deepEqual(matched('look'), ['all', 'ok']);
+  assert.deepEqual(matched('idle'), ['all', 'idle']);
+  assert.deepEqual(matched('stale'), ['all']);
+  assert.equal(h.rosterChipMatches('update', { cat: 'ok', update: true }), true);
+  assert.equal(h.rosterChipMatches('update', { cat: 'ok', update: false }), false);
+  assert.equal(h.rosterChipMatches('update', { cat: 'stale', update: true }), false);
+});
+
+describe('stackState', () => {
+  const deployed = { name: 'web', last_status: 'success' };
+  const health = (status, services = [{ name: 'app' }]) => ({ status, services });
+  const deviation = { since: ago(1), items: [{ service: 'app', kind: 'image' }] };
+  const held = (status, extra) => ({ status, since: ago(2), ...extra });
+  const retryAt = '2026-08-10T12:10:00Z';
+  const incident = (days, status = 'failed') => ({ status, at: ago(days) });
+  const state = (entry, c) => h.stackState({ entry, autosyncOn: true, nowMs: NOW, ...c }, testFmt);
+  const word = (entry, c) => state(entry, c).word;
+  const tags = (entry, c) => state(entry, c).tags.map((t) => [t.kind, t.text]);
+  const result = (w, cat, tone, rank, compare, t = []) => ({
+    word: w,
+    cat,
+    tone,
+    rank,
+    tags: t,
+    compare,
+  });
+  const heldTag = { kind: 'held', text: 'held' };
+
+  // Everything a later row could match: each case adds what its own row needs on top.
+  const worst = {
+    ...deployed,
+    last_status: 'failed',
+    held: held('failed'),
+    healed_7d: 0,
+  };
+  const busy = { health: health('unhealthy'), pending: {}, autosyncOn: false };
+
+  const rows = [
+    [
+      1,
+      { ...worst, disabled: true },
+      { ...busy, hostLost: true, deploying: true, upcoming: true },
+      result('last known', 'stale', 'muted', 5, 'last known'),
+    ],
+    [
+      2,
+      { ...worst, disabled: true },
+      { ...busy, deploying: true, upcoming: true },
+      result('parked', 'idle', 'muted', 4, 'same'),
+    ],
+    [
+      3,
+      worst,
+      { ...busy, deploying: true, upcoming: true },
+      result('deploying', 'wait', 'accent', 1, 'waiting', [heldTag]),
+    ],
+    [
+      4,
+      worst,
+      { ...busy, upcoming: true },
+      result('waiting', 'wait', 'accent', 1, 'waiting', [heldTag]),
+    ],
+    [
+      5,
+      { ...worst, held: held('rolled_back') },
+      busy,
+      result('rolled back', 'need', 'warn', 0, 'waiting', [heldTag]),
+    ],
+    [6, worst, busy, result('update failed', 'need', 'bad', 0, 'waiting', [heldTag])],
+    [
+      7,
+      { ...worst, held: held('failed', { retry_at: retryAt }) },
+      busy,
+      result('retrying', 'wait', 'warn', 1, 'waiting', [
+        { kind: 'retry', text: 'next try clock(2026-08-10T12:10:00.000Z)' },
+      ]),
+    ],
+    [8, { name: 'web' }, busy, result('not healthy', 'need', 'bad', 0, 'waiting')],
+    [
+      9,
+      { name: 'web' },
+      { ...busy, health: health('stopped') },
+      result('never deployed', 'idle', 'muted', 4, 'waiting'),
+    ],
+    [
+      10,
+      { ...deployed, last_status: 'failed' },
+      { ...busy, health: health('stopped') },
+      result('stopped', 'need', 'off', 0, 'waiting'),
+    ],
+    [
+      11,
+      { ...deployed, last_status: 'rolled_back' },
+      { ...busy, health: health('starting') },
+      result('rolled back', 'need', 'warn', 0, 'waiting'),
+    ],
+    [
+      12,
+      { ...deployed, last_status: 'failed' },
+      { ...busy, health: health('starting') },
+      result('update failed', 'need', 'bad', 0, 'waiting'),
+    ],
+    [
+      13,
+      deployed,
+      { ...busy, health: health('starting') },
+      result('paused', 'wait', 'warn', 1, 'waiting'),
+    ],
+    [
+      14,
+      deployed,
+      { health: health('starting'), pending: {} },
+      result('waiting', 'wait', 'warn', 1, 'waiting'),
+    ],
+    [15, deployed, { health: health('starting') }, result('starting', 'wait', 'accent', 1, 'same')],
+    [16, deployed, { health: health('healthy') }, result('healthy', 'ok', 'ok', 3, 'same')],
+    [17, deployed, {}, result('deployed', 'ok', 'muted', 3, 'same')],
+  ];
+  for (const [n, entry, c, want] of rows) {
+    test(`row ${n} is ${want.word}`, () => {
+      assert.deepEqual(state(entry, c), want);
+    });
+  }
+
+  test('row 12 covers every bad outcome', () => {
+    for (const status of ['failed', 'rolled_back_unhealthy', 'heal_exhausted']) {
+      assert.equal(word({ name: 'web', last_status: status }, {}), 'update failed', status);
+    }
+  });
+
+  test('unknown health is deployed, or never deployed without an outcome', () => {
+    assert.equal(word(deployed, { health: health('unknown') }), 'deployed');
+    assert.equal(word({ name: 'web' }, { health: health('unknown') }), 'never deployed');
+    assert.equal(word({ name: 'web' }, {}), 'never deployed');
+  });
+
+  test('a stopped stack of on demand services only is healthy', () => {
+    const rest = { name: 'job', on_demand: true };
+    assert.equal(word(deployed, { health: health('stopped', [rest, rest]) }), 'healthy');
+    assert.equal(word(deployed, { health: health('stopped', [rest, { name: 'app' }]) }), 'stopped');
+    assert.equal(word(deployed, { health: health('stopped', []) }), 'stopped');
+    assert.equal(word(deployed, { health: { status: 'stopped' } }), 'stopped');
+  });
+
+  test('never deployed only when nothing runs', () => {
+    assert.equal(word({ name: 'web' }, { health: health('stopped') }), 'never deployed');
+    assert.equal(word(deployed, { health: health('stopped') }), 'stopped');
+    assert.equal(word({ name: 'web' }, { health: health('healthy') }), 'healthy');
+    assert.equal(word({ name: 'web' }, { health: health('starting') }), 'starting');
+  });
+
+  test('an ok stack that was healed or failed lately is worth a look', () => {
+    const cat = (extra) => {
+      const s = state({ ...deployed, ...extra }, { health: health('healthy') });
+      return [s.word, s.cat, s.tone, s.rank];
+    };
+    const look = ['healthy', 'look', 'ok', 2];
+    const ok = ['healthy', 'ok', 'ok', 3];
+    assert.deepEqual(cat({ healed_7d: 2 }), look);
+    assert.deepEqual(cat({ healed_7d: 1 }), ok);
+    assert.deepEqual(cat({ last_incident: incident(6) }), look);
+    assert.deepEqual(cat({ last_incident: incident(7) }), ok);
+    assert.deepEqual(cat({ last_incident: incident(8) }), ok);
+    assert.deepEqual(cat({ deviation }), look);
+    assert.deepEqual(cat({ deviation: { since: ago(1), items: [] } }), ok);
+    assert.deepEqual(cat({ deviation: {} }), ok);
+  });
+
+  test('a look never softens a stack that needs you', () => {
+    const entry = { ...deployed, healed_7d: 3, deviation, last_incident: incident(1) };
+    const s = state(entry, { health: health('unhealthy') });
+    assert.deepEqual([s.word, s.cat, s.tone], ['not healthy', 'need', 'bad']);
+  });
+
+  test('each tag alone', () => {
+    const ok = { health: health('healthy') };
+    assert.deepEqual(tags({ ...deployed, held: held('failed') }, ok), [['held', 'held']]);
+    assert.deepEqual(tags({ ...deployed, held: held('failed', { retry_at: retryAt }) }, ok), [
+      ['retry', 'next try clock(2026-08-10T12:10:00.000Z)'],
+    ]);
+    assert.deepEqual(tags({ ...deployed, healed_7d: 2 }, ok), [['healed', 'healed 2× in 7 d']]);
+    assert.deepEqual(tags({ ...deployed, healed_7d: 1 }, ok), []);
+    assert.deepEqual(tags({ ...deployed, last_incident: incident(3) }, ok), [
+      ['incident', 'failed 3d ago'],
+    ]);
+    assert.deepEqual(tags({ ...deployed, last_incident: incident(3, 'rolled_back') }, ok), [
+      ['incident', 'rolled back 3d ago'],
+    ]);
+    assert.deepEqual(tags({ ...deployed, last_incident: incident(8) }, ok), []);
+  });
+
+  test('tags come in one order', () => {
+    const entry = { ...deployed, healed_7d: 4, last_incident: incident(1) };
+    assert.deepEqual(tags({ ...entry, held: held('failed') }, { deploying: true }), [
+      ['held', 'held'],
+      ['healed', 'healed 4× in 7 d'],
+      ['incident', 'failed 1d ago'],
+    ]);
+    assert.deepEqual(
+      tags({ ...entry, held: held('failed', { retry_at: retryAt }) }, {}).map((t) => t[0]),
+      ['retry', 'healed', 'incident'],
+    );
+  });
+
+  test('a parked or lost stack has no tags', () => {
+    const entry = { ...deployed, held: held('failed'), healed_7d: 4, last_incident: incident(1) };
+    assert.deepEqual(tags({ ...entry, disabled: true }, {}), []);
+    assert.deepEqual(tags(entry, { hostLost: true }), []);
+  });
+
+  test('the incident tag is dropped when the word already says it', () => {
+    const entry = { ...deployed, last_incident: incident(1) };
+    assert.deepEqual(tags({ ...entry, last_status: 'failed' }, {}), []);
+    assert.deepEqual(tags({ ...entry, last_status: 'rolled_back' }, {}), []);
+  });
+
+  test('the rank follows the category order', () => {
+    assert.deepEqual(h.STATE_CATS, ['need', 'wait', 'look', 'ok', 'idle', 'stale']);
+  });
+
+  test('STATE_WORDS holds exactly the words of the table', () => {
+    assert.deepEqual([...h.STATE_WORDS].sort(), [...new Set(rows.map((r) => r[3].word))].sort());
+    assert.equal(h.STATE_WORDS.length, 14);
+    assert.ok(Object.isFrozen(h.STATE_WORDS));
+  });
+
+  test('compare: the first matching branch wins', () => {
+    assert.deepEqual(h.COMPARE_WORDS, ['same', 'waiting', 'different', 'last known']);
+    const compare = (extra, c) => state({ ...deployed, ...extra }, c).compare;
+    assert.equal(compare({ deviation }, { hostLost: true }), 'last known');
+    assert.equal(compare({ deviation, disabled: true }, {}), 'same');
+    assert.equal(compare({ deviation }, { autosyncOn: false }), 'different');
+    assert.equal(compare({ held: held('failed') }, {}), 'waiting');
+    assert.equal(compare({ held: held('failed', { retry_at: retryAt }) }, {}), 'waiting');
+    assert.equal(compare({}, { pending: {} }), 'waiting');
+    assert.equal(compare({ pending_change: { kind: 'config' } }, {}), 'waiting');
+    assert.equal(compare({}, { deploying: true }), 'waiting');
+    assert.equal(compare({}, { upcoming: true }), 'waiting');
+    for (const status of [undefined, '', 'failed', 'rolled_back', 'rolled_back_unhealthy']) {
+      assert.equal(compare({ last_status: status }, {}), 'waiting', String(status));
+    }
+    assert.equal(compare({}, { health: health('healthy') }), 'same');
+    assert.equal(compare({ last_status: 'heal_exhausted' }, {}), 'same');
+  });
+
+  test('a deviation leaves word, tone and tags alone', () => {
+    const c = { health: health('healthy') };
+    const s = state({ ...deployed, deviation }, c);
+    assert.deepEqual(s, result('healthy', 'look', 'ok', 2, 'different'));
+  });
+
+  test('missing deviation and pending_change fields count as not set', () => {
+    const c = { health: health('healthy') };
+    assert.deepEqual(
+      state({ ...deployed, deviation: null, pending_change: null }, c),
+      state(deployed, c),
+    );
+  });
+});
+
+test('clockTime is two-digit hours and minutes in local time', () => {
+  assert.equal(h.clockTime(new Date(2026, 0, 2, 3, 5).getTime()), '03:05');
+  assert.equal(h.clockTime(new Date(2026, 0, 2, 23, 59).getTime()), '23:59');
 });
 
 test('rosterCountLine is singular for one stack', () => {

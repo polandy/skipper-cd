@@ -447,6 +447,62 @@ triangle.
 (what the operator copies), then what holds now, the action on the right. See
 [error message form](#error-message-form).
 
+## Stack states
+
+The single source for the wording of a stack's condition. `stackState`
+(`app-helpers.js`) turns what the UI knows into one word, a category, a tone,
+a rank, a few tags and a `compare` word. The first row that matches wins.
+"Held" is a hold without `retry_at`. A stack whose `health.status` is
+`stopped` while it lists services that are all `on_demand` counts as
+`healthy`.
+
+| # | When | Word | Category | Tone |
+|---|---|---|---|---|
+| 1 | the stack's peer is unreachable or stale | `last known` | `stale` | muted |
+| 2 | disabled | `parked` | `idle` | muted |
+| 3 | a `deploying` event is the stack's newest | `deploying` | `wait` | accent |
+| 4 | in the running deploy's `upcoming` list | `waiting` | `wait` | accent |
+| 5 | held, `held.status` is `rolled_back` | `rolled back` | `need` | warn |
+| 6 | held, any other status | `update failed` | `need` | bad |
+| 7 | `held.retry_at` is set | `retrying` | `wait` | warn |
+| 8 | health `unhealthy` | `not healthy` | `need` | bad |
+| 9 | no `last_status`, health neither `healthy` nor `starting` | `never deployed` | `idle` | muted |
+| 10 | health `stopped` | `stopped` | `need` | off |
+| 11 | `last_status` is `rolled_back` | `rolled back` | `need` | warn |
+| 12 | `last_status` is `failed`, `rolled_back_unhealthy` or `heal_exhausted` | `update failed` | `need` | bad |
+| 13 | autosync is off for the stack | `paused` | `wait` | warn |
+| 14 | a change is queued | `waiting` | `wait` | warn |
+| 15 | health `starting` | `starting` | `wait` | accent |
+| 16 | health `healthy` | `healthy` | `ok` | ok |
+| 17 | otherwise (health not known) | `deployed` | `ok` | muted |
+
+The order carries these rules: a parked stack is never in trouble, a lost host
+never raises an alarm, a running deploy outranks an old failure, a hold
+outranks health, and `healthy` is said only when the health poll says so (or
+the resting on-demand case above).
+
+- **Look**: an `ok` result becomes category `look` (word and tone stay) when
+  `healed_7d >= 2`, `last_incident` is younger than 7 days, or
+  `deviation.items` is not empty.
+- **Rank** ("Trouble first"): `need`, `wait`, `look`, `ok`, `idle`, `stale`.
+  Within a rank, parked stacks are last.
+- **Tags**, in this order, none for `last known` and `parked`: `held` (a hold
+  without `retry_at`, whatever row won), `next try HH:MM` (`held.retry_at`,
+  whatever row won), `healed N× in 7 d` (`healed_7d >= 2`), and
+  `rolled back …` or `failed …` with the relative time of a `last_incident`
+  younger than 7 days, unless the word is already `rolled back` or
+  `update failed`.
+- **Compare** (Git against what runs), first match: `last known` for a lost
+  host; `same` for a parked stack; `different` when `deviation.items` is not
+  empty; `waiting` when deploying, upcoming, held or in backoff, queued,
+  `pending_change` is set, never deployed, or `last_status` is `failed`,
+  `rolled_back` or `rolled_back_unhealthy`; else `same`. A missing
+  `deviation` or `pending_change` counts as not set. A deviation never changes
+  the word, the tone or the tags.
+
+A peer fans in no queue, autosync state or running deploy, so rows 3, 4, 13
+and 14 never match its stacks.
+
 ## Patterns
 
 One way per recurring job. *Do* is the target; *Don't* names the deviation that

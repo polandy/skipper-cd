@@ -1305,6 +1305,10 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
 - **UR22 — Unknown stored sort.** The select shows `Trouble first`.
 - **UR23 — Steady field.** At 390, 701 and 1194 px typing changes neither the
   field's width nor the select's position.
+- **UR24 — Running deploy.** While a stack's `up` is held, the chips count it
+  under `Waiting`; after it ends, under `Healthy` again.
+- **UR25 — Focus across a rebuild.** A run rebuilds the roster rows; keyboard
+  focus stays on the same stack's row.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -1492,6 +1496,10 @@ unit-tested (`app-helpers.test.js`).
 - **UV8 — Chips follow the Hosts drawer.** Deselecting the peer under
   `Needs you` recounts the chips and the count line and shows the empty state;
   **Select all** restores them.
+- **UV9 — A lost host raises no alarm.** A peer that stops answering keeps its
+  rows, but they leave the state chips, `Has update` and the header update badge.
+- **UV10 — Focus survives a peers refresh.** A focused peer row keeps keyboard
+  focus when the peers snapshot rebuilds it.
 
 ### 4.24 UI — Maske W: `_nixos` rebuild row (ADR-0025)
 
@@ -3078,6 +3086,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR21** | the search finds a peer stack by its image tag | `ur-roster.spec.ts` |
 | **UR22** | an unknown stored sort value falls back to Trouble first | `ur-roster.spec.ts` |
 | **UR23** | typing changes neither the field width nor the select position | `ur-roster.spec.ts` |
+| **UR24** | a running deploy moves its stack to Waiting and back | `ur-roster.spec.ts` |
+| **UR25** | keyboard focus stays on its row when the roster is rebuilt | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3108,6 +3118,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV6** | clicking a peer row opens a read-only detail with the peer diff inline | `uv-multi-host.spec.ts` |
 | **UV7** | the host filter persists across a reload | `uv-multi-host.spec.ts` |
 | **UV8** | a Hosts drawer choice updates the Stacks chips and count line | `uv-multi-host.spec.ts` |
+| **UV9** | a lost host leaves the state chips and the update badge | `uv-multi-host.spec.ts` |
+| **UV10** | keyboard focus stays on a peer row when the peers snapshot rebuilds it | `uv-multi-host.spec.ts` |
 | **UW1** | the _nixos detail has no jump or container-logs action | `uw-nixos.spec.ts` |
 | **UW2** | clicking the _nixos row opens a panel, never nothing | `uw-nixos.spec.ts` |
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |

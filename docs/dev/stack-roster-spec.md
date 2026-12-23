@@ -152,8 +152,8 @@ func Build(stacks []config.Stack, disabled []string,
   A stack not yet looked up omits the field and is requested once.
 - **Order**: enabled stacks first (alphabetical), then disabled
   (alphabetical) — inventory reads as "what's live" then "what's parked",
-  stable across snapshots. (The UI floats unhealthy enabled stacks, then
-  held or badly ended ones, to the top of this order at render time — a
+  stable across snapshots. (The UI sorts by the rank of the
+  [stack state](ui-design-concept.md#stack-states) at render time, a
   client-side concern, since runtime health is not part of the roster snapshot;
   see `internal/ui/UI_SPEC.md`.)
 
@@ -254,17 +254,21 @@ Only what is specific to the roster is listed here.
 
 "Show me only the broken ones" needs one click: a single-choice chip row above
 the list (behaviour and wording: [UI_SPEC "Stacks view"](../../internal/ui/UI_SPEC.md#stacks-view)).
-Every stack is in exactly one of four groups, first match wins
-(`rosterFilterGroup`):
+A chip shows the category of the
+[stack state](ui-design-concept.md#stack-states) (`stackState`):
 
-| Group (chip) | Rule |
+| Category | Chip |
 |---|---|
-| `idle` (`Not deployed`) | disabled, or no `last_status` and no hold |
-| `need` (`Needs you`) | health `unhealthy`, or held without `retry_at`, or a failed `last_status` (`AUDIT_BAD_STATUSES`) |
-| `wait` (`Waiting`) | held with `retry_at`, or a change pending in the queue, or its autosync off |
-| `ok` (`Healthy`) | everything else |
+| `need` | `Needs you` |
+| `wait` | `Waiting` |
+| `ok`, `look` | `Healthy` |
+| `idle` | `Not deployed` |
+| `stale` | none, only `All` |
 
-`All` and `Has update` cut across the groups.
+`All` cuts across the categories, and so does `Has update`, which leaves out
+`stale`. The chips follow every deploy event of the local stacks. The stacks
+still ahead in a run move to `Waiting` with the next event or snapshot after
+the `upcoming` list arrives.
 
 ## Testing
 
@@ -276,7 +280,7 @@ Every stack is in exactly one of four groups, first match wins
 - Frontend: Playwright Maske R (`ur-roster.spec.ts`) — view switch + deployed/
   disabled rows + aligned column header (UR1), click-a-row → containers +
   history (UR2), search incl. the mobile popover entry (UR3/UR4), and the shared
-  time-mode toggle (UR5), and the state chips (UR8–UR13). Behaviour-only; the "never deployed" state is covered
+  time-mode toggle (UR5), and the state chips (UR8–UR13, UR24). Behaviour-only; the "never deployed" state is covered
   by the roster unit test (in
   discovery mode the first sync deploys every stack, so it isn't
   deterministically seedable in e2e) and shares its `.roster-flag` rendering

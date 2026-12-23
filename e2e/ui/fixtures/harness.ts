@@ -630,6 +630,7 @@ export class Skipper {
   private readonly orphansDir: string;
   private readonly spawnEnv: NodeJS.ProcessEnv;
   private readonly peerServers: Server[];
+  private readonly peerNames: string[];
   private readonly registryServer: Server | null;
   /** base is the temp tree dispose() removes. */
   readonly base: string;
@@ -653,6 +654,7 @@ export class Skipper {
     orphansDir: string;
     spawnEnv: NodeJS.ProcessEnv;
     peerServers: Server[];
+    peerNames: string[];
     registryServer: Server | null;
     base: string;
     proc: ChildProcess;
@@ -674,6 +676,7 @@ export class Skipper {
     this.orphansDir = init.orphansDir;
     this.spawnEnv = init.spawnEnv;
     this.peerServers = init.peerServers;
+    this.peerNames = init.peerNames;
     this.registryServer = init.registryServer;
     this.attach(init.proc);
   }
@@ -768,6 +771,7 @@ export class Skipper {
       orphansDir,
       spawnEnv,
       peerServers,
+      peerNames: (opts.peers ?? []).map((p) => p.name),
       registryServer: ws.registryServer,
       base,
       proc,
@@ -863,6 +867,14 @@ export class Skipper {
       stackWorkDir(this.stacksBaseDir, this.projectDirBase, stack),
       services,
     );
+  }
+
+  /** dropPeer makes a peer's stub drop every connection from now on (needs `healthPoll` for the fan-in to notice). */
+  dropPeer(name: string): void {
+    const server = this.peerServers[this.peerNames.indexOf(name)];
+    server.removeAllListeners("request");
+    server.on("request", (req) => void req.socket.destroy());
+    server.closeAllConnections();
   }
 
   /** setOrphans rewrites the stub's `docker ps -a` listing (ADR-0036); [] clears it. */
