@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ4, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
+// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ7, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
 // Both read attentionStacks() over the live health snapshot (`healthPoll: 1`, ps output scripted via the stub); hidden when nothing is unhealthy, so no baseline changes.
 
 const beacon = (page: Page) => page.locator('[data-testid="health-beacon"]');
@@ -154,5 +154,98 @@ test.describe('UZ4: Stacks roster floats unhealthy first', () => {
     const target = page.locator('[data-testid="roster-row"][data-stack="omega"]');
     await expect(target).toHaveClass(/jump-target/);
     await expect(target).not.toHaveClass(/jump-target/, { timeout: 3000 });
+  });
+});
+
+// UZ5, UZ6 — on a reload the roster arrives before the first health snapshot; the order must still end up right, except under an open panel.
+test.describe('Maske Z: roster order after a reload', () => {
+  test.use({
+    startOptions: {
+      stacks: ['alpha', 'mid', 'omega'],
+      healthPoll: 1,
+      initialHealth: {
+        alpha: [{ Service: 'app', State: 'running', Health: 'healthy' }],
+        mid: [{ Service: 'app', State: 'running', Health: 'healthy' }],
+        omega: [{ Service: 'app', State: 'running', Health: 'unhealthy' }],
+      },
+    },
+  });
+
+  const rows = (page: Page) => page.locator('[data-testid="roster-row"]');
+  const omega = (page: Page) => page.locator('[data-testid="roster-row"][data-stack="omega"]');
+
+  // Nothing in the Stacks view is allowed to scroll sideways, so there is no allowlist.
+  const overflow = (page: Page) =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      const past = Array.from(document.querySelectorAll('[data-testid="stacks-view"] *')).filter(
+        (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+      );
+      return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+    });
+
+  test('UZ5: the first health snapshot sorts the roster once', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await viewBtn(page, 'stacks').click();
+    await expect(omega(page)).toHaveAttribute('data-health', 'unhealthy');
+
+    await page.reload();
+    await expect(omega(page)).toHaveAttribute('data-health', 'unhealthy');
+    await expect(rows(page).nth(0)).toHaveAttribute('data-stack', 'omega');
+    await expect(rows(page).nth(1)).toHaveAttribute('data-stack', 'alpha');
+
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+    ]) {
+      await page.setViewportSize(size);
+      expect(await overflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+    }
+  });
+
+  test('UZ6: an open panel keeps the rows where they are', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/#stacks/alpha`);
+    await expect(page.locator('[data-testid="detail-panel"][data-stack="alpha"]')).toBeVisible();
+    // The marker proves the first health snapshot was applied.
+    await expect(omega(page)).toHaveAttribute('data-health', 'unhealthy');
+    await expect(rows(page).nth(0)).toHaveAttribute('data-stack', 'alpha');
+    await expect(rows(page).nth(2)).toHaveAttribute('data-stack', 'omega');
+  });
+});
+
+// UZ7 — after an idle period the server replays a stale health snapshot first; the one re-sort must wait for the fresh one.
+test.describe('Maske Z: roster order after an idle period', () => {
+  test.use({ startOptions: { stacks: ['alpha', 'mid', 'omega'] } });
+
+  test('UZ7: a stale replayed health snapshot does not use up the sort', async ({ page, skipper }) => {
+    const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+    const health = (unhealthy: string) => ({
+      stacks: Object.fromEntries(
+        ['alpha', 'mid', 'omega'].map((s) => [s, { status: s === unhealthy ? 'unhealthy' : 'healthy' }]),
+      ),
+    });
+    // The whole stream is scripted, so the order of the two snapshots is fixed; the long retry stops a replay.
+    await page.route('**/api/events', (route) =>
+      route.fulfill({
+        contentType: 'text/event-stream',
+        body:
+          'retry: 3600000\n\n' +
+          event('stacks', { roster: [{ name: 'alpha' }, { name: 'mid' }, { name: 'omega' }] }) +
+          event('health', { ...health('mid'), stale: true }) +
+          event('health', health('omega')),
+      }),
+    );
+    // A view switch would re-render, so the page starts on Stacks.
+    await page.addInitScript(() => localStorage.setItem('activeView', 'stacks'));
+    await page.goto(`${skipper.baseURL}/`);
+
+    const rows = page.locator('[data-testid="roster-row"]');
+    await expect(page.locator('[data-testid="roster-row"][data-stack="omega"]')).toHaveAttribute(
+      'data-health',
+      'unhealthy',
+    );
+    await expect(rows.nth(0)).toHaveAttribute('data-stack', 'omega');
+    await expect(rows.nth(1)).toHaveAttribute('data-stack', 'alpha');
   });
 });

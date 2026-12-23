@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/logbuf"
 )
 
@@ -117,5 +118,16 @@ func TestMainHandler_HeadlessServesCoreOnly(t *testing.T) {
 		if rec.Code != want {
 			t.Errorf("GET %s: status = %d, want %d", path, rec.Code, want)
 		}
+	}
+}
+
+func TestStateSnapshot_HealthEventMarksAnOutdatedReplayStale(t *testing.T) {
+	snap := stateSnapshot{healthPoller: health.New(health.Config{Interval: time.Hour})}
+
+	got := snap.healthEvent()
+
+	data, ok := got.Data.(health.Snapshot)
+	if got.Name != events.StateHealth || !ok || !data.Stale {
+		t.Errorf("healthEvent() = %+v, want a health event marked stale: nothing has polled yet", got)
 	}
 }

@@ -78,9 +78,10 @@ func Build(stacks []config.Stack, disabled []string,
   A stack not yet looked up omits the field and is requested once.
 - **Order**: enabled stacks first (alphabetical), then disabled
   (alphabetical) — inventory reads as "what's live" then "what's parked",
-  stable across snapshots. (The UI floats a currently-*unhealthy* enabled
-  stack to the top of this order at render time — a client-side concern, since
-  runtime health is not part of the roster snapshot; see `internal/ui/UI_SPEC.md`.)
+  stable across snapshots. (The UI floats unhealthy enabled stacks, then
+  held or badly ended ones, to the top of this order at render time — a
+  client-side concern, since runtime health is not part of the roster snapshot;
+  see `internal/ui/UI_SPEC.md`.)
 
 Wired into the existing `stacks` SSE snapshot (`roster.State`), which is
 published on connect, as soon as a run resolves the stack set, and after every

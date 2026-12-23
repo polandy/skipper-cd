@@ -139,7 +139,7 @@ App.stream = (function () {
         break;
       case 'health':
         S.healthSnap = (d && d.stacks) || {};
-        updateRosterHealth();
+        updateRosterHealth(!!(d && d.stale));
         renderHealthAttention();
         refreshDetail();
         break;

@@ -984,13 +984,15 @@ function attentionSummary(unhealthyN, incidentN) {
   return parts.join(' · ');
 }
 
-// Only unhealthy floats.
+// 0 unhealthy, 1 held or badly ended, 2 the rest; a parked stack never floats.
 function rosterAttentionRank(entry, healthSnap) {
+  if (entry.disabled) return 2;
   const h = (healthSnap || {})[entry.name];
-  return !entry.disabled && h && h.status === HEALTH.UNHEALTHY ? 0 : 1;
+  if (h && h.status === HEALTH.UNHEALTHY) return 0;
+  return entry.held || AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1 ? 1 : 2;
 }
 
-// Applied only at full render, never on a live health poll, so rows don't jump under an open panel.
+// Applied at a full render and once when current health first arrives, never on a later poll, so rows don't jump under an open panel.
 function rosterOrdered(rosterSnap, healthSnap) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return rosterAttentionRank(a, healthSnap) - rosterAttentionRank(b, healthSnap);

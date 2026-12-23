@@ -297,6 +297,11 @@ func (s stateSnapshot) currentUpdates() *updatecheck.Snapshot {
 	return s.updates()
 }
 
+// healthEvent replays the cached health; refreshing a stale one also refreshes orphans and app links.
+func (s stateSnapshot) healthEvent() events.StateEvent {
+	return events.StateEvent{Name: events.StateHealth, Data: s.healthPoller.Replay()}
+}
+
 // collect returns the current state events, refreshing stale health data first.
 func (s stateSnapshot) collect() []events.StateEvent {
 	as := s.autosync
@@ -309,8 +314,7 @@ func (s stateSnapshot) collect() []events.StateEvent {
 		{Name: events.StateStacks, Data: roster.BuildState(s.stacks(), s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithIcons(s.noIcon)},
 	}
 	if s.healthPoller != nil {
-		state = append(state, events.StateEvent{Name: events.StateHealth, Data: s.healthPoller.Current()})
-		s.healthPoller.PollIfStale() // a client just connected — refresh unless fresh (also refreshes orphans and app links)
+		state = append(state, s.healthEvent())
 	}
 	if s.healthWatcher != nil {
 		state = append(state, events.StateEvent{Name: events.StateHealthWatch, Data: s.healthWatcher.Current()})

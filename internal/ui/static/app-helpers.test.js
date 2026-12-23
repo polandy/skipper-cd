@@ -1081,7 +1081,7 @@ test('makeReconnector resume keeps the offline state until a connection succeeds
   assert.equal(r.isOffline(), true, 'only a connection that works may retract "offline"');
 });
 
-test('rosterAttentionRank floats only an enabled, unhealthy stack', () => {
+test('rosterAttentionRank: unhealthy first, held or badly ended second, a parked stack never', () => {
   const health = {
     bad: { status: h.HEALTH.UNHEALTHY },
     parked: { status: h.HEALTH.UNHEALTHY },
@@ -1090,12 +1090,20 @@ test('rosterAttentionRank floats only an enabled, unhealthy stack', () => {
     idle: { status: h.HEALTH.STOPPED },
   };
   assert.equal(h.rosterAttentionRank({ name: 'bad' }, health), 0);
-  assert.equal(h.rosterAttentionRank({ name: 'parked', disabled: true }, health), 1);
-  assert.equal(h.rosterAttentionRank({ name: 'ok' }, health), 1);
-  assert.equal(h.rosterAttentionRank({ name: 'warming' }, health), 1);
-  assert.equal(h.rosterAttentionRank({ name: 'idle' }, health), 1);
-  assert.equal(h.rosterAttentionRank({ name: 'ghost' }, health), 1);
-  assert.equal(h.rosterAttentionRank({ name: 'ghost' }, undefined), 1);
+  for (const status of ['failed', 'rolled_back', 'rolled_back_unhealthy', 'heal_exhausted']) {
+    assert.equal(h.rosterAttentionRank({ name: 'ok', last_status: status }, health), 1, status);
+  }
+  const held = { status: 'failed', since: '2026-08-05T10:00:00Z' };
+  assert.equal(h.rosterAttentionRank({ name: 'ok', last_status: 'success', held }, health), 1);
+  assert.equal(h.rosterAttentionRank({ name: 'bad', last_status: 'failed', held }, health), 0);
+  assert.equal(
+    h.rosterAttentionRank({ name: 'parked', disabled: true, last_status: 'failed', held }, health),
+    2,
+  );
+  for (const name of ['ok', 'warming', 'idle', 'ghost']) {
+    assert.equal(h.rosterAttentionRank({ name, last_status: 'success' }, health), 2, name);
+  }
+  assert.equal(h.rosterAttentionRank({ name: 'ghost' }, undefined), 2);
 });
 
 test('rosterOrdered floats unhealthy stacks, preserving backend order within each group', () => {
@@ -1114,6 +1122,14 @@ test('rosterOrdered floats unhealthy stacks, preserving backend order within eac
   assert.deepEqual(names(snap), ['a', 'b', 'c', 'd', 'e']);
   assert.deepEqual(names(h.rosterOrdered(snap, {})), ['a', 'b', 'c', 'd', 'e']);
   assert.deepEqual(h.rosterOrdered(undefined, health), []);
+  const mixed = [
+    { name: 'a', last_status: 'success' },
+    { name: 'b', last_status: 'rolled_back' },
+    { name: 'c', last_status: 'success' },
+    { name: 'd', last_status: 'success' },
+    { name: 'e', disabled: true, last_status: 'failed' },
+  ];
+  assert.deepEqual(names(h.rosterOrdered(mixed, { c: health.b })), ['c', 'b', 'a', 'd', 'e']);
 });
 
 // A peers snapshot as applyPeers stores it: one full peer, one older peer predating every per-stack section.
