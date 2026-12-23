@@ -1377,6 +1377,240 @@ function stackState(c, fmt) {
   };
 }
 
+const START_TRIES = 3; // ADR-0064: again after 5 min and after 10 more, then held.
+const WAIT_REASONS = Object.freeze({
+  global: 'autosync is off for the whole host',
+  stack: 'autosync is off for this stack',
+});
+const LOGS_ACTION = 'logs';
+const RETRY_ACTION = 'retry';
+const RESUME_ACTION = 'resume';
+const DIFF_ACTION = 'diff';
+
+function deviationServices(entry) {
+  const items = (entry.deviation && entry.deviation.items) || [];
+  return new Set(
+    items.map(function (i) {
+      return i.service;
+    }),
+  ).size;
+}
+
+function storyOf(sentence, cost, todo, action) {
+  return { sentence: sentence, cost: cost || '', todo: todo || '', action: action || '' };
+}
+
+function healthyStory(c, state) {
+  const entry = c.entry;
+  if (state.cat === 'look' && entry.healed_7d >= LOOK_HEALS) {
+    return storyOf(
+      'Healthy now, but skipper had to heal it ' + entry.healed_7d + ' times in 7 days.',
+      'Something makes it fall over again and again.',
+      'Open the logs and look at the time of the last heal.',
+      LOGS_ACTION,
+    );
+  }
+  if (state.compare !== 'different') return storyOf('Healthy. It runs what Git asks for.');
+  const count = deviationServices(entry);
+  const what =
+    count === 1 ? '“' + entry.deviation.items[0].service + '” differs' : count + ' services differ';
+  return storyOf(
+    'Healthy, but ' + what + ' from what skipper deployed.',
+    'Git no longer says what runs here. The next deploy of this stack puts the deployed version back without asking.',
+    'To keep the change, put it into Git. To drop it, do nothing: skipper corrects nothing by itself.',
+    DIFF_ACTION,
+  );
+}
+
+function unhealthySentence(services) {
+  const bad = services.filter(function (s) {
+    return s.status === HEALTH.UNHEALTHY;
+  });
+  if (!bad.length) return 'The stack is not healthy.';
+  if (bad.length === 1 && bad[0].state === 'restarting') {
+    return '“' + bad[0].name + '” keeps restarting.';
+  }
+  const names = bad
+    .slice(0, 2)
+    .map(function (s) {
+      return s.name;
+    })
+    .join(', ');
+  const more = bad.length > 2 ? ' and ' + (bad.length - 2) + ' more' : '';
+  return (
+    bad.length + ' of ' + services.length + ' containers are not healthy: ' + names + more + '.'
+  );
+}
+
+function notHealthyStory(c) {
+  const exhausted = c.entry.last_status === STATUS.HEAL_EXHAUSTED;
+  const sentence = unhealthySentence((c.health && c.health.services) || []);
+  return storyOf(
+    sentence + (exhausted ? ' skipper gave up healing it.' : ''),
+    'The app may be down or degraded.',
+    c.entry.self_heal && !exhausted
+      ? 'skipper tries to heal it by itself. If that does not help, open the logs.'
+      : 'Open the logs of the failing container.',
+    LOGS_ACTION,
+  );
+}
+
+function stoppedStory(c) {
+  return storyOf(
+    'No container is running.',
+    'The app is down.',
+    c.entry.self_heal
+      ? 'skipper tries to start it again by itself. If it stays down, open the logs.'
+      : 'skipper does not start it by itself (self_heal is off). Start it on the host or push a change.',
+    LOGS_ACTION,
+  );
+}
+
+function notLive(held) {
+  const commit = held.commit ? ' (commit ' + shortSHA(held.commit) + ')' : '';
+  return 'The change in Git' + commit + ' is not live.';
+}
+
+function leftRunningSentence(held, health) {
+  if (held.status === STATUS.ROLLED_BACK_UNHEALTHY) {
+    return 'Update failed, and the rollback did not bring the stack back to healthy.';
+  }
+  if (health === HEALTH.UNHEALTHY) {
+    return 'Update failed. The new version was left running and is not healthy.';
+  }
+  if (health === HEALTH.HEALTHY) {
+    return 'Update failed, but the new version was left running and is healthy now.';
+  }
+  return 'Update failed. The new version was left running.';
+}
+
+function updateFailedStory(c) {
+  const held = c.entry.held;
+  if (!held) {
+    return storyOf(
+      'The last deploy failed.',
+      'The change in Git may not be live.',
+      'Read the output of the last deploy.',
+    );
+  }
+  const todo =
+    'Read the output of the last deploy, then fix the commit or revert it. Or retry it once.';
+  if (held.attempts) {
+    return storyOf(
+      'The update could not start after ' +
+        held.attempts +
+        ' tries. Nothing was changed; the old version keeps running.',
+      notLive(held),
+      todo,
+      RETRY_ACTION,
+    );
+  }
+  return storyOf(
+    leftRunningSentence(held, stateHealth(c.health)),
+    'skipper does not try this change again by itself.',
+    todo,
+    RETRY_ACTION,
+  );
+}
+
+function rolledBackStory(c) {
+  const held = c.entry.held;
+  const health = stateHealth(c.health);
+  let running = '.';
+  if (health === HEALTH.HEALTHY) running = ' and healthy.';
+  if (health === HEALTH.UNHEALTHY) running = ', but it is not healthy.';
+  const sentence = 'Update failed and was rolled back. The old version is running' + running;
+  if (!held) {
+    return storyOf(
+      sentence,
+      'The change in Git is not live.',
+      'Fix the commit or revert it in Git.',
+    );
+  }
+  return storyOf(
+    sentence,
+    notLive(held),
+    'Fix the commit or revert it in Git; a new push is tried by itself. Or retry it once.',
+    RETRY_ACTION,
+  );
+}
+
+function retryingStory(c, state, fmt) {
+  const held = c.entry.held;
+  return storyOf(
+    'The update could not start. skipper tries again at ' +
+      fmt.clock(Date.parse(held.retry_at)) +
+      ' (try ' +
+      (held.attempts + 1) +
+      ' of ' +
+      START_TRIES +
+      ').',
+    'Until then the old version keeps running.',
+    'Nothing yet. If the third try fails, the change is held.',
+  );
+}
+
+function waitingStory(c) {
+  if (c.upcoming) return storyOf('Next in the deploy that is running now.');
+  const reason = WAIT_REASONS[c.pending.reason];
+  return storyOf('A change is waiting' + (reason ? ': ' + reason : '') + '.');
+}
+
+function pausedStory(c, state, fmt) {
+  const cost = 'Pushes for this stack are collected, not deployed.';
+  if (!c.pending) {
+    return storyOf(
+      'Paused. No change is waiting.',
+      cost,
+      'Resume it so pushes deploy by themselves again.',
+      RESUME_ACTION,
+    );
+  }
+  return storyOf(
+    'Paused. 1 change is waiting since ' + fmt.ago(Date.parse(c.pending.since), c.nowMs) + '.',
+    cost,
+    'Resume it to deploy the waiting change.',
+    RESUME_ACTION,
+  );
+}
+
+function lastKnownStory(c, state, fmt) {
+  const word = stackState(Object.assign({}, c, { hostLost: false }), fmt).word;
+  return storyOf('Its host is not reachable. Last reported state: ' + word + '.');
+}
+
+function fixedStory(sentence) {
+  return function () {
+    return storyOf(sentence);
+  };
+}
+
+const STORIES = Object.freeze({
+  'last known': lastKnownStory,
+  parked: fixedStory('Parked in Git (disabled: true). skipper neither watches nor deploys it.'),
+  deploying: fixedStory(
+    'A deploy is running: the new containers start, then skipper waits until they are healthy.',
+  ),
+  waiting: waitingStory,
+  'rolled back': rolledBackStory,
+  'update failed': updateFailedStory,
+  retrying: retryingStory,
+  'not healthy': notHealthyStory,
+  'never deployed': fixedStory('In Git, but not deployed yet. The next run deploys it.'),
+  stopped: stoppedStory,
+  paused: pausedStory,
+  starting: fixedStory('Containers are starting; skipper waits until they are healthy.'),
+  healthy: healthyStory,
+  deployed: fixedStory(
+    'The last deploy succeeded. Its health is not known: the health poll is off or has not answered yet.',
+  ),
+});
+
+// The words of one stack state; action is 'retry', 'logs', 'resume', 'diff' or ''.
+function stackStory(c, state, fmt) {
+  return STORIES[state.word](c, state, fmt);
+}
+
 function rosterAttentionRank(entry, stateOf) {
   return stateOf(entry).rank;
 }
@@ -2579,6 +2813,8 @@ if (typeof module !== 'undefined' && module.exports) {
     COMPARE_WORDS,
     clockTime,
     stackState,
+    stackStory,
+    deviationServices,
     rosterAttentionRank,
     rosterOrdered,
     rosterMatchesQuery,

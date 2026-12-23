@@ -503,6 +503,39 @@ the resting on-demand case above).
 A peer fans in no queue, autosync state or running deploy, so rows 3, 4, 13
 and 14 never match its stacks.
 
+### Sentence, cost and next step
+
+`stackStory` (`app-helpers.js`) says for each state one **sentence** for the
+list and, with it, the three parts of a verdict: what happened (the sentence),
+what it costs and what to do. A verdict offers **at most one action** (`retry`,
+`logs`, `resume`, `diff` or none). Parts a state does not list are empty.
+
+| Word | Sentence | Cost | To do | Action |
+|---|---|---|---|---|
+| `healthy` | Healthy. It runs what Git asks for. | | | |
+| `healthy`, look, healed 2 times or more | Healthy now, but skipper had to heal it \<n> times in 7 days. | Something makes it fall over again and again. | Open the logs and look at the time of the last heal. | `logs` |
+| `healthy`, `different` | Healthy, but “\<svc>” differs from what skipper deployed. (more services: Healthy, but \<n> services differ from what skipper deployed.) | Git no longer says what runs here. The next deploy of this stack puts the deployed version back without asking. | To keep the change, put it into Git. To drop it, do nothing: skipper corrects nothing by itself. | `diff` |
+| `deployed` | The last deploy succeeded. Its health is not known: the health poll is off or has not answered yet. | | | |
+| `not healthy` | “\<svc>” keeps restarting. (one unhealthy service, `restarting`); otherwise \<k> of \<n> containers are not healthy: \<a>, \<b> and \<m> more. With no unhealthy service: The stack is not healthy. After `heal_exhausted`, also: skipper gave up healing it. | The app may be down or degraded. | With `self_heal` and no `heal_exhausted`: skipper tries to heal it by itself. If that does not help, open the logs. Else: Open the logs of the failing container. | `logs` |
+| `stopped` | No container is running. | The app is down. | With `self_heal`: skipper tries to start it again by itself. If it stays down, open the logs. Else: skipper does not start it by itself (self_heal is off). Start it on the host or push a change. | `logs` |
+| `update failed`, held, never started | The update could not start after \<attempts> tries. Nothing was changed; the old version keeps running. | The change in Git (commit \<sha7>) is not live. | Read the output of the last deploy, then fix the commit or revert it. Or retry it once. | `retry` |
+| `update failed`, held otherwise | By health: Update failed. The new version was left running and is not healthy. / Update failed, but the new version was left running and is healthy now. / Update failed. The new version was left running. After a failed rollback: Update failed, and the rollback did not bring the stack back to healthy. | skipper does not try this change again by itself. | as above | `retry` |
+| `update failed`, not held | The last deploy failed. | The change in Git may not be live. | Read the output of the last deploy. | |
+| `rolled back` | Update failed and was rolled back. The old version is running and healthy. / …is running, but it is not healthy. / …is running. | Held: The change in Git (commit \<sha7>) is not live. Else: The change in Git is not live. | Held: Fix the commit or revert it in Git; a new push is tried by itself. Or retry it once. Else: Fix the commit or revert it in Git. | `retry` when held |
+| `retrying` | The update could not start. skipper tries again at \<HH:MM> (try \<attempts + 1> of 3). | Until then the old version keeps running. | Nothing yet. If the third try fails, the change is held. | |
+| `deploying` | A deploy is running: the new containers start, then skipper waits until they are healthy. | | | |
+| `waiting` | In the running deploy: Next in the deploy that is running now. Queued: A change is waiting: \<reason>. (autosync is off for the whole host / for this stack; without a known reason: A change is waiting.) | | | |
+| `paused` | Paused. 1 change is waiting since \<relative time>. / Paused. No change is waiting. | Pushes for this stack are collected, not deployed. | Resume it to deploy the waiting change. / Resume it so pushes deploy by themselves again. | `resume` |
+| `starting` | Containers are starting; skipper waits until they are healthy. | | | |
+| `parked` | Parked in Git (disabled: true). skipper neither watches nor deploys it. | | | |
+| `never deployed` | In Git, but not deployed yet. The next run deploys it. | | | |
+| `last known` | Its host is not reachable. Last reported state: \<word>. (the word the stack would have with its host reachable) | | | |
+
+Without a commit, “ (commit \<sha7>)” is left out. `resume` offers the switch
+of this one stack; when only the global switch is off, resuming the stack turns
+it on by itself while the rest stays paused. A stack that also differs keeps
+the texts of its state unless the word is `healthy`.
+
 ## Patterns
 
 One way per recurring job. *Do* is the target; *Don't* names the deviation that
