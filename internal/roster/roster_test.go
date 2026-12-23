@@ -1,6 +1,8 @@
 package roster
 
 import (
+	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -309,5 +311,32 @@ func TestBuild_ConfigHashTravelsAsAFlagNotAPath(t *testing.T) {
 		if f == "skipper.yaml" || f == "modules/skipper.yaml" {
 			t.Errorf("the synthetic config key leaked into the file list: %v", got[0].Watched)
 		}
+	}
+}
+
+func TestBuild_CarriesDependsOn(t *testing.T) {
+	stacks := []config.Stack{{Name: "web", DependsOn: []string{"db", "cache"}}}
+
+	entries := Build(stacks, []string{"parked"}, func(string) []audit.Record { return nil }, nil)
+
+	if want := []string{"db", "cache"}; !slices.Equal(entries[0].DependsOn, want) {
+		t.Fatalf("web depends_on = %v, want %v", entries[0].DependsOn, want)
+	}
+	if entries[1].DependsOn != nil {
+		t.Errorf("parked depends_on = %v, want none", entries[1].DependsOn)
+	}
+	entries[0].DependsOn[0] = "changed"
+	if stacks[0].DependsOn[0] != "db" {
+		t.Errorf("the entry shares the config's slice: config now %v", stacks[0].DependsOn)
+	}
+}
+
+func TestEntry_OmitsEmptyPolicyFieldsInJSON(t *testing.T) {
+	data, err := json.Marshal(Entry{Name: "web"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if want := `{"name":"web","disabled":false}`; string(data) != want {
+		t.Errorf("entry JSON = %s, want %s", data, want)
 	}
 }

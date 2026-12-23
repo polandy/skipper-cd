@@ -110,6 +110,7 @@ func webhookHandler(d webhookDeps) http.Handler {
 	if d.broadcaster != nil {
 		mux = http.NewServeMux()
 		snap := stateSnapshot{
+			cfg:             d.cfg,
 			stacks:          d.stacks,
 			deployer:        d.deployer,
 			healthPoller:    d.healthPoller,
@@ -274,6 +275,7 @@ func registerContainerLogRoutes(serveCtx context.Context, mux *http.ServeMux, cf
 
 // stateSnapshot gathers the initial SSE state burst a newly connected client receives.
 type stateSnapshot struct {
+	cfg             *config.Config
 	stacks          func() []config.Stack
 	deployer        *deploy.Deployer
 	healthPoller    *health.Poller
@@ -305,13 +307,14 @@ func (s stateSnapshot) healthEvent() events.StateEvent {
 // collect returns the current state events, refreshing stale health data first.
 func (s stateSnapshot) collect() []events.StateEvent {
 	as := s.autosync
+	stacks := s.stacks()
 	state := []events.StateEvent{
 		{Name: events.StateAutosync, Data: as.ctrl.Snapshot(as.order())},
 		{Name: events.StateQueue, Data: as.queue.View(as.order())},
 		{Name: events.StateUpcoming, Data: s.deployer.CurrentRunPlan()},
 		{Name: events.StateHookRun, Data: s.deployer.CurrentHookRun()},
 		{Name: events.StateRolloutRun, Data: s.deployer.CurrentRolloutRun()},
-		{Name: events.StateStacks, Data: roster.BuildState(s.stacks(), s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithIcons(s.noIcon)},
+		{Name: events.StateStacks, Data: roster.BuildState(stacks, s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithIcons(s.noIcon).WithPolicies(rosterPolicies(s.cfg, stacks))},
 	}
 	if s.healthPoller != nil {
 		state = append(state, s.healthEvent())
