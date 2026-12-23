@@ -338,7 +338,11 @@ func TestWithPolicies_SetsRollbackAndSelfHeal(t *testing.T) {
 		t.Fatalf("roster = %+v, want two entries", got.Roster)
 	}
 	for _, e := range got.Roster {
-		if want := policies[e.Name]; e.Rollback != want.Rollback || e.SelfHeal != want.SelfHeal {
+		want := policies[e.Name]
+		if e.Disabled {
+			want = Policy{}
+		}
+		if e.Rollback != want.Rollback || e.SelfHeal != want.SelfHeal {
 			t.Errorf("%s = rollback %q self_heal %v, want %+v", e.Name, e.Rollback, e.SelfHeal, want)
 		}
 	}

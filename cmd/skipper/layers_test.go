@@ -349,6 +349,17 @@ func assertPolicies(t *testing.T, e events.StateEvent) {
 	}
 }
 
+func TestRosterPolicies_NoSelfHealWithoutAnEngine(t *testing.T) {
+	cfg := &config.Config{StackDiscovery: true}
+	stacks := []config.Stack{{Name: "a", SelfHeal: ptr(true)}}
+
+	got := rosterPolicies(cfg, stacks)("a")
+
+	if want := (roster.Policy{Rollback: "always"}); got != want {
+		t.Errorf("policy = %+v, want %+v", got, want)
+	}
+}
+
 func TestAutosyncPublisher_StacksCarryPolicies(t *testing.T) {
 	stateB := events.NewStateBroadcaster()
 	ref := &deployerRef{}
