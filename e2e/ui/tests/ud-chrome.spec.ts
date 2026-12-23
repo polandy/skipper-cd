@@ -66,6 +66,120 @@ test.describe('UD4: responsive ≤700px', () => {
 
 });
 
+// UD16, UD17 — The narrowest phone: nothing scrolls sideways and the sheet can always be closed (UI_SPEC §Responsive).
+const LONG_STACK = 'mediaserverwithaveryveryverylongstacknam'; // 40 characters, no break opportunity
+const PHONE_REGISTRY_DIGEST = 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+test.describe('Maske D: the narrowest phone', () => {
+  test.use({
+    // A real phone: the layout viewport and a coarse pointer, so an overflow moves the fixed sheet too.
+    viewport: { width: 320, height: 640 },
+    isMobile: true,
+    hasTouch: true,
+    startOptions: {
+      stacks: ['api', 'web', LONG_STACK, 'old'],
+      hostName: 'host-a',
+      themeSwitcher: true,
+      healthPoll: 1,
+      peers: [{ name: 'host-b' }, { name: 'host-c', reachable: false }],
+      initialCompose: { old: 'services:\n  app:\n    image: {{registry}}/old:1.0.0\n' },
+      initialHealth: {
+        web: [{ Service: 'web', Name: 'web-web-1', State: 'restarting', Health: 'unhealthy' }],
+        old: [
+          { Service: 'app', Name: 'old-app-1', Image: '{{registry}}/old:1.0.0', State: 'running', Health: 'healthy' },
+        ],
+      },
+      updateCheck: { tags: { old: ['1.0.0', '1.1.0'] }, digest: PHONE_REGISTRY_DIGEST },
+    },
+  });
+
+  type Page = import('@playwright/test').Page;
+  const show = (page: Page, view: string) =>
+    page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+  // Nothing is allowed to scroll sideways here, so there is no allowlist.
+  const overflow = (page: Page) =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      const past = [...document.querySelectorAll<HTMLElement>('header *, main *')].filter(
+        (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > root.clientWidth + 0.5,
+      );
+      return {
+        width: root.clientWidth,
+        page: root.scrollWidth - root.clientWidth,
+        past: past.map((el) => el.outerHTML.slice(0, 80)),
+      };
+    });
+
+  async function expectNoSidewaysScroll(page: Page, sizes: { width: number; height: number }[]) {
+    for (const [view, ready] of [
+      ['deploys', '[data-testid="deploy-row"]'],
+      ['stacks', '[data-testid="roster-row"]'],
+      ['logs', '.log-line'],
+    ]) {
+      await show(page, view);
+      await expect(page.locator(ready).first()).toBeVisible();
+      for (const size of sizes) {
+        await page.setViewportSize(size);
+        await expect
+          .poll(() => overflow(page), `${view} at ${size.width}`)
+          .toEqual({ width: size.width, page: 0, past: [] });
+      }
+    }
+  }
+
+  test('UD16: nothing scrolls sideways at 320 px', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    const beacon = page.locator('[data-testid="health-beacon"]');
+    await expect(beacon).toBeVisible();
+    await expectNoSidewaysScroll(page, [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+      { width: 320, height: 640 },
+    ]);
+
+    // Every header control at once: a queued change, then a held run with one more stack to come.
+    expect(await skipper.postAutosync(LONG_STACK, false)).toBe(200);
+    skipper.setStackImage(LONG_STACK, '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
+    skipper.hold();
+    skipper.setStackImage('api', '1.26');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="deploy-count"]')).toHaveText('+1');
+    await expect(beacon).toBeVisible();
+    await expect(page.locator('[data-testid="update-badge"]')).toBeVisible();
+    await expect(page.locator('[data-testid="hosts-btn"]')).toBeVisible();
+    await expectNoSidewaysScroll(page, [{ width: 320, height: 640 }]);
+    skipper.release();
+  });
+
+  test('UD17: the detail can be closed at 320 px', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, LONG_STACK);
+    const panel = page.locator(`[data-testid="detail-panel"][data-stack="${LONG_STACK}"]`);
+    await expect(panel).toBeVisible();
+    const close = panel.locator('[data-testid="detail-close"]');
+    await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        const box = await close.boundingBox();
+        return box !== null && box.x >= 0 && box.x + box.width <= 320;
+      })
+      .toBe(true);
+    await close.click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator(`[data-testid="roster-row"][data-stack="${LONG_STACK}"]`)).toBeVisible();
+
+    // The update summary is the widest the Containers head gets.
+    await openStackDetail(page, 'old');
+    await expect(page.locator('[data-testid="update-check-meta"]')).toBeVisible();
+    await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
+  });
+});
+
 // UD8 — View-options popover opens from its own button beside the tabs; logs has no group (its tools are inline, UB8).
 test('UD8: view-specific options live in a popover opened from the options button, not the tab', async ({
   page,
