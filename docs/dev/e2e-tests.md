@@ -1409,6 +1409,14 @@ are hidden whenever nothing is unhealthy, so no snapshot baseline shifts.
 - **UZ7 — A stale replay does not use up the sort.** On a scripted stream a
   health snapshot marked `stale` precedes the fresh one; the rows end up in the
   fresh snapshot's order.
+- **UZ8 — The popover stays on screen.** At 412, 320, 744, 360, 390 and 1194 px a
+  tap on the badge opens a popover that lies inside the viewport's width and
+  shows the unhealthy stack; at 360, 390 and 1194 px nothing scrolls sideways.
+- **UZ9 — A long popover scrolls inside itself.** With 24 unhealthy stacks at
+  320x640 the popover ends above the fold and its last entry is reached by
+  scrolling the popover, not the page; that position survives a re-render.
+- **UZ10 — A long popover ends above the bottom safe area.** With `--safe-bottom`
+  set to 34px the same list ends above that inset.
 
 ### 4.28 UI — Maske AA: Accessibility sweep (Tier 2)
 
@@ -2842,6 +2850,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UZ5** | the first health snapshot sorts the roster once | `uz-unhealthy-visibility.spec.ts` |
 | **UZ6** | an open panel keeps the rows where they are | `uz-unhealthy-visibility.spec.ts` |
 | **UZ7** | a stale replayed health snapshot does not use up the sort | `uz-unhealthy-visibility.spec.ts` |
+| **UZ8** | the attention popover stays inside the screen | `uz-unhealthy-visibility.spec.ts` |
+| **UZ9** | a long popover scrolls inside itself | `uz-unhealthy-visibility.spec.ts` |
+| **UZ10** | a long popover ends above the bottom safe area | `uz-unhealthy-visibility.spec.ts` |
 | **UAA1** | keyboard focus paints a visible ring on the focused control | `uaa-a11y.spec.ts` |
 | **UAA2** | opening a drawer moves focus in and Escape returns it to the opener | `uaa-a11y.spec.ts` |
 | **UAA3** | terminal deploy outcomes are announced live, not from history | `uaa-a11y.spec.ts` |
