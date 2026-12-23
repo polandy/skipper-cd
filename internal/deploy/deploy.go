@@ -85,6 +85,9 @@ type Config struct {
 	// RunEndHook runs when a run ends by any path, including an abort PostRunHook never sees.
 	RunEndHook func()
 
+	// SyncSink receives each run's sync outcome: "" on success, else the masked cause; nil disables it.
+	SyncSink func(failure string)
+
 	// StackSetSink runs once discovery resolved the stack set, before any deploy, so the roster is not empty for the whole first run; nil disables it.
 	StackSetSink func()
 
@@ -141,6 +144,7 @@ type Deployer struct {
 	queue            *autosync.Queue
 	postRunHook      func()
 	runEndHook       func()
+	syncSink         func(failure string)
 	stackSetSink     func()
 	runPlanSink      func(RunPlan)
 	hookRunSink      func(HookRun)
@@ -216,6 +220,7 @@ func New(cfg Config) *Deployer {
 		queue:                  cfg.Queue,
 		postRunHook:            cfg.PostRunHook,
 		runEndHook:             cfg.RunEndHook,
+		syncSink:               cfg.SyncSink,
 		stackSetSink:           cfg.StackSetSink,
 		runPlanSink:            cfg.RunPlanSink,
 		hookRunSink:            cfg.HookRunSink,
@@ -406,13 +411,22 @@ func (d *Deployer) syncAndDeployLocked(ctx context.Context, cfg *config.Config) 
 			d.lastSyncErr.Store(&syncOutcome{err: err})
 			if ctx.Err() == nil { // a shutdown says nothing about the remote
 				metrics.GitSyncFailures.Inc()
+				d.reportSync(d.secrets.Text(withFailureCause(err).Error()))
 			}
 			return
 		}
 		metrics.LastSyncSuccess.Set(float64(d.now().Unix()))
+		d.reportSync("")
 	}
 	d.lastSyncErr.Store(&syncOutcome{})
 	d.DeployAllStacks(ctx, cfg)
+}
+
+// reportSync hands a run's sync outcome to the sink, when installed.
+func (d *Deployer) reportSync(failure string) {
+	if d.syncSink != nil {
+		d.syncSink(failure)
+	}
 }
 
 // Linear backoff: the last attempt lands ~15s in, inside one reconcile interval (ADR-0058).
