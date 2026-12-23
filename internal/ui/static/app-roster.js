@@ -20,6 +20,7 @@ App.roster = (function () {
   // Expanded rows survive the per-poll re-render.
   let orphansOpen = new Set();
   let orphansSectionOpen = false; // the user's manual toggle of the section header
+  let healthKnown = false; // the first non-empty health snapshot arrived; it re-sorts the roster once
   let announcedOrphans = new Set(); // orphaned projects already surfaced, so a manual close sticks
 
   function orphanContainerRow(c) {
@@ -227,7 +228,7 @@ App.roster = (function () {
     const list = document.getElementById('roster-list');
     list.textContent = '';
     closeAppLinkPopover();
-    // Attention-ranked; applied only at full render, never on a live health poll, so rows don't jump under an open panel.
+    // Attention-ranked; see rosterOrdered for when it applies.
     rosterOrdered(S.rosterSnap, S.healthSnap).forEach(function (entry) {
       const deploying = App.deploys.isDeploying(entry.name);
       const last = rosterLastDeploy(entry, deploying);
@@ -352,6 +353,13 @@ App.roster = (function () {
 
   // Patches health/version cells in place; a full re-render at poll cadence would refetch an open panel.
   function updateRosterHealth() {
+    if (!healthKnown && Object.keys(S.healthSnap).length) {
+      healthKnown = true;
+      if (!detail.openRow(VIEW)) {
+        renderRoster();
+        return;
+      }
+    }
     rosterList.querySelectorAll('.roster-row[data-stack]:not(.peer-row)').forEach(function (row) {
       if (row.classList.contains('disabled')) return;
       const h = S.healthSnap[row.dataset.stack];
