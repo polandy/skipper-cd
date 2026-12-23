@@ -378,7 +378,7 @@ func TestSaveState_StoresRepoRelativeKeysAndVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"version: 3", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
+	for _, want := range []string{"version: 4", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("state file lacks %q:\n%s", want, raw)
 		}
