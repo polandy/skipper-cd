@@ -415,10 +415,12 @@ App.clog = (function () {
 
   // There is no readable inline size on a phone, so the panel starts full screen.
   function fitPhone() {
-    phone = window.matchMedia('(max-width: 700px)').matches;
+    phone = window.matchMedia(PHONE_QUERY).matches;
     if (!phone) return;
     fullscreen(true);
     const b = panel.querySelector('[data-clog="fs"]');
+    b.innerHTML = iconHTML('action-close');
+    b.removeAttribute('aria-pressed'); // it closes, it does not toggle
     b.title = 'Close full screen';
     b.setAttribute('aria-label', 'Close full screen');
     b.focus(); // Escape must not reach the row detail behind the overlay
