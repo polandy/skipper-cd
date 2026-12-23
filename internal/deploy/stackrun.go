@@ -72,6 +72,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		// Debug: once per stack per tick; the skipped event and run summary still report it (ADR-0042).
 		slog.Debug("skipping stack, no changes detected", "stack", stack.Name)
 		d.clearQueued(stack.Name) // nothing pending anymore
+		d.clearPending(stack.Name)
 		d.takeRetryRequest(stack.Name)
 		// A revert settles once the containers run the recorded version (ADR-0068), also without a hold after a shutdown; a failed converge leaves the stack unsettled.
 		if _, held := state.heldFor(stack.Name); held || state.mayRunFailedVersion(stack.Name) {
@@ -100,6 +101,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		stacksBaseDir: baseDir,
 	}
 
+	fingerprint := prep.currentHashes.fingerprint()
 	if d.isPaused(stack.Name) {
 		reason, level := d.markQueued(stack.Name, changed)
 		metrics.DeploysQueued.WithLabelValues(stack.Name).Inc()
@@ -107,6 +109,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		base := state.baseCommitFor(stack.Name)
 		queuedChange := d.collectChange(ctx, changed, base, att.envFiles())
 		queuedChange.fileChanges = d.attributeChanges(ctx, att, changed, base)
+		d.notePending(stack.Name, PendingPaused, fingerprint, base, queuedChange, pendingImageChanges(prep.currentImages, state.imagesFor(stack.Name)))
 		d.emit(events.StatusQueued, stack.Name, 0, "", queuedChange)
 		slog.Log(ctx, level, "deploy deferred: autosync paused", "stack", stack.Name, "reason", reason, "changed_files", changed)
 		return nil
@@ -114,11 +117,11 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	// Deploying now: no longer an autosync deferral, whatever the outcome.
 	d.clearQueued(stack.Name)
 
-	fingerprint := prep.currentHashes.fingerprint()
 	if d.isHeld(stack.Name, fingerprint, state, d.now()) {
 		// Live-only: the causing failure is already in history, and this recurs every tick.
 		logHeld(stack.Name, state)
 		d.emit(events.StatusHeld, stack.Name, 0, "", changeSet{files: changed})
+		d.noteHeld(ctx, att, changed, fingerprint, prep.currentImages, state)
 		return ErrHeld
 	}
 
@@ -278,6 +281,7 @@ func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, dep
 	state.recordStack(name, prep.currentHashes)
 	state.runsRecordedVersion(name)
 	state.release(name) // a retried or backed-off change that now deployed
+	d.clearPending(name)
 	if prep.currentImages != nil {
 		state.recordImages(name, prep.currentImages)
 	}
