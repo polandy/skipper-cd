@@ -55,7 +55,6 @@ func TestStore_UnusableFileLoadsEmptyWithOneWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, path := range map[string]string{
-		"missing":    filepath.Join(t.TempDir(), "none.yaml"),
 		"broken":     broken,
 		"unreadable": t.TempDir(),
 	} {
@@ -90,5 +89,15 @@ func TestStore_SaveReportsAFailedWrite(t *testing.T) {
 
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Save() = %v, want fs.ErrNotExist", err)
+	}
+}
+
+func TestLoad_AMissingFileIsSilent(t *testing.T) {
+	logs := captureLog(t)
+
+	got := Load(filepath.Join(t.TempDir(), "deviation.yaml"))
+
+	if len(got) != 0 || logs.Len() != 0 {
+		t.Errorf("got %v, logs %q; want empty and silent", got, logs)
 	}
 }

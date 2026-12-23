@@ -410,3 +410,29 @@ func TestWithPolicies_NilLeavesFieldsEmpty(t *testing.T) {
 		t.Errorf("web = rollback %q self_heal %v, want empty", got.Roster[0].Rollback, got.Roster[0].SelfHeal)
 	}
 }
+
+func TestWithDeviationCheck(t *testing.T) {
+	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	flags := func(s State) map[string]bool {
+		out := map[string]bool{}
+		for _, e := range s.Roster {
+			out[e.Name] = e.DeviationCheck
+		}
+		return out
+	}
+
+	if got, want := flags(base.WithDeviationCheck(nil)), map[string]bool{"signal": true, "web": true}; !reflect.DeepEqual(got, want) {
+		t.Errorf("WithDeviationCheck(nil) = %v, want %v", got, want)
+	}
+	off := base.WithDeviationCheck(func(name string) bool { return name != "web" })
+	if got, want := flags(off), map[string]bool{"signal": true, "web": false}; !reflect.DeepEqual(got, want) {
+		t.Errorf("WithDeviationCheck = %v, want %v", got, want)
+	}
+	if got := flags(base); got["signal"] || got["web"] {
+		t.Errorf("WithDeviationCheck mutated the receiver: %v", got)
+	}
+	data, err := json.Marshal(off.Roster[1])
+	if err != nil || !strings.Contains(string(data), `"deviation_check":false`) {
+		t.Errorf("entry JSON = %s, %v; want deviation_check:false spelled out", data, err)
+	}
+}

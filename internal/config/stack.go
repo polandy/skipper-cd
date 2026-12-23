@@ -43,6 +43,9 @@ type Stack struct {
 	// UpdateCheck overrides the registry update check; false opts the stack out (ADR-0054). Never hashed.
 	UpdateCheck *bool `yaml:"update_check"`
 
+	// DeviationCheck false opts the stack out of the deviation check; nil inherits (ADR-0079). Never hashed.
+	DeviationCheck *bool `yaml:"deviation_check"`
+
 	// DependsOn lists stacks that must deploy first (ADR-0032).
 	DependsOn []string `yaml:"depends_on,omitempty"`
 

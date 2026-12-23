@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/containerlogs"
 	"github.com/polandy/skipper-cd/internal/deploy"
+	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/healthwatch"
@@ -56,6 +57,7 @@ type webhookDeps struct {
 	build           ui.BuildInfo
 	repo            roster.RepoRef
 	updates         func() *updatecheck.Snapshot
+	deviations      *deviation.Tracker
 }
 
 // deployReconciler adapts the deployer to reconcile.Reconciler, keeping that package free of deploy/config.
@@ -125,6 +127,7 @@ func webhookHandler(d webhookDeps) http.Handler {
 			repo:            d.repo,
 			noIcon:          d.icons.noIcon,
 			updates:         d.updates,
+			deviations:      d.deviations,
 		}
 		registerAppRoutes(mux, d.cfg, d.build)
 		registerEventRoutes(mux, d.broadcaster, d.history, d.auditLog, d.logRing, snap)
@@ -310,7 +313,8 @@ type stateSnapshot struct {
 	repo            roster.RepoRef         // clone dir for repo-relative paths, forge URL for commit links
 	noIcon          func(name string) bool // stacks known to have no icon; nil flags none
 	// updates returns the latest update check (ADR-0054); nil means none ran or it is disabled.
-	updates func() *updatecheck.Snapshot
+	updates    func() *updatecheck.Snapshot
+	deviations *deviation.Tracker
 }
 
 // currentUpdates tolerates a missing accessor and a checker with no completed run.
@@ -336,7 +340,7 @@ func (s stateSnapshot) collect() []events.StateEvent {
 		{Name: events.StateUpcoming, Data: s.deployer.CurrentRunPlan()},
 		{Name: events.StateHookRun, Data: s.deployer.CurrentHookRun()},
 		{Name: events.StateRolloutRun, Data: s.deployer.CurrentRolloutRun()},
-		{Name: events.StateStacks, Data: roster.BuildState(stacks, s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithIcons(s.noIcon).WithPolicies(rosterPolicies(s.cfg, stacks))},
+		{Name: events.StateStacks, Data: roster.BuildState(stacks, s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithIcons(s.noIcon).WithPolicies(rosterPolicies(s.cfg, stacks)).WithDeviationCheck(deviationChecked(s.cfg, stacks)).WithDeviations(currentDeviations(s.deviations))},
 	}
 	if s.healthPoller != nil {
 		state = append(state, s.healthEvent())

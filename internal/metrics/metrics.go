@@ -43,6 +43,12 @@ var (
 		Help: "Stacks whose change is held after its new version failed (1 = held).",
 	}, []string{"stack"})
 
+	// StackDeviation is 1 per stack whose containers differ from what was applied (ADR-0079).
+	StackDeviation = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "skipper_stack_deviation",
+		Help: "Stacks whose running containers differ from what skipper deployed (1 = differs).",
+	}, []string{"stack"})
+
 	// ProjectDirSyncError is 1 while the project_directory checkout cannot fast-forward (ADR-0060, ADR-0055).
 	ProjectDirSyncError = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "skipper_project_dir_sync_error",

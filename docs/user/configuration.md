@@ -116,7 +116,7 @@ nixos_rebuild:
 | `notifications` | list | no | — | Outbound notification targets messaged on terminal deploy outcomes (see [Notifications](#notifications)). Omit to disable. |
 | `ui_theme` | string | no | `catppuccin` | Web UI colour palette: one of `catppuccin`, `nord`, `solarized`, `gruvbox`, `rose-pine`, `flake` (see [Web UI Theme](#web-ui-theme)). |
 | `ui_theme_switcher` | bool | no | `false` | Show a Palette group in the view-options menu so a browser can try other palettes locally. Off by default — the deployed `ui_theme` is then fixed (see [Web UI Theme](#web-ui-theme)). |
-| `runtime_health_poll_interval_seconds` | int | no | `30` | How often the web UI polls its stacks' runtime health (see [Stack health](#stack-health)). `0` disables the health view. Only used when `ui_enabled`; the poll also runs only while a browser is connected. |
+| `runtime_health_poll_interval_seconds` | int | no | `30` | How often the web UI polls its stacks' runtime health (see [Stack health](#stack-health)). `0` disables the health view. The view polls only while a browser is connected; [self-heal](#self-heal), [health watch](#health-watch) and the [deviation check](#deviation-check) also poll without one. |
 | `reconcile_interval_seconds` | int | no | `300` | How often skipper re-runs its git sync + deploy on a timer — the convergence baseline that keeps each host caught up to the repo with or without a webhook (see [Periodic reconcile](#periodic-reconcile)). `0` disables it, leaving the webhook + startup as the only triggers (valid only when `webhook_secret` is set). Runs headless — not tied to the UI. |
 | `self_heal` | bool | no | `false` | Global default for whether a stack the health poller finds degraded is automatically restored to its running state by a corrective redeploy (see [Self-heal](#self-heal)). A per-stack `self_heal` overrides it. Requires `runtime_health_poll_interval_seconds` > 0. |
 | `update_check` | section | no | on, every 6h | Read-only registry [update check](#update-check): shows an "update available" marker in the Stacks view, and optionally sends one notification per new update. `interval_seconds` (default `21600`, `0` disables) and `notify` (default `false`). It never deploys anything. |
@@ -125,6 +125,7 @@ nixos_rebuild:
 | `self_heal_cooldown_seconds` | int | no | `60` | Minimum gap between corrective redeploys of the same stack. Must be ≥ 0; an explicit `0` disables the cooldown. |
 | `rollback` | bool or `patch_only` | no | `true` | Global default for whether a failed deploy is rolled back to the previous compose version. A per-stack `rollback` overrides it. Set `false` to make failures fail loud instead, or `patch_only` to roll back only patch-level image updates (see [Disabling rollback](#disabling-rollback)). |
 | `health_watch` | object | no | — | Own-stack health watchdog: detects per-service health transitions on the health poller's feed and alerts on failures/recoveries (see [Health watch](#health-watch)). Omit the section to disable. Requires `runtime_health_poll_interval_seconds` > 0. |
+| `deviation_check` | section | no | on | Compares the running containers with what was deployed (see [Deviation check](#deviation-check)). `enabled` and `notify` both default to `true`. |
 | `host_name` | string | no | OS hostname | This instance's own label in the merged [multi-host](#multi-host) view. Only meaningful when other instances fan this one in, or when this one lists `peers`. |
 | `peers` | list | no | — | Other skipper instances whose read data this one fans into a single merged UI (see [Multi-host](#multi-host)). Each entry is `{ name, url }`. Omit for a single-host instance. |
 
@@ -194,6 +195,7 @@ Each entry under `stacks` configures one Docker Compose stack.
 | `autosync` | bool | no | *inherit* | Overrides the global `autosync` for this stack (in both directions). When unset, the stack follows the global setting. See [Autosync](autosync.md). |
 | `deploy_health_check` | section or bool | no | automatic if the compose file has a `healthcheck:` (except on-demand stacks) | Post-deploy health gate: when the stack does not become healthy after a deploy, it is rolled back to the previous version. Applied automatically at the default timeout when the compose file declares a `healthcheck:` — set this as a section to change the timeout or add an HTTP probe. A stack with `on_demand_containers` is never auto-gated. The scalar `false` explicitly disables the gate (keep a compose `healthcheck:` without gating on it); `true` enables it at the defaults. See [Health-check-gated rollback](#health-check-gated-rollback). |
 | `self_heal` | bool | no | *inherit* | Overrides the global `self_heal` for this stack (in both directions). When unset, the stack follows the global setting. See [Self-heal](#self-heal). |
+| `deviation_check` | bool | no | *inherit* | Set `false` to leave this stack out of the [deviation check](#deviation-check). Never hash-tracked. |
 | `rollback` | bool or `patch_only` | no | *inherit* | Overrides the global `rollback` for this stack (in every direction). When unset, the stack follows the global setting (on). Set `false` for a stateful stack that must not be reverted over forward-migrated data, or `patch_only` to still roll back patch-level image updates. See [Disabling rollback](#disabling-rollback). |
 | `update_check` | bool | no | `true` | Set `false` to exclude this stack from the registry [update check](#update-check) — for a stack meant to lag behind upstream, or whose registry is unreachable. Never hash-tracked. |
 | `depends_on` | list of strings | no | — | Names of other stacks that must deploy before this one. Entries must name defined stacks and the graph must be acyclic. See [Deploy ordering](#deploy-ordering). |
@@ -783,9 +785,29 @@ Containers listed in a stack's [`on_demand_containers`](#stack-fields) get speci
 
 - **default `30`** — poll every 30 seconds.
 - **`0`** — disable the health view entirely (no polling, no pill).
-- The poll only runs while `ui_enabled` **and** at least one browser is connected to the dashboard, so an unattended instance does no health work.
+- For the view, the poll only runs while `ui_enabled` **and** at least one browser is connected to the dashboard. [Self-heal](#self-heal), [health watch](#health-watch) and the [deviation check](#deviation-check) (every 5 minutes, with a notification target) also poll unattended.
 
 On a resource-constrained host, raise the interval rather than disabling it. See [`internal/ui/UI_SPEC.md`](https://github.com/polandy/skipper-cd/blob/main/internal/ui/UI_SPEC.md#stack-health) for the UI surface.
+
+## Deviation check
+
+A container changed by hand on the host stays healthy and no deploy runs, so skipper compares the running containers of each stack with what it last deployed.
+
+```yaml
+deviation_check:
+  enabled: true   # default
+  notify: true    # default
+```
+
+- **What is compared:** each service's image, settings, restart policy and limits, networks, the services and their number of containers.
+- skipper only reports a difference; it does not correct it.
+- A difference counts after two equal polls; nothing is compared while a deploy runs.
+- It shows in the log, in `skipper_stack_deviation` ([metrics](metrics.md)) and in the `stacks` data of the web UI's API, which the UI does not display.
+- Both keys default to `true`; `enabled: false` switches the check off.
+- No notification message is sent yet. `notify` only decides whether the check runs without an open web UI.
+- Per stack, `deviation_check: false` under `stacks:` leaves one out. Switch it off for a stack whose containers another tool replaces on purpose, for example an image auto-updater.
+- Without an open web UI the check runs every 5 minutes when a notification target is configured. With self-heal or health watch it runs on their polls instead.
+- It rides the [stack health](#stack-health) poll, so `runtime_health_poll_interval_seconds: 0` switches it off too.
 
 ## Health watch
 

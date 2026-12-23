@@ -58,6 +58,10 @@ When the [health watch](configuration.md#health-watch) is enabled, it keeps its 
 
 When the [update check](configuration.md#update-check) is enabled, it keeps its own file `update-check.yaml` in the same directory (also written atomically): which advertised update each service was already notified about, so a restart does not re-send messages for updates that are still standing. A missing or corrupt file is harmless — at worst, each standing update notifies once more.
 
+## Deviation state
+
+The [deviation check](configuration.md#deviation-check) keeps its own file `deviation.yaml` in the same directory (also written atomically): per stack that differs from what was deployed, the differences, since when, and the deploy record they were compared with, so a restart keeps showing them. A missing file is a clean slate; a corrupt one too, with a warning, and the next polls find the differences again.
+
 ## Deploy audit log
 
 Skipper always keeps a durable per-stack deploy audit log at `deploy-audit.jsonl` in the same directory — the "what happened to this stack, and when" trail behind the UI's [deploy-history panel](https://github.com/polandy/skipper-cd/blob/main/internal/ui/UI_SPEC.md). It is separate from the bounded, in-memory live event feed: one JSON record per line, appended as outcomes land, so it survives restarts and is not evicted when older events roll off the live window.
