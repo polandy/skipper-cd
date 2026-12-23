@@ -11,6 +11,7 @@ Date: 2026-12-02
 
 - The file carries `version`. A newer version, or an unknown key or type (strict decoding, like the config), is **refused**: the run deploys nothing, leaves the file untouched and reports the reason once as a `_config` failure (ADR-0055). Only content that is not YAML at all still reads as empty and redeploys everything, with ADR-0051's no-refresh bootstrap.
 - A file without `version` is migrated on load; the next save writes the current format.
+- The current format is version 4: 1 introduced the field, 2 the `unrestored` map, 3 `possibly_running`, 4 the per-service `baselines`.
 - Hash keys inside the clone are stored relative to `repo_dir`, so a moved clone changes nothing. Files outside it keep absolute paths.
 - `state_dir` names the directory explicitly; it defaults to the parent of `repo_dir`, today's location.
 

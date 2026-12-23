@@ -455,7 +455,10 @@ func TestCurrentBaselines_IsACopy(t *testing.T) {
 	}
 	state := newEmptyState()
 	state.recordBaseline("web", map[string]ServiceBaseline{"app": {Containers: 1, Networks: []string{"web"}}}, time.Time{})
-	d.publishDeployed(state)
+	if err := saveDeployState(d.stateDir, state); err != nil {
+		t.Fatal(err)
+	}
+	d = New(Config{Runner: r, StateDir: d.stateDir})
 
 	d.CurrentBaselines()["web"].Services["app"].Networks[0] = "changed"
 	delete(d.CurrentBaselines()["web"].Services, "app")

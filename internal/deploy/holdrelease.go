@@ -47,6 +47,7 @@ func (d *Deployer) settleReleasedHold(ctx context.Context, prep stackPrep, state
 	state.release(name)
 	state.runsRecordedVersion(name)
 	state.recordRunningImages(name, running)
+	state.recordBaseline(name, d.readBaseline(ctx, prep.run), d.now())
 	if len(changes) == 0 {
 		return false, nil
 	}

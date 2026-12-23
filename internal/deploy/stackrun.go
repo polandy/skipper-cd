@@ -172,7 +172,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		cs.imageChanges = delta
 	}
 
-	d.recordStackSuccess(prep, state, deployStart, cs, running)
+	d.recordStackSuccess(prep, state, deployStart, cs, running, d.readBaseline(ctx, prep.run))
 	return nil
 }
 
@@ -237,6 +237,7 @@ func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *c
 		return nil
 	}
 	if errors.Is(err, errStillStarting) {
+		state.dropBaseline(run.stack.Name) // the new version is left running
 		return stillStartingError(run, err, healthCheckShortfall(run.stack, compose))
 	}
 	return d.rollBackFailedDeploy(ctx, run, compose, state, stage, err)
@@ -270,8 +271,8 @@ func (d *Deployer) stopOnDemandContainers(ctx context.Context, stack config.Stac
 	}
 }
 
-// recordStackSuccess records hashes, images and project dir (Invariant 2) and emits success; a nil running keeps the previous baseline.
-func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, deployStart time.Time, cs changeSet, running serviceImageByName) {
+// recordStackSuccess records hashes, images and project dir (Invariant 2) and emits success; a nil running or baseline keeps the previous one.
+func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, deployStart time.Time, cs changeSet, running serviceImageByName, baseline map[string]ServiceBaseline) {
 	name := prep.run.stack.Name
 	state.recordStack(name, prep.currentHashes)
 	state.runsRecordedVersion(name)
@@ -280,6 +281,7 @@ func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, dep
 		state.recordImages(name, prep.currentImages)
 	}
 	state.recordRunningImages(name, running)
+	state.recordBaseline(name, baseline, d.now())
 	state.recordProjectDir(name, prep.run.effectiveProjectDir())
 	state.markSettled(name)
 	metrics.LastDeployTimestamp.WithLabelValues(name).Set(float64(time.Now().Unix()))

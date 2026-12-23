@@ -69,6 +69,20 @@ func (d *Deployer) CurrentRunningImages() map[string]map[string]string {
 	return out
 }
 
+// CurrentBaselines returns a copy of what each stack ran when it was last applied; concurrent-safe.
+func (d *Deployer) CurrentBaselines() map[string]Baseline {
+	p := d.baselinesNow.Load()
+	if p == nil {
+		return map[string]Baseline{}
+	}
+	out := make(map[string]Baseline, len(*p))
+	for stack, b := range *p {
+		b.Services = cloneServices(b.Services)
+		out[stack] = b
+	}
+	return out
+}
+
 // effectiveStack resolves a stack by name from the discovered set, else the host config's list.
 func (d *Deployer) effectiveStack(cfg *config.Config, name string) (config.Stack, bool) {
 	if !cfg.StackDiscovery {

@@ -54,6 +54,7 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 	if err != nil {
 		return true, fmt.Errorf("self-heal up %q: %w", stack.Name, err)
 	}
+	d.recordHealedBaseline(ctx, run, state)
 	metrics.LastDeployTimestamp.WithLabelValues(stack.Name).Set(float64(time.Now().Unix()))
 	// No healed event: an up that exits 0 does not mean the stack came back.
 	return true, nil
@@ -82,6 +83,15 @@ func (d *Deployer) recordHealedImages(ctx context.Context, run stackRun, state *
 	if err := saveDeployState(d.stateDir, state); err != nil {
 		slog.Error("could not save the running images after self-heal", "stack", run.stack.Name, "err", err)
 	}
+}
+
+// recordHealedBaseline records, saves and publishes what a successful heal left running.
+func (d *Deployer) recordHealedBaseline(ctx context.Context, run stackRun, state *persistedState) {
+	state.recordBaseline(run.stack.Name, d.readBaseline(ctx, run), d.now())
+	if err := saveDeployState(d.stateDir, state); err != nil {
+		slog.Error("could not save deploy state", "err", err)
+	}
+	d.publishBaselines(state)
 }
 
 // deployedVersionRun returns the run that applies the recorded version; commit is the restored compose file's base, empty when the clone is used as is.
