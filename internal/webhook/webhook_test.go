@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
-	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/webhook"
@@ -29,7 +28,8 @@ func newTestConfig(t *testing.T, secret string) *config.Config {
 
 func TestHandler_RejectsNonPostRequests(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /webhook", webhook.Handler(context.Background(), newTestConfig(t, ""), newFakeTrigger()))
+	trigger := &fakeTrigger{}
+	mux.HandleFunc("POST /webhook", trigger.handler(context.Background(), newTestConfig(t, testSecret)))
 
 	req := httptest.NewRequest(http.MethodGet, "/webhook", nil)
 	rec := httptest.NewRecorder()
@@ -38,10 +38,12 @@ func TestHandler_RejectsNonPostRequests(t *testing.T) {
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("expected 405, got %d", rec.Code)
 	}
+	trigger.assertNotTriggered(t, rec)
 }
 
 func TestHandler_RejectsOversizedBody(t *testing.T) {
-	handler := webhook.Handler(context.Background(), newTestConfig(t, testSecret), newFakeTrigger())
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), newTestConfig(t, testSecret))
 
 	body := bytes.NewReader(make([]byte, webhook.MaxBodyBytes+1))
 	req := httptest.NewRequest(http.MethodPost, "/webhook", body)
@@ -51,12 +53,13 @@ func TestHandler_RejectsOversizedBody(t *testing.T) {
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("expected 413, got %d", rec.Code)
 	}
+	trigger.assertNotTriggered(t, rec)
 }
 
 func TestHandler_RejectsBodyReadFailure(t *testing.T) {
 	// A body read failure that is not a size limit is a bad request, not a deploy.
-	trigger := newFakeTrigger()
-	handler := webhook.Handler(context.Background(), newTestConfig(t, testSecret), trigger)
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), newTestConfig(t, testSecret))
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", iotest.ErrReader(errors.New("read error")))
 	rec := httptest.NewRecorder()
@@ -72,8 +75,8 @@ func TestHandler_RejectsBodyReadFailure(t *testing.T) {
 }
 
 func TestHandler_RejectsRequestWithoutSecret(t *testing.T) {
-	trigger := newFakeTrigger()
-	handler := webhook.Handler(context.Background(), newTestConfig(t, ""), trigger)
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), newTestConfig(t, ""))
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewBufferString("{}"))
 	rec := httptest.NewRecorder()
@@ -89,7 +92,8 @@ func TestHandler_AcceptsRequestWithValidSignature(t *testing.T) {
 	secret := "supersecret"
 	body := []byte(`{"ref":"refs/heads/master"}`)
 
-	handler := webhook.Handler(context.Background(), newTestConfig(t, secret), newFakeTrigger())
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), newTestConfig(t, secret))
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewBuffer(body))
 	req.Header.Set("X-Gitea-Signature", computeSignature(body, secret))
@@ -99,13 +103,15 @@ func TestHandler_AcceptsRequestWithValidSignature(t *testing.T) {
 	if rec.Code != http.StatusAccepted {
 		t.Errorf("expected 202, got %d", rec.Code)
 	}
+	trigger.assertTriggered(t)
 }
 
 func TestHandler_AcceptsRequestWithHubSignature256(t *testing.T) {
 	secret := "supersecret"
 	body := []byte(`{"ref":"refs/heads/master"}`)
 
-	handler := webhook.Handler(context.Background(), newTestConfig(t, secret), newFakeTrigger())
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), newTestConfig(t, secret))
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewBuffer(body))
 	req.Header.Set("X-Hub-Signature-256", "sha256="+computeSignature(body, secret))
@@ -115,10 +121,12 @@ func TestHandler_AcceptsRequestWithHubSignature256(t *testing.T) {
 	if rec.Code != http.StatusAccepted {
 		t.Errorf("expected 202, got %d", rec.Code)
 	}
+	trigger.assertTriggered(t)
 }
 
 func TestHandler_RejectsRequestWithInvalidSignature(t *testing.T) {
-	handler := webhook.Handler(context.Background(), newTestConfig(t, "supersecret"), newFakeTrigger())
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), newTestConfig(t, "supersecret"))
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewBufferString("{}"))
 	req.Header.Set("X-Gitea-Signature", "invalidsignature")
@@ -128,10 +136,12 @@ func TestHandler_RejectsRequestWithInvalidSignature(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("expected 401, got %d", rec.Code)
 	}
+	trigger.assertNotTriggered(t, rec)
 }
 
 func TestHandler_RejectsMissingSignatureWhenSecretIsConfigured(t *testing.T) {
-	handler := webhook.Handler(context.Background(), newTestConfig(t, "supersecret"), newFakeTrigger())
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), newTestConfig(t, "supersecret"))
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewBufferString("{}"))
 	rec := httptest.NewRecorder()
@@ -140,54 +150,53 @@ func TestHandler_RejectsMissingSignatureWhenSecretIsConfigured(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("expected 401, got %d", rec.Code)
 	}
+	trigger.assertNotTriggered(t, rec)
 }
 
-// fakeTrigger records SyncAndDeployAll calls; the channel lets tests wait for the deploy goroutine.
+// fakeTrigger is the deployer and the launcher: launch runs the deploy before the handler returns, so both records are settled when a test reads them.
 type fakeTrigger struct {
-	called chan context.Context
-}
-
-func newFakeTrigger() *fakeTrigger {
-	return &fakeTrigger{called: make(chan context.Context, 1)}
+	launched []string          // names passed to launch
+	runs     []context.Context // contexts of the SyncAndDeployAll calls
 }
 
 func (f *fakeTrigger) SyncAndDeployAll(ctx context.Context, _ *config.Config) {
-	select {
-	case f.called <- ctx:
-	default:
-	}
+	f.runs = append(f.runs, ctx)
 }
 
-// assertTriggered returns the context the deploy run was started with.
+func (f *fakeTrigger) launch(name string, fn func()) {
+	f.launched = append(f.launched, name)
+	fn()
+}
+
+// handler returns the webhook handler wired to f.
+func (f *fakeTrigger) handler(runCtx context.Context, cfg *config.Config) http.HandlerFunc {
+	return webhook.HandlerWithLauncher(runCtx, cfg, f, f.launch)
+}
+
+// assertTriggered returns the context of the one deploy run.
 func (f *fakeTrigger) assertTriggered(t *testing.T) context.Context {
 	t.Helper()
-	select {
-	case ctx := <-f.called:
-		return ctx
-	case <-time.After(2 * time.Second):
-		t.Fatal("expected deploy to be triggered")
-		return nil
+	if len(f.launched) != 1 || f.launched[0] != "webhook-deploy" || len(f.runs) != 1 {
+		t.Fatalf("launched %v with %d deploy runs, want one webhook-deploy", f.launched, len(f.runs))
 	}
+	return f.runs[0]
 }
 
-// assertNotTriggered needs no timing window: anything but 202 returns before the goroutine starts.
 func (f *fakeTrigger) assertNotTriggered(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
-	if rec.Code == http.StatusAccepted {
-		t.Fatal("expected deploy NOT to be triggered, handler answered 202")
+	if len(f.launched) != 0 {
+		t.Errorf("launched %v, want nothing", f.launched)
 	}
-	select {
-	case <-f.called:
-		t.Fatal("expected deploy NOT to be triggered")
-	default:
+	if body := rec.Body.String(); strings.Contains(body, "deploy triggered") {
+		t.Errorf("response claims a deploy: %q", body)
 	}
 }
 
 func TestHandler_TriggersDeployForConfiguredBranch(t *testing.T) {
 	cfg := newTestConfig(t, testSecret)
 	cfg.Branch = "main"
-	trigger := newFakeTrigger()
-	handler := webhook.Handler(context.Background(), cfg, trigger)
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), cfg)
 
 	rec := httptest.NewRecorder()
 	handler(rec, signedPost(`{"ref":"refs/heads/main"}`))
@@ -201,8 +210,8 @@ func TestHandler_TriggersDeployForConfiguredBranch(t *testing.T) {
 func TestHandler_IgnoresPushToOtherBranch(t *testing.T) {
 	cfg := newTestConfig(t, testSecret)
 	cfg.Branch = "main"
-	trigger := newFakeTrigger()
-	handler := webhook.Handler(context.Background(), cfg, trigger)
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), cfg)
 
 	rec := httptest.NewRecorder()
 	handler(rec, signedPost(`{"ref":"refs/heads/feature/foo"}`))
@@ -217,8 +226,8 @@ func TestHandler_TriggersDeployWhenPayloadHasNoRef(t *testing.T) {
 	// Manual curl or non-push payloads carry no ref — deploy to be safe.
 	cfg := newTestConfig(t, testSecret)
 	cfg.Branch = "main"
-	trigger := newFakeTrigger()
-	handler := webhook.Handler(context.Background(), cfg, trigger)
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), cfg)
 
 	rec := httptest.NewRecorder()
 	handler(rec, signedPost(`{}`))
@@ -232,8 +241,8 @@ func TestHandler_TriggersDeployWhenPayloadHasNoRef(t *testing.T) {
 func TestHandler_TriggersDeployWhenBodyIsNotJSON(t *testing.T) {
 	cfg := newTestConfig(t, testSecret)
 	cfg.Branch = "main"
-	trigger := newFakeTrigger()
-	handler := webhook.Handler(context.Background(), cfg, trigger)
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(context.Background(), cfg)
 
 	rec := httptest.NewRecorder()
 	handler(rec, signedPost("not json"))
@@ -262,8 +271,8 @@ func signedPost(body string) *http.Request {
 func TestHandler_RunsTheDeployUnderTheGivenContext(t *testing.T) {
 	cfg := newTestConfig(t, testSecret)
 	runCtx, cancel := context.WithCancel(context.Background())
-	trigger := newFakeTrigger()
-	handler := webhook.Handler(runCtx, cfg, trigger)
+	trigger := &fakeTrigger{}
+	handler := trigger.handler(runCtx, cfg)
 
 	handler(httptest.NewRecorder(), signedPost(`{"ref":"refs/heads/main"}`))
 	got := trigger.assertTriggered(t)

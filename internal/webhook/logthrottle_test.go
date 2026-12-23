@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/metrics"
+	"github.com/polandy/skipper-cd/internal/safego"
 	dto "github.com/prometheus/client_model/go"
 )
 
@@ -36,7 +37,7 @@ func TestHandler_BadSignatureBurstLogsAtMostTheLimit(t *testing.T) {
 
 	clock := time.Unix(1000, 0)
 	h := newHandler(context.Background(), &config.Config{WebhookSecret: "s"}, noTrigger{},
-		newLogThrottle(func() time.Time { return clock }, 3, time.Minute))
+		newLogThrottle(func() time.Time { return clock }, 3, time.Minute), safego.Go)
 
 	before := signatureRejections(t)
 	const burst = 20

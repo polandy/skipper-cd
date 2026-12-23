@@ -84,8 +84,16 @@ func TestE2E_InvalidSignatureRejected(t *testing.T) {
 	es.awaitStreamReady("web")
 
 	s.setStackImage("web", "1.26")
+	const received = "skipper_webhooks_received_total"
+	before, ok := metricValue(s.metricsBody(), received)
+	if !ok {
+		t.Fatalf("%s is not exposed", received)
+	}
 	if code := s.sendWebhookRaw("refs/heads/main", "deadbeef"); code != http.StatusUnauthorized {
 		t.Fatalf("webhook status = %d, want 401", code)
+	}
+	if after, ok := metricValue(s.metricsBody(), received); !ok || after != before {
+		t.Fatalf("%s rose from %v to %v: the forged webhook was processed", received, before, after)
 	}
 	if v, ok := metricValue(s.metricsBody(), `skipper_webhooks_rejected_total{reason="signature"}`); !ok || v != 1 {
 		t.Fatalf("skipper_webhooks_rejected_total{signature} = %v (ok=%v), want 1", v, ok)
