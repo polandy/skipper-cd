@@ -5,9 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,11 +29,20 @@ import (
 type fakeGraph struct {
 	changed []string
 	err     error
+	// failOn names the one call that returns err: head, prefix, files or "ancestor of <commit>".
+	failOn string
+}
+
+func (g fakeGraph) fail(call string) error {
+	if g.failOn != call {
+		return nil
+	}
+	return g.err
 }
 
 var fakeHistory = []string{"aaa1", "bbb1", "bbb2"}
 
-func (g fakeGraph) HeadCommitSHA(context.Context) (string, error) { return "bbb2", g.err }
+func (g fakeGraph) HeadCommitSHA(context.Context) (string, error) { return "bbb2", g.fail("head") }
 
 func (g fakeGraph) CommitsWithPrefix(_ context.Context, prefix string) ([]string, error) {
 	var out []string
@@ -38,19 +51,19 @@ func (g fakeGraph) CommitsWithPrefix(_ context.Context, prefix string) ([]string
 			out = append(out, sha)
 		}
 	}
-	return out, nil
+	return out, g.fail("prefix")
 }
 
 func (g fakeGraph) FilesChangedBy(_ context.Context, sha string) ([]string, error) {
 	if sha != "aaa1" {
 		return nil, errors.New("unexpected commit " + sha)
 	}
-	return g.changed, nil
+	return g.changed, g.fail("files")
 }
 
 func (g fakeGraph) IsAncestor(_ context.Context, sha, of string) (bool, error) {
 	i, j := slices.Index(fakeHistory, sha), slices.Index(fakeHistory, of)
-	return i >= 0 && j >= 0 && i <= j, nil
+	return i >= 0 && j >= 0 && i <= j, g.fail("ancestor of " + of)
 }
 
 type fakeDeployed struct {
@@ -149,6 +162,16 @@ func TestCommitStatusReader_Lookup(t *testing.T) {
 			},
 			state:  commitstatus.Deploying,
 			stacks: []commitstatus.Stack{{Stack: "web", State: commitstatus.Deploying}},
+		},
+		{
+			name:    "a deploy that ended is not deploying",
+			changed: []string{webCompose},
+			arrange: func(r *commitStatusReader) {
+				r.history.Add(events.DeployEvent{Stack: "web", Status: events.StatusDeploying})
+				r.history.Add(events.DeployEvent{Stack: "web", Status: events.StatusFailed})
+			},
+			state:  commitstatus.Pending,
+			stacks: []commitstatus.Stack{{Stack: "web", State: commitstatus.Pending}},
 		},
 		{
 			name:    "vars_file touches every stack and a heal does not hide the failure",
@@ -265,11 +288,55 @@ func TestCommitStatusReader_UnresolvedPrefix(t *testing.T) {
 	if !errors.As(err, &ambiguous) || !slices.Equal(ambiguous.Matches, []string{"bbb2", "bbb1"}) {
 		t.Errorf("ambiguous prefix err = %v, want both bbb commits", err)
 	}
+}
 
+func TestCommitStatusReader_GitErrors(t *testing.T) {
 	unreadable := errors.New("no clone")
-	r.graph = fakeGraph{err: unreadable}
-	if _, err = r.lookup(context.Background(), "aaa"); !errors.Is(err, unreadable) {
-		t.Errorf("unreadable clone err = %v, want %v", err, unreadable)
+	deployed := fakeDeployed{lastRun: &deploy.RunResult{Head: "bbb2"}, bases: map[string]string{"web": "bbb1"}}
+
+	// "ancestor of bbb2" asks about the last run, "ancestor of bbb1" about the stack's base.
+	for _, call := range []string{"head", "prefix", "files", "ancestor of bbb2", "ancestor of bbb1"} {
+		t.Run(call, func(t *testing.T) {
+			graph := fakeGraph{changed: []string{"/r/web/docker-compose.yml"}, err: unreadable, failOn: call}
+
+			_, err := newCommitReader(graph, deployed).lookup(context.Background(), "aaa")
+
+			if !errors.Is(err, unreadable) {
+				t.Errorf("err = %v, want %v", err, unreadable)
+			}
+		})
+	}
+}
+
+// Nothing is recorded for a stack that never deployed, so the clone's compose file has to name its inputs.
+func TestCommitStatusReader_UnrecordedComposeReferences(t *testing.T) {
+	base := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(base, "web", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	write("docker-compose.yml", "include:\n  - extra.yml\nservices:\n  app:\n    build: ./app\n")
+	included := write("extra.yml", "services: {}\n")
+	dockerfile := write("app/Dockerfile", "FROM scratch\n")
+
+	for name, changed := range map[string]string{"Dockerfile": dockerfile, "included file": included} {
+		t.Run(name, func(t *testing.T) {
+			r := newCommitReader(fakeGraph{changed: []string{changed}}, fakeDeployed{lastRun: &deploy.RunResult{Head: "bbb2"}})
+			r.cfg.StacksBaseDir = base
+
+			got, err := r.lookup(context.Background(), "aaa")
+
+			want := []commitstatus.Stack{{Stack: "web", State: commitstatus.Failed}}
+			if err != nil || got.State != commitstatus.Failed || !reflect.DeepEqual(got.Stacks, want) {
+				t.Errorf("lookup = %+v, %v, want web failed", got, err)
+			}
+		})
 	}
 }
 
@@ -284,5 +351,37 @@ func TestRegisterCommitRoute_ServesTheLookup(t *testing.T) {
 	const want = `{"commit":"ccccccc","state":"unknown","head":"bbb2","stacks":[]}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
 		t.Errorf("GET commit = %d %s, want 200 %s", rec.Code, got, want)
+	}
+}
+
+func TestRegisterCommitRoute_CapsConcurrentLookups(t *testing.T) {
+	var calls atomic.Int32
+	entered, release := make(chan struct{}), make(chan struct{})
+	mux := http.NewServeMux()
+	registerCommitRoute(mux, func(context.Context, string) (commitstatus.Status, error) {
+		if calls.Add(1) <= maxCommitLookups {
+			entered <- struct{}{}
+			<-release
+		}
+		return commitstatus.Status{}, nil
+	})
+	serve := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/commits/ccccccc", nil))
+		return rec
+	}
+	var held sync.WaitGroup
+	for range maxCommitLookups {
+		held.Go(func() { serve() })
+		<-entered
+	}
+
+	rec := serve()
+	close(release)
+	held.Wait()
+
+	const want = `{"error":"too many concurrent commit lookups; retry shortly"}`
+	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusTooManyRequests || got != want || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("lookup over the cap = %d %s (Retry-After %q), want 429 %s", rec.Code, got, rec.Header().Get("Retry-After"), want)
 	}
 }
