@@ -389,6 +389,12 @@ func TestPending_FailedWriteIsLoggedAsError(t *testing.T) {
 	if !strings.Contains(log, "could not save pending changes") {
 		t.Errorf("log = %q, want the failed write", log)
 	}
+
+	if err := os.Remove(filepath.Join(env.stateDir, pendingFileName)); err != nil {
+		t.Fatal(err)
+	}
+	env.run()
+	pendingRecord(t, env.newDeployer(), "app")
 }
 
 func TestPending_UnchangedRecordsAreNotRewritten(t *testing.T) {
@@ -423,6 +429,7 @@ func TestPending_HeldReadCutShortByShutdownIsNotCached(t *testing.T) {
 	env := newHeldEnv(t)
 	env.failStart = true
 	env.run("signal")
+	env.d.clearPending("signal") // a held stack without a record, as after an upgrade
 	ctx, cancel := context.WithCancel(context.Background())
 	reader := &countingReader{fakeCommitReader: env.reader}
 	env.d.commitReader = &cancellingReader{countingReader: reader, cancel: cancel}
@@ -433,4 +440,150 @@ func TestPending_HeldReadCutShortByShutdownIsNotCached(t *testing.T) {
 		t.Fatal("no git read recorded, the held branch was not reached")
 	}
 	assertNoPending(t, env.d, "signal")
+}
+
+func TestPending_FailingRunRecordsTheHoldAtOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind  string
+		fail        func(*heldEnv)
+		pausedFirst bool
+	}{
+		{"new version failed", PendingHeld, func(env *heldEnv) { env.failStart = true }, false},
+		{"failed before start", PendingRetrying, func(env *heldEnv) { env.failPull = true }, false},
+		{"paused before", PendingHeld, func(env *heldEnv) { env.failStart = true }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newHeldEnv(t)
+			env.reader.diffs = map[string]string{env.composePath: "+    image: signal:2\n"}
+			if tc.pausedFirst {
+				env.d.autosync = autosync.NewController(off(), nil)
+				env.run("signal")
+				pendingRecord(t, env.d, "signal")
+				env.d.autosync = autosync.NewController(nil, nil)
+			}
+			tc.fail(env)
+			env.run("signal")
+
+			p := pendingRecord(t, env.d, "signal")
+			if p.Kind != tc.kind || p.Base != "old-sha" || p.Diffs["signal/docker-compose.yml"] == "" {
+				t.Errorf("record = %+v, want %s with base old-sha and the diff", p, tc.kind)
+			}
+			want := []events.ServiceImageChange{{Service: "app", Old: "", New: "signal:2"}}
+			if !slices.Equal(p.ImageChanges, want) {
+				t.Errorf("ImageChanges = %+v, want %+v", p.ImageChanges, want)
+			}
+		})
+	}
+}
+
+func TestPending_DeployCutShortByShutdownRecordsNoHold(t *testing.T) {
+	env := newHeldEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	env.runner.failFn = func(_ string, args []string) error {
+		if isDeployUp(args) {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	}
+
+	env.d.DeployAllStacks(ctx, env.cfg)
+
+	assertCommandCalled(t, env.runner.calls, "up")
+	assertNoPending(t, env.d, "signal")
+}
+
+func TestPending_HeldRecordFromAFailedReadIsReadAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		corrupt, mend func(*flakyReader)
+	}{
+		{"diff", func(r *flakyReader) { r.diffErr = errors.New("git diff failed") }, func(r *flakyReader) { r.diffErr = nil }},
+		{"commit log", func(r *flakyReader) { r.commitErr = errors.New("git log failed") }, func(r *flakyReader) { r.commitErr = nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newHeldEnv(t)
+			env.reader.diffs = map[string]string{env.composePath: "+    image: signal:2\n"}
+			env.reader.commits = map[string][]events.CommitInfo{env.composePath: {{SHA: "c1"}}}
+			reader := &flakyReader{fakeCommitReader: env.reader}
+			env.d.commitReader = reader
+			env.failStart = true
+			tc.corrupt(reader)
+			env.run("signal")
+			env.run("signal")
+			broken := pendingRecord(t, env.d, "signal")
+
+			tc.mend(reader)
+			env.run("signal")
+
+			p := pendingRecord(t, env.d, "signal")
+			if p.Kind != PendingHeld || p.Commit != "c1" || p.Diffs["signal/docker-compose.yml"] == "" {
+				t.Errorf("record = %+v (was %+v), want held with commit c1 and the diff", p, broken)
+			}
+			reads := len(reader.reads)
+			env.run("signal")
+			if len(reader.reads) != reads {
+				t.Errorf("git reads grew after a complete read: %v", reader.reads[reads:])
+			}
+		})
+	}
+}
+
+// flakyReader fails diffs or commit logs on demand and records both.
+type flakyReader struct {
+	*fakeCommitReader
+	diffErr error
+	reads   []string
+}
+
+func (r *flakyReader) DiffSinceCommit(ctx context.Context, commit, path string) (string, error) {
+	r.reads = append(r.reads, "diff "+path)
+	if r.diffErr != nil {
+		return "", r.diffErr
+	}
+	return r.fakeCommitReader.DiffSinceCommit(ctx, commit, path)
+}
+
+func (r *flakyReader) CommitsSinceCommit(ctx context.Context, commit string, paths []string) ([]events.CommitInfo, error) {
+	r.reads = append(r.reads, "log "+strings.Join(paths, " "))
+	return r.fakeCommitReader.CommitsSinceCommit(ctx, commit, paths)
+}
+
+func TestPending_DiscoveryDropsRecordsOfStacksItNoLongerDeploys(t *testing.T) {
+	for name, override := range map[string]config.Stack{
+		"disabled":      {Name: "wip", Disabled: true},
+		"misconfigured": {Name: "wip", DeployHealthCheck: &config.HealthCheck{URL: "notaurl"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repoDir, cfg := discoveryRepo(t, []string{"alpha", "wip"}, nil)
+			d, _, _ := discoveryDeployer(t, repoDir)
+			d.autosync, d.queue = autosync.NewController(off(), nil), autosync.NewQueue()
+			d.DeployAllStacks(context.Background(), cfg)
+			pendingRecord(t, d, "wip")
+
+			cfg.Stacks = []config.Stack{override}
+			d.DeployAllStacks(context.Background(), cfg)
+
+			pendingRecord(t, d, "alpha")
+			assertNoPending(t, d, "wip")
+		})
+	}
+}
+
+func TestPending_DiscoveryOfZeroStacksDropsNothing(t *testing.T) {
+	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, nil)
+	d, _, _ := discoveryDeployer(t, repoDir)
+	d.autosync, d.queue = autosync.NewController(off(), nil), autosync.NewQueue()
+	d.DeployAllStacks(context.Background(), cfg)
+	pendingRecord(t, d, "alpha")
+
+	if err := os.RemoveAll(filepath.Join(cfg.StacksBaseDir, "alpha")); err != nil {
+		t.Fatal(err)
+	}
+	log := captureLogAt(t, slog.LevelWarn, func(*testing.T) { d.DeployAllStacks(context.Background(), cfg) })
+
+	if !strings.Contains(log, "no stacks discovered") {
+		t.Fatalf("log = %q, want the zero-stack run", log)
+	}
+	pendingRecord(t, d, "alpha")
 }
