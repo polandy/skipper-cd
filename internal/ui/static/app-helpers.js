@@ -336,6 +336,9 @@ function filterEmptyText(query, chips) {
   return 'Nothing matches' + (parts.length ? ' ' + parts.join(' and ') : '') + '.';
 }
 
+// The phone breakpoint; keep in step with the 700px media queries in app.css.
+const PHONE_QUERY = '(max-width: 700px)';
+
 // The icon registry (K18): inner SVG content on a 24×24 grid, named <group>-<meaning>; the two worst terminal states share the warning triangle by design (T3.14).
 const ICONS = Object.freeze({
   'status-success': '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -2065,6 +2068,7 @@ if (typeof module !== 'undefined' && module.exports) {
     EMPTY_STATES,
     filterEmptyText,
     statusIcon,
+    PHONE_QUERY,
     ICONS,
     iconHTML,
     auditStatusLabel,

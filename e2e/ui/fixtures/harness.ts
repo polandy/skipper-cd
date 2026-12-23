@@ -174,6 +174,8 @@ export interface StartOptions {
   commitAuthor?: CommitIdentity;
   /** Extra env for the stub docker (e.g. STUB_DOCKER_FAIL_NTH_UP, STUB_DOCKER_ECHO=<line>). */
   stubEnv?: Record<string, string>;
+  /** One more line in the stub's `compose logs` backlog. Maske T. */
+  logBacklogLine?: string;
   /** Stacks with a `deploy_health_check:` (timeout_seconds: 1, no url); a failing rollback `up` then drives `rolled_back_unhealthy`. */
   healthCheck?: string[];
   /** Readiness before start() resolves: 'deployed' (default: healthy, startup deploys settled in state.yaml) or 'listening' (HTTP responds; for a failing startup deploy that keeps /healthz 503). */
@@ -740,6 +742,7 @@ export class Skipper {
       STUB_DOCKER_UI: "1", // enables the stub's orphan/logs/compose-ps branches
       STUB_DOCKER_PS_DIR: healthDir,
       STUB_DOCKER_ORPHANS_DIR: orphansDir,
+      STUB_DOCKER_LOG_EXTRA: opts.logBacklogLine ?? "",
       ...opts.stubEnv,
     };
     const proc = spawn(skipperBinPath(), ["-config", cfgPath], {

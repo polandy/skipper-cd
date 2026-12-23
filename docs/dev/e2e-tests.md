@@ -1209,6 +1209,28 @@ multi-service subset keep `<stack>-1  | `). Behaviour-only (no snapshot).
   does not retry a non-2xx — and the live/pause pill must follow it: `.dead`,
   labelled `closed`, and inert, so a click cannot put `live · streaming` back on
   a stream that is gone.
+- **UT9 — A log opens wrapped.** At desktop size the wrap button starts pressed
+  and a 400-character backlog line (start option `logBacklogLine`) makes neither
+  the body nor the detail panel scroll sideways. The panel stays inline. The
+  button then unpresses and the line drops to a smaller height.
+- **UT10 — On a phone the log opens full screen.** At 390×844 the panel covers
+  the viewport with the focus on its full-screen button, which reads
+  `Close full screen`, shows a `×` and has no pressed state. The button, or one `Esc`, closes the panel, leaves the
+  stack detail open and focuses the Logs action; still so after turning the
+  device. With a search open the first `Esc` closes only the search. The head
+  does not move while the body scrolls, and with the stream paused the last line
+  ends above the foot.
+- **UT11 — Controls are at least 44 px on touch.** With `hasTouch` at 390×844
+  each of the nine head controls of a two-service stack measures 44×44 or more.
+- **UT12 — The open log does not widen the page.** A long stack name and a long
+  line at 320×640, 360×800, 390×844 and 1194×834: no page scroll sideways and no
+  element of the panel past the viewport.
+- **UT13 — The hook log on a phone.** At 390×844 a running hook's log opens
+  full screen and wrapped; its full-screen button closes it and focuses the
+  hook's logs icon again.
+- **UT14 — The inline log on a touch tablet.** With `hasTouch` at 1194×834 the
+  panel stays inline and neither the page nor any element of it passes the
+  viewport.
 
 ### 4.22 UI — Maske U: Deploy hooks (ADR-0038)
 
@@ -2826,6 +2848,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UT4** | in-log type-to-search | `ut-container-logs.spec.ts` |
 | **UT7** | per-service filter | `ut-container-logs.spec.ts` |
 | **UT8** | a refused stream | `ut-container-logs.spec.ts` |
+| **UT9** | a log opens wrapped | `ut-container-logs.spec.ts` |
+| **UT10** | on a phone the log opens full screen | `ut-container-logs.spec.ts` |
+| **UT11** | 44 px controls on touch | `ut-container-logs.spec.ts` |
+| **UT12** | the open log does not widen the page | `ut-container-logs.spec.ts` |
+| **UT13** | the hook log on a phone | `ut-container-logs.spec.ts` |
+| **UT14** | the inline log on a touch tablet | `ut-container-logs.spec.ts` |
 | **UU1** | hooks badge + panel | `uu-hooks.spec.ts` |
 | **UU2** | hook output attributed in the log | `uu-hooks.spec.ts` |
 | **UU3** | running-hook phase + inline log | `uu-hooks.spec.ts` |

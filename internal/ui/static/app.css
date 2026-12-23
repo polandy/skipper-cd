@@ -1101,6 +1101,9 @@
   /* Touch: every free-standing button and tab is 44px; dense .btn[data-size="sm"] keeps the 24px ::after above. */
   @media (pointer: coarse) {
     .btn:not([data-size="sm"]), .dp-tab { min-height: 44px; min-width: 44px; }
+    /* The log head is free-standing; scoped to .clog-head because the Logs view shares .clog-live. */
+    .clog-head .btn[data-size="sm"], .clog-head .clog-tail button, .clog-head .clog-live { min-width: 44px; min-height: 44px; }
+    .clog-head .clog-live { justify-content: center; }
   }
 
   /* Landing flash: a temporary pulse on the row a jump lands on, leaving no persistent state. */
@@ -3005,6 +3008,9 @@
   .clog-live.dead { color: var(--text-muted); border-color: var(--border-lit); background: transparent; cursor: default; }
   .clog-live.dead .clog-dot { background: var(--danger); animation: none; }
 
+  @media (max-width: 700px) {
+    .clog-head .clog-title { flex-wrap: wrap; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  }
 
   .clog-tail { display: inline-flex; border: 1px solid var(--border-lit); border-radius: var(--r-md); overflow: hidden; }
   .clog-tail button { font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 500;
