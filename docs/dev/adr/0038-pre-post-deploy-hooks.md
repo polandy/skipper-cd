@@ -60,8 +60,8 @@ stacks:
   *anything after `up` that fails, rolls back* (as far as the stack's `rollback`
   policy allows, ADR-0050). The one exception is a readiness wait that runs out
   while containers are still starting: the deploy is `failed` and held, without
-  a rollback (ADR-0072). Without `deploy_health_check` the restore `up` runs
-  without a readiness wait.
+  a rollback (ADR-0072). Without a health gate the restore `up` runs without a
+  readiness wait.
   Post hooks are not re-run against the restored version.
 
 Each entry is one `sh -c` command line run **through `command.Runner`**, so

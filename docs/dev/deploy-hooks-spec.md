@@ -220,9 +220,10 @@ of skipped/self-heal/rollback runs (they never execute — nothing to show).
    rollback conditional on an unrelated `deploy_health_check` block would give post
    hooks two different meanings for no benefit and surprise the user who wrote a
    validation expecting it to matter. So: any post-`up` failure (probe *or*
-   post_deploy hook) takes the rollback path; without `deploy_health_check` the restore
+   post_deploy hook) takes the rollback path; without a health gate the restore
    `up` runs without a readiness wait. One
-   mental model: *everything after `up` that fails, rolls back.* The one
+   mental model: *everything after `up` that fails, rolls back* (as far as the
+   stack's `rollback` policy allows, ADR-0050). The one
    exception is a readiness wait that runs out while containers are still
    starting: the deploy is `failed` and held, without a rollback (ADR-0072).
 
