@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,6 +37,7 @@ type sinkEnv struct {
 	source    *fakeDeviationSource
 	stacks    []config.Stack
 	published int
+	pending   bool
 	logs      *bytes.Buffer
 	sink      func(context.Context, health.Snapshot)
 }
@@ -53,6 +55,7 @@ func newSinkEnv(t *testing.T, seed map[string]deviation.Deviation, names ...stri
 	}
 	env.check = &deviationCheck{
 		cfg:       &config.Config{},
+		pending:   func() bool { return env.pending },
 		stacks:    func() []config.Stack { return env.stacks },
 		source:    func() deviationSource { return env.source },
 		tracker:   deviation.NewTracker(seed),
@@ -206,8 +209,9 @@ func TestDeviationSink_ForgetsAStackThatIsNoLongerChecked(t *testing.T) {
 			if env.published != 1 {
 				t.Errorf("published = %d, want 1", env.published)
 			}
-			if !strings.Contains(env.logs.String(), `msg="stack runs as deployed again" stack=web by_apply=true`) {
-				t.Errorf("logs = %s, want the cleared line", env.logs)
+			want := `level=INFO msg="stack is no longer compared, its deviation is cleared" stack=web`
+			if !strings.Contains(env.logs.String(), want) || strings.Contains(env.logs.String(), "as deployed again") {
+				t.Errorf("logs = %s, want only %s", env.logs, want)
 			}
 		})
 	}
@@ -228,13 +232,72 @@ func TestDeviationSink_ForgetsTheCountOfAStackThatLeftTheSet(t *testing.T) {
 	}
 }
 
-func TestDeviationSink_AnEmptyStackSetForgetsNothing(t *testing.T) {
+func TestDeviationSink_AnUndiscoveredStackSetForgetsNothing(t *testing.T) {
 	env := newSinkEnv(t, seeded("web"))
+	env.pending = true
 
 	env.poll(health.Snapshot{})
 
 	if _, ok := env.check.tracker.Current()["web"]; !ok || env.published != 0 {
 		t.Errorf("deviation kept = %v, published = %d; want the seed kept before discovery", ok, env.published)
+	}
+}
+
+func TestDeviationSink_AnEmptyStackSetForgetsEveryStack(t *testing.T) {
+	env := newSinkEnv(t, seeded("web"))
+	metrics.StackDeviation.WithLabelValues("web").Set(1)
+
+	env.poll(health.Snapshot{})
+
+	if len(env.check.tracker.Current()) != 0 || env.published != 1 {
+		t.Errorf("current = %v, published = %d; want every stack parked and forgotten", env.check.tracker.Current(), env.published)
+	}
+	if _, ok := deviationGauge(t, "web"); ok {
+		t.Error("want the gauge label gone")
+	}
+}
+
+func TestStackViews_DiscoveryPendingOnlyBeforeTheFirstDiscovery(t *testing.T) {
+	ref := &deployerRef{}
+	ref.set(deploy.New(deploy.Config{}))
+
+	if !(stackViews{cfg: &config.Config{StackDiscovery: true}, deployer: ref}).discoveryPending() {
+		t.Error("discovery has not run: want pending")
+	}
+	if (stackViews{cfg: &config.Config{}, deployer: ref}).discoveryPending() {
+		t.Error("a static stack list is known at once, even when empty")
+	}
+}
+
+func TestDeviationSink_AFailedSaveIsLoggedAndStillPublished(t *testing.T) {
+	env := newSinkEnv(t, nil, "web")
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.check.statePath = filepath.Join(blocker, "deviation.yaml")
+
+	env.poll(changedSnapshot("web"))
+	env.poll(changedSnapshot("web"))
+
+	want := `level=ERROR msg="could not save the deviation state" path=` + env.check.statePath
+	if !strings.Contains(env.logs.String(), want) || env.published != 1 {
+		t.Errorf("published = %d, logs = %s; want %s", env.published, env.logs, want)
+	}
+}
+
+func TestDeviationSink_WorksWithoutAUI(t *testing.T) {
+	env := newSinkEnv(t, nil, "web")
+	env.check.republish = nil
+
+	env.poll(changedSnapshot("web"))
+	env.poll(changedSnapshot("web"))
+
+	if v, ok := deviationGauge(t, "web"); !ok || v != 1 {
+		t.Errorf("gauge = %v, %v; want 1", v, ok)
+	}
+	if saved := deviation.Load(env.check.statePath)["web"]; len(saved.Items) != 1 {
+		t.Errorf("saved = %+v, want one item", saved)
 	}
 }
 
@@ -267,24 +330,43 @@ func TestDeviationSink_LogsAClearByTheContainersMatchingAgain(t *testing.T) {
 	}
 }
 
-func TestNewDeviationTracker_SeedsTheGauge(t *testing.T) {
-	dir := t.TempDir()
-	if err := deviation.Save(filepath.Join(dir, "deviation.yaml"), seeded("seeded")); err != nil {
-		t.Fatal(err)
-	}
-	metrics.StackDeviation.DeleteLabelValues("seeded")
-
-	tracker := newDeviationTracker(&config.Config{}, dir)
-
-	if _, ok := tracker.Current()["seeded"]; !ok {
-		t.Error("want the saved deviation")
-	}
-	if v, ok := deviationGauge(t, "seeded"); !ok || v != 1 {
-		t.Errorf("gauge = %v, %v; want 1", v, ok)
-	}
+func TestNewDeviationTracker_SeedsOnlyWhenAPollWillRun(t *testing.T) {
 	off := false
-	if got := newDeviationTracker(&config.Config{DeviationCheck: config.DeviationCheck{Enabled: &off}}, dir); got != nil {
-		t.Error("want no tracker while the check is off")
+	target := []config.NotificationTarget{{URL: "http://localhost:1"}}
+	for name, tc := range map[string]struct {
+		ui, alwaysPolled, want bool
+		interval               int
+		targets                []config.NotificationTarget
+		enabled, notify        *bool
+	}{
+		"ui":                  {ui: true, interval: 30, want: true},
+		"self-heal or watch":  {alwaysPolled: true, interval: 30, want: true},
+		"notification target": {targets: target, interval: 30, want: true},
+		"interval 0":          {ui: true, alwaysPolled: true, targets: target},
+		"no consumer":         {interval: 30},
+		"notify: false":       {interval: 30, targets: target, notify: &off},
+		"enabled: false":      {ui: true, interval: 30, enabled: &off},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := deviation.Save(filepath.Join(dir, "deviation.yaml"), seeded("seeded")); err != nil {
+				t.Fatal(err)
+			}
+			metrics.StackDeviation.DeleteLabelValues("seeded")
+			cfg := uiConfig(tc.ui)
+			cfg.RuntimeHealthPollIntervalSeconds = ptr(tc.interval)
+			cfg.Notifications = tc.targets
+			cfg.DeviationCheck = config.DeviationCheck{Enabled: tc.enabled, Notify: tc.notify}
+
+			tracker := newDeviationTracker(cfg, dir, tc.alwaysPolled)
+
+			if got := currentDeviations(tracker); (len(got) == 1) != tc.want {
+				t.Errorf("published = %v, want one: %v", got, tc.want)
+			}
+			if _, ok := deviationGauge(t, "seeded"); ok != tc.want {
+				t.Errorf("gauge set = %v, want %v", ok, tc.want)
+			}
+		})
 	}
 }
 
