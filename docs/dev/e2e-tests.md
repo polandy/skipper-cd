@@ -724,7 +724,8 @@ UI suite reuses.
   no dialog, and the banner goes.
 - **UC21 — Resume with a waiting change.** A change pushed while paused makes the
   banner button ask and name the stack; nothing is written before the confirm,
-  which drains the queue and removes the banner.
+  which drains the queue and removes the banner. Cancelling first
+  returns focus to the banner button.
 - **UC22 — The banner fits narrow screens.** At 320×640, 360×800, 390×844 and
   1194×834 no view scrolls sideways and nothing outside the log pane reaches past
   the viewport; up to 700 px `Resume…` is at least 44 px high.
@@ -734,6 +735,10 @@ UI suite reuses.
 - **UC24 — A collapsed stack pause is named.** `web` paused from the drawer with a
   change waiting loses its override under pause all, so the resume dialog names it
   although the queue still says `stack`.
+- **UC25 — Peers name the host.** With a peer, the banner after a load and the
+  pause dialog say `on host-a`.
+- **UC26 — The banner stands beside a bar notice.** The header tour and the pause
+  banner show at the same time.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -2863,6 +2868,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC22** | the banner does not widen the page on narrow screens | `uc-autosync.spec.ts` |
 | **UC23** | a stack paused by itself is not named when all resume | `uc-autosync.spec.ts` |
 | **UC24** | a collapsed stack pause is named by resume all | `uc-autosync.spec.ts` |
+| **UC25** | with a peer the banner and dialog name this host | `uc-autosync.spec.ts` |
+| **UC26** | the pause banner shows beside a bar notice | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | deploy indicator names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |

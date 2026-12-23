@@ -639,6 +639,11 @@ test.describe('UC21: resume with a waiting change', () => {
     await expect(page.locator('[data-testid="pending-pill"]')).toHaveText('1');
 
     await resumeButton(page).click();
+    await page.locator('[data-testid="confirm-cancel"]').click();
+    await expect(confirmDialog(page)).toBeHidden();
+    await expect(resumeButton(page)).toBeFocused();
+
+    await resumeButton(page).click();
     await expect(confirmDialog(page).locator('h2')).toHaveText('Resume all deploys?');
     await expect(confirmDialog(page).locator('p')).toHaveText(
       'Autosync goes on again for every stack that is not paused by itself.',
@@ -747,5 +752,45 @@ test.describe('UC24: a collapsed stack pause is named by resume all', () => {
     await expect(confirmDialog(page).locator('li').first()).toHaveText(
       '1 waiting change deploys at once: web.',
     );
+  });
+});
+
+// UC25 — with a peer the texts name this host, also on a load where the peers snapshot follows the autosync one.
+test.describe('UC25: the host is named when there are peers', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      hostName: 'host-a',
+      peers: [{ name: 'host-b', reachable: false }],
+    },
+  });
+
+  test('banner after load and dialog title say on host-a', async ({ page, skipper }) => {
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(banner(page)).toContainText(
+      'Autosync is paused on host-a. Pushes are collected, nothing deploys.',
+    );
+
+    await resumeButton(page).click();
+    await expect(banner(page)).toBeHidden();
+    await openDrawer(page);
+    await globalSwitch(page).click();
+    await expect(confirmDialog(page).locator('h2')).toHaveText('Pause all deploys on host-a?');
+    await expect(confirmDialog(page).locator('p')).toHaveText(
+      'Autosync goes off for every stack on host-a.',
+    );
+  });
+});
+
+// UC26 — the banner is no bar notice: it shows together with the one the bar holds.
+test.describe('UC26: the banner stands beside a bar notice', () => {
+  test.use({ seedTourSeen: false });
+
+  test('the header tour and the pause banner are both visible', async ({ page, skipper }) => {
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="header-tour"]')).toBeVisible();
+    await expect(banner(page)).toBeVisible();
   });
 });
