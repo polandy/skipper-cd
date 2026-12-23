@@ -161,5 +161,5 @@ func statusSet(on []string) map[events.Status]bool {
 func notifiable(s events.Status) bool {
 	return s == events.StatusSuccess || s == events.StatusFailed ||
 		s == events.StatusRolledBack || s == events.StatusRolledBackUnhealthy ||
-		s == events.StatusHealExhausted
+		s == events.StatusHealExhausted || s == events.StatusRemoved
 }

@@ -161,8 +161,6 @@ func TestNotifier_NotifyEnqueuesTerminalOnly(t *testing.T) {
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusBlocked})
 	// held recurs every tick too; its cause already paged (ADR-0062).
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusHeld})
-	// removed is a history record, not an alert (ADR-0036).
-	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusRemoved})
 	if len(n.items) != 0 {
 		t.Fatalf("non-terminal statuses must not enqueue, got %d", len(n.items))
 	}
@@ -170,6 +168,32 @@ func TestNotifier_NotifyEnqueuesTerminalOnly(t *testing.T) {
 	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusFailed})
 	if len(n.items) != 1 {
 		t.Fatalf("terminal status should enqueue, got %d", len(n.items))
+	}
+}
+
+// removed is opt-in: only a target naming it hears about it, at once and quietly.
+func TestNotifier_RemovedReachesOnlyASubscribedTarget(t *testing.T) {
+	doer := &fakeDoer{}
+	n := mustNew(t, []config.NotificationTarget{
+		genericTarget(config.NotifyOnFailed, config.NotifyOnSuccess),
+		{Format: config.NotifyFormatNtfy, URL: "https://ntfy.example/skipper", On: []string{config.NotifyOnRemoved}},
+	}, doer)
+
+	n.Notify(events.DeployEvent{Stack: "old-blog", Status: events.StatusRemoved})
+	n.drainThen(n.handleItem, nil)
+
+	if doer.count() != 1 {
+		t.Fatalf("deliveries = %d, want only the target subscribed to removed", doer.count())
+	}
+	h := doer.reqs[0].Header
+	if got := decodeHeader(t, h.Get("Title")); got != "old-blog: nicht mehr verwaltet" {
+		t.Errorf("Title = %q", got)
+	}
+	if h.Get("Priority") != "low" || h.Get("Tags") != "white_check_mark" {
+		t.Errorf("Priority=%q Tags=%q, want the quiet pair", h.Get("Priority"), h.Get("Tags"))
+	}
+	if got := doer.bodies[0]; got != "Container bleiben unverändert" {
+		t.Errorf("body = %q", got)
 	}
 }
 

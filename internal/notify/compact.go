@@ -17,6 +17,8 @@ const (
 	wordRolledBack     = "zurückgerollt"
 	wordRollbackSick   = "Rollback ebenfalls ungesund"
 	wordHealGaveUp     = "Selbstheilung aufgegeben"
+	wordStackRemoved   = "nicht mehr verwaltet"
+	wordLeftUntouched  = "Container bleiben unverändert"
 	githubReleasesFmt  = "https://github.com/%s/releases/tag/%s"
 	ghcrPrefix         = "ghcr.io/"
 	digestShortLen     = 7
@@ -55,6 +57,9 @@ func composeDeploy(ev events.DeployEvent) compactMessage {
 		m := composeSuccess(ev.Stack, changes)
 		m.Success = true
 		return m
+	case events.StatusRemoved:
+		// Nothing broke, so it carries the quiet presentation of a success.
+		return compactMessage{Title: ev.Stack + ": " + wordStackRemoved, Body: wordLeftUntouched, Success: true}
 	case events.StatusHealExhausted:
 		return compactMessage{Title: ev.Stack + ": " + wordHealGaveUp, Body: firstLine(ev.Error)}
 	case events.StatusRolledBack:

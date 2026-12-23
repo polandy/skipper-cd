@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,6 +62,23 @@ notifications:
 	got := cfg.Notifications[0]
 	if len(got.On) != 1 || got.On[0] != config.NotifyOnRolledBackUnhealthy {
 		t.Errorf("expected on [rolled_back_unhealthy], got %v", got.On)
+	}
+}
+
+func TestLoad_NotificationOnRemovedIsOptIn(t *testing.T) {
+	const base = `
+repo_url: ssh://git@gitea.example.com/user/nixos.git
+stacks_base_dir: modules
+stacks: []
+notifications:
+  - url: https://ntfy.example.com/skipper
+`
+	if got := loadFromString(t, base).Notifications[0].On; slices.Contains(got, config.NotifyOnRemoved) {
+		t.Errorf("default on = %v, must not contain removed", got)
+	}
+	got := loadFromString(t, base+"    on: [removed]\n").Notifications[0].On
+	if !slices.Equal(got, []string{config.NotifyOnRemoved}) {
+		t.Errorf("on = %v, want [removed]", got)
 	}
 }
 

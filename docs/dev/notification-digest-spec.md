@@ -28,6 +28,7 @@ success is delivered immediately, on its own, exactly as today.**
 | `rolled_back`           | **immediate, individual**       |
 | `rolled_back_unhealthy` | **immediate, individual**       |
 | `heal_exhausted`        | **immediate, individual**       |
+| `removed` (opt-in)      | **immediate, individual**       |
 
 An alarm is the message that needs to interrupt someone, and it is never worth
 delaying to keep a message count down. It also must not be read past: a failure
