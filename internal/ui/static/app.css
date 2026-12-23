@@ -2100,7 +2100,7 @@
   #deploy-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
   /* The Stacks chips stand also while the search bar is folded. */
   #roster-chips:not(:empty) { display: flex; }
-  .clog-chip[data-chip] .sc-count { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+  .clog-chip[data-chip] .sc-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
   .clog-chip.active[data-chip] { color: var(--text); }
   .roster-count { margin: 0 var(--sp-1) var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
   .roster-count:empty { display: none; }
