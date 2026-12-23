@@ -624,6 +624,14 @@ app, immich-machine-learning (openvino)
 - No timestamp, duration or health-gate line in a single-stack message: the receiving app shows the time, and the `generic` payload carries `health_gated`. The [run digest](#run-digest) has both, once per run.
 - A first-time deploy after upgrading skipper has no recorded baseline and still compares compose references; from the next deploy on the delta is the real one.
 
+### Git sync outage
+
+When three runs in a row cannot sync the deploy repository, every target whose `on` contains `failed` gets one message, and one more when a sync works again.
+
+- Nothing deploys during such an outage, so no other notification would report it.
+- `generic` posts `{"type": "sync", "failed": true, "failures": 3, "error": "…"}`; the recovery has `"failed": false` and the number of failed runs.
+- The count starts over when skipper restarts: a standing outage is then reported again after three more failed runs.
+
 ### Run digest
 
 With `digest: per_run` (the default) a target receives a run's successes as one message when the run ends, instead of one per stack:

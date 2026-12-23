@@ -177,6 +177,15 @@ func main() {
 	runCtx, cancelRuns := context.WithCancel(context.Background())
 	defer cancelRuns()
 
+	syncAlerter, err := notify.NewSyncAlerter(cfg.Notifications, nil, 0)
+	if err != nil {
+		slog.Error("failed to build sync alerter", "err", err)
+		os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
+	}
+	if syncAlerter.Enabled() {
+		loops.Go("sync-alerter", func() { syncAlerter.Run(signalCtx) })
+	}
+
 	selfHealEngine := buildSelfHeal(cfg, views, ref)
 
 	healthWatcher, err := buildHealthWatch(signalCtx, cfg, stateDir, uiw.stateB)
@@ -266,6 +275,7 @@ func main() {
 		},
 		// Flushes the run's digest of successes; fires on aborted runs too.
 		RunEndHook:     notifier.EndRun,
+		SyncSink:       syncAlerter.Observe,
 		StackSetSink:   asPublisher.publishStacks,
 		RunPlanSink:    uiw.runPlanSink,
 		HookRunSink:    uiw.hookRunSink,

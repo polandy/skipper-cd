@@ -205,6 +205,16 @@ overflow), consistent with the existing counter style.
   HTTP/provider knowledge (same separation nixos/metrics/events already enjoy);
   the notifier is a sink consumer wired in `main`, not a deploy dependency.
 
+## A lasting sync outage is reported beside the deploy events
+
+A run that cannot sync the repository ends before any stack and produces no
+deploy event, so the outage was silent. The deployer hands each run's sync
+outcome to a callback; the notifier counts consecutive failures and sends one
+message at the third and one at the recovery, to every target that takes
+`failed`. It is not a deploy event: it belongs to no stack and must not enter the
+event history or the audit log. The count is in memory; a repeated message after
+a restart costs less than another state file.
+
 ## Testing
 
 `notify` tests inject a fake HTTP `Doer` (consumer-side interface, like

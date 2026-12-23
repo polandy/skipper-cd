@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/metrics"
@@ -1141,5 +1142,44 @@ func TestRunningFor_ReportsTheRunHoldingTheLockOnTheInjectedClock(t *testing.T) 
 	<-done
 	if _, running := d.RunningFor(); running {
 		t.Error("finished deployer still reports a running deploy")
+	}
+}
+
+func TestSyncAndDeployAll_ReportsEachRunsSyncOutcome(t *testing.T) {
+	syncer := &fakeRepoSyncer{err: errors.New("fetch https://bot:s3cret@example.com/repo.git failed")}
+	var got []string
+	d := New(Config{Runner: &recordingRunner{}, Syncer: syncer, StateDir: t.TempDir(), SyncRetryDelay: testSyncRetryDelay,
+		SyncSink: func(failure string) { got = append(got, failure) }})
+	cfg := &config.Config{StacksBaseDir: t.TempDir()}
+
+	d.SyncAndDeployAll(context.Background(), cfg)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	d.SyncAndDeployAll(cancelled, cfg) // a shutdown reports nothing
+	syncer.err = nil
+	d.SyncAndDeployAll(context.Background(), cfg)
+
+	if n := syncer.called.Load(); n != syncAttempts+2 {
+		t.Fatalf("sync calls = %d, want %d", n, syncAttempts+2)
+	}
+	if want := []string{"fetch https://bot:xxxxx@example.com/repo.git failed", ""}; !slices.Equal(got, want) {
+		t.Errorf("reported outcomes = %q, want %q", got, want)
+	}
+}
+
+func TestSyncAndDeployAll_ReportsTheCauseFromGitsStderr(t *testing.T) {
+	syncer := &fakeRepoSyncer{err: &command.ExitError{
+		Err:  errors.New("git fetch: exit status 128"),
+		Tail: []string{"fatal: unable to access 'https://tok3n@example.com/repo.git/'"},
+	}}
+	var got []string
+	d := New(Config{Runner: &recordingRunner{}, Syncer: syncer, StateDir: t.TempDir(), SyncRetryDelay: testSyncRetryDelay,
+		SyncSink: func(failure string) { got = append(got, failure) }})
+
+	d.SyncAndDeployAll(context.Background(), &config.Config{StacksBaseDir: t.TempDir()})
+
+	want := []string{"git fetch: exit status 128: fatal: unable to access 'https://xxxxx@example.com/repo.git/'"}
+	if !slices.Equal(got, want) {
+		t.Errorf("reported outcomes = %q, want %q", got, want)
 	}
 }
