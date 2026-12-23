@@ -972,14 +972,31 @@ function attentionStacks(healthSnap) {
     });
 }
 
+// heldStacks names the stacks whose hold outlived the incident window; a younger hold is already counted as its incident.
+function heldStacks(rosterSnap, nowMs) {
+  return (rosterSnap || [])
+    .filter(function (e) {
+      return (
+        !e.disabled &&
+        e.held &&
+        !e.held.retry_at &&
+        nowMs - new Date(e.held.since).getTime() >= INCIDENT_WINDOW_MS
+      );
+    })
+    .map(function (e) {
+      return e.name;
+    });
+}
+
 function attentionLabel(n) {
   return n === 1 ? '1 stack unhealthy' : n + ' stacks unhealthy';
 }
 
-// The one header badge's text: what is unhealthy now plus what went wrong in the last 24h; empty when neither.
-function attentionSummary(unhealthyN, incidentN) {
+// The header badge's text: unhealthy now, held longer than 24h and bad outcomes of the last 24h; empty when none.
+function attentionSummary(unhealthyN, incidentN, heldN) {
   const parts = [];
   if (unhealthyN > 0) parts.push(attentionLabel(unhealthyN));
+  if (heldN > 0) parts.push(heldN === 1 ? '1 stack held' : heldN + ' stacks held');
   if (incidentN > 0) parts.push(incidentBadgeLabel(incidentN));
   return parts.join(' · ');
 }
@@ -2058,6 +2075,7 @@ if (typeof module !== 'undefined' && module.exports) {
     healthClass,
     attentionStacks,
     attentionLabel,
+    heldStacks,
     attentionSummary,
     rosterAttentionRank,
     rosterOrdered,

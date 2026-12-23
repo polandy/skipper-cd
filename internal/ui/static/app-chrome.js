@@ -306,7 +306,8 @@ App.chrome = (function () {
   function renderAttentionBadge() {
     const att = attentionStacks(S.healthSnap);
     const incidents = recentIncidentCount(S.incidentsSnap, Date.now());
-    const n = att.length + incidents;
+    const held = heldStacks(S.rosterSnap, Date.now());
+    const n = att.length + held.length + incidents;
     healthBeacon.hidden = n === 0;
     healthBeaconWrap.hidden = n === 0;
     if (n === 0) {
@@ -314,11 +315,11 @@ App.chrome = (function () {
       beaconPop.innerHTML = '';
       return;
     }
-    const label = 'Attention ' + n + ': ' + attentionSummary(att.length, incidents);
+    const label = 'Attention ' + n + ': ' + attentionSummary(att.length, incidents, held.length);
     healthBeaconCount.textContent = String(n);
     healthBeacon.title = label;
     healthBeacon.setAttribute('aria-label', label);
-    beaconPop.innerHTML = beaconPopHTML(att, incidents);
+    beaconPop.innerHTML = beaconPopHTML(att, incidents, held);
   }
 
   function renderAttentionBand(att) {

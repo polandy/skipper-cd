@@ -143,6 +143,46 @@ test.describe("Maske AZ: held change", () => {
   });
 });
 
+test.describe("Maske AZ: an old hold in the header", () => {
+  test.use({
+    startOptions: {
+      stacks: ["web"],
+      stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "2" },
+    },
+  });
+
+  // UAZ7 — past the incident window the hold itself is counted; the browser clock is faked, the server's stamp is real.
+  test("UAZ7: a hold older than a day stays in the header count", async ({
+    page,
+    skipper,
+  }) => {
+    await page.clock.install();
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deployRow(page, "success")).toHaveCount(1); // startup settled
+    skipper.setStackImage("web", "1.26");
+    expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
+    await stacksBtn(page).click();
+    await expect(heldChip(page)).toBeVisible();
+    const beacon = page.locator('[data-testid="health-beacon"]');
+    const heldItem = page.locator('[data-testid="held-item"]');
+    await expect(beacon).toHaveAttribute(
+      "aria-label",
+      "Attention 1: 1 rollback/failure in the last 24h",
+    );
+    await expect(heldItem).toHaveCount(0);
+
+    await page.clock.fastForward("25:00:00");
+
+    await expect(beacon).toHaveAttribute("aria-label", "Attention 1: 1 stack held");
+    await expect(page.locator('[data-testid="health-beacon-count"]')).toHaveText("1");
+    await beacon.click();
+    await expect(heldItem).toHaveAttribute("data-stack", "web");
+    await expect(heldItem.locator(".held-chip")).toHaveText("held");
+    await heldItem.click();
+    await expect(rosterRow(page)).toHaveClass(/jump-target/);
+  });
+});
+
 test.describe("Maske AZ: a revert releases the hold", () => {
   test.use({
     startOptions: {
