@@ -458,6 +458,7 @@ const EMPTY_STATES = Object.freeze({
   historyLoading: { kind: 'loading', text: 'Loading history…' },
   servicesNone: { kind: 'none', text: 'No services reported.' },
   logLoading: { kind: 'loading', text: 'Awaiting log output…' },
+  logNoMatch: { kind: 'filtered', text: 'No line matches.' },
 });
 
 // The filtered empty state's main line: names the typed query (quoted) and the active chips.
@@ -851,7 +852,9 @@ function logKind(entry) {
   return 'plain';
 }
 
-const DEFAULT_LOG_FILTERS = { sev: 'ALL', kinds: [], stacks: [] };
+// What a browser that never chose sees; NO_LOG_FILTERS is what "no filter" means.
+const DEFAULT_LOG_FILTERS = { sev: 'WARN', kinds: [], stacks: [] };
+const NO_LOG_FILTERS = { sev: 'ALL', kinds: [], stacks: [] };
 
 // The renderer stashes these on the line's dataset; `level` is the classified filter severity, not always the record's own.
 function logFacets(entry) {
@@ -864,7 +867,7 @@ function logFacets(entry) {
 
 // An empty set means no restriction on that axis, never match nothing.
 function logMatchesFilters(facets, filters) {
-  const f = filters || DEFAULT_LOG_FILTERS;
+  const f = filters || NO_LOG_FILTERS;
   if (f.sev && f.sev !== 'ALL') {
     const rank = LOG_LEVEL_RANK[facets.level];
     if (rank === undefined || rank < LOG_LEVEL_RANK[f.sev]) return false;
@@ -879,7 +882,7 @@ function logQuickVisible(entry, filters) {
 }
 
 function logFiltersActive(filters) {
-  const f = filters || DEFAULT_LOG_FILTERS;
+  const f = filters || NO_LOG_FILTERS;
   return f.sev !== 'ALL' || (f.kinds && f.kinds.length > 0) || (f.stacks && f.stacks.length > 0);
 }
 
@@ -902,7 +905,7 @@ function parseLogFilters(raw) {
       : [];
   };
   return {
-    sev: LOG_SEVERITY_FILTERS.indexOf(saved.sev) !== -1 ? saved.sev : 'ALL',
+    sev: LOG_SEVERITY_FILTERS.indexOf(saved.sev) !== -1 ? saved.sev : DEFAULT_LOG_FILTERS.sev,
     kinds: strings(saved.kinds).filter(function (k) {
       return k === 'deploy' || k === 'output';
     }),
@@ -1406,6 +1409,16 @@ function logWindowRows(view, filters) {
     else if (folded.has(e)) rows.push(folded.get(e));
   });
   return rows;
+}
+
+// Rows to drop from the top: the window holds the newest `size` shown rows and the hidden ones between, `max` rows at most.
+function logWindowDrop(shown, size, max) {
+  const cap = Math.max(0, shown.length - max);
+  let left = size;
+  for (let i = shown.length - 1; i >= 0; i--) {
+    if (shown[i] && --left === 0) return Math.max(i, cap);
+  }
+  return cap;
 }
 
 // In-log search filter (ADR-0037): empty query shows all; a matching non-empty query is a hit the caller highlights and counts.
@@ -2320,6 +2333,7 @@ if (typeof module !== 'undefined' && module.exports) {
     reconcileHostFilter,
     LOG_SEVERITY_FILTERS,
     DEFAULT_LOG_FILTERS,
+    NO_LOG_FILTERS,
     logNarrative,
     logKind,
     logFacets,
@@ -2333,6 +2347,7 @@ if (typeof module !== 'undefined' && module.exports) {
     sameLogLine,
     foldLogLines,
     logWindowRows,
+    logWindowDrop,
     INCIDENT_WINDOW_MS,
     recentIncidentCount,
     incidentBadgeLabel,
