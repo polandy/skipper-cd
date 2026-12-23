@@ -1246,7 +1246,7 @@ const COMPOSE_PROJECT_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 
 // orphanDownCommand is the command that removes an orphaned project, '' when there is none to show.
 function orphanDownCommand(o) {
-  if (o.class !== 'orphaned' || !(o.containers || []).length) return '';
+  if (o.class !== 'orphaned' || o.name_shared || !(o.containers || []).length) return '';
   return COMPOSE_PROJECT_NAME.test(o.project) ? 'docker compose -p ' + o.project + ' down' : '';
 }
 
