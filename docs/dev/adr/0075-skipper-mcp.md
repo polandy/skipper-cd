@@ -19,8 +19,9 @@ free text, and text the deploy repo controls being read as instructions
 **A separate binary, `cmd/skipper-mcp`, with the logic in
 `internal/mcpserver`.** It speaks MCP over stdio using the official Go SDK
 (`github.com/modelcontextprotocol/go-sdk`, vendored) and reads skipper only
-through its HTTP API on fixed paths: `GET` for every read, and one `POST` for each
-of the two mutating tools (see "Retry and autosync"). The skipper
+through its HTTP API on fixed paths: `GET` for every read (`/api/v1/commits/{sha}`
+among them), and one `POST` for each of the two mutating tools (see "Retry and
+autosync"). The skipper
 daemon is unchanged apart from the additive deploy endpoints the API spec
 already described. Rejected: an MCP endpoint inside the daemon — it would put a
 new network-facing protocol and its auth into the process that runs `docker`
@@ -35,8 +36,8 @@ MCP over HTTP with a bearer token — a second credential store and a listening
 socket for a read-only debugging aid.
 
 **Read-only tools:** `skipper_overview`, `skipper_stack`,
-`skipper_deploys`, `skipper_deploy`, `skipper_audit`, `skipper_health`, each
-annotated `readOnlyHint` with a structured output schema; the log, explain and
+`skipper_deploys`, `skipper_deploy`, `skipper_commit`, `skipper_audit`,
+`skipper_health`, each annotated `readOnlyHint` with a structured output schema; the log, explain and
 metrics tools below join them. The only mutations (retry a held change, the autosync
 override) are off unless `--allow-mutations` is set, and each call is confirmed
 through elicitation. There is no rollback or redeploy tool, since skipper
@@ -150,8 +151,8 @@ container logs, explain — take `host`; the data comes from the primary's
 `peers` state (what it last polled, with `last_seen` in the answer) and the
 existing peer proxies for diffs and container logs. A peer has no autosync,
 queue or run plan in that state, so those parts are empty there and explain
-reads no log lines. `skipper_logs`, `skipper_audit` and `skipper_metrics` stay
-local. Rejected: one ssh session per host — the primary already fans in, and
+reads no log lines. `skipper_logs`, `skipper_audit`, `skipper_commit` and
+`skipper_metrics` stay local. Rejected: one ssh session per host — the primary already fans in, and
 a second set of keys per peer buys nothing for a read-only tool.
 
 **NixOS module.** `services.skipper-cd.mcp` creates the system user, pins each
@@ -206,6 +207,6 @@ existing status.
   second line, not a guarantee. Keep secrets in env files, which skipper masks
   at the source.
 - Tests run the real API handlers (`ui.SnapshotHandler`, `ui.DeploysHandler`,
-  `ui.AuditHandler`, the `allowed_hosts` check) over fixtures built from
+  `ui.AuditHandler`, `ui.CommitHandler`, the `allowed_hosts` check) over fixtures built from
   skipper's own types, so a renamed JSON field breaks the build or a test
   rather than the agent.

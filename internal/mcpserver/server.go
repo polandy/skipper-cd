@@ -64,6 +64,7 @@ func New(opts Options) *mcp.Server {
 	addTool(s, opts, stackTool, t.stack)
 	addTool(s, opts, deploysTool, t.deploys)
 	addTool(s, opts, deployTool, t.deploy)
+	addTool(s, opts, commitTool, t.commit)
 	addTool(s, opts, auditTool, t.audit)
 	addTool(s, opts, healthTool, t.health)
 	addTool(s, opts, logsTool, t.logs)
