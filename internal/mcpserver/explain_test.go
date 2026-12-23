@@ -398,6 +398,7 @@ func TestExplain_LocalReadsTheLog(t *testing.T) {
 const (
 	wantChangedOnHost = "changed_on_host"
 	keepStep          = "To keep the change, put it into Git; otherwise the next deploy of this stack replaces it."
+	keepOnlyStep      = "To keep the change, put it into Git."
 	staysStep         = "A limit or network changed in place stays until its container is recreated."
 	changedSince      = "The running containers differ from what skipper deployed (since 2026-12-01T10:01:00Z): "
 )
@@ -469,16 +470,63 @@ func TestExplain_ChangedOnHostKeepsContainerTextOutOfProse(t *testing.T) {
 	}
 }
 
-func TestExplain_ChangedOnHostInPlace(t *testing.T) {
-	// The item that stays is beyond the five the reason names.
-	items := make([]deviation.Item, 6)
-	for i := range items {
-		items[i] = deviation.Item{Service: "web", Kind: deviation.KindSettings}
+func TestExplain_ChangedOnHostCountsServicesNotItems(t *testing.T) {
+	var items []deviation.Item
+	var texts []string
+	add := func(service string, kinds ...deviation.Kind) {
+		for _, k := range kinds {
+			items = append(items, deviation.Item{Service: service, Kind: k})
+			texts = append(texts, "service: "+service+"\nkind: "+string(k))
+		}
 	}
-	items[5] = deviation.Item{Service: "db", Kind: deviation.KindLimits, Stays: true}
+	add("s1", deviation.KindCount, deviation.KindImage, deviation.KindSettings, deviation.KindLimits, deviation.KindNetworks)
+	for _, s := range []string{"s2", "s3", "s4", "s5"} {
+		add(s, deviation.KindMissing)
+	}
+	named := slices.Clone(texts)
+	add("s6", deviation.KindImage, deviation.KindSettings)
+	add("s7", deviation.KindExtra)
 	out, _ := explain(t, fleet(changed(items...)), map[string]any{"stack": "app"})
-	if !slices.Equal(out.NextSteps, []string{keepStep, staysStep}) {
-		t.Errorf("next steps = %q", out.NextSteps)
+	f := findingOf(t, out, wantChangedOnHost)
+	want := changedSince + "s1 (count, image, settings, limits, networks), s2 (missing), s3 (missing), s4 (missing), s5 (missing), and 2 more. skipper corrected nothing."
+	if f.Reason != want {
+		t.Errorf("reason = %q, want %q", f.Reason, want)
+	}
+	var cited []string
+	for _, e := range f.Evidence {
+		if e.Text == nil {
+			t.Fatalf("evidence without text: %+v", e)
+		}
+		cited = append(cited, e.Text.Text)
+	}
+	if !slices.Equal(cited, named) {
+		t.Errorf("evidence = %q, want %q", cited, named)
+	}
+}
+
+func TestExplain_ChangedOnHostNextSteps(t *testing.T) {
+	replaced := deviation.Item{Service: "web", Kind: deviation.KindSettings}
+	stays := deviation.Item{Service: "db", Kind: deviation.KindLimits, Stays: true}
+	// The item that stays is of a service beyond the five the reason names.
+	beyond := []deviation.Item{stays}
+	for _, s := range []string{"a1", "a2", "a3", "a4", "a5"} {
+		beyond = append([]deviation.Item{{Service: s, Kind: deviation.KindSettings}}, beyond...)
+	}
+	for name, c := range map[string]struct {
+		items []deviation.Item
+		want  []string
+	}{
+		"all replaced":    {[]deviation.Item{replaced}, []string{keepStep}},
+		"all stay":        {[]deviation.Item{stays}, []string{keepOnlyStep, staysStep}},
+		"mixed":           {[]deviation.Item{replaced, stays}, []string{keepStep, staysStep}},
+		"stays past five": {beyond, []string{keepStep, staysStep}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, _ := explain(t, fleet(changed(c.items...)), map[string]any{"stack": "app"})
+			if !slices.Equal(out.NextSteps, c.want) {
+				t.Errorf("next steps = %q, want %q", out.NextSteps, c.want)
+			}
+		})
 	}
 }
 
