@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.41.0](https://github.com/polandy/skipper-cd/compare/v0.40.0...v0.41.0) (2026-12-23)
+
+
+### Features
+
+* **api:** decide whether a commit is live from the stacks it touched ([#603](https://github.com/polandy/skipper-cd/issues/603)) ([6c012c7](https://github.com/polandy/skipper-cd/commit/6c012c7023b0ae7494133bab5f902ff901e0d256))
+* **api:** GET /api/v1/commits/{sha} says whether a commit is live ([#610](https://github.com/polandy/skipper-cd/issues/610)) ([596842d](https://github.com/polandy/skipper-cd/commit/596842d561dac74ac75ba78c474f1d75384e2727))
+* **deploy:** publish which commit each stack runs and how the last run ended ([#601](https://github.com/polandy/skipper-cd/issues/601)) ([fc8def5](https://github.com/polandy/skipper-cd/commit/fc8def5a022126910398237e3ab30d68d36090cf))
+* **deploy:** record what was applied as a per-service baseline in state.yaml ([#611](https://github.com/polandy/skipper-cd/issues/611)) ([7316d87](https://github.com/polandy/skipper-cd/commit/7316d87e5954e7cfcdfa18db5d8bb5796d644b92))
+* **deviation:** check every health poll, with config keys and a metric ([#618](https://github.com/polandy/skipper-cd/issues/618)) ([0a20328](https://github.com/polandy/skipper-cd/commit/0a20328d7073417d6124968a13c2f6665f063899))
+* **deviation:** compare running containers with the recorded baseline ([#615](https://github.com/polandy/skipper-cd/issues/615)) ([f408d36](https://github.com/polandy/skipper-cd/commit/f408d36b0a5cca0502f23d5ddb25dc2d9c5fe8ba))
+* **health:** read what each container is and allow a headless poll pace ([#606](https://github.com/polandy/skipper-cd/issues/606)) ([598891e](https://github.com/polandy/skipper-cd/commit/598891e72ab6cf568a5685ef329dd655a4dc57fb))
+* **hooks:** tell deploy hooks what is being deployed ([#622](https://github.com/polandy/skipper-cd/issues/622)) ([30d2168](https://github.com/polandy/skipper-cd/commit/30d2168ae8146e8b8f41709ed7e5281e0abe5948))
+* **mcp:** skipper_commit answers whether a commit is live ([#613](https://github.com/polandy/skipper-cd/issues/613)) ([d5a3ac1](https://github.com/polandy/skipper-cd/commit/d5a3ac10545ba41bc3dc490686426638bd9f70d8))
+* **mcp:** skipper_explain says when a stack was changed on the host ([#620](https://github.com/polandy/skipper-cd/issues/620)) ([9a4ca05](https://github.com/polandy/skipper-cd/commit/9a4ca05af7613ed2d28ca6a1a68696d8bf5a91aa))
+* **notify:** report a lasting git sync outage and its end ([#599](https://github.com/polandy/skipper-cd/issues/599)) ([4ac32ce](https://github.com/polandy/skipper-cd/commit/4ac32ce401cbfc130d6fab8a9d516b3551d68938))
+* **roster:** a stack entry names its rollback policy, self-heal and dependencies ([#604](https://github.com/polandy/skipper-cd/issues/604)) ([e593afc](https://github.com/polandy/skipper-cd/commit/e593afc96c49c92ae25cbc6eefa1c3a79176d134))
+* **ui:** an orphaned project shows the command that removes it ([#619](https://github.com/polandy/skipper-cd/issues/619)) ([54443a5](https://github.com/polandy/skipper-cd/commit/54443a51d9c52c02126cbf4cbf997ae9c379dd88))
+* **ui:** Pause all asks first and leaves a banner on every page ([#612](https://github.com/polandy/skipper-cd/issues/612)) ([0c21158](https://github.com/polandy/skipper-cd/commit/0c2115810bd1e1e0cc126501044ebe1b0d8689bc))
+* **ui:** pausing one stack can be undone at once, resuming with a waiting change asks ([#616](https://github.com/polandy/skipper-cd/issues/616)) ([eae38a9](https://github.com/polandy/skipper-cd/commit/eae38a99439bd49da08beb49d324388d60ebbf24))
+* **ui:** Retry once asks first and says what will happen ([#608](https://github.com/polandy/skipper-cd/issues/608)) ([1882e9c](https://github.com/polandy/skipper-cd/commit/1882e9c659a5998f85c73cc6e5d7a453135539a7))
+* **ui:** the Deploys search finds a commit among the loaded deploys ([#605](https://github.com/polandy/skipper-cd/issues/605)) ([a828d98](https://github.com/polandy/skipper-cd/commit/a828d981e3ccecb96aeb396902334b8b63efe57e))
+* **ui:** the log view folds repeated lines ([#609](https://github.com/polandy/skipper-cd/issues/609)) ([0e58a72](https://github.com/polandy/skipper-cd/commit/0e58a7225d7029c250fb69701066a1119430872d))
+* **ui:** the log view opens on problems ([#614](https://github.com/polandy/skipper-cd/issues/614)) ([37bc490](https://github.com/polandy/skipper-cd/commit/37bc490e80b99e6dbf7470f6bb5fc17ec81d20a2))
+* **ui:** the Stacks search is always visible and the list can be sorted ([#623](https://github.com/polandy/skipper-cd/issues/623)) ([2950a3d](https://github.com/polandy/skipper-cd/commit/2950a3d20ad962705798e51c1492362f28906453))
+* **ui:** the Stacks view filters by state with counted chips ([#621](https://github.com/polandy/skipper-cd/issues/621)) ([bf54033](https://github.com/polandy/skipper-cd/commit/bf540339402924192d9ed24c93df5601bc18a006))
+* **updatecheck:** keep the last result when a check fails and say so ([#625](https://github.com/polandy/skipper-cd/issues/625)) ([d74a963](https://github.com/polandy/skipper-cd/commit/d74a963af6ac3342cf6d4ea363b322b1b9d6d424))
+* **updatecheck:** report the applicable update and the major version separately ([#598](https://github.com/polandy/skipper-cd/issues/598)) ([4319022](https://github.com/polandy/skipper-cd/commit/4319022ea1adb68c115124964c2705ade40610cb))
+
+
+### Bug Fixes
+
+* **ui:** a deploy whose stack is unhealthy now says "deployed, not healthy" ([#617](https://github.com/polandy/skipper-cd/issues/617)) ([15ffe37](https://github.com/polandy/skipper-cd/commit/15ffe373e7bcc2b3524a146b743f03f7e40af1c3))
+* **ui:** the attention popover stays inside the screen on a phone ([#597](https://github.com/polandy/skipper-cd/issues/597)) ([7bd13f7](https://github.com/polandy/skipper-cd/commit/7bd13f7fcd5e97bb629537d1064528680b4ee480))
+* **ui:** wrap container logs by default, open them full screen on a phone, 44 px touch controls ([#602](https://github.com/polandy/skipper-cd/issues/602)) ([efe9947](https://github.com/polandy/skipper-cd/commit/efe9947eeaa8450984cf41e02529c29afe4b4f43))
+
 ## [0.40.0](https://github.com/polandy/skipper-cd/compare/v0.39.1...v0.40.0) (2026-12-23)
 
 
