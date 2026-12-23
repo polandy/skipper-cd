@@ -2,8 +2,7 @@
 // App.chrome, App.deploys and App.stream are read at call time; init() order keeps the stacks type-to-search behind the deploys one.
 App.roster = (function () {
   const S = App.state;
-  const { repoWebURLFor, stackUpdatesFor, healthMapFor, stackHealthFor, appLinksMapFor } =
-    App.resolve;
+  const { repoWebURLFor, stackUpdatesFor, stackHealthFor, appLinksMapFor } = App.resolve;
   const {
     toggleAppLinkPopover,
     closeAppLinkPopover,
@@ -20,6 +19,42 @@ App.roster = (function () {
 
   function liveHealthStatusFor(stack, host) {
     return liveStackHealthStatus(S.peersSnap, S.selfHost, host, S.healthSnap, stack);
+  }
+
+  const STATE_FMT = Object.freeze({ clock: clockTime, ago: formatTime });
+
+  // The state of one roster entry on host ('' = local); a peer fans in no queue, autosync or running deploy.
+  function stateFor(entry, host) {
+    const c = {
+      entry: entry,
+      health: stackHealthFor(entry.name, host),
+      autosyncOn: true,
+      deploying: false,
+      upcoming: false,
+      hostLost: false,
+      nowMs: Date.now(),
+    };
+    if (host) {
+      const p = ((S.peersSnap && S.peersSnap.peers) || []).find(function (x) {
+        return x.name === host;
+      });
+      c.hostLost = !!p && (!p.reachable || !!p.stale);
+    } else {
+      const own = ((S.autosyncSnap && S.autosyncSnap.stacks) || []).find(function (x) {
+        return x.name === entry.name;
+      });
+      c.pending = S.queueByStack[entry.name];
+      c.autosyncOn = !own || own.effective;
+      c.deploying = App.deploys.isDeploying(entry.name);
+      c.upcoming = S.upcomingSnap.indexOf(entry.name) !== -1;
+    }
+    return stackState(c, STATE_FMT);
+  }
+
+  function stateOn(host) {
+    return function (entry) {
+      return stateFor(entry, host);
+    };
   }
 
   const SORT_KEY = 'rosterSort';
@@ -238,10 +273,11 @@ App.roster = (function () {
 
   function renderRoster() {
     const list = document.getElementById('roster-list');
+    const focused = focusedRowToggle(list);
     list.textContent = '';
     closeAppLinkPopover();
     // The order is applied at a full render, never on a health poll.
-    rosterSorted(S.rosterSnap, S.healthSnap, rosterSort.value).forEach(function (entry) {
+    rosterSorted(S.rosterSnap, stateOn(''), rosterSort.value).forEach(function (entry) {
       const deploying = App.deploys.isDeploying(entry.name);
       const last = rosterLastDeploy(entry, deploying);
       const row = document.createElement('div');
@@ -279,9 +315,22 @@ App.roster = (function () {
     App.clog.reattach();
     applyHostFilter();
     refreshFilter();
+    if (focused) focusRowToggle(focused);
     App.stream.applyRunPhase();
     App.chrome.renderUpdateBadge();
     openPendingLink();
+  }
+
+  function focusedRowToggle(list) {
+    const el = document.activeElement;
+    if (!list.contains(el) || !el.classList.contains('row-toggle')) return null;
+    const row = el.closest('.roster-row');
+    return { stack: row.dataset.stack, host: row.dataset.host };
+  }
+
+  function focusRowToggle(at) {
+    const row = findRow(at.stack, at.host);
+    if (row) row.querySelector('.row-toggle').focus({ preventScroll: true });
   }
 
   // Peer rows open the same detail panel read-only, grouped per host after the local set.
@@ -299,7 +348,7 @@ App.roster = (function () {
         ? roster.slice().sort(function (a, b) {
             return place(a) - place(b);
           })
-        : rosterSorted(roster, healthMapFor(p.name), rosterSort.value);
+        : rosterSorted(roster, stateOn(p.name), rosterSort.value);
       ordered.forEach(function (entry) {
         // deploying=false: deployingRows is the primary's own in-flight set.
         const last = rosterLastDeploy(entry, false);
@@ -340,6 +389,7 @@ App.roster = (function () {
   // Rebuilds only the peer rows, leaving local rows and an open local panel intact.
   function refreshPeerRosterRows() {
     const list = document.getElementById('roster-list');
+    const focused = focusedRowToggle(list);
     const openRow = detail.openRow(VIEW);
     const peerOpen = !!openRow && openRow.classList.contains('peer-row');
     const keep = peerOpen
@@ -354,6 +404,7 @@ App.roster = (function () {
     if (peerOpen) detail.reapply(VIEW, list.querySelectorAll('.roster-row.peer-row'));
     App.chrome.carryFlash(list.querySelectorAll('.roster-row.peer-row'));
     App.clog.reattach();
+    if (focused) focusRowToggle(focused);
     openPendingLink();
   }
 
@@ -672,24 +723,19 @@ App.roster = (function () {
     syncDeepLink();
   }
 
-  // Skips rows a host filter hides, so the badge and chip promise exactly what the filter returns.
+  // Skips rows a host filter hides or a lost host left behind, so the badge and chip promise the same.
   function countRosterUpdates() {
-    return rosterList.querySelectorAll('.roster-row[data-updates="1"]:not(.host-hidden)').length;
+    return rosterList.querySelectorAll(
+      '.roster-row[data-updates="1"]:not(.host-hidden):not(.peer-stale)',
+    ).length;
   }
 
-  // A peer's queue and autosync state are not fanned in, so neither counts for its rows.
   function rowItem(row, q) {
     const peer = row.classList.contains('peer-row');
-    const stack = row.dataset.stack;
-    const c = detailContext(stack, peer ? row.dataset.host : '');
-    const pending = !peer && !!S.queueByStack[stack];
-    const paused =
-      !peer &&
-      ((S.autosyncSnap && S.autosyncSnap.stacks) || []).some(function (x) {
-        return x.name === stack && !x.effective;
-      });
+    const host = peer ? row.dataset.host : '';
+    const c = detailContext(row.dataset.stack, host);
     return {
-      group: rosterFilterGroup(c.entry, c.health, pending, paused),
+      cat: stateFor(c.entry, host).cat,
       update: row.dataset.updates === '1',
       found: rosterMatchesQuery(c.entry, c.health, q),
     };
@@ -869,6 +915,7 @@ App.roster = (function () {
       cell.innerHTML = rosterStatusHTML(entry, App.deploys.isDeploying(name), health);
     }
     App.stream.applyRunPhase();
+    refreshFilter();
   }
 
   // Kept as calls so the chrome never reads this view's elements or state.

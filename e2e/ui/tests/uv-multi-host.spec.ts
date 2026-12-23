@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske V: multi-host federated UI (UV1-UV7; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
+// Maske V: multi-host federated UI (UV1-UV10; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
 // The harness stands up a reachable stub peer (host-b) and an unreachable one (host-c, a stub that drops every connection). Host-colour assignment is unit-tested (app-helpers.test.js).
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -234,4 +234,57 @@ test('UV8: a Hosts drawer choice updates the Stacks chips and count line', async
   await page.locator('[data-testid="hosts-all-btn"]').click();
   await expect(chip('need')).toHaveAttribute('aria-label', 'Needs you, 1 stack');
   await expect(line).toHaveText('Showing 1 of 4 stacks');
+});
+
+test.describe('a peer that drops after its first answer', () => {
+  const withUpdate = {
+    ...hostB,
+    snapshot: {
+      ...hostB.snapshot,
+      stacks: { ...hostB.snapshot.stacks, updates: { stacks: { gitea: { gitea: { running: '1.21', latest: '1.22', level: 'minor' } } } } },
+    },
+  };
+  const up = (name: string) => [{ Service: name, State: 'running', Health: 'healthy' }];
+  test.use({
+    startOptions: {
+      stacks: ['api', 'web'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      initialHealth: { api: up('api'), web: up('web') },
+      peers: [withUpdate],
+    },
+  });
+  const chip = (page: Page, id: string) => page.locator(`[data-testid="roster-chips"] [data-chip="${id}"]`);
+  const gitea = (page: Page) => page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="gitea"]');
+
+  // UV9 — a lost host's last-known rows raise no alarm: they count under All only.
+  test('UV9: a lost host leaves the state chips and the update badge', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(chip(page, 'need')).toHaveAttribute('aria-label', 'Needs you, 1 stack');
+    await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 3 stacks');
+    await expect(chip(page, 'update')).toHaveAttribute('aria-label', 'Has update, 1 stack');
+    await expect(page.locator('[data-testid="update-badge-count"]')).toHaveText('1');
+
+    skipper.dropPeer('host-b');
+    await expect(gitea(page)).toHaveClass(/\bpeer-stale\b/);
+    await expect(chip(page, 'all')).toHaveAttribute('aria-label', 'All, 4 stacks');
+    await expect(chip(page, 'need')).toHaveCount(0);
+    await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
+    await expect(chip(page, 'update')).toHaveCount(0);
+    await expect(page.locator('[data-testid="update-badge"]')).toBeHidden();
+  });
+
+  // UV10 — a peers snapshot rebuilds the peer rows under the keyboard user.
+  test('UV10: keyboard focus stays on a peer row when the peers snapshot rebuilds it', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const toggle = gitea(page).locator('.row-toggle');
+    await toggle.focus();
+    await expect(toggle).toBeFocused();
+
+    skipper.dropPeer('host-b');
+    await expect(gitea(page)).toHaveClass(/\bpeer-stale\b/);
+    await expect(toggle).toBeFocused();
+  });
 });
