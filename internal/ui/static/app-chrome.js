@@ -231,7 +231,7 @@ App.chrome = (function () {
 
   // Switch to targetView, then scroll to and flash the stack's newest row; does nothing past the switch if the view has no row.
   // Clears that view's search filter first so the landing row is not hidden.
-  // host: a peer's name, '' for this host's own rows, undefined for the first row of that name.
+  // host: a peer's name; empty, absent or this host's own name means the own row.
   function jumpToStack(targetView, stack, host) {
     switchView(targetView);
     if (targetView === 'stacks') App.roster.clearRosterFilter(true);
@@ -239,9 +239,9 @@ App.chrome = (function () {
     const esc = function (s) {
       return window.CSS && CSS.escape ? CSS.escape(s) : s;
     };
-    let scope = `[data-stack="${esc(stack)}"]`;
-    if (host) scope += `[data-host="${esc(host)}"]`;
-    else if (host === '') scope += ':not(.peer-row)';
+    const peer = host && host !== S.selfHost ? host : '';
+    const scope =
+      `[data-stack="${esc(stack)}"]` + (peer ? `[data-host="${esc(peer)}"]` : ':not(.peer-row)');
     const target =
       targetView === 'stacks'
         ? document.getElementById('roster-list').querySelector('.roster-row' + scope)
@@ -259,14 +259,31 @@ App.chrome = (function () {
     applyView();
   }
 
+  let flash = null;
+
   function flashRow(target) {
+    const current = (flash = { row: target });
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.classList.remove('jump-target');
     void target.offsetWidth; // restart the animation if it's already landed once
     target.classList.add('jump-target');
     setTimeout(function () {
-      target.classList.remove('jump-target');
+      current.row.classList.remove('jump-target');
+      if (flash === current) flash = null;
     }, 1800);
+  }
+
+  // A rebuild replaced the rows; a running flash moves to its row's successor.
+  function carryFlash(rows) {
+    if (!flash || flash.row.isConnected) return;
+    const was = flash.row.dataset;
+    const next = Array.prototype.find.call(rows, function (r) {
+      const d = r.dataset;
+      return d.host === was.host && d.stack === was.stack && d.eventId === was.eventId;
+    });
+    if (!next) return;
+    next.classList.add('jump-target');
+    flash.row = next;
   }
 
   // Live-health attention surface (ADR-0027): header beacon plus Deploys-view band, from attentionStacks(S.healthSnap).
@@ -761,6 +778,7 @@ App.chrome = (function () {
     applyView,
     setViewOptions,
     jumpToStack,
+    carryFlash,
     switchView,
     flashRow,
     renderAttentionBadge,

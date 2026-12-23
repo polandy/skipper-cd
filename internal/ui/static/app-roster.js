@@ -341,6 +341,7 @@ App.roster = (function () {
     });
     renderPeerRosterRows(list, keep);
     if (peerOpen) detail.reapply(VIEW, list.querySelectorAll('.roster-row.peer-row'));
+    App.chrome.carryFlash(list.querySelectorAll('.roster-row.peer-row'));
     App.clog.reattach();
     openPendingLink();
   }
