@@ -171,7 +171,7 @@ test.describe('UT8: a refused stream', () => {
   });
 });
 
-// UT9 — wrapping is on when a panel opens, so a long line never scrolls the body sideways.
+// UT9 — wrapping is on when a panel opens, so a long line widens neither the body nor the detail.
 test.describe('UT9: a log opens wrapped', () => {
   test.use({
     startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: APP_ONLY }, logBacklogLine: 'x'.repeat(400) },
@@ -187,10 +187,9 @@ test.describe('UT9: a log opens wrapped', () => {
     const wrap = panel.locator('[data-clog="wrap"]');
     await expect(wrap).toHaveAttribute('aria-pressed', 'true');
     expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-
-    await wrap.click();
-    await expect(wrap).toHaveAttribute('aria-pressed', 'false');
-    expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+    // An unwrapped line widens the inline panel instead of scrolling its body, so the detail panel is measured too.
+    const detail = page.locator('[data-testid="detail-panel"][data-stack="web"]');
+    expect(await detail.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 
     // Above 700 px the panel stays inline.
     await expect(panel).not.toHaveClass(/clog-fullscreen/);
@@ -330,5 +329,38 @@ test.describe('UT12: the open log does not widen the page', () => {
       });
       expect(overflow, `${viewport.width}x${viewport.height}`).toEqual({ page: 0, past: [] });
     }
+  });
+});
+
+// UT13 — the running hook's log opens and closes by the same phone rules.
+test.describe('UT13: the hook log on a phone', () => {
+  // The hook blocks on the harness's hold file until releaseHook().
+  const HELD = `stacks:
+  web:
+    hooks:
+      pre_deploy:
+        - "echo starting backup"
+        - 'while [ ! -f "$SKIPPER_E2E_HOOK_HOLD" ]; do sleep 0.05; done'
+`;
+  test.use({
+    viewport: { width: 390, height: 844 },
+    startOptions: { stacks: ['web'], discovery: { repoConfig: HELD }, readiness: 'listening' },
+  });
+
+  test('opens full screen and one press closes it', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    const logs = deployRow(page, 'web').locator('[data-testid="hook-phase"] [data-testid="clog-btn"]');
+    await logs.click();
+
+    const panel = page.locator('[data-testid="clog-panel"]');
+    await expect(panel).toHaveClass(/clog-fullscreen/);
+    await expect(panel.locator('[data-testid="clog-body"]')).toContainText('starting backup');
+    await expect(panel.locator('[data-clog="wrap"]')).toHaveAttribute('aria-pressed', 'true');
+
+    await panel.locator('[data-clog="fs"]').click();
+    await expect(panel).toHaveCount(0);
+    await expect(logs).toBeFocused();
+
+    skipper.releaseHook();
   });
 });
