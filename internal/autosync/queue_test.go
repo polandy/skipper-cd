@@ -84,3 +84,28 @@ func TestQueueSnapshotIncludesUnorderedStacks(t *testing.T) {
 		t.Fatalf("got %v, want [alpha zeta]", got)
 	}
 }
+
+func TestQueueMarkReportsOnlyNews(t *testing.T) {
+	q := NewQueue()
+	for _, step := range []struct {
+		name   string
+		files  []string
+		reason string
+		want   bool
+	}{
+		{"first", []string{"a"}, "global", true},
+		{"same again", []string{"a"}, "global", false},
+		{"another file", []string{"a", "b"}, "global", true},
+		{"same files in another order", []string{"b", "a"}, "global", false},
+		{"another reason", []string{"a", "b"}, "stack", true},
+		{"same again after the changes", []string{"a", "b"}, "stack", false},
+	} {
+		if got := q.Mark("web", step.files, step.reason); got != step.want {
+			t.Errorf("%s: Mark = %t, want %t", step.name, got, step.want)
+		}
+	}
+	q.Clear("web")
+	if !q.Mark("web", []string{"a", "b"}, "stack") {
+		t.Error("a deferral after Clear must be news again")
+	}
+}
