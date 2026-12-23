@@ -159,6 +159,9 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 			h := state.recordPreStartFailure(stack.Name, fingerprint, deployStart, d.now(), newestCommit(cs))
 			logPreStartFailure(stack.Name, h)
 		}
+		if h, held := state.heldFor(stack.Name); held && ctx.Err() == nil {
+			d.notePending(stack.Name, heldKind(h), fingerprint, base, cs, cs.imageChanges)
+		}
 		// Published before the event, so a retry reacting to it finds the hold.
 		d.publishHeld(state)
 		d.emitDeployFailure(stack.Name, time.Since(deployStart), err, cs)

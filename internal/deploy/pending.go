@@ -40,6 +40,7 @@ type PendingChange struct {
 	Diffs        map[string]string           `json:"diffs,omitempty" yaml:"diffs,omitempty"`
 	Commits      []events.CommitInfo         `json:"commits,omitempty" yaml:"commits,omitempty"`
 	Fingerprint  string                      `json:"-" yaml:"fingerprint"`
+	Incomplete   bool                        `json:"-" yaml:"incomplete,omitempty"` // a git read failed
 }
 
 // pendingFile is the persisted form; the next runs rebuild a lost one.
@@ -74,6 +75,7 @@ func (d *Deployer) notePending(stack, kind, fingerprint, base string, cs changeS
 		Diffs:        d.publishedDiffs(cs.diffs),
 		Commits:      cs.commits,
 		Fingerprint:  fingerprint,
+		Incomplete:   cs.readFailed,
 	}
 	if known && reflect.DeepEqual(prev, record) {
 		return
@@ -111,14 +113,20 @@ func (d *Deployer) publishPending(next map[string]PendingChange) {
 	d.pendingDirty = true
 }
 
+// heldKind names a hold: backing off, or held until something changes.
+func heldKind(h heldChange) string {
+	if h.backingOff() {
+		return PendingRetrying
+	}
+	return PendingHeld
+}
+
 // noteHeld records a held or backing-off change, reading git only when the record does not have it yet.
 func (d *Deployer) noteHeld(ctx context.Context, att attribution, changed []string, fingerprint string, current serviceImageByName, state *persistedState) {
 	name := att.stack.Name
-	kind := PendingHeld
-	if h, _ := state.heldFor(name); h.backingOff() {
-		kind = PendingRetrying
-	}
-	if p, ok := d.CurrentPending()[name]; ok && p.Kind == kind && p.Fingerprint == fingerprint {
+	h, _ := state.heldFor(name)
+	kind := heldKind(h)
+	if p, ok := d.CurrentPending()[name]; ok && !p.Incomplete && p.Kind == kind && p.Fingerprint == fingerprint {
 		return
 	}
 	base := state.baseCommitFor(name)

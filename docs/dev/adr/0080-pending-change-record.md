@@ -8,8 +8,8 @@ A change that is in Git and not applied could be read only from a live event: fo
 
 The deployer keeps one record per stack whose change waits (`deploy.PendingChange`): the kind (`paused`, `blocked`, `waiting`, `held`, `retrying`), the newest commit, the deployed base commit, since when, the image changes, the changed files, the commits and the diff. The diff is the redacted one events publish.
 
-- The run that holds a change back records it, from what it already collects for the event. Readers get the record (`CurrentPending`), never a git call.
-- A held or retrying change emits no diff, so the run reads it from git once and reuses the record while its kind and input fingerprint are unchanged. A read cut short by shutdown is not kept.
+- The run that holds a change back or fails to apply it records it, from what it already collects for the event. Readers get the record (`CurrentPending`), never a git call.
+- A change is recorded as `held` or `retrying` by the run that failed it. A later run reuses that record while its kind and input fingerprint are unchanged, since a `held` event carries no diff; without a record it reads git once. A record whose diff or commit read failed is read again on the next run. A shutdown records no hold, and a read it cut short is not kept.
 - `Since` stays while the input fingerprint does.
 - A success or a revert clears the record. So does a run that does not deploy the stack at all (removed, disabled, misconfigured); a run that discovers zero stacks drops nothing. While a stack deploys, its record stays.
 - The records are persisted in `pending.yaml` in the state directory, written at the end of a run that changed them. A missing or broken file is an empty set and one warning; a failed write is logged as an error and retried by the next run.
@@ -19,7 +19,7 @@ The deployer keeps one record per stack whose change waits (`deploy.PendingChang
 
 - A record survives a restart.
 - A record can be one run old.
-- A held stack costs one git read per change, not one per tick.
+- A held stack costs no git read per tick, unless a read keeps failing.
 - The diff is on disk, masked as in events (ADR-0070), in a file only skipper's user can read.
 
 ## Alternatives
