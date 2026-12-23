@@ -19,6 +19,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/autosync"
+	"github.com/polandy/skipper-cd/internal/commitstatus"
 	"github.com/polandy/skipper-cd/internal/containerlogs"
 	"github.com/polandy/skipper-cd/internal/deploy"
 	"github.com/polandy/skipper-cd/internal/events"
@@ -57,6 +58,9 @@ type fakeSkipper struct {
 	// retryable is what the deployer's RequestRetry answers per stack; autosync is the real override controller.
 	retryable map[string]bool
 	autosync  *autosync.Controller
+	// commits answers the commit status route per SHA; noCommits leaves the route out, as an older skipper.
+	commits   map[string]commitstatus.Status
+	noCommits bool
 
 	mu       sync.Mutex
 	requests []*http.Request
@@ -69,7 +73,7 @@ type fakeSkipper struct {
 func newFakeSkipper() *fakeSkipper {
 	return &fakeSkipper{history: events.NewHistory(""), audit: audit.NewLog(""), logs: logbuf.New(100),
 		states: map[string]any{}, containers: map[string]map[string][]string{}, peerURLs: map[string]string{}, version: "0.31.2",
-		retryable: map[string]bool{}, autosync: autosync.NewController(nil, nil)}
+		retryable: map[string]bool{}, autosync: autosync.NewController(nil, nil), commits: map[string]commitstatus.Status{}}
 }
 
 // Resolve implements containerlogs.Resolver over the fake's containers; Dir carries the stack name.
@@ -175,6 +179,14 @@ func (f *fakeSkipper) start(t *testing.T) *httptest.Server {
 	return srv
 }
 
+// commitStatus answers from f.commits, unknown for any other SHA.
+func (f *fakeSkipper) commitStatus(_ context.Context, sha string) (commitstatus.Status, error) {
+	if s, ok := f.commits[sha]; ok {
+		return s, nil
+	}
+	return commitstatus.Status{Commit: sha, State: commitstatus.Unknown, Stacks: []commitstatus.Stack{}}, nil
+}
+
 // mux serves the real handlers, the peer proxies to f.peerURLs included.
 func (f *fakeSkipper) mux() *http.ServeMux {
 	mux := http.NewServeMux()
@@ -183,6 +195,9 @@ func (f *fakeSkipper) mux() *http.ServeMux {
 	mux.Handle("GET /api/v1/deploys", ui.DeploysHandler(f.history))
 	mux.Handle("GET /api/v1/deploys/{id}", ui.DeployHandler(f.history))
 	mux.Handle("GET /api/v1/audit", ui.AuditHandler(f.audit))
+	if !f.noCommits {
+		mux.Handle("GET /api/v1/commits/{sha}", ui.CommitHandler(f.commitStatus))
+	}
 	mux.Handle("GET /api/v1/logs", ui.LogsHandler(f.logs))
 	mux.Handle("GET /api/container-logs/{stack}", containerlogs.Handler(f, f))
 	mux.Handle("GET /api/events/{id}/diffs", ui.DiffHandler(f.history))
@@ -306,6 +321,10 @@ func scenario() *fakeSkipper {
 	f.containers["nextcloud"] = map[string][]string{"app": {"app line 1", "app line 2"}, "db": {"db line"}}
 	f.states[events.StatePeers] = peers.State{Self: "primary", Peers: []peers.PeerView{{Name: "edge", Reachable: false, Stale: true}}}
 	f.retryable["nextcloud"] = true
+	f.commits["4f1c2a9e"] = commitstatus.Evaluate("4f1c2a9e", "4f1c2a9e", commitstatus.Run{Covers: true}, []commitstatus.Facts{
+		{Stack: "gitea", Applied: true, Images: map[string]string{"gitea": "gitea:1.25"}, Health: health.Healthy},
+		{Stack: "traefik", Status: events.StatusRolledBackUnhealthy, Error: "up failed: DB_PASSWORD=" + plantedSecret + " " + injection},
+	})
 	return f
 }
 
