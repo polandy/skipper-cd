@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ9, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
+// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ10, ADR-0027 extension). See docs/dev/e2e-tests.md §4.27.
 // Both read attentionStacks() over the live health snapshot (`healthPoll: 1`, ps output scripted via the stub); hidden when nothing is unhealthy, so no baseline changes.
 
 const beacon = (page: Page) => page.locator('[data-testid="health-beacon"]');
@@ -327,5 +327,16 @@ test.describe('Maske Z: a long popover on a phone', () => {
     await items.last().scrollIntoViewIfNeeded();
     await expect(items.last()).toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('UZ10: a long popover ends above the bottom safe area', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await page.evaluate(() => document.documentElement.style.setProperty('--safe-bottom', '34px'));
+    await expect(beaconCount(page)).toHaveText('24');
+    await beacon(page).click();
+    await expect(beaconPop(page).locator('[data-testid="health-beacon-item"]')).toHaveCount(24);
+
+    const box = (await beaconPop(page).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(640 - 34);
   });
 });
