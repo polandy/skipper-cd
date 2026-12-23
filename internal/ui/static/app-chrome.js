@@ -263,13 +263,12 @@ App.chrome = (function () {
   // Always-visible search trigger (T3.11): opens the bar for the active view, in-log search on Logs; hidden on mobile via CSS.
   function syncStackSearchBtn() {
     const onLogs = activeView === 'logs';
-    const open = onLogs
-      ? App.logs.logSearchIsOpen()
-      : activeView === 'stacks'
-        ? App.roster.filterRevealed()
-        : App.deploys.filterRevealed();
+    // The Stacks field is always there, so the button only focuses it and has no open state.
+    const onStacks = activeView === 'stacks';
+    const open = !onStacks && (onLogs ? App.logs.logSearchIsOpen() : App.deploys.filterRevealed());
     stackSearchBtn.classList.toggle('active', open);
-    stackSearchBtn.setAttribute('aria-expanded', String(open));
+    if (onStacks) stackSearchBtn.removeAttribute('aria-expanded');
+    else stackSearchBtn.setAttribute('aria-expanded', String(open));
     const label = onLogs ? SEARCH_LABEL_LOG : SEARCH_LABEL_STACKS;
     stackSearchBtn.title = label;
     stackSearchBtn.setAttribute('aria-label', label);
@@ -335,7 +334,7 @@ App.chrome = (function () {
   // host: a peer's name; empty, absent or this host's own name means the own row.
   function jumpToStack(targetView, stack, host) {
     switchView(targetView);
-    if (targetView === 'stacks') App.roster.clearRosterFilter(true);
+    if (targetView === 'stacks') App.roster.clearRosterFilter();
     else App.deploys.clearDeployFilter(true);
     const esc = function (s) {
       return window.CSS && CSS.escape ? CSS.escape(s) : s;
@@ -578,10 +577,7 @@ App.chrome = (function () {
         if (App.deploys.filterRevealed()) App.deploys.clearDeployFilter(true);
         else App.deploys.openFilter();
       } else if (activeView === 'stacks') {
-        if (App.roster.filterRevealed()) App.roster.clearRosterFilter(true);
-        else {
-          App.roster.openFilter();
-        }
+        App.roster.openFilter();
       } else if (activeView === 'logs') {
         App.logs.logSearchToggle();
       }
@@ -736,7 +732,7 @@ App.chrome = (function () {
     updateBadge.addEventListener('click', function () {
       // If its own preset is still the whole filter, a second click removes it.
       if (activeView === 'stacks' && App.roster.updateFilterPresetActive()) {
-        App.roster.clearRosterFilter(true);
+        App.roster.clearRosterFilter();
         return;
       }
       if (activeView !== 'stacks') {

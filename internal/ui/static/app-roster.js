@@ -22,6 +22,7 @@ App.roster = (function () {
     return liveStackHealthStatus(S.peersSnap, S.selfHost, host, S.healthSnap, stack);
   }
 
+  const SORT_KEY = 'rosterSort';
   // Expanded rows survive the per-poll re-render.
   let orphansOpen = new Set();
   let orphansSectionOpen = false; // the user's manual toggle of the section header
@@ -239,8 +240,8 @@ App.roster = (function () {
     const list = document.getElementById('roster-list');
     list.textContent = '';
     closeAppLinkPopover();
-    // Attention-ranked; see rosterOrdered for when it applies.
-    rosterOrdered(S.rosterSnap, S.healthSnap).forEach(function (entry) {
+    // The order is applied at a full render, never on a health poll.
+    rosterSorted(S.rosterSnap, S.healthSnap, rosterSort.value).forEach(function (entry) {
       const deploying = App.deploys.isDeploying(entry.name);
       const last = rosterLastDeploy(entry, deploying);
       const row = document.createElement('div');
@@ -298,7 +299,7 @@ App.roster = (function () {
         ? roster.slice().sort(function (a, b) {
             return place(a) - place(b);
           })
-        : rosterOrdered(roster, healthMapFor(p.name));
+        : rosterSorted(roster, healthMapFor(p.name), rosterSort.value);
       ordered.forEach(function (entry) {
         // deploying=false: deployingRows is the primary's own in-flight set.
         const last = rosterLastDeploy(entry, false);
@@ -358,11 +359,15 @@ App.roster = (function () {
 
   const rosterList = document.getElementById('roster-list');
   const stacksView = document.getElementById('stacks-view');
+  const rosterBar = document.getElementById('roster-bar');
   const rosterFilterWrap = document.getElementById('roster-filter-wrap');
   const rosterFilter = document.getElementById('roster-filter');
   const rosterFilterClear = document.getElementById('roster-filter-clear');
   const rosterFilterCount = document.getElementById('roster-filter-count');
   const rosterFilterEmpty = document.getElementById('roster-filter-empty');
+  const rosterSort = document.getElementById('roster-sort');
+  rosterSort.value = store.get(SORT_KEY);
+  if (rosterSort.selectedIndex < 0) rosterSort.selectedIndex = 0; // nothing or an unknown value stored
   const rosterChipsEl = document.getElementById('roster-chips');
   const orphansEl = document.getElementById('orphans');
 
@@ -652,7 +657,7 @@ App.roster = (function () {
     if (!link) return;
     pendingLink = link;
     App.chrome.switchView(VIEW);
-    clearRosterFilter(true); // a leftover query could hide the landing row
+    clearRosterFilter(); // a leftover query could hide the landing row
     openPendingLink();
   }
 
@@ -673,7 +678,7 @@ App.roster = (function () {
   }
 
   // A peer's queue and autosync state are not fanned in, so neither counts for its rows.
-  function rowItem(row) {
+  function rowItem(row, q) {
     const peer = row.classList.contains('peer-row');
     const stack = row.dataset.stack;
     const c = detailContext(stack, peer ? row.dataset.host : '');
@@ -686,6 +691,7 @@ App.roster = (function () {
     return {
       group: rosterFilterGroup(c.entry, c.health, pending, paused),
       update: row.dataset.updates === '1',
+      found: rosterMatchesQuery(c.entry, c.health, q),
     };
   }
 
@@ -723,9 +729,8 @@ App.roster = (function () {
       const el = kids[i];
       if (el.dataset && el.dataset.testid === 'roster-row') {
         rows++;
-        const item = rowItem(el);
-        const match =
-          el.dataset.stack.toLowerCase().indexOf(q) !== -1 && rosterChipMatches(rosterChip, item);
+        const item = rowItem(el, q);
+        const match = item.found && rosterChipMatches(rosterChip, item);
         visible = match || el === linger;
         if (!el.classList.contains('host-hidden')) {
           items.push(item);
@@ -754,6 +759,7 @@ App.roster = (function () {
       const words = rosterNoMatch(text);
       rosterFilterEmpty.innerHTML = emptyHTML('filtered', words.text, words.sub, words.action);
     }
+    rosterBar.hidden = !rows;
     renderChips(rows ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '');
     App.chrome.renderUpdateBadge();
     detail.relayout();
@@ -769,23 +775,14 @@ App.roster = (function () {
     applyRosterFilter();
   }
 
-  function revealRosterFilter(on) {
-    rosterFilterWrap.classList.toggle('revealed', on);
-    App.chrome.syncStackSearchBtn();
-  }
-  function clearRosterFilter(hide) {
+  function clearRosterFilter() {
     rosterFilter.value = '';
     chooseChip('all');
-    if (hide) {
-      revealRosterFilter(false);
-      rosterFilter.blur();
-    }
   }
 
   // The update badge's landing (UI_SPEC.md "Updates filter"): Has update chosen, query cleared.
   function presetRosterUpdateFilter() {
     rosterFilter.value = '';
-    revealRosterFilter(true);
     chooseChip('update');
   }
 
@@ -875,11 +872,7 @@ App.roster = (function () {
   }
 
   // Kept as calls so the chrome never reads this view's elements or state.
-  function filterRevealed() {
-    return rosterFilterWrap.classList.contains('revealed');
-  }
   function openFilter() {
-    revealRosterFilter(true);
     rosterFilter.focus();
   }
   function updateFilterPresetActive() {
@@ -973,11 +966,6 @@ App.roster = (function () {
       if (chip) chooseChip(chip.dataset.chip);
     });
     rosterChipsEl.addEventListener('keydown', onChipKeydown);
-    // Keeps the typing focus, so the bar does not fold and move the chips under the pointer.
-    rosterChipsEl.addEventListener('pointerdown', function (e) {
-      if (document.activeElement === rosterFilter) e.preventDefault();
-    });
-
     rosterFilter.addEventListener('input', function () {
       applyRosterFilter();
     });
@@ -986,36 +974,30 @@ App.roster = (function () {
       if (e.key === 'Escape') {
         e.stopPropagation();
         if (rosterFilter.value || rosterChip !== 'all')
-          clearRosterFilter(false); // first Esc clears query and chip together
-        else {
-          revealRosterFilter(false);
-          rosterFilter.blur();
-        }
+          clearRosterFilter(); // first Esc clears query and chip together
+        else rosterFilter.blur();
       }
-    });
-
-    rosterFilter.addEventListener('blur', function (e) {
-      // Tabbing on to the chips keeps the bar, so they stay put.
-      if (e.relatedTarget && rosterChipsEl.contains(e.relatedTarget)) return;
-      // Fold only without text; a chosen chip stays visible on its own.
-      if (!rosterFilter.value) revealRosterFilter(false);
     });
 
     rosterFilterEmpty.addEventListener('click', function (e) {
       if (!e.target.closest('[data-empty-action]')) return;
-      clearRosterFilter(false);
+      clearRosterFilter();
       rosterFilter.focus();
     });
 
     rosterFilterClear.addEventListener('click', function () {
-      clearRosterFilter(false);
+      clearRosterFilter();
       rosterFilter.focus();
     });
 
     document.getElementById('roster-search-open').addEventListener('click', function () {
       App.chrome.setViewOptions(false);
-      revealRosterFilter(true);
-      rosterFilter.focus();
+      openFilter();
+    });
+
+    rosterSort.addEventListener('change', function () {
+      store.set(SORT_KEY, rosterSort.value);
+      renderRoster();
     });
 
     document.addEventListener('keydown', function (e) {
@@ -1030,12 +1012,10 @@ App.roster = (function () {
         return;
       if (App.chrome.activeView() !== 'stacks' || !S.rosterSnap.length) return;
       if (e.key === 'Escape') {
-        if (rosterFilterWrap.classList.contains('revealed') || rosterChip !== 'all')
-          clearRosterFilter(true);
+        if (rosterFilter.value || rosterChip !== 'all') clearRosterFilter();
         return;
       }
       if (e.key.length === 1 && e.key !== ' ') {
-        revealRosterFilter(true);
         rosterFilter.focus();
         rosterFilter.value += e.key;
         applyRosterFilter();
@@ -1062,7 +1042,6 @@ App.roster = (function () {
     clearRosterFilter,
     presetRosterUpdateFilter,
     countRosterUpdates,
-    filterRevealed,
     openFilter,
     updateFilterPresetActive,
     init,

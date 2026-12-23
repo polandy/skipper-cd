@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske R: Stacks roster view (docs/dev/stack-roster-spec.md, docs/dev/ui-design-concept.md). See docs/dev/e2e-tests.md §4.19.
-// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
+// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13), the always-shown search, sort and fit (UR14-UR23). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
@@ -91,12 +91,12 @@ test('UR2: clicking a row shows the stack containers and deploy history', async 
   await expect(apiRow).not.toHaveClass(/audit-open/);
 });
 
-// UR3 — desktop type-to-search reveals the bar and filters by stack name; the empty note echoes a no-match query.
+// UR3 — desktop type-to-search focuses the field and filters by stack name; the empty note echoes a no-match query.
 test('UR3: typing filters the roster and shows the empty note on no match', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await stacksBtn(page).click();
   await expect(rows(page)).toHaveCount(3);
-  await expect(wrap(page)).toBeHidden();
+  await expect(input(page)).not.toBeFocused();
 
   await page.keyboard.type('api');
   await expect(wrap(page)).toBeVisible();
@@ -112,7 +112,7 @@ test('UR3: typing filters the roster and shows the empty note on no match', asyn
   await expect(emptyNote(page)).toBeVisible();
   await expect(emptyNote(page).locator('.empty-main')).toHaveText('No stack matches.');
   await expect(emptyNote(page).locator('.empty-sub')).toHaveText(
-    'Nothing fits “zzz” in this filter. The search looks at stack names.',
+    'Nothing fits “zzz” in this filter. The search looks at names, images, versions and commits.',
   );
   await emptyNote(page).locator('[data-empty-action]').click();
   await expect(input(page)).toHaveValue('');
@@ -124,13 +124,14 @@ test('UR3: typing filters the roster and shows the empty note on no match', asyn
   await page.keyboard.press('Escape');
   await expect(input(page)).toHaveValue('');
   await expect(visibleRows(page)).toHaveCount(3);
-  await expect(wrap(page)).toBeVisible();
+  await expect(input(page)).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(wrap(page)).toBeHidden();
+  await expect(input(page)).not.toBeFocused();
+  await expect(input(page)).toBeVisible();
 });
 
 // UR4 — mobile: the stacks view-options popover carries a desktop-hidden "Search stacks" row.
-test('UR4: the mobile popover "Search stacks" row reveals and focuses the filter', async ({ page, skipper }) => {
+test('UR4: the mobile popover "Search stacks" row focuses the search field', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await stacksBtn(page).click();
   await expect(rows(page)).toHaveCount(3);
@@ -253,7 +254,6 @@ test.describe('state chips with one unhealthy stack', () => {
   // UR8 — every chip carries its count; a chip with nothing to show is absent.
   test('UR8: chips show counts and hide empty ones', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);
-    await expect(wrap(page)).toBeHidden(); // the chips stand without the search bar
     await expect(chips(page)).toHaveText(['All 3', 'Needs you 1', 'Healthy 1', 'Not deployed 1']);
     await expect(chip(page, 'all')).toHaveAttribute('aria-label', 'All, 3 stacks');
     await expect(chip(page, 'need')).toHaveAttribute('aria-label', 'Needs you, 1 stack');
@@ -293,7 +293,7 @@ test.describe('state chips with one unhealthy stack', () => {
     await expect(visibleRows(page)).toHaveCount(0);
     await expect(emptyNote(page).locator('.empty-main')).toHaveText('No stack matches.');
     await expect(emptyNote(page).locator('.empty-sub')).toHaveText(
-      'Nothing fits “api” in this filter. The search looks at stack names.',
+      'Nothing fits “api” in this filter. The search looks at names, images, versions and commits.',
     );
     await emptyNote(page).getByRole('button', { name: 'Show all stacks' }).click();
     await expect(input(page)).toHaveValue('');
@@ -328,10 +328,10 @@ test.describe('state chips with one unhealthy stack', () => {
     await page.keyboard.press('ArrowUp');
     await chosen('all');
 
-    // Esc clears a chip also while the search bar is folded.
+    // Esc clears a chip also while the search field is not focused.
     await page.keyboard.press('ArrowRight');
     await chosen('need');
-    await expect(wrap(page)).toBeHidden();
+    await expect(input(page)).not.toBeFocused();
     await page.keyboard.press('Escape');
     await chosen('all');
     await expect(visibleRows(page)).toHaveCount(3);
@@ -396,5 +396,232 @@ test.describe('state chips on touch screens', () => {
       expect(fit.heights.length, `${size.width}px`).toBeGreaterThanOrEqual(3);
       for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);
     }
+  });
+});
+
+// UR14 — the search needs no key press or header icon.
+test('UR14: the search field is visible without any action', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(input(page)).toBeVisible();
+  await expect(input(page)).toHaveAttribute('placeholder', 'Search name, image, version, commit');
+});
+
+test.describe('search by image', () => {
+  test.use({
+    startOptions: {
+      stacks: ['api', 'web'],
+      healthPoll: 1,
+      initialCompose: { web: 'services:\n  web:\n    image: nginx:9.8.7-distinct\n' },
+      initialHealth: {
+        api: [{ Service: 'api', State: 'running', Health: 'healthy' }],
+        web: [{ Service: 'web', Image: 'nginx:9.8.7-distinct', State: 'running', Health: 'healthy' }],
+      },
+    },
+  });
+
+  // UR15 — the tag of a running image finds its stack.
+  test('UR15: the search finds a stack by its image tag', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(row(page, 'web').locator('[data-testid="roster-version"]')).toContainText('9.8.7-distinct');
+    await input(page).fill('9.8.7-DIST');
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(row(page, 'web')).toBeVisible();
+    await expect(countLine(page)).toHaveText('Showing 1 of 2 stacks');
+  });
+});
+
+test.describe('sort choice', () => {
+  test.use({
+    startOptions: {
+      stacks: ['a', 'b', 'c'],
+      healthPoll: 1,
+      initialHealth: {
+        a: [{ Service: 'a', State: 'running', Health: 'healthy' }],
+        b: [{ Service: 'b', State: 'running', Health: 'healthy' }],
+        c: [{ Service: 'c', State: 'running', Health: 'unhealthy' }],
+      },
+    },
+  });
+  const names = (page: Page) => rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack));
+
+  // UR16 — the order is chosen and remembered in the browser.
+  test('UR16: Sort by Name orders the rows and survives a reload', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect.poll(() => names(page)).toEqual(['c', 'a', 'b']);
+    const sort = page.getByLabel('Sort by');
+    await expect(sort).toHaveValue('trouble');
+
+    await row(page, 'b').click();
+    await sort.selectOption({ label: 'Name' });
+    expect(await names(page)).toEqual(['a', 'b', 'c']);
+    await expect(row(page, 'b')).toHaveClass(/audit-open/);
+
+    await page.reload();
+    await expect(row(page, 'c')).toHaveAttribute('data-health', 'unhealthy');
+    await expect(page.getByTestId('roster-sort')).toHaveValue('name');
+    expect(await names(page)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+// UR17 — the bar stays inside a 320 px page and is big enough for a finger.
+test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  for (const size of [
+    { width: 320, height: 640 },
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    await page.setViewportSize(size);
+    await input(page).fill('a');
+    const fit = await page.evaluate(() => {
+      const root = document.documentElement;
+      const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
+        .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
+        .map((e) => e.className || e.tagName);
+      const heights = ['roster-filter', 'roster-sort'].map(
+        (id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight,
+      );
+      return { overflow: root.scrollWidth - root.clientWidth, past, heights };
+    });
+    expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
+    expect(fit.past, `${size.width}px`).toEqual([]);
+    if (size.width <= 700) for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(40);
+  }
+});
+
+test.describe('sort with a peer', () => {
+  test.use({
+    startOptions: {
+      stacks: ['c', 'a'],
+      hostName: 'host-a',
+      peers: [{ name: 'host-b', snapshot: { stacks: { roster: [{ name: 'z' }, { name: 'b' }] } } }],
+    },
+  });
+
+  // UR18 — sorting applies inside each host's block; the hosts keep their order.
+  test('UR18: sorting stays inside each host block', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(rows(page)).toHaveCount(4);
+    await page.getByTestId('roster-sort').selectOption('name');
+    await expect
+      .poll(() => rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack)))
+      .toEqual(['a', 'c', 'b', 'z']);
+  });
+});
+
+test.describe('search on a peer row', () => {
+  test.use({
+    startOptions: {
+      stacks: ['a'],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: { roster: [{ name: 'z' }, { name: 'b' }] },
+            health: { stacks: { z: { status: 'healthy', services: [{ name: 'proxy', image: 'nginx:7.7-peer', state: 'running' }] } } },
+          },
+        },
+      ],
+    },
+  });
+
+  // UR21 — a peer row is searched with its own host's health.
+  test('UR21: the search finds a peer stack by its image tag', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(rows(page)).toHaveCount(3);
+    await input(page).fill('7.7-peer');
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(visibleRows(page)).toHaveAttribute('data-host', 'host-b');
+    await expect(visibleRows(page)).toHaveAttribute('data-stack', 'z');
+  });
+});
+
+// UR22 — a stored value no option carries leaves the default chosen.
+test('UR22: an unknown stored sort value falls back to Trouble first', async ({ page, skipper }) => {
+  await page.addInitScript(() => localStorage.setItem('rosterSort', 'bogus'));
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.getByTestId('roster-sort')).toHaveValue('trouble');
+});
+
+// UR23 — the clear button and the count have their room before they show.
+test('UR23: typing changes neither the field width nor the select position', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  const clear = page.getByTestId('roster-filter-clear');
+  const layout = () =>
+    page.evaluate(() => {
+      const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+      return { width: el('roster-filter').offsetWidth, sort: el('roster-sort').offsetLeft };
+    });
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 701, height: 900 },
+    { width: 1194, height: 834 },
+  ]) {
+    await page.setViewportSize(size);
+    await input(page).fill('');
+    await expect(clear).toBeHidden();
+    const empty = await layout();
+    await input(page).fill('a');
+    await expect(clear).toBeVisible();
+    await expect(countLine(page)).not.toHaveText('');
+    expect(await layout(), `${size.width}px`).toEqual(empty);
+  }
+});
+
+test.describe('search bar on touch screens', () => {
+  test.use({ hasTouch: true });
+
+  // UR20 — free-standing controls are 44px for a finger at every width.
+  test('UR20: the search field, clear button and sort select are 44px high', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(rows(page)).toHaveCount(3);
+    await input(page).fill('a');
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 744, height: 1133 },
+      { width: 1194, height: 834 },
+    ]) {
+      await page.setViewportSize(size);
+      const fit = await page.evaluate(() => {
+        const root = document.documentElement;
+        const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+        const heights = ['roster-filter', 'roster-filter-clear', 'roster-sort'].map((id) => el(id).offsetHeight);
+        return { heights, clearWidth: el('roster-filter-clear').offsetWidth, overflow: root.scrollWidth - root.clientWidth };
+      });
+      for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);
+      expect(fit.clearWidth, `${size.width}px`).toBeGreaterThanOrEqual(44);
+      expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+test.describe('empty roster', () => {
+  test.use({ startOptions: { stacks: [], discovery: {} } });
+
+  // UR19 — nothing to search: the empty state stands without a bar.
+  test('UR19: an empty roster shows the empty state and no search bar', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    // The empty state is also the page's first paint; the snapshot flag proves the roster arrived.
+    await page.waitForFunction('App.state.rosterKnown === true');
+    await expect(page.getByTestId('roster-empty')).toBeVisible();
+    await expect(input(page)).toBeHidden();
+    await expect(page.getByTestId('roster-sort')).toBeHidden();
   });
 });
