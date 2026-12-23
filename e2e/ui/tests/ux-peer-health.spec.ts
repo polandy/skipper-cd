@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX4; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX5; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -114,4 +114,22 @@ test('UX4: peer containers show the healthwatch timeline', async ({ page, skippe
 
   await expect(health.locator('[data-testid="health-history"]')).toBeVisible();
   await expect(health.locator('[data-testid="health-phase"]').first()).toBeVisible();
+});
+
+// UX5 — a peer's unhealthy stack raises the header alarm and the band, named with its host; the popover item jumps to that host's row.
+test('UX5: the beacon and the band list a peer stack with its host', async ({ page, skipper }) => {
+  skipper.setStackHealth('api', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
+  skipper.setStackHealth('web', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
+  await page.goto(`${skipper.baseURL}/`);
+
+  const beacon = page.locator('[data-testid="health-beacon"]');
+  await expect(beacon).toHaveAttribute('aria-label', 'Attention 1: 1 stack unhealthy');
+  const bandRow = page.locator('[data-testid="attention-row"]');
+  await expect(bandRow).toHaveCount(1);
+  await expect(bandRow).toHaveAttribute('data-host', 'host-b');
+  await expect(bandRow.locator('.host-chip')).toHaveText('host-b');
+
+  await beacon.click();
+  await page.locator('[data-testid="health-beacon-item"][data-host="host-b"]').click();
+  await expect(deployRow(page, 'host-b', 'postgres')).toHaveClass(/jump-target/);
 });
