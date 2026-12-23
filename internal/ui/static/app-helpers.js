@@ -1009,7 +1009,7 @@ function rosterAttentionRank(entry, healthSnap) {
   return entry.held || AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1 ? 1 : 2;
 }
 
-// Applied at a full render and once when current health first arrives, never on a later poll, so rows don't jump under an open panel.
+// Own rows: ranked at a full render and on first current health only; peer rows also on each peers refresh, unless a peer panel is open.
 function rosterOrdered(rosterSnap, healthSnap) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return rosterAttentionRank(a, healthSnap) - rosterAttentionRank(b, healthSnap);

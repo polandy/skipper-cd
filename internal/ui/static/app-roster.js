@@ -2,7 +2,8 @@
 // App.chrome, App.deploys and App.stream are read at call time; init() order keeps the stacks type-to-search behind the deploys one.
 App.roster = (function () {
   const S = App.state;
-  const { repoWebURLFor, stackUpdatesFor, stackHealthFor, appLinksMapFor } = App.resolve;
+  const { repoWebURLFor, stackUpdatesFor, healthMapFor, stackHealthFor, appLinksMapFor } =
+    App.resolve;
   const {
     toggleAppLinkPopover,
     closeAppLinkPopover,
@@ -273,12 +274,22 @@ App.roster = (function () {
   }
 
   // Peer rows open the same detail panel read-only, grouped per host after the local set.
-  function renderPeerRosterRows(list) {
+  // keep: the previous peer row order, so a rebuild never moves rows under an open panel.
+  function renderPeerRosterRows(list, keep) {
     if (!S.peersSnap) return;
     (S.peersSnap.peers || []).forEach(function (p) {
       const roster = (p.state && p.state.stacks && p.state.stacks.roster) || [];
       const peerRepo = repoWebURLFor(p.name); // a peer's commits live on its own forge
-      roster.forEach(function (entry) {
+      const place = function (entry) {
+        const at = keep.indexOf(p.name + '/' + entry.name);
+        return at === -1 ? keep.length : at;
+      };
+      const ordered = keep
+        ? roster.slice().sort(function (a, b) {
+            return place(a) - place(b);
+          })
+        : rosterOrdered(roster, healthMapFor(p.name));
+      ordered.forEach(function (entry) {
         // deploying=false: deployingRows is the primary's own in-flight set.
         const last = rosterLastDeploy(entry, false);
         const health = stackHealthFor(entry.name, p.name);
@@ -320,10 +331,15 @@ App.roster = (function () {
     const list = document.getElementById('roster-list');
     const openRow = detail.openRow(VIEW);
     const peerOpen = !!openRow && openRow.classList.contains('peer-row');
+    const keep = peerOpen
+      ? Array.from(list.querySelectorAll('.roster-row.peer-row'), function (r) {
+          return r.dataset.host + '/' + r.dataset.stack;
+        })
+      : null;
     list.querySelectorAll('.roster-row.peer-row, .detail-panel.peer-panel').forEach(function (r) {
       r.remove();
     });
-    renderPeerRosterRows(list);
+    renderPeerRosterRows(list, keep);
     if (peerOpen) detail.reapply(VIEW, list.querySelectorAll('.roster-row.peer-row'));
     App.clog.reattach();
     openPendingLink();
