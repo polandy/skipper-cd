@@ -371,6 +371,8 @@ A rollback applies the stack as of the commit it last ran successfully:
 - the stack's `docker-compose.yml`,
 - every `env_files` entry and the `vars_file` that lie inside the repo clone, read from that commit. The clone itself stays at the newest commit; the old contents go to private temporary files that are removed after the rollback.
 
+Services that only the failed version declared are removed.
+
 An env file **outside** the clone (a host secret such as `/etc/skipper/app.env`) has no history and is used as it is now, so a change to it is not undone. An in-repo env file that did not exist in the old commit (added by the failed change) cannot be restored: the rollback fails, the new containers stay running and the change is [held](#held-changes). Secret-looking values from restored env files are masked in events and logs like those of the current files.
 
 ## Rollback and `include:` / `extends:`

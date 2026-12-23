@@ -18,10 +18,8 @@ const (
 	digestB = "@sha256:bbbb"
 )
 
-var (
-	deployUpArgs   = []string{"up", "-d", "--remove-orphans"}
-	rollbackUpArgs = []string{"up", "-d"}
-)
+// fullUpArgs is the `up` of a deploy and of a rollback alike.
+var fullUpArgs = []string{"up", "-d", "--remove-orphans"}
 
 // composeWithImages renders a compose file with one image: service per entry.
 func composeWithImages(images map[string]string) string {
@@ -133,9 +131,9 @@ func TestDeployAllStacks_RollbackPatchOnly(t *testing.T) {
 			env := newPolicyEnv(t, tt.policy, tt.old, tt.new, tt.newCompose)
 
 			env.d.DeployAllStacks(context.Background(), env.cfg)
-			want := [][]string{deployUpArgs}
+			want := [][]string{fullUpArgs}
 			if tt.wantRollback {
-				want = append(want, rollbackUpArgs)
+				want = append(want, fullUpArgs)
 			}
 			if got := upArgs(env.runner.calls); !slices.EqualFunc(got, want, slices.Equal) {
 				t.Errorf("up calls = %v, want %v", got, want)
@@ -204,7 +202,7 @@ func newPolicyEnv(t *testing.T, policy config.RollbackPolicy, old, next map[stri
 	}
 
 	env := &policyEnv{runner: &recordingRunner{failFn: func(_ string, args []string) error {
-		if slices.Contains(args, "--remove-orphans") {
+		if isDeployUp(args) {
 			return errors.New("new version failed to start")
 		}
 		return nil
@@ -229,7 +227,7 @@ func TestDeployAllStacks_GlobalRollbackPatchOnlyApplies(t *testing.T) {
 	env.cfg.Stacks[0].Rollback = nil
 
 	env.d.DeployAllStacks(context.Background(), env.cfg)
-	if got := upArgs(env.runner.calls); !slices.EqualFunc(got, [][]string{deployUpArgs}, slices.Equal) {
+	if got := upArgs(env.runner.calls); !slices.EqualFunc(got, [][]string{fullUpArgs}, slices.Equal) {
 		t.Errorf("up calls = %v, want only the failed deploy up", got)
 	}
 	if last := env.emitted[len(env.emitted)-1]; last.Status != events.StatusFailed || !strings.Contains(last.Error, "db 15 -> 16 is a major update") {

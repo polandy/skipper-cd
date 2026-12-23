@@ -227,7 +227,7 @@ func TestDeployStack_RollbackOfNetworkChangeRecreatesContainers(t *testing.T) {
 		composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24"))),
 		composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24"))))
 	env.runner.failFn = func(_ string, args []string) error {
-		if slices.Contains(args, "--remove-orphans") {
+		if isDeployUp(args) {
 			return errors.New("new version failed to start")
 		}
 		return nil
