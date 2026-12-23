@@ -137,6 +137,7 @@ func TestIsTerminal_CoversEveryNotifiableStatus(t *testing.T) {
 		config.NotifyOnRolledBack,
 		config.NotifyOnRolledBackUnhealthy,
 		config.NotifyOnHealExhausted,
+		config.NotifyOnRemoved,
 	} {
 		if !notifiable(events.Status(s)) {
 			t.Errorf("status %q is subscribable in `on` but not deliverable", s)

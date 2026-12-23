@@ -573,11 +573,11 @@ services:
 
 skipper-cd can POST a message to one or more targets whenever a deploy reaches a **terminal** outcome. This works independently of the web UI — notifications need neither `ui_enabled` nor an open browser.
 
-Only terminal statuses are ever delivered: `failed`, `success`, `rolled_back`, `rolled_back_unhealthy`, `heal_exhausted` (the transient `deploying`, `skipped` and `queued` are never sent, and neither is the routine `healed` or a `removed` stack — nothing broke, and nothing changed about what is running). Each target chooses which of the five it wants via `on:`; when omitted, all five are delivered.
+Only terminal statuses are ever delivered: `failed`, `success`, `rolled_back`, `rolled_back_unhealthy`, `heal_exhausted`, `removed` (the transient `deploying`, `skipped` and `queued` are never sent, and neither is the routine `healed`). Each target chooses which it wants via `on:`. `removed` (a stack left the repo, its containers keep running) is sent only to a target that lists it in `on:`. The five others stay the default.
 
 The message of a failed deploy names the cause, not only the exit status: when `build`, `pull`, `up` or a deploy hook fails, the error ends with the line the failing command printed to stderr that explains it — for a failed `RUN` step, the step's first error line plus BuildKit's verdict, e.g. `docker compose build: exit status 1: E: Unable to correct problems, you have held broken packages. — process "/bin/sh -c apt-get …" did not complete successfully: exit code: 100`. Colours, progress output and per-run timestamps are removed and the text is capped, so the same failure always reads the same. The same text appears in the Deploys view and the audit log.
 
-By default a run's successes arrive as **one message per run** (see [Run digest](#run-digest)); every failure, rollback and `heal_exhausted` is still sent on its own, the moment it happens.
+By default a run's successes arrive as **one message per run** (see [Run digest](#run-digest)); every failure, rollback, `heal_exhausted` and `removed` is still sent on its own, the moment it happens.
 
 Delivery is **fire-and-forget**: sending runs in the background with its own 10-second per-request timeout, never blocking or delaying a deploy. A failed or slow target is logged and dropped — there is no retry queue, so a notification can be lost if the target is down. For guaranteed history, read the persisted events or scrape metrics instead.
 
@@ -611,6 +611,7 @@ notifications:
 | Success, only the image behind an unchanged tag moved | `nextcloud: 34-apache neu gebaut` | `app: ab12cd3 → 9f8e7d6` |
 | Rolled back | `immich: Deploy fehlgeschlagen, zurück auf v3.4.0` | first line of the error |
 | Failed (no restore) | `immich: Deploy fehlgeschlagen` | first line of the error |
+| Stack removed (opt-in) | `old-blog: nicht mehr verwaltet` | `Container bleiben unverändert` |
 
 ```
 immich: v3.4.0 → v3.4.1
@@ -644,7 +645,7 @@ apc-monitor, authelia, changedetection, crowdsec, duckdns, gitea, homepage, immi
 - On shutdown, the successes of the run still in progress are sent as a partial digest.
 - `digest: off` sends every success as its own message, the moment it happens — the choice for a `generic` target that feeds a log or dashboard.
 
-The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success, `high` on any failure), not emoji in the text. On a success whose new image comes from `ghcr.io/<owner>/<name>`, an `Actions` header adds a **Release notes** view button linking `https://github.com/<owner>/<name>/releases/tag/<new tag>` (assumes the package is named like its repository); other registries add none. No `Click` header is set, so tapping the notification opens the ntfy app. `headers` are applied last, so they can override any of these.
+The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success and on `removed`, `high` on any failure), not emoji in the text. On a success whose new image comes from `ghcr.io/<owner>/<name>`, an `Actions` header adds a **Release notes** view button linking `https://github.com/<owner>/<name>/releases/tag/<new tag>` (assumes the package is named like its repository); other registries add none. No `Click` header is set, so tapping the notification opens the ntfy app. `headers` are applied last, so they can override any of these.
 
 ### Target Fields
 
@@ -652,7 +653,7 @@ The `ntfy` format publishes the title as the `Title` header and the body as plai
 |---|---|---|---|---|
 | `format` | string | no | `generic` | Provider shape of the request: `signal`, `ntfy` or `generic`. |
 | `url` | string | yes | — | Endpoint the notification is POSTed to. For `signal` this is the `signal-cli-rest-api` **base** (e.g. `http://localhost:8020`); `/v2/send` is appended automatically. |
-| `on` | list | no | all five | Subset of `failed`, `success`, `rolled_back`, `rolled_back_unhealthy`, `heal_exhausted` that triggers this target. |
+| `on` | list | no | all but `removed` | Subset of `failed`, `success`, `rolled_back`, `rolled_back_unhealthy`, `heal_exhausted`, `removed` that triggers this target. |
 | `prefix` | string | no | — | Prepended as `[<prefix>] ` to the `signal` message or `ntfy` title, e.g. to label which host/instance sent it. Ignored by `generic` (its structured payload already carries the event). |
 | `headers` | map | no | — | Static HTTP headers added to the request. Only meaningful for `generic` and `ntfy` (e.g. an auth token). |
 | `number` | string | for `signal` | — | Signal sender number. Required for `format: signal`, rejected on any other format. |

@@ -69,7 +69,7 @@ Detection answers *what is orphaned now*, not *when a stack left and which commi
 - **Dedup by forgetting the stack.** The run drops the stack's `stacks`/`images`/`running_images` entries, and their absence makes the next run silent. `project_dirs` is kept: it classifies the still running project as *orphaned* rather than *unmanaged*. A stack added back later deploys from scratch.
 - **An empty discovered set announces nothing.** Zero discovered stacks is a broken or empty clone far more often than a deleted fleet, and the dedup would drop every stack's hashes and redeploy them all when the clone returns; a warning is logged instead. The guard is discovery-mode only: with `stack_discovery: false` the set is the host config's `stacks:` list, so an empty list is the operator's call and removes every stack it no longer names. The pseudo-stack keys (`_nixos`, `_config`) never count.
 
-`removed` is deliberately **not** notifiable: nothing broke and nothing changed about what is running (same call as ADR-0054). The UI shows it as a quiet `--rollback`-tinted row, the colour the Orphans section tags these projects with, and the Orphans section opens itself when a formerly-managed project it has not shown before appears.
+`removed` is notifiable but opt-in: nothing broke and nothing changed about what is running, so no target hears about it unless its `on:` names it, and the message goes out at low priority. The UI shows it as a quiet `--rollback`-tinted row, the colour the Orphans section tags these projects with, and the Orphans section opens itself when a formerly-managed project it has not shown before appears.
 
 ## Consequences
 
