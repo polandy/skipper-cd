@@ -59,6 +59,7 @@ module.exports = [
         attentionSummary: 'readonly',
         attentionStacks: 'readonly',
         formatTime: 'readonly',
+        heldStacks: 'readonly',
         incidentBadgeLabel: 'readonly',
         recentIncidentCount: 'readonly',
         updateBadgeLabel: 'readonly',
