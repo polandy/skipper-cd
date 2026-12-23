@@ -52,6 +52,11 @@ phases that are not a stack (`_nixos`) and the fallback above. It keeps the
 rule that it does not advance while a change is queued. A stack's own base
 advances regardless, since the stack itself did deploy at `HEAD`.
 
+The bases are also published outside a run, together with the HEAD the last run
+worked on, so a commit can be checked against what each stack runs. A stack that
+never deployed has no base there: the global fallback applies only to a stack
+with recorded hashes.
+
 ## Consequences
 
 - A retried broken change rolls back to the version that last worked, on every
