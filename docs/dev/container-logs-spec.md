@@ -31,12 +31,14 @@ Every open log offers the same controls:
 
 - **Live / pause** — the stream runs by default; pause freezes it.
 - **Auto-scroll** — follow the tail (stay pinned to the bottom as lines arrive).
-- **Line-wrap** — toggle soft-wrap for long lines.
+- **Line-wrap** — soft-wrap for long lines, on when a log opens; toggles off.
 - **In-log search** — a search box that filters *within the open log*:
   non-matching lines are hidden, matches highlighted and counted. On mobile the
   existing header search icon retargets to the open log while one is open.
 - **Fullscreen** — an overlay filling the viewport with its own live stream +
-  search + wrap + auto-scroll; Esc closes.
+  search + wrap + auto-scroll; Esc closes. At 700 px and less a log panel opens
+  full screen at once and leaving full screen closes it
+  ([UI_SPEC, Container logs](../../internal/ui/UI_SPEC.md#container-logs)).
 - **Backlog selector** — 50 / 200 / 1000 (default 200, hard cap 1000).
 
 The existing "Logs" view (skipper's own process logs) gains the same

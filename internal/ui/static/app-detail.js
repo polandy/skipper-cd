@@ -7,7 +7,7 @@ App.detail = (function () {
   const open = {};
   // Keep in step with the .detail-side breakpoints in app.css.
   const wide = window.matchMedia('(min-width: 1200px)');
-  const phone = window.matchMedia('(max-width: 700px)');
+  const phone = window.matchMedia(PHONE_QUERY);
   wide.addEventListener('change', relayout);
   phone.addEventListener('change', relayout);
   // The view filters' row classes; an inline pane wears its row's.

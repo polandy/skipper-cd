@@ -22,6 +22,7 @@ App.clog = (function () {
     paused = false,
     query = '',
     tail = 200;
+  let phone = false; // opened at phone width: leaving full screen closes the panel
   let fsHolder = null; // marks the panel's row spot while it is fullscreen in <body>
   let scope = null; // the view the panel was opened in, where reattach looks for its button
 
@@ -275,7 +276,7 @@ App.clog = (function () {
         size: 'sm',
         icon: CLOG_ICONS.wrap,
         iconOnly: true,
-        attrs: ' data-clog="wrap" aria-pressed="false"' + titleAttr('Wrap long lines'),
+        attrs: ' data-clog="wrap" aria-pressed="true"' + titleAttr('Wrap long lines'),
       }) +
       btnHTML('Auto-scroll — follow the tail', {
         variant: 'ghost',
@@ -303,7 +304,7 @@ App.clog = (function () {
       CLOG_ICONS.search +
       '</span>' +
       '<input type="text" placeholder="Search in log…" autocomplete="off" spellcheck="false" aria-label="Search in log"><span class="clog-hits"></span></div>' +
-      '<div class="clog-body" data-testid="clog-body"></div>' +
+      '<div class="clog-body wrap" data-testid="clog-body"></div>' +
       '<div class="clog-foot"><span class="clog-stat">live · streaming</span></div>';
     return el;
   }
@@ -333,7 +334,8 @@ App.clog = (function () {
           press(b, follow);
           if (follow) toBottom();
         } else if (k === 'fs') {
-          fullscreen(!panel.classList.contains('clog-fullscreen'));
+          if (phone) leave();
+          else fullscreen(!panel.classList.contains('clog-fullscreen'));
         } else if (k === 'svcfilter') {
           const row = panel.querySelector('.clog-svcs');
           if (row) press(b, row.classList.toggle('clog-hide') === false);
@@ -411,6 +413,34 @@ App.clog = (function () {
     }
   }
 
+  // There is no readable inline size on a phone, so the panel starts full screen.
+  function fitPhone() {
+    phone = window.matchMedia(PHONE_QUERY).matches;
+    if (!phone) return;
+    fullscreen(true);
+    const b = panel.querySelector('[data-clog="fs"]');
+    b.innerHTML = iconHTML('action-close');
+    b.removeAttribute('aria-pressed'); // it closes, it does not toggle
+    b.title = 'Close full screen';
+    b.setAttribute('aria-label', 'Close full screen');
+    b.focus(); // Escape must not reach the row detail behind the overlay
+  }
+
+  function leave() {
+    const opener = btn;
+    close();
+    if (opener && opener.isConnected) opener.focus();
+  }
+
+  // One press closes a phone panel, so an open search takes the first one.
+  function closeSearch() {
+    const b = panel.querySelector('[data-clog="search"]');
+    if (b.getAttribute('aria-pressed') !== 'true') return false;
+    b.click();
+    b.focus();
+    return true;
+  }
+
   const VIEW_ROOTS = '#deploy-table, #stacks-view';
 
   // In a Stacks detail panel the logs open under the verdict, keeping the head in view.
@@ -476,6 +506,7 @@ App.clog = (function () {
     anchorFor(button).after(panel);
     body = panel.querySelector('.clog-body');
     wire();
+    fitPhone();
     connect();
   }
 
@@ -505,6 +536,7 @@ App.clog = (function () {
     // /api/logs replays its own backlog and has no tail param — hide the selector.
     const tailSel = panel.querySelector('.clog-tail');
     if (tailSel) tailSel.style.display = 'none';
+    fitPhone();
     connect();
   }
 
@@ -528,6 +560,7 @@ App.clog = (function () {
     body = null;
     key = null;
     scope = null;
+    phone = false;
     query = '';
     mode = 'container';
     curHost = '';
@@ -581,6 +614,10 @@ App.clog = (function () {
     close: close,
     reattach: reattach,
     escape: function () {
+      if (panel && phone) {
+        if (!closeSearch()) leave();
+        return true;
+      }
       if (panel && panel.classList.contains('clog-fullscreen')) {
         fullscreen(false);
         return true;

@@ -117,6 +117,7 @@ module.exports = [
         tabKeyIndex: 'readonly',
         rowKeyIndex: 'readonly',
         detailSelection: 'readonly',
+        PHONE_QUERY: 'readonly',
       },
     },
     rules: {
@@ -322,6 +323,7 @@ module.exports = [
         btnHTML: 'readonly',
         App: 'readonly',
         clogStreamStatus: 'readonly',
+        PHONE_QUERY: 'readonly',
         logLineVisible: 'readonly',
         matchRanges: 'readonly',
         CLOG_ICON: 'readonly',
