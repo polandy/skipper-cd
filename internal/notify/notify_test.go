@@ -176,7 +176,7 @@ func TestNotifier_RemovedReachesOnlyASubscribedTarget(t *testing.T) {
 	doer := &fakeDoer{}
 	n := mustNew(t, []config.NotificationTarget{
 		genericTarget(config.NotifyOnFailed, config.NotifyOnSuccess),
-		{Format: config.NotifyFormatNtfy, URL: "https://ntfy.example/skipper", On: []string{string(events.StatusRemoved)}},
+		{Format: config.NotifyFormatNtfy, URL: "https://ntfy.example/skipper", On: []string{config.NotifyOnRemoved}},
 	}, doer)
 
 	n.Notify(events.DeployEvent{Stack: "old-blog", Status: events.StatusRemoved})

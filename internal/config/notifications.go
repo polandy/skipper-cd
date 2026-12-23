@@ -15,7 +15,7 @@ type NotificationTarget struct {
 	// URL is the POST endpoint; for "signal" the formatter appends /v2/send.
 	URL string `yaml:"url"`
 
-	// On lists the triggering terminal statuses; empty means all.
+	// On lists the triggering statuses; empty means every deploy outcome, without the opt-in NotifyOnRemoved.
 	On []string `yaml:"on"`
 
 	// Prefix labels "signal" and "ntfy" messages as "[<prefix>] "; ignored by "generic".
@@ -55,6 +55,8 @@ const (
 	NotifyOnRolledBackUnhealthy = string(events.StatusRolledBackUnhealthy)
 	// NotifyOnHealExhausted fires when self-heal gave up on a stack (ADR-0029); part of the default set.
 	NotifyOnHealExhausted = string(events.StatusHealExhausted)
+	// NotifyOnRemoved fires when a stack left the deploy set (ADR-0036); opt-in, never part of the default set.
+	NotifyOnRemoved = string(events.StatusRemoved)
 )
 
 // applyNotificationsDefaults fills every target's omitted format and on.
@@ -105,10 +107,10 @@ func (t NotificationTarget) validate() error {
 
 	for _, s := range t.On {
 		switch s {
-		case NotifyOnFailed, NotifyOnSuccess, NotifyOnRolledBack, NotifyOnRolledBackUnhealthy, NotifyOnHealExhausted:
+		case NotifyOnFailed, NotifyOnSuccess, NotifyOnRolledBack, NotifyOnRolledBackUnhealthy, NotifyOnHealExhausted, NotifyOnRemoved:
 		default:
-			return fmt.Errorf("unknown on value %q, must be one of %q, %q, %q, %q, %q",
-				s, NotifyOnFailed, NotifyOnSuccess, NotifyOnRolledBack, NotifyOnRolledBackUnhealthy, NotifyOnHealExhausted)
+			return fmt.Errorf("unknown on value %q, must be one of %q, %q, %q, %q, %q, %q",
+				s, NotifyOnFailed, NotifyOnSuccess, NotifyOnRolledBack, NotifyOnRolledBackUnhealthy, NotifyOnHealExhausted, NotifyOnRemoved)
 		}
 	}
 

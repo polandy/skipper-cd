@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
-	"github.com/polandy/skipper-cd/internal/events"
 )
 
 func TestLoad_NotificationDefaults(t *testing.T) {
@@ -74,11 +73,11 @@ stacks: []
 notifications:
   - url: https://ntfy.example.com/skipper
 `
-	if got := loadFromString(t, base).Notifications[0].On; slices.Contains(got, string(events.StatusRemoved)) {
+	if got := loadFromString(t, base).Notifications[0].On; slices.Contains(got, config.NotifyOnRemoved) {
 		t.Errorf("default on = %v, must not contain removed", got)
 	}
 	got := loadFromString(t, base+"    on: [removed]\n").Notifications[0].On
-	if !slices.Equal(got, []string{string(events.StatusRemoved)}) {
+	if !slices.Equal(got, []string{config.NotifyOnRemoved}) {
 		t.Errorf("on = %v, want [removed]", got)
 	}
 }
