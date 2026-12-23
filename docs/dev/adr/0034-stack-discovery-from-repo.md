@@ -6,7 +6,7 @@ Date: 2026-07-18
 ## Context
 
 Before this decision the set of stacks — and all per-stack config
-(`env_files`, `health_check`, `depends_on`, …) — lived in the host
+(`env_files`, `deploy_health_check`, `depends_on`, …) — lived in the host
 `skipper.yml`, which in the homelab is rendered from `/etc/nixos`. The deploy
 repo was the source of truth for stack *content*, but not for stack
 *membership*. Consequences:

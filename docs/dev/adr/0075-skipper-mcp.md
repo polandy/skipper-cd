@@ -19,8 +19,8 @@ free text, and text the deploy repo controls being read as instructions
 **A separate binary, `cmd/skipper-mcp`, with the logic in
 `internal/mcpserver`.** It speaks MCP over stdio using the official Go SDK
 (`github.com/modelcontextprotocol/go-sdk`, vendored) and reads skipper only
-through its HTTP API, with `GET` on fixed paths (`/api/version`,
-`/api/v1/snapshot`, `/api/v1/deploys[/{id}]`, `/api/v1/audit`). The skipper
+through its HTTP API on fixed paths: `GET` for every read, and one `POST` for each
+of the two mutating tools (see "Retry and autosync"). The skipper
 daemon is unchanged apart from the additive deploy endpoints the API spec
 already described. Rejected: an MCP endpoint inside the daemon — it would put a
 new network-facing protocol and its auth into the process that runs `docker`
@@ -34,12 +34,13 @@ of its own. The user needs no docker group and no file access. Rejected:
 MCP over HTTP with a bearer token — a second credential store and a listening
 socket for a read-only debugging aid.
 
-**Read-only tools in this slice:** `skipper_overview`, `skipper_stack`,
+**Read-only tools:** `skipper_overview`, `skipper_stack`,
 `skipper_deploys`, `skipper_deploy`, `skipper_audit`, `skipper_health`, each
-annotated `readOnlyHint` with a structured output schema. Mutations (retry a
-held change, the autosync override) come later behind `--allow-mutations` and
-elicitation; a rollback or redeploy tool never comes, since skipper deploys
-only from Git (the scope rule in CLAUDE.md).
+annotated `readOnlyHint` with a structured output schema; the log, explain and
+metrics tools below join them. The only mutations (retry a held change, the autosync
+override) are off unless `--allow-mutations` is set, and each call is confirmed
+through elicitation. There is no rollback or redeploy tool, since skipper
+deploys only from Git (the scope rule in CLAUDE.md).
 
 **A second redaction line.** skipper masks secrets in what it publishes, every
 diff included (ADR-0070). skipper-mcp runs every free-text field through
@@ -78,7 +79,7 @@ arguments (cleaned and cut like identifiers), status, error, answer size,
 duration — never the answer. The HTTP client follows no redirect, so it only
 ever requests the fixed paths on the configured host.
 
-## Logs, resources and a prompt (slice 2)
+## Logs, resources and a prompt
 
 **Two more read tools.** `skipper_logs` reads skipper's own log ring through
 the new `GET /api/v1/logs` (stack, minimum level, `since`, at most 500 lines).
@@ -111,7 +112,7 @@ so a resource can never show more than the tool. The `debug-stack` prompt
 walks the tools in order and ends with the fix as a Git commit; it repeats
 that untrusted fields are data.
 
-## Explain, metrics and peer hosts (slice 3)
+## Explain, metrics and peer hosts
 
 **`skipper_explain` is rules, not a model.** It reads the roster entry, the
 stack's newest ten events, the newest `_config` and `_nixos` event, health,
@@ -158,7 +159,7 @@ key with `restrict,command=` and adds a `Match User` block with the same
 `ForceCommand`, `ExposeAuthInfo yes`, no TTY and no forwarding; the command is
 built once, so key and block cannot disagree.
 
-## Retry and autosync (slice 4)
+## Retry and autosync
 
 **Two mutating tools, behind `--allow-mutations`.** `skipper_retry` posts
 `/api/stacks/{stack}/retry` and `skipper_autosync` posts `/api/autosync`, the
