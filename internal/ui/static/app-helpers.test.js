@@ -1465,6 +1465,20 @@ test('rosterVersion — shortest name wins among several updated non-lead servic
   );
 });
 
+test('rosterVersion — an applicable update or a rebuild outranks a major-only one, even the lead', () => {
+  const services = [
+    { name: 'gitea', image: 'gitea/gitea:1.23.5' },
+    { name: 'db', image: 'postgres:16.4' },
+  ];
+  const major = { latest: '2.0', level: 'major' };
+  const shown = (db) => h.rosterVersion('gitea', services, { gitea: major, db: db }).service;
+  assert.equal(shown({ latest: '16.6', in_major: '16.6', level: 'minor' }), 'db');
+  assert.equal(shown({ latest: '17.2', level: 'major', rebuilt: true }), 'db');
+  // An older peer sends no level: its update counts as applicable.
+  assert.equal(shown({ latest: '16.6' }), 'db');
+  assert.equal(shown({ latest: '17.2', level: 'major' }), 'gitea');
+});
+
 test('rosterVersion — an update for a service the stack no longer runs falls back to the lead', () => {
   const services = [{ name: 'gitea', image: 'gitea/gitea:1.23.5' }];
   assert.deepEqual(h.rosterVersion('gitea', services, { retired: { latest: '9' } }), {
