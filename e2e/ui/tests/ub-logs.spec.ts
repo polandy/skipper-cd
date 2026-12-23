@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
+import type { Skipper } from '../fixtures/harness';
 
 // Maske B: Logs-View. See docs/dev/e2e-tests.md §4.3.
 
@@ -355,7 +356,9 @@ test.describe('UB9: Logs view live/pause pill', () => {
     await live.click();
     await expect(live).not.toHaveClass(/paused/);
     await expect(stat).toHaveText('live · streaming');
-    await expect(lines).toHaveCount(before + 2);
+    // The two identical warnings catch up as one folded line.
+    await expect(lines).toHaveCount(before + 1);
+    await expect(lines.last()).toHaveAttribute('data-count', '2');
   });
 });
 
@@ -382,4 +385,184 @@ test.describe('UB10: Logs view live/pause pill — keyboard', () => {
     await expect(live).not.toHaveClass(/paused/);
     await expect(stat).toHaveText('live · streaming');
   });
+});
+
+const REJECTED = 'webhook rejected: invalid signature';
+const rejected = (page: Page) =>
+  page.locator('[data-testid="log-line"]:not(.log-out)').filter({ hasText: REJECTED });
+const shownLines = (page: Page) => page.locator('[data-testid="log-line"]:not(.log-out)');
+
+// The server throttles from the sixth bad signature within a minute, so no case sends more than five.
+async function rejectWebhooks(skipper: Skipper, n: number): Promise<void> {
+  for (let i = 0; i < n; i++) {
+    expect(await skipper.sendBadWebhook('refs/heads/main')).toBe(401);
+  }
+}
+
+// Two rejections, one info line, one more rejection.
+async function rejectAroundAnInfoLine(skipper: Skipper): Promise<void> {
+  await rejectWebhooks(skipper, 2);
+  expect(await skipper.sendWebhook('refs/heads/other')).toBeLessThan(300);
+  await rejectWebhooks(skipper, 1);
+}
+
+async function openLiveLogs(page: Page, skipper: Skipper): Promise<void> {
+  await page.goto(`${skipper.baseURL}/`);
+  await openLogsView(page);
+  await expect(page.locator('[data-testid="logs-stat"]')).toHaveText('live · streaming');
+}
+
+test.describe('UB11: identical lines', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('identical lines fold into one with a count', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectWebhooks(skipper, 3);
+
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    const note = rejected(page).locator('[data-testid="log-fold"]');
+    await expect(note).toHaveText('×3, same line folded');
+    await expect(note).toHaveAttribute('title', /^3 identical lines between .+ and .+$/);
+
+    // A fourth arrival grows the same row while a search is highlighting it.
+    await page.locator('#log-pane').press('Tab');
+    await page.keyboard.type('rejected');
+    await expect(rejected(page).locator('mark')).toHaveText('rejected');
+    await rejectWebhooks(skipper, 1);
+    await expect(note).toHaveText('×4, same line folded');
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page).locator('mark')).toHaveText('rejected');
+    await expect(page.locator('#log-filter-count')).toHaveText('1 hit');
+  });
+
+  test('a different line in between ends the fold', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectAroundAnInfoLine(skipper);
+
+    await expect(rejected(page)).toHaveCount(2);
+    await expect(rejected(page).first()).toHaveAttribute('data-count', '2');
+    await expect(rejected(page).last()).not.toHaveAttribute('data-count');
+    const lines = shownLines(page);
+    const total = await lines.count();
+    await expect(lines.nth(total - 3)).toContainText(REJECTED);
+    await expect(lines.nth(total - 2)).not.toContainText(REJECTED);
+    await expect(lines.nth(total - 2)).not.toHaveAttribute('data-count');
+    await expect(lines.nth(total - 1)).toContainText(REJECTED);
+  });
+
+  test('a filter that hides the line in between folds across it', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectAroundAnInfoLine(skipper);
+    await expect(rejected(page)).toHaveCount(2);
+
+    await page.locator('[data-testid="log-sev-WARN"]').click();
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    // The note's count is what "N of M" counts.
+    await expect(page.locator('#log-quick-count')).toHaveText(/^3 of \d+$/);
+
+    await page.locator('[data-testid="log-sev-ALL"]').click();
+    await expect(rejected(page)).toHaveCount(2);
+  });
+});
+
+test.describe('UB12: filtering while paused', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('a filter change keeps the paused pane frozen', async ({ page, skipper }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { logEvents: number };
+      w.logEvents = 0;
+      const add = EventSource.prototype.addEventListener;
+      EventSource.prototype.addEventListener = function (
+        this: EventSource,
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+      ) {
+        if (type === 'log') add.call(this, type, () => void w.logEvents++);
+        add.call(this, type, listener);
+      } as typeof EventSource.prototype.addEventListener;
+    });
+    const received = () =>
+      page.evaluate(() => (window as unknown as { logEvents: number }).logEvents);
+
+    await openLiveLogs(page, skipper);
+    await rejectWebhooks(skipper, 1);
+    await expect(rejected(page)).toHaveCount(1);
+    await page.locator('[data-testid="logs-live"]').click();
+
+    const before = await received();
+    await rejectWebhooks(skipper, 2);
+    await expect.poll(received).toBe(before + 2);
+
+    await page.locator('[data-testid="log-sev-WARN"]').click();
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).not.toHaveAttribute('data-count');
+
+    await page.locator('[data-testid="logs-live"]').click();
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+  });
+});
+
+test.describe('UB13: stack prefix focus', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      stubEnv: { STUB_DOCKER_FAIL_ON: 'up' },
+      readiness: 'listening',
+    },
+  });
+
+  test('filtering by keyboard keeps the focus on the prefix', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+    const prefix = shownLines(page)
+      .filter({ hasText: 'deploy failed' })
+      .locator('[data-testid="stack-prefix"]')
+      .first();
+    const chip = page.locator('[data-testid="log-stack-chip"]');
+
+    await prefix.focus();
+    await page.keyboard.press('Enter');
+    await expect(chip).toHaveCount(1);
+    await expect(prefix).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(chip).toHaveCount(0);
+    await expect(prefix).toBeFocused();
+  });
+});
+
+test.describe('UB14: a folded line fits the display', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  for (const viewport of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    test(`nothing scrolls sideways at ${viewport.width}x${viewport.height}`, async ({
+      page,
+      skipper,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openLiveLogs(page, skipper);
+      await rejectWebhooks(skipper, 3);
+      await expect(rejected(page).locator('[data-testid="log-fold"]')).toBeInViewport({ ratio: 1 });
+
+      const fit = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        // An inline diff scrolls inside its own block.
+        past: [...document.querySelectorAll('#log-view *')]
+          .filter((el) => !el.closest('.log-diff'))
+          .filter(
+            (el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5,
+          )
+          .map((el) => el.className),
+      }));
+      expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+      expect(fit.past).toEqual([]);
+    });
+  }
 });
