@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske R: Stacks roster view (docs/dev/stack-roster-spec.md, docs/dev/ui-design-concept.md). See docs/dev/e2e-tests.md §4.19.
-// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13), the always-shown search, sort and fit (UR14-UR19). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
+// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13), the always-shown search, sort and fit (UR14-UR23). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
@@ -514,6 +514,100 @@ test.describe('sort with a peer', () => {
     await expect
       .poll(() => rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack)))
       .toEqual(['a', 'c', 'b', 'z']);
+  });
+});
+
+test.describe('search on a peer row', () => {
+  test.use({
+    startOptions: {
+      stacks: ['a'],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: { roster: [{ name: 'z' }, { name: 'b' }] },
+            health: { stacks: { z: { status: 'healthy', services: [{ name: 'proxy', image: 'nginx:7.7-peer', state: 'running' }] } } },
+          },
+        },
+      ],
+    },
+  });
+
+  // UR21 — a peer row is searched with its own host's health.
+  test('UR21: the search finds a peer stack by its image tag', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(rows(page)).toHaveCount(3);
+    await input(page).fill('7.7-peer');
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(visibleRows(page)).toHaveAttribute('data-host', 'host-b');
+    await expect(visibleRows(page)).toHaveAttribute('data-stack', 'z');
+  });
+});
+
+// UR22 — a stored value no option carries leaves the default chosen.
+test('UR22: an unknown stored sort value falls back to Trouble first', async ({ page, skipper }) => {
+  await page.addInitScript(() => localStorage.setItem('rosterSort', 'bogus'));
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.getByTestId('roster-sort')).toHaveValue('trouble');
+});
+
+// UR23 — the clear button and the count have their room before they show.
+test('UR23: typing changes neither the field width nor the select position', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rows(page)).toHaveCount(3);
+  const clear = page.getByTestId('roster-filter-clear');
+  const layout = () =>
+    page.evaluate(() => {
+      const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+      return { width: el('roster-filter').offsetWidth, sort: el('roster-sort').offsetLeft };
+    });
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 701, height: 900 },
+    { width: 1194, height: 834 },
+  ]) {
+    await page.setViewportSize(size);
+    await input(page).fill('');
+    await expect(clear).toBeHidden();
+    const empty = await layout();
+    await input(page).fill('a');
+    await expect(clear).toBeVisible();
+    await expect(countLine(page)).not.toHaveText('');
+    expect(await layout(), `${size.width}px`).toEqual(empty);
+  }
+});
+
+test.describe('search bar on touch screens', () => {
+  test.use({ hasTouch: true });
+
+  // UR20 — free-standing controls are 44px for a finger at every width.
+  test('UR20: the search field, clear button and sort select are 44px high', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(rows(page)).toHaveCount(3);
+    await input(page).fill('a');
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 744, height: 1133 },
+      { width: 1194, height: 834 },
+    ]) {
+      await page.setViewportSize(size);
+      const fit = await page.evaluate(() => {
+        const root = document.documentElement;
+        const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+        const heights = ['roster-filter', 'roster-filter-clear', 'roster-sort'].map((id) => el(id).offsetHeight);
+        return { heights, clearWidth: el('roster-filter-clear').offsetWidth, overflow: root.scrollWidth - root.clientWidth };
+      });
+      for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);
+      expect(fit.clearWidth, `${size.width}px`).toBeGreaterThanOrEqual(44);
+      expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
+    }
   });
 });
 
