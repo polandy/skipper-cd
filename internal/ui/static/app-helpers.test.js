@@ -531,6 +531,25 @@ test('snapshotIsFresh accepts an unversioned payload rather than freezing', () =
   assert.equal(h.snapshotIsFresh(3, null), true);
 });
 
+test('attentionStacks appends a live peer under its host; an unreachable or stale one adds nothing', () => {
+  const sick = { health: { stacks: { web: { status: 'unhealthy' }, api: { status: 'healthy' } } } };
+  const peers = (over) => ({
+    peers: [{ name: 'host-b', reachable: true, stale: false, state: sick, ...over }],
+  });
+  const own = { web: { status: 'healthy' } };
+  assert.deepEqual(h.attentionStacks(own, peers()), [
+    { stack: 'web', status: 'unhealthy', host: 'host-b' },
+  ]);
+  assert.deepEqual(h.attentionStacks({ web: { status: 'unhealthy' } }, peers()), [
+    { stack: 'web', status: 'unhealthy' },
+    { stack: 'web', status: 'unhealthy', host: 'host-b' },
+  ]);
+  assert.deepEqual(h.attentionStacks(own, peers({ reachable: false })), []);
+  assert.deepEqual(h.attentionStacks(own, peers({ stale: true })), []);
+  assert.deepEqual(h.attentionStacks(own, peers({ state: {} })), []);
+  assert.deepEqual(h.attentionStacks(own, null), []);
+});
+
 test('orphanMeta: state-only vs container count with pluralization', () => {
   assert.equal(h.orphanMeta({ state_only: true }), 'state only');
   assert.equal(h.orphanMeta({ containers: [{ name: 'a' }] }), '1 container');

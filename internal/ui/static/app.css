@@ -2730,6 +2730,10 @@
   @media (max-width: 700px) {
     header { padding: 0 var(--sp-4); height: 48px; }
 
+    /* The chip sits mid-header here, so the popover spans the header instead of hanging off the chip. */
+    .health-beacon-wrap { position: static; }
+    .beacon-pop { left: var(--sp-4); right: var(--sp-4); }
+
     /* On a phone the message and the dim attrs blob can't share one row (a vertical ribbon), so the row wraps: attrs take their own full-width line; a message that doesn't fit wraps too (min-width). Nothing is dropped (UI_SPEC §Responsive). */
     .log-line .log-msg { min-width: 14ch; }
     .log-line .log-attrs { flex: 1 0 100%; padding-left: var(--sp-5); }

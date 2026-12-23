@@ -1319,6 +1319,19 @@ snapshot shifts).
   `postgres` row's deploy detail opens the peer stack's Stacks detail (never the
   primary's own local health panel); its Containers tab renders the fanned-in
   `healthwatch` as the `health-history` / `health-phase` status timeline.
+- **UX5 — Peer alarm.** With only the peer's `postgres` unhealthy, the
+  `health-beacon` reads `Attention 1: 1 stack unhealthy` and the one
+  `attention-row` names `host-b`; the popover's `health-beacon-item` jumps to
+  the `host-b` `postgres` deploy row.
+- **UX8 — Peer alarm under a host filter.** The own host also has an unhealthy
+  `postgres`. Filtering to either host keeps both `attention-row`s; a click on
+  the hidden host's row flashes that host's deploy row and shows all hosts again.
+- **UX9 — A peer jump keeps the filter.** Filtered to `host-b`, with own stacks
+  of the same names, the `jump-btn` of a `host-b` deploy detail flashes the
+  `host-b` roster row, and the own row stays hidden.
+- **UX10 — The flash survives a peers refresh.** A jump to a `host-b` row,
+  followed by the refresh that rebuilds the peer rows, leaves the new row
+  flashing, in Deploys and in Stacks.
 - **UX6 — Unhealthy first per host.** In the Stacks view the own rows stay on
   top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
   `gitea`. Nothing scrolls sideways at 360x800, 390x844 or 1194x834.
@@ -2779,8 +2792,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |
 | **UX3** | a peer deploy detail shows its containers in Stacks | `ux-peer-health.spec.ts` |
 | **UX4** | peer containers show the healthwatch timeline | `ux-peer-health.spec.ts` |
+| **UX5** | the beacon and the band list a peer stack with its host | `ux-peer-health.spec.ts` |
 | **UX6** | an unhealthy peer stack leads its host group | `ux-peer-health.spec.ts` |
 | **UX7** | an open peer panel keeps the peer rows where they are | `ux-peer-health.spec.ts` |
+| **UX8** | a band jump lands on the row of its host, lifting a filter that hides it | `ux-peer-health.spec.ts` |
+| **UX9** | a peer detail jumps to Stacks without touching the host filter | `ux-peer-health.spec.ts` |
+| **UX10** | a peers refresh keeps the flash on the rebuilt peer row | `ux-peer-health.spec.ts` |
 | **UY1** | a peer container log button streams the peer log through the proxy | `uy-peer-logs.spec.ts` |
 | **UY2** | clicking the peer container log button again closes the panel | `uy-peer-logs.spec.ts` |
 | **UY3** | the peer log panel survives the peers poll rebuilding its row | `uy-peer-logs.spec.ts` |
