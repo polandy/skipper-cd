@@ -273,6 +273,7 @@ App.roster = (function () {
 
   function renderRoster() {
     const list = document.getElementById('roster-list');
+    const focused = focusedRowToggle(list);
     list.textContent = '';
     closeAppLinkPopover();
     // The order is applied at a full render, never on a health poll.
@@ -314,9 +315,22 @@ App.roster = (function () {
     App.clog.reattach();
     applyHostFilter();
     refreshFilter();
+    if (focused) focusRowToggle(focused);
     App.stream.applyRunPhase();
     App.chrome.renderUpdateBadge();
     openPendingLink();
+  }
+
+  function focusedRowToggle(list) {
+    const el = document.activeElement;
+    if (!list.contains(el) || !el.classList.contains('row-toggle')) return null;
+    const row = el.closest('.roster-row');
+    return { stack: row.dataset.stack, host: row.dataset.host };
+  }
+
+  function focusRowToggle(at) {
+    const row = findRow(at.stack, at.host);
+    if (row) row.querySelector('.row-toggle').focus({ preventScroll: true });
   }
 
   // Peer rows open the same detail panel read-only, grouped per host after the local set.
@@ -707,12 +721,11 @@ App.roster = (function () {
     syncDeepLink();
   }
 
-  // Counts what the Has update chip returns, so the badge and the filter promise the same.
+  // Skips rows a host filter hides or a lost host left behind, so the badge and chip promise the same.
   function countRosterUpdates() {
-    const rows = rosterList.querySelectorAll('.roster-row[data-updates="1"]:not(.host-hidden)');
-    return Array.from(rows).filter(function (row) {
-      return rosterChipMatches('update', rowItem(row, ''));
-    }).length;
+    return rosterList.querySelectorAll(
+      '.roster-row[data-updates="1"]:not(.host-hidden):not(.peer-stale)',
+    ).length;
   }
 
   function rowItem(row, q) {
