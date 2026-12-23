@@ -78,7 +78,8 @@ function withoutCodeBlocks(text) {
       fence = marker[1];
       return '';
     }
-    if (body.trimStart().startsWith('<!--')) comment = !body.includes('-->');
+    // Masking leaves only a comment that does not close on this line.
+    comment = prose(body).includes('<!--');
     if (item) columns.push(item[0].length);
     else if (INDENTED_BODY.test(body)) columns.push(indent + 4);
     if (/^ {0,3}#/.test(body)) afterBlank = true;
@@ -98,7 +99,7 @@ function mask(text, hide) {
   let end = 0;
   for (const match of text.matchAll(CODE_OR_COMMENT)) {
     if (!hide(match[0])) continue;
-    out += text.slice(end, match.index) + match[0].replace(/[^\n]/g, ' ');
+    out += text.slice(end, match.index) + blank(match[0]);
     end = match.index + match[0].length;
   }
   return out + text.slice(end);
@@ -168,11 +169,12 @@ function linksIn(text) {
     }
   }
   for (const tag of text.matchAll(HTML_TAG)) {
-    for (const [, name, double, single] of tag[0].matchAll(HTML_ATTRIBUTE)) {
+    for (const attribute of tag[0].matchAll(HTML_ATTRIBUTE)) {
+      const [, name, double, single] = attribute;
       const value = double ?? single;
       const list = name === 'srcset' && !value.startsWith('data:');
       const links = list ? value.split(',').map((candidate) => candidate.trim().split(/\s+/)[0]) : [value];
-      for (const link of links.filter(Boolean)) found.push({ at: tag.index, link });
+      for (const link of links.filter(Boolean)) found.push({ at: tag.index + attribute.index + attribute[0].indexOf(name), link });
     }
   }
   // The inline pattern stops at the image of `[![i](a)](b)`; its `](b)` matches on its own.
