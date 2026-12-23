@@ -68,9 +68,9 @@ Any other unchanged stack is skipped, with no container read and no `up`.
   point where skipper claims the stack is at the recorded version again.
 - Like self-heal, the converge ignores the autosync pause: it applies no new
   desired state, only the version that already deployed. A stack paused for a
-  hand test that is reverted while held is converged over that test.
-- A failing `up` retries every tick while the hold stands, the same cadence
-  as any other failing step of a held stack.
+  hand test that is reverted while held, or after a shutdown cut its deploy
+  short, is converged over that test, and containers stopped by hand start again.
+- A failing `up` retries every tick while the hold or the state entry stands.
 
 ## Alternatives considered
 

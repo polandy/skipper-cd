@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/polandy/skipper-cd/internal/autosync"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 )
@@ -326,10 +327,25 @@ func shutdownThenRevert(t *testing.T, env *heldEnv) {
 
 // A shutdown stores no hold, yet the reverted version may still run, uncompared.
 func TestDeployAllStacks_RevertAfterAShutdownConvergesAndIsComparedAgain(t *testing.T) {
-	for _, policy := range []config.RollbackPolicy{config.RollbackAlways, config.RollbackNever} {
-		t.Run(string(policy), func(t *testing.T) {
-			env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(policy)})
+	for _, tc := range []struct {
+		name   string
+		policy config.RollbackPolicy
+		paused bool
+	}{
+		{name: "rollback on", policy: config.RollbackAlways},
+		{name: "rollback off", policy: config.RollbackNever},
+		{name: "autosync off", policy: config.RollbackAlways, paused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(tc.policy)})
 			shutdownThenRevert(t, env)
+			if tc.paused {
+				off := false
+				env.d.autosync = autosync.NewController(&off, nil)
+			}
+			if got := env.d.isPaused("signal"); got != tc.paused {
+				t.Fatalf("setup: paused = %t, want %t", got, tc.paused)
+			}
 			env.runner.outputFn = serveBaseline(nil)
 			from := len(env.runner.calls)
 
