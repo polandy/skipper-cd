@@ -2,6 +2,8 @@ package deploy
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -24,8 +26,8 @@ func mustParseCompose(t *testing.T, path string) *composeFile {
 }
 
 func TestParseComposeFile_ErrorOnMissingFile(t *testing.T) {
-	if _, err := parseComposeFile(filepath.Join(t.TempDir(), "missing.yml")); err == nil {
-		t.Fatal("expected error for missing compose file")
+	if _, err := parseComposeFile(filepath.Join(t.TempDir(), "missing.yml")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want fs.ErrNotExist", err)
 	}
 }
 
@@ -33,8 +35,8 @@ func TestParseComposeFile_ErrorOnInvalidYAML(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "docker-compose.yml")
 	writeFile(t, path, "services: [broken")
 
-	if _, err := parseComposeFile(path); err == nil {
-		t.Fatal("expected error for invalid yaml")
+	if _, err := parseComposeFile(path); err == nil || !strings.Contains(err.Error(), "parse compose file: yaml:") {
+		t.Fatalf("err = %v, want it to contain %q", err, "parse compose file: yaml:")
 	}
 }
 

@@ -1,6 +1,8 @@
 package deploy
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,8 +85,11 @@ func TestLogComposeInvocation_EnvFileReadError(t *testing.T) {
 		Stacks:        []config.Stack{{Name: "web", EnvFiles: []string{"/nonexistent/does-not-exist.env"}}},
 	}
 	_, _, _, ok, err := d.LogComposeInvocation(cfg, "web")
-	if err == nil {
-		t.Fatal("want error for unreadable env file")
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want fs.ErrNotExist", err)
+	}
+	if !strings.Contains(err.Error(), "/nonexistent/does-not-exist.env") {
+		t.Fatalf("err = %v, want it to contain %q", err, "/nonexistent/does-not-exist.env")
 	}
 	if ok {
 		t.Error("ok must be false on env-file error")

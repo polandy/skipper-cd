@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -201,8 +202,8 @@ func TestHealStack_DiscoveryUsesDiscoveredStacks(t *testing.T) {
 	}
 	assertCommandCalled(t, runner.calls, "up")
 
-	if _, err := d.HealStack(context.Background(), cfg, "ghost", nil); err == nil {
-		t.Error("HealStack(ghost) should fail for an undiscovered stack")
+	if _, err := d.HealStack(context.Background(), cfg, "ghost", nil); err == nil || !strings.Contains(err.Error(), `unknown stack "ghost"`) {
+		t.Errorf("err = %v, want it to contain %q", err, `unknown stack "ghost"`)
 	}
 }
 

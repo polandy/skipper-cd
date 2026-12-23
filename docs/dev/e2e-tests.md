@@ -1323,6 +1323,12 @@ snapshot shifts).
   `health-beacon` reads `Attention 1: 1 stack unhealthy` and the one
   `attention-row` names `host-b`; the popover's `health-beacon-item` jumps to
   the `host-b` `postgres` deploy row.
+- **UX6 — Unhealthy first per host.** In the Stacks view the own rows stay on
+  top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
+  `gitea`. Nothing scrolls sideways at 360x800, 390x844 or 1194x834.
+- **UX7 — Order holds under an open panel.** With the peer `gitea` panel open, a
+  peers refresh that swaps the two healths leaves the rows where they are, and
+  an unhealthy stack new in that refresh lands at the end of the group.
 
 ### 4.26 UI — Maske Y: Peer container logs (ADR-0048)
 
@@ -2778,6 +2784,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UX3** | a peer deploy detail shows its containers in Stacks | `ux-peer-health.spec.ts` |
 | **UX4** | peer containers show the healthwatch timeline | `ux-peer-health.spec.ts` |
 | **UX5** | the beacon and the band list a peer stack with its host | `ux-peer-health.spec.ts` |
+| **UX6** | an unhealthy peer stack leads its host group | `ux-peer-health.spec.ts` |
+| **UX7** | an open peer panel keeps the peer rows where they are | `ux-peer-health.spec.ts` |
 | **UY1** | a peer container log button streams the peer log through the proxy | `uy-peer-logs.spec.ts` |
 | **UY2** | clicking the peer container log button again closes the panel | `uy-peer-logs.spec.ts` |
 | **UY3** | the peer log panel survives the peers poll rebuilding its row | `uy-peer-logs.spec.ts` |
