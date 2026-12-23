@@ -76,11 +76,21 @@ func Compare(oldRef, newRef string) Level {
 	if oldTag == newTag {
 		return compareDigests(oldTag, oldDigest, newDigest)
 	}
+	return TagLevel(oldTag, newTag)
+}
+
+// TagLevel classifies the step between two version tags; LevelUnknown when they do not compare.
+func TagLevel(oldTag, newTag string) Level {
 	oldShape, okOld := ParseShape(oldTag)
 	newShape, okNew := ParseShape(newTag)
 	if !okOld || !okNew || !oldShape.Comparable(newShape) {
 		return LevelUnknown
 	}
+	return shapeLevel(oldShape, newShape)
+}
+
+// shapeLevel names the first numeric component that differs between two comparable shapes.
+func shapeLevel(oldShape, newShape Shape) Level {
 	for i := range oldShape.nums {
 		if oldShape.nums[i] == newShape.nums[i] {
 			continue

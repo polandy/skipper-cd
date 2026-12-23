@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,7 +87,7 @@ func TestRunOnce_NewerTagAdvertised(t *testing.T) {
 		t.Fatal("no snapshot after a run")
 	}
 	got := snap.Stacks["gitea"]["server"]
-	want := ServiceUpdate{Running: "1.22.3", Latest: "1.22.6"}
+	want := ServiceUpdate{Running: "1.22.3", Latest: "1.22.6", InMajor: "1.22.6", Level: "patch"}
 	if got != want {
 		t.Errorf("update = %+v, want %+v", got, want)
 	}
@@ -348,6 +350,153 @@ func TestRunOnce_RegistryErrorLeavesServiceUnclaimed(t *testing.T) {
 	}
 }
 
+func TestRunOnce_ReportsTheApplicableUpdateAndTheMajorSeparately(t *testing.T) {
+	tests := []struct {
+		name, running string
+		tags          []string
+		digest        string
+		want          ServiceUpdate
+	}{
+		{"minor and major", "16.4", []string{"16.4", "16.6", "17.2"}, "sha256:old", ServiceUpdate{Running: "16.4", Latest: "17.2", InMajor: "16.6", Level: "minor"}},
+		{"0.x keeps its line", "0.9.0", []string{"0.10.0", "0.11.2", "1.0.0"}, "sha256:old", ServiceUpdate{Running: "0.9.0", Latest: "1.0.0", InMajor: "0.11.2", Level: "minor"}},
+		{"only a major", "16.4", []string{"16.4", "17.2"}, "sha256:old", ServiceUpdate{Running: "16.4", Latest: "17.2", Level: "major"}},
+		{"only a patch", "1.22.3", []string{"1.22.6"}, "sha256:old", ServiceUpdate{Running: "1.22.3", Latest: "1.22.6", InMajor: "1.22.6", Level: "patch"}},
+		{"a rebuilt tag beside a major", "16", []string{"16", "17"}, "sha256:new", ServiceUpdate{Running: "16", Latest: "17", Level: "major", Rebuilt: true}},
+		{"nothing", "16.4", []string{"16.4", "15.9"}, "sha256:old", ServiceUpdate{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ref := "postgres:" + tt.running + "@40c2d6f1d8f0"
+			reg := &fakeRegistry{tags: map[string][]string{ref: tt.tags}, digests: map[string]string{ref: tt.digest}}
+			out := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `["postgres@sha256:old"]`}}
+			c := New(testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, out))
+
+			c.RunOnce(context.Background())
+
+			if len(reg.tagCalls) != 1 {
+				t.Fatalf("tag listings = %d, want 1", len(reg.tagCalls))
+			}
+			if got := c.Snapshot().Stacks["db"]["postgres"]; got != tt.want {
+				t.Errorf("update = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNotify_MajorRecordedUnderTheServiceKeyIsNotSentAgain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "update-check.yaml")
+	writeState(t, path, "notified:\n  db/postgres: tag:17.2\n")
+	const ref = "postgres:16.4"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"16.6", "17.2"}}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.StatePath = path
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+
+	New(cfg).RunOnce(context.Background())
+
+	if want := (Alert{Stack: "db", Service: "postgres", Running: "16.4", Latest: "16.6"}); len(alerts) != 1 || alerts[0] != want {
+		t.Errorf("alerts = %+v, want only %+v", alerts, want)
+	}
+	got := loadNotified(path)
+	if len(got) != 2 || got["db/postgres"] != "tag:16.6" || got["db/postgres#major"] != "tag:17.2" {
+		t.Errorf("persisted dedup = %v", got)
+	}
+}
+
+// A rebuild and a major version are separate facts: each alerts once, and an outage forgets neither.
+func TestNotify_RebuildAndMajorAlertOnceEachAcrossAnOutage(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"16", "17"}}, digests: map[string]string{ref: "sha256:new"}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+	reg.err = errors.New("registry unreachable")
+	c.RunOnce(context.Background())
+	reg.err = nil
+	c.RunOnce(context.Background())
+
+	want := []Alert{
+		{Stack: "db", Service: "postgres", Running: "16", Rebuilt: true},
+		{Stack: "db", Service: "postgres", Running: "16", Latest: "17"},
+	}
+	if !slices.Equal(alerts, want) {
+		t.Errorf("alerts = %+v, want %+v", alerts, want)
+	}
+}
+
+// A rebuild check that fails must not take the major version found before it down with it.
+func TestRunOnce_FailedRebuildCheckKeepsTheMajor(t *testing.T) {
+	const ref = "postgres:16.4@40c2d6f1d8f0"
+	inspectable := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `["postgres@sha256:old"]`}}
+	tests := []struct {
+		name      string
+		digests   map[string]string // none: ManifestDigest fails
+		outputter *fakeInspector
+		wantLog   string
+	}{
+		{"manifest digest fails", nil, inspectable, "no digest for " + ref},
+		{"inspect fails", nil, &fakeInspector{}, "no such image: 40c2d6f1d8f0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "update-check.yaml")
+			writeState(t, path, "notified:\n  db/postgres: digest:sha256:seen\n")
+			reg := &fakeRegistry{tags: map[string][]string{ref: {"17.2"}}, digests: tt.digests}
+			var alerts []Alert
+			cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, tt.outputter)
+			cfg.StatePath = path
+			cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+			c := New(cfg)
+			logs := captureLogs(t)
+
+			c.RunOnce(context.Background())
+			c.RunOnce(context.Background())
+
+			want := ServiceUpdate{Running: "16.4", Latest: "17.2", Level: "major"}
+			if got := c.Snapshot().Stacks["db"]["postgres"]; got != want {
+				t.Errorf("update = %+v, want %+v", got, want)
+			}
+			if want := (Alert{Stack: "db", Service: "postgres", Running: "16.4", Latest: "17.2"}); len(alerts) != 1 || alerts[0] != want {
+				t.Errorf("alerts = %+v, want only %+v", alerts, want)
+			}
+			if !strings.Contains(logs.String(), tt.wantLog) {
+				t.Errorf("log = %q, want it to name %q", logs.String(), tt.wantLog)
+			}
+			got := loadNotified(path)
+			if len(got) != 2 || got["db/postgres"] != "digest:sha256:seen" || got["db/postgres#major"] != "tag:17.2" {
+				t.Errorf("persisted dedup = %v", got)
+			}
+		})
+	}
+}
+
+// The upgrade case: a standing major alone, recorded under the plain key, sends nothing.
+func TestNotify_OnlyMajorRecordedUnderTheServiceKeyMovesSilently(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "update-check.yaml")
+	writeState(t, path, "notified:\n  db/postgres: tag:17.2\n")
+	const ref = "postgres:16.4"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"17.2"}}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Outputter = nil
+	cfg.StatePath = path
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+
+	New(cfg).RunOnce(context.Background())
+
+	if len(alerts) != 0 {
+		t.Errorf("alerts = %+v, want none", alerts)
+	}
+	got := loadNotified(path)
+	if len(got) != 1 || got["db/postgres#major"] != "tag:17.2" {
+		t.Errorf("persisted dedup = %v", got)
+	}
+}
+
 func TestSnapshot_NilBeforeFirstRun(t *testing.T) {
 	running, reg := newerTagFixture()
 	if snap := New(testConfig(running, reg, &fakeInspector{})).Snapshot(); snap != nil {
@@ -529,35 +678,6 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 			}
 			if (upd != nil) != tt.wantClaim {
 				t.Errorf("checkService(%q) update = %+v, want a claim = %v", tt.ref, upd, tt.wantClaim)
-			}
-		})
-	}
-}
-
-func TestUpdateFor(t *testing.T) {
-	snap := &Snapshot{Stacks: map[string]map[string]ServiceUpdate{
-		"gitea": {"server": {Running: "1.22.3", Latest: "1.22.6"}},
-	}}
-	listed := ServiceUpdate{Running: "1.22.3", Latest: "1.22.6"}
-
-	tests := []struct {
-		name string
-		key  string
-		want ServiceUpdate
-		ok   bool
-	}{
-		{"listed key resolves", "gitea/server", listed, true},
-		{"unknown service is absent", "gitea/db", ServiceUpdate{}, false},
-		{"unknown stack is absent", "ghost/server", ServiceUpdate{}, false},
-		{"key without a separator is absent", "gitea", ServiceUpdate{}, false},
-		{"empty key is absent", "", ServiceUpdate{}, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := New(Config{})
-			got, ok := c.updateFor(snap, tt.key)
-			if ok != tt.ok || got != tt.want {
-				t.Errorf("updateFor(%q) = (%+v, %v), want (%+v, %v)", tt.key, got, ok, tt.want, tt.ok)
 			}
 		})
 	}

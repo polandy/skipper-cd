@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P45 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P46 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -397,6 +397,9 @@ UI suite reuses.
 - **P31 — Updates do not notify by default** (ADR-0054): same setup without
   `notify`; the gauge `skipper_updates_available` reaches 1 (the check ran) and
   nothing is POSTed.
+- **P46 — A major version is notified beside the update** (ADR-0054): P30's
+  setup with `2.0` listed too; two `"type": "update"` payloads are POSTed,
+  `latest: 1.1` and then `latest: 2.0`.
 - **P32 — `allowed_hosts` guards the UI, not the core routes** (ADR-0067): with
   `allowed_hosts: [skipper.example]`, `GET /` and `GET /api/audit` answer 200
   for that Host and 421 for `evil.example`, while `/healthz` stays 200 and an
@@ -2697,6 +2700,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P43** | `TestE2E_ShutdownDrainsSelfHeal` | `pipeline_test.go` |
 | **P44** | `TestE2E_ServerFailureExits` | `pipeline_test.go` |
 | **P45** | `TestE2E_ShutdownKillsLogStreamGroup` | `pipeline_test.go` |
+| **P46** | `TestE2E_UpdateCheckNotifiesUpdateAndMajorSeparately` | `updatecheck_test.go` |
 
 ### 6.2 UI (Playwright)
 
