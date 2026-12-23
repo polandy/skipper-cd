@@ -227,4 +227,4 @@ selection made after load.
 - Scope constraint: [`CLAUDE.md`][scope] — viz-only, deploys stay
   git-driven; the primary reads from peers and never commands them.
 
-[scope]: ../../CLAUDE.md
+[scope]: ../../../CLAUDE.md
