@@ -236,7 +236,7 @@ function imageRepoName(ref) {
 }
 
 // The lead service is the one whose name or image repo mentions the stack name, shortest first; no match gives service '' and only the count.
-// A service with an available update (ADR-0054) outranks the lead, so the header update badge count matches the rows.
+// A service with an update (ADR-0054) outranks the lead, so the header update badge count matches the rows.
 function rosterVersion(stack, services, updates) {
   const all = (services || []).filter(function (s) {
     return s && s.name;
@@ -256,16 +256,21 @@ function rosterVersion(stack, services, updates) {
   };
 }
 
-// Prefers the lead, else the shortest-named service with an update (same tie-break as leadService).
+// An applicable update or rebuild outranks a major-only one; then the lead, else the shortest name (as in leadService).
 function updatedService(stack, services, updates) {
   if (!updates) return null;
   const marked = services.filter(function (s) {
     return s.image && updates[s.name];
   });
   if (!marked.length) return null;
+  const applicable = marked.filter(function (s) {
+    const u = updates[s.name];
+    return !u.level || !!u.in_major || !!u.rebuilt;
+  });
+  const best = applicable.length ? applicable : marked;
   const lead = leadService(stack, services);
-  if (lead && updates[lead.name]) return lead;
-  return marked.slice().sort(function (a, b) {
+  if (lead && best.indexOf(lead) !== -1) return lead;
+  return best.slice().sort(function (a, b) {
     return a.name.length - b.name.length || a.name.localeCompare(b.name);
   })[0];
 }

@@ -10,6 +10,15 @@ const IMAGE_RE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i;
 // Shipped UI sources whose change is visible; tests, docs and lockfiles are not.
 const UI_SOURCE_RE = /^internal\/ui\/static\/[^/]+\.(css|html|js)$/;
 const UI_TEST_RE = /\.test\.[cm]?js$/;
+// Bare "flake" is the Nix flake and a UI theme here.
+const FLAKY_RE = /\bflak(y|ed|ing|iness)\b|\bintermittent(ly)?\b/i;
+// "Root cause: …", "**Root cause:** …" or a "## Root cause" heading; prose that only says the words does not count.
+const ROOT_CAUSE_RE = /^(?:#{1,6}\s+(?:\*\*)?root cause(?:\*\*)?(?=:|\s*$)|(?:\*\*)?root cause(?=:|\*\*:))(?::\*\*|\*\*:|:)?(.*)$/i;
+// A heading, bold line, label or trailer, issue reference or rule: not the text of an empty "Root cause:".
+const NEXT_SECTION_RE = /^(#{1,6}\s|\*\*[^*]+(:\*\*|\*\*:|\*\*$)|([A-Z][\w-]*|BREAKING CHANGE|Test plan):(\s|$)|(close[sd]?|fix(es|ed)?|resolve[sd]?|refs) #\d|([-*_]\s*){3,}$)/i;
+const INDENT_RE = /^( {4}| {0,3}\t)/;
+const LIST_INDENT_RE = /^( {8}|\t{2})/;
+const LIST_ITEM_RE = /^\s*([-*+]|\d+[.)])\s/;
 
 const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
 // An unterminated comment swallows the rest; repeats until stable so a comment split by another one cannot survive.
@@ -17,7 +26,7 @@ function stripComments(s) {
   let cur = s ?? '';
   for (;;) {
     const next = stripOnce(cur);
-    if (next === cur) return cur.trim();
+    if (next === cur) return cur;
     cur = next;
   }
 }
@@ -35,6 +44,39 @@ function stripOnce(text) {
 }
 const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
 
+// Indented code starts after a blank line or heading; inside a list it needs one level more.
+function withoutIndentedCode(text) {
+  let open = true;
+  let inList = false;
+  return text.split('\n').filter((line) => {
+    if (!line.trim()) {
+      open = true;
+      return true;
+    }
+    const indented = INDENT_RE.test(line);
+    if (open && (inList ? LIST_INDENT_RE : INDENT_RE).test(line) && !LIST_ITEM_RE.test(line)) return false;
+    if (LIST_ITEM_RE.test(line)) inList = true;
+    else if (open && !indented) inList = false;
+    open = /^#{1,6}\s/.test(line);
+    return true;
+  }).join('\n');
+}
+
+// Code quotes text; it neither claims a flaky test nor states a cause.
+const withoutCode = (text) =>
+  withoutIndentedCode(text.replace(/^[ \t]*(```|~~~)[\s\S]*?(^[ \t]*\1|(?![\s\S]))/gm, '')).replace(/`[^`\n]*`/g, 'code');
+
+function statesRootCause(prose) {
+  const lines = prose.split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.some((line, i) => {
+    const m = ROOT_CAUSE_RE.exec(line);
+    if (!m) return false;
+    if (m[1]?.trim()) return true;
+    const next = lines[i + 1];
+    return Boolean(next) && !NEXT_SECTION_RE.test(next);
+  });
+}
+
 /** Returns one message per violated rule; empty when the PR is fine. */
 export function checkPR({ title, body, files = [], author }) {
   if (isBot(author)) return [];
@@ -44,11 +86,16 @@ export function checkPR({ title, body, files = [], author }) {
     problems.push(`title: "${title}" is not a Conventional Commit; use "<type>(<scope>): <description>" with type one of ${TYPES.join(', ')}`);
   }
   const text = stripComments(body);
-  if (text.length < MIN_BODY) {
+  if (text.trim().length < MIN_BODY) {
     problems.push(`body: write what the PR does and how it was verified (at least ${MIN_BODY} characters outside HTML comments)`);
   }
   if (m?.[3] && !/^BREAKING CHANGE: \S/m.test(text)) {
     problems.push('trailer: a "!" title needs a "BREAKING CHANGE: <what breaks>" line in the body');
+  }
+  const prose = withoutCode(text);
+  const fixes = m?.[1] === 'fix' || FLAKY_RE.test(`${withoutCode(title ?? '')}\n${prose}`);
+  if (fixes && !statesRootCause(prose)) {
+    problems.push('root cause: a "fix" PR, or one about a flaky test, needs a "Root cause: <why it failed>" line or a "## Root cause" section in the body');
   }
   if (touchesUI(files) && !IMAGE_RE.test(text)) {
     problems.push('screenshots: a UI source changed; show the rendered change as an image in the PR body (CLAUDE.md "UI changes")');

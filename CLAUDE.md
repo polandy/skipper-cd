@@ -114,7 +114,7 @@ The reasons and the full wording are in `docs/dev/local-ci.md` ("How a change ge
 - **Never `cd` into the main checkout.** Compare with `git -C` / `git show main:<path>`, and check `git branch --show-current` immediately before any commit or push.
 - **Merging is a separate, explicitly-granted step.** "Open a PR", "commit", "push" authorise the branch, never the merge; permission for one PR never carries to the next. Stop at green CI.
 - **Merge style** (once granted): squash with a hand-written Conventional Commit `--subject`/`--body`, then delete the worktree and the local branch right away.
-- **PR title and body are checked** (`make check-pr`): Conventional title, a real body, `BREAKING CHANGE:` for `!`, an image when a UI source changes, and the document mapped in `docs/dev/docs-duty.json` or a `Docs-Unchanged: <reason>` line.
+- **PR title and body are checked** (`make check-pr`): Conventional title, a real body, `BREAKING CHANGE:` for `!`, `Root cause:` for a `fix` or flaky test, an image when a UI source changes, and the document mapped in `docs/dev/docs-duty.json` or a `Docs-Unchanged: <reason>` line.
 - **Every PR is reviewed by a fresh agent, never the author's session**, through the `pr-review` skill with the PR number. It reports; the author fixes and pushes.
 - **One PR carries the whole feature**: implementation + tests + its spec/ADR + its UI surface.
 - **New ADR only for a real tradeoff**: a rejected alternative or a non-obvious consequence. A mechanical config field is a `docs/user/configuration.md` entry.
