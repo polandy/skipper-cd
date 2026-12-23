@@ -129,9 +129,12 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   stand beside the last rebuild answer, and the next failed check keeps that
   published result. A kept result sends no notification, and it lives in memory only.
 - **Ignored tags**: a stack's `update_check.ignore` removes tags, per service,
-  before the comparison, so they neither show nor notify. The snapshot names,
-  per service, the newest newer tag a rule removed and the rule (`hidden`), so
-  that a rule is never silent.
+  before the comparison, so they neither show nor notify. So that a rule never
+  silently withholds an offer, the snapshot names per service (`hidden`) the
+  newer tag the check would offer without the rules and does not offer with
+  them, and the rule: first the newest, else the newest in the running major. A
+  removed tag below one still offered is not named, nor is any tag of a service
+  whose check errored in that run.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.

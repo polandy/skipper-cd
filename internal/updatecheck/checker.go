@@ -41,7 +41,7 @@ type Snapshot struct {
 	Hidden map[string]map[string]HiddenUpdate `json:"hidden,omitempty"`
 }
 
-// HiddenUpdate is the newest newer tag a rule of the stack's update_check removed.
+// HiddenUpdate is a newer tag the check would offer without the stack's update_check rules.
 type HiddenUpdate struct {
 	Tag string `json:"tag"`
 	// Rule is the update_check key that removed it.

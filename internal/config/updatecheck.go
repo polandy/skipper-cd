@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -75,8 +76,12 @@ type StackUpdateCheck struct {
 func (uc *StackUpdateCheck) UnmarshalYAML(value *yaml.Node) error {
 	if value.Kind != yaml.MappingNode {
 		var on bool
-		if value.Tag != "!!bool" || value.Decode(&on) != nil {
-			return fmt.Errorf("line %d: update_check must be true, false or a mapping with ignore, got %q", value.Line, value.Value)
+		if value.Decode(&on) != nil { // also takes yes/no/on/off, which a tag check would reject
+			got := strconv.Quote(value.Value)
+			if value.Kind == yaml.SequenceNode {
+				got = "a list"
+			}
+			return fmt.Errorf("line %d: update_check must be true, false or a mapping with ignore, got %s", value.Line, got)
 		}
 		uc.Enabled = &on
 		return nil
