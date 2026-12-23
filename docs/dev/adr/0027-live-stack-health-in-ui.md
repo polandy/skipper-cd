@@ -5,7 +5,7 @@ Date: 2026-07-15
 
 ## Context
 
-skipper-cd knows whether a *deploy* succeeded, and — with `health_check`
+skipper-cd knows whether a *deploy* succeeded, and — with `deploy_health_check`
 ([ADR-0022](0022-health-check-gated-rollback.md)) — whether a stack was healthy
 *at the moment it was deployed*. It has no view of a stack's health **afterwards**:
 a container that crash-loops or turns `unhealthy` an hour after a green deploy is
@@ -23,9 +23,9 @@ service, and the two are meant to coexist:
 | | this feature (skipper) | system-monitor |
 |---|---|---|
 | Watch surface | **only skipper's own stacks** | **all** host containers |
-| Trigger | UI-gated poll, display-only | standalone daemon |
+| Trigger | the runtime-health poll | standalone daemon |
 | Node boot/shutdown events | no | yes |
-| Alerting / cooldowns | no (out of scope here) | yes |
+| Alerting / cooldowns | own stacks only, in `health_watch` ([ADR-0031](0031-notify-on-own-stack-health-change.md)) | yes |
 
 So the ArgoCD analogy justifies the *display* of own-stack health; the host-wide
 watchdog, OS-lifecycle events, and the alerting state machine stay in
@@ -39,58 +39,46 @@ health pill in the UI.
 
 ### Reading health
 
-Docker does not push state, so health is **polled**. For each configured stack
-the poller runs
+Docker does not push state, so health is **polled**. One poll reads every stack's
+containers with one `docker ps` and one `docker inspect`, matched to a stack by
+the compose `working_dir` label ([ADR-0069](0069-health-poll-batches-container-state.md));
+that label carries the project directory the deploy path passes (Invariant 1), so
+the poller never guesses a project name. The poller consumes a small
+output-capturing interface, faked in tests per
+[ADR-0003](0003-runner-abstraction-and-fake-based-tests.md).
 
-```
-docker compose -f <composePath> --project-directory <projectDir> ps --format json
-```
-
-reusing the *exact* compose-file + `--project-directory` identity the deploy path
-already computes (Invariant 1) — the poller never guesses a project name. Output
-is captured via the existing `command.ShellRunner.Output` (the deploy `Runner`
-only returns an error; the poller consumes a small output-capturing interface,
-fake-injected in tests per [ADR-0003](0003-runner-abstraction-and-fake-based-tests.md)).
-
-Compose's per-service `State` (`running`/`exited`/`restarting`) and `Health`
+A service's container state (`running`/`exited`/`restarting`) and health
 (`healthy`/`unhealthy`/`starting`/none) are rolled up into one per-stack status:
 
 - `healthy` — every service running, and every service with a healthcheck healthy
 - `unhealthy` — any service `unhealthy`, `restarting`, or unexpectedly `exited`
 - `starting` — any service still `starting` (and none unhealthy)
 - `stopped` — no running containers for the project
-- `unknown` — the `ps` call or its output could not be read
+- `unknown` — docker or its output could not be read
 
-"Unexpectedly `exited`" excludes a stack's
-`on_demand_containers`. skipper stops those itself after the deploy — often via
-SIGKILL, so they exit non-zero — and the on-demand scheduler restarts them on
-request; that idle is their intended state, so an exited on-demand container
-always classifies as `stopped` (any exit code) and the per-service panel labels
+"Unexpectedly `exited`" excludes a stack's `on_demand_containers`. skipper stops
+those itself after the deploy — often via SIGKILL, so they exit non-zero — and the
+on-demand scheduler restarts them on request; an exited on-demand container
+therefore classifies as `stopped` (any exit code), and the per-service panel labels
 it `on-demand`. A *running* on-demand container classifies as usual, and a
 `restarting`/`unhealthy` one is still a real failure.
 
-The rollup, not raw service rows, is what the header/table shows; the per-service
-detail is available on demand (see UI surface).
+The row shows the rollup; the per-service detail is available on demand (see UI
+surface).
 
-### UI-gated polling
+### UI-gated polling, unless a watcher needs it
 
-The poller runs **only when the UI is enabled** (its sink is installed), mirroring
-the run-plan pass ([ADR-0024](0024-upcoming-deploys-look-ahead.md)) — a headless
-deploy does zero health polling. It is further gated on **at least one connected
-SSE subscriber**: the ticker loop is idle while nobody is watching the dashboard,
-so a UI-enabled but unattended host does not run `docker compose ps` forever. A
-client connecting triggers an immediate poll (so it sees health at once), and the
-existing post-run hook triggers a poll after every deploy run (so the pill
-reflects the just-deployed state without waiting a full interval). The interval is
-configurable via `health_poll_interval_seconds` (default 30; `0` disables the
-feature).
+Without self-heal or `health_watch`, the poller runs only when the UI is enabled
+and only while **at least one SSE subscriber** is connected, so an unattended host
+does not poll docker forever. A connecting client triggers a poll unless the last
+one is under five seconds old, and every deploy run triggers one at its end. Self-heal
+([ADR-0029](0029-runtime-drift-self-heal.md)) and the health watch
+([ADR-0031](0031-notify-on-own-stack-health-change.md)) consume the same snapshots
+and must work unattended, so with either enabled the poller runs headless.
 
-There is deliberately **no separate enable/disable boolean**. The three gates
-above plus `health_poll_interval_seconds: 0` already cover "off", so a fourth,
-redundant switch would only add config surface. Per-host control is the NixOS
-module option (`healthPollIntervalSeconds`, in the style of `uiTheme`/
-`notifications`): a weaker host such as host-b can raise the interval or set it
-to `0` while host-a keeps the default.
+The interval is `runtime_health_poll_interval_seconds` (default 30; `0` disables
+the feature). There is deliberately **no separate enable/disable boolean**: the
+gates and the `0` already cover "off".
 
 ### The `health` SSE snapshot
 
@@ -102,33 +90,18 @@ project and carries no health.
 
 ### UI surface
 
-The health pill lives **in the Stack cell**, next to the stack name and icon
-(ArgoCD-style "app health beside the app name"), as a small dot + label:
-`healthy` green, `unhealthy` red, `starting` amber, `stopped` grey, `unknown`
-grey-dashed — semantic colours, a hue kept distinct from the peach `--accent` and
-the teal `--success` deploy status. Clicking the pill reveals the per-service
-breakdown as a sibling panel below the row, reusing the existing files/diff/error
-expand pattern.
+The health pill (dot + label) has its own Health column on the stack's one row in
+the Stacks view, in semantic colours of its own (`--h-*`), distinct from the accent
+and the deploy status colours. The per-service breakdown is the Containers tab of the
+stack's detail panel, tinted in the rolled-up status.
 
-To keep an open panel unambiguously tied to its row, the click also **tints the
-row and panel** in the stack's health colour with a shared left bar, and the
-panel header echoes the stack + status (variant A, chosen over a connector notch
-or a plain grouping rail because it names itself and so survives scrolling and
-multiple open panels). The bar colour is the rolled-up status — the worst
-(least-healthy) service — matching the pill.
-
-**The pill sits only on the newest row per stack, not on every row.** The deploy
-table is an *event log* — many rows for the same stack over time — while health is
-a single *current* per-stack value. Rendering the live pill on every historical
-`gitea` row would repeat the same value and imply the health belonged to that past
-deploy; showing it only on the topmost (most recent) row per stack makes it read
-as "the current state of this stack", which is what it is. A chosen Stack-cell
-placement (over a dedicated Health column) keeps the 5-column grid intact and
-avoids spending horizontal width on a value that is only shown once per stack.
+**Deploy rows carry no pill.** The deploy table is an event log, while health is one
+*current* value per stack; a pill there would read as the health of that past
+deploy. An unhealthy stack is instead lifted out of the log by the attention beacon
+in the header and the attention band above the table.
 
 The surface is read-only — it shows health, it does not restart or redeploy
-anything. `internal/ui/UI_SPEC.md` is updated before the UI change and the
-maintainer eyeballs the rendered pill before the e2e mask is finalized.
+anything. Details are in `internal/ui/UI_SPEC.md` (Stack health).
 
 ## Consequences
 
@@ -142,11 +115,9 @@ maintainer eyeballs the rendered pill before the e2e mask is finalized.
   `unhealthy`.
 - **Scope boundary (the reason this ADR exists).** This feature covers *only*
   skipper's own stacks and is *display-only*. It deliberately does **not** watch
-  arbitrary host containers, emit node boot/shutdown notifications, or run an
-  alerting/cooldown state machine — those remain system-monitor's job. Notifying
-  on a health *change* of an own stack (via the existing `internal/notify` layer)
-  is a plausible later step but is **out of scope here**: it turns skipper from a
-  viewer into a watchdog and would need its own ADR.
+  arbitrary host containers or emit node boot/shutdown notifications — those
+  remain system-monitor's job. Alerting on a health *change* of an own stack is a
+  separate decision ([ADR-0031](0031-notify-on-own-stack-health-change.md)).
 
 ## Alternatives considered
 
@@ -155,36 +126,14 @@ maintainer eyeballs the rendered pill before the e2e mask is finalized.
   state machine — a whole subsystem, against "small packages, one job", and beyond
   skipper's viz scope. Only the *display of own-stack health* is the in-scope part.
 - **Poll unconditionally while the UI is enabled.** Simpler, but runs
-  `docker compose ps` on a timer forever even when no one has the dashboard open.
+  docker reads on a timer forever even when no one has the dashboard open.
   Subscriber-gating keeps the "do no work nobody watches" property of ADR-0024 at
   the cost of a trivial `HasSubscribers` signal on the broadcaster.
-- **One batched `docker ps` instead of `docker compose ps` per stack.** A single
-  `docker ps --format json` grouped by the `com.docker.compose.project` label is
-  O(1) per interval regardless of stack count — the real resource lever on a weak
-  ARM host, more effective than any on/off toggle. It is not the initial choice
-  because it trades compose's clean per-service `Health` field for scraping the
-  `Status` string (`(healthy)`/`(unhealthy)`/`(health: starting)`), which is
-  brittler. Adopt it only if profiling on host-b shows the per-stack calls
-  actually matter; the subscriber-gated default is cheap enough until then.
-  *Adopted in [ADR-0069](0069-health-poll-batches-container-state.md), with
-  `docker inspect` instead of `Status` scraping.*
+- **One `docker compose ps` per stack.** Reuses the deploy path's compose
+  invocation, but costs a compose process per stack and interval; the batched read
+  replaced it ([ADR-0069](0069-health-poll-batches-container-state.md)).
 - **Push health from a compose/Docker event stream** (`docker events`). A live
   stream avoids polling but means holding a long-lived subprocess and parsing an
   open-ended event feed through the Runner abstraction — more moving parts than a
   cheap periodic `ps` for a homelab-scale stack count. Polling is revisited only
   if the interval ever needs to be near-real-time.
-
-## Pill moves from the Stack cell to the Status cell
-
-The original ArgoCD-style "health beside the app name" placement put the pill in
-`.cell-stack`, appended after the jump button and ahead of the history button,
-container-logs button, and hooks badge (ADR-0038). On a narrow deploy row that
-whole cluster wraps, and the pill had no fixed position within it — it could land
-between two icon glyphs instead of reading as its own signal.
-
-The pill now renders in the Status cell, stacked below the deploy status badge
-(reusing the same `:has()` stacking rule ADR-0038's running-hook phase sub-label
-already uses), leaving `.cell-stack` to the name and its navigation/action icons.
-It still sits only on the newest row per stack, still opens the same per-service
-panel, still keeps the 5-column grid intact — only the column it occupies changed,
-not the "no dedicated Health column" decision itself.

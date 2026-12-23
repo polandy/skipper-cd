@@ -13,7 +13,7 @@ skipper currently has **two** configuration files that can shape a deploy:
    it is rendered from `/etc/nixos` by the NixOS module. Always required.
 2. The **repo override file** (`<stacks_base_dir>/skipper.yaml` in the deploy
    clone, ADR-0034). Optional. In stack-discovery
-   mode it carries the per-stack overrides — `health_check`, `hooks`, `rollout`,
+   mode it carries the per-stack overrides — `deploy_health_check`, `hooks`, `rollout`,
    `depends_on`, `env_files`, `disabled`, … — keyed by stack name.
 
 The two are near-name-twins (`skipper.yml` vs `skipper.yaml`), which is a
@@ -124,7 +124,7 @@ Concretely:
   (nix-rendered in the homelab), reviewed and applied like the rest of the
   system. The `skipper.yml`/`skipper.yaml` twin confusion is gone.
 - **Config edits need a host change again.** Changing a stack's hooks /
-  health_check / rollout is a host-config edit; in the homelab that is a
+  deploy_health_check / rollout is a host-config edit; in the homelab that is a
   `/etc/nixos` change + `nixos-rebuild`, which restarts skipper. Adding /
   removing a *stack* is still a plain git push (discovery unchanged). This is the
   central trade-off and the reason ADR-0034 chose the repo file — it is
