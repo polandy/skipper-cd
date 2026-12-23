@@ -1,5 +1,5 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check
 
 # Everything CI runs that needs no docker daemon.
 ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
@@ -22,7 +22,7 @@ vet:
 fmt:
 	test -z "$$(gofmt -l cmd internal)"
 
-test: build vet fmt
+test: build vet fmt check-test-first
 	@scripts/check.sh --self-test
 	@node --test scripts/check.test.mjs
 	go test $(GO_PKGS) -race -coverprofile=coverage.out
@@ -152,6 +152,12 @@ check-e2e-trace:
 # When a push to main may skip jobs; a wrong "reuse" would leave main unchecked.
 check-ci-reuse:
 	@node --test scripts/ci-tree-reuse.test.mjs
+
+## --- check-test-first (part of the test target, the pr-meta workflow in CI) -
+# Self-test first, then the commits of this branch.
+check-test-first:
+	@node --test scripts/check-test-first.test.mjs
+	@node scripts/check-test-first.mjs
 
 ## --- ui-tokens (own CI job, blocking) -----------------------
 # Self-test must pass; the report itself never fails the build yet.
