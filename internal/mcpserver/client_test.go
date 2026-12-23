@@ -1,7 +1,9 @@
 package mcpserver
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -48,8 +50,8 @@ func TestTailEvents_CompleteStreamIsNotCut(t *testing.T) {
 }
 
 func TestTailEvents_BrokenStreamWithoutLinesIsAnError(t *testing.T) {
-	if _, _, err := streamServer(t, 0, true).tailEvents(t.Context(), pathContainerLogs+"x", nil, 5, 100); err == nil {
-		t.Error("a stream that broke before any line must fail")
+	if _, _, err := streamServer(t, 0, true).tailEvents(t.Context(), pathContainerLogs+"x", nil, 5, 100); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("err = %v, want io.ErrUnexpectedEOF", err)
 	}
 }
 
