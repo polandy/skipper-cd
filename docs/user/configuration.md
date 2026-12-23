@@ -426,7 +426,7 @@ A hold is released by:
 
 - **A new push that changes the stack** — any tracked input (compose file, env files, vars file, watched dirs, Dockerfiles, `include:`/`extends:` files, the stack's deploy config). The new version deploys as usual.
 - **A retry** — the **retry** button in the stack's detail in the Stacks view (or in the detail of the failed deploy in the Deploys view), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
-- A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images, and `--force-recreate` when the failed version may still run on a [changed network](#changed-networks)). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again.
+- A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images, and `--force-recreate` when the failed version may still run on a [changed network](#changed-networks)). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again. All this also happens while [autosync](autosync.md) is paused for the stack, since it applies nothing new.
 
 A failure **before** any container was touched — a `pre_deploy` hook, `pull`, `build` — may be transient (a registry hiccup), so it is retried, but not on every tick:
 
@@ -434,6 +434,8 @@ A failure **before** any container was touched — a `pre_deploy` hook, `pull`, 
 - The third consecutive failure of the same inputs holds the change like any other hold. A deterministic failure — a broken `RUN` step, an apt pin the mirror no longer ships — therefore costs three attempts, not one per tick.
 - While it waits, the Stacks view's chip reads `backoff` and says when the next attempt is due; its **retry** button attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
 - Each attempt is reported like any failed deploy. A deploy interrupted by skipper shutting down is not counted.
+
+A deploy that a shutdown cut short is not held; the next run attempts it again. If the change was reverted in Git by then, skipper brings the containers back to the last deployed version the same way as when a revert releases a hold.
 
 While a stack is held or waiting, its changed [dependents](#deploy-ordering) stay `blocked`. Holds and waits are kept in `state.yaml` (`held`), so they survive a restart, and the `skipper_stack_held` gauge carries the standing condition for alerting — only for a hold, since a wait ends on its own. The run summary counts held stacks; the Deploys view shows no row per tick, since the failure row already says what happened.
 
@@ -471,7 +473,15 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
 | `SKIPPER_UPDATE_LEVEL` | The largest image step: `digest`, `patch`, `minor`, `major` or `unclassifiable`. Empty when no image can change. |
 
 - References are the ones written in the compose file, so for an image such as `app:${TAG}` a new value of `TAG` does not appear in `SKIPPER_IMAGE_CHANGES`.
-- An empty `SKIPPER_UPDATE_LEVEL` means no image can change, so a backup script may skip (limits below).
+- An empty `SKIPPER_UPDATE_LEVEL` means no image can change, so a backup script may skip (limits below). Skip only when the variable is **set** and empty: skipper before 0.41.0 does not set it, so after a downgrade a script that only tests for empty would skip every backup.
+
+    ```sh
+    # In the backup script; an unset variable reads as "unset" and does not skip.
+    if [ "${SKIPPER_UPDATE_LEVEL-unset}" = "" ]; then
+      exit 0
+    fi
+    ```
+
 - `SKIPPER_UPDATE_LEVEL` is `unclassifiable` whenever an image could change unseen:
   - on a first deploy;
   - when the compose file does not parse, or has `build:`, `include:`, `extends:` or a `$` in an `image:`, on every deploy, whatever changed;
@@ -829,6 +839,7 @@ deviation_check:
 - **What is compared:** each service's image, settings, restart policy and limits, networks, the services and their number of containers.
 - skipper only reports a difference; it does not correct it.
 - A difference counts after two equal polls; nothing is compared while a deploy runs.
+- A stack left on a failed version is not compared until skipper has applied a version successfully again.
 - It shows in the log, in `skipper_stack_deviation` ([metrics](metrics.md)) and in the `stacks` data of the web UI's API, which the UI does not display.
 - Both keys default to `true`; `enabled: false` switches the check off.
 - No notification message is sent yet. `notify` only decides whether the check runs without an open web UI.

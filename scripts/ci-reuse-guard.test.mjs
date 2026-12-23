@@ -38,6 +38,8 @@ function verdict(event, ref, treeProven = true) {
     chmodSync(join(dir, 'node'), 0o755);
     const output = join(dir, 'output');
     execFileSync('bash', ['-e', '-c', script], {
+      // Bash reads bashrc when stdin is a socket, as node's default pipe is; that may reset PATH and drop the stub.
+      stdio: ['ignore', 'pipe', 'inherit'],
       env: { ...stepEnv(event, ref), PATH: `${dir}${delimiter}${process.env.PATH}`, GITHUB_OUTPUT: output },
     });
     return readFileSync(output, 'utf8');

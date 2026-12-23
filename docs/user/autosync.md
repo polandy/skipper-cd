@@ -34,6 +34,7 @@ The web UI has toggles for the global switch and each stack. These are **runtime
 
 - A change to a paused stack is **not deployed and not marked done** — it shows up as `queued` (in the UI, the event history, and the logs) and stays pending.
 - Re-enabling sync (UI toggle, or config + restart) deploys everything pending, in the normal deploy order.
+- A pause does not stop a revert from cleaning up: when a failed or interrupted deploy is reverted in Git, skipper [brings the containers back](configuration.md#held-changes) to the last deployed version even while the stack is paused.
 - Multiple pushes to a paused stack collapse into **one** pending deploy of the latest state.
 - The NixOS rebuild (`_nixos`) participates like a stack: independently pausable; while paused, nix changes queue and the Docker stacks still deploy.
 - A **global** pause also stops the [`project_directory` fast-forward](configuration.md#keeping-the-project-directory-current) when it is enabled: running containers mount that tree, so a pause means it stops changing too. A per-stack pause does not — the checkout is shared, not per stack. Nothing queues; the next unpaused run fast-forwards it.

@@ -51,7 +51,8 @@ stacks:
   - `SKIPPER_IMAGE_CHANGES` — one `service=old->new` line per changed `image:`,
     sorted by service; references as written in the compose file.
   - `SKIPPER_UPDATE_LEVEL` — the largest image step (`imageref.Compare`), empty
-    when no image can change. A backup script skips on empty, so it is
+    when no image can change. A backup script skips when it is set and empty
+    (versions before 0.41.0 do not set it), so it is
     `unclassifiable` whenever an image can move unseen:
     - the compose file does not parse, or has `build:`, `include:`, `extends:`
       or `$` in an `image:` — whatever changed, since an unhashed `.env` can move

@@ -25,7 +25,9 @@ declares would leave a declared service alone, and that gap is not rare:
 ## Decision
 
 When an unchanged run finds a hold for the stack, which means it is about to
-release that hold, it converges the stack to the recorded version first:
+release that hold, it converges the stack to the recorded version first. It does
+the same without a hold when `possibly_running` or `unrestored` lists the stack:
+a deploy cut short by a shutdown stores no hold, but its version may run.
 
 - One `docker compose up -d --remove-orphans` of the clone, which is at the
   recorded inputs, through the same project identity, env and pinned build
@@ -45,11 +47,11 @@ release that hold, it converges the stack to the recorded version first:
   first, so self-heal's attempt budget is not reset. If nothing differs, or
   either read is unavailable, the run emits the usual `skipped`. The read after
   becomes the running-image baseline.
-- If the `up` fails, the run emits a `failed` event and keeps the hold, so the
-  next tick tries again. A repeated failure collapses into one row (ADR-0056).
+- If the `up` fails, the run emits a `failed` event and keeps the hold and the
+  state entries, so the next tick tries again. A repeated failure collapses into
+  one row (ADR-0056).
 
-An unchanged stack that is not held is skipped exactly as before, with no
-container read and no `up`.
+Any other unchanged stack is skipped, with no container read and no `up`.
 
 ## Consequences
 
@@ -57,7 +59,7 @@ container read and no `up`.
   rollback on or off, whether the held version was applied by skipper or by
   hand.
 - The `up` carries the full env, so no bare read of the compose file (and its `env_files` interpolation problem) decides anything.
-- Every hold release costs one `up` and two running-image reads. When the
+- Every such revert costs one `up` and two running-image reads. When the
   rollback already restored the recorded version the `up` is a no-op apart from
   starting and stopping `on_demand_containers` — an on-demand container that was
   in use at that moment is stopped, as on every deploy.
@@ -66,9 +68,9 @@ container read and no `up`.
   point where skipper claims the stack is at the recorded version again.
 - Like self-heal, the converge ignores the autosync pause: it applies no new
   desired state, only the version that already deployed. A stack paused for a
-  hand test that is reverted while held is converged over that test.
-- A failing `up` retries every tick while the hold stands, the same cadence
-  as any other failing step of a held stack.
+  hand test that is reverted while held, or after a shutdown cut its deploy
+  short, is converged over that test, and containers stopped by hand start again.
+- A failing `up` retries every tick while the hold or the state entry stands.
 
 ## Alternatives considered
 

@@ -1,11 +1,14 @@
 package deploy
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/polandy/skipper-cd/internal/autosync"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 )
@@ -291,5 +294,111 @@ func TestDeployAllStacks_ConvergeRebuildsBuiltImages(t *testing.T) {
 	}
 	if !slices.Contains(ups[0], "--build") || slices.Contains(ups[0], "--pull") {
 		t.Errorf("converge up = %v, want --build without --pull", ups[0])
+	}
+}
+
+// shutdownThenRevert deploys signal:2, cuts the up of signal:3 short by a shutdown and writes signal:2 back.
+func shutdownThenRevert(t *testing.T, env *heldEnv) {
+	t.Helper()
+	env.run("signal")
+	writeFile(t, env.composePath, composeWithImage("signal:3"))
+	env.reader.head = "new-sha"
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	env.runner.failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "up") {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	}
+	env.d.DeployAllStacks(ctx, env.cfg)
+	state := env.state()
+	if _, held := state.Held["signal"]; held || !slices.Equal(state.PossiblyRunning["signal"], []string{"abc123", "new-sha"}) {
+		t.Fatalf("setup: held = %t possibly_running = %v, want no hold and both versions", held, state.PossiblyRunning)
+	}
+	if b, ok := env.d.CurrentBaselines()["signal"]; ok {
+		t.Fatalf("setup: baseline = %+v, want none while either version may run", b)
+	}
+	env.runner.failFn = nil
+	writeFile(t, env.composePath, composeWithImage("signal:2"))
+	env.reader.head = "revert-sha"
+}
+
+// A shutdown stores no hold, yet the reverted version may still run, uncompared.
+func TestDeployAllStacks_RevertAfterAShutdownConvergesAndIsComparedAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		policy config.RollbackPolicy
+		paused bool
+	}{
+		{name: "rollback on", policy: config.RollbackAlways},
+		{name: "rollback off", policy: config.RollbackNever},
+		{name: "autosync off", policy: config.RollbackAlways, paused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(tc.policy)})
+			shutdownThenRevert(t, env)
+			if tc.paused {
+				off := false
+				env.d.autosync = autosync.NewController(&off, nil)
+			}
+			if got := env.d.isPaused("signal"); got != tc.paused {
+				t.Fatalf("setup: paused = %t, want %t", got, tc.paused)
+			}
+			env.runner.outputFn = serveBaseline(nil)
+			from := len(env.runner.calls)
+
+			env.run("signal")
+
+			if got := upsSince(env, from); !slices.EqualFunc(got, [][]string{convergeUp}, slices.Equal) {
+				t.Fatalf("up calls = %v, want exactly %v", got, convergeUp)
+			}
+			if got := env.d.CurrentBaselines()["signal"].Services; !reflect.DeepEqual(got, wantBaseline) {
+				t.Errorf("CurrentBaselines() = %+v, want %+v", got, wantBaseline)
+			}
+			state := env.state()
+			if _, listed := state.PossiblyRunning["signal"]; listed || state.Unrestored["signal"] {
+				t.Errorf("possibly_running = %v unrestored = %v, want signal in neither", state.PossiblyRunning, state.Unrestored)
+			}
+			if got := state.StackCommits["signal"]; got != "revert-sha" {
+				t.Errorf("stack base = %q, want revert-sha", got)
+			}
+
+			from = len(env.runner.calls)
+			statuses, _ := env.run("signal")
+			if got := upsSince(env, from); len(got) != 0 || !slices.Equal(statuses, []events.Status{events.StatusSkipped}) {
+				t.Errorf("next run: ups %v statuses %v, want a plain skip", got, statuses)
+			}
+		})
+	}
+}
+
+func TestDeployAllStacks_FailedConvergeAfterAShutdownIsRetried(t *testing.T) {
+	env := newHeldEnv(t)
+	shutdownThenRevert(t, env)
+	env.failStart = true
+	env.runner.failFn = func(_ string, args []string) error {
+		if env.failStart && isDeployUp(args) {
+			return errors.New("port is already allocated")
+		}
+		return nil
+	}
+
+	statuses, ups := env.run("signal")
+
+	if ups != 1 || !slices.Equal(statuses, []events.Status{events.StatusFailed}) {
+		t.Fatalf("statuses %v ups %d, want one failed converge", statuses, ups)
+	}
+	if state := env.state(); len(state.PossiblyRunning["signal"]) == 0 || state.StackCommits["signal"] != "abc123" {
+		t.Errorf("possibly_running = %v base = %q, want both kept for the retry", state.PossiblyRunning, state.StackCommits["signal"])
+	}
+
+	env.failStart = false
+	if _, ups = env.run("signal"); ups != 1 {
+		t.Errorf("next run: %d ups, want the converge retried", ups)
+	}
+	if state := env.state(); len(state.PossiblyRunning) != 0 {
+		t.Errorf("possibly_running = %v, want none after the converge", state.PossiblyRunning)
 	}
 }

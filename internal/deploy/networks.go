@@ -32,12 +32,13 @@ func (s *persistedState) possiblyRunningCommits(stack string) []string {
 }
 
 // upStarting adds commit to what may run: an up that fails or is cut short leaves either version.
+// The entry is made even without a new commit: a file outside the clone may have changed.
 func (s *persistedState) upStarting(stack, commit string) {
-	commits := s.possiblyRunningCommits(stack)
-	if commit == "" || slices.Contains(commits, commit) {
-		return
+	commits := slices.Clone(s.possiblyRunningCommits(stack))
+	if commit != "" && !slices.Contains(commits, commit) {
+		commits = append(commits, commit)
 	}
-	s.setPossiblyRunning(stack, append(slices.Clone(commits), commit))
+	s.setPossiblyRunning(stack, commits)
 }
 
 // upSucceeded leaves commit as the only version that may run.
