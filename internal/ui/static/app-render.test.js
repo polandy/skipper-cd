@@ -1309,6 +1309,33 @@ test('serviceVersionHTML without an update renders exactly the plain chip', () =
   );
 });
 
+test('serviceVersionHTML tells the applicable update from the major version', () => {
+  const chip = (upd) => r.serviceVersionHTML('db', 'postgres:16.4', true, upd);
+
+  const both = chip({ running: '16.4', latest: '17.2', in_major: '16.6', level: 'minor' });
+  assert.match(
+    both,
+    /data-level="minor"><span aria-hidden="true">⇡<\/span>16\.6<.*data-level="major"><span aria-hidden="true">⇡<\/span>major 17\.2</,
+  );
+  assert.match(
+    both,
+    /aria-label="db running 16\.4, minor update 16\.6 available upstream, major version 17\.2 available upstream"/,
+  );
+  assert.match(both, /title="[^"]*minor update 16\.6 available[^"]*major version 17\.2 available"/);
+
+  const patch = chip({ latest: '16.4.1', in_major: '16.4.1', level: 'patch' });
+  assert.match(patch, /data-level="patch"/);
+  assert.doesNotMatch(patch, /major/);
+
+  const major = chip({ latest: '17.2', level: 'major' });
+  assert.equal(major.split('class="td-upd"').length, 2);
+  assert.match(major, /⇡<\/span>major 17\.2/);
+
+  assert.match(chip({ latest: '17.2', level: 'major', rebuilt: true }), /rebuilt<.*major 17\.2/);
+  // An older peer sends no level.
+  assert.match(chip({ latest: '17.2' }), /class="td-upd"><span aria-hidden="true">⇡<\/span>17\.2</);
+});
+
 test('rosterVersionInnerHTML marks the lead chip when its service has an update', () => {
   const health = {
     services: [
@@ -1392,6 +1419,20 @@ test('updateCheckMetaHTML renders count and check age, and is empty without upda
   assert.match(html, /checked 12m ago/);
   assert.match(r.updateCheckMetaHTML(1, '2026-07-31T12:00:00Z', now), /⇡ 1 update\b/);
   assert.equal(r.updateCheckMetaHTML(0, '2026-07-31T12:00:00Z', now), '');
+});
+
+test('updateCheckMetaHTML says when the last check failed', () => {
+  const now = Date.parse('2026-12-02T18:00:00Z');
+  const failed = { b: '2026-12-02T12:00:00Z', a: '2026-12-02T06:00:00Z' };
+  const html = r.updateCheckMetaHTML(1, '2026-12-02T18:00:00Z', now, failed);
+  assert.match(
+    html,
+    /⇡ 1 update<\/span> · <span data-stale="true">check failed, last result from 12h ago/,
+  );
+  assert.doesNotMatch(html, /checked /);
+  assert.match(html, /title="the registry check failed for a, b/);
+  assert.match(r.updateCheckMetaHTML(0, '', now, { a: null }), /check failed, no result yet/);
+  assert.equal(r.updateCheckMetaHTML(0, '', now, {}), '');
 });
 
 test('a narrated line renders the glyph, the stack and the story instead of the attrs blob', () => {
