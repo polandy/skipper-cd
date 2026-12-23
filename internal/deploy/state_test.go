@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -266,14 +267,14 @@ func TestSaveDeployState_CountsAFailedWrite(t *testing.T) {
 	}
 	before := stateSaveErrors(t)
 
-	if err := saveDeployState(stateDir, newEmptyState()); err == nil {
-		t.Fatal("expected the save to fail")
+	if err := saveDeployState(stateDir, newEmptyState()); !errors.Is(err, syscall.ENOTDIR) {
+		t.Fatalf("err = %v, want syscall.ENOTDIR", err)
 	}
 	state := newEmptyState()
 	cp := newStateCheckpoint(stateDir, state)
 	state.Stacks["web"] = stackFileHashes{"f": "h"}
-	if err := cp.save(state); err == nil {
-		t.Fatal("expected the checkpoint to fail")
+	if err := cp.save(state); !errors.Is(err, syscall.ENOTDIR) {
+		t.Fatalf("err = %v, want syscall.ENOTDIR", err)
 	}
 
 	if got := stateSaveErrors(t) - before; got != 2 {

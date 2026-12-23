@@ -181,8 +181,8 @@ func TestHealStack_ReturnsErrorWithoutHealedEventOnUpFailure(t *testing.T) {
 	if !ran {
 		t.Fatal("expected ran=true: the up was attempted")
 	}
-	if err == nil {
-		t.Fatal("expected an error when the corrective up fails")
+	if err == nil || !strings.Contains(err.Error(), `self-heal up "web": simulated error for command: up`) {
+		t.Fatalf("err = %v, want it to contain %q", err, `self-heal up "web": simulated error for command: up`)
 	}
 	// A failed up emits nothing: the engine counts attempts and only heal_exhausted is terminal.
 	for _, e := range got {
