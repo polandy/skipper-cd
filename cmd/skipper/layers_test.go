@@ -323,3 +323,46 @@ func TestBuildProjectDirSyncer_NilWhenTheBaseIsInsideTheClone(t *testing.T) {
 		t.Fatalf("expected no syncer for a base inside the clone, got %s", s.Dir())
 	}
 }
+
+// policyConfig is a global patch_only/self-heal default with stack b overriding both off.
+func policyConfig() *config.Config {
+	cfg := uiConfig(true)
+	cfg.Rollback = ptr(config.RollbackPatchOnly)
+	cfg.SelfHeal = ptr(true)
+	cfg.Stacks = []config.Stack{{Name: "a"}, {Name: "b", Rollback: ptr(config.RollbackNever), SelfHeal: ptr(false)}}
+	return cfg
+}
+
+// assertPolicies checks the stacks event carries policyConfig's effective values.
+func assertPolicies(t *testing.T, e events.StateEvent) {
+	t.Helper()
+	state, ok := e.Data.(roster.State)
+	if !ok || len(state.Roster) != 2 {
+		t.Fatalf("stacks data = %+v, want a two-entry roster", e.Data)
+	}
+	a, b := state.Roster[0], state.Roster[1]
+	if a.Name != "a" || a.Rollback != "patch_only" || !a.SelfHeal {
+		t.Errorf("a = %q rollback %q self_heal %v, want patch_only and true", a.Name, a.Rollback, a.SelfHeal)
+	}
+	if b.Name != "b" || b.Rollback != "never" || b.SelfHeal {
+		t.Errorf("b = %q rollback %q self_heal %v, want never and false", b.Name, b.Rollback, b.SelfHeal)
+	}
+}
+
+func TestAutosyncPublisher_StacksCarryPolicies(t *testing.T) {
+	stateB := events.NewStateBroadcaster()
+	ref := &deployerRef{}
+	ref.set(deploy.New(deploy.Config{}))
+	p := newAutosyncPublisher(t, policyConfig(), stateB, ref)
+	ch, cancel := stateB.Subscribe()
+	defer cancel()
+
+	p.publishStacks()
+
+	select {
+	case e := <-ch:
+		assertPolicies(t, e)
+	default:
+		t.Fatal("expected a stacks state event buffered")
+	}
+}
