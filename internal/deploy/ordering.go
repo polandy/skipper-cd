@@ -118,7 +118,7 @@ func (d *Deployer) deferForDependency(ctx context.Context, stack config.Stack, c
 	cs.fileChanges = d.attributeChanges(ctx, att, changed, base)
 
 	if gate.outcome == depBlocked {
-		d.markPending(stack.Name, changed, "blocked by "+gate.depName)
+		d.markPending(stack.Name, changed, pendingBlockedPrefix+gate.depName)
 		metrics.DeploysBlocked.WithLabelValues(stack.Name).Inc()
 		d.emit(events.StatusBlocked, stack.Name, 0, blockedError(gate.depName), cs)
 		slog.Warn("deploy blocked by failed dependency", "stack", stack.Name, "dependency", gate.depName, "changed_files", changed)
@@ -182,6 +182,12 @@ const (
 	blockedPrefix = "dependency "
 	blockedSuffix = " failed this run"
 )
+
+// pendingBlockedPrefix starts the queue reason of a stack whose dependency failed; any other reason is a deferral.
+const pendingBlockedPrefix = "blocked by "
+
+// IsBlockedReason reports whether a queue entry's reason names a failed dependency.
+func IsBlockedReason(reason string) bool { return strings.HasPrefix(reason, pendingBlockedPrefix) }
 
 func blockedError(dep string) string { return blockedPrefix + dep + blockedSuffix }
 

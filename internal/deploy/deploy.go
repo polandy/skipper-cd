@@ -181,6 +181,8 @@ type Deployer struct {
 	projectDirs       atomic.Pointer[map[string]string]            // recorded stack→project-dir, for orphan detection
 	trackedFiles      atomic.Pointer[map[string][]string]          // recorded stack→hashed input paths, for the roster
 	runningImagesNow  atomic.Pointer[map[string]map[string]string] // recorded stack→service→running image, for the update check
+	commitBasesNow    atomic.Pointer[map[string]string]            // recorded stack→commit it runs, for the commit status
+	lastRun           atomic.Pointer[RunResult]                    // nil until a run ended
 	heldNow           atomic.Pointer[map[string]HeldStack]         // stacks whose change is held (ADR-0062), for the roster and the retry endpoint
 
 	retryMu       sync.Mutex
@@ -244,8 +246,7 @@ func New(cfg Config) *Deployer {
 	} else {
 		tracked := state.trackedFiles()
 		d.trackedFiles.Store(&tracked)
-		running := state.runningImagesView()
-		d.runningImagesNow.Store(&running)
+		d.publishDeployed(state)
 		d.publishHeld(state)
 	}
 	return d
@@ -495,6 +496,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	baseEnv, err := BaseEnv(cfg.VarsFile)
 	if err != nil {
 		slog.Error("could not load vars_file, aborting", "err", err)
+		d.recordAbort(ctx, AbortedByVarsFile)
 		return
 	}
 
@@ -502,6 +504,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	if errors.Is(err, ErrStateIncompatible) {
 		// Deploying on an empty state would overwrite what a newer skipper recorded.
 		d.reportConfigError(ConfigStateKey, fmt.Errorf("no stack deploys this run: %w", err))
+		d.recordAbort(ctx, ConfigStateKey)
 		return
 	}
 	if err != nil {
@@ -516,6 +519,10 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	}
 
 	if cfg.NixOSRebuild.IsEnabled() && !d.rebuildNixOSIfChanged(ctx, cfg, state) {
+		// A self-restarting switch is not a failure: the next process reports the run.
+		if !d.shutdownRequested() {
+			d.recordAbort(ctx, NixosStateKey)
+		}
 		return
 	}
 
@@ -526,6 +533,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	if err != nil {
 		// Earlier stack errors stay remembered: this run never evaluated them.
 		d.reportConfigError(ConfigStateKey, fmt.Errorf("stack discovery failed, no stacks deploy this run: %w", err))
+		d.recordAbort(ctx, ConfigStateKey)
 		return
 	}
 
@@ -541,6 +549,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 		return
 	}
 	d.finishRun(state, head)
+	d.recordRunEnd(ctx, head, "")
 }
 
 // headCommit returns the clone's HEAD, or "" without a commit reader or on error.
@@ -623,6 +632,7 @@ func (d *Deployer) checkpointState(checkpoint *stateCheckpoint, state *persisted
 	if err := checkpoint.save(state); err != nil {
 		slog.Error("could not save deploy state", "err", err)
 	}
+	d.publishDeployed(state)
 }
 
 // finishRun persists the run's results and publishes the post-run views.
@@ -647,9 +657,8 @@ func (d *Deployer) finishRun(state *persistedState, head string) {
 	tracked := state.trackedFiles()
 	d.trackedFiles.Store(&tracked)
 
-	// Publish the recorded running images for the out-of-run update check.
-	running := state.runningImagesView()
-	d.runningImagesNow.Store(&running)
+	// Publish what the stacks run, for the out-of-run update check and commit status.
+	d.publishDeployed(state)
 
 	d.publishHeld(state)
 
