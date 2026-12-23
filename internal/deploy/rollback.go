@@ -45,11 +45,13 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 	// A skipped restore leaves the failed version running and held (ADR-0050).
 	switch rollbackPolicyOf(run.stack) {
 	case config.RollbackNever:
+		state.dropBaseline(run.stack.Name)
 		slog.Error(stage+" failed; automatic rollback is disabled for this stack, leaving the failed version running for inspection", "stack", run.stack.Name, "err", cause)
 		return fmt.Errorf("%s: %w%w", stage, cause, errLeftRunningMark)
 	case config.RollbackPatchOnly:
 		// Restoring an older image over data a bigger update migrated (ADR-0074).
 		if reason := updateBeyondPatch(compose, state.imagesFor(run.stack.Name)); reason != "" {
+			state.dropBaseline(run.stack.Name)
 			slog.Error(stage+" failed; rollback skipped (rollback: patch_only), leaving the failed version running for inspection", "stack", run.stack.Name, "reason", reason, "err", cause)
 			return fmt.Errorf("%s: %w (rollback skipped: %s)%w", stage, cause, reason, errLeftRunningMark)
 		}
@@ -62,6 +64,8 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 		state.recordRestoreOutcome(run.stack.Name, false)
 	}
 	if rbErr != nil {
+		// Also on a roll-forward, whose success records anew.
+		state.dropBaseline(run.stack.Name)
 		if errors.Is(rbErr, ErrRollbackUnhealthy) {
 			slog.Error("rollback ran but the restored version is still unhealthy", "stack", run.stack.Name, "err", rbErr)
 			if errors.Is(rbErr, errStillStarting) {
@@ -80,6 +84,7 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 	}
 	slog.Info("rollback successful, old containers restored", "stack", run.stack.Name)
 	metrics.DeployRollbacks.WithLabelValues(run.stack.Name).Inc()
+	state.recordBaseline(run.stack.Name, d.readBaseline(ctx, run), d.now())
 	return fmt.Errorf("%s: %w (%w)%w", stage, cause, ErrRolledBack, errNewVersionMark)
 }
 

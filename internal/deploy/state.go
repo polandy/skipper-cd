@@ -20,8 +20,8 @@ import (
 
 const stateFileName = "state.yaml"
 
-// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys; version 1 has no unrestored map; version 2 has no possibly_running map.
-const stateVersion = 3
+// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys; version 1 has no unrestored map; version 2 has no possibly_running map; version 3 has no baselines.
+const stateVersion = 4
 
 // ErrStateIncompatible marks a state file skipper must not overwrite: written by a newer version, or readable YAML with fields or types this build does not know.
 var ErrStateIncompatible = errors.New("deploy state is incompatible with this skipper version")
@@ -63,6 +63,9 @@ type persistedState struct {
 
 	// RunningImages is what containers ran after the last success, the version-delta baseline; separate from Images, never a pull input (Invariant 5).
 	RunningImages map[string]serviceImageByName `yaml:"running_images,omitempty"`
+
+	// Baselines is what each service ran when its stack was last applied; absent after a failed version was left running.
+	Baselines map[string]stackBaseline `yaml:"baselines,omitempty"`
 
 	// ProjectDirs maps each stack to its last project directory, for orphan detection of removed stacks (ADR-0036).
 	ProjectDirs map[string]string `yaml:"project_dirs,omitempty"`
@@ -160,6 +163,7 @@ func (s *persistedState) forgetStack(stack string) {
 	delete(s.Held, stack)
 	delete(s.Unrestored, stack)
 	delete(s.PossiblyRunning, stack)
+	s.dropBaseline(stack)
 }
 
 // markNixOSRebuildInFlight records a rebuild about to run, for reconcile after a self-restart.
@@ -329,6 +333,7 @@ func migrateState(s *persistedState) {
 			}
 		}
 	}
+	// Version 3 has no baselines; there is nothing to convert.
 	s.Version = stateVersion
 }
 
