@@ -960,16 +960,29 @@ function healthClass(s) {
 }
 
 // Only 'unhealthy' needs attention; snapshot-driven, so it shows even when the deploy row aged out of the event log.
-function attentionStacks(healthSnap) {
-  const snap = healthSnap || {};
-  return Object.keys(snap)
-    .filter(function (stack) {
-      return snap[stack] && snap[stack].status === HEALTH.UNHEALTHY;
-    })
-    .sort()
-    .map(function (stack) {
-      return { stack: stack, status: snap[stack].status };
-    });
+// Own stacks first, then each live peer's with its host; an unreachable or stale peer's last-known health raises nothing.
+function attentionStacks(healthSnap, peersSnap) {
+  function unhealthy(snap, host) {
+    return Object.keys(snap || {})
+      .filter(function (stack) {
+        return snap[stack] && snap[stack].status === HEALTH.UNHEALTHY;
+      })
+      .sort()
+      .map(function (stack) {
+        const entry = { stack: stack, status: snap[stack].status };
+        if (host) entry.host = host;
+        return entry;
+      });
+  }
+  const live = ((peersSnap && peersSnap.peers) || []).filter(function (p) {
+    return p.reachable && !p.stale;
+  });
+  return live.reduce(
+    function (all, p) {
+      return all.concat(unhealthy(p.state && p.state.health && p.state.health.stacks, p.name));
+    },
+    unhealthy(healthSnap, ''),
+  );
 }
 
 // heldStacks names the stacks whose hold outlived the incident window; a younger hold is already counted as its incident.

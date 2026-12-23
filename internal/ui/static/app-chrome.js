@@ -231,18 +231,23 @@ App.chrome = (function () {
 
   // Switch to targetView, then scroll to and flash the stack's newest row; does nothing past the switch if the view has no row.
   // Clears that view's search filter first so the landing row is not hidden.
-  function jumpToStack(targetView, stack) {
+  // host: a peer's name, '' for this host's own rows, undefined for the first row of that name.
+  function jumpToStack(targetView, stack, host) {
     switchView(targetView);
     if (targetView === 'stacks') App.roster.clearRosterFilter(true);
     else App.deploys.clearDeployFilter(true);
-    const escaped = window.CSS && CSS.escape ? CSS.escape(stack) : stack;
+    const esc = function (s) {
+      return window.CSS && CSS.escape ? CSS.escape(s) : s;
+    };
+    let scope = `[data-stack="${esc(stack)}"]`;
+    if (host) scope += `[data-host="${esc(host)}"]`;
+    else if (host === '') scope += ':not(.peer-row)';
     const target =
       targetView === 'stacks'
-        ? document
-            .getElementById('roster-list')
-            .querySelector(`.roster-row[data-stack="${escaped}"]`)
-        : document.getElementById('tbody').querySelector(`.event-row[data-stack="${escaped}"]`);
+        ? document.getElementById('roster-list').querySelector('.roster-row' + scope)
+        : document.getElementById('tbody').querySelector('.event-row' + scope);
     if (!target) return;
+    if (target.classList.contains('host-hidden')) App.hosts.showAllHosts();
     flashRow(target);
   }
 
@@ -303,8 +308,14 @@ App.chrome = (function () {
     healthBeacon.setAttribute('aria-expanded', String(open));
   }
 
+  function attentionEntries() {
+    return attentionStacks(S.healthSnap, S.peersSnap).map(function (a) {
+      return a.host ? { ...a, hostTag: App.hosts.hostTag(a.host) } : a;
+    });
+  }
+
   function renderAttentionBadge() {
-    const att = attentionStacks(S.healthSnap);
+    const att = attentionEntries();
     const incidents = recentIncidentCount(S.incidentsSnap, Date.now());
     const held = heldStacks(S.rosterSnap, Date.now());
     const n = att.length + held.length + incidents;
@@ -336,7 +347,7 @@ App.chrome = (function () {
   }
 
   function renderHealthAttention() {
-    const att = attentionStacks(S.healthSnap);
+    const att = attentionEntries();
     renderAttentionBadge();
     renderAttentionBand(att);
   }
@@ -635,13 +646,17 @@ App.chrome = (function () {
         return;
       }
       // Stay in the current list view when it has stack rows, else Deploys.
-      jumpToStack(activeView === 'stacks' ? 'stacks' : 'deploys', item.dataset.stack);
+      jumpToStack(
+        activeView === 'stacks' ? 'stacks' : 'deploys',
+        item.dataset.stack,
+        item.dataset.host,
+      );
     });
 
     attentionBand.addEventListener('click', function (e) {
       const row = e.target.closest('.attention-row');
       if (!row) return;
-      jumpToStack('deploys', row.dataset.stack);
+      jumpToStack('deploys', row.dataset.stack, row.dataset.host);
     });
 
     registerSurface({
