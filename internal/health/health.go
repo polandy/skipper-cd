@@ -71,7 +71,7 @@ type Config struct {
 	AlwaysPoll bool
 	// OnSnapshot feeds self-heal on the poller goroutine, so a blocking consumer serializes ticks on purpose; ctx is the poll's.
 	OnSnapshot func(ctx context.Context, snap Snapshot)
-	// Now is the clock PollIfStale measures against; nil means time.Now.
+	// Now is the clock Replay measures against; nil means time.Now.
 	Now func() time.Time
 }
 
@@ -137,21 +137,15 @@ func (p *Poller) Poll() {
 	}
 }
 
-// PollIfStale is Poll for client-repeatable requests; it skips within clientPollMinInterval.
-func (p *Poller) PollIfStale() {
-	if p.outdated() {
-		p.Poll()
-	}
-}
-
 func (p *Poller) outdated() bool {
 	return p.now().Sub(time.Unix(0, p.lastPolled.Load())) >= clientPollMinInterval
 }
 
 // Replay is Current for a connecting client; an outdated one is marked Stale and its refresh requested.
 func (p *Poller) Replay() Snapshot {
+	stale := p.outdated() // read first: a poll finishing in between must not leave old data unmarked
 	snap := p.Current()
-	if p.outdated() {
+	if stale {
 		snap.Stale = true
 		p.Poll()
 	}
