@@ -1138,6 +1138,7 @@
     /* The log head is free-standing; scoped to .clog-head because the Logs view shares .clog-live. */
     .clog-head .btn[data-size="sm"], .clog-head .clog-tail button, .clog-head .clog-live { min-width: 44px; min-height: 44px; }
     .clog-head .clog-live { justify-content: center; }
+    .clog-chip[data-chip] { min-height: 44px; }
   }
 
   /* Landing flash: a temporary pulse on the row a jump lands on, leaving no persistent state. */
@@ -2097,7 +2098,12 @@
   /* Status filter (UI_SPEC.md): reuses the log quick-filter chip family; an active chip carries its own status hue so a narrowed log doesn't read as broken. */
   .status-filter { display: none; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 var(--sp-1) var(--sp-4); }
   #deploy-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
-  #roster-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
+  /* The Stacks chips stand also while the search bar is folded. */
+  #roster-chips:not(:empty) { display: flex; }
+  .clog-chip[data-chip] .sc-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
+  .clog-chip.active[data-chip] { color: var(--text); }
+  .roster-count { margin: 0 var(--sp-1) var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
+  .roster-count:empty { display: none; }
   .status-chip .sc-count { margin-left: var(--sp-3); font-weight: 600; opacity: 0.72; }
   .status-chip.active:is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"], [data-status="rolled_back"], [data-status="success"], [data-status="healed"], [data-status="queued"], [data-status="blocked"]) {
     color: var(--st-text); background: color-mix(in srgb, var(--st) 12%, transparent);
@@ -2160,6 +2166,7 @@
   /* Orphans (ADR-0036): compose projects the discovered set no longer accounts for; read-only, hidden when none. */
   .orphans { display: none; margin-top: var(--sp-5); padding: 0 var(--sp-5); }
   .orphans.shown { display: block; }
+  .orphans.filtered-out { display: none; }
   .orphans-head {
     display: flex; align-items: center; gap: var(--sp-3); width: 100%;
     background: none; border: 0; padding: var(--sp-2) 0; cursor: pointer;

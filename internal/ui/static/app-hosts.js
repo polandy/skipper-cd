@@ -288,7 +288,7 @@ App.hosts = (function () {
     App.roster.refreshPeerRosterRows();
     applyHostFilter();
     App.deploys.refilterDeploys();
-    App.roster.refilterRoster();
+    App.roster.refreshFilter();
   }
 
   // Local rows insert at the top, so replayed or live deploys land above merged peer rows; re-slot by timestamp, coalesced to one pass per frame.
@@ -322,7 +322,7 @@ App.hosts = (function () {
     App.roster.refreshPeerRosterRows();
     applyHostFilter();
     App.deploys.refilterDeploys();
-    App.roster.refilterRoster();
+    App.roster.refreshFilter();
     App.chrome.renderHealthAttention();
   }
 
@@ -342,6 +342,7 @@ App.hosts = (function () {
     hostSelected = null;
     applyHostFilter();
     App.deploys.refilterDeploys();
+    App.roster.refreshFilter();
   }
 
   // Deselecting the last host is a no-op: an empty merged feed is never useful.
@@ -360,6 +361,7 @@ App.hosts = (function () {
     renderPeerRows();
     applyHostFilter();
     App.deploys.refilterDeploys();
+    App.roster.refreshFilter();
   }
 
   function init() {

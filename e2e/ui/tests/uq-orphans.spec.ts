@@ -68,6 +68,8 @@ const count = (p: Page) => p.locator('[data-testid="orphans-count"]');
 const item = (p: Page, project: string) =>
   p.locator(`[data-testid="orphan-item"][data-project="${project}"]`);
 const filterCount = (p: Page) => p.locator("#roster-filter-count");
+const emptyNote = (p: Page) =>
+  p.locator('[data-testid="roster-filter-empty"]');
 const stacksBtn = (p: Page) =>
   p.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const deploysBtn = (p: Page) =>
@@ -161,21 +163,24 @@ test("UQ2: the stack search scans orphans — matches auto-expand, non-matches h
   await expect(item(page, "legacy-cache")).toHaveClass(/\bopen\b/);
   await expect(item(page, "portainer")).toBeHidden();
   await expect(count(page)).toHaveText("1");
-  // hits/total: 0 of 2 stack rows + 1 of 2 orphans = 1/4.
-  await expect(filterCount(page)).toHaveText("1/4");
+  // Orphans are no stacks: the line counts the stack rows only.
+  await expect(filterCount(page)).toHaveText("Showing 0 of 2 stacks");
+  await expect(emptyNote(page)).toBeHidden(); // the orphan hit is on screen
 
   await page.keyboard.press("Escape");
   await page.keyboard.type("portainer");
   await expect(item(page, "portainer")).toBeVisible();
   await expect(item(page, "legacy-cache")).toBeHidden();
   await expect(count(page)).toHaveText("1");
-  await expect(filterCount(page)).toHaveText("1/4");
+  await expect(filterCount(page)).toHaveText("Showing 0 of 2 stacks");
+  await expect(emptyNote(page)).toBeHidden();
 
   await page.keyboard.press("Escape");
   await page.keyboard.type("zzz");
   await expect(item(page, "legacy-cache")).toBeHidden();
   await expect(item(page, "portainer")).toBeHidden();
   await expect(count(page)).toHaveText("0");
+  await expect(emptyNote(page)).toBeVisible();
 });
 
 // UQ3 — a manually expanded orphan is not re-collapsed when fresh orphan data lands (expansion is tracked client-side).
@@ -253,4 +258,40 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
       past: [],
     });
   }
+});
+
+// UQ6 — the empty state follows the orphan snapshot itself. It is delivered by hand and read in the same task, so no health snapshot can refresh the note in between.
+test("UQ6: the empty note follows orphan hits that go and come", async ({
+  page,
+  skipper,
+}) => {
+  await page.addInitScript(() => {
+    const Native = window.EventSource;
+    window.EventSource = class extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        (window as unknown as { stream: EventSource }).stream = this;
+      }
+    };
+  });
+  skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(count(page)).toHaveText("2");
+  await page.keyboard.type("portainer");
+  await expect(item(page, "portainer")).toBeVisible();
+  await expect(emptyNote(page)).toBeHidden();
+
+  const hidden = await page.evaluate(() => {
+    const stream = (window as unknown as { stream: EventSource }).stream;
+    const note = document.getElementById("roster-filter-empty")!;
+    const send = (orphans: unknown[]) => {
+      const data = JSON.stringify({ orphans });
+      stream.dispatchEvent(new MessageEvent("orphans", { data }));
+      return note.hidden;
+    };
+    const hit = { project: "portainer", class: "unmanaged", containers: [] };
+    return [send([]), send([hit])];
+  });
+  expect(hidden).toEqual([false, true]);
 });

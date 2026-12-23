@@ -3391,3 +3391,96 @@ test('orphanDownCommand names the one command for an orphaned project with conta
     assert.equal(h.orphanDownCommand(o({ project })), '', String(project));
   }
 });
+
+describe('rosterFilterGroup', () => {
+  const ok = { name: 'web', last_status: 'success' };
+  const sick = { status: 'unhealthy' };
+  const group = (entry, health, pending, paused) =>
+    h.rosterFilterGroup(entry, health, pending, paused);
+
+  test('a disabled entry is idle', () => {
+    assert.equal(group({ ...ok, disabled: true }, null, false, false), 'idle');
+  });
+  test('an entry without outcome and hold is idle', () => {
+    assert.equal(group({ name: 'web' }, null, false, false), 'idle');
+    assert.equal(group({ name: 'web', last_status: '' }, sick, true, true), 'idle');
+  });
+  test('an unhealthy stack needs you', () => {
+    assert.equal(group(ok, sick, false, false), 'need');
+  });
+  test('a hold without retry_at needs you', () => {
+    assert.equal(group({ ...ok, held: {} }, null, false, false), 'need');
+  });
+  test('every bad last status needs you', () => {
+    for (const s of h.AUDIT_BAD_STATUSES) {
+      assert.equal(group({ name: 'web', last_status: s }, null, false, false), 'need', s);
+    }
+  });
+  test('a hold with retry_at waits', () => {
+    assert.equal(group({ ...ok, held: { retry_at: 'x' } }, null, false, false), 'wait');
+  });
+  test('a pending change waits', () => {
+    assert.equal(group(ok, undefined, true, false), 'wait');
+  });
+  test('a paused stack waits', () => {
+    assert.equal(group(ok, { status: 'healthy' }, false, true), 'wait');
+  });
+  test('everything else is ok', () => {
+    assert.equal(group(ok, { status: 'starting' }, false, false), 'ok');
+    assert.equal(group(ok, null, false, false), 'ok');
+  });
+  test('a disabled unhealthy stack is idle', () => {
+    assert.equal(group({ ...ok, disabled: true }, sick, false, false), 'idle');
+  });
+  test('an unhealthy stack with a pending change needs you', () => {
+    assert.equal(group(ok, sick, true, false), 'need');
+  });
+  test('a never deployed stack with a hold is not idle', () => {
+    assert.equal(group({ name: 'web', held: {} }, null, false, false), 'need');
+    assert.equal(group({ name: 'web', held: { retry_at: 'x' } }, null, false, false), 'wait');
+  });
+});
+
+test('rosterChipCounts counts every chip, an update beside its state', () => {
+  const items = [
+    { group: 'need', update: true },
+    { group: 'ok', update: false },
+    { group: 'ok', update: true },
+  ];
+  assert.deepEqual(h.rosterChipCounts(items), {
+    all: 3,
+    need: 1,
+    wait: 0,
+    ok: 2,
+    update: 2,
+    idle: 0,
+  });
+  assert.equal(h.rosterChipCounts([]).all, 0);
+});
+
+test('rosterChipMatches matches all, updates or the group', () => {
+  const item = { group: 'wait', update: false };
+  assert.equal(h.rosterChipMatches('all', item), true);
+  assert.equal(h.rosterChipMatches('wait', item), true);
+  assert.equal(h.rosterChipMatches('ok', item), false);
+  assert.equal(h.rosterChipMatches('update', item), false);
+  assert.equal(h.rosterChipMatches('update', { group: 'ok', update: true }), true);
+});
+
+test('rosterCountLine is singular for one stack', () => {
+  assert.equal(h.rosterCountLine(1, 3), 'Showing 1 of 3 stacks');
+  assert.equal(h.rosterCountLine(0, 1), 'Showing 0 of 1 stack');
+  assert.equal(h.rosterCountLine(10, 12), 'Showing 10 of 12 stacks');
+});
+
+test('rosterNoMatch names the chip or the text', () => {
+  assert.deepEqual(h.rosterNoMatch(''), {
+    text: 'No stack matches.',
+    sub: 'No stack is in this state right now.',
+    action: 'Show all stacks',
+  });
+  assert.equal(
+    h.rosterNoMatch('zz').sub,
+    'Nothing fits “zz” in this filter. The search looks at stack names.',
+  );
+});

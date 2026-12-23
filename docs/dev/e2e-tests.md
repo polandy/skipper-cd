@@ -1208,10 +1208,10 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   (compose path, named volumes tagged `never removed`).
 - **UQ2 — The stack search scans orphans.** A term only an orphan *container*
   carries (the redis image) auto-opens the section, auto-expands the matching
-  orphan with the hit, and hides the non-matching one; the count badge shows `1`
-  and the search's hits/total counts orphans among the searchable elements
-  (`1/4`). Switching the query to the unmanaged project's name flips the match;
-  a term nothing matches drops the badge to `0`.
+  orphan with the hit, and hides the non-matching one; the count badge shows `1`,
+  the line counts stack rows only (`Showing 0 of 2 stacks`) and no empty state
+  shows. Switching the query to the unmanaged project's name flips the match;
+  a term nothing matches drops the badge to `0` and shows the empty state.
 - **UQ3 — Expansion survives a refresh.** A manually expanded orphan is not
   re-collapsed when fresh orphan data lands: the section re-renders every poll,
   but the expansion is tracked client-side (`orphansOpen`), so a scripted status
@@ -1224,6 +1224,9 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   row shows `docker compose -p legacy-cache down` as text, without a button or
   link; the expanded unmanaged project shows its container and no command.
   Nothing in the Stacks view scrolls sideways at 360x800, 390x844 or 1194x834.
+- **UQ6 — The empty note follows orphan hits.** While a text finds only an
+  orphan, removing that orphan brings `No stack matches.`, and its return takes
+  the note away.
 
 ### 4.19 UI — Maske R: Stacks roster view (stack-roster-spec)
 
@@ -1251,8 +1254,8 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
   closes the panel, and opening another row moves it there (one stack at a
   time). The panel itself is Maske BC (§4.56).
 - **UR3 — Search.** A printable key reveals the filter and seeds it; a substring
-  match narrows the rows with a `shown/total` count; a no-match query shows the
-  empty note; first `Esc` clears, second folds the bar away.
+  match narrows the rows with a `Showing 1 of 3 stacks` line; a no-match query
+  shows the empty note; first `Esc` clears, second folds the bar away.
 - **UR4 — Mobile search entry.** On a narrow viewport the stacks view-options
   popover carries a desktop-hidden "Search stacks" row that reveals and focuses
   the filter, which then narrows the rows the same way.
@@ -1269,6 +1272,21 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
 - **UR7 — Arrow keys move between rows.** With three rows on Deploys and on
   Stacks, `ArrowDown`/`ArrowUp` step the focus to the neighbouring row control,
   `Home`/`End` jump to the first/last, and the ends do not wrap.
+- **UR8 — Chips count and hide.** With one unhealthy and one parked stack the
+  chips read `All 3`, `Needs you 1`, `Healthy 1`, `Not deployed 1`, with the
+  search bar folded; chips at zero are absent.
+- **UR9 — Needs you.** The chip leaves the unhealthy stack, the line reads
+  `Showing 1 of 3 stacks`, the orphan block is hidden, and a reload shows `All`.
+- **UR10 — No match.** A chip plus a text outside it shows `No stack matches.`;
+  **Show all stacks** chooses `All` and clears the text.
+- **UR11 — Keyboard.** One tab stop; arrows, `Home` and `End` move the choice
+  and the focus, and `Esc` chooses `All` with the search bar folded.
+- **UR12 — An open row stays.** A paused stack resumed while its detail is open
+  under `Waiting` stays until the detail closes, then the empty state says
+  `No stack is in this state right now.` and the focus is on the chosen chip.
+- **UR13 — Fit.** At 360x800, 390x844 and 1194x834 on a touch screen the view
+  does not scroll sideways, nothing reaches past the viewport and every chip is
+  at least 44px high.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -1453,6 +1471,9 @@ unit-tested (`app-helpers.test.js`).
   clicking "Select all" and reloading again restores the unfiltered `3/3`
   view, proving the cleared filter (`localStorage` key removed) also
   survives a reload rather than resurrecting a stale narrow filter.
+- **UV8 — Chips follow the Hosts drawer.** Deselecting the peer under
+  `Needs you` recounts the chips and the count line and shows the empty state;
+  **Select all** restores them.
 
 ### 4.24 UI — Maske W: `_nixos` rebuild row (ADR-0025)
 
@@ -2228,8 +2249,8 @@ what repeats here is a new change failing the same way. Behaviour-only
 
 Maske AO covers the per-chip `⇡` marker — "does *this* stack have an update".
 This one covers the fleet-level surface on top of it: the always-visible header
-badge counting the **stacks** an update is waiting on, and the single
-updates-only toggle in the Stacks filter bar it presets and clears. The instance
+badge counting the **stacks** an update is waiting on, and the `Has update`
+chip of the Stacks chip row it presets and clears. The instance
 reuses AO's registry stub, with one deliberate addition: `monitoring` (over
 prometheus + grafana) updates **grafana**, a non-lead service. That is the case
 that made the badge un-countable before the fix — the row showed only
@@ -2243,28 +2264,29 @@ Behaviour-only (no snapshot).
   startup deploys, so an assertion made earlier would pass against a UI that
   never counted anything.
 - **UAV2 — Activating it lands on exactly what it promised.** The Stacks view,
-  the bar revealed, the chip pressed, and only the two updated stacks standing.
-  The control stack is hidden **by** the filter, not missing: UAV3's unfiltered
-  count is what makes that absence meaningful.
-- **UAV3 — The way out is the way in.** A second activation clears the filter,
-  folds the bar and brings every row back.
+  the bar revealed, `Has update` checked, and only the two updated stacks
+  standing (`Showing 2 of 3 stacks`). The control stack is hidden **by** the
+  filter, not missing: UAV3's unfiltered count is what makes that absence
+  meaningful.
+- **UAV3 — The way out is the way in.** A second activation chooses `All`, folds
+  the bar and brings every row back.
 - **UAV4 — The count is countable off the list.** Every row the filter leaves
   standing carries a visible `.td-upd`. `gitea` keeps its lead service (`server`,
   the one updating); `monitoring` steps off the lead to `grafana` with a `+1`
   pointer. Run against the pre-fix build this fails on the `monitoring`
   cell, which reads `2 services` — the regression guard for the 3-against-2 the
   feature was reported over.
-- **UAV5 — The toggle and the query narrow independently.** A query narrows
-  within the updated set; a query no updated stack matches empties the list and
-  the note generalises to *Nothing matches the active filters.* rather than
-  blaming the name. `Esc` clears both, then folds.
+- **UAV5 — Chip and query narrow independently.** A query narrows within the
+  updated set; a query no updated stack matches empties the list with
+  `No stack matches.`. `Esc` clears both, then folds.
 - **UAV6 — The chip stands on its own.** Revealed by the header search trigger,
-  toggled by hand, with the badge's `.active` state tracking the same state in
-  both directions — including over a view switch: the lit state means "the
-  roster below is the list this badge points at", so it goes out on the
-  Deploys view and comes back with the narrowing intact.
+  chosen by hand and left through `All`, with the badge's `.active` state
+  tracking it in both directions — including over a view switch: the lit state
+  means "the roster below is the list this badge points at", so it goes out on
+  the Deploys view and comes back with the narrowing intact.
 - **UAV7 — Nothing to report costs nothing.** Its own instance, with no update
-  check running: the badge takes up no space and the chip row is empty. The
+  check running: the badge takes up no space and the chip row has no
+  `Has update` chip. The
   component's `display` beats the UA `[hidden]` rule, so hiding at zero has to
   be said explicitly in CSS — without that line an empty amber pill sits in the
   header of every fully-up-to-date instance, which is how it was caught (200 px
@@ -3015,6 +3037,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UQ3** | a manually expanded orphan stays open across an orphan-data refresh | `uq-orphans.spec.ts` |
 | **UQ4** | orphans live in the Stacks view only, the path relative to the repo | `uq-orphans.spec.ts` |
 | **UQ5** | an orphaned project shows the command that removes it, an unmanaged one none | `uq-orphans.spec.ts` |
+| **UQ6** | the empty note follows orphan hits that go and come | `uq-orphans.spec.ts` |
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |
@@ -3022,6 +3045,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR5** | the time-mode toggle switches roster times to absolute | `ur-roster.spec.ts` |
 | **UR6** | an open panel survives a roster republish and carries the new data | `ur-roster.spec.ts` |
 | **UR7** | arrow keys, Home and End move focus between rows on both views | `ur-roster.spec.ts` |
+| **UR8** | chips show counts and hide empty ones | `ur-roster.spec.ts` |
+| **UR9** | Needs you leaves the unhealthy stack | `ur-roster.spec.ts` |
+| **UR10** | a chip without match offers Show all stacks | `ur-roster.spec.ts` |
+| **UR11** | arrow keys, Home and End move the chip choice | `ur-roster.spec.ts` |
+| **UR12** | an open row leaves the chip filter only when its detail closes | `ur-roster.spec.ts` |
+| **UR13** | the chips fit every viewport without sideways scrolling | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3051,6 +3080,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV5** | the merged roster shows peer stacks, read-only | `uv-multi-host.spec.ts` |
 | **UV6** | clicking a peer row opens a read-only detail with the peer diff inline | `uv-multi-host.spec.ts` |
 | **UV7** | the host filter persists across a reload | `uv-multi-host.spec.ts` |
+| **UV8** | a Hosts drawer choice updates the Stacks chips and count line | `uv-multi-host.spec.ts` |
 | **UW1** | the _nixos detail has no jump or container-logs action | `uw-nixos.spec.ts` |
 | **UW2** | clicking the _nixos row opens a panel, never nothing | `uw-nixos.spec.ts` |
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |
@@ -3168,7 +3198,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAV2** | the badge opens the Stacks view filtered to the stacks with updates | `uav-updates-filter.spec.ts` |
 | **UAV3** | a second activation clears the filter and folds the bar away | `uav-updates-filter.spec.ts` |
 | **UAV4** | every row the filter leaves standing carries a visible update marker | `uav-updates-filter.spec.ts` |
-| **UAV5** | the toggle combines with the name query, and Esc clears both | `uav-updates-filter.spec.ts` |
+| **UAV5** | the chip combines with the name query, and Esc clears both | `uav-updates-filter.spec.ts` |
 | **UAV6** | the chip works from the search trigger, and the badge follows its state | `uav-updates-filter.spec.ts` |
 | **UAV7** | the badge occupies no space when nothing has an update | `uav-updates-filter.spec.ts` |
 | **UAW1** | the beacon popover and a drawer never sit open together | `uaw-surface-exclusive.spec.ts` |

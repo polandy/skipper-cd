@@ -2,7 +2,7 @@ import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
 // Maske AV: the Stacks view's updates filter (ADR-0054). See docs/dev/e2e-tests.md §4.49.
-// Fleet-level surface over the per-chip `⇡` marker (Maske AO): the header badge counting STACKS and the updates-only toggle; `monitoring` updates a NON-lead service, which UAV4 guards.
+// Fleet-level surface over the per-chip `⇡` marker (Maske AO): the header badge counting STACKS and the `Has update` chip; `monitoring` updates a NON-lead service, which UAV4 guards.
 
 const UPSTREAM_DIGEST =
   "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -78,6 +78,10 @@ test.use({
 
 const badge = (page: Page) => page.locator('[data-testid="update-badge"]');
 const chip = (page: Page) => page.locator('[data-testid="roster-update-chip"]');
+const allChip = (page: Page) =>
+  page.locator('[data-testid="roster-chips"] [data-chip="all"]');
+const emptyLine = (page: Page, cls: string) =>
+  page.locator(`[data-testid="roster-filter-empty"] .${cls}`);
 const filterWrap = (page: Page) =>
   page.locator('[data-testid="roster-filter-wrap"]');
 const rows = (page: Page) =>
@@ -120,7 +124,7 @@ test("UAV2: the badge opens the Stacks view filtered to the stacks with updates"
   await badge(page).click();
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
   await expect(filterWrap(page)).toHaveClass(/revealed/);
-  await expect(chip(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(chip(page)).toHaveAttribute("aria-checked", "true");
   await expect(chip(page).locator(".sc-count")).toHaveText("2");
   await expect(rows(page)).toHaveCount(2);
   await expect(row(page, "gitea")).not.toHaveClass(/filtered-out/);
@@ -128,7 +132,7 @@ test("UAV2: the badge opens the Stacks view filtered to the stacks with updates"
   // The control stack is hidden BY the filter; the unfiltered count is the positive signal.
   await expect(row(page, "plain")).toHaveClass(/filtered-out/);
   await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText(
-    "2/3",
+    "Showing 2 of 3 stacks",
   );
 });
 
@@ -143,6 +147,7 @@ test("UAV3: a second activation clears the filter and folds the bar away", async
   await badge(page).click();
   await expect(rows(page)).toHaveCount(3); // every stack is back
   await expect(filterWrap(page)).not.toHaveClass(/revealed/);
+  await expect(allChip(page)).toHaveAttribute("aria-checked", "true");
   await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText(
     "",
   );
@@ -170,9 +175,9 @@ test("UAV4: every row the filter leaves standing carries a visible update marker
   await expect(mon.locator(".ver-count")).toHaveText("+1");
 });
 
-// UAV5 — the toggle and the name query narrow independently, and Esc clears
+// UAV5 — the chip and the name query narrow independently, and Esc clears
 // both before it folds.
-test("UAV5: the toggle combines with the name query, and Esc clears both", async ({
+test("UAV5: the chip combines with the name query, and Esc clears both", async ({
   page,
   skipper,
 }) => {
@@ -185,19 +190,20 @@ test("UAV5: the toggle combines with the name query, and Esc clears both", async
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, "monitoring")).not.toHaveClass(/filtered-out/);
   await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText(
-    "1/3",
+    "Showing 1 of 3 stacks",
   );
 
   // A query no updated stack matches empties the list; the note names the combination.
   await input.fill("plain");
   await expect(rows(page)).toHaveCount(0);
-  await expect(
-    page.locator('[data-testid="roster-filter-empty"] .empty-main'),
-  ).toHaveText("Nothing matches “plain” and update available.");
+  await expect(emptyLine(page, "empty-main")).toHaveText("No stack matches.");
+  await expect(emptyLine(page, "empty-sub")).toHaveText(
+    "Nothing fits “plain” in this filter. The search looks at stack names.",
+  );
 
-  await input.press("Escape"); // first press clears query AND toggle
+  await input.press("Escape"); // first press clears query AND chip
   await expect(rows(page)).toHaveCount(3);
-  await expect(chip(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(chip(page)).toHaveAttribute("aria-checked", "false");
   await expect(filterWrap(page)).toHaveClass(/revealed/);
   await input.press("Escape"); // second press folds the bar away
   await expect(filterWrap(page)).not.toHaveClass(/revealed/);
@@ -216,7 +222,7 @@ test("UAV6: the chip works from the search trigger, and the badge follows its st
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
   await page.locator('[data-testid="stack-search-btn"]').click();
   await expect(filterWrap(page)).toHaveClass(/revealed/);
-  await expect(chip(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(chip(page)).toHaveAttribute("aria-checked", "false");
   await expect(rows(page)).toHaveCount(3); // nothing narrowed yet
 
   await chip(page).click();
@@ -235,7 +241,7 @@ test("UAV6: the chip works from the search trigger, and the badge follows its st
   await expect(badge(page)).toHaveClass(/active/);
   await expect(rows(page)).toHaveCount(2); // the narrowing survived the round trip
 
-  await chip(page).click();
+  await allChip(page).click(); // the chips are one choice: All is the way out
   await expect(rows(page)).toHaveCount(3);
   await expect(badge(page)).not.toHaveClass(/active/);
 });
@@ -253,7 +259,8 @@ test.describe("with no update check running", () => {
     await expect(page.locator('[data-testid="view-toggle"]')).toBeVisible();
     await expect(badge(page)).toBeHidden();
     await expect(badge(page)).toHaveJSProperty("offsetWidth", 0);
-    // The chip row collapses with it — an empty bar, not an empty chip.
+    // The chip row stands, without the update chip.
+    await expect(allChip(page)).toHaveCount(1);
     await expect(
       page.locator('[data-testid="roster-update-chip"]'),
     ).toHaveCount(0);
