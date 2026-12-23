@@ -520,7 +520,7 @@ function rosterNoMatch(query) {
   return {
     text: 'No stack matches.',
     sub: query
-      ? `Nothing fits “${query}” in this filter. The search looks at stack names.`
+      ? `Nothing fits “${query}” in this filter. The search looks at names, images, versions and commits.`
       : 'No stack is in this state right now.',
     action: 'Show all stacks',
   };
@@ -1256,6 +1256,36 @@ function rosterAttentionRank(entry, healthSnap) {
 function rosterOrdered(rosterSnap, healthSnap) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return rosterAttentionRank(a, healthSnap) - rosterAttentionRank(b, healthSnap);
+  });
+}
+
+function rosterMatchesQuery(entry, health, q) {
+  const needle = q.toLowerCase();
+  if (deployMatchesQuery(entry.name, (entry.last_commit || '').toLowerCase(), needle)) return true;
+  return ((health && health.services) || []).some(function (s) {
+    return [s.name, s.image].some(function (v) {
+      return (v || '').toLowerCase().includes(needle);
+    });
+  });
+}
+
+function compareStackNames(a, b) {
+  return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+}
+
+function lastDeployMs(entry) {
+  return Date.parse(entry.last_at) || 0;
+}
+
+// sort: 'name', 'deployed', or anything else for the trouble order; parked stacks stay last.
+function rosterSorted(entries, healthSnap, sort) {
+  if (sort !== 'name' && sort !== 'deployed') return rosterOrdered(entries, healthSnap);
+  return (entries || []).slice().sort(function (a, b) {
+    return (
+      Number(!!a.disabled) - Number(!!b.disabled) ||
+      (sort === 'deployed' ? lastDeployMs(b) - lastDeployMs(a) : 0) ||
+      compareStackNames(a, b)
+    );
   });
 }
 
@@ -2415,6 +2445,8 @@ if (typeof module !== 'undefined' && module.exports) {
     attentionSummary,
     rosterAttentionRank,
     rosterOrdered,
+    rosterMatchesQuery,
+    rosterSorted,
     resolvePeerView,
     resolveHealthMap,
     resolveHealthwatchMap,

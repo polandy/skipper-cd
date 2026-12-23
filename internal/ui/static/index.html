@@ -314,13 +314,23 @@
   </div>
 
   <div id="stacks-view" data-testid="stacks-view">
-    <div class="stack-filter-wrap deploy-filter" id="roster-filter-wrap" data-testid="roster-filter-wrap">
-      <svg class="fi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <input class="stack-filter" id="roster-filter" data-testid="roster-filter" type="text" placeholder="Filter stacks…" autocomplete="off" spellcheck="false" aria-label="Filter stacks by name">
-      <button class="stack-filter-clear" id="roster-filter-clear" data-testid="roster-filter-clear" type="button" aria-label="Clear filter">&times;</button>
+    <div class="roster-bar" id="roster-bar" hidden>
+      <div class="stack-filter-wrap" id="roster-filter-wrap" data-testid="roster-filter-wrap">
+        <svg class="fi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input class="stack-filter" id="roster-filter" data-testid="roster-filter" type="text" placeholder="Search name, image, version, commit" autocomplete="off" spellcheck="false" aria-label="Search stacks by name, service, image, version or commit">
+        <button class="stack-filter-clear" id="roster-filter-clear" data-testid="roster-filter-clear" type="button" aria-label="Clear filter">&times;</button>
+      </div>
+      <label class="roster-sort">
+        <span>Sort by</span>
+        <select id="roster-sort" data-testid="roster-sort">
+          <option value="trouble">Trouble first</option>
+          <option value="name">Name</option>
+          <option value="deployed">Last deploy</option>
+        </select>
+      </label>
+      <div class="status-filter" id="roster-chips" data-testid="roster-chips" role="radiogroup" aria-label="Filter stacks by state"></div>
+      <div class="roster-count" id="roster-filter-count" data-testid="roster-filter-count"></div>
     </div>
-    <div class="status-filter" id="roster-chips" data-testid="roster-chips" role="radiogroup" aria-label="Filter stacks by state"></div>
-    <div class="roster-count" id="roster-filter-count" data-testid="roster-filter-count"></div>
     <div class="detail-layout">
     <div class="detail-list">
     <div class="roster-list-header sheet-head">

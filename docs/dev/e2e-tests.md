@@ -1253,12 +1253,12 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
   (`data-audit-for` = stack) in place of the containers. Clicking the row again
   closes the panel, and opening another row moves it there (one stack at a
   time). The panel itself is Maske BC (§4.56).
-- **UR3 — Search.** A printable key reveals the filter and seeds it; a substring
+- **UR3 — Search.** A printable key focuses the field and seeds it; a substring
   match narrows the rows with a `Showing 1 of 3 stacks` line; a no-match query
-  shows the empty note; first `Esc` clears, second folds the bar away.
+  shows the empty note; first `Esc` clears, second leaves the field.
 - **UR4 — Mobile search entry.** On a narrow viewport the stacks view-options
-  popover carries a desktop-hidden "Search stacks" row that reveals and focuses
-  the filter, which then narrows the rows the same way.
+  popover carries a desktop-hidden "Search stacks" row that focuses the search
+  field, which then narrows the rows the same way.
 - **UR5 — Shared time mode.** The stacks popover's `Absolute time` toggle (the
   shared `timeMode`) switches the roster's relative times to absolute.
 - **UR6 — An open panel survives a republish.** A `stacks` snapshot lands after
@@ -1273,20 +1273,30 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
   Stacks, `ArrowDown`/`ArrowUp` step the focus to the neighbouring row control,
   `Home`/`End` jump to the first/last, and the ends do not wrap.
 - **UR8 — Chips count and hide.** With one unhealthy and one parked stack the
-  chips read `All 3`, `Needs you 1`, `Healthy 1`, `Not deployed 1`, with the
-  search bar folded; chips at zero are absent.
+  chips read `All 3`, `Needs you 1`, `Healthy 1`, `Not deployed 1`, with chips at zero are absent.
 - **UR9 — Needs you.** The chip leaves the unhealthy stack, the line reads
   `Showing 1 of 3 stacks`, the orphan block is hidden, and a reload shows `All`.
 - **UR10 — No match.** A chip plus a text outside it shows `No stack matches.`;
   **Show all stacks** chooses `All` and clears the text.
 - **UR11 — Keyboard.** One tab stop; arrows, `Home` and `End` move the choice
-  and the focus, and `Esc` chooses `All` with the search bar folded.
+  and the focus, and `Esc` chooses `All` while the field is not focused.
 - **UR12 — An open row stays.** A paused stack resumed while its detail is open
   under `Waiting` stays until the detail closes, then the empty state says
   `No stack is in this state right now.` and the focus is on the chosen chip.
 - **UR13 — Fit.** At 360x800, 390x844 and 1194x834 on a touch screen the view
   does not scroll sideways, nothing reaches past the viewport and every chip is
   at least 44px high.
+- **UR14 — The field is there.** Without any action the search field is visible
+  with its placeholder.
+- **UR15 — Image tag.** Typing a running image's tag leaves its stack only.
+- **UR16 — Sort by Name.** With the unhealthy stack leading by default,
+  `Name` orders the rows, keeps the open detail and survives a reload.
+- **UR17 — Bar fit.** At 320x640, 360x800, 390x844 and 1194x834 nothing in the
+  view reaches past the viewport; up to 700 px field and select are at least
+  40px high.
+- **UR18 — Sort per host.** With a peer, `Name` orders the rows inside each
+  host's block and keeps the hosts in place.
+- **UR19 — Empty roster.** No stacks: the empty state shows, no search bar.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -1649,8 +1659,8 @@ discoverable — before this it was type-to-search only, an easter egg. Behaviou
 - **UAB1 — Deploys open/close.** The magnifier is visible on desktop deploys;
   clicking it reveals the filter, focuses the input, and sets `.active` +
   `aria-expanded="true"`; a second click folds the bar away and clears both.
-- **UAB2 — Stacks.** On the Stacks view the same magnifier opens the roster
-  filter (`roster-filter-wrap`) and focuses it — the trigger is view-aware.
+- **UAB2 — Stacks.** On the Stacks view the search field is already there; the
+  magnifier focuses it, shows no open state and hides nothing.
 - **UAB3 — Logs.** On the Logs view the same magnifier opens the **in-log
   search**: the bar reveals, the input focuses, typing narrows the log, and a
   second click folds it away and clears the query. Back on Deploys it drives the
@@ -2264,12 +2274,11 @@ Behaviour-only (no snapshot).
   startup deploys, so an assertion made earlier would pass against a UI that
   never counted anything.
 - **UAV2 — Activating it lands on exactly what it promised.** The Stacks view,
-  the bar revealed, `Has update` checked, and only the two updated stacks
-  standing (`Showing 2 of 3 stacks`). The control stack is hidden **by** the
-  filter, not missing: UAV3's unfiltered count is what makes that absence
-  meaningful.
-- **UAV3 — The way out is the way in.** A second activation chooses `All`, folds
-  the bar and brings every row back.
+  `Has update` checked, and only the two updated stacks standing (`Showing 2 of 3
+  stacks`). The control stack is hidden **by** the filter, not missing: UAV3's
+  unfiltered count is what makes that absence meaningful.
+- **UAV3 — The way out is the way in.** A second activation chooses `All`, keeps
+  the search field and brings every row back.
 - **UAV4 — The count is countable off the list.** Every row the filter leaves
   standing carries a visible `.td-upd`. `gitea` keeps its lead service (`server`,
   the one updating); `monitoring` steps off the lead to `grafana` with a `+1`
@@ -2278,9 +2287,9 @@ Behaviour-only (no snapshot).
   feature was reported over.
 - **UAV5 — Chip and query narrow independently.** A query narrows within the
   updated set; a query no updated stack matches empties the list with
-  `No stack matches.`. `Esc` clears both, then folds.
-- **UAV6 — The chip stands on its own.** Revealed by the header search trigger,
-  chosen by hand and left through `All`, with the badge's `.active` state
+  `No stack matches.`. `Esc` clears both, then leaves the field.
+- **UAV6 — The chip stands on its own.** With the field focused by the header
+  search trigger, the chip is chosen by hand and left through `All`, with the badge's `.active` state
   tracking it in both directions — including over a view switch: the lit state
   means "the roster below is the list this badge points at", so it goes out on
   the Deploys view and comes back with the narrowing intact.
@@ -3041,7 +3050,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |
-| **UR4** | the mobile popover "Search stacks" row reveals and focuses the filter | `ur-roster.spec.ts` |
+| **UR4** | the mobile popover "Search stacks" row focuses the search field | `ur-roster.spec.ts` |
 | **UR5** | the time-mode toggle switches roster times to absolute | `ur-roster.spec.ts` |
 | **UR6** | an open panel survives a roster republish and carries the new data | `ur-roster.spec.ts` |
 | **UR7** | arrow keys, Home and End move focus between rows on both views | `ur-roster.spec.ts` |
@@ -3051,6 +3060,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR11** | arrow keys, Home and End move the chip choice | `ur-roster.spec.ts` |
 | **UR12** | an open row leaves the chip filter only when its detail closes | `ur-roster.spec.ts` |
 | **UR13** | the chips fit every viewport without sideways scrolling | `ur-roster.spec.ts` |
+| **UR14** | the search field is visible without any action | `ur-roster.spec.ts` |
+| **UR15** | the search finds a stack by its image tag | `ur-roster.spec.ts` |
+| **UR16** | Sort by Name orders the rows and survives a reload | `ur-roster.spec.ts` |
+| **UR17** | at 320 px the bar does not widen the page | `ur-roster.spec.ts` |
+| **UR18** | sorting stays inside each host block | `ur-roster.spec.ts` |
+| **UR19** | an empty roster shows the empty state and no search bar | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3114,7 +3129,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAA7** | touch targets | `uaa-a11y.spec.ts` |
 | **UAA8** | detail head actions carry an aria-label | `uaa-a11y.spec.ts` |
 | **UAB1** | the header magnifier opens and closes the deploys filter | `uab-search-trigger.spec.ts` |
-| **UAB2** | the magnifier opens the stacks (roster) filter | `uab-search-trigger.spec.ts` |
+| **UAB2** | the magnifier focuses the stacks search field | `uab-search-trigger.spec.ts` |
 | **UAB3** | the magnifier opens the in-log search on the Logs view | `uab-search-trigger.spec.ts` |
 | **UAB4** | type-to-search still reveals the bar and the magnifier shows open | `uab-search-trigger.spec.ts` |
 | **UAC1** | the active view shows the bar; tabs carry no popover cue | `uac-view-caret.spec.ts` |
@@ -3196,7 +3211,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAU3** | the deploy-history panel marks the repeat too | `uau-repeated-failure.spec.ts` |
 | **UAV1** | the header badge counts the stacks an update is waiting on | `uav-updates-filter.spec.ts` |
 | **UAV2** | the badge opens the Stacks view filtered to the stacks with updates | `uav-updates-filter.spec.ts` |
-| **UAV3** | a second activation clears the filter and folds the bar away | `uav-updates-filter.spec.ts` |
+| **UAV3** | a second activation clears the filter and keeps the search field | `uav-updates-filter.spec.ts` |
 | **UAV4** | every row the filter leaves standing carries a visible update marker | `uav-updates-filter.spec.ts` |
 | **UAV5** | the chip combines with the name query, and Esc clears both | `uav-updates-filter.spec.ts` |
 | **UAV6** | the chip works from the search trigger, and the badge follows its state | `uav-updates-filter.spec.ts` |
