@@ -62,9 +62,10 @@ func Build(stacks []config.Stack, disabled []string,
 
 - **`rollback`, `self_heal`**: the effective values (global default plus
   per-stack override) of the rollback policy (ADR-0074) and self-heal
-  (ADR-0029), set by `State.WithPolicies` on every entry. A parked stack is not
-  in the effective stack set, so its entry carries the global defaults.
-  `self_heal` is omitted when false.
+  (ADR-0029), set by `State.WithPolicies`. Both are omitted for a parked stack.
+  `self_heal` is also omitted when false, and is false for every stack when no
+  self-heal engine runs: under discovery with the global `self_heal` off, a
+  per-stack `self_heal: true` has no effect.
 - **`depends_on`**: the stacks that deploy before this one (ADR-0032), a copy of
   the configured list. Omitted when there are none and for a parked stack.
   These three fields are read-only: no deploy input, not hashed. A peer's

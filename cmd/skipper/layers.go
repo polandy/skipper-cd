@@ -330,7 +330,7 @@ func (p autosyncPublisher) publishStacks() {
 // rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.
 func rosterPolicies(cfg *config.Config, stacks []config.Stack) func(string) roster.Policy {
 	return func(name string) roster.Policy {
-		return roster.Policy{Rollback: string(cfg.EffectiveRollback(stacks, name)), SelfHeal: cfg.EffectiveSelfHeal(stacks, name)}
+		return roster.Policy{Rollback: string(cfg.EffectiveRollback(stacks, name)), SelfHeal: cfg.SelfHealActive() && cfg.EffectiveSelfHeal(stacks, name)}
 	}
 }
 

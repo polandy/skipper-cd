@@ -96,7 +96,7 @@ type Policy struct {
 	SelfHeal bool
 }
 
-// WithPolicies sets each entry's effective rollback policy and self-heal flag; a nil func leaves them empty.
+// WithPolicies sets each deployable entry's rollback policy and self-heal flag; a nil func leaves them empty.
 func (s State) WithPolicies(policy func(stack string) Policy) State {
 	if policy == nil {
 		return s
@@ -104,6 +104,9 @@ func (s State) WithPolicies(policy func(stack string) Policy) State {
 	roster := make([]Entry, len(s.Roster))
 	copy(roster, s.Roster)
 	for i := range roster {
+		if roster[i].Disabled {
+			continue
+		}
 		p := policy(roster[i].Name)
 		roster[i].Rollback, roster[i].SelfHeal = p.Rollback, p.SelfHeal
 	}
