@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P48 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P49 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -2866,6 +2866,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P46** | `TestE2E_UpdateCheckNotifiesUpdateAndMajorSeparately` | `updatecheck_test.go` |
 | **P47** | `TestE2E_NotifiesSyncOutageAndRecovery` | `notifications_test.go` |
 | **P48** | `TestE2E_CommitStatusReportsAPushedCommitApplied` | `commits_test.go` |
+| **P49** | `TestP49_HealthPollReportsAContainerAddedOnTheHost` | `deviation_test.go` |
 
 ### 6.2 UI (Playwright)
 
