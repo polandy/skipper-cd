@@ -492,6 +492,9 @@ UI suite reuses.
 - **P48 — A pushed commit is reported applied** (ADR-0039): after a webhook,
   `GET /api/v1/commits/{sha}` for the pushed commit answers `applied` and lists
   `web` as `applied`.
+- **P49 — The health poll reports a host change** (ADR-0079): with the health
+  watch keeping the poll running, a second container added by hand sets
+  `skipper_stack_deviation` for `web`, and removing it deletes the series.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
