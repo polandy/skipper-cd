@@ -188,6 +188,9 @@ module.exports = [
         rolloutCount: 'readonly',
         rosterHealthHTML: 'readonly',
         rosterStatusHTML: 'readonly',
+        badgeHTML: 'readonly',
+        deployBadgeHealth: 'readonly',
+        liveStackHealthStatus: 'readonly',
         rosterUpdateChipHTML: 'readonly',
         stackDefaultTab: 'readonly',
         stackFactsHTML: 'readonly',
@@ -238,6 +241,9 @@ module.exports = [
         escapeAttr: 'readonly',
         escapeHtml: 'readonly',
         deployAnnouncement: 'readonly',
+        deployBadgeHealth: 'readonly',
+        newestTerminalDeploys: 'readonly',
+        liveStackHealthStatus: 'readonly',
         deployDayKey: 'readonly',
         deployDayLabel: 'readonly',
         deployFoldLabel: 'readonly',
@@ -365,6 +371,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        deployBadgeHealth: 'readonly',
         RETRY_LABEL: 'readonly',
         EMPTY_STATES: 'readonly',
         STATUS: 'readonly',

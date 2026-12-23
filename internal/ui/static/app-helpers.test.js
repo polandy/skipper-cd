@@ -3300,8 +3300,14 @@ test('liveStackHealthStatus reads a live host and nothing from an unreachable or
   const own = { web: { status: 'starting' } };
   assert.equal(h.liveStackHealthStatus(null, '', '', own, 'web'), 'starting');
   assert.equal(h.liveStackHealthStatus(null, '', '', own, 'db'), '');
-  assert.equal(h.liveStackHealthStatus(snap({ reachable: true }), 'a', 'a', own, 'web'), 'starting');
-  assert.equal(h.liveStackHealthStatus(snap({ reachable: true }), 'a', 'b', own, 'web'), 'unhealthy');
+  assert.equal(
+    h.liveStackHealthStatus(snap({ reachable: true }), 'a', 'a', own, 'web'),
+    'starting',
+  );
+  assert.equal(
+    h.liveStackHealthStatus(snap({ reachable: true }), 'a', 'b', own, 'web'),
+    'unhealthy',
+  );
   assert.equal(h.liveStackHealthStatus(snap({ reachable: false }), 'a', 'b', own, 'web'), '');
   assert.equal(
     h.liveStackHealthStatus(snap({ reachable: true, stale: true }), 'a', 'b', own, 'web'),

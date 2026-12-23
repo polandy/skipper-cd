@@ -76,7 +76,9 @@ asserting **behaviour + visual snapshots**.
 > every service), **UH3** (deploy rows carry no health pill), **UH4** (health-watch status history:
 > age + phase timeline + deploy-correlated commit chip, ADR-0031), **UH5**
 > (an exited on-demand container reads stopped + labelled, ADR-0027),
-> **UH7** (routine restart folds into `up in Xs` + strip + raw-list toggle) —
+> **UH7** (routine restart folds into `up in Xs` + strip + raw-list toggle),
+> **UH8**–**UH11** (the newest success of an unhealthy stack reads deployed,
+> not healthy) —
 > driven by a health poller scripted through the stub docker's `ps` output. **Mask I** (§4.10) covers the diff panel's commit
 > metadata in the deploy detail — **UI1** (Commit fact), **UI2** (row/panel
 > binding), **UI3** (Commits tab for a multi-commit range) — driven by webhook image bumps. **Mask
@@ -983,6 +985,18 @@ real docker, no real containers. Behaviour-only (no snapshot).
   renders one segment per phase, and the `health-fold-toggle` (`all 3 phases`)
   swaps the folded view for the verbatim `.hp-raw` list — starting in the
   middle — and back (UI_SPEC "Status history").
+- **UH8 — Deployed, not healthy.** A deploy succeeds, then the stack is scripted
+  unhealthy: the newest row's `status-badge` reads `deployed, not healthy` (same
+  accessible name, `data-status="success"`, `data-health="unhealthy"`), and so
+  does the Stacks row's last-deploy badge. Neither view scrolls sideways or has
+  an element past the viewport at 360x800, 390x844 and 1194x834.
+- **UH9 — Older deploys stay plain.** With the newest row marked, the older
+  successful row of the same stack reads `success` without `data-health`.
+- **UH10 — Recovery.** Scripting the stack healthy again returns both badges to
+  `success` without a reload, and the badge's layout width is the same marked and
+  plain (±1px).
+- **UH11 — Peer rows.** A peer whose snapshot reports a stack unhealthy has its
+  deploy row and Stacks row marked, while this host's row stays plain.
 
 ### 4.10 UI — Maske I: Diff-panel commit metadata + row binding
 
@@ -2937,6 +2951,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UH4** | status history (health watch) | `uh-health.spec.ts` |
 | **UH5** | on-demand container reads stopped, not unhealthy | `uh-health.spec.ts` |
 | **UH7** | routine start folds away, raw list behind the toggle | `uh-health.spec.ts` |
+| **UH8** | unhealthy stack's success reads deployed, not healthy | `uh-health.spec.ts` |
+| **UH9** | older deploy of the same stack stays plain | `uh-health.spec.ts` |
+| **UH10** | marking goes when the stack is healthy again | `uh-health.spec.ts` |
+| **UH11** | peer rows marked from the peer health | `uh-health.spec.ts` |
 | **UI1** | commit facts | `ui-diff-commit.spec.ts` |
 | **UI2** | row binding | `ui-diff-commit.spec.ts` |
 | **UI3** | multi-commit range | `ui-diff-commit.spec.ts` |

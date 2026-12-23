@@ -138,7 +138,8 @@ Four tracks, same grid variable, same breakpoints:
 - Attention ordering stays per view (Stacks floats problems up; Deploys stays
   chronological).
 - Removed from the row: health pill on Deploys (current health is the Stacks
-  view's and the panel's job), files pill, self-heal pill, `⋯` menu, retry
+  view's and the panel's job; only the newest successful deploy of an unhealthy
+  stack is marked on its badge), files pill, self-heal pill, `⋯` menu, retry
   note, outcome strip, last-incident line, Commit column, Duration and Files
   columns (Duration/SHA join the Time cell as muted text).
 - The **error strip** under failed rows is removed; the condensed cause
@@ -312,8 +313,10 @@ open question takes the option this plan and the mockup already assume:
 2. **Error strip**: removed completely; the condensed cause is the panel's
    first line. The gutter, the tinted badge and `held` carry the failure in
    the list (re-checked on the hand test, §7).
-3. **Health on Deploys rows**: dropped; current health lives in the Stacks
-   view and the panel's Containers tab.
+3. **Health on Deploys rows**: no health pill on a deploy row; only the newest
+   successful deploy of an unhealthy stack is marked ("deployed, not healthy"
+   on its badge). Current health lives in the Stacks view and the panel's
+   Containers tab.
 4. **Columns**: Duration, Files and Commit fold into the Time cell as muted
    text.
 5. **Deep links**: decided with andy on 2026-11-20, after PR 5 had landed: the

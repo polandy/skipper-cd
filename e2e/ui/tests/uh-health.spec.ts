@@ -278,10 +278,14 @@ test.describe('UH8-UH10: the newest success of an unhealthy stack is marked', ()
     await expect(newest).toHaveText(MARKED);
     await gotoStacks(page);
     await expect(rosterBadge(page, 'web')).toHaveText(MARKED);
+    const width = () => rosterBadge(page, 'web').evaluate((el: HTMLElement) => el.offsetWidth);
+    const markedWidth = await width();
 
     skipper.setStackHealth('web', HEALTHY);
     await expect(rosterBadge(page, 'web')).toHaveText('success');
     await expect(newest).toHaveText('success');
+    // The marking takes no more room than the plain word, so its neighbours stay put.
+    expect(Math.abs((await width()) - markedWidth)).toBeLessThanOrEqual(1);
   });
 });
 

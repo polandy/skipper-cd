@@ -103,6 +103,7 @@ App.hosts = (function () {
     items.forEach(function (it) {
       App.deploys.insertRowByTime(createPeerRow(it.rec, it.host, it.stale), it.rec.timestamp);
     });
+    App.deploys.refreshBadgeHealth(); // rebuilt peer rows start plain
     if (peerOpen) App.detail.reapply(DETAIL_VIEW.deploys, tbody.querySelectorAll('.peer-row'));
     App.chrome.carryFlash(tbody.querySelectorAll('.peer-row'));
     App.clog.reattach();

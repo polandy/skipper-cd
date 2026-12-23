@@ -18,6 +18,10 @@ App.roster = (function () {
   const detail = App.detail;
   const VIEW = DETAIL_VIEW.stacks;
 
+  function liveHealthStatusFor(stack, host) {
+    return liveStackHealthStatus(S.peersSnap, S.selfHost, host, S.healthSnap, stack);
+  }
+
   // Expanded rows survive the per-poll re-render.
   let orphansOpen = new Set();
   let orphansSectionOpen = false; // the user's manual toggle of the section header
@@ -253,7 +257,7 @@ App.roster = (function () {
           entry.disabled,
           stackUpdatesFor(entry.name, ''),
         ),
-        state: rosterStatusHTML(entry, deploying),
+        state: rosterStatusHTML(entry, deploying, liveHealthStatusFor(entry.name, '')),
         lastAt: last.at,
         absolute: S.absoluteTime,
         commit: last.commit,
@@ -314,7 +318,7 @@ App.roster = (function () {
             entry.disabled,
             stackUpdatesFor(entry.name, p.name),
           ),
-          state: rosterStatusHTML(entry, false),
+          state: rosterStatusHTML(entry, false, liveHealthStatusFor(entry.name, p.name)),
           lastAt: last.at,
           absolute: S.absoluteTime,
           commit: last.commit,
@@ -390,10 +394,24 @@ App.roster = (function () {
         );
       const healthCell = row.querySelector('.roster-health');
       if (healthCell) healthCell.innerHTML = rosterHealthHTML(h);
+      patchLastDeployBadge(row);
       // No re-sort, so a row never jumps out from under an open panel.
       if (h && h.status) row.dataset.health = h.status;
       else row.removeAttribute('data-health');
     });
+  }
+
+  // Only the badge is replaced: the cell also holds the held chip and a running hook's phase.
+  function patchLastDeployBadge(row) {
+    const name = row.dataset.stack;
+    const entry = S.rosterSnap.find(function (x) {
+      return x.name === name;
+    });
+    const badge = row.querySelector('.roster-status [data-testid="status-badge"]');
+    if (!entry || !badge || App.deploys.isDeploying(name)) return;
+    const health = deployBadgeHealth(entry.last_status, true, liveHealthStatusFor(name, ''));
+    if ((badge.dataset.health || '') !== health)
+      badge.outerHTML = badgeHTML(entry.last_status, health);
   }
 
   // Detail panel: docs/dev/ui-redesign-plan.md §3.2
@@ -791,7 +809,10 @@ App.roster = (function () {
       return x.name === name;
     });
     const cell = row.querySelector('.roster-status');
-    if (entry && cell) cell.innerHTML = rosterStatusHTML(entry, App.deploys.isDeploying(name));
+    if (entry && cell) {
+      const health = liveHealthStatusFor(name, '');
+      cell.innerHTML = rosterStatusHTML(entry, App.deploys.isDeploying(name), health);
+    }
     App.stream.applyRunPhase();
   }
 
