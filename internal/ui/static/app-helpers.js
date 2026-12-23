@@ -330,6 +330,10 @@ const RETRY_ROLLBACK_POINTS = Object.freeze({
     'If it fails again, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held again.',
 });
 
+// A change that failed before it started backs off and holds without a rollback (ADR-0064).
+const RETRY_PRE_START_POINT =
+  'If it fails before it starts again, nothing changes; after the third failed attempt the change is held.';
+
 // The question asked before a retry; host is '' on a single-host instance.
 function retryConfirm(entry, host) {
   const stack = entry.name;
@@ -343,7 +347,9 @@ function retryConfirm(entry, host) {
       ? 'Before the deploy this runs: ' + hooks[0] + more
       : 'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.',
   ];
-  if (Object.prototype.hasOwnProperty.call(RETRY_ROLLBACK_POINTS, entry.rollback)) {
+  if (entry.held && entry.held.attempts) {
+    points.push(RETRY_PRE_START_POINT);
+  } else if (Object.prototype.hasOwnProperty.call(RETRY_ROLLBACK_POINTS, entry.rollback)) {
     points.push(RETRY_ROLLBACK_POINTS[entry.rollback]);
   }
   points.push('It cannot be undone from here. To go back, revert the commit in Git.');

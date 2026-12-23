@@ -2297,6 +2297,11 @@ Behaviour-only (no snapshot).
 - **UAZ12 — A bottom sheet on a phone.** At 390 px the dialog spans the width at
   the bottom edge, with both buttons side by side and at least 44 px high. At
   360, 390 and 1194 px nothing scrolls sideways or passes the viewport.
+- **UAZ13 — The retry follows a rebuilt button.** A health change rebuilds the
+  panel behind the dialog: Escape focuses the new button, and after the confirm
+  the new button is busy at unchanged width, then shows the refusal.
+- **UAZ14 — The host is named.** With a peer configured the lead says
+  `on host-a`.
 
 ### 4.54 UI — Maske BA: a change that failed before it started backs off, then is held (ADR-0064)
 
@@ -3035,6 +3040,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAZ10** | Escape closes the dialog, the detail stays open and focus returns to the button | `uaz-held-change.spec.ts` |
 | **UAZ11** | the retry in the Deploys detail asks too | `uaz-held-change.spec.ts` |
 | **UAZ12** | at 390 px the dialog is a bottom sheet inside the screen | `uaz-held-change.spec.ts` |
+| **UAZ13** | the retry follows the button a snapshot rebuilt | `uaz-held-change.spec.ts` |
+| **UAZ14** | the dialog names the host on a multi-host instance | `uaz-held-change.spec.ts` |
 | **UBA1** | backoff names the attempts and the next try, then turns into held | `uba-backoff-change.spec.ts` |
 | **UBB1** | headers are set and no view trips the policy | `ubb-csp.spec.ts` |
 | **UBC1** | a healthy stack opens on Containers, a parked one on Triggers | `ubc-stack-detail.spec.ts` |

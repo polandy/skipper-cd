@@ -538,6 +538,7 @@ App.roster = (function () {
       const panel = document.createElement('div');
       panel.className = 'detail-panel' + (host ? ' peer-panel' : '');
       panel.dataset.testid = 'detail-panel';
+      panel.dataset.kind = 'stack';
       panel.dataset.stack = c.stack;
       panel.dataset.host = host || S.selfHost;
       opts.tab = resolveTab(c, tabs, opts.tab);
@@ -722,7 +723,6 @@ App.roster = (function () {
     applyRosterFilter();
   }
 
-  // A refusal shows in retry-msg and re-enables the button; otherwise it stays disabled until the next snapshot rebuilds the panel.
   // Every retry button asks first; only the confirm sends the request.
   function askRetry(btn) {
     const stack = btn.dataset.retryStack;
@@ -743,6 +743,7 @@ App.roster = (function () {
     });
   }
 
+  // A refusal shows in retry-msg and re-enables the button; otherwise it stays disabled until the next snapshot rebuilds the panel.
   function retryHeld(btn) {
     const stack = btn.dataset.retryStack;
     const line = btn.closest('.dp-v');
