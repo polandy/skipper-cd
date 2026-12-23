@@ -71,7 +71,7 @@ test('root cause: a PR that calls a test flaky or intermittent needs one, whatev
   for (const over of [
     { title: 'feat: x', body: `${plain} This made UR12 flaky on main.` },
     { title: 'ci: x', body: `${plain} The job failed intermittently.` },
-    { title: 'test: x', body: `${plain} Removes a flake.` },
+    { title: 'test: x', body: `${plain} This test flaked.` },
     { title: 'test: fix flaky UR12', body: plain },
   ]) {
     assert.match(run(over).join(), /^root cause: /, over.body);
@@ -84,6 +84,28 @@ test('root cause: a flaky word in a code span, fence or comment does not count',
   }
 });
 
+test('root cause: the Nix flake and the flake theme are not a flaky test', () => {
+  for (const extra of ['The flake uses vendorHash = null.', 'Bumps the nix flake input in flake.nix and flake.lock.', 'Runs nix flake check; restyles the flake theme.', 'Two flakes share it.']) {
+    assert.deepEqual(run({ title: 'chore(nix): bump the flake input', body: `${plain}\n${extra}` }), [], extra);
+  }
+});
+
+test('root cause: an indented code block neither claims a flaky test nor states a cause', () => {
+  for (const block of ['Log:\n\n    UR12 is flaky', '    flaky\n    again', '## Log\n\tflaky', '- item\n\n        flaky']) {
+    assert.deepEqual(run({ title: 'feat: x', body: `${block}\n\n${plain}` }), [], block);
+  }
+  for (const section of ['    Root cause: a race.', '\tRoot cause: a race.', 'Root cause:\n\n    a race']) {
+    assert.match(run({ body: `${plain}\n\n${section}` }).join(), /^root cause: /, section);
+  }
+  assert.match(run({ body: '    Root cause: a race in the deploy path.' }).join(), /root cause: /);
+});
+
+test('root cause: an indented list continuation or paragraph line still counts', () => {
+  for (const section of ['- The fix.\n\n    Root cause: a race.', '- The fix.\n    - Root cause: a race.', 'Why:\n    Root cause: a race.']) {
+    assert.deepEqual(run({ body: `${plain}\n\n${section}` }), [], section);
+  }
+});
+
 test('root cause: a label or a heading with text passes', () => {
   for (const section of [
     'Root cause: a race.',
@@ -92,6 +114,9 @@ test('root cause: a label or a heading with text passes', () => {
     'Root cause:\n\nA race.',
     '## Root cause\nA race.',
     '### Root cause:\n\n- A race.',
+    '## Root cause: a race.',
+    '## **Root cause:** a race.',
+    'Root cause:\r\n\r\nA race: two runs saved the hold.',
   ]) {
     assert.deepEqual(run({ body: `${plain}\n\n${section}` }), [], section);
   }
@@ -104,6 +129,14 @@ test('root cause: an empty section, a comment, a code fence or prose does not pa
     '## Root cause',
     '## Root cause\n\n## Verification\nRan it.',
     'Root cause:\n\n**Verification:** ran it.',
+    'Root cause:\nDocs-Unchanged: no surface',
+    'Root cause:\n\nBREAKING CHANGE: x',
+    'Root cause:\n\nVerification: ran it',
+    'Root cause:\n\nTest plan:\n- ran it',
+    'Root cause:\n\n**Verification**\nRan it.',
+    'Root cause:\n\nCloses #12',
+    'Root cause:\n\n---',
+    '## Root cause analysis',
     '<!-- Root cause: a race. -->',
     '```\nRoot cause: a race.\n```',
     'The root cause is unknown.',
