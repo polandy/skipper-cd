@@ -222,8 +222,8 @@ func TestResolve_FetchErrorIsNotCached(t *testing.T) {
 	dir := t.TempDir()
 
 	_, err := svc.Resolve(context.Background(), Request{Name: "media", Dir: dir})
-	if err == nil || errors.Is(err, ErrNotFound) {
-		t.Fatalf("err = %v, want a transport error (not ErrNotFound)", err)
+	if !errors.Is(err, ff.err) || errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want the transport error %v (not ErrNotFound)", err, ff.err)
 	}
 
 	// Source recovers: a transient failure must not have been cached.

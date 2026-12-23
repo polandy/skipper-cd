@@ -2,9 +2,11 @@ package compose
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,14 +90,14 @@ services:
 }
 
 func TestParse_ErrorOnMissingFile(t *testing.T) {
-	if _, err := Parse(filepath.Join(t.TempDir(), "missing.yml")); err == nil {
-		t.Fatal("expected error for missing compose file")
+	if _, err := Parse(filepath.Join(t.TempDir(), "missing.yml")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want fs.ErrNotExist", err)
 	}
 }
 
 func TestParse_ErrorOnInvalidYAML(t *testing.T) {
-	if _, err := Parse(write(t, "services: [broken")); err == nil {
-		t.Fatal("expected error for invalid yaml")
+	if _, err := Parse(write(t, "services: [broken")); err == nil || !strings.Contains(err.Error(), "parse compose file: yaml:") {
+		t.Fatalf("err = %v, want it to contain %q", err, "parse compose file: yaml:")
 	}
 }
 
