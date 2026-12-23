@@ -1305,6 +1305,8 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
 - **UR22 — Unknown stored sort.** The select shows `Trouble first`.
 - **UR23 — Steady field.** At 390, 701 and 1194 px typing changes neither the
   field's width nor the select's position.
+- **UR24 — Running deploy.** While a stack's `up` is held, the chips count it
+  under `Waiting`; after it ends, under `Healthy` again.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -3078,6 +3080,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR21** | the search finds a peer stack by its image tag | `ur-roster.spec.ts` |
 | **UR22** | an unknown stored sort value falls back to Trouble first | `ur-roster.spec.ts` |
 | **UR23** | typing changes neither the field width nor the select position | `ur-roster.spec.ts` |
+| **UR24** | a running deploy moves its stack to Waiting and back | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |

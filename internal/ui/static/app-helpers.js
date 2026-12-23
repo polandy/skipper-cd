@@ -484,21 +484,12 @@ const ROSTER_CHIPS = Object.freeze([
   ['idle', 'Not deployed'],
 ]);
 
-// The one state group of a stack, first match wins (stack-roster-spec.md "State chips").
-function rosterFilterGroup(entry, health, pending, paused) {
-  const held = entry.held;
-  if (entry.disabled || (!entry.last_status && !held)) return 'idle';
-  const bad = AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1;
-  if ((health && health.status === HEALTH.UNHEALTHY) || (held && !held.retry_at) || bad)
-    return 'need';
-  if (held || pending || paused) return 'wait';
-  return 'ok';
-}
-
-// item is one row: its state group and whether an update is waiting on it.
+// item is one row: its state category and whether an update is waiting on it; look counts as ok.
 function rosterChipMatches(chip, item) {
   if (chip === 'all') return true;
-  return chip === 'update' ? item.update : item.group === chip;
+  if (item.cat === 'stale') return false;
+  if (chip === 'update') return item.update;
+  return (item.cat === 'look' ? 'ok' : item.cat) === chip;
 }
 
 function rosterChipCounts(items) {
@@ -1244,18 +1235,154 @@ function attentionSummary(unhealthyN, incidentN, heldN) {
   return parts.join(' · ');
 }
 
-// 0 unhealthy, 1 held or badly ended, 2 the rest; a parked stack never floats.
-function rosterAttentionRank(entry, healthSnap) {
-  if (entry.disabled) return 2;
-  const h = (healthSnap || {})[entry.name];
-  if (h && h.status === HEALTH.UNHEALTHY) return 0;
-  return entry.held || AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1 ? 1 : 2;
+// docs/dev/ui-design-concept.md "Stack states"; STATE_CATS is in rank order, trouble first.
+const STATE_WORDS = Object.freeze([
+  'last known',
+  'parked',
+  'deploying',
+  'waiting',
+  'rolled back',
+  'update failed',
+  'retrying',
+  'not healthy',
+  'never deployed',
+  'stopped',
+  'paused',
+  'starting',
+  'healthy',
+  'deployed',
+]);
+const STATE_CATS = Object.freeze(['need', 'wait', 'look', 'ok', 'idle', 'stale']);
+const COMPARE_WORDS = Object.freeze(['same', 'waiting', 'different', 'last known']);
+const LOOK_INCIDENT_MS = 7 * 86400000;
+const LOOK_HEALS = 2;
+const UPDATE_FAILED_STATUSES = [STATUS.FAILED, STATUS.ROLLED_BACK_UNHEALTHY, STATUS.HEAL_EXHAUSTED];
+const UNAPPLIED_STATUSES = [STATUS.FAILED, STATUS.ROLLED_BACK, STATUS.ROLLED_BACK_UNHEALTHY];
+
+function clockTime(ms) {
+  const d = new Date(ms);
+  const two = function (n) {
+    return String(n).padStart(2, '0');
+  };
+  return two(d.getHours()) + ':' + two(d.getMinutes());
+}
+
+// Resting on-demand containers report stopped; that is how the stack is meant to be.
+function stateHealth(health) {
+  const status = health && health.status;
+  const services = (health && health.services) || [];
+  const resting =
+    status === HEALTH.STOPPED &&
+    services.length > 0 &&
+    services.every(function (s) {
+      return s.on_demand;
+    });
+  return resting ? HEALTH.HEALTHY : status;
+}
+
+// [word, category, tone]: the first rule that matches wins.
+function stateVerdict(c, held) {
+  const entry = c.entry;
+  const health = stateHealth(c.health);
+  const last = entry.last_status;
+  if (c.hostLost) return ['last known', 'stale', 'muted'];
+  if (entry.disabled) return ['parked', 'idle', 'muted'];
+  if (c.deploying) return ['deploying', 'wait', 'accent'];
+  if (c.upcoming) return ['waiting', 'wait', 'accent'];
+  if (held && !held.retry_at) {
+    return held.status === STATUS.ROLLED_BACK
+      ? ['rolled back', 'need', 'warn']
+      : ['update failed', 'need', 'bad'];
+  }
+  if (held) return ['retrying', 'wait', 'warn'];
+  if (health === HEALTH.UNHEALTHY) return ['not healthy', 'need', 'bad'];
+  if (!last && health !== HEALTH.HEALTHY && health !== HEALTH.STARTING) {
+    return ['never deployed', 'idle', 'muted'];
+  }
+  if (health === HEALTH.STOPPED) return ['stopped', 'need', 'off'];
+  if (last === STATUS.ROLLED_BACK) return ['rolled back', 'need', 'warn'];
+  if (UPDATE_FAILED_STATUSES.indexOf(last) !== -1) return ['update failed', 'need', 'bad'];
+  if (!c.autosyncOn) return ['paused', 'wait', 'warn'];
+  if (c.pending) return ['waiting', 'wait', 'warn'];
+  if (health === HEALTH.STARTING) return ['starting', 'wait', 'accent'];
+  if (health === HEALTH.HEALTHY) return ['healthy', 'ok', 'ok'];
+  return ['deployed', 'ok', 'muted'];
+}
+
+function recentIncident(entry, nowMs) {
+  const inc = entry.last_incident;
+  return inc && nowMs - Date.parse(inc.at) < LOOK_INCIDENT_MS ? inc : null;
+}
+
+function hasDeviation(entry) {
+  return !!(entry.deviation && (entry.deviation.items || []).length);
+}
+
+function stateCompare(c) {
+  const entry = c.entry;
+  if (c.hostLost) return 'last known';
+  if (entry.disabled) return 'same';
+  if (hasDeviation(entry)) return 'different';
+  const unapplied =
+    c.deploying ||
+    c.upcoming ||
+    entry.held ||
+    c.pending ||
+    entry.pending_change ||
+    !entry.last_status ||
+    UNAPPLIED_STATUSES.indexOf(entry.last_status) !== -1;
+  return unapplied ? 'waiting' : 'same';
+}
+
+function stateTags(c, word, fmt) {
+  const entry = c.entry;
+  const held = entry.held;
+  const tags = [];
+  const tag = function (kind, text) {
+    tags.push({ kind: kind, text: text });
+  };
+  if (c.hostLost || entry.disabled) return tags;
+  if (held && !held.retry_at) tag('held', 'held');
+  if (held && held.retry_at) tag('retry', 'next try ' + fmt.clock(Date.parse(held.retry_at)));
+  if (entry.healed_7d >= LOOK_HEALS) tag('healed', 'healed ' + entry.healed_7d + '× in 7 d');
+  const inc = recentIncident(entry, c.nowMs);
+  if (inc && word !== 'rolled back' && word !== 'update failed') {
+    const what = inc.status === STATUS.ROLLED_BACK ? 'rolled back ' : 'failed ';
+    tag('incident', what + fmt.ago(Date.parse(inc.at), c.nowMs));
+  }
+  return tags;
+}
+
+// The one state of a stack; fmt is {clock(ms), ago(ms, nowMs)}.
+function stackState(c, fmt) {
+  const entry = c.entry;
+  const verdict = stateVerdict(c, entry.held);
+  const word = verdict[0];
+  let cat = verdict[1];
+  const noteworthy =
+    entry.healed_7d >= LOOK_HEALS || !!recentIncident(entry, c.nowMs) || hasDeviation(entry);
+  if (cat === 'ok' && noteworthy) cat = 'look';
+  return {
+    word: word,
+    cat: cat,
+    tone: verdict[2],
+    rank: STATE_CATS.indexOf(cat),
+    tags: stateTags(c, word, fmt),
+    compare: stateCompare(c),
+  };
+}
+
+function rosterAttentionRank(entry, stateOf) {
+  return stateOf(entry).rank;
 }
 
 // Own rows: ranked at a full render and on first current health only; peer rows also on each peers refresh, unless a peer panel is open.
-function rosterOrdered(rosterSnap, healthSnap) {
+function rosterOrdered(rosterSnap, stateOf) {
   return (rosterSnap || []).slice().sort(function (a, b) {
-    return rosterAttentionRank(a, healthSnap) - rosterAttentionRank(b, healthSnap);
+    return (
+      rosterAttentionRank(a, stateOf) - rosterAttentionRank(b, stateOf) ||
+      Number(!!a.disabled) - Number(!!b.disabled)
+    );
   });
 }
 
@@ -1278,8 +1405,8 @@ function lastDeployMs(entry) {
 }
 
 // sort: 'name', 'deployed', or anything else for the trouble order; parked stacks stay last.
-function rosterSorted(entries, healthSnap, sort) {
-  if (sort !== 'name' && sort !== 'deployed') return rosterOrdered(entries, healthSnap);
+function rosterSorted(entries, stateOf, sort) {
+  if (sort !== 'name' && sort !== 'deployed') return rosterOrdered(entries, stateOf);
   return (entries || []).slice().sort(function (a, b) {
     return (
       Number(!!a.disabled) - Number(!!b.disabled) ||
@@ -2411,7 +2538,6 @@ if (typeof module !== 'undefined' && module.exports) {
     EMPTY_STATES,
     filterEmptyText,
     ROSTER_CHIPS,
-    rosterFilterGroup,
     rosterChipMatches,
     rosterChipCounts,
     rosterCountLine,
@@ -2443,6 +2569,11 @@ if (typeof module !== 'undefined' && module.exports) {
     attentionLabel,
     heldStacks,
     attentionSummary,
+    STATE_WORDS,
+    STATE_CATS,
+    COMPARE_WORDS,
+    clockTime,
+    stackState,
     rosterAttentionRank,
     rosterOrdered,
     rosterMatchesQuery,

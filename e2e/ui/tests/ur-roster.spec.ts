@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske R: Stacks roster view (docs/dev/stack-roster-spec.md, docs/dev/ui-design-concept.md). See docs/dev/e2e-tests.md §4.19.
-// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13), the always-shown search, sort and fit (UR14-UR23). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
+// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13, UR24), the always-shown search, sort and fit (UR14-UR23). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
@@ -553,6 +553,28 @@ test('UR22: an unknown stored sort value falls back to Trouble first', async ({ 
   await stacksBtn(page).click();
   await expect(rows(page)).toHaveCount(3);
   await expect(page.getByTestId('roster-sort')).toHaveValue('trouble');
+});
+
+test.describe('a running deploy without health polls', () => {
+  test.use({ startOptions: { stacks: ['api', 'web'] } });
+
+  // UR24 — the chips follow a deploy event; no snapshot lands while `up` is held.
+  test('UR24: a running deploy moves its stack to Waiting and back', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
+    await expect(chip(page, 'wait')).toHaveCount(0);
+
+    skipper.hold();
+    skipper.setStackImage('api', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(chip(page, 'wait')).toHaveAttribute('aria-label', 'Waiting, 1 stack');
+    await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 1 stack');
+
+    skipper.release();
+    await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
+    await expect(chip(page, 'wait')).toHaveCount(0);
+  });
 });
 
 // UR23 — the clear button and the count have their room before they show.
