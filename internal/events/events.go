@@ -84,6 +84,8 @@ type DeployEvent struct {
 	Diffs        map[string]string `json:"diffs,omitempty" yaml:"diffs,omitempty"`
 	Commits      []CommitInfo      `json:"commits,omitempty" yaml:"commits,omitempty"`
 	HasDiffs     bool              `json:"has_diffs,omitempty" yaml:"-"`
+	// Commit is the newest commit of the change, set on the stream payload only.
+	Commit string `json:"commit,omitempty" yaml:"-"`
 	// HealDrift lists the drifted services on a healed event.
 	HealDrift []DriftedService `json:"heal_drift,omitempty" yaml:"heal_drift,omitempty"`
 	// ImageChanges lists the services whose image reference changed in this deploy.
@@ -148,10 +150,13 @@ func (e DeployEvent) span() Span {
 	return Span{Count: e.RepeatCount, FirstSeen: e.FirstSeen, Latest: e.Timestamp}
 }
 
-// SSEPayload strips diffs and commits (fetched on demand) and sets HasDiffs.
+// SSEPayload strips diffs and commits (fetched on demand) and sets HasDiffs and Commit.
 func (e DeployEvent) SSEPayload() DeployEvent {
 	e.HasDiffs = len(e.Diffs) > 0
 	e.Diffs = nil
+	if len(e.Commits) > 0 {
+		e.Commit = e.Commits[0].SHA
+	}
 	e.Commits = nil
 	return e
 }

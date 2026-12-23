@@ -57,6 +57,7 @@ App.hosts = (function () {
     row.dataset.status = rec.status;
     row.dataset.host = hostName;
     if (rec.id) row.dataset.eventId = String(rec.id);
+    if (rec.commit_sha) row.dataset.commit = rec.commit_sha;
     row.innerHTML = tableRowHTML(ROW_KIND.deploy, {
       host: hostChip(hostName),
       stack: rec.stack,

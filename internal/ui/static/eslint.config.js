@@ -214,6 +214,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        deployMatchesQuery: 'readonly',
         STATUS: 'readonly',
         HOLD: 'readonly',
         ...globals.browser,

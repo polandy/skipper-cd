@@ -152,6 +152,7 @@ App.stream = (function () {
         S.rosterKnown = true;
         App.panels.flushPendingIcons();
         S.repoWebURL = (d && d.repo_web_url) || '';
+        deploys.relinkRowCommits();
         S.updatesSnap = (d && d.updates) || null;
         S.incidentsSnap = (d && d.incidents_24h) || [];
         renderDisabledStacks();
