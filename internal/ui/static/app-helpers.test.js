@@ -788,6 +788,36 @@ test('attentionSummary joins the unhealthy and incident parts and skips an empty
   assert.equal(h.attentionSummary(2, 1), '2 stacks unhealthy · 1 rollback/failure in the last 24h');
 });
 
+test('attentionSummary names held stacks between the unhealthy and the incident part', () => {
+  assert.equal(h.attentionSummary(0, 0, 1), '1 stack held');
+  assert.equal(
+    h.attentionSummary(1, 1, 2),
+    '1 stack unhealthy · 2 stacks held · 1 rollback/failure in the last 24h',
+  );
+});
+
+test('heldStacks lists a standing hold once it has left the incident window', () => {
+  const now = Date.parse('2026-08-05T12:00:00Z');
+  const ago = (ms) => new Date(now - ms).toISOString();
+  const roster = [
+    { name: 'old', held: { status: 'failed', since: ago(h.INCIDENT_WINDOW_MS) } },
+    { name: 'young', held: { status: 'failed', since: ago(h.INCIDENT_WINDOW_MS - 1) } },
+    {
+      name: 'backoff',
+      held: { status: 'failed', since: ago(2 * h.INCIDENT_WINDOW_MS), retry_at: ago(0) },
+    },
+    {
+      name: 'parked',
+      disabled: true,
+      held: { status: 'failed', since: ago(2 * h.INCIDENT_WINDOW_MS) },
+    },
+    { name: 'fine' },
+  ];
+  assert.deepEqual(h.heldStacks(roster, now), ['old']);
+  assert.deepEqual(h.heldStacks([], now), []);
+  assert.deepEqual(h.heldStacks(undefined, now), []);
+});
+
 test('attentionLabel pluralises the unhealthy-stack count', () => {
   assert.equal(h.attentionLabel(0), '0 stacks unhealthy');
   assert.equal(h.attentionLabel(1), '1 stack unhealthy');

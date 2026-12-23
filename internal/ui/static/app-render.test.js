@@ -891,6 +891,22 @@ test('beaconPopHTML adds one incident row under the stacks and folds both into t
   );
 });
 
+test('beaconPopHTML lists held stacks between the unhealthy ones and the incident row, escaped', () => {
+  const html = r.beaconPopHTML([{ stack: 'web', status: 'unhealthy' }], 1, ['a<b"c']);
+  assert.match(
+    html,
+    /class="bp-head">1 stack unhealthy · 1 stack held · 1 rollback\/failure in the last 24h</,
+  );
+  assert.match(html, /data-testid="held-item" data-stack="a&lt;b&quot;c"/);
+  assert.match(html, /class="bi-name">a&lt;b"c<\/span>held</);
+  const order = ['health-beacon-item', 'held-item', 'incident-item'].map((id) => html.indexOf(id));
+  assert.deepEqual(
+    order,
+    order.slice().sort((a, b) => a - b),
+  );
+  assert.ok(!r.beaconPopHTML([], 1, []).includes('held-item'));
+});
+
 test('beaconPopHTML with incidents only has no stack rows', () => {
   const html = r.beaconPopHTML([], 1);
   assert.match(html, /class="bp-head">1 rollback\/failure in the last 24h</);
