@@ -124,9 +124,11 @@ failed (units failed vs. rebuild failed), held before start (backoff with its
 rolled back vs. restored unhealthy), each timeout key below the healthcheck
 budget, the last failure without a hold, a block by a dependency, paused
 autosync, queue, run plan, bootstrap run, unhealthy containers, containers changed on
-the host (the roster's deviation, ADR-0079; at most five services, each item's
-fields, image references included, as one untrusted `container_state` text; a
-service or kind that is no plain name reads `a service` or `changed`). Every finding
+the host (the roster's deviation, ADR-0079; at most five services, each once with
+its kinds, further services counted; every item of a named service, image
+references included, as one untrusted `container_state` text; a service or kind
+that is no plain name reads `a service` or `changed`; the next step says a deploy
+replaces the change only if some item does not stay). Every finding
 cites its evidence (roster field, event id with the error framed untrusted,
 log line) and adds next steps; no finding means `nothing_unusual` or
 `never_deployed`. Rejected: letting the model infer the cause from raw events

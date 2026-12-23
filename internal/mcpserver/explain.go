@@ -59,8 +59,8 @@ const (
 	explainEvents = 10
 	// explainLogLines is how many of the stack's newest skipper log lines the rules read.
 	explainLogLines = 200
-	// explainItems is how many deviating services the changed_on_host finding names and cites.
-	explainItems = 5
+	// explainServices is how many deviating services the changed_on_host finding names and cites.
+	explainServices = 5
 )
 
 var explainTool = mcp.Tool{
@@ -479,25 +479,43 @@ func explainDeviation(e roster.Entry, x *explanation) {
 		return
 	}
 	items := e.Deviation.Items
-	var parts []string
-	var ev []evidence
-	for _, i := range items[:min(len(items), explainItems)] {
-		service, kind := proseName(i.Service), proseName(string(i.Kind))
-		if service == "" {
-			service = "a service"
+	var services []string // in item order, each once
+	kinds := map[string][]string{}
+	for _, i := range items {
+		if _, seen := kinds[i.Service]; !seen {
+			services = append(services, i.Service)
 		}
+		kind := proseName(string(i.Kind))
 		if kind == "" {
 			kind = "changed"
 		}
-		parts = append(parts, service+" ("+kind+")")
-		ev = append(ev, evidence{Source: sourceRoster, Field: "deviation.items", Text: untrusted(srcContainerState, itemText(i))})
+		kinds[i.Service] = append(kinds[i.Service], kind)
 	}
-	if more := len(items) - len(parts); more > 0 {
+	named := services[:min(len(services), explainServices)]
+	var parts []string
+	var ev []evidence
+	for _, raw := range named {
+		service := proseName(raw)
+		if service == "" {
+			service = "a service"
+		}
+		parts = append(parts, service+" ("+strings.Join(kinds[raw], ", ")+")")
+		for _, i := range items {
+			if i.Service == raw {
+				ev = append(ev, evidence{Source: sourceRoster, Field: "deviation.items", Text: untrusted(srcContainerState, itemText(i))})
+			}
+		}
+	}
+	if more := len(services) - len(named); more > 0 {
 		parts = append(parts, fmt.Sprintf("and %d more", more))
 	}
 	x.add(codeChangedOnHost, fmt.Sprintf("The running containers differ from what skipper deployed (since %s): %s. skipper corrected nothing.",
 		e.Deviation.Since.UTC().Format(time.RFC3339), strings.Join(parts, ", ")), ev...)
-	x.step("To keep the change, put it into Git; otherwise the next deploy of this stack replaces it.")
+	if slices.ContainsFunc(items, func(i deviation.Item) bool { return !i.Stays }) {
+		x.step("To keep the change, put it into Git; otherwise the next deploy of this stack replaces it.")
+	} else {
+		x.step("To keep the change, put it into Git.")
+	}
 	if slices.ContainsFunc(items, func(i deviation.Item) bool { return i.Stays }) {
 		x.step("A limit or network changed in place stays until its container is recreated.")
 	}
