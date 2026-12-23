@@ -91,7 +91,7 @@ Three deliberate exceptions run real commands: `internal/command` tests (the pro
 
 Priorities for all work in this repo:
 
-- **Test-first**: a new feature starts with tests that specify its behavior (behavior-revealing names like `TestDeployStack_SkipsWhenUnchanged`), then implement until green. Bug fixes start with a failing test reproducing the bug.
+- **Test-first**: a new feature starts with tests that specify its behavior (behavior-revealing names like `TestDeployStack_SkipsWhenUnchanged`), then implement until green. Bug fixes start with a failing test reproducing the bug. That test is its own commit, before the source (`make check-test-first`).
 - **Readability first**: small files, doc comments on exported symbols, names that reveal behavior. Readable beats clever.
 - **Clear responsibilities & encapsulation**: each package/type owns its data — don't pass raw mutable maps/structs around when a type with methods would hide the representation. Delete dead code instead of keeping it "for later"; unused APIs are complexity.
 - **Extensibility**: consumer-side interfaces (like `Runner`, `CommitReader`) instead of concrete coupling; keep packages small with one job.
