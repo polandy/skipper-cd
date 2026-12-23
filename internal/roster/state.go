@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 )
@@ -84,6 +85,22 @@ func (s State) WithHeld(held map[string]Held) State {
 	for i := range roster {
 		if h, ok := held[roster[i].Name]; ok {
 			roster[i].Held = &h
+		}
+	}
+	s.Roster = roster
+	return s
+}
+
+// WithDeviations marks each deployable entry named in m with its deviation (ADR-0079).
+func (s State) WithDeviations(m map[string]deviation.Deviation) State {
+	if len(m) == 0 {
+		return s
+	}
+	roster := make([]Entry, len(s.Roster))
+	copy(roster, s.Roster)
+	for i := range roster {
+		if d, ok := m[roster[i].Name]; ok && !roster[i].Disabled {
+			roster[i].Deviation = &d
 		}
 	}
 	s.Roster = roster

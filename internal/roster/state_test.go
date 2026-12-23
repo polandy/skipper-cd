@@ -3,6 +3,7 @@ package roster
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 )
@@ -307,6 +309,49 @@ func TestState_WithHeldMarksHeldEntries(t *testing.T) {
 	for _, e := range base.Roster {
 		if e.Held != nil {
 			t.Errorf("WithHeld must not mutate the input roster, %s got %+v", e.Name, e.Held)
+		}
+	}
+}
+
+func TestWithDeviations(t *testing.T) {
+	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, []string{"parked"}, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	dev := deviation.Deviation{
+		Since: time.Date(2026, 9, 29, 2, 5, 0, 0, time.UTC),
+		Items: []deviation.Item{{Service: "app", Kind: deviation.KindSettings}},
+	}
+
+	got := base.WithDeviations(map[string]deviation.Deviation{"signal": dev, "parked": dev, "gone": dev})
+
+	byName := map[string]Entry{}
+	for _, e := range got.Roster {
+		byName[e.Name] = e
+	}
+	if d := byName["signal"].Deviation; d == nil || !reflect.DeepEqual(*d, dev) {
+		t.Errorf("signal deviation = %+v, want %+v", d, dev)
+	}
+	if byName["web"].Deviation != nil || byName["parked"].Deviation != nil {
+		t.Errorf("web and parked must carry none, got %+v / %+v", byName["web"].Deviation, byName["parked"].Deviation)
+	}
+	for _, e := range base.Roster {
+		if e.Deviation != nil {
+			t.Errorf("WithDeviations mutated the receiver, %s got %+v", e.Name, e.Deviation)
+		}
+	}
+	if same := base.WithDeviations(map[string]deviation.Deviation{}); !reflect.DeepEqual(same, base) {
+		t.Errorf("empty map changed the state: %+v", same)
+	}
+	for name, want := range map[string]bool{"signal": true, "web": false} {
+		var out []byte
+		for _, e := range got.Roster {
+			if e.Name == name {
+				var err error
+				if out, err = json.Marshal(e); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if has := strings.Contains(string(out), `"deviation":{"since":`); has != want {
+			t.Errorf("%s JSON = %s, deviation key = %v, want %v", name, out, has, want)
 		}
 	}
 }

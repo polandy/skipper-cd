@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/audit"
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
@@ -63,6 +64,8 @@ type Entry struct {
 	SelfHeal bool `json:"self_heal,omitempty"`
 	// DependsOn lists the stacks that deploy before this one (ADR-0032).
 	DependsOn []string `json:"depends_on,omitempty"`
+	// Deviation says the running containers are not the ones last applied (ADR-0079); nil otherwise.
+	Deviation *deviation.Deviation `json:"deviation,omitempty"`
 }
 
 // Held describes a held change; for a pre-start failure Attempts counts failures and RetryAt is the backoff (ADR-0064).
