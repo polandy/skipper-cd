@@ -229,7 +229,7 @@ that does not exist.
 Two controls, one state (spec: `internal/ui/UI_SPEC.md` §Updates filter):
 
 - an always-visible **header badge** counting the stacks with an update, and
-- a single **updates-only toggle** in the Stacks filter bar, which the badge
+- a single **`Has update` chip** in the Stacks view's chip row, which the badge
   presets and clears (the incident-badge → status-filter pattern, reused
   wholesale rather than invented again).
 
