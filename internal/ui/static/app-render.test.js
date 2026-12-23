@@ -1457,6 +1457,18 @@ test('a step line renders its ↳ marker — the only thing tying it to the line
   assert.match(html, />flake\.nix</);
 });
 
+test('rosterStatusHTML counts the heals of the last 7 days from the second one on', () => {
+  const html = (n, over) =>
+    r.rosterStatusHTML({ name: 'web', last_status: 'success', healed_7d: n, ...over }, false);
+  for (const n of [undefined, 0, 1]) assert.ok(!html(n).includes('heal-count'), String(n));
+  assert.match(html(2), /data-testid="heal-count"[^>]*>healed ×2 in 7 days<\/span>$/);
+  assert.match(html(12), /title="Self-heal restored this stack 12 times in the last 7 days"/);
+  assert.ok(html(2).startsWith(r.badgeHTML('success')), 'the badge still leads');
+  assert.ok(!html(2, { disabled: true }).includes('heal-count'));
+  assert.ok(!html(2, { last_status: undefined }).includes('heal-count'), 'never deployed');
+  assert.ok(!r.rosterStatusHTML({ name: 'web', healed_7d: 2 }, true).includes('heal-count'));
+});
+
 test('outcomeStripHTML renders one dot per record, oldest → newest', () => {
   const now = Date.parse('2026-08-05T12:00:00Z');
   const recent = [

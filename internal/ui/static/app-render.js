@@ -546,12 +546,25 @@ function rosterVersionCellHTML(stack, health, disabled, updates) {
   return `<span class="col-version" data-testid="roster-version">${inner}</span>`;
 }
 
-// A live in-flight deploy wins (a peer row always passes false), then parked/never-deployed flags, else the last terminal badge plus the held chip. Retry lives in the detail verdict.
+// A live in-flight deploy wins (a peer row always passes false), then parked/never-deployed flags, else the last terminal badge plus the held chip and the heal count. Retry lives in the detail verdict.
 function rosterStatusHTML(entry, deploying) {
   if (deploying) return badgeHTML(STATUS.DEPLOYING);
   if (entry.disabled) return `<span class="roster-flag">disabled</span>`;
   if (!entry.last_status) return `<span class="roster-flag">never deployed</span>`;
-  return badgeHTML(entry.last_status) + heldChipHTML(entry.name, entry.held);
+  return (
+    badgeHTML(entry.last_status) +
+    heldChipHTML(entry.name, entry.held) +
+    healCountHTML(entry.healed_7d)
+  );
+}
+
+// One heal is routine; from the second on the stack is flapping, whatever its last outcome says.
+function healCountHTML(n) {
+  if (!(n >= 2)) return '';
+  return (
+    `<span class="repeat-note" data-testid="heal-count"${tapTipAttr(`Self-heal restored this stack ${n} times in the last 7 days`)}>` +
+    `healed ×${n} in 7 days</span>`
+  );
 }
 
 // Held (ADR-0062): the new version failed after it started; a pre-start failure still retried carries retry_at and reads "backoff" (ADR-0064). Empty when nothing is held.
