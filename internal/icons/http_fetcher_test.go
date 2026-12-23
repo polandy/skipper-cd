@@ -93,19 +93,19 @@ func TestHTTPFetcher_FallsBackSvgPngWebp(t *testing.T) {
 		data    string
 		ct      string
 		found   bool
-		wantErr bool
+		wantErr string
 	}{
 		{slug: "prefer", data: "SVG", ct: "image/svg+xml", found: true},
 		{slug: "pngonly", data: "PNG", ct: "image/png", found: true},
 		{slug: "webponly", data: "WEBP", ct: "image/webp", found: true},
-		{slug: "pngboom", wantErr: true},
+		{slug: "pngboom", wantErr: "icon source returned 500"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.slug, func(t *testing.T) {
 			data, ct, found, err := f.Fetch(context.Background(), tc.slug)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatal("err=nil, want error")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want it to contain %q", err, tc.wantErr)
 				}
 				return
 			}
@@ -132,8 +132,8 @@ func TestHTTPFetcher_OversizedIconIsAnError(t *testing.T) {
 	})
 	f := &HTTPFetcher{BaseURL: srv.URL, Client: srv.Client()}
 
-	if _, _, found, err := f.Fetch(context.Background(), "huge"); err == nil || found {
-		t.Errorf("found=%v err=%v, want an error for a body past the cap", found, err)
+	if _, _, found, err := f.Fetch(context.Background(), "huge"); err == nil || !strings.Contains(err.Error(), "returned more than") || found {
+		t.Errorf("found=%v err=%v, want the cap error for a body past the cap", found, err)
 	}
 	if data, _, found, err := f.Fetch(context.Background(), "edge"); err != nil || !found || len(data) != maxIconBytes {
 		t.Errorf("a body exactly at the cap must pass: found=%v err=%v len=%d", found, err, len(data))

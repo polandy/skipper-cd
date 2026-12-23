@@ -362,7 +362,7 @@ func TestRebuild_OtherExitStatusesStayARebuildFailure(t *testing.T) {
 
 			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
 
-			if err == nil || errors.Is(err, ErrActivatedUnitsFailed) {
+			if err == nil || !strings.Contains(err.Error(), "nixos-rebuild switch failed") || errors.Is(err, ErrActivatedUnitsFailed) {
 				t.Fatalf("expected a plain rebuild failure, got %v", err)
 			}
 			// Positive signal: the status was read before it was ruled out.
@@ -380,7 +380,7 @@ func TestRebuild_UnreadableUnitStatusStaysARebuildFailure(t *testing.T) {
 
 	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
 
-	if err == nil || errors.Is(err, ErrActivatedUnitsFailed) {
+	if err == nil || !strings.Contains(err.Error(), "nixos-rebuild switch failed") || errors.Is(err, ErrActivatedUnitsFailed) {
 		t.Fatalf("expected a plain rebuild failure, got %v", err)
 	}
 	if len(runner.outputCalls) != 1 {
@@ -403,13 +403,13 @@ func TestRebuild_WithoutAnOutputterTheUnitStateCannotBeRead(t *testing.T) {
 func TestRebuild_UnitStateReadsDecideTheOutcome(t *testing.T) {
 	for name, tc := range map[string]struct {
 		endState string
-		wantErr  bool
+		wantErr  string
 	}{
 		"inactive with success":            {endState: "ActiveState=inactive\nResult=success\n"},
-		"inactive after a timeout":         {endState: "ActiveState=inactive\nResult=timeout\n", wantErr: true},
-		"inactive after a signal":          {endState: "ActiveState=inactive\nResult=signal\n", wantErr: true},
-		"failed":                           {endState: "ActiveState=failed\nResult=exit-code\n", wantErr: true},
-		"failed without a result":          {endState: "ActiveState=failed\n", wantErr: true},
+		"inactive after a timeout":         {endState: "ActiveState=inactive\nResult=timeout\n", wantErr: "nixos-rebuild switch failed"},
+		"inactive after a signal":          {endState: "ActiveState=inactive\nResult=signal\n", wantErr: "nixos-rebuild switch failed"},
+		"failed":                           {endState: "ActiveState=failed\nResult=exit-code\n", wantErr: "nixos-rebuild switch failed"},
+		"failed without a result":          {endState: "ActiveState=failed\n", wantErr: "nixos-rebuild switch failed"},
 		"inactive without a result (gc'd)": {endState: "ActiveState=inactive\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -419,8 +419,12 @@ func TestRebuild_UnitStateReadsDecideTheOutcome(t *testing.T) {
 
 			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
 
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.wantErr)
 			}
 		})
 	}
