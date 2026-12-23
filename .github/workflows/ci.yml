@@ -161,7 +161,7 @@ jobs:
           cache-dependency-path: internal/ui/static/package-lock.json
       - run: make ui-preview-smoke
 
-  # LFS baselines (ADR-0052) are fetched here, apart from the e2e-ui job that compares them.
+  # LFS baselines (ADR-0052) are fetched here, so only runs that compare pixels download them.
   # Pixel compares run on main/tags/dispatch or with the `snapshots` label; a skipped job still satisfies a required check.
   baselines:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'snapshots')

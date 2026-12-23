@@ -60,8 +60,8 @@ asserting **behaviour + visual snapshots**.
 > **UD4** (responsive ≤700px), **UD5** (build identity label), **UD8** (view-options popover), **UD9** (theme glyph), **UD11** (tap-tip opt-in on non-header controls), **UD13** (OS colour scheme) and **UD14** (mobile theme row). All four masks' behaviour is landed, **and the visual-snapshot
 > baselines (§5) too**: a lean set of six baselines (deploys table, diff panel,
 > autosync drawer, both themes, mobile layout) generated and compared in
-> Playwright's pinned container, gated by `RUN_SNAPSHOTS`. The `e2e-ui` CI job now
-> runs inside that container. A later **Mask E** (§4.6) adds the PWA update-banner
+> Playwright's pinned container, gated by `RUN_SNAPSHOTS`. The `e2e-ui` CI job runs
+> the suite inside that container. A later **Mask E** (§4.6) adds the PWA update-banner
 > journey — **UE1** (accept → reload onto the new build) and **UE2** (dismiss
 > keeps the current version) — driven by relaunching onto a second binary whose
 > service worker carries a new version. A later **Mask F** (§4.7) covers the
@@ -2408,8 +2408,8 @@ history keeps a pointer and the bytes live in LFS.
 `RUN_SNAPSHOTS=1`, which compares against the real PNGs. A plain local
 `make e2e-ui` leaves the compares off (below), so pointer files are harmless
 there. To get the real files: `git lfs install && git lfs pull`. CI fetches them
-in a small `baselines` job and hands them to `e2e-ui` as an artifact, because
-Playwright's pinned container ships no git-lfs (§7).
+in a small `baselines` job, only when pixel compares run, and hands them to
+`e2e-ui` as an artifact (§7).
 
 The landed baselines:
 
@@ -3140,5 +3140,7 @@ before any step, so every registry outage turned the job red.
 
 The archive is kept in the GitHub Actions cache under the image reference. Only
 runs on `main` write it, so pull requests read it and the registry is contacted
-only while the pinned version is not cached. `make check-ci-ui` tests the script
+only while the pinned version is not cached. A broken archive fails `load`
+instead of being replaced by a pull; delete its entry with
+`gh cache delete <image reference>`, and the next run pulls again. `make check-ci-ui` tests the script
 against a stub docker.

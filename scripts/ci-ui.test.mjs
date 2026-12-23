@@ -88,6 +88,12 @@ test('a failed pull fails once and saves nothing', (t) => {
   assert.deepEqual(run.calls, [`pull ${IMAGE}`]);
 });
 
+test('a failed load of the archive fails and neither pulls nor saves', (t) => {
+  const run = ciUI(t, ['load', 'ARCHIVE'], { tarball: 'broken', env: { LOAD_EXIT: '5' } });
+  assert.equal(run.status, 5);
+  assert.deepEqual(run.calls, [`load -i ${run.archive}`]);
+});
+
 test('run starts the command in the image with the checkout, the Go toolchain and the caller as user', (t) => {
   const run = ciUI(t, ['run', 'e2e/ui', 'npx', 'playwright', 'test']);
   assert.equal(run.status, 0, run.stderr);
