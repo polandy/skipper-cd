@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ7, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
+// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ9, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
 // Both read attentionStacks() over the live health snapshot (`healthPoll: 1`, ps output scripted via the stub); hidden when nothing is unhealthy, so no baseline changes.
 
 const beacon = (page: Page) => page.locator('[data-testid="health-beacon"]');
@@ -247,5 +247,85 @@ test.describe('Maske Z: roster order after an idle period', () => {
     );
     await expect(rows.nth(0)).toHaveAttribute('data-stack', 'omega');
     await expect(rows.nth(1)).toHaveAttribute('data-stack', 'alpha');
+  });
+});
+
+// UZ8 — the popover lies inside the screen on a phone; the page does not scroll sideways with it open.
+test.describe('Maske Z: the popover on a phone', () => {
+  test.use({
+    hasTouch: true,
+    startOptions: {
+      stacks: ['web', 'api'],
+      healthPoll: 1,
+      initialHealth: {
+        web: [{ Service: 'app', State: 'running', Health: 'healthy' }],
+        api: [{ Service: 'app', State: 'running', Health: 'unhealthy' }],
+      },
+    },
+  });
+
+  test('UZ8: the attention popover stays inside the screen', async ({ page, skipper }) => {
+    // `scrolls` marks the sizes whose header is known to fit; 320 px is the header's own concern.
+    for (const size of [
+      { width: 412, height: 800, scrolls: false },
+      { width: 320, height: 640, scrolls: false },
+      { width: 744, height: 1133, scrolls: false },
+      { width: 360, height: 800, scrolls: true },
+      { width: 390, height: 844, scrolls: true },
+      { width: 1194, height: 834, scrolls: true },
+    ]) {
+      const at = `${size.width}x${size.height}`;
+      await page.setViewportSize(size);
+      await page.goto(`${skipper.baseURL}/`);
+      await beacon(page).tap();
+      const first = beaconPop(page).locator('[data-testid="health-beacon-item"]').first();
+      await expect(first, at).toBeVisible();
+      await expect(first, at).toContainText('api');
+
+      const box = (await beaconPop(page).boundingBox())!;
+      const width = await page.evaluate(() => window.innerWidth);
+      expect(box.x, at).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, at).toBeLessThanOrEqual(width);
+      if (!size.scrolls) continue;
+      const overflow = await page.evaluate(() => {
+        const root = document.documentElement;
+        const past = Array.from(document.body.querySelectorAll('*')).filter(
+          (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+        );
+        return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+      });
+      expect(overflow, at).toEqual({ page: 0, past: [] });
+    }
+  });
+});
+
+// UZ9 — more entries than the screen is high: the popover ends above the fold and scrolls inside itself.
+test.describe('Maske Z: a long popover on a phone', () => {
+  const stacks = Array.from({ length: 24 }, (_, i) => `stack-${String(i + 1).padStart(2, '0')}`);
+  test.use({
+    viewport: { width: 320, height: 640 },
+    startOptions: {
+      stacks,
+      healthPoll: 1,
+      initialHealth: Object.fromEntries(
+        stacks.map((s) => [s, [{ Service: 'app', State: 'running', Health: 'unhealthy' }]]),
+      ),
+    },
+  });
+
+  test('UZ9: a long popover scrolls inside itself', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(beaconCount(page)).toHaveText('24');
+    await beacon(page).click();
+    const items = beaconPop(page).locator('[data-testid="health-beacon-item"]');
+    await expect(items).toHaveCount(24);
+
+    const box = (await beaconPop(page).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(640);
+
+    await expect(items.last()).not.toBeInViewport();
+    await items.last().scrollIntoViewIfNeeded();
+    await expect(items.last()).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
