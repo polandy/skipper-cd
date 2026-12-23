@@ -43,11 +43,9 @@ App.logs = (function () {
     line.className = 'log-line';
     line.dataset.testid = 'log-line';
     line.dataset.level = logLineLevel(entry);
-    // The quick filters test these facets; stashing them makes a re-filter a DOM walk, not a second pass over the buffer.
+    // The level the severity chips test, which may differ from the record's (outcome lines).
     const facets = logFacets(entry);
     line.dataset.sev = facets.level;
-    line.dataset.kind = facets.kind;
-    if (facets.stack) line.dataset.stack = facets.stack;
     if (!logMatchesFilters(facets, logFilters)) line.classList.add('log-out');
     fillLogLine(line, entry, count || 1, first);
     return line;
@@ -272,21 +270,33 @@ App.logs = (function () {
     scrollToNewest();
   }
 
-  // Preserves the reading position; no-op once the whole buffer is rendered.
+  // Inserts above the rendered lines, which keep their elements (text selection, focus).
   function loadMoreLogs() {
-    const total = logWindowRows(pausedView || logView(), logFilters).length;
-    const target = Math.min(logVisible + logPageSize, total);
-    if (target <= Math.min(logVisible, total)) return;
-    logVisible = target;
-    repaintLogWindow();
+    const first = logPane.querySelector('.log-line');
+    if (!first) return;
+    const older = logWindowRows(pausedView || logView(), logFilters)
+      .filter(function (row) {
+        return row.entry.id < first.logEntry.id;
+      })
+      .slice(-logPageSize);
+    if (older.length === 0) return;
+    logVisible = Math.max(logVisible, logPane.querySelectorAll('.log-line').length + older.length);
+    const fromBottom = logPane.scrollHeight - logPane.scrollTop;
+    const frag = document.createDocumentFragment();
+    older.forEach(function (row) {
+      frag.appendChild(renderLogLine(row.entry, row.count, row.first));
+    });
+    first.before(frag);
+    updateLogQuickCount();
+    logSearchApply();
+    logPane.scrollTop = logPane.scrollHeight - fromBottom;
   }
 
   // Grows the last shown row if the entry repeats it, and reports whether it did.
   function foldIntoLastRow(entry) {
     const shown = logPane.querySelectorAll('.log-line:not(.log-out)');
     const last = shown[shown.length - 1];
-    if (!last || panelBelow(last) || foldLogLines([last.logEntry, entry]).length !== 1)
-      return false;
+    if (!last || foldLogLines([last.logEntry, entry]).length !== 1) return false;
     const hadFocus = last.contains(document.activeElement);
     fillLogLine(last, entry, Number(last.dataset.count || 1) + 1, last.logFirst);
     delete last.dataset.origHtml;
@@ -396,34 +406,35 @@ App.logs = (function () {
 
       const pill = e.target.closest('.log-diff-pill');
       if (!pill) return;
-      const line = pill.closest('.log-line');
-      const existing = line.nextElementSibling;
-      if (
-        existing &&
-        (existing.classList.contains('diff-panel') ||
-          existing.classList.contains('files-list') ||
-          existing.dataset.testid === 'load-error')
-      ) {
+      const existing = panelBelow(pill.closest('.log-line'));
+      if (existing) {
         existing.remove();
         return;
+      }
+      // A re-render may replace the line while the fetch is pending, so look it up on arrival.
+      function attach(panel) {
+        const current = Array.from(logPane.querySelectorAll('.log-diff-pill')).find(function (p) {
+          return p.dataset.eventId === pill.dataset.eventId;
+        });
+        if (current) current.closest('.log-line').after(panel);
       }
       function openLogDiff() {
         App.panels.fetchDiffs(pill.dataset.eventId, function (diffs, commits, err) {
           if (err) {
             // Fetch failed: show a load-error with a retry instead of the genuine "No diff recorded" line (T4.16).
-            line.after(
+            attach(
               App.panels.createLoadError("Couldn't load the diff.", function (le) {
                 le.remove();
                 openLogDiff();
               }),
             );
           } else if (diffs && Object.keys(diffs).length > 0) {
-            line.after(App.panels.renderDiffPanel(diffs, commits));
+            attach(App.panels.renderDiffPanel(diffs, commits));
           } else {
             const note = document.createElement('div');
             note.className = 'files-list';
             note.textContent = 'No diff recorded for this deploy.';
-            line.after(note);
+            attach(note);
           }
         });
       }
