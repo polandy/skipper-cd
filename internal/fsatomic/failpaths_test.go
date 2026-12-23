@@ -74,11 +74,14 @@ type recordingFS struct {
 	failOn string
 	tmp    *failingTemp
 	dir    *failingDir
+	// tempDir is the directory the temp file was requested in.
+	tempDir string
 }
 
 func (r *recordingFS) fileSystem() fileSystem {
 	return fileSystem{
 		createTemp: func(dir, pattern string) (tempFile, error) {
+			r.tempDir = dir
 			f, err := os.CreateTemp(dir, pattern)
 			if err != nil {
 				return nil, err
@@ -131,6 +134,9 @@ func TestWriteFile_EveryFailureIsReportedAndCleansUp(t *testing.T) {
 
 			if !errors.Is(err, errInjected) {
 				t.Fatalf("err = %v, want the injected %q failure", err, tt.failOn)
+			}
+			if fs.tempDir != dir {
+				t.Errorf("temp file requested in %q, want the target's directory %q", fs.tempDir, dir)
 			}
 			want := original
 			if tt.renamed {

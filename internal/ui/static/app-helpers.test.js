@@ -1182,6 +1182,95 @@ test('rosterOrdered floats unhealthy stacks, preserving backend order within eac
   assert.deepEqual(names(h.rosterOrdered(mixed, { c: health.b })), ['c', 'b', 'a', 'd', 'e']);
 });
 
+test('rosterMatchesQuery finds a stack by name, service, image, tag and commit', () => {
+  const entry = { name: 'Media', last_commit: 'abc1234def' };
+  const health = {
+    services: [{ name: 'jellyfin', image: 'ghcr.io/Jellyfin/server:10.9.7' }, { name: 'bare' }, {}],
+  };
+  const m = (q) => h.rosterMatchesQuery(entry, health, q);
+  assert.equal(m(''), true);
+  assert.equal(m('med'), true); // stack name
+  assert.equal(m('jellyf'), true); // service name
+  assert.equal(m('ghcr.io/jellyfin'), true); // image reference
+  assert.equal(m('10.9.7'), true); // tag
+  assert.equal(m('abc1'), true); // commit prefix of 4
+  assert.equal(m('ABC1234'), true); // upper case
+  assert.equal(m('MEDIA'), true);
+  assert.equal(m('abc'), false); // 3 hex characters do not match a commit
+  assert.equal(m('bc12'), false); // prefix only
+  assert.equal(m('nope'), false);
+});
+
+test('rosterMatchesQuery needs no health, services, image or commit', () => {
+  const entry = { name: 'api' };
+  for (const health of [undefined, null, {}, { services: [] }, { services: [{}] }]) {
+    assert.equal(h.rosterMatchesQuery(entry, health, 'api'), true);
+    assert.equal(h.rosterMatchesQuery(entry, health, 'abcd'), false);
+    assert.equal(h.rosterMatchesQuery(entry, health, ''), true);
+  }
+});
+
+const sortedNames = (entries, health, sort) =>
+  h.rosterSorted(entries, health, sort).map((e) => e.name);
+const at = (day) => `2026-01-${day}T10:00:00Z`;
+const SORT_SNAP = [
+  { name: 'Charlie', last_at: at('03') },
+  { name: 'alpha' },
+  { name: 'bravo', last_at: at('05') },
+  { name: 'delta', last_at: at('03') },
+  { name: 'parked-z', disabled: true, last_at: at('09') },
+  { name: 'parked-a', disabled: true },
+];
+
+test('rosterSorted trouble keeps rosterOrdered, with parked stacks last', () => {
+  const health = { delta: { status: h.HEALTH.UNHEALTHY } };
+  const want = ['delta', 'Charlie', 'alpha', 'bravo', 'parked-z', 'parked-a'];
+  assert.deepEqual(sortedNames(SORT_SNAP, health, 'trouble'), want);
+  assert.deepEqual(sortedNames(SORT_SNAP, health, 'bogus'), want);
+  assert.deepEqual(sortedNames(SORT_SNAP, health, null), want);
+});
+
+test('rosterSorted name is alphabetical ignoring case, parked stacks last', () => {
+  assert.deepEqual(sortedNames(SORT_SNAP, {}, 'name'), [
+    'alpha',
+    'bravo',
+    'Charlie',
+    'delta',
+    'parked-a',
+    'parked-z',
+  ]);
+});
+
+test('rosterSorted deployed is newest first, never deployed last, ties by name', () => {
+  assert.deepEqual(sortedNames(SORT_SNAP, {}, 'deployed'), [
+    'bravo',
+    'Charlie',
+    'delta',
+    'alpha',
+    'parked-z',
+    'parked-a',
+  ]);
+  const zones = [
+    { name: 'b' },
+    { name: 'a' },
+    { name: 'late', last_at: '2026-01-01T12:00:00.5+02:00' },
+    { name: 'later', last_at: '2026-01-01T11:00:00Z' },
+  ];
+  assert.deepEqual(sortedNames(zones, {}, 'deployed'), ['later', 'late', 'a', 'b']);
+});
+
+test('rosterSorted leaves its input alone and takes an empty snapshot', () => {
+  const snap = [{ name: 'b' }, { name: 'a' }];
+  assert.deepEqual(sortedNames(snap, {}, 'name'), ['a', 'b']);
+  assert.deepEqual(
+    snap.map((e) => e.name),
+    ['b', 'a'],
+  );
+  for (const sort of ['trouble', 'name', 'deployed']) {
+    assert.deepEqual(h.rosterSorted(undefined, {}, sort), []);
+  }
+});
+
 // A peers snapshot as applyPeers stores it: one full peer, one older peer predating every per-stack section.
 function peersFixture() {
   return {
@@ -3481,6 +3570,6 @@ test('rosterNoMatch names the chip or the text', () => {
   });
   assert.equal(
     h.rosterNoMatch('zz').sub,
-    'Nothing fits “zz” in this filter. The search looks at stack names.',
+    'Nothing fits “zz” in this filter. The search looks at names, images, versions and commits.',
   );
 });

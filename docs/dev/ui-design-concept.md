@@ -506,15 +506,15 @@ exists or tempts.
 
 ### P4 · Search, filter, toggle
 
-- **Do**: the app has exactly three input kinds: the search field (header), the
-  filter field (drawer), the toggle. Placeholders "Search …" / "Filter …", Esc
+- **Do**: the app has exactly three input kinds: the search field (header; on
+  Stacks always shown above the list), the filter field (drawer), the toggle.
+  A sort order is a labelled native select beside its search field. Placeholders "Search …" / "Filter …", Esc
   clears, zero hits → the filtered empty state. An active filter is always
   visible (an `aria-pressed` or `aria-checked` chip, or a count in the field),
   never only in state. A single choice among states (Stacks) is a chip row as
   `role=radiogroup`: each chip a `.clog-chip[data-chip]` with `role=radio` and
   its count, `All` first; one tab stop, arrows, Home and End move the choice; a
-  chip at 0 is absent unless it is `All` or chosen; always visible, also with
-  the search field folded.
+  chip at 0 is absent unless it is `All` or chosen; always visible.
   A toggle is `role=switch`, label on the left, effective at once; the autosync
   override is deliberately non-persistent and the label says so. The global
   autosync switch stops deploys for the whole host, so turning it off asks first

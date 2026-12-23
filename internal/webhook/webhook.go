@@ -38,11 +38,11 @@ type deployTrigger interface {
 // Handler verifies Gitea/GitHub signatures, ignores other branches and answers 202 before the deploy runs; the mux route enforces POST.
 // The deploy runs under runCtx, which the owner cancels to stop a run that outlives shutdown.
 func Handler(runCtx context.Context, cfg *config.Config, deployer deployTrigger) http.HandlerFunc {
-	return newHandler(runCtx, cfg, deployer, newLogThrottle(time.Now, rejectLogBurst, rejectLogWindow))
+	return newHandler(runCtx, cfg, deployer, newLogThrottle(time.Now, rejectLogBurst, rejectLogWindow), safego.Go)
 }
 
-// newHandler is Handler with the bad-signature log throttle injected; the metric still counts every rejection.
-func newHandler(runCtx context.Context, cfg *config.Config, deployer deployTrigger, sigLog *logThrottle) http.HandlerFunc {
+// newHandler is Handler with the bad-signature log throttle and the launcher of the background deploy injected; the metric still counts every rejection.
+func newHandler(runCtx context.Context, cfg *config.Config, deployer deployTrigger, sigLog *logThrottle, launch func(name string, fn func())) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// An empty secret would accept a trivially forged signature, so the endpoint is disabled.
 		if cfg.WebhookSecret == "" {
@@ -85,7 +85,7 @@ func newHandler(runCtx context.Context, cfg *config.Config, deployer deployTrigg
 		slog.Info("webhook accepted, starting deploy in background")
 
 		// No run-wide deadline: each command has its own timeout.
-		safego.Go("webhook-deploy", func() { deployer.SyncAndDeployAll(runCtx, cfg) })
+		launch("webhook-deploy", func() { deployer.SyncAndDeployAll(runCtx, cfg) })
 
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprintln(w, "deploy triggered")

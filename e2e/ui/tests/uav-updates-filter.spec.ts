@@ -60,7 +60,7 @@ test.use({
         // The lead service updates — the row chip stays on it.
         "gitea/gitea": ["1.21.0", "1.22.3", "1.22.6", "latest"],
         // A NON-lead service updates: the row names neither service, so it needs the non-lead marker.
-        "grafana/grafana": ["11.6.0", "12.0.1"],
+        "grafana/grafana": ["11.6.0", "11.7.1"],
         "prom/prometheus": ["v3.1.0"],
         // Current: the control stack the filter must hide.
         plain: ["1.0.0"],
@@ -123,7 +123,7 @@ test("UAV2: the badge opens the Stacks view filtered to the stacks with updates"
   await openWithBadge(page, skipper.baseURL);
   await badge(page).click();
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
-  await expect(filterWrap(page)).toHaveClass(/revealed/);
+  await expect(filterWrap(page)).toBeVisible();
   await expect(chip(page)).toHaveAttribute("aria-checked", "true");
   await expect(chip(page).locator(".sc-count")).toHaveText("2");
   await expect(rows(page)).toHaveCount(2);
@@ -136,8 +136,8 @@ test("UAV2: the badge opens the Stacks view filtered to the stacks with updates"
   );
 });
 
-// UAV3 — the way out is the same control as the way in.
-test("UAV3: a second activation clears the filter and folds the bar away", async ({
+// UAV3 — the way out is the same control as the way in; the search field stays.
+test("UAV3: a second activation clears the filter and keeps the search field", async ({
   page,
   skipper,
 }) => {
@@ -146,7 +146,7 @@ test("UAV3: a second activation clears the filter and folds the bar away", async
   await expect(rows(page)).toHaveCount(2);
   await badge(page).click();
   await expect(rows(page)).toHaveCount(3); // every stack is back
-  await expect(filterWrap(page)).not.toHaveClass(/revealed/);
+  await expect(filterWrap(page)).toBeVisible();
   await expect(allChip(page)).toHaveAttribute("aria-checked", "true");
   await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText(
     "",
@@ -171,12 +171,12 @@ test("UAV4: every row the filter leaves standing carries a visible update marker
   // …and off the lead when the update sits elsewhere (else the cell reads "2 services").
   const mon = row(page, "monitoring").locator('[data-testid="roster-version"]');
   await expect(mon.locator(".td-svc")).toHaveText("grafana");
-  await expect(mon.locator(".td-upd")).toHaveText("⇡12.0.1");
+  await expect(mon.locator(".td-upd")).toHaveText("⇡11.7.1");
   await expect(mon.locator(".ver-count")).toHaveText("+1");
 });
 
-// UAV5 — the chip and the name query narrow independently, and Esc clears
-// both before it folds.
+// UAV5 — the chip and the query narrow independently, and Esc clears
+// both before it leaves the field.
 test("UAV5: the chip combines with the name query, and Esc clears both", async ({
   page,
   skipper,
@@ -198,18 +198,19 @@ test("UAV5: the chip combines with the name query, and Esc clears both", async (
   await expect(rows(page)).toHaveCount(0);
   await expect(emptyLine(page, "empty-main")).toHaveText("No stack matches.");
   await expect(emptyLine(page, "empty-sub")).toHaveText(
-    "Nothing fits “plain” in this filter. The search looks at stack names.",
+    "Nothing fits “plain” in this filter. The search looks at names, images, versions and commits.",
   );
 
   await input.press("Escape"); // first press clears query AND chip
   await expect(rows(page)).toHaveCount(3);
   await expect(chip(page)).toHaveAttribute("aria-checked", "false");
-  await expect(filterWrap(page)).toHaveClass(/revealed/);
-  await input.press("Escape"); // second press folds the bar away
-  await expect(filterWrap(page)).not.toHaveClass(/revealed/);
+  await expect(input).toBeFocused();
+  await input.press("Escape"); // second press leaves the field
+  await expect(input).not.toBeFocused();
+  await expect(filterWrap(page)).toBeVisible();
 });
 
-// UAV6 — the chip stands on its own: revealed by the search trigger, toggled by
+// UAV6 — the chip stands on its own: the field focused by the search trigger, the chip toggled by
 // hand, with the badge tracking the same state.
 test("UAV6: the chip works from the search trigger, and the badge follows its state", async ({
   page,
@@ -221,7 +222,7 @@ test("UAV6: the chip works from the search trigger, and the badge follows its st
     .click();
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
   await page.locator('[data-testid="stack-search-btn"]').click();
-  await expect(filterWrap(page)).toHaveClass(/revealed/);
+  await expect(page.locator('[data-testid="roster-filter"]')).toBeFocused();
   await expect(chip(page)).toHaveAttribute("aria-checked", "false");
   await expect(rows(page)).toHaveCount(3); // nothing narrowed yet
 

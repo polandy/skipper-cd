@@ -1139,6 +1139,10 @@
     .clog-head .btn[data-size="sm"], .clog-head .clog-tail button, .clog-head .clog-live { min-width: 44px; min-height: 44px; }
     .clog-head .clog-live { justify-content: center; }
     .clog-chip[data-chip] { min-height: 44px; }
+    /* By id, to win over the Stacks bar rules further down. */
+    #roster-bar .stack-filter, #roster-bar select, #roster-bar .stack-filter-clear { min-height: 44px; }
+    #roster-bar .stack-filter-clear { min-width: 44px; right: 0; }
+    #roster-bar .stack-filter:not(:placeholder-shown) { padding-right: calc(var(--sp-8) + var(--sp-7)); }
   }
 
   /* Landing flash: a temporary pulse on the row a jump lands on, leaving no persistent state. */
@@ -2098,12 +2102,36 @@
   /* Status filter (UI_SPEC.md): reuses the log quick-filter chip family; an active chip carries its own status hue so a narrowed log doesn't read as broken. */
   .status-filter { display: none; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 var(--sp-1) var(--sp-4); }
   #deploy-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
-  /* The Stacks chips stand also while the search bar is folded. */
   #roster-chips:not(:empty) { display: flex; }
   .clog-chip[data-chip] .sc-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
   .clog-chip.active[data-chip] { color: var(--text); }
   .roster-count { margin: 0 var(--sp-1) var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
   .roster-count:empty { display: none; }
+  /* Stacks bar: phone order is search, then sort beside the chips, then count. */
+  .roster-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin: 0 var(--sp-1) var(--sp-4); }
+  .roster-bar[hidden] { display: none; }
+  .roster-bar > * { margin: 0; }
+  .roster-bar .stack-filter-wrap { flex: 1 1 100%; }
+  .roster-bar .stack-filter-clear { display: block; visibility: hidden; }
+  .roster-bar .has-value .stack-filter-clear { visibility: visible; }
+  .roster-sort { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-xs); color: var(--text-muted); }
+  .roster-sort select { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-primary); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); }
+  .roster-bar .roster-count { flex-basis: 100%; }
+  @media (max-width: 700px) {
+    .roster-bar .stack-filter, .roster-sort select { min-height: 40px; }
+    /* The chips flow on beside the sort select instead of stacking in the room left of it. */
+    .roster-bar #roster-chips:not(:empty) { display: contents; }
+  }
+  @media (max-width: 400px) {
+    #roster-filter::placeholder { font-size: var(--fs-xs); }
+    #roster-filter:placeholder-shown { padding-right: var(--sp-5); }
+  }
+  /* The count keeps its width while empty, so typing never resizes the field. */
+  @media (min-width: 701px) {
+    .roster-bar .stack-filter-wrap { flex: 1 1 0; }
+    .roster-bar .roster-count, .roster-bar .roster-count:empty { display: block; flex: 0 0 25ch; }
+    .roster-bar #roster-chips { order: 1; flex-basis: 100%; }
+  }
   .status-chip .sc-count { margin-left: var(--sp-3); font-weight: 600; opacity: 0.72; }
   .status-chip.active:is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"], [data-status="rolled_back"], [data-status="success"], [data-status="healed"], [data-status="queued"], [data-status="blocked"]) {
     color: var(--st-text); background: color-mix(in srgb, var(--st) 12%, transparent);

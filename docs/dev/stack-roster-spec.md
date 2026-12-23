@@ -240,10 +240,15 @@ Only what is specific to the roster is listed here.
   toggle as Deploys — one shared mode; flipping it re-renders the roster too.
   Hovering a relative time reveals the absolute value (mouse; touch uses the
   toggle).
-- **Search.** The same text search as the deploys view: a hidden bar revealed by
-  type-to-search (a printable key while on the Stacks view) or, on touch, the
-  "Search stacks" row in the Stacks view-options popover. Case-insensitive
-  substring on the name; trailing panels share their row's filtered visibility.
+- **Search.** A field that is always shown, finding a stack by name, service
+  name, image reference or the start of its last commit
+  (`rosterMatchesQuery`); trailing panels share their row's filtered
+  visibility.
+- **Sort.** `Sort by` offers `Trouble first` (default, the order above),
+  `Name` (alphabetical, ignoring case) and `Last deploy` (newest first, never
+  deployed last, ties by name); parked stacks stay last in each
+  (`rosterSorted`). The choice is kept in the browser. Wording, layout and when
+  the order is applied: [UI_SPEC "Stacks view"](../../internal/ui/UI_SPEC.md#stacks-view).
 
 ### State chips
 
