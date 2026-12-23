@@ -2682,14 +2682,14 @@ shows), with reduced motion so no entry animation scales a measured box.
 
 UBI7–UBI8 run in a fresh browser (the first-run tour is due).
 
-- **UBI7 — One notice anatomy, one notice region.** With an unreachable peer
+- **UBI7 — One notice anatomy, two notice regions.** With an unreachable peer
   (the stale-host notice) and a history fetch answered 503 (the load-error
   notice), the tour, the stale-host and the load-error notices are each visible,
   and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   three found are named, so an empty page cannot pass. The only `role="status"`
-  / `aria-live` elements are the connection indicator, the announcer and the
-  notice bar; the bar shows exactly the tour (`data-notice-active="tour"`).
+  / `aria-live` elements are the connection indicator, the announcer, the
+  notice bar and the (here hidden) pause banner; the bar shows exactly the tour (`data-notice-active="tour"`).
 - **UBI8 — One notice at a time.** With the theme switcher on and a saved
   palette override, the theme and the tour notice are both due: the bar shows
   only the theme notice and `body[data-notice-active]` reads `theme` (the
@@ -3149,7 +3149,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI4** | every visible button is a .btn or a named other component | `ubi-contrast-tablet.spec.ts` |
 | **UBI5** | free-standing buttons are 44px and dense ones keep a 24px hit area on touch | `ubi-contrast-tablet.spec.ts` |
 | **UBI6** | Retry and the tour dismiss take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
-| **UBI7** | every visible notice has one anatomy and the bar is the one live region | `ubi-contrast-tablet.spec.ts` |
+| **UBI7** | every visible notice has one anatomy and only the bar and the pause banner are live | `ubi-contrast-tablet.spec.ts` |
 | **UBI8** | one notice at a time, the next after a dismiss | `ubi-contrast-tablet.spec.ts` |
 | **UBI9** | every visible eyebrow has the one computed style | `ubi-contrast-tablet.spec.ts` |
 | **UBI10** | one host chip mix in both sizes, and registry icons | `ubi-contrast-tablet.spec.ts` |
