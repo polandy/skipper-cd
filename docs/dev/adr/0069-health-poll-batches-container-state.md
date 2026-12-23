@@ -29,12 +29,15 @@ One poll makes two docker calls, whatever the stack count:
    running version does not change.
 2. One `docker inspect --format …` over those IDs reads the structured fields:
    the working_dir and service labels, the name, `State.Status`,
-   `State.Health.Status` and `State.ExitCode`. No `Status` text is parsed.
+   `State.Health.Status` and `State.ExitCode`. No `Status` text is parsed. The
+   inspect also reads image ID, config hash, restart policy, memory and CPU
+   limit and network names; they ride the same call.
 
 The result is shaped exactly as compose ps shaped it: health only for a running
 container, the exit code only for an exited or dead one, the leading `/` dropped
 from the name, and each project's containers sorted by name. The rollup,
-on-demand marking and SSE snapshot are unchanged.
+on-demand marking and SSE snapshot are unchanged. With `HeadlessInterval` the
+poll ticks at that pace while no client watches.
 
 Containers are matched to a stack by the `com.docker.compose.project.working_dir`
 label: the stack's `project_directory` when it has one, else the directory of its

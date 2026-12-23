@@ -31,7 +31,7 @@ case " $* " in
     exit 0
     ;;
   *" inspect --format {{.ID}}"*)
-    health_table | cut -f1-7
+    health_table | awk -F'\t' -v OFS='\t' '{ print $1, $2, $3, $4, $5, $6, $7, "", "", "no", 0, 0, "" }'
     exit 0
     ;;
 esac
