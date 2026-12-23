@@ -60,6 +60,7 @@ run_checks() {
 	step playwright-pin make -s check-playwright-pin
 	step ci-reuse make -s check-ci-reuse
 	step ui-tokens make -s ui-tokens
+	step doc-links make -s check-doc-links
 	step test-first make -s check-test-first
 	step test go_pkgs test
 	if ui_changed; then
