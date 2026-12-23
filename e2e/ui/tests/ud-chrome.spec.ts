@@ -127,6 +127,23 @@ test.describe('Maske D: the narrowest phone', () => {
     }
   }
 
+  // Head actions that share pixels with the close button, or sit beside the title instead of below it.
+  const misplacedActions = (panel: import('@playwright/test').Locator) =>
+    panel.evaluate((root) => {
+      const title = root.querySelector('.dp-title')!.getBoundingClientRect();
+      const close = root.querySelector('[data-testid="detail-close"]')!;
+      const c = close.getBoundingClientRect();
+      const others = [...root.querySelectorAll<HTMLElement>('.dp-actions > *')].filter(
+        (el) => el !== close && el.getClientRects().length > 0,
+      );
+      const bad = others.filter((el) => {
+        const r = el.getBoundingClientRect();
+        const covered = r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top;
+        return covered || r.top < title.bottom - 0.5;
+      });
+      return { actions: others.length > 0, misplaced: bad.map((el) => el.outerHTML.slice(0, 80)) };
+    });
+
   test('UD16: nothing scrolls sideways at 320 px', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     const beacon = page.locator('[data-testid="health-beacon"]');
@@ -169,6 +186,7 @@ test.describe('Maske D: the narrowest phone', () => {
         return box !== null && box.x >= 0 && box.x + box.width <= 320;
       })
       .toBe(true);
+    await expect.poll(() => misplacedActions(panel)).toEqual({ actions: true, misplaced: [] });
     await close.click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator(`[data-testid="roster-row"][data-stack="${LONG_STACK}"]`)).toBeVisible();
@@ -177,6 +195,8 @@ test.describe('Maske D: the narrowest phone', () => {
     await openStackDetail(page, 'old');
     await expect(page.locator('[data-testid="update-check-meta"]')).toBeVisible();
     await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
+    const old = page.locator('[data-testid="detail-panel"][data-stack="old"]');
+    await expect.poll(() => misplacedActions(old)).toEqual({ actions: true, misplaced: [] });
   });
 });
 

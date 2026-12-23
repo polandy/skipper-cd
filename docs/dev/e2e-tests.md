@@ -726,9 +726,10 @@ UI suite reuses.
   (pending count, running deploy with one more stack queued, update badge) and
   repeats the check at 320×640.
 - **UD17 — The detail can be closed at 320 px.** A 40-character stack's sheet has
-  its close button inside the screen and nothing past the edge; a click closes it
+  its close button inside the screen and nothing past the edge, and its other
+  head actions sit below the title, clear of the close button; a click closes it
   and the row is visible again. A stack with an update then opens with nothing
-  past the edge either.
+  past the edge and the same action placement.
 - **UD8 — View-options popover.** The view-specific toggle (`time-mode`, shared
   by deploys/stacks) lives in the `view-options` popover opened from the
   *active* view button, not the header row — so switching views never surfaces
