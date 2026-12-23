@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
-// errReleaseConverge wraps a failed converge of a released hold (ADR-0068).
+// errReleaseConverge wraps a failed converge after a revert (ADR-0068).
 var errReleaseConverge = errors.New("converge to the recorded version")
 
 // convergeToRecorded runs one plain up of the recorded version (ADR-0068) and returns what changed and what now runs; built images rebuild without --pull since the held build carries the same tag.
@@ -34,8 +34,8 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 	return changes, after, nil
 }
 
-// settleReleasedHold converges a reverted but still held stack before releasing the hold; a failed converge keeps it. Reports whether it emitted the terminal event.
-func (d *Deployer) settleReleasedHold(ctx context.Context, prep stackPrep, state *persistedState) (emitted bool, err error) {
+// settleReverted converges a reverted stack to its recorded version and releases its hold, if any; a failed converge changes neither. Reports whether it emitted the terminal event.
+func (d *Deployer) settleReverted(ctx context.Context, prep stackPrep, state *persistedState) (emitted bool, err error) {
 	name := prep.run.stack.Name
 	prep.run.recreateContainers = d.networksChanged(ctx, prep.run, state.possiblyRunningCommits(name))
 	changes, running, err := d.convergeToRecorded(ctx, prep)
@@ -55,7 +55,7 @@ func (d *Deployer) settleReleasedHold(ctx context.Context, prep stackPrep, state
 	for i, c := range changes {
 		services[i] = c.Service
 	}
-	slog.Info("converged a reverted held change to the recorded version", "stack", name, "services", services)
+	slog.Info("converged a reverted change to the recorded version", "stack", name, "services", services)
 	d.emit(events.StatusSuccess, name, 0, "", changeSet{imageChanges: changes})
 	return true, nil
 }

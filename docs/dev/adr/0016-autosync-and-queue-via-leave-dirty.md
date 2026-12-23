@@ -83,7 +83,8 @@ which remains a hard off.
 - A UI override cannot outlive the process; there is deliberately no way to
   persist a pause from the UI — durable pauses belong in `skipper.yml`.
 - A paused stack whose files change and then revert before resume deploys
-  nothing (hashes match again) — correct "back in sync" behaviour.
+  nothing (hashes match again) — correct "back in sync" behaviour. A stack that
+  may run another version is converged first, despite the pause (ADR-0068).
 - Full behaviour and the API contract live in
   [`docs/dev/autosync-spec.md`](../autosync-spec.md); the UI surface in
   [`internal/ui/UI_SPEC.md`](https://github.com/polandy/skipper-cd/blob/main/internal/ui/UI_SPEC.md).

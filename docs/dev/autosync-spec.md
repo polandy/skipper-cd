@@ -313,7 +313,10 @@ declared configuration.
 
 - **Change then revert while paused:** if a paused stack's files change and then
   return to the last-deployed content before resuming, the hashes match again and
-  nothing deploys — correct, the stack is back in sync.
+  nothing deploys — correct, the stack is back in sync. Exception: a stack that
+  is held, or listed in `possibly_running` or `unrestored`, may run another
+  version, so the run converges it to the recorded one despite the pause
+  (ADR-0068).
 - **Pausing alone never queues:** a stack only becomes pending when a change is
   detected *while* it is paused. Pausing a stack with no pending changes leaves
   the queue untouched.

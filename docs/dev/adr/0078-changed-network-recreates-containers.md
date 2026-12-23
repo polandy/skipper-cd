@@ -33,7 +33,9 @@ attached to it change with it, and compose recreates those itself.
 stack's base commit (ADR-0061). Around every `up`, skipper records what may run
 afterwards: before it, the applied commit joins the list; after it succeeded,
 that commit is the only one left. So an `up` that failed or was cancelled by a
-shutdown leaves both versions, a rollback the base, and a version left running itself. The list
+shutdown leaves both versions, a rollback the base, and a version left running itself. An
+entry is made even when the commit is the base already (a changed file outside
+the clone) or unknown, since the containers may differ all the same. The list
 outlives the hold: a later attempt that fails before its `up`, or a shutdown,
 does not change it. It ends when a deploy or a revert reaches the recorded
 version. A difference from any listed commit recreates. A still-starting version
