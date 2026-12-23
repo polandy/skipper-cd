@@ -324,7 +324,11 @@ test.describe('Maske Z: a long popover on a phone', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(640);
 
     await expect(items.last()).not.toBeInViewport();
-    await items.last().scrollIntoViewIfNeeded();
+    // The popover, not an item: every health snapshot replaces the items.
+    await beaconPop(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(items.last()).toBeInViewport();
+    skipper.setStackHealth('stack-01', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
+    await expect(items).toHaveCount(23);
     await expect(items.last()).toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });

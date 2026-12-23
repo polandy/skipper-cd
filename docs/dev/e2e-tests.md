@@ -1402,7 +1402,7 @@ are hidden whenever nothing is unhealthy, so no snapshot baseline shifts.
   shows the unhealthy stack; at 360, 390 and 1194 px nothing scrolls sideways.
 - **UZ9 — A long popover scrolls inside itself.** With 24 unhealthy stacks at
   320x640 the popover ends above the fold and its last entry is reached by
-  scrolling the popover, not the page.
+  scrolling the popover, not the page; that position survives a re-render.
 - **UZ10 — A long popover ends above the bottom safe area.** With `--safe-bottom`
   set to 34px the same list ends above that inset.
 
