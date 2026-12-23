@@ -96,7 +96,8 @@ func Build(stacks []config.Stack, disabled []string,
   `extra` and `missing` are the only item of their service. A baseline that
   holds only image and image id yields `image` and `build` items only. An empty
   image id on either side, or an empty recorded config hash, is no difference.
-  An empty baseline or a stack with no running container has no items.
+  An empty baseline or a stack with no running container (none in state
+  `running`) has no items. CPU limits are written unrounded.
 - **`healed_7d`**: how many `healed` records the stack's audit log holds in the
   last 7 days (`healWindow`), counted while the `stacks` snapshot is built; a
   record exactly 7 days old counts. Omitted at 0 and for a parked stack. The

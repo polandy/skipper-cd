@@ -21,7 +21,9 @@ used for display and notification only; it never triggers or blocks a deploy.
   the caller converts.
 - A changed set of `service:kind` pairs counts after two equal polls. An apply
   clears a published deviation at once, and the poll that first sees it is not
-  counted. New values under the same pairs keep the published items.
+  counted. New values under the same pairs keep the published items. The
+  baseline's `recorded_at` is persisted with each published deviation, so an
+  apply before the first poll after a restart clears it too.
 - The items and their kinds are listed in the
   [stack roster spec](../stack-roster-spec.md). An unset restart policy equals
   `no`.

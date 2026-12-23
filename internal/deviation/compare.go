@@ -39,6 +39,8 @@ type Item struct {
 type Deviation struct {
 	Since time.Time `json:"since" yaml:"since"`
 	Items []Item    `json:"items" yaml:"items"`
+	// RecordedAt is that of the baseline compared against, so a restart still sees a later apply.
+	RecordedAt time.Time `json:"-" yaml:"recorded_at,omitempty"`
 }
 
 // Service is what one service ran when its stack was last applied.
@@ -64,6 +66,7 @@ type Baseline struct {
 }
 
 const (
+	stateRunning    = "running"
 	noRestartPolicy = "no"
 	unlimited       = "unlimited"
 	noNetworks      = "none"
@@ -71,9 +74,10 @@ const (
 	buildSeparator  = ", build "
 )
 
-// Compare lists how running differs from base, by service name; nil for an empty baseline or a stopped stack.
+// Compare lists how running differs from base, by service name; nil for an empty baseline or a stack with no running container.
 func Compare(base Baseline, running []Container, onDemand []string) []Item {
-	if len(base.Services) == 0 || len(running) == 0 {
+	isRunning := func(c Container) bool { return c.State == stateRunning }
+	if len(base.Services) == 0 || !slices.ContainsFunc(running, isRunning) {
 		return nil
 	}
 	byService := map[string][]Container{}
@@ -159,7 +163,7 @@ func compareService(name string, want Service, containers []Container, partial, 
 	return items
 }
 
-// otherImage needs both ids: a digest-pinned baseline has none.
+// otherImage needs both ids: a partial baseline of a digest-pinned image has none.
 func otherImage(want Service, c Container) bool {
 	return want.ImageID != "" && c.ImageID != "" && c.ImageID != want.ImageID
 }
@@ -184,7 +188,7 @@ func limitsText(policy string, memory, nanoCPUs int64) string {
 		mem = strconv.FormatInt(memory, 10)
 	}
 	if nanoCPUs != 0 {
-		cpus = strings.TrimRight(strings.TrimRight(strconv.FormatFloat(float64(nanoCPUs)/nanoPerCPU, 'f', 2, 64), "0"), ".")
+		cpus = strconv.FormatFloat(float64(nanoCPUs)/nanoPerCPU, 'f', -1, 64)
 	}
 	return fmt.Sprintf("restart %s, memory %s, cpus %s", restartPolicy(policy), mem, cpus)
 }

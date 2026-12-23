@@ -38,7 +38,7 @@ func NewTracker(seed map[string]Deviation) *Tracker {
 	for name, d := range seed {
 		if len(d.Items) > 0 {
 			d = clone(d)
-			t.stacks[name] = &trackedStack{published: &d}
+			t.stacks[name] = &trackedStack{recordedAt: d.RecordedAt, seen: true, published: &d}
 		}
 	}
 	return t
@@ -90,7 +90,7 @@ func (t *Tracker) Observe(stack string, recordedAt time.Time, items []Item, skip
 	if s.published != nil {
 		since = s.published.Since
 	}
-	d := clone(Deviation{Since: since, Items: items})
+	d := clone(Deviation{Since: since, Items: items, RecordedAt: recordedAt})
 	s.published = &d
 	out := clone(d)
 	return Change{Stack: stack, Deviation: &out}, true
