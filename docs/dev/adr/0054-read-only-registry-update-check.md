@@ -132,11 +132,15 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
 - **UI** (mockup approved, variant A): the existing version chip
   (`.tag-delta`) gains an amber `⇡ <new>` / `⇡ rebuilt` token and a faint
   queued tint — queued amber because the app already uses it for "waiting to
-  be applied", which an available update is. No new badge, pill, or panel: the
-  roster row's chip and the containers panel's per-service chips carry the
-  marker, and the containers panel head gains a muted
-  `⇡ N updates · registry check 12m ago` in its existing meta slot. Full
-  references and the check time live in the chip `title`, like every chip.
+  be applied", which an applicable update is. A newer major version is a
+  second token, `⇡major <new>`, in secondary text; a chip with only a major
+  has no tint. No new badge, pill, or panel: the roster row's chip and the
+  containers panel's per-service chips carry the marker, and the containers
+  panel head gains a muted `⇡ N updates · checked 12m ago` in its existing
+  meta slot. When the last check of a service failed, the head says
+  `check failed, last result from …` or `check failed, no result yet`
+  instead of the check time, also without any update. Full references live in
+  the chip `title`, like every chip.
 - **Notification** (opt-in `notify: true` and a sink configured): one message
   through the existing pipe when a service first flips to an advertised version —
   "gitea: 1.22.6 available (running 1.22.3)". The applicable update and the
@@ -252,9 +256,10 @@ But then a role-named stack (`monitoring` over prometheus/grafana/loki, with
 be counted off the list it points at: 4 claimed, 3 visible. Rather than weaken
 the badge to a services count (which answers a question nobody asked) or mark
 the `+N` (rejected above, still wrong), **a service with an available update
-now outranks the lead** in `rosterVersion()`. The lead still wins when the lead
-is the one updating, and among several updating services the shortest name wins
-— the same stable tie-break `leadService` uses. The cell's job is to say *which*
+now outranks the lead** in `rosterVersion()`. A service with an applicable
+update or a rebuild outranks one with only a newer major. Among equals the lead
+wins when it is one of them, else the shortest name — the same stable tie-break
+`leadService` uses. The cell's job is to say *which*
 service moved, so it has to be free to step off the lead to do it.
 
 The badge remains a filter. Applying an update is still a git commit; nothing

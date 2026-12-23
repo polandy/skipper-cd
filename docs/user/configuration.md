@@ -923,14 +923,14 @@ Self-heal rides the health-poll cadence and, like periodic reconcile, runs **hea
 
 ## Update check
 
-skipper periodically asks each registry what it offers for the images your stacks actually run, and shows the answer — it never acts on it. In the Stacks view, a service with an available update carries an amber `⇡` marker on its version chip:
+skipper periodically asks each registry what it offers for the images your stacks actually run, and shows the answer — it never acts on it. In the Stacks view, a service with an available update carries a `⇡` marker on its version chip, amber for an update you can apply:
 
 - `1.22.3 ⇡ 1.22.6` — a newer tag of the same shape exists. Only same-shaped tags are compared: same `v`-or-no prefix, same number of version components, same suffix (`6.2-alpine` is only ever compared against other `-alpine` tags), so the marker never suggests `latest` or a different variant. A date or build-number tag (`20240807`, `2021.12.1`) is only compared with tags of the same kind.
 - `v3.1 ⇡ rebuilt` — the tag you run was republished upstream (its digest moved). This is the only check for non-version tags like `latest`.
 
 A newer major version is a separate fact: with `16.4` running and `16.6` and
 `17.2` upstream, skipper finds both. The UI leads with the update one can apply
-(`16.6`, or `rebuilt`); the major is shown dimmed, as `⇡ major 17.2`. A Stacks
+(`16.6`, or `rebuilt`); the major is shown dimmed, as `⇡ major 17.2`, and a chip with only a major has no amber tint. A Stacks
 row shows the major only when it is the sole update; the containers panel shows
 both. With `notify: true` each is sent once.
 

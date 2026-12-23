@@ -168,6 +168,7 @@ test('UAO5: a minor update leads and the major version is a second, dimmed fact'
   await openStacks(page, skipper.baseURL);
   const rowChip = versionCell(page, 'db').locator('.tag-delta');
   await expect(rowChip.locator('.td-upd[data-level="minor"]')).toHaveText('⇡16.6');
+  await expect(rowChip.locator('.td-upd[data-level="major"]')).toHaveCount(1);
   await expect(rowChip.locator('.td-upd[data-level="major"]')).toBeHidden();
   // A major that is the only update stays on the row.
   await expect(versionCell(page, 'mq').locator('.td-upd[data-level="major"]')).toBeVisible();
