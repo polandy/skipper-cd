@@ -2197,6 +2197,10 @@ Behaviour-only (no snapshot).
   `rolled_back` row's detail verdict ends in "one retry releases it" and carries
   an enabled `retry-btn`. A click releases the hold: the button disappears and
   the verdict drops the sentence but keeps "The previous version is running".
+- **UAZ7 — An old hold stays in the header.** With the browser clock faked, the
+  beacon first counts the rollback as an incident and lists no `held-item`. 25 h
+  later the label reads `Attention 1: 1 stack held`, the popover's `held-item`
+  carries the held chip, and activating it jumps to the roster row.
 
 ### 4.54 UI — Maske BA: a change that failed before it started backs off, then is held (ADR-0064)
 
@@ -2899,6 +2903,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAZ4** | a failed converge keeps the held chip | `uaz-held-change.spec.ts` |
 | **UAZ5** | a failing post_deploy hook holds the change | `uaz-held-change.spec.ts` |
 | **UAZ6** | the deploy detail offers the retry and drops the sentence once released | `uaz-held-change.spec.ts` |
+| **UAZ7** | a hold older than a day stays in the header count | `uaz-held-change.spec.ts` |
 | **UBA1** | backoff names the attempts and the next try, then turns into held | `uba-backoff-change.spec.ts` |
 | **UBB1** | headers are set and no view trips the policy | `ubb-csp.spec.ts` |
 | **UBC1** | a healthy stack opens on Containers, a parked one on Triggers | `ubc-stack-detail.spec.ts` |

@@ -825,7 +825,8 @@ function runListHTML(active, up) {
 
 const WARN_ICON = iconHTML('health-warn');
 
-function beaconPopHTML(att, incidentN) {
+function beaconPopHTML(att, incidentN, held) {
+  const holds = held || [];
   const incidents =
     incidentN > 0
       ? '<button type="button" class="beacon-item beacon-incident" data-testid="incident-item" data-action="incidents">' +
@@ -836,7 +837,7 @@ function beaconPopHTML(att, incidentN) {
       : '';
   return (
     '<div class="bp-head">' +
-    escapeHtml(attentionSummary(att.length, incidentN)) +
+    escapeHtml(attentionSummary(att.length, incidentN, holds.length)) +
     '</div>' +
     att
       .map(function (a) {
@@ -850,6 +851,19 @@ function beaconPopHTML(att, incidentN) {
           '<span class="bi-name">' +
           escapeHtml(a.stack) +
           '</span></button>'
+        );
+      })
+      .join('') +
+    holds
+      .map(function (stack) {
+        return (
+          '<button type="button" class="beacon-item" data-testid="held-item" data-stack="' +
+          escapeAttr(stack) +
+          '"><span class="bi-ico" aria-hidden="true"></span><span class="bi-name">' +
+          escapeHtml(stack) +
+          '</span><span class="held-chip">' +
+          statusIcon(STATUS.HELD) +
+          'held</span></button>'
         );
       })
       .join('') +
