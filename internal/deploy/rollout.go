@@ -42,13 +42,15 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	state.upStarting(run.stack.Name, run.commit)
 
 	// Non-rolled services first, so a canary's dependencies are up.
-	if nonRolled := cf.servicesExcept(rolled); len(nonRolled) > 0 {
+	nonRolled := cf.servicesExcept(rolled)
+	if len(nonRolled) > 0 {
 		upArgs := append([]string{"up", "-d", "--remove-orphans", "--"}, nonRolled...)
 		if err := d.runDockerCompose(ctx, run, upArgs...); err != nil {
 			return d.rollBackFailedDeploy(ctx, run, cf, state, "docker compose up", err)
 		}
 		if err := d.awaitReady(ctx, run, nonRolled...); err != nil {
 			if errors.Is(err, errStillStarting) {
+				state.dropBaseline(run.stack.Name) // the new version is left running
 				return stillStartingError(run, err, healthCheckShortfall(run.stack, cf))
 			}
 			return d.rollBackFailedDeploy(ctx, run, cf, state, "health check", err)
@@ -60,6 +62,7 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		return nil
 	}
 	if errors.Is(err, errStillStarting) {
+		state.dropBaseline(run.stack.Name) // the canary is left running
 		return stillStartingError(run, fmt.Errorf("rollout %q: %w; the canary keeps running beside the old version%s", service, err, switchedNote(switched)), rolloutShortfall(run.stack, cf))
 	}
 	if errors.Is(err, errCanaryUnhealthy) && len(switched) > 0 {
@@ -68,6 +71,9 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	}
 	if errors.Is(err, errCanaryUnhealthy) {
 		// Old version never stopped serving → rolled_back, no git-restore.
+		if len(nonRolled) > 0 {
+			state.dropBaseline(run.stack.Name) // the non-rolled services stay on the new version
+		}
 		metrics.DeployRollbacks.WithLabelValues(run.stack.Name).Inc()
 		return fmt.Errorf("rollout %q: %w (%w)%w", service, err, ErrRolledBack, errNewVersionMark)
 	}

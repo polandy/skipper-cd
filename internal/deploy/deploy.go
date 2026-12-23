@@ -182,6 +182,7 @@ type Deployer struct {
 	trackedFiles      atomic.Pointer[map[string][]string]          // recorded stack→hashed input paths, for the roster
 	runningImagesNow  atomic.Pointer[map[string]map[string]string] // recorded stack→service→running image, for the update check
 	commitBasesNow    atomic.Pointer[map[string]string]            // recorded stack→commit it runs, for the commit status
+	baselinesNow      atomic.Pointer[map[string]Baseline]          // recorded stack→applied services
 	lastRun           atomic.Pointer[RunResult]                    // nil until a run ended
 	heldNow           atomic.Pointer[map[string]HeldStack]         // stacks whose change is held (ADR-0062), for the roster and the retry endpoint
 
@@ -247,6 +248,7 @@ func New(cfg Config) *Deployer {
 		tracked := state.trackedFiles()
 		d.trackedFiles.Store(&tracked)
 		d.publishDeployed(state)
+		d.publishBaselines(state)
 		d.publishHeld(state)
 	}
 	return d
@@ -633,6 +635,7 @@ func (d *Deployer) checkpointState(checkpoint *stateCheckpoint, state *persisted
 		slog.Error("could not save deploy state", "err", err)
 	}
 	d.publishDeployed(state)
+	d.publishBaselines(state)
 }
 
 // finishRun persists the run's results and publishes the post-run views.
@@ -659,6 +662,7 @@ func (d *Deployer) finishRun(state *persistedState, head string) {
 
 	// Publish what the stacks run, for the out-of-run update check and commit status.
 	d.publishDeployed(state)
+	d.publishBaselines(state)
 
 	d.publishHeld(state)
 
