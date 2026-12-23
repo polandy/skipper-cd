@@ -206,3 +206,53 @@ test('UX7: an open peer panel keeps the peer rows where they are', async ({ page
   });
   expect(order).toEqual(['postgres:healthy', 'gitea:unhealthy', 'redis:unhealthy']);
 });
+
+// The own host carries the peer's stack names, so only the host tells the two rows apart.
+test.describe('own stacks sharing the peer names', () => {
+  test.use({
+    startOptions: { stacks: ['gitea', 'postgres'], hostName: 'host-a', healthPoll: 1, peers: [hostB] },
+  });
+
+  const onlyHost = (page: Page, host: string, stack: string) =>
+    deployRow(page, host, stack).locator('.host-chip[data-size="inline"]').click();
+
+  // UX8 — the host filter does not silence the alarm; a band jump lands on its host's row and lifts a filter that hides it.
+  test('UX8: a band jump lands on the row of its host, lifting a filter that hides it', async ({ page, skipper }) => {
+    skipper.setStackHealth('gitea', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
+    skipper.setStackHealth('postgres', [{ Service: 'app', State: 'running', Health: 'unhealthy' }]);
+    await page.goto(`${skipper.baseURL}/`);
+    const bandRow = (host: string) => page.locator(`[data-testid="attention-row"][data-host="${host}"]`);
+    await expect(page.locator('[data-testid="attention-row"]')).toHaveCount(2);
+
+    await onlyHost(page, 'host-a', 'postgres');
+    await expect(deployRow(page, 'host-b', 'postgres')).toBeHidden();
+    await expect(page.locator('[data-testid="attention-row"]')).toHaveCount(2);
+    await bandRow('host-b').click();
+    await expect(deployRow(page, 'host-b', 'postgres')).toHaveClass(/jump-target/);
+    await expect(deployRow(page, 'host-b', 'postgres')).toBeVisible();
+    await expect(deployRow(page, 'host-a', 'postgres')).toBeVisible();
+
+    await onlyHost(page, 'host-b', 'postgres');
+    await expect(deployRow(page, 'host-a', 'postgres')).toBeHidden();
+    await bandRow('').click();
+    await expect(deployRow(page, 'host-a', 'postgres')).toHaveClass(/jump-target/);
+    await expect(deployRow(page, 'host-a', 'postgres')).toBeVisible();
+  });
+
+  // UX9 — the cross-view jumps of a peer's detail stay on that host and leave a filter showing it alone.
+  test('UX9: a peer detail jumps between views without touching the host filter', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deployRow(page, 'host-a', 'gitea')).toBeVisible();
+    await onlyHost(page, 'host-b', 'gitea');
+    await expect(deployRow(page, 'host-a', 'gitea')).toBeHidden();
+
+    await deployRow(page, 'host-b', 'gitea').click();
+    await page.locator('[data-testid="detail-panel"][data-kind="deploy"] [data-testid="jump-btn"]').click();
+    await expect(rosterRow(page, 'host-b', 'gitea')).toHaveClass(/jump-target/);
+    await expect(rosterRow(page, 'host-a', 'gitea')).toBeHidden();
+
+    await page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"] [data-testid="jump-btn"]').click();
+    await expect(deployRow(page, 'host-b', 'gitea')).toHaveClass(/jump-target/);
+    await expect(deployRow(page, 'host-a', 'gitea')).toBeHidden();
+  });
+});
