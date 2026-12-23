@@ -206,6 +206,7 @@ module.exports = [
         parseStackDeepLink: 'readonly',
         containerMatchesQuery: 'readonly',
         orphanMatchesQuery: 'readonly',
+        orphanDownCommand: 'readonly',
         orphanMeta: 'readonly',
         orphanStateClass: 'readonly',
       },

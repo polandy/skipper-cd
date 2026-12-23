@@ -109,6 +109,8 @@ func parseProjects(out []byte) []Project {
 			p = &Project{Name: name}
 			byName[name] = p
 			order = append(order, name)
+		} else if dir != p.WorkingDir {
+			p.MixedDirs = true
 		}
 		if p.WorkingDir == "" {
 			p.WorkingDir = dir

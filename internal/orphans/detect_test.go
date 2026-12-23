@@ -2,6 +2,7 @@ package orphans
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -199,5 +200,49 @@ func TestDetect_PublishesEvenWhenNoOrphans(t *testing.T) {
 	}
 	if !published {
 		t.Fatal("expected a snapshot to be published even with no orphans (to clear a stale section)")
+	}
+}
+
+func TestDetect_MarksANameThatDownWouldShareWithMoreThanTheOrphan(t *testing.T) {
+	line := func(project, dir, container string) string {
+		return psLine(project, dir, "", container, "app", "img", "running", "Up", "")
+	}
+	cases := []struct {
+		name string
+		ps   string
+		want bool
+	}{
+		{"one dir, no managed namesake", line("blog", "/repo/stacks/blog", "a") + line("blog", "/repo/stacks/blog", "b"), false},
+		{"differing working_dirs", line("blog", "/repo/stacks/blog", "a") + line("blog", "/srv/other", "b"), true},
+		{"a container without working_dir", line("blog", "/repo/stacks/blog", "a") + line("blog", "", "b"), true},
+		{"a later container runs in a managed dir", line("web", "/repo/stacks/old", "a") + line("web", "/repo/apps/web", "b"), true},
+		{"an active stack moved and kept its name", line("web", "/repo/stacks/web", "a"), true},
+		{"a disabled stack has the name", line("paused", "/repo/stacks/paused-old/paused", "a"), true},
+		{"compose normalises the managed dir name", line("myblog", "/repo/stacks/myblog", "a"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := New(Config{
+				Outputter: &fakeOutputter{out: []byte(tc.ps)},
+				Managed: func() Managed {
+					return Managed{
+						BaseDir:      "/repo/stacks",
+						ActiveDirs:   map[string]bool{"/repo/apps/web": true, "/repo/apps/_My.Blog": true},
+						DisabledDirs: map[string]bool{"/repo/apps/paused": true},
+					}
+				},
+			})
+			snap := d.Detect(context.Background())
+			if len(snap.Orphans) != 1 {
+				t.Fatalf("got %d orphans, want 1: %+v", len(snap.Orphans), snap.Orphans)
+			}
+			raw, err := json.Marshal(snap.Orphans[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(string(raw), `"name_shared":true`); got != tc.want {
+				t.Fatalf("name_shared = %v, want %v: %s", got, tc.want, raw)
+			}
+		})
 	}
 }

@@ -52,6 +52,14 @@ state-only orphan so the stale entry is visible. The reserved `_nixos`/`_config`
 state keys are never compose projects, so they never carry a `project_dir` and
 never classify.
 
+### The removal command
+
+The UI shows `docker compose -p <project> down` as text for an orphaned project.
+`-p` selects by name, not by working_dir, so detection marks the orphan
+`name_shared` and no command is shown when the containers disagree on
+working_dir, or a managed stack's directory yields the same project name (a
+stack moved to another directory keeps its name).
+
 ### Detection wiring: piggyback on the health poll, no new timer
 
 Detection runs on the existing health-poll cadence and is viz-only, so it is
