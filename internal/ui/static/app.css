@@ -2738,8 +2738,8 @@
     /* Fixed counts from the header (its backdrop-filter), so the popover spans the screen below it. */
     .beacon-pop {
       position: fixed; left: var(--sp-4); right: var(--sp-4); min-width: 0; overflow-y: auto;
-      max-height: calc(100vh - 48px - var(--safe-top) - 24px);
-      max-height: calc(100dvh - 48px - var(--safe-top) - 24px);
+      max-height: calc(100vh - 48px - var(--safe-top) - var(--safe-bottom) - 24px);
+      max-height: calc(100dvh - 48px - var(--safe-top) - var(--safe-bottom) - 24px);
     }
 
     /* On a phone the message and the dim attrs blob can't share one row (a vertical ribbon), so the row wraps: attrs take their own full-width line; a message that doesn't fit wraps too (min-width). Nothing is dropped (UI_SPEC §Responsive). */
