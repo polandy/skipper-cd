@@ -274,7 +274,11 @@ test.describe("Maske AZ: the retry asks first", () => {
       const answered = new Promise<void>((resolve) => (refuse = resolve));
       await page.route("**/api/stacks/web/retry", async (route) => {
         await answered;
-        await route.fulfill({ status: 409, body: "not held" });
+        await route.fulfill({
+          status: 409,
+          contentType: "text/plain",
+          body: "not held",
+        });
       });
       await holdAChange(page, skipper);
       const mark = () =>
@@ -298,7 +302,7 @@ test.describe("Maske AZ: the retry asks first", () => {
       await expect(retryBtn(page)).toHaveText("Retrying…");
       expect((await retryBtn(page).boundingBox())!.width).toBeCloseTo(width, 0);
       refuse();
-      await expect(retryMsg(page)).not.toBeEmpty();
+      await expect(retryMsg(page)).toHaveText("Retry refused: not held.");
       await expect(retryBtn(page)).toBeEnabled();
     });
   });
