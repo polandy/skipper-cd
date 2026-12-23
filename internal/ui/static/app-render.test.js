@@ -898,7 +898,7 @@ test('beaconPopHTML lists held stacks between the unhealthy ones and the inciden
     /class="bp-head">1 stack unhealthy · 1 stack held · 1 rollback\/failure in the last 24h</,
   );
   assert.match(html, /data-testid="held-item" data-stack="a&lt;b&quot;c"/);
-  assert.match(html, /class="bi-name">a&lt;b"c<\/span>held</);
+  assert.match(html, /class="bi-name">a&lt;b"c<\/span><span class="held-chip"><svg.*?<\/svg>held<\/span>/s);
   const order = ['health-beacon-item', 'held-item', 'incident-item'].map((id) => html.indexOf(id));
   assert.deepEqual(
     order,
