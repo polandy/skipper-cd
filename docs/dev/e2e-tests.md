@@ -1319,6 +1319,11 @@ snapshot shifts).
   `postgres` row's deploy detail opens the peer stack's Stacks detail (never the
   primary's own local health panel); its Containers tab renders the fanned-in
   `healthwatch` as the `health-history` / `health-phase` status timeline.
+- **UX6 — Unhealthy first per host.** In the Stacks view the own rows stay on
+  top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
+  `gitea`.
+- **UX7 — Order holds under an open panel.** With the peer `gitea` panel open, a
+  peers refresh that swaps the two healths leaves the rows where they are.
 
 ### 4.26 UI — Maske Y: Peer container logs (ADR-0048)
 
@@ -2769,6 +2774,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |
 | **UX3** | a peer deploy detail shows its containers in Stacks | `ux-peer-health.spec.ts` |
 | **UX4** | peer containers show the healthwatch timeline | `ux-peer-health.spec.ts` |
+| **UX6** | an unhealthy peer stack leads its host group | `ux-peer-health.spec.ts` |
+| **UX7** | an open peer panel keeps the peer rows where they are | `ux-peer-health.spec.ts` |
 | **UY1** | a peer container log button streams the peer log through the proxy | `uy-peer-logs.spec.ts` |
 | **UY2** | clicking the peer container log button again closes the panel | `uy-peer-logs.spec.ts` |
 | **UY3** | the peer log panel survives the peers poll rebuilding its row | `uy-peer-logs.spec.ts` |
