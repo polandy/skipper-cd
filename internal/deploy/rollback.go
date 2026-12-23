@@ -104,7 +104,7 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 	rbRun.recreateContainers = run.recreateContainers || d.networksDifferBetween(ctx, run, base, state.possiblyRunningCommits(run.stack.Name))
 
 	slog.Info("rolling back with previous compose and env files", "stack", run.stack.Name, "commit", base)
-	if err := d.upStack(ctx, rbRun, state); err != nil {
+	if err := d.upStack(ctx, rbRun, state, "--remove-orphans"); err != nil {
 		if run.stack.DeployHealthCheck != nil {
 			return fmt.Errorf("restored version did not come up healthy: %w (%w)", err, ErrRollbackUnhealthy)
 		}

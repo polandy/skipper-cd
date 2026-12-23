@@ -13,21 +13,24 @@ compose file.
 
 ## Decision
 
-On a failed `up`, the deployer fetches the compose file as of
-`state.LastDeployedCommit` from git into a temp file and runs
-`docker compose up` with it. `--project-directory` must then point at the
-original compose directory, because the temp file lives in /tmp and project
-identity/.env loading must not change.
+On a failed `up`, a failed health gate or a failed `post_deploy` hook, the
+deployer fetches the compose file as of the stack's base commit
+(`state.baseCommitFor`, ADR-0061) from git into a temp file and runs
+`docker compose up -d --remove-orphans` with it. `--project-directory` must
+then point at the original compose directory, because the temp file lives in
+/tmp and project identity/.env loading must not change. `--remove-orphans`
+removes the services only the failed version declared.
+
+The stack's `env_files` and the `vars_file` inside the clone are restored from
+the same commit; files outside it are used as they are (ADR-0077).
 
 A successful rollback still returns an error wrapping `deploy.ErrRolledBack`
 (checked with `errors.Is`), which drives the `rolled_back` event status.
-Only the compose file is rolled back — env files and the global vars file
-are read in their current state.
 
 ## Consequences
 
 - A broken deploy self-heals to the previously running version; the run
-  still counts as failed so the state hashes are not updated and the next
-  push retries.
+  still counts as failed so the state hashes are not updated and the change
+  is held until a push, a retry or a revert (ADR-0062).
 - Rollback needs a previous commit; the very first deploy cannot roll back.
-- Env-file-only breakage is not covered by rollback (inputs are current).
+- A change to an env file outside the clone is not undone by a rollback.
