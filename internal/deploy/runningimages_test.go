@@ -5,8 +5,10 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
@@ -303,5 +305,39 @@ func TestRunningImages_ReadsWithTheStackEnvFiles(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("running images = %v, want %v", got, want)
+	}
+}
+
+// quietRecorder notes per compose read whether its stderr was marked quiet.
+type quietRecorder struct {
+	*recordingRunner
+	quiet []bool
+}
+
+func (q *quietRecorder) OutputEnv(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
+	q.quiet = append(q.quiet, command.QuietStderr(ctx))
+	return q.recordingRunner.OutputEnv(ctx, dir, env, name, args...)
+}
+
+// Compose repeats its warnings on every call, and these reads repeat every poll.
+func TestComposeJSONRead_KeepsStderrOutOfTheLog(t *testing.T) {
+	q := &quietRecorder{recordingRunner: &recordingRunner{outputFn: func(int, []string) ([]byte, error) { return []byte(realPSJSON), nil }}}
+	d := New(Config{Runner: q.recordingRunner, Outputter: q})
+
+	d.runningImages(context.Background(), newStackRun(config.Stack{Name: "web"}, t.TempDir(), nil))
+
+	if want := []bool{true, true}; !slices.Equal(q.quiet, want) {
+		t.Errorf("quiet marks of the ps and images reads = %v, want %v", q.quiet, want)
+	}
+}
+
+func TestComposeJSONRead_FailureNamesTheCause(t *testing.T) {
+	failure := &command.ExitError{Err: errFakeOutput, Tail: []string{"time=x level=warning", "Error: no such project"}}
+	r := &recordingRunner{outputFn: func(int, []string) ([]byte, error) { return nil, failure }}
+	d := New(Config{Runner: r, Outputter: r})
+
+	_, err := composeJSONRead[containerLine](context.Background(), d, newStackRun(config.Stack{Name: "web"}, t.TempDir(), nil), "ps")
+	if !errors.Is(err, errFakeOutput) || !strings.Contains(err.Error(), "Error: no such project") {
+		t.Errorf("err = %v, want the failure with its stderr cause", err)
 	}
 }

@@ -340,3 +340,63 @@ func TestShellRunner_CancelKillsGrandchildren(t *testing.T) {
 		})
 	}
 }
+
+// captureStderr points os.Stderr at a file while fn runs and returns what was written.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	f, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	prev := os.Stderr
+	os.Stderr = f
+	defer func() { os.Stderr = prev }()
+	fn()
+	written, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(written)
+}
+
+// A quiet read forwards no stderr, neither to the console nor to the sink; the unmarked call proves both are wired.
+func TestShellRunner_QuietStderrIsNotForwarded(t *testing.T) {
+	requireCommands(t, "sh")
+	const script = "echo data; echo warning >&2"
+
+	for _, tc := range []struct {
+		name       string
+		ctx        context.Context
+		wantStderr string
+		wantLines  int
+	}{
+		{"unmarked", context.Background(), "warning\n", 1},
+		{"quiet", WithQuietStderr(context.Background()), "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sink := &recordingSink{}
+			got := captureStderr(t, func() {
+				out, err := NewShellRunnerWithSink(0, sink).OutputEnv(tc.ctx, "", nil, "sh", "-c", script)
+				if err != nil || string(out) != "data\n" {
+					t.Errorf("OutputEnv = %q, %v; want the stdout and no error", out, err)
+				}
+			})
+			if got != tc.wantStderr {
+				t.Errorf("console stderr = %q, want %q", got, tc.wantStderr)
+			}
+			if lines := sink.all(); len(lines) != tc.wantLines {
+				t.Errorf("sink lines = %+v, want %d", lines, tc.wantLines)
+			}
+		})
+	}
+}
+
+func TestShellRunner_QuietFailureKeepsItsStderrTail(t *testing.T) {
+	requireCommands(t, "sh")
+
+	_, err := NewShellRunner(0).OutputEnv(WithQuietStderr(context.Background()), "", nil, "sh", "-c", "echo 'no such project' >&2; exit 1")
+	if got := StderrTail(err); !slices.Equal(got, []string{"no such project"}) {
+		t.Errorf("StderrTail = %q, want the stderr line of the failed quiet read", got)
+	}
+}

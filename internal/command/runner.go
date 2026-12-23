@@ -29,6 +29,19 @@ func stackFromContext(ctx context.Context) string {
 	return s
 }
 
+type quietContextKey struct{}
+
+// WithQuietStderr keeps the stderr of a repeated read out of the log and sink (ADR-0013); a failure still carries it in ExitError.Tail.
+func WithQuietStderr(ctx context.Context) context.Context {
+	return context.WithValue(ctx, quietContextKey{}, true)
+}
+
+// QuietStderr reports whether WithQuietStderr marked ctx.
+func QuietStderr(ctx context.Context) bool {
+	quiet, _ := ctx.Value(quietContextKey{}).(bool)
+	return quiet
+}
+
 // defaultWaitDelay force-closes pipes a grandchild holds open after the command exits.
 const defaultWaitDelay = 10 * time.Second
 
@@ -82,7 +95,7 @@ func (r ShellRunner) Run(ctx context.Context, dir string, env []string, name str
 	return &ExitError{Err: err, Tail: tail.snapshot()}
 }
 
-// Output returns a command's stdout; stderr goes to the log (and sink), and a failure is an *ExitError.
+// Output returns a command's stdout; stderr goes to the log (and sink) unless WithQuietStderr marked ctx, and a failure is an *ExitError.
 func (r ShellRunner) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
 	return r.OutputEnv(ctx, dir, nil, name, args...)
 }
@@ -99,11 +112,15 @@ func (r ShellRunner) OutputEnv(ctx context.Context, dir string, env []string, na
 	cmd.Env = env
 	tail := newTailSink(stderrTailLines)
 	tw := &lineWriter{sink: tail, cmd: name, stream: "stderr"}
-	cmd.Stderr = io.MultiWriter(os.Stderr, tw)
-	if r.sink != nil {
+	switch {
+	case QuietStderr(ctx):
+		cmd.Stderr = tw
+	case r.sink != nil:
 		ew := &lineWriter{sink: r.sink, cmd: name, stream: "stderr"}
 		defer func() { _ = ew.Close() }()
 		cmd.Stderr = io.MultiWriter(os.Stderr, ew, tw)
+	default:
+		cmd.Stderr = io.MultiWriter(os.Stderr, tw)
 	}
 	out, err := cmd.Output()
 	if err == nil {

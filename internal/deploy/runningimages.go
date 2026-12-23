@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
@@ -75,14 +76,15 @@ func (d *Deployer) runningImages(ctx context.Context, run stackRun) serviceImage
 }
 
 // composeJSONRead runs a `docker compose … --format json` read for the stack and parses it into T.
+// It repeats within one deploy, so compose's warnings stay out of the log; a failure names its cause instead.
 func composeJSONRead[T any](ctx context.Context, d *Deployer, run stackRun, args ...string) ([]T, error) {
 	dir, env, argv, err := d.composeCommand(run, args...)
 	if err != nil {
 		return nil, err
 	}
-	out, err := d.outputter.OutputEnv(ctx, dir, env, "docker", argv...)
+	out, err := d.outputter.OutputEnv(command.WithQuietStderr(ctx), dir, env, "docker", argv...)
 	if err != nil {
-		return nil, err
+		return nil, withFailureCause(err)
 	}
 	return parseComposeJSON[T](out)
 }

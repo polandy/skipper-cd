@@ -27,6 +27,10 @@ layer, which every deploy runs through.
   journald logging is unchanged.
 - `Output` tees stderr only: its stdout is data returned to the caller
   (e.g. `git show`), not log output.
+- A read that repeats within one deploy (`composeJSONRead`) marks its context
+  with `command.WithQuietStderr`: its stderr is neither printed nor teed,
+  because compose repeats the same warnings on every call. A failure keeps the
+  lines in `ExitError.Tail`, and its error names the cause.
 - The `cmd` attr carries the command name only (`docker`, `git`,
   `nixos-rebuild`) — full argv could leak tokens embedded in URLs or env.
 - The line writer's `Write` never returns an error and caps unterminated
