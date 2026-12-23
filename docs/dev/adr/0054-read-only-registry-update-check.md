@@ -61,7 +61,8 @@ the two forms the version chip already distinguishes:
    that newer image, so it records the running images too. A mismatch is advertised as *rebuilt*: `v3.1 ⇡ rebuilt` —
    the same-tag form the Deploys column already renders as `tag ↻`. It is
    skipped only when `in_major` answers already; a newer major version says
-   nothing about whether the running tag was rebuilt.
+   nothing about whether the running tag was rebuilt. If this check fails, a
+   major version already found still stands and is notified.
 
 ### How it talks to registries
 

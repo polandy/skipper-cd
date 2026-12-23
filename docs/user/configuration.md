@@ -872,7 +872,9 @@ skipper periodically asks each registry what it offers for the images your stack
 - `v3.1 ⇡ rebuilt` — the tag you run was republished upstream (its digest moved). This is the only check for non-version tags like `latest`.
 
 A newer major version is a separate fact: with `16.4` running and `16.6` and
-`17.2` upstream, skipper reports both. With `notify: true` each is sent once.
+`17.2` upstream, skipper finds both. The UI shows the newest tag only (`17.2`,
+also in place of `rebuilt`); the `16.6` update is announced only by
+notification, with `notify: true`. Each is then sent once.
 
 The expanded containers panel marks each affected service and shows when the registry was last asked. A counter in the header says how many stacks have an update; clicking it filters the Stacks view down to exactly those, and clicking it again clears the filter. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
 

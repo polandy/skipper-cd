@@ -165,10 +165,9 @@ func (c *Checker) RunOnce(ctx context.Context) {
 			key := stack + "/" + service
 			upd, digest, err := c.checkService(ctx, ref)
 			if err != nil {
-				// Skipped, and the dedup record survives, so an outage does not re-page on recovery.
+				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
 				failed[key] = true
-				continue
 			}
 			if upd == nil {
 				continue
@@ -247,7 +246,7 @@ func (c *Checker) adoptMajor(service string, facts []fact) bool {
 	return false
 }
 
-// checkService looks for newer same-shape tags and, without one inside the running major, for a moved digest; nil means no claim.
+// checkService looks for newer tags, else a moved digest; nil means no claim, and a major found stands beside an error.
 func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, digest string, err error) {
 	parsed, err := registry.ParseReference(ref)
 	if err != nil {
@@ -274,7 +273,7 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 
 	local, ok, err := c.localDigests(ctx, ref, parsed)
 	if err != nil {
-		return nil, "", err
+		return upd, "", err
 	}
 	if !ok {
 		// No local digest (locally built, or no Outputter): no truthful claim about a rebuild.
@@ -282,7 +281,7 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 	}
 	upstream, err := c.cfg.Registry.ManifestDigest(ctx, ref)
 	if err != nil {
-		return nil, "", err
+		return upd, "", err
 	}
 	if !slices.Contains(local, upstream) {
 		result.Rebuilt = true
