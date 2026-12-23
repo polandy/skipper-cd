@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske BC: the Stacks detail panel (UBC1-UBC14). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC16). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -339,6 +339,101 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     expect(rights.length).toBeGreaterThan(1);
     for (const r of rights) expect(r).toBeLessThanOrEqual(vw);
     expect(Math.max(...facts.map((f) => f.right))).toBeLessThanOrEqual(vw);
+  });
+  // UBC15 — Chromium reports no insets, so the test sets the tokens an installed app gets from env().
+  test('UBC15: header and sheet keep clear of the safe areas', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--safe-top', '59px');
+      document.documentElement.style.setProperty('--safe-bottom', '34px');
+    });
+    const top = (sel: string) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().top);
+    expect(await top('[data-testid="view-toggle"]')).toBeGreaterThanOrEqual(59);
+
+    await rosterRow(page, 'api').click();
+    await expect(panel(page, 'api')).toBeVisible();
+    expect(await top('[data-testid="detail-panel"] .dp-title')).toBeGreaterThanOrEqual(59);
+    const sheet = page.locator('[data-testid="detail-side"][data-detail-view="stacks"]');
+    expect(await sheet.evaluate((e) => getComputedStyle(e).paddingBottom)).toBe('34px');
+
+    // No sideways scrolling on a phone or tablet, with the detail open and on each view.
+    const sideways = () =>
+      page.evaluate(() => {
+        const root = document.documentElement;
+        const past = [...document.querySelectorAll<HTMLElement>('header *, main *')].filter(
+          (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > root.clientWidth + 0.5,
+        );
+        return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+      });
+    for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+      await page.setViewportSize(size);
+      expect(await sideways(), `detail at ${size.width}`).toEqual({ page: 0, past: [] });
+    }
+    await page.locator('[data-testid="detail-close"]').click();
+    for (const view of ['stacks', 'deploys', 'logs']) {
+      await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+      for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+        await page.setViewportSize(size);
+        expect(await sideways(), `${view} at ${size.width}`).toEqual({ page: 0, past: [] });
+      }
+    }
+  });
+});
+
+// UBC16 — a notched phone in landscape, then a desktop width for the side column.
+test.describe('Maske BC: the safe areas in landscape', () => {
+  test.use({
+    viewport: { width: 844, height: 390 },
+    seedTourSeen: false, // the tour notice fills the notice bar
+    startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY } },
+  });
+
+  test('UBC16: every surface keeps clear of the left, right, top and bottom insets', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await page.evaluate(() => {
+      const root = document.documentElement.style;
+      root.setProperty('--safe-top', '59px');
+      root.setProperty('--safe-right', '47px');
+      root.setProperty('--safe-bottom', '34px');
+      root.setProperty('--safe-left', '47px');
+    });
+    const box = (sel: string) =>
+      page.locator(sel).evaluate((e) => {
+        const b = e.getBoundingClientRect();
+        return { left: b.left, right: b.right };
+      });
+    const style = (sel: string, props: string[]) =>
+      page.locator(sel).evaluate((e, names) => names.map((n) => getComputedStyle(e).getPropertyValue(n)), props);
+    const sides = ['padding-right', 'padding-bottom', 'padding-left'];
+
+    expect((await box('header > :first-child')).left).toBeGreaterThanOrEqual(47);
+    expect((await box('header .status-area')).right).toBeLessThanOrEqual(844 - 47);
+    expect((await box('[data-testid="header-tour"] .notice-ico')).left).toBeGreaterThanOrEqual(47);
+    expect((await box('[data-testid="header-tour-dismiss"]')).right).toBeLessThanOrEqual(844 - 47);
+    expect(await style('main', sides)).toEqual(['47px', '34px', '47px']);
+
+    await page.locator('[data-testid="autosync-btn"]').click();
+    const drawer = '[data-testid="autosync-drawer"]';
+    await expect(page.locator(drawer)).toHaveAttribute('data-settled', 'true');
+    expect((await box(drawer)).right).toBeLessThanOrEqual(844 - 47);
+    expect(await style(drawer, ['top'])).toEqual(['115px']);
+    await page.keyboard.press('Escape');
+
+    await page.locator('[data-testid="view-toggle"] button[data-view="logs"]').click();
+    expect(await style('main', sides)).toEqual(['47px', '34px', '47px']);
+    await page.locator('[data-testid="log-fs"]').click();
+    await expect(page.locator('#log-view')).toHaveClass(/clog-fullscreen/);
+    expect(await style('#log-view', ['padding-top', ...sides])).toEqual(['59px', '47px', '34px', '47px']);
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await stacksBtn(page).click();
+    await rosterRow(page, 'api').click();
+    await expect(panel(page, 'api')).toBeVisible();
+    const column = '[data-testid="detail-side"][data-detail-view="stacks"]';
+    expect(await style(column, ['position', 'top', 'max-height'])).toEqual(['sticky', '127px', '727px']);
+    expect((await box(column)).right).toBeLessThanOrEqual(1280 - 47);
   });
 });
 
