@@ -68,9 +68,13 @@ Each entry is one `sh -c` command line run **through `command.Runner`**, so
 hooks get the log pipeline (ADR-0013), the per-command timeout budget, and the
 recording fakes in tests. This is the one deliberate `sh -c` in the codebase.
 The hook environment is the stack's deploy env (Invariant 6 precedence:
-`env_files` > `vars_file` > `os.Environ()`), plus `SKIPPER_STACK` and
-`SKIPPER_HOOK` (`pre_deploy`/`post_deploy`) so a shared backup script can branch
-on context. The working directory is the stack's effective project directory.
+`env_files` > `vars_file` > `os.Environ()`), plus `SKIPPER_STACK`,
+`SKIPPER_HOOK` (`pre_deploy`/`post_deploy`), `SKIPPER_COMMIT`,
+`SKIPPER_CHANGE_KINDS`, `SKIPPER_IMAGE_CHANGES` and `SKIPPER_UPDATE_LEVEL` so a
+shared backup script can branch on context. An image that can move unseen reads
+as `unclassifiable`, never as empty, so a script may skip on an empty level; the
+[spec](../deploy-hooks-spec.md#user-model) names the rules and the accepted
+limits. The working directory is the stack's effective project directory.
 
 **Hooks are excluded from change detection.** They are not hashed inputs
 (Invariant 2 is untouched) and, in stack-discovery mode, `hooks` is excluded

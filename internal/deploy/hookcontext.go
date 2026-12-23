@@ -1,0 +1,122 @@
+package deploy
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/imageref"
+	"gopkg.in/yaml.v3"
+)
+
+// Environment variables that tell a hook what the deploy changes (ADR-0038).
+const (
+	hookEnvCommit       = "SKIPPER_COMMIT"
+	hookEnvChangeKinds  = "SKIPPER_CHANGE_KINDS"
+	hookEnvImageChanges = "SKIPPER_IMAGE_CHANGES"
+	hookEnvUpdateLevel  = "SKIPPER_UPDATE_LEVEL"
+)
+
+// hookContextEnv describes the deploy to the stack's hooks; nil when it has none.
+func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) []string {
+	if len(run.stack.Hooks.PreDeploy)+len(run.stack.Hooks.PostDeploy) == 0 {
+		return nil
+	}
+	return []string{
+		hookEnvCommit + "=" + run.commit,
+		hookEnvChangeKinds + "=" + changeKinds(cs.fileChanges),
+		hookEnvImageChanges + "=" + imageChangeLines(cs.imageChanges),
+		hookEnvUpdateLevel + "=" + d.hookUpdateLevel(ctx, run.composePath, cf, cs, lastDeployedCommit, otherMayRun),
+	}
+}
+
+// changeKinds lists the distinct change kinds, sorted and comma-separated.
+func changeKinds(changes []events.FileChange) string {
+	kinds := make([]string, 0, len(changes))
+	for _, c := range changes {
+		kinds = append(kinds, c.Kind)
+	}
+	slices.Sort(kinds)
+	return strings.Join(slices.Compact(kinds), ",")
+}
+
+// imageChangeLines renders one "service=old->new" line per change; a side is empty for a new or removed service.
+func imageChangeLines(changes []events.ServiceImageChange) string {
+	lines := make([]string, 0, len(changes))
+	for _, c := range changes {
+		lines = append(lines, c.Service+"="+c.Old+"->"+c.New)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// hookUpdateLevel names the largest image step, or "" when no image can change.
+func (d *Deployer) hookUpdateLevel(ctx context.Context, composePath string, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) string {
+	level := imageref.LevelNone
+	for _, c := range cs.imageChanges {
+		step := imageref.Compare(c.Old, c.New)
+		if step == imageref.LevelNone { // a changed line must never read as no change
+			step = imageref.LevelUnknown
+		}
+		level = max(level, step)
+	}
+	switch {
+	case otherMayRun,
+		cf.hidesImages(),
+		len(cs.imageChanges) > 0 && cf.pullsFloatingTag(),
+		slices.Contains(cs.files, composePath) && d.deployedComposeHidImages(ctx, composePath, lastDeployedCommit):
+		level = imageref.LevelUnknown
+	}
+	if level == imageref.LevelNone {
+		return ""
+	}
+	return level.String()
+}
+
+// mayRunAnotherVersion reports containers that may not run the base commit's version, which the image lines compare with.
+func (s *persistedState) mayRunAnotherVersion(stack, base string) bool {
+	commits, recorded := s.PossiblyRunning[stack]
+	return recorded && !slices.Equal(commits, []string{base})
+}
+
+// hidesImages reports whether an image can move without an image: line showing it; true without a parse.
+func (cf *composeFile) hidesImages() bool {
+	if cf == nil || len(cf.Include) > 0 || len(cf.builtServices()) > 0 {
+		return true
+	}
+	for _, svc := range cf.Services {
+		// An unhashed .env can move an interpolated tag, so any deploy may.
+		if svc.Extends != nil || strings.Contains(svc.Image, "$") {
+			return true
+		}
+	}
+	return false
+}
+
+// pullsFloatingTag reports a pulled image whose tag is no version and not pinned by digest.
+func (cf *composeFile) pullsFloatingTag() bool {
+	return slices.ContainsFunc(cf.pullableServices(), func(service string) bool {
+		_, tag, digest := imageref.Split(cf.Services[service].Image)
+		_, versioned := imageref.ParseShape(tag)
+		return digest == "" && !versioned
+	})
+}
+
+// deployedComposeHidImages applies hidesImages to the previous revision, so a dropped include: or build: counts; true when unreadable.
+func (d *Deployer) deployedComposeHidImages(ctx context.Context, composePath, commit string) bool {
+	if d.commitReader == nil || commit == "" {
+		return true
+	}
+	content, err := d.commitReader.FileAtCommit(ctx, commit, composePath)
+	if err != nil {
+		slog.Debug("could not read the previously deployed compose file, reporting an unclassifiable update level", "file", composePath, "err", err)
+		return true
+	}
+	var previous composeFile
+	if err := yaml.Unmarshal(content, &previous.File); err != nil {
+		slog.Debug("could not parse the previously deployed compose file, reporting an unclassifiable update level", "file", composePath, "err", err)
+		return true
+	}
+	return previous.hidesImages()
+}
