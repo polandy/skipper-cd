@@ -34,7 +34,7 @@ func wantChange(t *testing.T, got Change, changed bool, want Change) {
 }
 
 func published(since int, items []Item) Change {
-	return Change{Stack: "web", Deviation: &Deviation{Since: at(since), Items: items}}
+	return Change{Stack: "web", Deviation: &Deviation{Since: at(since), Items: items, RecordedAt: applied}}
 }
 
 // raised is a tracker with setA published since minute 2.
@@ -51,7 +51,7 @@ func raised(t *testing.T) *Tracker {
 func TestTracker_RaisesOnTheSecondPoll(t *testing.T) {
 	tr := raised(t)
 
-	want := map[string]Deviation{"web": {Since: at(2), Items: setA}}
+	want := map[string]Deviation{"web": {Since: at(2), Items: setA, RecordedAt: applied}}
 	if got := tr.Current(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Current() = %+v, want %+v", got, want)
 	}
@@ -102,7 +102,9 @@ func TestTracker_ApplyClearsAtOnce(t *testing.T) {
 	c, ok = tr.Observe("web", at(10), setA, false, at(12))
 	quiet(t, c, ok)
 	c, ok = tr.Observe("web", at(10), setA, false, at(13))
-	wantChange(t, c, ok, published(13, setA))
+	want := published(13, setA)
+	want.Deviation.RecordedAt = at(10)
+	wantChange(t, c, ok, want)
 }
 
 func TestTracker_ApplyDropsTheCandidate(t *testing.T) {
@@ -116,7 +118,9 @@ func TestTracker_ApplyDropsTheCandidate(t *testing.T) {
 	quiet(t, c, ok)
 	c, ok = tr.Observe("web", at(10), setA, false, at(13))
 
-	wantChange(t, c, ok, published(13, setA))
+	want := published(13, setA)
+	want.Deviation.RecordedAt = at(10)
+	wantChange(t, c, ok, want)
 }
 
 func TestTracker_SkipKeepsTheCount(t *testing.T) {
@@ -132,7 +136,7 @@ func TestTracker_SkipKeepsTheCount(t *testing.T) {
 }
 
 func TestTracker_SeededReportsNoChangeForTheSameSet(t *testing.T) {
-	seed := map[string]Deviation{"web": {Since: at(0), Items: setA}}
+	seed := map[string]Deviation{"web": {Since: at(0), Items: setA, RecordedAt: applied}}
 	tr := NewTracker(seed)
 
 	for i := range 3 {
@@ -141,6 +145,19 @@ func TestTracker_SeededReportsNoChangeForTheSameSet(t *testing.T) {
 	}
 	if got := tr.Current(); !reflect.DeepEqual(got, seed) {
 		t.Errorf("Current() = %+v, want %+v", got, seed)
+	}
+}
+
+func TestTracker_SeededSeesAnApplyBeforeItsFirstPoll(t *testing.T) {
+	// A partial baseline has no recordedAt.
+	for name, recorded := range map[string]time.Time{"recorded": applied, "partial": {}} {
+		t.Run(name, func(t *testing.T) {
+			tr := NewTracker(map[string]Deviation{"web": {Since: at(0), Items: setA, RecordedAt: recorded}})
+
+			c, ok := tr.Observe("web", at(10), setA, false, at(11))
+
+			wantChange(t, c, ok, Change{Stack: "web", ByApply: true})
+		})
 	}
 }
 

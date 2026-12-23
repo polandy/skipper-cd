@@ -33,6 +33,7 @@ func ctr(service, name string, edit ...func(*Container)) Container {
 func image(ref string) func(*Container)  { return func(c *Container) { c.Image = ref } }
 func imageID(id string) func(*Container) { return func(c *Container) { c.ImageID = id } }
 func hash(h string) func(*Container)     { return func(c *Container) { c.ConfigHash = h } }
+func state(s string) func(*Container)    { return func(c *Container) { c.State = s } }
 
 func base(edit ...func(*Service)) Baseline {
 	s := svc()
@@ -118,7 +119,7 @@ func TestCompare(t *testing.T) {
 			}},
 		},
 		{
-			name: "cpus with two decimals", base: base(), running: app(func(c *Container) { c.NanoCPUs = 1_250_000_000 }),
+			name: "cpus above one", base: base(), running: app(func(c *Container) { c.NanoCPUs = 1_250_000_000 }),
 			want: []Item{{
 				Service: "app", Kind: KindLimits, Stays: true,
 				Deployed: "restart always, memory 1048576, cpus 0.5",
@@ -139,6 +140,23 @@ func TestCompare(t *testing.T) {
 		},
 		{name: "empty baseline", base: Baseline{}, running: app()},
 		{name: "no running container", base: base(), running: nil},
+		{
+			name: "only stopped containers", base: withDB(base()),
+			running: []Container{ctr("app", "s-app-1", hash("h2"), state("exited"))},
+		},
+		{
+			name: "one running container beside a stopped one", base: withDB(base()),
+			running: []Container{ctr("app", "s-app-1", hash("h2"), state("exited")), db},
+			want:    settings,
+		},
+		{
+			name: "cpus are not rounded", base: base(), running: app(func(c *Container) { c.NanoCPUs = 501_000_000 }),
+			want: []Item{{
+				Service: "app", Kind: KindLimits, Stays: true,
+				Deployed: "restart always, memory 1048576, cpus 0.5",
+				Running:  "restart always, memory 1048576, cpus 0.501",
+			}},
+		},
 		{name: "partial ignores settings", base: partial(base()), running: app(hash("h2"))},
 		{name: "partial sees another image id", base: partial(base()), running: app(imageID(newID)), want: newBuild},
 		{name: "partial ignores extra and missing", base: partial(withDB(base())), running: []Container{db, ctr("tool", "s-tool-1")}},

@@ -25,7 +25,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 
 func TestStore_RoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "deviation.yaml")
-	want := map[string]Deviation{"web": {Since: at(1), Items: []Item{
+	want := map[string]Deviation{"web": {Since: at(1), RecordedAt: at(0), Items: []Item{
 		{Service: "app", Kind: KindNetworks, Deployed: "a", Running: "a, b", Stays: true},
 	}}}
 	logged := captureLog(t)
