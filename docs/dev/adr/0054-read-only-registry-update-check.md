@@ -47,8 +47,9 @@ the two forms the version chip already distinguishes:
    `*-alpine`). Two facts are kept apart: the highest newer tag with the running
    tag's first component (`in_major`, the update one can apply) and the highest
    newer tag overall (`latest`, a major version when it differs). `level` names
-   the step: patch, minor or major. The UI shows `latest`:
-   `1.22.3 ⇡ 1.22.6`. Cross-shape suggestions (`latest`, a different variant
+   the step: patch, minor or major. The UI leads with
+   `in_major` (`1.22.3 ⇡ 1.22.6`) and shows a newer major as a second, dimmed
+   fact. Cross-shape suggestions (`latest`, a different variant
    suffix, more/fewer components) are never made — a wrong upgrade hint is
    worse than none. A first component of 1000 or more is a year, a date or a
    build number: it compares only with a first component of the same length, so

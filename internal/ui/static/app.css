@@ -1304,7 +1304,10 @@
     display: inline-flex; align-items: center; gap: var(--sp-1);
     color: var(--queued-text); font-weight: 600;
   }
-  .tag-delta:has(.td-upd) {
+  /* A newer major version is a second, dimmed fact: it does not tint the chip, and a row that names a nearer update leaves it to the panel. */
+  .tag-delta .td-upd[data-level="major"] { color: var(--text-muted); font-weight: 500; }
+  .roster-row .td-upd ~ .td-upd[data-level="major"] { display: none; }
+  .tag-delta:has(.td-upd:not([data-level="major"])) {
     background: var(--queued-dim);
     border-color: color-mix(in srgb, var(--queued) 30%, transparent);
   }
@@ -2835,6 +2838,9 @@
   }
 
   @media (max-width: 700px) {
+    /* A failed update check makes the head text longer than a phone line. */
+    .health-panel .health-panel-head { flex-wrap: wrap; }
+    .health-panel .hp-head-check { white-space: normal; }
     header { padding: var(--safe-top) var(--sp-4) 0; height: calc(48px + var(--safe-top)); }
 
     /* Fixed counts from the header (its backdrop-filter), so the popover spans the screen below it. */

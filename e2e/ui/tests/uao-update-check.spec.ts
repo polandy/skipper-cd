@@ -125,7 +125,7 @@ test('UAO1: a roster row chip carries the amber marker for a newer tag', async (
   const chip = versionCell(page, 'gitea').locator('.tag-delta');
   await expect(chip.locator('.td-upd')).toHaveText('⇡1.22.6');
   await expect(chip.locator('.td-cur')).toHaveText('1.22.3');
-  await expect(chip).toHaveAttribute('title', /upstream 1\.22\.6 available/);
+  await expect(chip).toHaveAttribute('title', /upstream patch update 1\.22\.6 available/);
 });
 
 // UAO2 — the containers panel marks the service and its head sums up the updates.
@@ -194,4 +194,13 @@ test('UAO6: a failed check is named in the panel head', async ({ page, skipper }
     await page.setViewportSize(size);
     expect(await overflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
   }
+  // The head's longest text needs an earlier good check, which the stub cannot stage: render it in place.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(() => {
+    const w = window as unknown as { updateCheckMetaHTML: (...args: unknown[]) => string };
+    const good = new Date(Date.now() - 95 * 3_600_000).toISOString();
+    document.querySelector('[data-testid="update-check-meta"]')!.outerHTML = w.updateCheckMetaHTML(12, '', Date.now(), { app: good });
+  });
+  await expect(page.locator('[data-testid="update-check-meta"]')).toContainText('last result from');
+  expect(await overflow(page), 'longest head text').toEqual({ page: 0, past: [] });
 });

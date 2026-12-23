@@ -929,9 +929,10 @@ skipper periodically asks each registry what it offers for the images your stack
 - `v3.1 ⇡ rebuilt` — the tag you run was republished upstream (its digest moved). This is the only check for non-version tags like `latest`.
 
 A newer major version is a separate fact: with `16.4` running and `16.6` and
-`17.2` upstream, skipper finds both. The UI shows the newest tag only (`17.2`,
-also in place of `rebuilt`); the `16.6` update is announced only by
-notification, with `notify: true`. Each is then sent once.
+`17.2` upstream, skipper finds both. The UI leads with the update one can apply
+(`16.6`, or `rebuilt`); the major is shown dimmed, as `⇡ major 17.2`. A Stacks
+row shows the major only when it is the sole update; the containers panel shows
+both. With `notify: true` each is sent once.
 
 The expanded containers panel marks each affected service and shows when the registry was last asked. A counter in the header says how many stacks have an update; clicking it filters the Stacks view down to exactly those, and clicking it again clears the filter. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
 
@@ -945,7 +946,7 @@ update_check:
 - After a deploy that changed what runs, the check re-runs immediately, so an applied update's marker clears right away.
 - Registry credentials come from the host's docker config (`docker login`) — the same ones your pulls use. Public images need none.
 - Each registry request times out after 15 seconds and reads at most 4 MiB. A registry may hand the check only to its own host or domain: a pagination link to another host, or a token server outside the registry's domain (e.g. `auth.docker.io` for Docker Hub is fine) or not on HTTPS, fails that image's check instead of being followed. A repository with more than 10 pages of tags fails its check.
-- When a check fails, skipper keeps that service's last result until the next good check or the next image change, and logs the reason.
+- When a check fails, skipper keeps that service's last result until the next good check or the next image change, and logs the reason; the containers panel then says `check failed, last result from …` (or `check failed, no result yet`).
 - Locally-built images (`build:`) and stacks with nothing running are skipped. A per-stack `update_check: false` opts a stack out.
 - The check is read-only: applying an update is still a git commit — a tag bump by hand, or a [Renovate](#keeping-images-up-to-date) PR.
 

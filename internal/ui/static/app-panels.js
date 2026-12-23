@@ -298,6 +298,7 @@ App.panels = (function () {
       Object.keys(upd).length,
       (updatesFor(host) || {}).checked_at,
       Date.now(),
+      ((updatesFor(host) || {}).failed || {})[stack],
     );
     const head =
       `<div class="health-panel-head">` +
