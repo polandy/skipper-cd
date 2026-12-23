@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
+import type { Skipper } from '../fixtures/harness';
 
 // Maske G: Deploys stack search. See docs/dev/e2e-tests.md §4.8.
 // Three startup deploys give three rows to filter; the filter is purely client-side.
@@ -88,4 +89,73 @@ test('UG3: the mobile popover "Search stacks" row reveals and focuses the filter
   await expect(row(page, 'db')).toBeVisible();
   await expect(row(page, 'web')).toBeHidden();
   await expect(row(page, 'api')).toBeHidden();
+});
+
+const commitId = (page: Page, stack: string) =>
+  row(page, stack).first().locator('[data-testid="row-sha"]');
+
+// A startup deploy records no commit, so each stack gets its own push.
+async function pushEach(page: Page, skipper: Skipper): Promise<void> {
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(rows(page)).toHaveCount(3);
+  for (const [i, stack] of ['web', 'api'].entries()) {
+    skipper.setStackImage(stack, '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(rows(page)).toHaveCount(4 + i);
+    await expect(row(page, stack).first()).toHaveAttribute('data-status', 'success');
+  }
+}
+
+test('UG4: a deploy row shows its commit id without being opened', async ({ page, skipper }) => {
+  await pushEach(page, skipper);
+  await expect(commitId(page, 'web')).toHaveText(/^[0-9a-f]{7}$/);
+  await expect(commitId(page, 'api')).toHaveText(/^[0-9a-f]{7}$/);
+  await expect(page.locator('[data-testid="detail-panel"]')).toHaveCount(0);
+
+  // The replayed history carries the commit too.
+  const live = await commitId(page, 'web').textContent();
+  await page.reload();
+  await expect(rows(page)).toHaveCount(5);
+  await expect(commitId(page, 'web')).toHaveText(live!);
+
+  for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+    await page.setViewportSize(size);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const root = document.documentElement;
+          const past = [...document.querySelectorAll('[data-testid="deploys-table"] *')].filter(
+            (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+          );
+          return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+        }),
+      )
+      .toEqual({ page: 0, past: [] });
+  }
+});
+
+test('UG5: typing the first 7 characters of a commit leaves exactly that deploy', async ({
+  page,
+  skipper,
+}) => {
+  await pushEach(page, skipper);
+  const sha = await commitId(page, 'web').textContent();
+  expect(sha).toMatch(/^[0-9a-f]{7}$/);
+
+  await page.locator('[data-testid="stack-search-btn"]').click();
+  await expect(input(page)).toHaveAttribute('placeholder', 'Search stack or commit id');
+  await input(page).fill(sha!);
+  await expect(visibleRows(page)).toHaveCount(1);
+  await expect(visibleRows(page)).toHaveAttribute('data-stack', 'web');
+});
+
+test('UG6: an unknown commit id shows the no-match state', async ({ page, skipper }) => {
+  await pushEach(page, skipper);
+  // A commit id is 40 hex digits of a SHA-1, so 41 of them name none.
+  const unknown = '0'.repeat(41);
+
+  await page.locator('[data-testid="stack-search-btn"]').click();
+  await input(page).fill(unknown);
+  await expect(visibleRows(page)).toHaveCount(0);
+  await expect(emptyNote(page).locator('.empty-main')).toHaveText(`Nothing matches “${unknown}”.`);
 });
