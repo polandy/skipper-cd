@@ -230,8 +230,9 @@ fake-based convention.
 
 This ADR names three statuses (`success`, `failed`, `rolled_back`) and calls the
 default "all three". `rolled_back_unhealthy` (ADR-0022) and `heal_exhausted`
-(ADR-0029) belong to the set too, so the default is five. `removed` (ADR-0036)
-is notifiable only for a target whose `on:` lists it.
+(ADR-0029) belong to the set too, and so does the opt-in `removed` (ADR-0036),
+which makes six. The default stays the other five; `removed` is notified only to
+a target whose `on:` lists it.
 
 The `heal_exhausted` addition was only half-wired, and the shape of the gap is
 the point. `heal_exhausted` was added to the config vocabulary (`NotifyOnHealExhausted`, in
