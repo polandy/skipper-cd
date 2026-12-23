@@ -1307,6 +1307,8 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
   field's width nor the select's position.
 - **UR24 — Running deploy.** While a stack's `up` is held, the chips count it
   under `Waiting`; after it ends, under `Healthy` again.
+- **UR25 — Focus across a rebuild.** A run rebuilds the roster rows; keyboard
+  focus stays on the same stack's row.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -3081,6 +3083,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR22** | an unknown stored sort value falls back to Trouble first | `ur-roster.spec.ts` |
 | **UR23** | typing changes neither the field width nor the select position | `ur-roster.spec.ts` |
 | **UR24** | a running deploy moves its stack to Waiting and back | `ur-roster.spec.ts` |
+| **UR25** | keyboard focus stays on its row when the roster is rebuilt | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |

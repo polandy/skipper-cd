@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske R: Stacks roster view (docs/dev/stack-roster-spec.md, docs/dev/ui-design-concept.md). See docs/dev/e2e-tests.md §4.19.
-// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13, UR24), the always-shown search, sort and fit (UR14-UR23). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
+// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13, UR24), the always-shown search, sort and fit (UR14-UR23), focus across a rebuild (UR25). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
@@ -575,6 +575,20 @@ test.describe('a running deploy without health polls', () => {
     await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
     await expect(chip(page, 'wait')).toHaveCount(0);
   });
+});
+
+// UR25 — a run republishes the roster and rebuilds the rows under the keyboard user.
+test('UR25: keyboard focus stays on its row when the roster is rebuilt', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  const toggle = row(page, 'web').locator('.row-toggle');
+  await toggle.focus();
+  const before = await toggle.elementHandle();
+
+  skipper.setStackImage('api', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await page.waitForFunction((el) => !el!.isConnected, before);
+  await expect(toggle).toBeFocused();
 });
 
 // UR23 — the clear button and the count have their room before they show.
