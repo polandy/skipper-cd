@@ -49,7 +49,9 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 
 	slog.Info("self-heal: restoring stack to its deployed version", "stack", stack.Name, "drift", len(drift), "restored_from", commit)
 	// A plain up — no readiness wait/health gate, no rollback (see the doc comment).
-	if err := d.healUp(ctx, run, state); err != nil {
+	err = d.healUp(ctx, run, state)
+	d.recordHealedImages(ctx, run, state)
+	if err != nil {
 		return true, fmt.Errorf("self-heal up %q: %w", stack.Name, err)
 	}
 	metrics.LastDeployTimestamp.WithLabelValues(stack.Name).Set(float64(time.Now().Unix()))
@@ -68,6 +70,18 @@ func (d *Deployer) healUp(ctx context.Context, run stackRun, state *persistedSta
 		slog.Error("could not save deploy state", "err", err)
 	}
 	return upErr
+}
+
+// recordHealedImages records what runs after a heal up, even a failed one: it may have started a newer local image (ADR-0054).
+func (d *Deployer) recordHealedImages(ctx context.Context, run stackRun, state *persistedState) {
+	running := d.runningImages(ctx, run)
+	if len(running) == 0 {
+		return
+	}
+	state.recordRunningImages(run.stack.Name, running)
+	if err := saveDeployState(d.stateDir, state); err != nil {
+		slog.Error("could not save the running images after self-heal", "stack", run.stack.Name, "err", err)
+	}
 }
 
 // deployedVersionRun returns the run that applies the recorded version; commit is the restored compose file's base, empty when the clone is used as is.

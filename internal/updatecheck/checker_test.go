@@ -104,7 +104,7 @@ func TestRunOnce_RebuiltViaDigestForFloatingTag(t *testing.T) {
 		digests: map[string]string{"traefik:v3.1@40c2d6f1d8f0": "sha256:new"},
 	}
 	out := &fakeInspector{repoDigests: map[string]string{
-		"traefik:v3.1": `["traefik@sha256:old"]`,
+		"40c2d6f1d8f0": `["traefik@sha256:old"]`,
 	}}
 	c := New(testConfig(map[string]map[string]string{
 		"proxy": {"traefik": "traefik:v3.1@40c2d6f1d8f0"},
@@ -117,8 +117,22 @@ func TestRunOnce_RebuiltViaDigestForFloatingTag(t *testing.T) {
 	if got != want {
 		t.Errorf("update = %+v, want %+v", got, want)
 	}
-	if len(out.calls) != 1 || out.calls[0][len(out.calls[0])-1] != "traefik:v3.1" {
+	if len(out.calls) != 1 || out.calls[0][len(out.calls[0])-1] != "40c2d6f1d8f0" {
 		t.Errorf("inspect calls = %v", out.calls)
+	}
+}
+
+func TestRunOnce_RepulledTagIsRebuiltWhileTheOldImageRuns(t *testing.T) {
+	const ref = "traefik:v3.1@40c2d6f1d8f0"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"v3.1"}}, digests: map[string]string{ref: "sha256:new"}}
+	out := &fakeInspector{repoDigests: map[string]string{
+		"traefik:v3.1": `["traefik@sha256:new"]`,
+		"40c2d6f1d8f0": `["traefik@sha256:old"]`,
+	}}
+	c := New(testConfig(map[string]map[string]string{"proxy": {"traefik": ref}}, reg, out))
+	c.RunOnce(context.Background())
+	if got, want := c.Snapshot().Stacks["proxy"]["traefik"], (ServiceUpdate{Running: "v3.1", Rebuilt: true}); got != want {
+		t.Errorf("update = %+v, want %+v", got, want)
 	}
 }
 
@@ -128,7 +142,7 @@ func TestRunOnce_UpToDateYieldsNoEntry(t *testing.T) {
 		digests: map[string]string{"traefik:v3.1@40c2d6f1d8f0": "sha256:same"},
 	}
 	out := &fakeInspector{repoDigests: map[string]string{
-		"traefik:v3.1": `["traefik@sha256:same"]`,
+		"40c2d6f1d8f0": `["traefik@sha256:same"]`,
 	}}
 	c := New(testConfig(map[string]map[string]string{
 		"proxy": {"traefik": "traefik:v3.1@40c2d6f1d8f0"},
@@ -169,7 +183,7 @@ func TestRunOnce_NonVersionTagSkipsTagListing(t *testing.T) {
 		digests: map[string]string{"redis:latest@40c2d6f1d8f0": "sha256:new"},
 	}
 	out := &fakeInspector{repoDigests: map[string]string{
-		"redis:latest": `["redis@sha256:old"]`,
+		"40c2d6f1d8f0": `["redis@sha256:old"]`,
 	}}
 	c := New(testConfig(map[string]map[string]string{
 		"cache": {"redis": "redis:latest@40c2d6f1d8f0"},
@@ -187,7 +201,7 @@ func TestRunOnce_NonVersionTagSkipsTagListing(t *testing.T) {
 
 func TestRunOnce_LocallyBuiltImageIsSkipped(t *testing.T) {
 	reg := &fakeRegistry{}
-	out := &fakeInspector{repoDigests: map[string]string{"myapp:latest": `[]`}}
+	out := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `[]`}}
 	c := New(testConfig(map[string]map[string]string{
 		"app": {"web": "myapp:latest@40c2d6f1d8f0"},
 	}, reg, out))
@@ -433,7 +447,7 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 		return errors.As(err, &syntaxErr)
 	}
 	isAnyErr := func(err error) bool { return err != nil }
-	inspectable := &fakeInspector{repoDigests: map[string]string{"redis:latest": `["redis@sha256:old"]`}}
+	inspectable := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `["redis@sha256:old"]`}}
 
 	tests := []struct {
 		name            string
@@ -488,7 +502,7 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 			name:      "unparseable inspect output errors",
 			ref:       "redis:latest@40c2d6f1d8f0",
 			registry:  &fakeRegistry{},
-			outputter: &fakeInspector{repoDigests: map[string]string{"redis:latest": "not-json"}},
+			outputter: &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": "not-json"}},
 			wantErr:   isSyntaxErr,
 		},
 	}

@@ -697,3 +697,19 @@ func TestNextPageURL_UnparsablePageURLFails(t *testing.T) {
 		t.Fatal("expected an error for an unparsable page URL")
 	}
 }
+
+func TestTags_ListBeyondThePageLimitIsAnError(t *testing.T) {
+	requests := 0
+	c := New(doerFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		return fakeResp(http.StatusOK, http.Header{"Link": {`</v2/app/tags/list?last=1.0>; rel="next"`}}, `{"tags":["1.0"]}`), nil
+	}), nil)
+	c.scheme = "http"
+	tags, err := c.Tags(context.Background(), "registry.example.com/app:1.0")
+	if !errors.Is(err, errTooManyTagPages) || tags != nil {
+		t.Fatalf("Tags = %v, %v; want errTooManyTagPages", tags, err)
+	}
+	if requests != maxTagsPages {
+		t.Errorf("requests = %d, want %d", requests, maxTagsPages)
+	}
+}

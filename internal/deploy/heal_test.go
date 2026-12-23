@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,6 +94,37 @@ func TestHealStack_RunsCorrectiveUpWithoutClaimingRecovery(t *testing.T) {
 	// The healed event waits for EmitHealed; the recorded up above is the positive signal that the heal ran.
 	if len(got) != 0 {
 		t.Fatalf("HealStack must not emit an event of its own, got %+v", got)
+	}
+}
+
+// A heal up can start a newer local image, and the update check reads this record (ADR-0054).
+func TestHealStack_RecordsTheImagesRunningAfterTheUp(t *testing.T) {
+	for name, upFails := range map[string]bool{"up succeeds": false, "up fails part way": true} {
+		t.Run(name, func(t *testing.T) {
+			r := &recordingRunner{outputFn: outputComposeReads(
+				`[{"Name":"web-app-1","Service":"app","Image":"nginx:1.25"}]`,
+				`[{"ContainerName":"web-app-1","ID":"sha256:aaaabbbbcccc"}]`,
+			)}
+			if upFails {
+				r.errOnCommand = "up"
+			}
+			d := New(Config{Runner: r, Outputter: r, StateDir: t.TempDir()})
+			cfg := healConfig(t, "web")
+			recordDeployed(t, d, cfg, "web", "v1")
+
+			if _, err := d.HealStack(context.Background(), cfg, "web", nil); (err != nil) != upFails {
+				t.Fatalf("HealStack error = %v, want failure %v", err, upFails)
+			}
+
+			state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := serviceImageByName{"app": "nginx:1.25@aaaabbbbcccc"}
+			if got := state.RunningImages["web"]; !maps.Equal(got, want) {
+				t.Errorf("running images = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

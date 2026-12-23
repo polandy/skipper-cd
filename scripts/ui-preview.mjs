@@ -498,6 +498,7 @@ setHealth('gitea', [
 ]);
 
 // Update-check data (ADR-0054); nextcloud's local digest differs from the registry's, so it reads rebuilt.
+const NEXTCLOUD_IMAGE_ID = '62e4f8f3faf2';
 writeFileSync(
   join(healthDir, 'gitea-images.json'),
   JSON.stringify([
@@ -508,11 +509,11 @@ writeFileSync(
 writeFileSync(
   join(healthDir, 'nextcloud-images.json'),
   JSON.stringify([
-    { ContainerName: 'nextcloud-app-1', ID: 'sha256:62e4f8f3faf2cccccccccccccccccccccccccccccccccccccccccccccccccccc' },
+    { ContainerName: 'nextcloud-app-1', ID: `sha256:${NEXTCLOUD_IMAGE_ID}${'c'.repeat(52)}` },
   ]),
 );
 writeFileSync(
-  join(healthDir, `rd-${`${regHost}/nextcloud:30.0.2`.replace(/[/:]/g, '_')}.json`),
+  join(healthDir, `rd-${NEXTCLOUD_IMAGE_ID}.json`),
   JSON.stringify([`${regHost}/nextcloud@sha256:1010101010101010101010101010101010101010101010101010101010101010`]),
 );
 

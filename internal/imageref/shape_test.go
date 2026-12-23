@@ -108,6 +108,60 @@ func TestNewerTag_SameShapeOnly(t *testing.T) {
 			tags:    []string{"35-ghostscript", "35-apache", "35"},
 			want:    "35-ghostscript",
 		},
+		{
+			name:    "number date is not a version",
+			running: "3",
+			tags:    []string{"3", "20240807"},
+			want:    "",
+		},
+		{
+			name:    "dotted date is not a version",
+			running: "4.0.1",
+			tags:    []string{"4.0.1", "2021.12.1"},
+			want:    "",
+		},
+		{
+			name:    "build number is not a version",
+			running: "2",
+			tags:    []string{"9481273"},
+			want:    "",
+		},
+		{
+			name:    "date tag does not hide the real update",
+			running: "4.0.1",
+			tags:    []string{"4.0.2", "2021.12.1"},
+			want:    "4.0.2",
+		},
+		{
+			name:    "year does not suggest a date",
+			running: "2024",
+			tags:    []string{"2025", "20240807"},
+			want:    "2025",
+		},
+		{
+			name:    "calendar versions still compare",
+			running: "2024.11.1",
+			tags:    []string{"2024.12.0"},
+			want:    "2024.12.0",
+		},
+		{
+			name:    "dates still compare",
+			running: "20240807",
+			tags:    []string{"20240901"},
+			want:    "20240901",
+		},
+		{
+			name:    "below 1000 the digit count is free",
+			running: "99",
+			tags:    []string{"999"},
+			want:    "999",
+		},
+		{
+			name:    "1000 is read as a date or build number",
+			running: "999",
+			tags:    []string{"1000"},
+			want:    "",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
