@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -143,5 +144,59 @@ func TestIsBlockedReason(t *testing.T) {
 		if got := IsBlockedReason(reason); got != want {
 			t.Errorf("IsBlockedReason(%q) = %v, want %v", reason, got, want)
 		}
+	}
+}
+
+func TestLastRun_NewerStateFileIsAConfigAbort(t *testing.T) {
+	stateDir := t.TempDir()
+	writeRawState(t, stateDir, "version: 99\n")
+	d := New(Config{Runner: &recordingRunner{}, CommitReader: &fakeCommitReader{head: "c1"}, StateDir: stateDir})
+
+	d.DeployAllStacks(context.Background(), healConfig(t, "a"))
+
+	assertLastRun(t, d, RunResult{Head: "c1", AbortedBy: ConfigStateKey})
+}
+
+func TestLastRun_NixOSPhase(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		fails, shutdown bool
+		want            RunResult
+		reported        bool
+		bases           map[string]string
+	}{
+		{name: "rebuilt, no base for _nixos", want: RunResult{Head: "c1"}, reported: true, bases: map[string]string{"a": "c1"}},
+		{name: "failed", fails: true, want: RunResult{Head: "c1", AbortedBy: NixosStateKey}, reported: true},
+		{name: "shutdown during the rebuild", fails: true, shutdown: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shutdownCtx, requestShutdown := context.WithCancel(context.Background())
+			defer requestShutdown()
+			cfg := healConfig(t, "a")
+			writeFile(t, filepath.Join(cfg.StacksBaseDir, "flake.nix"), "{ }")
+			enabled := true
+			cfg.NixOSRebuild = &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles}
+			r := &recordingRunner{}
+			r.failFn = func(_ string, args []string) error {
+				if tc.shutdown {
+					requestShutdown()
+				}
+				if tc.fails && !slices.Contains(args, "compose") {
+					return errors.New("rebuild failed")
+				}
+				return nil
+			}
+			d := New(Config{Runner: r, Outputter: r, CommitReader: &fakeCommitReader{head: "c1"}, RepoDir: cfg.StacksBaseDir, StateDir: t.TempDir(), ShutdownCtx: shutdownCtx})
+
+			d.DeployAllStacks(context.Background(), cfg)
+
+			if len(r.calls) == 0 {
+				t.Fatal("no command ran; the rebuild did not start")
+			}
+			if got, ok := d.LastRun(); ok != tc.reported || got != tc.want {
+				t.Errorf("LastRun() = %+v, %v; want %+v, %v", got, ok, tc.want, tc.reported)
+			}
+			assertCommitBases(t, d, tc.bases)
+		})
 	}
 }
