@@ -21,12 +21,13 @@ const (
 
 // Sources of untrusted text, which a client must read as data only.
 const (
-	srcError         = "deploy_error"
-	srcCommitSubject = "commit_subject"
-	srcCommitAuthor  = "commit_author"
-	srcDiff          = "diff"
-	srcSkipperLog    = "skipper_log"
-	srcContainerLog  = "container_log"
+	srcError          = "deploy_error"
+	srcCommitSubject  = "commit_subject"
+	srcCommitAuthor   = "commit_author"
+	srcDiff           = "diff"
+	srcSkipperLog     = "skipper_log"
+	srcContainerLog   = "container_log"
+	srcContainerState = "container_state"
 )
 
 // ansiSeq matches CSI and OSC terminal escape sequences.
