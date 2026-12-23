@@ -12,6 +12,11 @@ The update check, peers, prettylog and icon refresh are periphery: they get
 bug fixes only, no new features. The peers fan-in no longer falls back to the
 legacy `/api/audit` route; it reads `/api/v1/audit` only.
 
+One exception: the update check may tell an applicable update from a major
+version, show that level and a failed check in the UI, and take per-service
+limits (`ignore`, `max`) from the host config. A result that mixes a patch with
+a migration was not usable. Everything else about it stays frozen.
+
 ## When the event history is written
 
 `events.History` keeps in-flight phase events (`deploying` and the like) in memory
@@ -49,9 +54,9 @@ event first. No refactor is done ahead of that feature.
 - `internal/sse` — what every long-lived event stream shares: one bounded flush (`Flush`, `WriteTimeout`), so a client that stopped reading cannot hold a stream open
 - `internal/metrics` — Prometheus metrics
 - `internal/roster` — builds the Stacks-view inventory (discovered/host stack set + last audit outcome per stack) and owns the `stacks` SSE snapshot that wraps it (`State`/`BuildState`/`RepoRef` in state.go); pure (docs/dev/stack-roster-spec.md)
-- `internal/imageref` — what an image reference says about its version: the reference split (name/tag/digest), the conservative same-shape tag parser (`ParseShape`/`NewerTag`) the update check matches with, and the update level between two references (`Compare`: digest/patch/minor/major/unclassifiable) the `rollback: patch_only` gate decides on (ADR-0074). Pure, no I/O
+- `internal/imageref` — what an image reference says about its version: the reference split (name/tag/digest), the conservative same-shape tag parser (`ParseShape`/`NewerTag`/`NewerTagInMajor`) the update check matches with, and the update level between two tags or references (`TagLevel`/`Compare`: digest/patch/minor/major/unclassifiable) the `rollback: patch_only` gate decides on (ADR-0074). Pure, no I/O
 - `internal/registry` — minimal read-only Registry HTTP API v2 client (tags list + manifest-digest HEAD, docker-config credentials, challenge auth); exists solely for the update check (ADR-0054) and must never pull or push
-- `internal/updatecheck` — read-only registry update check (ADR-0054): compares each stack's `running_images` against its registries (conservative same-shape tag matching + moved-digest detection), publishes a runtime-only snapshot that rides the `stacks` SSE state, and — only under the opt-in `update_check.notify: true` (default **false**, the UI is the surface) — fires one deduped notification per newly appearing update (dedup persisted in `update-check.yaml`). Never a deploy input — not hashed, not a pull input, no trigger
+- `internal/updatecheck` — read-only registry update check (ADR-0054): compares each stack's `running_images` against its registries (conservative same-shape tag matching + moved-digest detection), keeping the newest tag inside the running major version apart from the newest beyond it, publishes a runtime-only snapshot that rides the `stacks` SSE state, and — only under the opt-in `update_check.notify: true` (default **false**, the UI is the surface) — fires one deduped notification per newly appearing update, the major version counting as its own (dedup persisted in `update-check.yaml`). Never a deploy input — not hashed, not a pull input, no trigger
 - `internal/peers` — multi-host read-data fan-in (ADR-0048, docs/dev/multi-host-spec.md): the primary polls each `peers:` instance's `/api/v1/snapshot` + `/api/v1/audit` best-effort (a peer without it shows no deploy rows), tags records by host, and exposes one merged `peers` state its own UI renders. Read-only; touches no deploy/state invariant. Wired in main under `ui_enabled` (`GET /api/peers`, the peer-diff proxy `GET /api/peers/{name}/events/{id}/diffs`, and the peer container-logs SSE proxy `GET /api/peers/{name}/container-logs/{stack}`)
 - `internal/audit` — durable per-stack log of terminal deploy outcomes (compact metadata, no diffs), outliving the bounded event ring (ADR-0033)
 - `internal/notify` — fire-and-forget outbound notifications on terminal deploy outcomes, health transitions and updates; never blocks the deploy path (ADR-0020)

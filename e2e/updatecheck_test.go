@@ -3,20 +3,26 @@
 package e2e
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// startUpdateCheck runs "web" on a loopback-registry image 1.0 (registry also lists 1.1).
-func startUpdateCheck(t *testing.T, updateCfg string) (*skipper, *alertRecorder) {
+// startUpdateCheck runs "web" on a loopback-registry image 1.0 (registry also lists 1.1 and moreTags).
+func startUpdateCheck(t *testing.T, updateCfg string, moreTags ...string) (*skipper, *alertRecorder) {
 	t.Helper()
+	tags, err := json.Marshal(append([]string{"1.0", "1.1"}, moreTags...))
+	if err != nil {
+		t.Fatal(err)
+	}
 	reg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v2/app/tags/list" {
-			fmt.Fprint(w, `{"name":"app","tags":["1.0","1.1"]}`)
+			fmt.Fprintf(w, `{"name":"app","tags":%s}`, tags)
 			return
 		}
 		http.NotFound(w, r)
@@ -70,5 +76,19 @@ func TestE2E_UpdateCheckDoesNotNotifyByDefault(t *testing.T) {
 
 	if n := len(rec.updatePayloads()); n != 0 {
 		t.Errorf("update notifications = %d, want 0 with notify unset", n)
+	}
+}
+
+// P46 — An update inside the running major and a major version are POSTed once each (ADR-0054).
+func TestE2E_UpdateCheckNotifiesUpdateAndMajorSeparately(t *testing.T) {
+	s, rec := startUpdateCheck(t, "  interval_seconds: 3600\n  notify: true\n", "2.0")
+	s.waitFor("both update notifications", func() bool { return len(rec.updatePayloads()) == 2 })
+
+	var latest []any
+	for _, a := range rec.updatePayloads() {
+		latest = append(latest, a["latest"])
+	}
+	if !slices.Equal(latest, []any{"1.1", "2.0"}) {
+		t.Errorf("notified tags = %v, want [1.1 2.0]", latest)
 	}
 }
