@@ -2847,7 +2847,7 @@
 
     .detail-side .dp-head .btn[data-action="close"] { position: absolute; top: calc(var(--sp-5) + var(--safe-top)); right: var(--sp-5); }
     /* 44px close button (sp-8 + sp-6) plus one step. */
-    .detail-side .dp-title { padding-right: calc(var(--sp-8) + var(--sp-6) + var(--sp-4)); }
+    .detail-side .dp-title { flex-basis: 100%; padding-right: calc(var(--sp-8) + var(--sp-6) + var(--sp-4)); }
     .detail-side .dp-name { white-space: normal; overflow-wrap: anywhere; }
     .health-panel .health-panel-head { flex-wrap: wrap; }
   }
