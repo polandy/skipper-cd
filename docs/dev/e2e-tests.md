@@ -2318,7 +2318,10 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBC15 — Safe areas.** The viewport meta carries `viewport-fit=cover`. At
   448 px, with `--safe-top: 59px` and `--safe-bottom: 34px` set on the document
   element (Chromium reports no insets), neither the view toggle nor the panel
-  name lies in the top 59 px, and the sheet's bottom padding is 34 px.
+  name lies in the top 59 px, and the sheet's bottom padding is 34 px. At
+  360×800, 390×844 and 1194×834 neither the open detail nor the Stacks, Deploys
+  and Logs views scroll sideways, and no header or page element reaches past
+  the viewport.
 
 ## 5. Visual snapshot strategy
 

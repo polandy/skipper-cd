@@ -356,6 +356,28 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     expect(await top('[data-testid="detail-panel"] .dp-title')).toBeGreaterThanOrEqual(59);
     const sheet = page.locator('[data-testid="detail-side"][data-detail-view="stacks"]');
     expect(await sheet.evaluate((e) => getComputedStyle(e).paddingBottom)).toBe('34px');
+
+    // No sideways scrolling on a phone or tablet, with the detail open and on each view.
+    const sideways = () =>
+      page.evaluate(() => {
+        const root = document.documentElement;
+        const past = [...document.querySelectorAll<HTMLElement>('header *, main *')].filter(
+          (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > root.clientWidth + 0.5,
+        );
+        return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+      });
+    for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+      await page.setViewportSize(size);
+      expect(await sideways(), `detail at ${size.width}`).toEqual({ page: 0, past: [] });
+    }
+    await page.locator('[data-testid="detail-close"]').click();
+    for (const view of ['stacks', 'deploys', 'logs']) {
+      await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+      for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+        await page.setViewportSize(size);
+        expect(await sideways(), `${view} at ${size.width}`).toEqual({ page: 0, past: [] });
+      }
+    }
   });
 });
 
