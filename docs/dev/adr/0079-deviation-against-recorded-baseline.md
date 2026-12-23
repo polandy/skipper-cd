@@ -24,6 +24,10 @@ used for display and notification only; it never triggers or blocks a deploy.
   counted. New values under the same pairs keep the published items. The
   baseline's `recorded_at` is persisted with each published deviation, so an
   apply before the first poll after a restart clears it too.
+- A stack without a baseline is compared by image only, with `running_images`,
+  unless it is in `unrestored` or `possibly_running`: `running_images` then
+  still names the version before the failed one, and what skipper left running
+  is no deviation.
 - The items and their kinds are listed in the
   [stack roster spec](../stack-roster-spec.md). An unset restart policy equals
   `no`.
@@ -45,7 +49,7 @@ on. No notification is sent yet.
 
 - Differences changed in place (limits, networks) stay until the container is
   recreated, since the next deploy may leave it running.
-- A change that was never recorded as applied is not seen: a stack without a
-  baseline has no deviation.
+- A change that was never recorded as applied is not seen: a stack with neither
+  a baseline nor usable `running_images` has no deviation.
 - The word in the code is "deviation" because "drift" already means degraded in
   self-heal.
