@@ -3815,3 +3815,397 @@ test('rosterNoMatch names the chip or the text', () => {
     'Nothing fits “zz” in this filter. The search looks at names, images, versions and commits.',
   );
 });
+
+describe('stackStory', () => {
+  const LAST_LOGS = 'Open the logs of the failing container.';
+  const RETRY_OR_REVERT =
+    'Read the output of the last deploy, then fix the commit or revert it. Or retry it once.';
+  const NOT_AGAIN = 'skipper does not try this change again by itself.';
+  const FIX_PUSH =
+    'Fix the commit or revert it in Git; a new push is tried by itself. Or retry it once.';
+  const DIFF_COST =
+    'Git no longer says what runs here. The next deploy of this stack puts the deployed version back without asking.';
+  const DIFF_TODO =
+    'To keep the change, put it into Git. To drop it, do nothing: skipper corrects nothing by itself.';
+  const HEAL_TODO = 'Open the logs and look at the time of the last heal.';
+  const HEAL_COST = 'Something makes it fall over again and again.';
+
+  const ok = { name: 'web', last_status: 'success' };
+  const svc = (name, status = 'healthy', state = 'running') => ({ name, status, state });
+  const bad = (name, state) => svc(name, 'unhealthy', state);
+  const health = (status, services = [svc('app')]) => ({ status, services });
+  const deviates = (...services) => ({
+    since: ago(1),
+    items: services.map((service) => ({ service, kind: 'image' })),
+  });
+  const hold = (extra) => ({ status: 'failed', since: ago(2), commit: 'abcdef0123456', ...extra });
+  const retryAt = '2026-08-10T12:10:00Z';
+  const story = (entry, c) => {
+    const input = { entry, autosyncOn: true, nowMs: NOW, ...c };
+    return h.stackStory(input, h.stackState(input, testFmt), testFmt);
+  };
+  const says = (sentence, cost = '', todo = '', action = '') => ({ sentence, cost, todo, action });
+  const check = (name, entry, c, want) => test(name, () => assert.deepEqual(story(entry, c), want));
+
+  const HEALTHY = 'Healthy. It runs what Git asks for.';
+  check('healthy', ok, { health: health('healthy') }, says(HEALTHY));
+  check(
+    'healed once is still plainly healthy',
+    { ...ok, healed_7d: 1 },
+    { health: health('healthy') },
+    says(HEALTHY),
+  );
+  check(
+    'healed twice',
+    { ...ok, healed_7d: 2 },
+    { health: health('healthy') },
+    says(
+      'Healthy now, but skipper had to heal it 2 times in 7 days.',
+      HEAL_COST,
+      HEAL_TODO,
+      'logs',
+    ),
+  );
+  check(
+    'differs in one service',
+    { ...ok, deviation: deviates('db', 'db') },
+    { health: health('healthy') },
+    says('Healthy, but “db” differs from what skipper deployed.', DIFF_COST, DIFF_TODO, 'diff'),
+  );
+  check(
+    'differs in three services',
+    { ...ok, deviation: deviates('a', 'b', 'c') },
+    { health: health('healthy') },
+    says(
+      'Healthy, but 3 services differ from what skipper deployed.',
+      DIFF_COST,
+      DIFF_TODO,
+      'diff',
+    ),
+  );
+  check(
+    'the heal sentence wins over a difference',
+    { ...ok, healed_7d: 10, deviation: deviates('db') },
+    { health: health('healthy') },
+    says(
+      'Healthy now, but skipper had to heal it 10 times in 7 days.',
+      HEAL_COST,
+      HEAL_TODO,
+      'logs',
+    ),
+  );
+  check(
+    'deployed',
+    ok,
+    {},
+    says(
+      'The last deploy succeeded. Its health is not known: the health poll is off or has not answered yet.',
+    ),
+  );
+  check(
+    'deployed keeps its text when it differs',
+    { ...ok, deviation: deviates('db') },
+    {},
+    says(
+      'The last deploy succeeded. Its health is not known: the health poll is off or has not answered yet.',
+    ),
+  );
+
+  const DOWN = 'The app may be down or degraded.';
+  check(
+    'one service restarting',
+    ok,
+    { health: health('unhealthy', [bad('api', 'restarting'), svc('db')]) },
+    says('“api” keeps restarting.', DOWN, LAST_LOGS, 'logs'),
+  );
+  check(
+    'one bad service that is not restarting',
+    ok,
+    { health: health('unhealthy', [bad('api'), svc('db')]) },
+    says('1 of 2 containers are not healthy: api.', DOWN, LAST_LOGS, 'logs'),
+  );
+  check(
+    'two bad services, one restarting',
+    ok,
+    { health: health('unhealthy', [bad('api', 'restarting'), bad('db')]) },
+    says('2 of 2 containers are not healthy: api, db.', DOWN, LAST_LOGS, 'logs'),
+  );
+  check(
+    'three bad of five',
+    ok,
+    { health: health('unhealthy', [bad('a'), bad('b'), svc('c'), bad('d'), svc('e')]) },
+    says('3 of 5 containers are not healthy: a, b and 1 more.', DOWN, LAST_LOGS, 'logs'),
+  );
+  check(
+    'self-heal on',
+    { ...ok, self_heal: true },
+    { health: health('unhealthy', [bad('api', 'restarting')]) },
+    says(
+      '“api” keeps restarting.',
+      DOWN,
+      'skipper tries to heal it by itself. If that does not help, open the logs.',
+      'logs',
+    ),
+  );
+  check(
+    'self-heal gave up',
+    { ...ok, last_status: 'heal_exhausted', self_heal: true },
+    { health: health('unhealthy', [bad('api')]) },
+    says(
+      '1 of 1 containers are not healthy: api. skipper gave up healing it.',
+      DOWN,
+      LAST_LOGS,
+      'logs',
+    ),
+  );
+  check(
+    'unhealthy stack without an unhealthy service',
+    ok,
+    { health: health('unhealthy') },
+    says('The stack is not healthy.', DOWN, LAST_LOGS, 'logs'),
+  );
+  check(
+    'unhealthy stack without a service list',
+    ok,
+    { health: { status: 'unhealthy' } },
+    says('The stack is not healthy.', DOWN, LAST_LOGS, 'logs'),
+  );
+
+  check(
+    'stopped with self-heal',
+    { ...ok, self_heal: true },
+    { health: health('stopped') },
+    says(
+      'No container is running.',
+      'The app is down.',
+      'skipper tries to start it again by itself. If it stays down, open the logs.',
+      'logs',
+    ),
+  );
+  check(
+    'stopped without self-heal',
+    ok,
+    { health: health('stopped') },
+    says(
+      'No container is running.',
+      'The app is down.',
+      'skipper does not start it by itself (self_heal is off). Start it on the host or push a change.',
+      'logs',
+    ),
+  );
+
+  const neverStarted = (commit) =>
+    says(
+      'The update could not start after 3 tries. Nothing was changed; the old version keeps running.',
+      commit,
+      RETRY_OR_REVERT,
+      'retry',
+    );
+  check(
+    'held, never started',
+    { ...ok, held: hold({ attempts: 3 }) },
+    {},
+    neverStarted('The change in Git (commit abcdef0) is not live.'),
+  );
+  check(
+    'held, never started, no commit',
+    { ...ok, held: hold({ attempts: 3, commit: undefined }) },
+    {},
+    neverStarted('The change in Git is not live.'),
+  );
+  const heldAfterStart = (sentence) => says(sentence, NOT_AGAIN, RETRY_OR_REVERT, 'retry');
+  for (const [name, extra, under, sentence] of [
+    [
+      'unhealthy',
+      {},
+      health('unhealthy'),
+      'Update failed. The new version was left running and is not healthy.',
+    ],
+    [
+      'healthy',
+      {},
+      health('healthy'),
+      'Update failed, but the new version was left running and is healthy now.',
+    ],
+    ['unknown health', {}, undefined, 'Update failed. The new version was left running.'],
+    [
+      'a failed rollback',
+      { status: 'rolled_back_unhealthy' },
+      health('unhealthy'),
+      'Update failed, and the rollback did not bring the stack back to healthy.',
+    ],
+  ]) {
+    check(
+      `held after start, ${name}`,
+      { ...ok, held: hold(extra) },
+      { health: under },
+      heldAfterStart(sentence),
+    );
+  }
+  check(
+    'failed and not held',
+    { ...ok, last_status: 'failed' },
+    {},
+    says(
+      'The last deploy failed.',
+      'The change in Git may not be live.',
+      'Read the output of the last deploy.',
+    ),
+  );
+
+  for (const [name, under, sentence] of [
+    [
+      'healthy',
+      health('healthy'),
+      'Update failed and was rolled back. The old version is running and healthy.',
+    ],
+    [
+      'unhealthy',
+      health('unhealthy'),
+      'Update failed and was rolled back. The old version is running, but it is not healthy.',
+    ],
+    ['unknown health', undefined, 'Update failed and was rolled back. The old version is running.'],
+  ]) {
+    check(
+      `rolled back and held, ${name}`,
+      { ...ok, last_status: 'rolled_back', held: hold({ status: 'rolled_back' }) },
+      { health: under },
+      says(sentence, 'The change in Git (commit abcdef0) is not live.', FIX_PUSH, 'retry'),
+    );
+  }
+  check(
+    'rolled back and held without a commit',
+    { ...ok, held: hold({ status: 'rolled_back', commit: '' }) },
+    {},
+    says(
+      'Update failed and was rolled back. The old version is running.',
+      'The change in Git is not live.',
+      FIX_PUSH,
+      'retry',
+    ),
+  );
+  // An unhealthy stack outranks the last status, so a released hold shows only without a health failure.
+  check(
+    'rolled back and not held',
+    { ...ok, last_status: 'rolled_back' },
+    { health: health('healthy') },
+    says(
+      'Update failed and was rolled back. The old version is running and healthy.',
+      'The change in Git is not live.',
+      'Fix the commit or revert it in Git.',
+    ),
+  );
+
+  check(
+    'retrying',
+    { ...ok, held: hold({ attempts: 1, retry_at: retryAt }) },
+    {},
+    says(
+      'The update could not start. skipper tries again at clock(2026-08-10T12:10:00.000Z) (try 2 of 3).',
+      'Until then the old version keeps running.',
+      'Nothing yet. If the third try fails, the change is held.',
+    ),
+  );
+  check(
+    'deploying',
+    ok,
+    { deploying: true },
+    says(
+      'A deploy is running: the new containers start, then skipper waits until they are healthy.',
+    ),
+  );
+  check(
+    'next in the running deploy',
+    ok,
+    { upcoming: true, pending: { reason: 'global' } },
+    says('Next in the deploy that is running now.'),
+  );
+  for (const [reason, sentence] of [
+    ['global', 'A change is waiting: autosync is off for the whole host.'],
+    ['stack', 'A change is waiting: autosync is off for this stack.'],
+    ['other', 'A change is waiting.'],
+    [undefined, 'A change is waiting.'],
+  ]) {
+    check(`waiting, reason ${reason}`, ok, { pending: { reason } }, says(sentence));
+  }
+
+  const COLLECTED = 'Pushes for this stack are collected, not deployed.';
+  const pausedWithChange = says(
+    'Paused. 1 change is waiting since 2d ago.',
+    COLLECTED,
+    'Resume it to deploy the waiting change.',
+    'resume',
+  );
+  check(
+    'paused with a change',
+    ok,
+    { autosyncOn: false, pending: { since: ago(2) } },
+    pausedWithChange,
+  );
+  check(
+    'paused that differs keeps the paused texts',
+    { ...ok, deviation: deviates('db') },
+    { autosyncOn: false, pending: { since: ago(2) }, health: health('healthy') },
+    pausedWithChange,
+  );
+  check(
+    'paused without a change',
+    ok,
+    { autosyncOn: false },
+    says(
+      'Paused. No change is waiting.',
+      COLLECTED,
+      'Resume it so pushes deploy by themselves again.',
+      'resume',
+    ),
+  );
+
+  check(
+    'starting',
+    ok,
+    { health: health('starting') },
+    says('Containers are starting; skipper waits until they are healthy.'),
+  );
+  check(
+    'parked',
+    { ...ok, disabled: true },
+    {},
+    says('Parked in Git (disabled: true). skipper neither watches nor deploys it.'),
+  );
+  check(
+    'never deployed',
+    { name: 'web' },
+    {},
+    says('In Git, but not deployed yet. The next run deploys it.'),
+  );
+  check(
+    'last known names the underlying word',
+    { ...ok, held: hold({ status: 'rolled_back' }) },
+    { hostLost: true },
+    says('Its host is not reachable. Last reported state: rolled back.'),
+  );
+
+  test('every state word has a sentence', () => {
+    const c = {
+      entry: { ...ok, held: hold({ attempts: 1, retry_at: retryAt }) },
+      pending: { since: ago(1) },
+      nowMs: NOW,
+    };
+    for (const word of h.STATE_WORDS) {
+      assert.notEqual(
+        h.stackStory(c, { word, cat: 'ok', compare: 'same' }, testFmt).sentence,
+        '',
+        word,
+      );
+    }
+  });
+
+  test('deviationServices counts distinct services', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => 'svc' + i);
+    assert.equal(h.deviationServices({}), 0);
+    assert.equal(h.deviationServices({ deviation: { since: ago(1) } }), 0);
+    assert.equal(h.deviationServices({ deviation: deviates('db') }), 1);
+    assert.equal(h.deviationServices({ deviation: deviates('db', 'db') }), 1);
+    assert.equal(h.deviationServices({ deviation: deviates(...ten) }), 10);
+  });
+});
