@@ -66,6 +66,18 @@ func (s Shape) Less(o Shape) bool {
 	return false
 }
 
+// calendarFloor is the lowest first component read as a year, a date or a build number instead of a version.
+const calendarFloor = 1000
+
+// sameScheme keeps a version from being compared with a date or build number (ADR-0054).
+func (s Shape) sameScheme(o Shape) bool {
+	a, b := s.nums[0], o.nums[0]
+	if a < calendarFloor && b < calendarFloor {
+		return true
+	}
+	return len(strconv.Itoa(a)) == len(strconv.Itoa(b))
+}
+
 // NewerTag returns the highest same-shape tag strictly newer than running, or "".
 func NewerTag(running string, tags []string) string {
 	cur, ok := ParseShape(running)
@@ -76,7 +88,7 @@ func NewerTag(running string, tags []string) string {
 	bestTag := ""
 	for _, t := range tags {
 		s, ok := ParseShape(t)
-		if !ok || !cur.Comparable(s) {
+		if !ok || !cur.Comparable(s) || !cur.sameScheme(s) {
 			continue
 		}
 		if best.Less(s) {
