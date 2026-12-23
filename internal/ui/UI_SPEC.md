@@ -823,8 +823,8 @@ assert on.
 | `status-badge` | Status badge inside a row | |
 | `stack-icon` | Icon chip in the stack cell | |
 | `health-pill` | Stack health pill in the Health column of a Stacks row | A label, not a control (the row opens the detail); `data-health` = `healthy`/`unhealthy`/`starting`/`stopped`/`unknown`; the `att-pill` variant in `attention-row` carries no testid |
-| `health-beacon` | Header chip counting unhealthy stacks | Every view; `hidden` when none unhealthy; `<button>` with pulsing dot + `health-beacon-count`; pluralised `title`/`aria-label`; opens `health-beacon-pop` |
-| `health-beacon-pop` | Beacon popover listing unhealthy stacks | Each entry is a `health-beacon-item` (`data-stack`); activating jumps to the stack in the current list view (roster row in Stacks, else newest deploy row); Escape / outside-click close |
+| `health-beacon` | Header chip counting unhealthy stacks, old holds and recent incidents | Every view; `hidden` when the count is zero; `<button>` with pulsing dot + `health-beacon-count`; pluralised `title`/`aria-label`; opens `health-beacon-pop` |
+| `health-beacon-pop` | Beacon popover listing what the beacon counts | Each unhealthy stack is a `health-beacon-item` (`data-stack`); activating jumps to the stack in the current list view (roster row in Stacks, else newest deploy row); Escape / outside-click close |
 | `held-item` | Held stack in the Attention beacon popover | `data-stack`; only for a hold older than 24 h that no longer retries; activating jumps to the stack |
 | `attention-band` | `--danger` card above the deploy log | Inside `#deploy-table` (hides with the view); `hidden` when none unhealthy; one `attention-row` per unhealthy stack |
 | `attention-row` | An unhealthy stack row inside `attention-band` | `data-stack`; icon + name + health pill; click jumps to the stack's newest deploy row |
