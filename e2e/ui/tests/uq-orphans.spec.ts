@@ -68,6 +68,8 @@ const count = (p: Page) => p.locator('[data-testid="orphans-count"]');
 const item = (p: Page, project: string) =>
   p.locator(`[data-testid="orphan-item"][data-project="${project}"]`);
 const filterCount = (p: Page) => p.locator("#roster-filter-count");
+const emptyNote = (p: Page) =>
+  p.locator('[data-testid="roster-filter-empty"]');
 const stacksBtn = (p: Page) =>
   p.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const deploysBtn = (p: Page) =>
@@ -163,6 +165,7 @@ test("UQ2: the stack search scans orphans — matches auto-expand, non-matches h
   await expect(count(page)).toHaveText("1");
   // Orphans are no stacks: the line counts the stack rows only.
   await expect(filterCount(page)).toHaveText("Showing 0 of 2 stacks");
+  await expect(emptyNote(page)).toBeHidden(); // the orphan hit is on screen
 
   await page.keyboard.press("Escape");
   await page.keyboard.type("portainer");
@@ -170,12 +173,14 @@ test("UQ2: the stack search scans orphans — matches auto-expand, non-matches h
   await expect(item(page, "legacy-cache")).toBeHidden();
   await expect(count(page)).toHaveText("1");
   await expect(filterCount(page)).toHaveText("Showing 0 of 2 stacks");
+  await expect(emptyNote(page)).toBeHidden();
 
   await page.keyboard.press("Escape");
   await page.keyboard.type("zzz");
   await expect(item(page, "legacy-cache")).toBeHidden();
   await expect(item(page, "portainer")).toBeHidden();
   await expect(count(page)).toHaveText("0");
+  await expect(emptyNote(page)).toBeVisible();
 });
 
 // UQ3 — a manually expanded orphan is not re-collapsed when fresh orphan data lands (expansion is tracked client-side).
@@ -253,4 +258,29 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
       past: [],
     });
   }
+});
+
+// UQ6 — the empty state follows the orphan snapshot: an orphan hit that goes or comes changes it.
+test("UQ6: the empty note follows orphan hits that go and come", async ({
+  page,
+  skipper,
+}) => {
+  const listing = orphanListing(skipper.stacksBaseDir);
+  skipper.setOrphans(listing);
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(count(page)).toHaveText("2");
+  await page.keyboard.type("portainer");
+  await expect(item(page, "portainer")).toBeVisible();
+  await expect(emptyNote(page)).toBeHidden();
+
+  skipper.setOrphans(listing.filter((c) => c.project !== "portainer"));
+  await expect(item(page, "portainer")).toHaveCount(0);
+  await expect(emptyNote(page).locator(".empty-main")).toHaveText(
+    "No stack matches.",
+  );
+
+  skipper.setOrphans(listing);
+  await expect(item(page, "portainer")).toBeVisible();
+  await expect(emptyNote(page)).toBeHidden();
 });

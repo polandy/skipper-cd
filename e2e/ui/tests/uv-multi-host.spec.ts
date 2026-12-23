@@ -211,3 +211,27 @@ test('UV7: the host filter persists across a reload', async ({ page, skipper }) 
   await expect(rowsFor(page, 'host-a').first()).toBeVisible();
   await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('3/3');
 });
+
+// UV8 — the Stacks chips count only the hosts the drawer selects.
+test('UV8: a Hosts drawer choice updates the Stacks chips and count line', async ({ page, skipper }) => {
+  const chip = (id: string) => page.locator(`[data-testid="roster-chips"] [data-chip="${id}"]`);
+  const line = page.locator('[data-testid="roster-filter-count"]');
+  const hostRow = page.locator('[data-testid="host-row"][data-host="host-b"]');
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(chip('all')).toHaveAttribute('aria-label', 'All, 4 stacks');
+  await chip('need').click();
+  await expect(line).toHaveText('Showing 1 of 4 stacks');
+
+  await openHostsDrawer(page);
+  await hostRow.click();
+  await expect(rosterFor(page, 'host-b').first()).toBeHidden();
+  await expect(chip('all')).toHaveAttribute('aria-label', 'All, 2 stacks');
+  await expect(chip('need')).toHaveAttribute('aria-label', 'Needs you, 0 stacks');
+  await expect(line).toHaveText('Showing 0 of 2 stacks');
+  await expect(page.locator('[data-testid="roster-filter-empty"] .empty-main')).toHaveText('No stack matches.');
+
+  await page.locator('[data-testid="hosts-all-btn"]').click();
+  await expect(chip('need')).toHaveAttribute('aria-label', 'Needs you, 1 stack');
+  await expect(line).toHaveText('Showing 1 of 4 stacks');
+});

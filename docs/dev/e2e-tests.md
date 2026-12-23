@@ -1208,10 +1208,10 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   (compose path, named volumes tagged `never removed`).
 - **UQ2 — The stack search scans orphans.** A term only an orphan *container*
   carries (the redis image) auto-opens the section, auto-expands the matching
-  orphan with the hit, and hides the non-matching one; the count badge shows `1`
-  and the search's hits/total counts orphans among the searchable elements
-  (`1/4`). Switching the query to the unmanaged project's name flips the match;
-  a term nothing matches drops the badge to `0`.
+  orphan with the hit, and hides the non-matching one; the count badge shows `1`,
+  the line counts stack rows only (`Showing 0 of 2 stacks`) and no empty state
+  shows. Switching the query to the unmanaged project's name flips the match;
+  a term nothing matches drops the badge to `0` and shows the empty state.
 - **UQ3 — Expansion survives a refresh.** A manually expanded orphan is not
   re-collapsed when fresh orphan data lands: the section re-renders every poll,
   but the expansion is tracked client-side (`orphansOpen`), so a scripted status
@@ -1224,6 +1224,9 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   row shows `docker compose -p legacy-cache down` as text, without a button or
   link; the expanded unmanaged project shows its container and no command.
   Nothing in the Stacks view scrolls sideways at 360x800, 390x844 or 1194x834.
+- **UQ6 — The empty note follows orphan hits.** While a text finds only an
+  orphan, removing that orphan brings `No stack matches.`, and its return takes
+  the note away.
 
 ### 4.19 UI — Maske R: Stacks roster view (stack-roster-spec)
 
@@ -1277,13 +1280,13 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
 - **UR10 — No match.** A chip plus a text outside it shows `No stack matches.`;
   **Show all stacks** chooses `All` and clears the text.
 - **UR11 — Keyboard.** One tab stop; arrows, `Home` and `End` move the choice
-  and the focus.
+  and the focus, and `Esc` chooses `All` with the search bar folded.
 - **UR12 — An open row stays.** A paused stack resumed while its detail is open
   under `Waiting` stays until the detail closes, then the empty state says
-  `No stack is in this state right now.`.
+  `No stack is in this state right now.` and the focus is on the chosen chip.
 - **UR13 — Fit.** At 360x800, 390x844 and 1194x834 on a touch screen the view
   does not scroll sideways, nothing reaches past the viewport and every chip is
-  at least 40px high.
+  at least 44px high.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -1468,6 +1471,9 @@ unit-tested (`app-helpers.test.js`).
   clicking "Select all" and reloading again restores the unfiltered `3/3`
   view, proving the cleared filter (`localStorage` key removed) also
   survives a reload rather than resurrecting a stale narrow filter.
+- **UV8 — Chips follow the Hosts drawer.** Deselecting the peer under
+  `Needs you` recounts the chips and the count line and shows the empty state;
+  **Select all** restores them.
 
 ### 4.24 UI — Maske W: `_nixos` rebuild row (ADR-0025)
 
@@ -3031,6 +3037,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UQ3** | a manually expanded orphan stays open across an orphan-data refresh | `uq-orphans.spec.ts` |
 | **UQ4** | orphans live in the Stacks view only, the path relative to the repo | `uq-orphans.spec.ts` |
 | **UQ5** | an orphaned project shows the command that removes it, an unmanaged one none | `uq-orphans.spec.ts` |
+| **UQ6** | the empty note follows orphan hits that go and come | `uq-orphans.spec.ts` |
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |
@@ -3073,6 +3080,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV5** | the merged roster shows peer stacks, read-only | `uv-multi-host.spec.ts` |
 | **UV6** | clicking a peer row opens a read-only detail with the peer diff inline | `uv-multi-host.spec.ts` |
 | **UV7** | the host filter persists across a reload | `uv-multi-host.spec.ts` |
+| **UV8** | a Hosts drawer choice updates the Stacks chips and count line | `uv-multi-host.spec.ts` |
 | **UW1** | the _nixos detail has no jump or container-logs action | `uw-nixos.spec.ts` |
 | **UW2** | clicking the _nixos row opens a panel, never nothing | `uw-nixos.spec.ts` |
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |

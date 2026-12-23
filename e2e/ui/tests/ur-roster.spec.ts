@@ -327,6 +327,14 @@ test.describe('state chips with one unhealthy stack', () => {
     await chosen('need');
     await page.keyboard.press('ArrowUp');
     await chosen('all');
+
+    // Esc clears a chip also while the search bar is folded.
+    await page.keyboard.press('ArrowRight');
+    await chosen('need');
+    await expect(wrap(page)).toBeHidden();
+    await page.keyboard.press('Escape');
+    await chosen('all');
+    await expect(visibleRows(page)).toHaveCount(3);
   });
 });
 
@@ -352,12 +360,14 @@ test('UR12: an open row leaves the chip filter only when its detail closes', asy
   await expect(chip(page, 'wait')).toHaveAttribute('aria-label', 'Waiting, 0 stacks');
   await expect(row(page, 'api')).toBeVisible();
 
-  await row(page, 'api').click();
+  await row(page, 'api').locator('.row-toggle').focus();
+  await page.keyboard.press('Enter');
   await expect(row(page, 'api')).toBeHidden();
+  await expect(chip(page, 'wait')).toBeFocused(); // the hidden row hands focus to the choice
   await expect(emptyNote(page).locator('.empty-sub')).toHaveText('No stack is in this state right now.');
 });
 
-// UR13 — the chips wrap instead of scrolling the page, and are 40px high for a finger.
+// UR13 — the chips wrap instead of scrolling the page, and are 44px high for a finger.
 test.describe('state chips on touch screens', () => {
   test.use({ hasTouch: true });
 
@@ -384,7 +394,7 @@ test.describe('state chips on touch screens', () => {
       expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
       expect(fit.past, `${size.width}px`).toEqual([]);
       expect(fit.heights.length, `${size.width}px`).toBeGreaterThanOrEqual(3);
-      for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(40);
+      for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);
     }
   });
 });
