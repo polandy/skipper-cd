@@ -240,7 +240,7 @@ App.roster = (function () {
     const list = document.getElementById('roster-list');
     list.textContent = '';
     closeAppLinkPopover();
-    // Applied at a full render only, so rows never move under an open detail.
+    // The order is applied at a full render, never on a health poll.
     rosterSorted(S.rosterSnap, S.healthSnap, rosterSort.value).forEach(function (entry) {
       const deploying = App.deploys.isDeploying(entry.name);
       const last = rosterLastDeploy(entry, deploying);

@@ -1273,7 +1273,7 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
   Stacks, `ArrowDown`/`ArrowUp` step the focus to the neighbouring row control,
   `Home`/`End` jump to the first/last, and the ends do not wrap.
 - **UR8 — Chips count and hide.** With one unhealthy and one parked stack the
-  chips read `All 3`, `Needs you 1`, `Healthy 1`, `Not deployed 1`, with chips at zero are absent.
+  chips read `All 3`, `Needs you 1`, `Healthy 1`, `Not deployed 1`; chips at zero are absent.
 - **UR9 — Needs you.** The chip leaves the unhealthy stack, the line reads
   `Showing 1 of 3 stacks`, the orphan block is hidden, and a reload shows `All`.
 - **UR10 — No match.** A chip plus a text outside it shows `No stack matches.`;
@@ -1297,6 +1297,14 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
 - **UR18 — Sort per host.** With a peer, `Name` orders the rows inside each
   host's block and keeps the hosts in place.
 - **UR19 — Empty roster.** No stacks: the empty state shows, no search bar.
+- **UR20 — Touch size.** On a touch screen at 360x800, 390x844, 744x1133 and
+  1194x834 the field, its clear button and the sort select are at least 44px
+  high and nothing scrolls sideways.
+- **UR21 — Peer search.** A peer's image tag, known from the peer's health,
+  leaves its row only.
+- **UR22 — Unknown stored sort.** The select shows `Trouble first`.
+- **UR23 — Steady field.** At 390, 701 and 1194 px typing changes neither the
+  field's width nor the select's position.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -3066,6 +3074,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR17** | at 320 px the bar does not widen the page | `ur-roster.spec.ts` |
 | **UR18** | sorting stays inside each host block | `ur-roster.spec.ts` |
 | **UR19** | an empty roster shows the empty state and no search bar | `ur-roster.spec.ts` |
+| **UR20** | the search field, clear button and sort select are 44px high | `ur-roster.spec.ts` |
+| **UR21** | the search finds a peer stack by its image tag | `ur-roster.spec.ts` |
+| **UR22** | an unknown stored sort value falls back to Trouble first | `ur-roster.spec.ts` |
+| **UR23** | typing changes neither the field width nor the select position | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |

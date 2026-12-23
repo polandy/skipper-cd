@@ -2118,6 +2118,11 @@
     /* The chips flow on beside the sort select instead of stacking in the room left of it. */
     .roster-bar #roster-chips:not(:empty) { display: contents; }
   }
+  @media (pointer: coarse) {
+    .roster-bar .stack-filter, .roster-sort select, .roster-bar .stack-filter-clear { min-height: 44px; }
+    .roster-bar .stack-filter-clear { min-width: 44px; right: 0; }
+    .roster-bar .stack-filter:not(:placeholder-shown) { padding-right: calc(var(--sp-8) + var(--sp-7)); }
+  }
   @media (max-width: 400px) {
     #roster-filter::placeholder { font-size: var(--fs-xs); }
     #roster-filter:placeholder-shown { padding-right: var(--sp-5); }
