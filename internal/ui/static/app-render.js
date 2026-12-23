@@ -859,9 +859,11 @@ function beaconPopHTML(att, incidentN, held) {
         return (
           '<button type="button" class="beacon-item" data-testid="held-item" data-stack="' +
           escapeAttr(stack) +
-          '"><span class="bi-ico" aria-hidden="true">‖</span><span class="bi-name">' +
+          '"><span class="bi-ico" aria-hidden="true"></span><span class="bi-name">' +
           escapeHtml(stack) +
-          '</span>held</button>'
+          '</span><span class="held-chip">' +
+          statusIcon(STATUS.HELD) +
+          'held</span></button>'
         );
       })
       .join('') +
