@@ -190,8 +190,7 @@ func main() {
 	tally := newRunTally()
 	eventSink := buildEventFanout(
 		tally.observe,
-		uiw.deploySink(),
-		auditLog.Record,
+		recordThenPublish(auditLog.Record, uiw.deploySink()),
 		notifierSink,
 		selfHealResetSink(selfHealEngine),
 		healthWatchSink(healthWatcher),
