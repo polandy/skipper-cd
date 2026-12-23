@@ -1,8 +1,8 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check check-doc-links
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check check-doc-links check-ci-ui
 
 # Everything CI runs that needs no docker daemon.
-ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
+ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-ci-ui check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
 
 ## --- check (not a CI job) --------------------------------------------------
 # Every fast check, one ok/FAIL line each. See docs/dev/local-ci.md.
@@ -22,7 +22,7 @@ vet:
 fmt:
 	test -z "$$(gofmt -l cmd internal)"
 
-test: build vet fmt check-doc-links check-test-first
+test: build vet fmt check-doc-links check-test-first check-ci-ui
 	@scripts/check.sh --self-test
 	@node --test scripts/check.test.mjs
 	go test $(GO_PKGS) -race -coverprofile=coverage.out
@@ -126,6 +126,11 @@ check-host-colors:
 # Container/npm drift shows up as a pixel diff rather than an error.
 check-playwright-pin:
 	@scripts/check-playwright-pin.sh
+
+## --- check-ci-ui (part of the ui-unit job) ---------------------------------
+# The image script and the pin check, against a stub docker.
+check-ci-ui:
+	@node --test scripts/ci-ui.test.mjs
 
 ## --- check-baselines (part of the e2e-ui job) -----------------------------
 # Baselines must be real PNGs, not git-lfs pointers. Not in `make ci`: a local e2e-ui skips pixel compares.

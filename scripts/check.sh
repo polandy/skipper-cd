@@ -58,6 +58,7 @@ run_checks() {
 	step action-pins make -s check-action-pins
 	step host-colors make -s check-host-colors
 	step playwright-pin make -s check-playwright-pin
+	step ci-ui make -s check-ci-ui
 	step ci-reuse make -s check-ci-reuse
 	step ui-tokens make -s ui-tokens
 	step doc-links make -s check-doc-links
