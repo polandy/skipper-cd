@@ -951,7 +951,10 @@ App.roster = (function () {
     detail.onChange(function (view) {
       if (view !== VIEW) return;
       pendingLink = null; // a selection of the viewer's own wins over a waiting link
-      refreshFilter(); // a row kept for its open detail goes now
+      // A row kept for its open detail goes now; its focus moves to the chip.
+      const focused = rosterList.contains(document.activeElement) ? document.activeElement : null;
+      refreshFilter();
+      if (focused && focused.closest('.filtered-out')) focusChosenChip();
       syncDeepLink();
     });
     window.addEventListener('hashchange', followDeepLink);
@@ -1050,7 +1053,6 @@ App.roster = (function () {
     renderRoster,
     refreshPeerRosterRows,
     refreshFilter,
-    refilterRoster: refreshFilter, // the name app-hosts.js calls
     showDetail,
     syncDeepLink,
     followDeepLink,

@@ -171,6 +171,7 @@ App.stream = (function () {
       case 'orphans':
         S.orphansSnap = (d && d.orphans) || [];
         roster.renderOrphans();
+        roster.refreshFilter();
         break;
       case 'peers':
         applyPeers(d);
