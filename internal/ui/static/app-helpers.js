@@ -1455,10 +1455,21 @@ function notHealthyStory(c) {
   );
 }
 
+const NOTHING_RUNS = 'No container is running.';
+
 function stoppedStory(c) {
+  const down = 'The app is down.';
+  if (c.entry.last_status === STATUS.HEAL_EXHAUSTED) {
+    return storyOf(
+      NOTHING_RUNS + ' skipper gave up healing it.',
+      down,
+      'Start it on the host or push a change.',
+      LOGS_ACTION,
+    );
+  }
   return storyOf(
-    'No container is running.',
-    'The app is down.',
+    NOTHING_RUNS,
+    down,
     c.entry.self_heal
       ? 'skipper tries to start it again by itself. If it stays down, open the logs.'
       : 'skipper does not start it by itself (self_heal is off). Start it on the host or push a change.',
@@ -1475,6 +1486,7 @@ function leftRunningSentence(held, health) {
   if (held.status === STATUS.ROLLED_BACK_UNHEALTHY) {
     return 'Update failed, and the rollback did not bring the stack back to healthy.';
   }
+  if (health === HEALTH.STOPPED) return 'Update failed. ' + NOTHING_RUNS;
   if (health === HEALTH.UNHEALTHY) {
     return 'Update failed. The new version was left running and is not healthy.';
   }
@@ -1484,9 +1496,15 @@ function leftRunningSentence(held, health) {
   return 'Update failed. The new version was left running.';
 }
 
+function gaveUpStory(health) {
+  const now = health === HEALTH.HEALTHY ? ' It is healthy now.' : '';
+  return storyOf('skipper gave up healing this stack.' + now, '', 'Open the logs.', LOGS_ACTION);
+}
+
 function updateFailedStory(c) {
   const held = c.entry.held;
   if (!held) {
+    if (c.entry.last_status === STATUS.HEAL_EXHAUSTED) return gaveUpStory(stateHealth(c.health));
     return storyOf(
       'The last deploy failed.',
       'The change in Git may not be live.',
@@ -1496,10 +1514,12 @@ function updateFailedStory(c) {
   const todo =
     'Read the output of the last deploy, then fix the commit or revert it. Or retry it once.';
   if (held.attempts) {
+    const old =
+      stateHealth(c.health) === HEALTH.STOPPED
+        ? '. ' + NOTHING_RUNS
+        : '; the old version keeps running.';
     return storyOf(
-      'The update could not start after ' +
-        held.attempts +
-        ' tries. Nothing was changed; the old version keeps running.',
+      'The update could not start after ' + held.attempts + ' tries. Nothing was changed' + old,
       notLive(held),
       todo,
       RETRY_ACTION,
@@ -1516,10 +1536,11 @@ function updateFailedStory(c) {
 function rolledBackStory(c) {
   const held = c.entry.held;
   const health = stateHealth(c.health);
-  let running = '.';
-  if (health === HEALTH.HEALTHY) running = ' and healthy.';
-  if (health === HEALTH.UNHEALTHY) running = ', but it is not healthy.';
-  const sentence = 'Update failed and was rolled back. The old version is running' + running;
+  let running = 'The old version is running.';
+  if (health === HEALTH.HEALTHY) running = 'The old version is running and healthy.';
+  if (health === HEALTH.UNHEALTHY) running = 'The old version is running, but it is not healthy.';
+  if (health === HEALTH.STOPPED) running = NOTHING_RUNS;
+  const sentence = 'Update failed and was rolled back. ' + running;
   if (!held) {
     return storyOf(
       sentence,
@@ -1545,7 +1566,9 @@ function retryingStory(c, state, fmt) {
       ' of ' +
       START_TRIES +
       ').',
-    'Until then the old version keeps running.',
+    stateHealth(c.health) === HEALTH.STOPPED
+      ? NOTHING_RUNS
+      : 'Until then the old version keeps running.',
     'Nothing yet. If the third try fails, the change is held.',
   );
 }
@@ -1567,7 +1590,7 @@ function pausedStory(c, state, fmt) {
     );
   }
   return storyOf(
-    'Paused. 1 change is waiting since ' + fmt.ago(Date.parse(c.pending.since), c.nowMs) + '.',
+    'Paused. 1 change is waiting, queued ' + fmt.ago(Date.parse(c.pending.since), c.nowMs) + '.',
     cost,
     'Resume it to deploy the waiting change.',
     RESUME_ACTION,
