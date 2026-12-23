@@ -2,6 +2,8 @@ package deploy
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -58,7 +60,8 @@ func TestDeployStack_HooksLearnWhatIsDeployed(t *testing.T) {
 			writeFile(t, envFile, "TAG=1\n")
 			stack := config.Stack{Name: "web", EnvFiles: []string{envFile}, Hooks: config.Hooks{PreDeploy: []string{"before"}, PostDeploy: []string{"after"}}}
 			runner := &recordingRunner{}
-			d := New(Config{Runner: runner, CommitReader: &fakeCommitReader{head: "head-sha"}, RepoDir: baseDir, StateDir: t.TempDir()})
+			commits := &fakeCommitReader{head: "head-sha", files: map[string][]byte{"base:" + composePath: []byte(tc.oldCompose)}}
+			d := New(Config{Runner: runner, CommitReader: commits, RepoDir: baseDir, StateDir: t.TempDir()})
 			state := newEmptyState()
 			deploy := func() {
 				t.Helper()
@@ -69,6 +72,7 @@ func TestDeployStack_HooksLearnWhatIsDeployed(t *testing.T) {
 			if tc.oldCompose != "" {
 				writeFile(t, composePath, tc.oldCompose)
 				deploy()
+				state.LastDeployedCommit = "base"
 				runner.calls = nil
 			}
 			writeFile(t, composePath, tc.newCompose)
@@ -149,4 +153,128 @@ func TestDeployStack_HookUpdateLevelUnclassifiableForOtherFiles(t *testing.T) {
 
 func dbWithImage(image string) string {
 	return "services:\n  db:\n    image: " + image + "\n"
+}
+
+// lastHookEnv returns the value each variable has for the shell: the last assignment wins.
+func lastHookEnv(env []string) map[string]string {
+	out := map[string]string{}
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		out[name] = value
+	}
+	return out
+}
+
+func TestDeployStack_HookUpdateLevelNeverEmptyWhenAnImageCanMove(t *testing.T) {
+	const (
+		app      = "services:\n  app:\n    image: nginx:1.25\n"
+		labelled = app + "    labels: [a=b]\n"
+		tagged   = "services:\n  app:\n    image: nginx:${TAG}\n"
+		extended = app + "  db:\n    extends:\n      file: db.yml\n      service: pg16\n"
+	)
+	sidecar := func(appImage, dbImage string) string {
+		return composeWithImage(appImage) + "  db:\n    image: " + dbImage + "\n"
+	}
+
+	for _, tc := range []struct {
+		name    string
+		compose [2]string // before and after
+		watched [2]string // content of a watched .env
+		vars    [2]string // content of the vars file
+		dropEnv bool      // the second env file leaves the stack
+		unread  bool      // the previously deployed compose file cannot be read
+		kinds   string
+		level   string
+	}{
+		{name: "label only", compose: [2]string{app, labelled}, kinds: "compose"},
+		{name: "previous compose file unreadable", compose: [2]string{app, labelled}, unread: true, kinds: "compose", level: "unclassifiable"},
+		{name: "extended service switched", compose: [2]string{extended, strings.Replace(extended, "pg16", "pg17", 1)}, kinds: "compose", level: "unclassifiable"},
+		{name: "extends dropped", compose: [2]string{extended, app}, kinds: "compose", level: "unclassifiable"},
+		{name: "include dropped", compose: [2]string{"include: [db.yml]\n" + app, app}, kinds: "compose", level: "unclassifiable"},
+		{name: "built service dropped", compose: [2]string{app + "  job:\n    build: .\n", app}, kinds: "compose", level: "unclassifiable"},
+		{name: "watched .env with an interpolated image", compose: [2]string{tagged, tagged}, watched: [2]string{"TAG=16\n", "TAG=17\n"}, kinds: "watch", level: "unclassifiable"},
+		{name: "vars file with an interpolated image", compose: [2]string{tagged, tagged}, vars: [2]string{"TAG=16\n", "TAG=17\n"}, kinds: "vars", level: "unclassifiable"},
+		{name: "vars file with a literal image", compose: [2]string{app, app}, vars: [2]string{"A=1\n", "A=2\n"}, kinds: "vars"},
+		{name: "env file removed with an interpolated image", compose: [2]string{tagged, tagged + "    labels: [a=b]\n"}, dropEnv: true, kinds: "compose", level: "unclassifiable"},
+		{name: "floating sidecar is pulled along", compose: [2]string{sidecar("nginx:1.25.1", "mariadb:latest"), sidecar("nginx:1.25.2", "mariadb:latest")}, kinds: "compose", level: "unclassifiable"},
+		{name: "digest-pinned sidecar cannot move", compose: [2]string{sidecar("nginx:1.25.1", "mariadb:latest@sha256:abc"), sidecar("nginx:1.25.2", "mariadb:latest@sha256:abc")}, kinds: "compose", level: "patch"},
+		{name: "floating tag without a pull", compose: [2]string{sidecar("nginx:1.25", "mariadb:latest"), sidecar("nginx:1.25", "mariadb:latest") + "    labels: [a=b]\n"}, kinds: "compose"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			baseDir, stackDir := hookStackDir(t, "web")
+			composePath := filepath.Join(stackDir, "docker-compose.yml")
+			envFiles := []string{filepath.Join(stackDir, "a.env"), filepath.Join(stackDir, "b.env")}
+			varsFile := filepath.Join(t.TempDir(), "vars.env")
+			watchDir := filepath.Join(stackDir, "watched")
+			if err := os.Mkdir(watchDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"Dockerfile", "db.yml"} {
+				writeFile(t, filepath.Join(stackDir, name), dbWithImage("postgres:16"))
+			}
+			for _, f := range envFiles {
+				writeFile(t, f, "A=1\n")
+			}
+			stack := config.Stack{Name: "web", EnvFiles: envFiles, WatchDirs: []string{watchDir}, Hooks: config.Hooks{PreDeploy: []string{"before"}}}
+			runner := &recordingRunner{}
+			commits := &fakeCommitReader{files: map[string][]byte{"base:" + composePath: []byte(tc.compose[0])}}
+			if tc.unread {
+				commits.fileErr = errors.New("no such commit")
+			}
+			d := New(Config{Runner: runner, CommitReader: commits, RepoDir: baseDir, StateDir: t.TempDir()})
+			state := newEmptyState()
+			for i := range tc.compose {
+				writeFile(t, composePath, tc.compose[i])
+				writeFile(t, filepath.Join(watchDir, ".env"), tc.watched[i])
+				writeFile(t, varsFile, tc.vars[i])
+				if i == 1 && tc.dropEnv {
+					stack.EnvFiles = envFiles[:1]
+				}
+				runner.calls = nil
+				if err := d.deployStackIfChanged(context.Background(), stack, baseDir, varsFile, nil, state); err != nil {
+					t.Fatal(err)
+				}
+				state.LastDeployedCommit = "base"
+			}
+
+			i := indexOfShellCommand(runner.calls, "before")
+			if i < 0 {
+				t.Fatal("hook did not run")
+			}
+			got := lastHookEnv(runner.calls[i].env)
+			if got[hookEnvChangeKinds] != tc.kinds || got[hookEnvUpdateLevel] != tc.level {
+				t.Errorf("kinds, level = %q, %q; want %q, %q", got[hookEnvChangeKinds], got[hookEnvUpdateLevel], tc.kinds, tc.level)
+			}
+		})
+	}
+}
+
+func TestDeployStack_HookVariablesOverrideEnvFiles(t *testing.T) {
+	baseDir, stackDir := hookStackDir(t, "web")
+	envFile := filepath.Join(stackDir, "stack.env")
+	writeFile(t, envFile, "SKIPPER_COMMIT=forged\nSKIPPER_CHANGE_KINDS=forged\nSKIPPER_IMAGE_CHANGES=forged\nSKIPPER_UPDATE_LEVEL=forged\n")
+	stack := config.Stack{Name: "web", EnvFiles: []string{envFile}, Hooks: config.Hooks{PreDeploy: []string{"before"}}}
+	runner := &recordingRunner{}
+	d := New(Config{Runner: runner, CommitReader: &fakeCommitReader{head: "head-sha"}, RepoDir: baseDir, StateDir: t.TempDir()})
+
+	if err := d.deployStackIfChanged(context.Background(), stack, baseDir, "", nil, newEmptyState()); err != nil {
+		t.Fatal(err)
+	}
+
+	i := indexOfShellCommand(runner.calls, "before")
+	if i < 0 {
+		t.Fatal("hook did not run")
+	}
+	got := lastHookEnv(runner.calls[i].env)
+	want := map[string]string{
+		hookEnvCommit:       "head-sha",
+		hookEnvChangeKinds:  "compose,env",
+		hookEnvImageChanges: "app=->nginx:1.25",
+		hookEnvUpdateLevel:  "unclassifiable",
+	}
+	for name, value := range want {
+		if got[name] != value {
+			t.Errorf("%s = %q, want %q", name, got[name], value)
+		}
+	}
 }
