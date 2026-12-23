@@ -125,10 +125,10 @@ func (d *Deployer) deferForDependency(ctx context.Context, stack config.Stack, c
 		return depBlocked
 	}
 
-	d.markPending(stack.Name, changed, "waiting for dependency "+gate.depName)
+	level := d.markPending(stack.Name, changed, "waiting for dependency "+gate.depName)
 	metrics.DeploysQueued.WithLabelValues(stack.Name).Inc()
 	d.emit(events.StatusQueued, stack.Name, 0, "", cs)
-	slog.Info("deploy deferred: waiting for queued dependency", "stack", stack.Name, "dependency", gate.depName, "changed_files", changed)
+	slog.Log(ctx, level, "deploy deferred: waiting for queued dependency", "stack", stack.Name, "dependency", gate.depName, "changed_files", changed)
 	return depQueued
 }
 
@@ -144,11 +144,12 @@ func (d *Deployer) classifyDeployOutcome(stack string, err error) depOutcome {
 	}
 }
 
-// markPending adds a deferred entry with an explicit dependency reason, without consulting autosync; nil-safe.
-func (d *Deployer) markPending(stack string, changed []string, reason string) {
-	if d.queue != nil {
-		d.queue.Mark(stack, changed, reason)
+// markPending adds a deferred entry with the given reason and returns the level to log it at: a deferral recurs every tick, so only news is Info; nil-safe.
+func (d *Deployer) markPending(stack string, changed []string, reason string) slog.Level {
+	if d.queue == nil || d.queue.Mark(stack, changed, reason) {
+		return slog.LevelInfo
 	}
+	return slog.LevelDebug
 }
 
 // pendingChanges returns the stack's changed files, as deployStackIfChanged detects them; a hash error yields none, the deploy surfaces it.

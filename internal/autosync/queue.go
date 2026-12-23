@@ -1,6 +1,7 @@
 package autosync
 
 import (
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -26,20 +27,23 @@ func NewQueue() *Queue {
 	return &Queue{pending: make(map[string]PendingItem), now: time.Now}
 }
 
-// Mark records or refreshes a deferred deploy, keeping the first Since.
-func (q *Queue) Mark(stack string, changed []string, reason string) {
+// Mark records or refreshes a deferred deploy, keeping the first Since, and reports whether it is news: not pending yet, or with other files or another reason.
+func (q *Queue) Mark(stack string, changed []string, reason string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	files := slices.Sorted(slices.Values(changed)) // callers collect them from a map
 	since := q.now()
-	if prev, ok := q.pending[stack]; ok {
+	prev, pending := q.pending[stack]
+	if pending {
 		since = prev.Since
 	}
 	q.pending[stack] = PendingItem{
 		Stack:        stack,
-		ChangedFiles: append([]string(nil), changed...),
+		ChangedFiles: files,
 		Reason:       reason,
 		Since:        since,
 	}
+	return !pending || prev.Reason != reason || !slices.Equal(prev.ChangedFiles, files)
 }
 
 // Clear removes any pending entry for the stack. Safe when none exists.

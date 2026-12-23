@@ -14,7 +14,7 @@ import (
 
 // msgArg maps a logging method name to the position of its message argument.
 var msgArg = map[string]int{
-	"Debug": 0, "Info": 0, "Warn": 0, "Error": 0,
+	"Debug": 0, "Info": 0, "Warn": 0, "Error": 0, "Log": 2,
 	"DebugContext": 1, "InfoContext": 1, "WarnContext": 1, "ErrorContext": 1,
 }
 

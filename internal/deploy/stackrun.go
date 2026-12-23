@@ -101,14 +101,14 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	}
 
 	if d.isPaused(stack.Name) {
-		reason := d.markQueued(stack.Name, changed)
+		reason, level := d.markQueued(stack.Name, changed)
 		metrics.DeploysQueued.WithLabelValues(stack.Name).Inc()
 		// Carry the waiting diff so the paused row can show it.
 		base := state.baseCommitFor(stack.Name)
 		queuedChange := d.collectChange(ctx, changed, base, att.envFiles())
 		queuedChange.fileChanges = d.attributeChanges(ctx, att, changed, base)
 		d.emit(events.StatusQueued, stack.Name, 0, "", queuedChange)
-		slog.Info("deploy deferred: autosync paused", "stack", stack.Name, "reason", reason, "changed_files", changed)
+		slog.Log(ctx, level, "deploy deferred: autosync paused", "stack", stack.Name, "reason", reason, "changed_files", changed)
 		return nil
 	}
 	// Deploying now: no longer an autosync deferral, whatever the outcome.
