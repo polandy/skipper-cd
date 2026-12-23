@@ -149,6 +149,16 @@ test('a fence inside a comment opens no code block', (t) => {
   assertBreaches(run, ['README.md:4: gone.md (no such file: gone.md)']);
 });
 
+test('a fence inside a comment that opens mid-line opens no code block', (t) => {
+  const run = check(t, { 'README.md': 'text <!--\n```\n-->\n[x](gone.md)\n' });
+  assertBreaches(run, ['README.md:4: gone.md (no such file: gone.md)']);
+});
+
+test('names the line of the attribute in a tag over several lines', (t) => {
+  const run = check(t, { 'README.md': '<img\n  alt="x"\n  src="gone.png">\n' });
+  assertBreaches(run, ['README.md:3: gone.png (no such file: gone.png)']);
+});
+
 test('ignores links and fences in indented code blocks', (t) => {
   const run = check(t, {
     'README.md': 'Text:\n\n    [a](gone.md)\n    ```\n\n    [b](gone.md)\n\n- item\n\n      [c](gone.md)\n\n[d](d.md)\n',
