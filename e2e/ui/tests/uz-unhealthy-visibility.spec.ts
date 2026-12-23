@@ -156,3 +156,60 @@ test.describe('UZ4: Stacks roster floats unhealthy first', () => {
     await expect(target).not.toHaveClass(/jump-target/, { timeout: 3000 });
   });
 });
+
+// UZ5, UZ6 — on a reload the roster arrives before the first health snapshot; the order must still end up right, except under an open panel.
+test.describe('Maske Z: roster order after a reload', () => {
+  test.use({
+    startOptions: {
+      stacks: ['alpha', 'mid', 'omega'],
+      healthPoll: 1,
+      initialHealth: {
+        alpha: [{ Service: 'app', State: 'running', Health: 'healthy' }],
+        mid: [{ Service: 'app', State: 'running', Health: 'healthy' }],
+        omega: [{ Service: 'app', State: 'running', Health: 'unhealthy' }],
+      },
+    },
+  });
+
+  const rows = (page: Page) => page.locator('[data-testid="roster-row"]');
+  const omega = (page: Page) => page.locator('[data-testid="roster-row"][data-stack="omega"]');
+
+  // Nothing in the Stacks view is allowed to scroll sideways, so there is no allowlist.
+  const overflow = (page: Page) =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      const past = Array.from(document.querySelectorAll('[data-testid="stacks-view"] *')).filter(
+        (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+      );
+      return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+    });
+
+  test('UZ5: the first health snapshot sorts the roster once', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await viewBtn(page, 'stacks').click();
+    await expect(omega(page)).toHaveAttribute('data-health', 'unhealthy');
+
+    await page.reload();
+    await expect(omega(page)).toHaveAttribute('data-health', 'unhealthy');
+    await expect(rows(page).nth(0)).toHaveAttribute('data-stack', 'omega');
+    await expect(rows(page).nth(1)).toHaveAttribute('data-stack', 'alpha');
+
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+    ]) {
+      await page.setViewportSize(size);
+      expect(await overflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+    }
+  });
+
+  test('UZ6: an open panel keeps the rows where they are', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/#stacks/alpha`);
+    await expect(page.locator('[data-testid="detail-panel"][data-stack="alpha"]')).toBeVisible();
+    // The marker proves the first health snapshot was applied.
+    await expect(omega(page)).toHaveAttribute('data-health', 'unhealthy');
+    await expect(rows(page).nth(0)).toHaveAttribute('data-stack', 'alpha');
+    await expect(rows(page).nth(2)).toHaveAttribute('data-stack', 'omega');
+  });
+});
