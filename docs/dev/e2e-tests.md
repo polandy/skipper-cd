@@ -77,7 +77,7 @@ asserting **behaviour + visual snapshots**.
 > age + phase timeline + deploy-correlated commit chip, ADR-0031), **UH5**
 > (an exited on-demand container reads stopped + labelled, ADR-0027),
 > **UH7** (routine restart folds into `up in Xs` + strip + raw-list toggle),
-> **UH8**–**UH11** (the newest success of an unhealthy stack reads deployed,
+> **UH8**–**UH12** (the newest success of an unhealthy stack reads deployed,
 > not healthy) —
 > driven by a health poller scripted through the stub docker's `ps` output. **Mask I** (§4.10) covers the diff panel's commit
 > metadata in the deploy detail — **UI1** (Commit fact), **UI2** (row/panel
@@ -997,6 +997,10 @@ real docker, no real containers. Behaviour-only (no snapshot).
   plain (±1px).
 - **UH11 — Peer rows.** A peer whose snapshot reports a stack unhealthy has its
   deploy row and Stacks row marked, while this host's row stays plain.
+- **UH12 — A newer deploy takes the marking over.** A stack is unhealthy from the
+  start; once its row is marked the page ignores further `health` events, so only the
+  deploy event can move the marking, and a webhook deploys. The new row reads `deployed, not healthy`, the older one `success`
+  without `data-health`.
 
 ### 4.10 UI — Maske I: Diff-panel commit metadata + row binding
 
@@ -2955,6 +2959,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UH9** | older deploy of the same stack stays plain | `uh-health.spec.ts` |
 | **UH10** | marking goes when the stack is healthy again | `uh-health.spec.ts` |
 | **UH11** | peer rows marked from the peer health | `uh-health.spec.ts` |
+| **UH12** | a newer deploy takes the marking over | `uh-health.spec.ts` |
 | **UI1** | commit facts | `ui-diff-commit.spec.ts` |
 | **UI2** | row binding | `ui-diff-commit.spec.ts` |
 | **UI3** | multi-commit range | `ui-diff-commit.spec.ts` |

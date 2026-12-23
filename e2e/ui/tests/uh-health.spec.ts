@@ -289,6 +289,37 @@ test.describe('UH8-UH10: the newest success of an unhealthy stack is marked', ()
   });
 });
 
+// muteableHealth drops `health` events once window.muteHealth is set, so a later snapshot cannot do the marking.
+const muteableHealth = () => {
+  type Add = (this: EventSource, type: string, listener: (e: Event) => void) => void;
+  const add = Reflect.get(EventSource.prototype, 'addEventListener') as Add;
+  EventSource.prototype.addEventListener = function (this: EventSource, type: string, listener: (e: Event) => void) {
+    add.call(this, type, (e: Event) => {
+      if (type !== 'health' || !(window as { muteHealth?: boolean }).muteHealth) listener(e);
+    });
+  } as typeof EventSource.prototype.addEventListener;
+};
+
+// UH12 — a deploy onto an already unhealthy stack moves the marking without waiting for a health snapshot.
+test.describe('UH12: a newer deploy takes the marking over', () => {
+  test.use({ startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: UNHEALTHY } } });
+
+  test('the new row is marked and the older one reads plain', async ({ page, skipper }) => {
+    await page.addInitScript(muteableHealth);
+    await page.goto(`${skipper.baseURL}/`);
+    const rows = deployRows(page, 'web');
+    await expect(badge(rows.first())).toHaveText(MARKED);
+    await page.evaluate(() => Object.assign(window, { muteHealth: true }));
+
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(rows).toHaveCount(2);
+    await expect(badge(rows.first())).toHaveText(MARKED);
+    await expect(badge(rows.nth(1))).toHaveText('success');
+    await expect(badge(rows.nth(1))).not.toHaveAttribute('data-health');
+  });
+});
+
 // UH11 — a peer's rows take the peer's health, not this host's.
 test.describe('UH11: peer rows are marked from the peer health', () => {
   const at = new Date(Date.now() - 3 * 60_000).toISOString();
