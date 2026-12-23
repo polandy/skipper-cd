@@ -80,12 +80,12 @@ func (d *Deployer) inspectServices(ctx context.Context, run stackRun) (map[strin
 	slices.SortFunc(lines, func(a, b containerLine) int { return cmp.Compare(a.Name, b.Name) })
 	services := map[string]ServiceBaseline{}
 	for _, l := range lines {
+		f, ok := facts[l.Name]
+		if !ok {
+			return nil, fmt.Errorf("docker inspect did not report container %s", l.Name)
+		}
 		s, seen := services[l.Service]
 		if !seen {
-			f, ok := facts[l.Name]
-			if !ok {
-				return nil, fmt.Errorf("docker inspect did not report container %s", l.Name)
-			}
 			s = ServiceBaseline{
 				Image: l.Image, ImageID: f.ImageID, ConfigHash: f.ConfigHash, Exited: true,
 				RestartPolicy: f.RestartPolicy, Memory: f.Memory, NanoCPUs: f.NanoCPUs, Networks: f.Networks,
