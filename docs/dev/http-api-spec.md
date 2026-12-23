@@ -7,10 +7,12 @@ dashboards. Design rationale and the scope constraints are in
 [ADR-0039](adr/0039-read-only-http-json-api.md). This file is the endpoint and
 schema reference.
 
-**Scope reminder:** read-only. skipper is a visualization tool; deploys are
-git-driven. There is no trigger/redeploy/force-sync/config-write endpoint — the
-only `POST`s are the two pre-existing runtime toggles below, neither of which
-bypasses git. The push webhook remains the sole deploy trigger.
+**Scope reminder:** `/api/v1/` is read-only. skipper is a visualization tool;
+deploys are git-driven. There is no redeploy, force-sync or config-write
+endpoint. A deploy run starts at skipper's own start, on the periodic reconcile,
+on a push webhook, and after two of the three UI `POST`s below: switching
+autosync on (which deploys what waited in the queue) and retrying a held change.
+Every run deploys what is in Git.
 
 ## Principles
 
@@ -24,7 +26,7 @@ bypasses git. The push webhook remains the sole deploy trigger.
   stream `GET /api/events` carries "what changed." Live push stays SSE.
 - **JSON only.** `Content-Type: application/json`, UTF-8. Errors use standard
   HTTP status codes with a `{"error": "..."}` body.
-- **Writes are same-origin only.** The two `POST`s carry no token of their own,
+- **Writes are same-origin only.** The three UI `POST`s carry no token of their own,
   so a request a browser makes from *another site* is refused with `403`
   (`Sec-Fetch-Site`, falling back to `Origin`). Without this, any page a viewer
   opens could pause autosync globally — a change whose effect (nothing deploys
@@ -42,12 +44,32 @@ bypasses git. The push webhook remains the sole deploy trigger.
 | GET | `/api/v1/audit` | Deploy audit records, filterable per stack |
 | GET | `/api/v1/logs` | skipper's own captured log lines, filterable |
 
-Not part of the v1 contract (own consumers, own stability):
-`GET /api/events` (SSE), `GET /api/version`, `GET /api/autosync`, `POST /api/autosync`, `POST /api/icons/refresh`, `GET /healthz`, `GET /metrics`, `GET /api/icons/{stack}`,
-`POST /api/stacks/{stack}/retry` (retry a held change, ADR-0062; same-origin
-guarded like the other writes), and `GET /api/container-logs/{stack}` (the
-container-log SSE stream, ADR-0037; `?follow=false` ends it after the
-`?tail`/`?since` backlog, which is how skipper-mcp reads it, ADR-0075).
+### Routes outside the v1 contract
+
+Own consumers, own stability. All except the first three are served only with
+`ui_enabled: true`; `/metrics` is on its own port.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/webhook` | Push webhook, authenticated by its HMAC signature. A signed push to the configured branch answers 202 and deploys in the background; a push to another branch answers 200 and deploys nothing; 401 for a bad signature; 403 when `webhook_secret` is unset |
+| GET | `/healthz` | 200, or 503 when the last repository sync failed or a run hangs |
+| GET | `/metrics` | Prometheus metrics |
+| GET | `/api/events` | SSE stream of deploy and state events |
+| GET | `/api/events/{id}/diffs` | One event's diffs and commits, for the UI |
+| GET | `/api/audit` | Same handler as `/api/v1/audit` |
+| GET | `/api/logs` | SSE stream of skipper's own log |
+| GET | `/api/version` | Build info |
+| GET | `/api/autosync` | Autosync state, global and per stack |
+| POST | `/api/autosync` | Set the non-persistent autosync override; switching it on starts a run |
+| GET | `/api/queue` | Changes waiting while autosync is paused: `{"count", "pending"}` in deploy order |
+| POST | `/api/stacks/{stack}/retry` | One more attempt at a held change (ADR-0062); 202, or 409 when the stack has none |
+| GET | `/api/container-logs/{stack}` | SSE stream of `docker compose logs` (ADR-0037), only while the health poll is enabled; `?follow=false` ends it after the `?tail`/`?since` backlog, which is how skipper-mcp reads it (ADR-0075) |
+| GET | `/api/icons/{stack}` | A stack's icon |
+| POST | `/api/icons/refresh` | Clear the icon cache; 204 |
+| GET | `/api/peers` | The merged host list, `{"hosts": [...]}`; this and the next two exist only with `peers:` configured (ADR-0048) |
+| GET | `/api/peers/{name}/events/{id}/diffs` | Proxy to a peer's event diffs |
+| GET | `/api/peers/{name}/container-logs/{stack}` | Proxy to a peer's container-log stream |
+| GET | `/{$}`, `/manifest.webmanifest`, `/sw.js`, `/app.css`, `/app-*.js`, `/icons/`, `/fonts/` | The embedded web UI |
 
 ## Endpoints
 
@@ -59,19 +81,21 @@ are present only when enabled.
 
 ```json
 {
-  "stacks":     [ /* Entry; roster.Entry list */ ],
-  "deploys":    [ /* recent DeployEvent, newest first, capped */ ],
+  "stacks":     { /* roster.State: the stack list is its "roster" key */ },
   "health":     { /* health.Snapshot */ },
   "orphans":    { /* orphans.Snapshot */ },
   "autosync":   { /* see /autosync */ },
   "queue":      { "count": 0, "pending": [] },
   "upcoming":   { /* run plan, ADR-0024 */ },
-  "healthwatch":{ /* see below */ },
-  "version":    { /* build info */ }
+  "hookrun":    { /* the deploy hook running now */ },
+  "rolloutrun": { /* the service a rollout is cutting over */ },
+  "healthwatch":{ /* healthwatch.View */ },
+  "app_links":  { /* applink.Snapshot */ },
+  "peers":      { /* peers state, ADR-0048 */ }
 }
 ```
 
-`health`, `orphans` and `healthwatch` are omitted when their subsystem is
+`health`, `orphans`, `healthwatch`, `app_links` and `peers` are omitted when their subsystem is
 disabled — a consumer must treat missing keys as "feature off," not "empty."
 
 ### `GET /api/v1/deploys`
@@ -97,7 +121,7 @@ service definition changed).
     "id": 812,
     "timestamp": "2026-07-19T09:12:44Z",
     "stack": "traefik",
-    "status": "deployed",
+    "status": "success",
     "duration_ms": 4213,
     "changed_files": ["traefik/docker-compose.yml"],
     "file_changes": [
@@ -137,8 +161,8 @@ naming the accepted form. Only what the ring still holds is returned.
 
 ## Auth
 
-v1 ships behind the same front door as the UI (Authelia in the homelab); the SSE
-stream already depends on that cookie SSO. There is no bearer-token mode. Do not expose the API to the internet without it.
+v1 has no authentication of its own. Like the UI, it relies on a reverse proxy in
+front that authenticates. There is no bearer-token mode. Do not expose the API to the internet without it.
 
 ## Errors
 
