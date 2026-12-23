@@ -199,8 +199,8 @@ func TestShellRunner_RespectsCallerContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // already cancelled
 
-	if err := NewShellRunner(time.Minute).Run(ctx, "", nil, "sleep", "5"); err == nil {
-		t.Fatal("expected error when caller context is cancelled")
+	if err := NewShellRunner(time.Minute).Run(ctx, "", nil, "sleep", "5"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }
 

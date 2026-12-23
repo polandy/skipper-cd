@@ -1,6 +1,8 @@
 package fsatomic_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -50,8 +52,8 @@ func TestWriteFile_OverwritesExistingFile(t *testing.T) {
 func TestWriteFile_MissingDirReturnsError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nope", "state.yaml")
 
-	if err := fsatomic.WriteFile(path, []byte("x"), 0o644); err == nil {
-		t.Fatal("expected an error for a missing parent directory")
+	if err := fsatomic.WriteFile(path, []byte("x"), 0o644); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want fs.ErrNotExist", err)
 	}
 	// WriteFile must not create the tree: a typo'd path has to surface as an error.
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
@@ -67,8 +69,9 @@ func TestWriteFile_RenameFailureLeavesNoTempFileBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := fsatomic.WriteFile(path, []byte("x"), 0o644); err == nil {
-		t.Fatal("expected an error when the target is an existing non-empty directory")
+	var linkErr *os.LinkError
+	if err := fsatomic.WriteFile(path, []byte("x"), 0o644); !errors.As(err, &linkErr) || linkErr.Op != "rename" {
+		t.Fatalf("err = %v, want a failed rename", err)
 	}
 
 	entries, err := os.ReadDir(dir)
@@ -118,8 +121,8 @@ func TestWriteFile_FailedWriteLeavesTheExistingFileIntact(t *testing.T) {
 		}
 	})
 
-	if err := fsatomic.WriteFile(path, []byte("committed: false\n"), 0o640); err == nil {
-		t.Fatal("expected an error when the parent directory is not writable")
+	if err := fsatomic.WriteFile(path, []byte("committed: false\n"), 0o640); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err = %v, want fs.ErrPermission", err)
 	}
 
 	if err := os.Chmod(dir, 0o700); err != nil {
@@ -178,8 +181,8 @@ func TestWriteFile_DirectorySyncFailureIsReported(t *testing.T) {
 		}
 	})
 
-	if err := fsatomic.WriteFile(path, []byte("new"), 0o640); err == nil {
-		t.Fatal("expected an error when the directory cannot be opened for fsync")
+	if err := fsatomic.WriteFile(path, []byte("new"), 0o640); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err = %v, want fs.ErrPermission", err)
 	}
 
 	if err := os.Chmod(dir, 0o700); err != nil {

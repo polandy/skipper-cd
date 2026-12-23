@@ -242,8 +242,8 @@ func TestRebuild_ReturnsErrorWhenUnitFails(t *testing.T) {
 	r.pollInterval = 0
 
 	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
-	if err == nil {
-		t.Fatal("expected error when the rebuild unit ends failed")
+	if err == nil || !strings.Contains(err.Error(), "nixos-rebuild switch failed") {
+		t.Fatalf("err = %v, want it to contain %q", err, "nixos-rebuild switch failed")
 	}
 	if !runner.hasCall("systemctl", "ActiveState") {
 		t.Errorf("expected a unit state read, got calls=%v", runner.calls)
@@ -255,8 +255,8 @@ func TestRebuild_ReturnsErrorWhenStartFails(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err == nil {
-		t.Fatal("expected error when systemd-run fails to start the unit")
+	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err == nil || !strings.Contains(err.Error(), "start nixos-rebuild unit: simulated systemd-run start failure") {
+		t.Fatalf("err = %v, want it to contain %q", err, "start nixos-rebuild unit: simulated systemd-run start failure")
 	}
 }
 

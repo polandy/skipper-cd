@@ -62,8 +62,8 @@ func TestHTTPFetcher_Fetch(t *testing.T) {
 
 	t.Run("transient error on 5xx", func(t *testing.T) {
 		_, _, found, err := f.Fetch(context.Background(), "boom")
-		if err == nil {
-			t.Fatal("err=nil, want error for 500")
+		if want := "icon source returned 500"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %v, want it to contain %q", err, want)
 		}
 		if found {
 			t.Error("found=true, want false on error")

@@ -58,22 +58,23 @@ func TestSystemDerivation_Failures(t *testing.T) {
 		flake string
 		out   string
 		err   error
+		want  string
 	}{
-		"eval error":       {flake: ".#host-a", err: errors.New("exit status 1")},
-		"empty output":     {flake: ".#host-a", out: ""},
-		"not a drv":        {flake: ".#host-a", out: "/nix/store/aaaa-nixos-system"},
-		"relative path":    {flake: ".#host-a", out: "aaaa.drv"},
-		"several lines":    {flake: ".#host-a", out: "/nix/store/a.drv\n/nix/store/b.drv"},
-		"empty flake ref":  {flake: "#host-a"},
-		"nothing at all":   {flake: ""},
-		"embedded spaces":  {flake: ".#host-a", out: "/nix/store/a b.drv"},
-		"warning prefixed": {flake: ".#host-a", out: "warning: /nix/store/a.drv"},
+		"eval error":       {flake: ".#host-a", err: errors.New("exit status 1"), want: "exit status 1"},
+		"empty output":     {flake: ".#host-a", out: "", want: "is not a store derivation path"},
+		"not a drv":        {flake: ".#host-a", out: "/nix/store/aaaa-nixos-system", want: "is not a store derivation path"},
+		"relative path":    {flake: ".#host-a", out: "aaaa.drv", want: "is not a store derivation path"},
+		"several lines":    {flake: ".#host-a", out: "/nix/store/a.drv\n/nix/store/b.drv", want: "is not a store derivation path"},
+		"empty flake ref":  {flake: "#host-a", want: "names no flake reference"},
+		"nothing at all":   {flake: "", want: "names no flake reference"},
+		"embedded spaces":  {flake: ".#host-a", out: "/nix/store/a b.drv", want: "is not a store derivation path"},
+		"warning prefixed": {flake: ".#host-a", out: "warning: /nix/store/a.drv", want: "is not a store derivation path"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := &fakeOutputter{out: tc.out, err: tc.err}
 			drv, err := SystemDerivation(context.Background(), out, "/repo", tc.flake, noHostname(t))
-			if err == nil {
-				t.Fatalf("expected an error, got drv %q", drv)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got drv %q, err = %v, want it to contain %q", drv, err, tc.want)
 			}
 			if drv != "" {
 				t.Errorf("a failure must return no derivation, got %q", drv)
@@ -105,15 +106,24 @@ func TestSystemDerivation_FallsBackToHostName(t *testing.T) {
 }
 
 func TestSystemDerivation_HostNameFailure(t *testing.T) {
-	for name, hostname := range map[string]func() (string, error){
-		"read error": func() (string, error) { return "", errors.New("no uts namespace") },
-		"empty":      func() (string, error) { return "", nil },
+	for name, tc := range map[string]struct {
+		hostname func() (string, error)
+		want     string
+	}{
+		"read error": {
+			hostname: func() (string, error) { return "", errors.New("no uts namespace") },
+			want:     "the host name cannot be read: no uts namespace",
+		},
+		"empty": {
+			hostname: func() (string, error) { return "", nil },
+			want:     "the host name is empty",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := &fakeOutputter{out: "/nix/store/aaaa.drv"}
-			drv, err := SystemDerivation(context.Background(), out, "/repo", ".", hostname)
-			if err == nil {
-				t.Fatalf("expected an error, got drv %q", drv)
+			drv, err := SystemDerivation(context.Background(), out, "/repo", ".", tc.hostname)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got drv %q, err = %v, want it to contain %q", drv, err, tc.want)
 			}
 			if len(out.calls) != 0 {
 				t.Errorf("nothing to evaluate without a configuration name, got calls %+v", out.calls)
