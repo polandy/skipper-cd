@@ -46,12 +46,12 @@ Every run deploys what is in Git.
 
 ### Routes outside the v1 contract
 
-Own consumers, own stability. All except the first two are served only with
+Own consumers, own stability. All except the first three are served only with
 `ui_enabled: true`; `/metrics` is on its own port.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/webhook` | Push webhook, authenticated by its HMAC signature; answers 202 and deploys in the background |
+| POST | `/webhook` | Push webhook, authenticated by its HMAC signature. A signed push to the configured branch answers 202 and deploys in the background; a push to another branch answers 200 and deploys nothing; 401 for a bad signature; 403 when `webhook_secret` is unset |
 | GET | `/healthz` | 200, or 503 when the last repository sync failed or a run hangs |
 | GET | `/metrics` | Prometheus metrics |
 | GET | `/api/events` | SSE stream of deploy and state events |
