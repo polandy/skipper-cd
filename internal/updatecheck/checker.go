@@ -250,9 +250,12 @@ func (c *Checker) localDigests(ctx context.Context, ref string, parsed registry.
 	if c.cfg.Outputter == nil {
 		return nil, false, nil
 	}
-	// Strip the short-image-id suffix (ADR-0053) to get an inspectable name.
-	name, _, _ := strings.Cut(ref, "@")
-	out, err := c.cfg.Outputter.Output(ctx, "", "docker", "image", "inspect", "--format", "{{json .RepoDigests}}", name)
+	// The running image's short id (ADR-0053), not its tag: a re-pulled tag already names the new image.
+	image, id, hasID := strings.Cut(ref, "@")
+	if hasID {
+		image = id
+	}
+	out, err := c.cfg.Outputter.Output(ctx, "", "docker", "image", "inspect", "--format", "{{json .RepoDigests}}", image)
 	if err != nil {
 		return nil, false, err
 	}

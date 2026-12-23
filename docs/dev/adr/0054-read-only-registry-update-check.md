@@ -47,11 +47,15 @@ the two forms the version chip already distinguishes:
    `*-alpine`). The highest such tag, if newer, is advertised:
    `1.22.3 ⇡ 1.22.6`. Cross-shape suggestions (`latest`, a different variant
    suffix, more/fewer components) are never made — a wrong upgrade hint is
-   worse than none.
+   worse than none. A first component of 1000 or more is a year, a date or a
+   build number: it compares only with a first component of the same length, so
+   `3` never suggests `20240807`.
 2. **Moved digest** (every tag, and the only check for non-version tags like
    `latest`): fetch the manifest digest for the *running* tag and compare it
-   against the local image's repo digest (`docker image inspect`,
-   `RepoDigests`). A mismatch is advertised as *rebuilt*: `v3.1 ⇡ rebuilt` —
+   against the repo digest of the image the container runs (`docker image
+   inspect` of the recorded image ID, `RepoDigests`), not of the local tag,
+   which a pull without a deploy has already moved. A self-heal `up` can start
+   that newer image, so it records the running images too. A mismatch is advertised as *rebuilt*: `v3.1 ⇡ rebuilt` —
    the same-tag form the Deploys column already renders as `tag ↻`.
 
 ### How it talks to registries
@@ -156,6 +160,8 @@ the *doing*; shape B stays rejected.
   tag itself is republished.
 - Multi-arch is handled by comparing against the manifest-list digest (what
   `RepoDigests` records); no per-arch resolution is attempted.
+- A repository whose tag list exceeds 10 pages fails its check with an error
+  instead of being judged on a partial list.
 - Stacks with nothing running (parked, disabled, never deployed) and services
   without a recorded running image are skipped — there is nothing truthful to
   compare.
