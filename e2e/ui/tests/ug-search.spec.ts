@@ -159,3 +159,26 @@ test('UG6: an unknown commit id shows the no-match state', async ({ page, skippe
   await expect(visibleRows(page)).toHaveCount(0);
   await expect(emptyNote(page).locator('.empty-main')).toHaveText(`Nothing matches “${unknown}”.`);
 });
+
+test('UG7: the search placeholder is not clipped on a narrow phone', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(rows(page)).toHaveCount(3);
+  await page.keyboard.type('a');
+  await input(page).fill('');
+
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(() =>
+        input(page).evaluate((el: HTMLInputElement) => {
+          const box = getComputedStyle(el);
+          const hint = getComputedStyle(el, '::placeholder');
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          ctx.font = `${hint.fontSize} ${hint.fontFamily}`;
+          const room = el.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+          return Math.max(0, Math.ceil(ctx.measureText(el.placeholder).width - room));
+        }),
+      )
+      .toBe(0);
+  }
+});
