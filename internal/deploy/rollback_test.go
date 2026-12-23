@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -473,14 +474,12 @@ func (r *countingErrRunner) Run(_ context.Context, dir string, _ []string, name 
 	return nil
 }
 
-// failNewUpRunner fails the deploy's own `up` (with --remove-orphans) and lets the rollback's succeed.
+// failNewUpRunner fails the deploy's own `up` and lets the rollback's succeed.
 type failNewUpRunner struct{}
 
 func (failNewUpRunner) Run(_ context.Context, _ string, _ []string, _ string, args ...string) error {
-	for _, a := range args {
-		if a == "--remove-orphans" {
-			return errors.New("new version failed to start")
-		}
+	if isDeployUp(args) {
+		return errors.New("new version failed to start")
 	}
 	return nil
 }
@@ -537,5 +536,26 @@ func TestDeployAllStacks_RetryRollsBackToStacksLastGoodCommit(t *testing.T) {
 		if terminal.Status != events.StatusRolledBack {
 			t.Errorf("run %d: status = %s (%s), want rolled_back to the last good commit", run, terminal.Status, terminal.Error)
 		}
+	}
+}
+
+// Without the flag a service only the failed version declares keeps running beside the restored one.
+func TestDeployAllStacks_RollbackRemovesServicesTheFailedVersionAdded(t *testing.T) {
+	env := newHeldEnv(t)
+	writeFile(t, env.composePath, "services:\n  app:\n    image: signal:2\n  worker:\n    image: worker:1\n")
+	env.failStart = true
+	statuses, _ := env.run("signal")
+	if !slices.Contains(statuses, events.StatusRolledBack) {
+		t.Fatalf("setup: statuses %v, want a rolled_back", statuses)
+	}
+
+	ups := upsSince(env, 0)
+	if len(ups) != 2 || isDeployUp(ups[1]) {
+		t.Fatalf("up calls = %v, want the deploy's and then the restored file's", ups)
+	}
+	restored := ups[1][2]
+	want := []string{"compose", "-f", restored, "--project-directory", filepath.Dir(env.composePath), "up", "-d", "--remove-orphans"}
+	if !slices.Equal(ups[1], want) {
+		t.Errorf("rollback argv = %v, want %v", ups[1], want)
 	}
 }

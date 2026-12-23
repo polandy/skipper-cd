@@ -27,7 +27,7 @@ type heldEnv struct {
 	stateDir    string
 	composePath string
 	emitted     []events.DeployEvent
-	// failStart fails the deploy's own `up` (the one with --remove-orphans); the rollback's still succeeds.
+	// failStart fails the deploy's own `up`; the rollback's still succeeds.
 	failStart bool
 	// failPull fails `pull`, a failure before any container is touched.
 	failPull bool
@@ -64,7 +64,7 @@ func newHeldEnv(t *testing.T, stacks ...config.Stack) *heldEnv {
 		t.Fatal(err)
 	}
 	env.runner = &recordingRunner{failFn: func(_ string, args []string) error {
-		if env.failStart && slices.Contains(args, "--remove-orphans") {
+		if env.failStart && isDeployUp(args) {
 			return errors.New("new version failed to start")
 		}
 		if env.failPull && slices.Contains(args, "pull") {
@@ -126,7 +126,7 @@ func (env *heldEnv) run(stack string) (statuses []events.Status, deployUps int) 
 		}
 	}
 	for _, c := range env.runner.calls[before:] {
-		if slices.Contains(c.args, "--remove-orphans") && filepath.Base(c.dir) == stack {
+		if isDeployUp(c.args) && filepath.Base(c.dir) == stack {
 			deployUps++
 		}
 	}

@@ -189,6 +189,12 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
+// isDeployUp reports the `up` of a deploy, as opposed to one of a restored compose file (rollback, heal).
+func isDeployUp(args []string) bool {
+	return slices.Contains(args, "up") &&
+		!slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, "skipper-restored-") })
+}
+
 func assertCommandCalled(t *testing.T, calls []runCall, subcommand string) {
 	t.Helper()
 	for _, c := range calls {
