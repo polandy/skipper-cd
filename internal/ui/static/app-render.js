@@ -261,34 +261,74 @@ function badgeHTML(status, health) {
 
 // serviceVersionHTML is the current-value chip: one token, deliberately neutral (add-green means "new").
 // labelled=false in the containers panel, whose line names the service.
-// upd (ADR-0054 {latest, rebuilt}) adds an amber \u21e1 token, the queued colour for "waiting to be applied".
+// upd (ADR-0054) adds a ⇡ token for the applicable update and a second, dimmed one for a newer major version.
 function serviceVersionHTML(service, image, labelled, upd) {
   const tag = shortImageTag(image);
   let body = `<span class="td-cur">${escapeHtml(tag)}</span>`;
   let aria = `${service} running ${tag}`;
   let title = `${service}: ${image}`;
-  if (upd && upd.latest) {
-    body += `<span class="td-upd"><span aria-hidden="true">\u21e1</span>${escapeHtml(upd.latest)}</span>`;
-    aria = `${service} running ${tag}, ${upd.latest} available upstream`;
-    title += ` \u2014 upstream ${upd.latest} available`;
-  } else if (upd && upd.rebuilt) {
-    body += `<span class="td-upd"><span aria-hidden="true">\u21e1</span>rebuilt</span>`;
-    aria = `${service} running ${tag}, image rebuilt upstream`;
-    title += ` \u2014 tag ${tag} was rebuilt upstream (digest moved)`;
+  const { near, level, major, rebuilt } = updateFacts(upd);
+  if (near) {
+    const kind = level ? level + ' update ' : '';
+    body += updateTokenHTML(level, near);
+    aria += `, ${kind}${near} available upstream`;
+    title += ` — upstream ${kind}${near} available`;
+  } else if (rebuilt) {
+    body += updateTokenHTML('', 'rebuilt');
+    aria += ', image rebuilt upstream';
+    title += ` — tag ${tag} was rebuilt upstream (digest moved)`;
+  }
+  if (major) {
+    body += updateTokenHTML('major', 'major ' + major);
+    aria += `, major version ${major} available upstream`;
+    title += ` — upstream major version ${major} available`;
   }
   return versionChipHTML(labelled === false ? '' : service, body, aria, title);
 }
 
-// Containers-panel update summary (ADR-0054); empty when nothing is advertised. nowMs keeps it pure.
-function updateCheckMetaHTML(count, checkedAt, nowMs) {
-  if (!count) return '';
-  const age = checkedAt ? phaseDuration(nowMs - new Date(checkedAt).getTime()) : '';
-  const freshness = age ? ` \u00b7 checked ${age} ago` : '';
+// updateFacts splits an update into the applicable tag and the major beyond it; an older peer sends latest without a level.
+function updateFacts(upd) {
+  const u = upd || {};
+  if (!u.level) return { near: u.latest || '', level: '', major: '', rebuilt: !!u.rebuilt };
+  return {
+    near: u.in_major || '',
+    level: u.in_major ? u.level : '',
+    major: u.latest === u.in_major ? '' : u.latest,
+    rebuilt: !!u.rebuilt,
+  };
+}
+
+function updateTokenHTML(level, text) {
+  const attr = level ? ` data-level="${escapeAttr(level)}"` : '';
+  return `<span class="td-upd"${attr}><span aria-hidden="true">⇡</span>${escapeHtml(text)}</span>`;
+}
+
+// Containers-panel update summary (ADR-0054); empty when nothing is advertised and no check failed. nowMs keeps it pure.
+// failed maps each service whose last check errored to the time of its last good check, or null.
+function updateCheckMetaHTML(count, checkedAt, nowMs, failed) {
+  const names = Object.keys(failed || {}).sort();
+  if (!count && !names.length) return '';
+  const ago = (iso) => phaseDuration(nowMs - new Date(iso).getTime()) + ' ago';
+  const parts = [];
+  if (count) {
+    parts.push(`<span class="hc-count">⇡ ${count} update${count === 1 ? '' : 's'}</span>`);
+  }
+  let tip = 'read-only registry check — applying an update stays a git commit';
+  if (names.length) {
+    const good = names
+      .map((n) => failed[n])
+      .filter(Boolean)
+      .sort();
+    const last = good.length ? 'last result from ' + ago(good[0]) : 'no result yet';
+    parts.push(`<span data-stale="true">check failed, ${escapeHtml(last)}</span>`);
+    tip = `the registry check failed for ${names.join(', ')} — see the log for the reason`;
+  } else if (checkedAt) {
+    parts.push('checked ' + escapeHtml(ago(checkedAt)));
+  }
   return (
-    `<span class="hp-head-check" data-testid="update-check-meta"` +
-    tapTipAttr('read-only registry check \u2014 applying an update stays a git commit') +
-    '>' +
-    `<span class="hc-count">\u21e1 ${count} update${count === 1 ? '' : 's'}</span>${escapeHtml(freshness)}</span>`
+    `<span class="hp-head-check" data-testid="update-check-meta"${tapTipAttr(tip)}>` +
+    parts.join(' · ') +
+    '</span>'
   );
 }
 

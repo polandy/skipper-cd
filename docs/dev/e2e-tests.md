@@ -2049,6 +2049,10 @@ or renders unexpected markers; this mask opts in via `updateCheck`.
   UAO1's marker is visible — the check publishes one snapshot for all stacks,
   so the marked stack is the positive signal that the absence is a result, not
   a not-yet-checked false green.
+- **UAO5 — Minor and major.** A row leads with the minor update and leaves the
+  major to the panel, which shows both; a row whose only update is a major shows it.
+- **UAO6 — Failed check.** A stack whose registry check fails says `check failed,
+  no result yet` in the panel head, without sideways scroll at phone and tablet widths.
 
 The markers arrive via the post-deploy nudge (the check re-runs when a deploy
 changed what runs), an SSE republish after startup — every case awaits the
@@ -3208,6 +3212,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAO2** | the containers panel carries per-service markers and the head summary | `uao-update-check.spec.ts` |
 | **UAO3** | a republished tag reads as ⇡ rebuilt | `uao-update-check.spec.ts` |
 | **UAO4** | an up-to-date stack shows no marker and no head summary | `uao-update-check.spec.ts` |
+| **UAO5** | a minor update leads and the major version is a second, dimmed fact | `uao-update-check.spec.ts` |
+| **UAO6** | a failed check is named in the panel head | `uao-update-check.spec.ts` |
 | **UAP1** | stops promising a connection and offers a retry | `uap-stream-offline.spec.ts` |
 | **UAP2** | the retry reconnects in place, with no reload | `uap-stream-offline.spec.ts` |
 | **UAP3** | a reachable server never shows the notice | `uap-stream-offline.spec.ts` |
