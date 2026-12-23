@@ -202,3 +202,115 @@ test.describe('UH7: routine start folds away, raw list behind the toggle', () =>
     await expect(raw.first()).toBeHidden();
   });
 });
+
+const badge = (row: import('@playwright/test').Locator) => row.locator('[data-testid="status-badge"]');
+const deployRows = (page: import('@playwright/test').Page, stack: string) =>
+  page.locator(`[data-testid="deploy-row"][data-stack="${stack}"]`);
+const rosterBadge = (page: import('@playwright/test').Page, stack: string) =>
+  badge(page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`));
+const MARKED = 'deployed, not healthy';
+const HEALTHY = [{ Service: 'app', State: 'running', Health: 'healthy' }];
+const UNHEALTHY = [{ Service: 'app', State: 'running', Health: 'unhealthy' }];
+
+// overflow reports the page's sideways scroll and the elements of one view that reach past the viewport.
+const overflow = (page: import('@playwright/test').Page, view: string) =>
+  page.evaluate((selector) => {
+    const root = document.documentElement;
+    const past = [...document.querySelectorAll(`${selector} *`)].filter(
+      (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+    );
+    return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+  }, view);
+
+async function deployTwice(
+  page: import('@playwright/test').Page,
+  skipper: import('../fixtures/harness').Skipper,
+) {
+  skipper.setStackHealth('web', HEALTHY);
+  await page.goto(`${skipper.baseURL}/`);
+  skipper.setStackImage('web', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(deployRows(page, 'web')).toHaveCount(2);
+  await expect(badge(deployRows(page, 'web').first())).toHaveText('success');
+}
+
+// UH8-UH10 — a success whose stack is unhealthy now says so (UI_SPEC "Status badges").
+test.describe('UH8-UH10: the newest success of an unhealthy stack is marked', () => {
+  test.use({ startOptions: { stacks: ['web'], healthPoll: 1 } });
+
+  test('UH8: a successful deploy of an unhealthy stack reads deployed, not healthy', async ({ page, skipper }) => {
+    await deployTwice(page, skipper);
+    skipper.setStackHealth('web', UNHEALTHY);
+
+    const newest = badge(deployRows(page, 'web').first());
+    await expect(newest).toHaveText(MARKED);
+    await expect(newest).toHaveAccessibleName(MARKED);
+    await expect(newest).toHaveAttribute('data-status', 'success');
+    await expect(newest).toHaveAttribute('data-health', 'unhealthy');
+    await gotoStacks(page);
+    await expect(rosterBadge(page, 'web')).toHaveText(MARKED);
+
+    for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+      await page.setViewportSize(size);
+      await expect.poll(() => overflow(page, '[data-testid="stacks-view"]')).toEqual({ page: 0, past: [] });
+    }
+    await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
+    for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+      await page.setViewportSize(size);
+      await expect(newest).toBeVisible();
+      await expect.poll(() => overflow(page, '[data-testid="deploys-table"]')).toEqual({ page: 0, past: [] });
+    }
+  });
+
+  test('UH9: an older deploy of the same stack keeps its plain badge', async ({ page, skipper }) => {
+    await deployTwice(page, skipper);
+    skipper.setStackHealth('web', UNHEALTHY);
+
+    await expect(badge(deployRows(page, 'web').first())).toHaveText(MARKED);
+    await expect(badge(deployRows(page, 'web').nth(1))).toHaveText('success');
+    await expect(badge(deployRows(page, 'web').nth(1))).not.toHaveAttribute('data-health');
+  });
+
+  test('UH10: the marking goes when the stack is healthy again', async ({ page, skipper }) => {
+    await deployTwice(page, skipper);
+    skipper.setStackHealth('web', UNHEALTHY);
+    const newest = badge(deployRows(page, 'web').first());
+    await expect(newest).toHaveText(MARKED);
+    await gotoStacks(page);
+    await expect(rosterBadge(page, 'web')).toHaveText(MARKED);
+
+    skipper.setStackHealth('web', HEALTHY);
+    await expect(rosterBadge(page, 'web')).toHaveText('success');
+    await expect(newest).toHaveText('success');
+  });
+});
+
+// UH11 — a peer's rows take the peer's health, not this host's.
+test.describe('UH11: peer rows are marked from the peer health', () => {
+  const at = new Date(Date.now() - 3 * 60_000).toISOString();
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: { roster: [{ name: 'gitea', disabled: false, last_status: 'success', last_at: at }], disabled: [] },
+            health: { stacks: { gitea: { status: 'unhealthy', services: [] } } },
+          },
+          audit: [{ stack: 'gitea', status: 'success', timestamp: at, duration_ms: 1400, id: 42 }],
+        },
+      ],
+    },
+  });
+
+  test('the peer deploy and Stacks rows read deployed, not healthy', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(badge(deployRows(page, 'gitea'))).toHaveText(MARKED);
+    await expect(badge(deployRows(page, 'api'))).toHaveText('success');
+    await gotoStacks(page);
+    await expect(rosterBadge(page, 'gitea')).toHaveText(MARKED);
+  });
+});
