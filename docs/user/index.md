@@ -8,7 +8,7 @@
 
 ![skipper-cd's Deploys view — a live, newest-first feed of every deploy with the service versions it changed, its status and health, and the commit's diff](assets/screenshots/deploys.png)
 
-skipper-cd is a lightweight CD tool that maintains a local clone of a Git repository and reconciles your Docker Compose stacks to it on a timer, redeploying only the stacks whose files actually changed — with an optional push webhook to make a change land in seconds instead of at the next tick. On NixOS it can also run `nixos-rebuild switch` when your `.nix` files change — closing the GitOps loop for the whole host. Pair it with automated dependency updates (e.g. [Renovate](https://docs.renovatebot.com/)) — which can even automerge routine minor and patch bumps — and the loop runs itself: each merge rebuilds the NixOS host and redeploys only the stacks it changed, with no manual steps. Unchanged stacks are skipped automatically.
+skipper-cd is a lightweight CD tool that maintains a local clone of a Git repository and reconciles your Docker Compose stacks to it on a timer, redeploying only the stacks whose files actually changed — with an optional push webhook to make a change land in seconds instead of at the next tick. On NixOS it can also run `nixos-rebuild switch` when the host's system configuration changes — closing the GitOps loop for the whole host. Pair it with automated dependency updates (e.g. [Renovate](https://docs.renovatebot.com/)) — which can even automerge routine minor and patch bumps — and the loop runs itself: each merge rebuilds the NixOS host and redeploys only the stacks it changed, with no manual steps. Unchanged stacks are skipped automatically.
 
 Supported webhook signatures: **Gitea** (`X-Gitea-Signature`) and **GitHub/Forgejo** (`X-Hub-Signature-256`).
 
@@ -33,8 +33,8 @@ New here? The **[Getting Started walkthrough](getting-started.md)** covers the w
 ## Features
 
 - **Deploys only what changed** — SHA-256 hashes of each stack's compose file, env files, watched dirs, and `build:` Dockerfiles, and `include:`/`extends:` files are persisted; unchanged stacks are skipped.
-- **Automatic rollback** — if `docker compose up` fails, or the containers turn unhealthy after the deploy (compose healthcheck and/or an HTTP probe), skipper-cd restores the previous compose file from the last deployed Git commit ([details](configuration.md#health-check-gated-rollback)).
-- **NixOS rebuilds** — optionally run `nixos-rebuild switch` before stack deploys when `.nix` files change, so one webhook updates both the host and its containers.
+- **Automatic rollback** — if `docker compose up` fails, or the containers turn unhealthy after the deploy (compose healthcheck and/or an HTTP probe), skipper-cd restores the compose file, and the env files kept in the repo, from the Git commit the stack last ran ([details](configuration.md#health-check-gated-rollback)).
+- **NixOS rebuilds** — optionally run `nixos-rebuild switch` before stack deploys when the host's system derivation changes, so one webhook updates both the host and its containers.
 - **Autosync & queue** — pause deploys globally or per stack; changes that arrive while paused are queued and applied when you resume ([details](autosync.md)).
 - **Periodic reconcile** — the convergence baseline: re-syncs and redeploys on a timer (default every 5 minutes) so each host catches up to the repo with or without a webhook ([details](configuration.md#periodic-reconcile)).
 - **Orphan detection** — surfaces compose projects still running on the host that your current stack set no longer covers, e.g. a stack directory removed from the repo ([details](state.md#orphaned-stacks)).
@@ -48,7 +48,7 @@ New here? The **[Getting Started walkthrough](getting-started.md)** covers the w
 
 **One static binary, one YAML file — no cluster, no database, no control plane.** Push to Git and only the stacks whose files changed redeploy, with automatic rollback and drift self-heal. On NixOS it rebuilds the host, too. That minimal footprint and narrow scope are the point:
 
-- **Docker Compose, not Kubernetes** — built for individual hosts and homelabs, not a cluster. A `.nix` change triggers `nixos-rebuild switch`, so one push updates the host and its containers together.
+- **Docker Compose, not Kubernetes** — built for individual hosts and homelabs, not a cluster. A change to the host's NixOS configuration triggers `nixos-rebuild switch`, so one push updates the host and its containers together.
 - **One host or many** — run an instance per host, each fully autonomous (its own repo clone, state, deploys, and webhook); a primary can fan the others in for a single merged, read-only view.
 - **Near-zero config** — one YAML file, and stack discovery means most stacks need no per-stack entry at all.
 - **Git-only, no drift** — no in-UI editing and no deploying anything the repo does not say; the repo is the only way to change what runs. SHA-256 hashing redeploys just the stacks that changed, a failed deploy rolls back and waits for the next push (or one retry of the same commit), and drift is self-healed on a reconcile loop.
@@ -63,7 +63,7 @@ skipper-cd is the last automation link in a **self-driving, declarative NixOS ho
 
 1. **[Renovate](https://docs.renovatebot.com/)** (or Dependabot) opens PRs for image tags, flake inputs, and other dependency bumps — and **automerges** the routine minor and patch ones.
 2. skipper-cd picks the merge up on its next **reconcile** tick — or instantly, if a **push webhook** is wired up.
-3. It pulls, runs `nixos-rebuild switch` if any `.nix` file changed, then redeploys **only** the stacks whose files changed.
+3. It pulls, runs `nixos-rebuild switch` if the host's system derivation changed, then redeploys **only** the stacks whose files changed.
 4. Everything unchanged keeps running, untouched.
 
 The payoff: your homelab stays current and fully declarative with **Git as the single source of truth** — and you only step in for the changes that genuinely need a human (major bumps, breaking notes).
@@ -77,10 +77,10 @@ On each reconcile tick — or on an incoming webhook or at startup — skipper-c
 
 1. Checks the push payload's `ref`: only pushes to the configured `branch` trigger a deploy (payloads without a `ref`, e.g. a manual `curl`, always trigger one).
 2. Pulls the latest commits from the configured repository.
-3. **NixOS rebuild** (optional): hashes all `*.nix` files and `flake.lock`; if any changed, runs `nixos-rebuild switch` in a transient systemd unit. If the rebuild fails, all stack deploys are aborted. See [NixOS](nixos.md#nixos-rebuild).
+3. **NixOS rebuild** (optional): evaluates the host's system derivation for each new commit; if it changed since the last rebuild, runs `nixos-rebuild switch` in a transient systemd unit (with `change_detection: files`, any changed `*.nix` file or `flake.lock` triggers it instead). If the rebuild fails, all stack deploys are aborted. See [NixOS](nixos.md#nixos-rebuild).
 4. Computes SHA-256 hashes for each stack's `docker-compose.yml`, any declared `env_files`, the global `vars_file`, watched directories, any `Dockerfile`s of `build:` services, and files the compose file pulls in with `include:` or `extends: {file: …}` — then compares them against the previous deployment and **skips unchanged stacks**.
 5. For changed stacks, runs `docker compose pull` for remote images only, `docker compose build --pull` when `build:` services are present, then `docker compose up -d --remove-orphans` (with `--force-recreate` when [one of the stack's own networks changed](configuration.md#changed-networks)).
-6. **Automatic rollback:** if `docker compose up` fails — or a configured [health check](configuration.md#health-check-gated-rollback) does not pass afterwards — retrieves the previous `docker-compose.yml` from the last deployed commit and brings containers back up with it (marked `rolled_back`; `rolled_back_unhealthy` when even the restored version fails the health gate), otherwise `failed`.
+6. **Automatic rollback:** if `docker compose up` fails — or a configured [health check](configuration.md#health-check-gated-rollback) does not pass afterwards — retrieves the previous `docker-compose.yml` and the in-repo env files from the commit the stack last ran and brings containers back up with them (marked `rolled_back`; `rolled_back_unhealthy` when even the restored version fails the health gate), otherwise `failed`.
 7. Stops any `on_demand_containers` so an on-demand scheduler can take over their lifecycle, and logs the git diff of each changed file. Every diff is [masked](configuration.md#env-file-format): env files show keys only, other files hide the values of keys that name a secret.
 
 Concurrent webhook requests and the startup deploy are serialized by a deployment lock; if a deploy is already running, later requests wait for it to finish.

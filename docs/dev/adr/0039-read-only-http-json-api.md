@@ -7,7 +7,7 @@ Date: 2026-07-19
 
 Everything skipper knows about the stacks it manages (roster, deploy history, health, orphans, autosync and queue state) is reachable over HTTP as the SSE stream at `GET /api/events`, with per-topic state snapshots multiplexed onto it. A script, a cron check or a second dashboard needs a plain-JSON read of the current state, and the multi-host fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) and skipper-mcp ([ADR-0075](0075-skipper-mcp.md)) are such consumers: different processes, possibly different versions.
 
-The surface must not turn skipper into a control panel. Deploys are git-driven; the API adds no way to trigger, force, redeploy or edit.
+The surface must not turn skipper into a control panel. Deploys are git-driven; the API adds no way to force a sync, redeploy or edit.
 
 ## Decision
 
@@ -33,9 +33,9 @@ The fan-in polls the audit log of another skipper, so its shape must be inside t
 
 The broadcasters (deploy and state events, the `/api/logs` buffer) close and remove a subscriber whose channel buffer is full, after its buffered values, and the SSE handler ends the response, so EventSource reconnects: deploy and log streams resume through `Last-Event-ID`, the state stream gets a fresh baseline. Dropping a value would leave a hole the ID dedup hides; blocking the publisher would let one stuck browser stall a deploy run; a larger buffer only moves the threshold.
 
-### Read-only, plus the in-scope runtime toggles
+### `/api/v1/` is read-only; three unversioned POSTs exist for the UI
 
-`POST` exists only for the non-persistent autosync override (it gates whether a git-driven deploy may run, [ADR-0016](0016-autosync-and-queue-via-leave-dirty.md)) and the icon-cache refresh. There is no redeploy, force-sync or config write.
+`POST` exists only for the non-persistent autosync override (it gates whether a git-driven deploy may run, [ADR-0016](0016-autosync-and-queue-via-leave-dirty.md)), the retry of a held change (one more attempt at what Git already says, [ADR-0062](0062-held-changes.md)) and the icon-cache refresh. There is no redeploy, force-sync or config write.
 
 ### Auth is not part of the API
 
