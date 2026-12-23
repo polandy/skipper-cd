@@ -29,9 +29,15 @@ function tree(t, files) {
   return root;
 }
 
+const GO_STUB = `#!/bin/sh
+[ "\${GO_EXIT:-0}" = 0 ] || exit "$GO_EXIT"
+[ "$*" = "env GOROOT" ] && echo /opt/go
+`;
+
 function ciUI(t, args, { env = {}, tarball } = {}) {
-  const root = tree(t, { 'bin/docker': DOCKER_STUB, 'scripts/.keep': '' });
+  const root = tree(t, { 'bin/docker': DOCKER_STUB, 'bin/go': GO_STUB, 'scripts/.keep': '' });
   chmodSync(join(root, 'bin/docker'), 0o755);
+  chmodSync(join(root, 'bin/go'), 0o755);
   copyFileSync(new URL('ci-ui.sh', import.meta.url), join(root, 'scripts/ci-ui.sh'));
   const archive = join(root, 'image.tar');
   if (tarball !== undefined) writeFileSync(archive, tarball);
@@ -82,14 +88,22 @@ test('a failed pull fails once and saves nothing', (t) => {
   assert.deepEqual(run.calls, [`pull ${IMAGE}`]);
 });
 
-test('run starts the command in the image with the checkout mounted and the caller as user', (t) => {
+test('run starts the command in the image with the checkout, the Go toolchain and the caller as user', (t) => {
   const run = ciUI(t, ['run', 'e2e/ui', 'npx', 'playwright', 'test']);
   assert.equal(run.status, 0, run.stderr);
   const user = `${process.getuid()}:${process.getgid()}`;
   assert.deepEqual(run.calls, [
     `run --rm --init --pull never --user ${user} -e HOME=/tmp -e CI -e RUN_SNAPSHOTS -e SKIPPER_E2E_BIN` +
+      ` -v /opt/go:/usr/local/go:ro -e PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` +
       ` -v ${run.root}:/work -w /work/e2e/ui ${IMAGE} npx playwright test`,
   ]);
+});
+
+// Without Go in the container, specs that build a binary would skip instead of fail.
+test('run fails without a Go toolchain and starts no container', (t) => {
+  const run = ciUI(t, ['run', 'e2e/ui', 'true'], { env: { GO_EXIT: '3' } });
+  assert.equal(run.status, 3);
+  assert.deepEqual(run.calls, []);
 });
 
 for (const args of [[], ['load'], ['run'], ['run', 'e2e/ui'], ['pull']]) {
