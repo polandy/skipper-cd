@@ -142,6 +142,7 @@ func TestLoad_StackUpdateCheckRejectsOtherForms(t *testing.T) {
 	for _, tt := range []struct{ name, value, want string }{
 		{"unknown key", "{ignored: {app: [\"1.0.0\"]}}", `update_check: unknown key "ignored"; use ignore`},
 		{"not a boolean", "sometimes", `update_check must be true, false or a mapping with ignore, got "sometimes"`},
+		{"a list", "[app]", `update_check must be true, false or a mapping with ignore, got a list`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := loadStringErr(t, minimalConfig+"\nstacks:\n  - name: web\n    update_check: "+tt.value+"\n")
@@ -149,6 +150,15 @@ func TestLoad_StackUpdateCheckRejectsOtherForms(t *testing.T) {
 				t.Fatalf("err = %v, want it to contain %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoad_StackUpdateCheckKeepsYAML11Booleans(t *testing.T) {
+	for value, want := range map[string]bool{"yes": true, "on": true, "no": false, "off": false} {
+		cfg := loadFromString(t, minimalConfig+"\nstacks:\n  - name: web\n    update_check: "+value+"\n")
+		if got := cfg.EffectiveUpdateCheck(cfg.Stacks, "web"); got != want {
+			t.Errorf("update_check: %s = %v, want %v", value, got, want)
+		}
 	}
 }
 

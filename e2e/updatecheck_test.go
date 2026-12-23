@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,6 +16,12 @@ import (
 
 // startUpdateCheck runs "web" on a loopback-registry image 1.0 (registry also lists 1.1 and moreTags).
 func startUpdateCheck(t *testing.T, updateCfg string, moreTags ...string) (*skipper, *alertRecorder) {
+	t.Helper()
+	return startUpdateCheckStack(t, updateCfg, "", moreTags...)
+}
+
+// startUpdateCheckStack is startUpdateCheck with extra YAML lines on web's stack entry.
+func startUpdateCheckStack(t *testing.T, updateCfg, stackCfg string, moreTags ...string) (*skipper, *alertRecorder) {
 	t.Helper()
 	tags, err := json.Marshal(append([]string{"1.0", "1.1"}, moreTags...))
 	if err != nil {
@@ -38,6 +45,7 @@ func startUpdateCheck(t *testing.T, updateCfg string, moreTags ...string) (*skip
 	writeFile(t, filepath.Join(psDir, "web.json"), fmt.Sprintf("{\"Service\":\"app\",\"Name\":\"web-app-1\",\"Image\":%q}\n", image))
 	s := newSkipper(t, map[string]string{"STUB_DOCKER_UI": "1", "STUB_DOCKER_PS_DIR": psDir}, extraCfg, []string{"web"})
 	s.updateCfg = updateCfg
+	s.stackCfg = map[string]string{"web": stackCfg}
 	s.seedFiles = map[string]string{"web/docker-compose.yml": "services:\n  app:\n    image: " + image + "\n"}
 	s.bootstrap(t)
 	return s, rec
@@ -91,4 +99,37 @@ func TestE2E_UpdateCheckNotifiesUpdateAndMajorSeparately(t *testing.T) {
 	if !slices.Equal(latest, []any{"1.1", "2.0"}) {
 		t.Errorf("notified tags = %v, want [1.1 2.0]", latest)
 	}
+}
+
+// stacksEvent reads the first `stacks` state event a new subscriber gets.
+func (s *skipper) stacksEvent() string {
+	s.t.Helper()
+	resp, err := http.Get(s.baseURL + "/api/events")
+	if err != nil {
+		s.t.Fatalf("open events stream: %v", err)
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	for found := false; sc.Scan(); found = found || sc.Text() == "event: stacks" {
+		if found && strings.HasPrefix(sc.Text(), "data: ") {
+			return sc.Text()
+		}
+	}
+	s.t.Fatalf("events stream ended without a stacks event: %v", sc.Err())
+	return ""
+}
+
+// P50 — A tag under `update_check.ignore` is not announced, the next best one is, and the snapshot names it (ADR-0054).
+func TestE2E_UpdateCheckIgnoresTag(t *testing.T) {
+	ignore := "    update_check:\n      ignore:\n        app: [\"1.2\"]\n"
+	s, rec := startUpdateCheckStack(t, "  interval_seconds: 3600\n  notify: true\n", ignore, "1.2")
+	s.waitFor("update notification", func() bool { return len(rec.updatePayloads()) == 1 })
+
+	if latest := rec.updatePayloads()[0]["latest"]; latest != "1.1" {
+		t.Errorf("notified tag = %v, want 1.1", latest)
+	}
+	s.waitFor("hidden tag in the update snapshot", func() bool {
+		return strings.Contains(s.stacksEvent(), `"hidden":{"web":{"app":{"tag":"1.2","rule":"ignore"}}}`)
+	})
 }

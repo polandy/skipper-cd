@@ -991,6 +991,50 @@ func TestCheck_NoHiddenForAFailedCheck(t *testing.T) {
 	}
 }
 
+func TestCheck_IgnoredTagBelowAnOfferedOneIsNotReported(t *testing.T) {
+	cfg := hiddenConfig("0.9.0", "0.10.0", "0.11.0")
+	cfg.Candidates = dropTag("0.10.0")
+	cfg.HiddenBy = hiddenByIgnore
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got := c.Snapshot().Stacks["web"]["app"].Latest; got != "0.11.0" {
+		t.Fatalf("latest = %q, want 0.11.0: the check did not run", got)
+	}
+	if got := c.Snapshot().Hidden; got != nil {
+		t.Errorf("hidden = %v, want none", got)
+	}
+}
+
+func TestCheck_HiddenTagSurvivesTheDigestCheck(t *testing.T) {
+	const ref = "app:0.9.0"
+	for _, tt := range []struct {
+		name, upstream string
+		rebuilt        bool
+	}{
+		{"matching digest", "sha256:local", false},
+		{"rebuilt tag", "sha256:upstream", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			reg := &fakeRegistry{tags: map[string][]string{ref: {"0.9.0", "1.0.0"}}, digests: map[string]string{ref: tt.upstream}}
+			cfg := testConfig(map[string]map[string]string{"web": {"app": ref}}, reg, &fakeInspector{repoDigests: map[string]string{ref: `["app@sha256:local"]`}})
+			cfg.Candidates = dropTag("1.0.0")
+			cfg.HiddenBy = hiddenByIgnore
+			c := New(cfg)
+
+			c.RunOnce(context.Background())
+
+			if got, want := c.Snapshot().Hidden["web"]["app"], (HiddenUpdate{Tag: "1.0.0", Rule: "ignore"}); got != want {
+				t.Errorf("hidden = %+v, want %+v", got, want)
+			}
+			if got := c.Snapshot().Stacks["web"]["app"].Rebuilt; got != tt.rebuilt || len(reg.digestCalls) != 1 {
+				t.Errorf("rebuilt = %v after %d digest requests, want %v after one", got, len(reg.digestCalls), tt.rebuilt)
+			}
+		})
+	}
+}
+
 func TestCheck_NoHiddenWithoutHook(t *testing.T) {
 	cfg := hiddenConfig("0.9.0", "0.11.2", "1.0.0")
 	cfg.Candidates = dropTag("1.0.0")
