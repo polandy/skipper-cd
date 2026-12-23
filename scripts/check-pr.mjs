@@ -10,10 +10,15 @@ const IMAGE_RE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i;
 // Shipped UI sources whose change is visible; tests, docs and lockfiles are not.
 const UI_SOURCE_RE = /^internal\/ui\/static\/[^/]+\.(css|html|js)$/;
 const UI_TEST_RE = /\.test\.[cm]?js$/;
-const FLAKY_RE = /\bflak(e|es|ed|y|iness)\b|\bintermittent(ly)?\b/i;
+// Bare "flake" is the Nix flake and a UI theme here.
+const FLAKY_RE = /\bflak(y|ed|ing|iness)\b|\bintermittent(ly)?\b/i;
 // "Root cause: …", "**Root cause:** …" or a "## Root cause" heading; prose that only says the words does not count.
-const ROOT_CAUSE_RE = /^(?:#{1,6}\s+(?:\*\*)?root cause:?(?:\*\*)?\s*$|(?:\*\*)?root cause(?::\*\*|\*\*:|:))(.*)$/i;
-const NEXT_SECTION_RE = /^(#{1,6}\s|\*\*[^*]+(:\*\*|\*\*:))/;
+const ROOT_CAUSE_RE = /^(?:#{1,6}\s+(?:\*\*)?root cause(?:\*\*)?(?=:|\s*$)|(?:\*\*)?root cause(?=:|\*\*:))(?::\*\*|\*\*:|:)?(.*)$/i;
+// A heading, bold line, label or trailer, issue reference or rule: not the text of an empty "Root cause:".
+const NEXT_SECTION_RE = /^(#{1,6}\s|\*\*[^*]+(:\*\*|\*\*:|\*\*$)|([A-Z][\w-]*|BREAKING CHANGE|Test plan):(\s|$)|(close[sd]?|fix(es|ed)?|resolve[sd]?|refs) #\d|([-*_]\s*){3,}$)/i;
+const INDENT_RE = /^( {4}| {0,3}\t)/;
+const LIST_INDENT_RE = /^( {8}|\t{2})/;
+const LIST_ITEM_RE = /^\s*([-*+]|\d+[.)])\s/;
 
 const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
 // An unterminated comment swallows the rest; repeats until stable so a comment split by another one cannot survive.
@@ -21,7 +26,7 @@ function stripComments(s) {
   let cur = s ?? '';
   for (;;) {
     const next = stripOnce(cur);
-    if (next === cur) return cur.trim();
+    if (next === cur) return cur;
     cur = next;
   }
 }
@@ -39,8 +44,27 @@ function stripOnce(text) {
 }
 const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
 
-// Code spans and fences quote text; they neither claim a flaky test nor state a cause.
-const withoutCode = (text) => text.replace(/^[ \t]*(```|~~~)[\s\S]*?(^[ \t]*\1|(?![\s\S]))/gm, '').replace(/`[^`\n]*`/g, 'code');
+// Indented code starts after a blank line or heading; inside a list it needs one level more.
+function withoutIndentedCode(text) {
+  let open = true;
+  let inList = false;
+  return text.split('\n').filter((line) => {
+    if (!line.trim()) {
+      open = true;
+      return true;
+    }
+    const indented = INDENT_RE.test(line);
+    if (open && (inList ? LIST_INDENT_RE : INDENT_RE).test(line) && !LIST_ITEM_RE.test(line)) return false;
+    if (LIST_ITEM_RE.test(line)) inList = true;
+    else if (open && !indented) inList = false;
+    open = /^#{1,6}\s/.test(line);
+    return true;
+  }).join('\n');
+}
+
+// Code quotes text; it neither claims a flaky test nor states a cause.
+const withoutCode = (text) =>
+  withoutIndentedCode(text.replace(/^[ \t]*(```|~~~)[\s\S]*?(^[ \t]*\1|(?![\s\S]))/gm, '')).replace(/`[^`\n]*`/g, 'code');
 
 function statesRootCause(prose) {
   const lines = prose.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -62,7 +86,7 @@ export function checkPR({ title, body, files = [], author }) {
     problems.push(`title: "${title}" is not a Conventional Commit; use "<type>(<scope>): <description>" with type one of ${TYPES.join(', ')}`);
   }
   const text = stripComments(body);
-  if (text.length < MIN_BODY) {
+  if (text.trim().length < MIN_BODY) {
     problems.push(`body: write what the PR does and how it was verified (at least ${MIN_BODY} characters outside HTML comments)`);
   }
   if (m?.[3] && !/^BREAKING CHANGE: \S/m.test(text)) {

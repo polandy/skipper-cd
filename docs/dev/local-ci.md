@@ -83,7 +83,7 @@ The accepted risk: the second run on an identical tree is gone, so a test that f
 - the title is a Conventional Commit (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`);
 - the body says what the PR does (at least 20 characters outside HTML comments);
 - a `!` title has a `BREAKING CHANGE: …` line in the body;
-- a `fix` PR, and any PR whose title or body calls something flaky or intermittent (`flake`, `flaky`, `flakiness`, `intermittent`; code spans and blocks excluded), states why it failed: a `Root cause: …` line (also bold) or a `## Root cause` section with text;
+- a `fix` PR, and any PR whose title or body calls something flaky or intermittent (`flaky`, `flaked`, `flaking`, `flakiness`, `intermittent`, `intermittently`, not the Nix `flake`; code spans, fenced and indented code blocks excluded), states why it failed: a `Root cause: …` line (also bold) or a `## Root cause` heading with the cause after a colon or below it;
 - a change to a shipped UI source (`internal/ui/static/*.css|html|js`, not tests) shows an image in the PR body;
 - docs duty: a changed code path listed in `docs/dev/docs-duty.json` (tests excluded) comes with a change to one of its mapped documents, or the PR body has a `Docs-Unchanged: <reason>` line. Add a rule there when a new document starts describing a code area.
 

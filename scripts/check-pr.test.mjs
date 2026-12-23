@@ -101,7 +101,7 @@ test('root cause: an indented code block neither claims a flaky test nor states 
 });
 
 test('root cause: an indented list continuation or paragraph line still counts', () => {
-  for (const section of ['- The fix.\n\n    Root cause: a race.', '- The fix.\n    - Root cause: a race.', 'Why:\n    Root cause: a race.']) {
+  for (const section of ['- The fix.\n\n    Root cause: a race.', '- The fix.\n    Root cause: a race.', 'Why:\n    Root cause: a race.']) {
     assert.deepEqual(run({ body: `${plain}\n\n${section}` }), [], section);
   }
 });
