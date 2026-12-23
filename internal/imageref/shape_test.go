@@ -200,3 +200,24 @@ func TestParseTagShape(t *testing.T) {
 		})
 	}
 }
+
+func TestNewerTagInMajor(t *testing.T) {
+	tests := []struct {
+		name, running string
+		tags          []string
+		want          string
+	}{
+		{"a minor beside a major", "16.4", []string{"16.6", "17.2"}, "16.6"},
+		{"0.x keeps its line", "0.9.0", []string{"0.10.0", "0.11.2", "1.0.0"}, "0.11.2"},
+		{"only a major", "16.4", []string{"17.2"}, ""},
+		{"non-version running tag", "latest", []string{"1.0.0"}, ""},
+		{"v prefix", "v3.1", []string{"v3.2", "v4.0"}, "v3.2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := NewerTagInMajor(tt.running, tt.tags); got != tt.want {
+				t.Errorf("NewerTagInMajor(%q, %v) = %q, want %q", tt.running, tt.tags, got, tt.want)
+			}
+		})
+	}
+}
