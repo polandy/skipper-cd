@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.42.0](https://github.com/polandy/skipper-cd/compare/v0.41.0...v0.42.0) (2026-12-23)
+
+
+### Features
+
+* **llm:** a minimal client for an Ollama-compatible chat address ([#626](https://github.com/polandy/skipper-cd/issues/626)) ([73fcf76](https://github.com/polandy/skipper-cd/commit/73fcf76be1403e3fb24a3a3a364597ad0febbc1d))
+* **ui:** one state per stack, from one function ([#627](https://github.com/polandy/skipper-cd/issues/627)) ([b0bcec9](https://github.com/polandy/skipper-cd/commit/b0bcec9ca2ce973e72dba52c205b3693320ef98d))
+* **ui:** show patch, minor and major updates and failed checks ([#630](https://github.com/polandy/skipper-cd/issues/630)) ([5bb62f6](https://github.com/polandy/skipper-cd/commit/5bb62f67531ea46b44574cf535fe718ed86e3f0d))
+
+
+### Bug Fixes
+
+* **deploy:** no false deviation for a failed version that skipper left running ([#631](https://github.com/polandy/skipper-cd/issues/631)) ([441b2b6](https://github.com/polandy/skipper-cd/commit/441b2b6ac6dc320a79fcf10410f83ec4aa72a377))
+
 ## [0.41.0](https://github.com/polandy/skipper-cd/compare/v0.40.0...v0.41.0) (2026-12-23)
 
 
