@@ -1,6 +1,8 @@
 package deviation
 
 import (
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 
@@ -13,10 +15,13 @@ type storeFile struct {
 	Stacks map[string]Deviation `yaml:"stacks"`
 }
 
-// Load reads the published deviations; a missing or broken file is a fresh start.
+// Load reads the published deviations; a missing or broken file is a fresh start, a missing one silently.
 func Load(path string) map[string]Deviation {
 	var f storeFile
 	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]Deviation{}
+	}
 	if err == nil {
 		err = yaml.Unmarshal(data, &f)
 	}

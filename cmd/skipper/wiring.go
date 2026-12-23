@@ -42,6 +42,11 @@ func (v stackViews) effective() []config.Stack {
 	return v.cfg.Stacks
 }
 
+// discoveryPending reports that discovery has not named a stack yet.
+func (v stackViews) discoveryPending() bool {
+	return v.cfg.StackDiscovery && len(v.deployer.get().CurrentDiscoveredStacks()) == 0
+}
+
 // managed builds the expected set for orphan detection (ADR-0036).
 func (v stackViews) managed() orphans.Managed {
 	m := orphans.Managed{

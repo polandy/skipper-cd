@@ -124,6 +124,9 @@ type Config struct {
 	// HealthWatch configures the health watchdog (ADR-0031); omitted disables it.
 	HealthWatch *HealthWatch `yaml:"health_watch"`
 
+	// DeviationCheck compares running containers with what was applied (ADR-0079); on by default.
+	DeviationCheck DeviationCheck `yaml:"deviation_check"`
+
 	// Warnings lists non-fatal issues Load found; the caller logs each one.
 	Warnings []string `yaml:"-"`
 }
@@ -157,6 +160,11 @@ func stackFlag[T any](stacks []Stack, name string, override func(Stack) *T, def 
 		}
 	}
 	return def
+}
+
+// DeviationCheckFor reports whether the stack's containers are compared: the check is on and the stack did not opt out.
+func (c *Config) DeviationCheckFor(stack Stack) bool {
+	return c.DeviationCheckEnabled() && (stack.DeviationCheck == nil || *stack.DeviationCheck)
 }
 
 // Load reads and validates the configuration file at the given path.
@@ -216,6 +224,7 @@ func (c *Config) applyDefaults() {
 	c.applyNotificationsDefaults()
 	c.applySelfHealDefaults()
 	c.HealthWatch.applyDefaults()
+	c.DeviationCheck.applyDefaults()
 	c.applyStacksDefaults()
 }
 

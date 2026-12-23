@@ -36,8 +36,32 @@ chip with a retry button.
 
 A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
 containers are not the ones skipper last applied. `State.WithDeviations` marks
-those entries; a parked stack never gets one. Nothing calls it yet, so no
-snapshot carries the field and the Stacks view renders nothing for it.
+those entries with the tracker's published set; a parked stack never gets one.
+The Stacks view renders nothing for it.
+
+`State.WithDeviationCheck` sets **`deviation_check`** on every entry: true when
+`deviation_check.enabled` is on and the stack did not set
+`deviation_check: false`. It is false for a parked stack. It states the
+configuration, not that a poll has run. A peer too old to send it reads as
+false.
+
+The comparison runs after every health poll (`deviationSink`,
+`cmd/skipper/layers.go`):
+
+- A stack that is switched off, has no baseline or left the stack set is
+  forgotten, which clears its deviation.
+- While a deploy run holds the lock, or for a stack whose health is `unknown` or
+  missing from the poll, the poll is not counted.
+- Until discovery has named a stack, nothing is forgotten; an empty effective
+  set after that (every stack parked) forgets every stack.
+- No tracker is built while no health poll would run, so a saved deviation is
+  neither published nor exported then.
+- The unit tests cover the decisions; `e2e/deviation_test.go` (P49) covers the
+  wiring to the poll.
+- A change is logged, sets `skipper_stack_deviation`, is saved to
+  `deviation.yaml` in the state directory and republishes the `stacks` state.
+- The poll is two docker calls, with or without the check. Alone, with a
+  notification target and `notify` on, it runs every 5 minutes.
 
 ## Backend
 
@@ -58,6 +82,7 @@ type Entry struct {
     Rollback      string     `json:"rollback,omitempty"`       // effective policy: always, never, patch_only
     SelfHeal      bool       `json:"self_heal,omitempty"`      // self-heal corrects this stack
     DependsOn     []string   `json:"depends_on,omitempty"`     // stacks that deploy before this one
+    DeviationCheck bool      `json:"deviation_check"`          // the configuration compares this stack
     Deviation     *deviation.Deviation `json:"deviation,omitempty"`
 }
 

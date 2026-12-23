@@ -336,7 +336,7 @@ func TestEntry_OmitsEmptyPolicyFieldsInJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	if want := `{"name":"web","disabled":false}`; string(data) != want {
+	if want := `{"name":"web","disabled":false,"deviation_check":false}`; string(data) != want {
 		t.Errorf("entry JSON = %s, want %s", data, want)
 	}
 }

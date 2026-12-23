@@ -107,6 +107,17 @@ func (s State) WithDeviations(m map[string]deviation.Deviation) State {
 	return s
 }
 
+// WithDeviationCheck flags each entry on reports as compared with its baseline; a nil on flags all.
+func (s State) WithDeviationCheck(on func(name string) bool) State {
+	roster := make([]Entry, len(s.Roster))
+	copy(roster, s.Roster)
+	for i := range roster {
+		roster[i].DeviationCheck = on == nil || on(roster[i].Name)
+	}
+	s.Roster = roster
+	return s
+}
+
 // Policy is what skipper does for a stack beyond deploying it.
 type Policy struct {
 	Rollback string
