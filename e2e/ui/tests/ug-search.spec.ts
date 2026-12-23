@@ -211,12 +211,6 @@ const PEER_SHA = 'c0ffee1234567890c0ffee1234567890c0ffee12';
 
 const hostB: PeerSpec = {
   name: 'host-b',
-  state: {
-    queue: { queued: [] },
-    stacks: { roster: [] },
-    health: { stacks: {} },
-    app_links: { stacks: {} },
-  },
   audit: [
     { stack: 'gitea', status: 'success', timestamp: new Date().toISOString(), duration_ms: 1400, changed_files: 1, commit_sha: PEER_SHA, id: 42 },
   ],
