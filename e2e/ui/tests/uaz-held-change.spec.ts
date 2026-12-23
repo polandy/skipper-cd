@@ -24,6 +24,11 @@ const retryMsg = (page: Page) =>
     '[data-testid="detail-panel"][data-stack="web"] [data-testid="retry-msg"]',
   );
 
+const dialog = (page: Page) => page.locator('[data-testid="confirm-dialog"]');
+const confirmOk = (page: Page) => page.locator('[data-testid="confirm-ok"]');
+const confirmCancel = (page: Page) =>
+  page.locator('[data-testid="confirm-cancel"]');
+
 // Drives the rollback and opens the Stacks view on the held row.
 async function holdAChange(
   page: Page,
@@ -63,6 +68,7 @@ test.describe("Maske AZ: held change", () => {
     await expect(retryBtn(page)).toBeEnabled();
 
     await retryBtn(page).click();
+    await confirmOk(page).click();
 
     await expect(heldChip(page)).toHaveCount(0);
     await expect(retryBtn(page)).toHaveCount(0);
@@ -95,11 +101,12 @@ test.describe("Maske AZ: held change", () => {
     // The announcer speaks only once the replay gate opened.
     await expect(page.locator('[data-testid="a11y-announce"]')).toHaveAttribute("data-announce-ready", "1");
     await retryBtn(page).click();
+    await confirmOk(page).click();
     const msg = await refused;
     expect(msg.text()).toContain("409");
 
     await expect(retryBtn(page)).toBeEnabled();
-    await expect(retryBtn(page)).toHaveText("Retry once");
+    await expect(retryBtn(page)).toHaveText("Retry once…");
     await expect(retryMsg(page)).toHaveText(
       "Retry refused: stack web has no held change to retry.",
     );
@@ -136,10 +143,241 @@ test.describe("Maske AZ: held change", () => {
     await expect(panel.locator('[data-testid="retry-btn"]')).toBeEnabled();
 
     await panel.locator('[data-testid="retry-btn"]').click();
+    await confirmOk(page).click();
 
     await expect(panel.locator('[data-testid="retry-btn"]')).toHaveCount(0);
     await expect(verdict).toContainText("The previous version is running");
     await expect(verdict).not.toContainText("releases it");
+  });
+});
+
+test.describe("Maske AZ: the retry asks first", () => {
+  test.use({
+    startOptions: {
+      stacks: ["web"],
+      stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "2" },
+    },
+  });
+
+  // UAZ8 — the dialog says which commit runs, what runs before and what a second failure does.
+  test("UAZ8: the dialog names the commit and the policy", async ({
+    page,
+    skipper,
+  }) => {
+    await holdAChange(page, skipper);
+    const held = page.locator(
+      '[data-testid="detail-panel"] .dp-v[data-kind="held"]',
+    );
+    const commit = /Commit ([0-9a-f]{7})/.exec(await held.innerText())![1];
+
+    await retryBtn(page).click();
+
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).locator("h2")).toHaveText("Retry web once?");
+    await expect(dialog(page).locator("p")).toHaveText(
+      `skipper deploys commit ${commit} to web again, exactly as it is in Git.`,
+    );
+    await expect(dialog(page).locator("li")).toHaveText([
+      "Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.",
+      "If it fails again, skipper puts the old version back and holds the change again.",
+      "It cannot be undone from here. To go back, revert the commit in Git.",
+    ]);
+    await expect(confirmOk(page)).toHaveText("Retry once");
+    await expect(confirmCancel(page)).toBeFocused();
+  });
+
+  // UAZ9 — the one recorded POST after the confirm proves the recorder saw nothing on cancel.
+  test("UAZ9: Cancel sends nothing", async ({ page, skipper }) => {
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/api/stacks/")) sent.push(r.method());
+    });
+    await holdAChange(page, skipper);
+
+    await retryBtn(page).click();
+    await confirmCancel(page).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(heldChip(page)).toBeVisible();
+    await expect(retryBtn(page)).toBeFocused();
+
+    // A tap on the backdrop confirms nothing either.
+    await retryBtn(page).click();
+    await page.mouse.click(5, 5);
+    await expect(dialog(page)).toBeHidden();
+    await expect(retryBtn(page)).toBeFocused();
+
+    await retryBtn(page).click();
+    await confirmOk(page).click();
+    await expect(heldChip(page)).toHaveCount(0);
+    expect(sent.filter((m) => m === "POST")).toEqual(["POST"]);
+  });
+
+  // UAZ10 — the dialog keeps its Escape to itself; the keyboard alone opens and closes it.
+  test("UAZ10: Escape closes the dialog, the detail stays open and focus returns to the button", async ({
+    page,
+    skipper,
+  }) => {
+    await holdAChange(page, skipper);
+
+    await retryBtn(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(confirmCancel(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    await expect(dialog(page)).toBeHidden();
+    await expect(retryBtn(page)).toBeFocused();
+    await expect(
+      page.locator('[data-testid="detail-panel"][data-stack="web"]'),
+    ).toBeVisible();
+  });
+
+  // UAZ11 — the Deploys detail goes through the same dialog.
+  test("UAZ11: the retry in the Deploys detail asks too", async ({
+    page,
+    skipper,
+  }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deployRow(page, "success")).toHaveCount(1);
+    skipper.setStackImage("web", "1.26");
+    expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
+    await deployRow(page, "rolled_back").click();
+    const retry = page.locator(
+      '[data-testid="detail-panel"][data-kind="deploy"][data-stack="web"] [data-testid="retry-btn"]',
+    );
+
+    await retry.click();
+
+    await expect(dialog(page).locator("h2")).toHaveText("Retry web once?");
+    await confirmCancel(page).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(retry).toBeEnabled();
+  });
+
+  test.describe("live panel", () => {
+    const healthy = [{ Service: "app", State: "running", Health: "healthy" }];
+    const sick = [{ Service: "app", State: "running", Health: "unhealthy" }];
+    test.use({
+      startOptions: {
+        stacks: ["web"],
+        stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "2" },
+        healthPoll: 1,
+        initialHealth: { web: healthy },
+      },
+    });
+
+    // UAZ13 — a snapshot rebuilds the panel behind the dialog; focus and the confirmed retry follow the new button.
+    test("UAZ13: the retry follows the button a snapshot rebuilt", async ({
+      page,
+      skipper,
+    }) => {
+      let refuse = () => {};
+      const answered = new Promise<void>((resolve) => (refuse = resolve));
+      await page.route("**/api/stacks/web/retry", async (route) => {
+        await answered;
+        await route.fulfill({
+          status: 409,
+          contentType: "text/plain",
+          body: "not held",
+        });
+      });
+      await holdAChange(page, skipper);
+      const mark = () =>
+        retryBtn(page).evaluate((b) => b.setAttribute("data-e2e-mark", "1"));
+
+      await mark();
+      await retryBtn(page).click();
+      skipper.setStackHealth("web", sick);
+      await expect(retryBtn(page)).not.toHaveAttribute("data-e2e-mark", "1");
+      await page.keyboard.press("Escape");
+      await expect(retryBtn(page)).toBeFocused();
+
+      await mark();
+      await retryBtn(page).click();
+      skipper.setStackHealth("web", healthy);
+      await expect(retryBtn(page)).not.toHaveAttribute("data-e2e-mark", "1");
+      const width = (await retryBtn(page).boundingBox())!.width;
+      await confirmOk(page).click();
+
+      await expect(retryBtn(page)).toBeDisabled();
+      await expect(retryBtn(page)).toHaveText("Retrying…");
+      expect((await retryBtn(page).boundingBox())!.width).toBeCloseTo(width, 0);
+      refuse();
+      await expect(retryMsg(page)).toHaveText("Retry refused: not held.");
+      await expect(retryBtn(page)).toBeEnabled();
+    });
+  });
+
+  test.describe("with peers", () => {
+    test.use({
+      startOptions: {
+        stacks: ["web"],
+        stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "2" },
+        hostName: "host-a",
+        peers: [{ name: "host-b", reachable: false }],
+      },
+    });
+
+    // UAZ14 — with more than one host the lead says which one deploys.
+    test("UAZ14: the dialog names the host on a multi-host instance", async ({
+      page,
+      skipper,
+    }) => {
+      await holdAChange(page, skipper);
+      await retryBtn(page).click();
+      await expect(dialog(page).locator("p")).toContainText(
+        " to web on host-a again, ",
+      );
+    });
+  });
+
+  test.describe("phone", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    // UAZ12 — a sheet at the bottom edge over the full width, its buttons side by side and thumb sized.
+    test("UAZ12: at 390 px the dialog is a bottom sheet inside the screen", async ({
+      page,
+      skipper,
+    }) => {
+      await holdAChange(page, skipper);
+      await retryBtn(page).click();
+      await expect(dialog(page)).toBeVisible();
+
+      const box = (await dialog(page).boundingBox())!;
+      expect(box.x).toBe(0);
+      expect(box.width).toBe(390);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(Math.round(box.y + box.height)).toBe(844);
+      const cancel = (await confirmCancel(page).boundingBox())!;
+      const ok = (await confirmOk(page).boundingBox())!;
+      expect(cancel.height).toBeGreaterThanOrEqual(44);
+      expect(ok.height).toBeGreaterThanOrEqual(44);
+      expect(ok.y).toBe(cancel.y);
+      expect(ok.x).toBeGreaterThan(cancel.x + cancel.width);
+      for (const size of [
+        { width: 360, height: 800 },
+        { width: 390, height: 844 },
+        { width: 1194, height: 834 },
+      ]) {
+        await page.setViewportSize(size);
+        const overflow = await page.evaluate(() => {
+          const root = document.documentElement;
+          const past = [
+            ...document.querySelectorAll<HTMLElement>(
+              "header *, main *, dialog, dialog *",
+            ),
+          ].filter(
+            (el) =>
+              el.getClientRects().length > 0 &&
+              el.getBoundingClientRect().right > root.clientWidth + 0.5,
+          );
+          return {
+            page: root.scrollWidth - root.clientWidth,
+            past: past.map((el) => el.outerHTML.slice(0, 80)),
+          };
+        });
+        expect(overflow, `at ${size.width}`).toEqual({ page: 0, past: [] });
+      }
+    });
   });
 });
 

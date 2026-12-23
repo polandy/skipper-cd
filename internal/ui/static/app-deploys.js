@@ -891,7 +891,7 @@ App.deploys = (function () {
       panel.addEventListener('click', function (e) {
         const retryB = e.target.closest('[data-retry-stack]');
         if (retryB) {
-          App.roster.retryHeld(retryB);
+          App.roster.askRetry(retryB);
           return;
         }
         const tabBtn = e.target.closest('.dp-tab');

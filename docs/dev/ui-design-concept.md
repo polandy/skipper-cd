@@ -425,6 +425,7 @@ classes that fold into the component (target state, by slice).
 | K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
 | K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
+| K19 | Confirm dialog `.confirm` (`<dialog>`) | asks before an action that changes something: title, what will happen, Cancel and the primary confirm button | centred; bottom sheet ≤ 700 | `app-chrome.js` `confirm()`, `index.html` | – |
 
 Unchanged and existing: the log panel (`.log-line`), the container-log toolbar
 (`.clog-*`), the health panel/fold (`.hp-*`), the audit panel (`.ap-*`/`.ar-*`),
@@ -451,12 +452,14 @@ exists or tempts.
 
 - **Do**: skipper-cd observes. The only mutation is Retry of a held stack — a
   nudge that acts on the next run (`POST /api/stacks/{stack}/retry`). Everything
-  else is reversible: toggle, filter, theme. No confirmation dialogs; the result
-  appears inline where the action was, and the button shows the progress:
-  "Retry" → "Retrying…" (busy, disabled) → gone with the next snapshot. Retry is
-  amber (waiting), not red (broken) and not primary (G13).
-- **Don't**: `window.confirm`, a modal "are you sure?", a second click as
-  confirmation. Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
+  else is reversible: toggle, filter, theme. An action that changes something
+  asks first, in the confirm dialog (K19), which says what will happen; its
+  label ends in `…`. The result appears inline where the action was, and the
+  button shows the progress: "Retry once…" → "Retrying…" (busy, disabled) → gone
+  with the next snapshot. The row button is amber (waiting), not red (broken)
+  and not primary (G13).
+- **Don't**: `window.confirm`, a bare "are you sure?", a second click as
+  confirmation, a confirmation for a reversible control. Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
   not a backlog item. Two spellings of one progress ("retrying…" / "Retrying…").
 
 ### P2 · Errors and recovery as a flow

@@ -156,6 +156,66 @@ App.chrome = (function () {
     });
   }
 
+  // The one confirm dialog: onOk runs once, after it closed, only for the confirm button.
+  const confirmDialog = document.getElementById('confirm-dialog');
+  let confirmPending = null;
+
+  function confirmAction(text, onOk) {
+    const opener = document.activeElement;
+    closeOtherSurfaces(confirmDialog);
+    document.getElementById('confirm-title').textContent = text.title;
+    document.getElementById('confirm-lead').textContent = text.lead;
+    document.getElementById('confirm-points').replaceChildren(
+      ...text.points.map(function (point) {
+        const li = document.createElement('li');
+        li.textContent = point;
+        return li;
+      }),
+    );
+    confirmDialog.querySelector('#confirm-ok .btn-lbl').textContent = text.okLabel;
+    confirmDialog.returnValue = '';
+    confirmPending = { opener, onOk };
+    confirmDialog.showModal();
+    document.getElementById('confirm-cancel').focus();
+  }
+
+  // A snapshot may have replaced the opener; its successor has the same test id and stack.
+  function restoreConfirmFocus(opener) {
+    if (!opener) return;
+    let target = opener.isConnected ? opener : null;
+    const { testid, retryStack } = opener.dataset;
+    if (!target && testid && retryStack) {
+      const sel = `[data-testid="${testid}"][data-retry-stack="${CSS.escape(retryStack)}"]`;
+      target = Array.from(document.querySelectorAll(sel)).find(function (el) {
+        return el.getClientRects().length > 0;
+      });
+    }
+    if (target) target.focus({ preventScroll: true });
+  }
+
+  function initConfirm() {
+    // The document's Escape and type-to-search handlers must not see keys typed into the dialog.
+    confirmDialog.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+    });
+    // The content fills the dialog, so a click on the element itself is the backdrop.
+    confirmDialog.addEventListener('click', function (e) {
+      if (e.target === confirmDialog) confirmDialog.close();
+    });
+    document.getElementById('confirm-cancel').addEventListener('click', function () {
+      confirmDialog.close();
+    });
+    document.getElementById('confirm-ok').addEventListener('click', function () {
+      confirmDialog.close('ok');
+    });
+    confirmDialog.addEventListener('close', function () {
+      const pending = confirmPending;
+      confirmPending = null;
+      restoreConfirmFocus(pending.opener);
+      if (confirmDialog.returnValue === 'ok') pending.onOk();
+    });
+  }
+
   const SEARCH_LABEL_STACKS = 'Search stacks';
   const SEARCH_LABEL_LOG = 'Search in log';
 
@@ -676,6 +736,8 @@ App.chrome = (function () {
       jumpToStack('deploys', row.dataset.stack, row.dataset.host);
     });
 
+    initConfirm();
+
     registerSurface({
       surface: beaconPop,
       isOpen: function () {
@@ -774,6 +836,7 @@ App.chrome = (function () {
     manageSurfaceFocus,
     trackDrawerSettle,
     trapFocus,
+    confirm: confirmAction,
     syncStackSearchBtn,
     applyView,
     setViewOptions,
