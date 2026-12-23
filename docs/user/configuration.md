@@ -970,7 +970,7 @@ stacks:
 - When a check fails, skipper keeps that service's last result until the next good check or the next image change, and logs the reason; the containers panel then says `check failed, last result from …` (or `check failed, no result yet`).
 - Locally-built images (`build:`) and stacks with nothing running are skipped. A per-stack `update_check: false` opts a stack out.
 - An ignored tag neither shows nor notifies; the next best tag is reported instead. Tags match exactly, as the registry spells them (`v1.0.0` is not `1.0.0`). A rebuild of the running tag is still reported.
-- The API names, with the rule, a hidden tag that the check would otherwise offer: the newest newer one, else the newest newer one within the running major version. A tag below one still offered is not named, and neither is any tag of a service whose check just failed.
+- The API names, with the rule, a hidden tag that the check would otherwise offer: the newest newer one, else the newest newer one within the running major version. A removed tag that is the highest newer one neither overall nor within the running major version is not named, and neither is any tag of a service whose check just failed.
 - The check is read-only: applying an update is still a git commit — a tag bump by hand, or a [Renovate](#keeping-images-up-to-date) PR.
 
 ## Keeping images up to date

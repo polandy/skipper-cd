@@ -133,8 +133,9 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   silently withholds an offer, the snapshot names per service (`hidden`) the
   newer tag the check would offer without the rules and does not offer with
   them, and the rule: first the newest, else the newest in the running major. A
-  removed tag below one still offered is not named, nor is any tag of a service
-  whose check errored in that run.
+  removed tag that is the highest newer one neither overall nor within the
+  running major is not named, nor is any tag of a service whose check errored in
+  that run.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.
