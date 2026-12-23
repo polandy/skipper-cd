@@ -2256,13 +2256,13 @@ Behaviour-only (no snapshot).
 - **UAZ1 — The chip explains the hold, retry releases it.** After the rollback
   the Stacks row carries `held-chip`. Its `title` names the failure and says a
   new commit releases it. Opening the row puts an enabled `retry-btn` in its
-  detail panel's verdict line. A click deploys the change once more. The next
+  detail panel's verdict line. A click and the confirm deploy the change once more. The next
   roster snapshot drops both, the badge reads `success`, and the Deploys view
   gains a second success row.
 - **UAZ2 — A refused retry shows why and hands the button back.** With the
   POST intercepted as `409`, the click is announced (`retry: refused for web …
   409`). That console line is the positive signal the assertions rest on: the
-  button is enabled again and reads `Retry once`, the line's `retry-msg`
+  button is enabled again and reads `Retry once…`, the line's `retry-msg`
   (`role="status"`) reads the server's reason, and the chip stays. The intent note
   `retry: requesting web` proves the click reached the handler.
 - **UAZ3 — A pushed revert releases the hold.** After the rollback, a revert
@@ -2278,12 +2278,25 @@ Behaviour-only (no snapshot).
   its detail panel.
 - **UAZ6 — The deploy detail offers the retry too.** In the Deploys view the
   `rolled_back` row's detail verdict ends in "one retry releases it" and carries
-  an enabled `retry-btn`. A click releases the hold: the button disappears and
+  an enabled `retry-btn`. A click and the confirm release the hold: the button disappears and
   the verdict drops the sentence but keeps "The previous version is running".
 - **UAZ7 — An old hold stays in the header.** With the browser clock faked, the
   beacon first counts the rollback as an incident and lists no `held-item`. 25 h
   later the label reads `Attention 1: 1 stack held`, the popover's `held-item`
   carries the held chip, and activating it jumps to the roster row.
+- **UAZ8 — The dialog names the commit and the policy.** `retry-btn` opens
+  `confirm-dialog`: title, lead with the 7 character commit, and the three points
+  (no `pre_deploy` hook, rollback `always`, revert in Git). Focus is on Cancel.
+- **UAZ9 — Cancel sends nothing.** Every request to `/api/stacks/` is recorded.
+  Cancel and a tap on the backdrop close the dialog, keep the chip and return
+  focus to the button; after the confirm the list holds exactly one POST.
+- **UAZ10 — Escape stays in the dialog.** Opened with Enter, closed with
+  Escape: the detail stays open and focus returns to the button.
+- **UAZ11 — The Deploys detail asks too.** Its `retry-btn` opens the same
+  dialog, and Cancel leaves the button enabled.
+- **UAZ12 — A bottom sheet on a phone.** At 390 px the dialog spans the width at
+  the bottom edge, with both buttons side by side and at least 44 px high. At
+  360, 390 and 1194 px nothing scrolls sideways or passes the viewport.
 
 ### 4.54 UI — Maske BA: a change that failed before it started backs off, then is held (ADR-0064)
 
@@ -2291,7 +2304,7 @@ A change that fails before any container is touched (`pre_deploy`, `pull`,
 `build`) is retried after a growing wait and held after its third failure.
 The instance boots `web` with `STUB_DOCKER_FAIL_BUILDS: '3'`; the test pushes a
 Dockerfile, so the first three builds fail the way BuildKit reports a failed
-`RUN` step. Each retry click is one attempt, which keeps the test off the
+`RUN` step. Each confirmed retry is one attempt, which keeps the test off the
 clock. Behaviour-only (no snapshot).
 
 - **UBA1 — The chip reads `backoff`, then `held`.** After the first failure the
@@ -2334,7 +2347,7 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBC2 — A held stack opens on History.** After a rollback holds `web`
   (`STUB_DOCKER_FAIL_NTH_UP: '2'`), its panel opens on History with the
   `audit-panel`, and the `held` verdict line (tone `rollback`) carries
-  `Retry once`.
+  `Retry once…`.
 - **UBC3 — One order for the head.** `web`'s actions read app link · Logs ·
   Hooks (`1+1`) · Show in Deploys · close, in DOM order, once the app-link
   poll has landed (the positive signal the comparison waits on); `api`'s read
@@ -3017,6 +3030,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAZ5** | a failing post_deploy hook holds the change | `uaz-held-change.spec.ts` |
 | **UAZ6** | the deploy detail offers the retry and drops the sentence once released | `uaz-held-change.spec.ts` |
 | **UAZ7** | a hold older than a day stays in the header count | `uaz-held-change.spec.ts` |
+| **UAZ8** | the dialog names the commit and the policy | `uaz-held-change.spec.ts` |
+| **UAZ9** | Cancel sends nothing | `uaz-held-change.spec.ts` |
+| **UAZ10** | Escape closes the dialog, the detail stays open and focus returns to the button | `uaz-held-change.spec.ts` |
+| **UAZ11** | the retry in the Deploys detail asks too | `uaz-held-change.spec.ts` |
+| **UAZ12** | at 390 px the dialog is a bottom sheet inside the screen | `uaz-held-change.spec.ts` |
 | **UBA1** | backoff names the attempts and the next try, then turns into held | `uba-backoff-change.spec.ts` |
 | **UBB1** | headers are set and no view trips the policy | `ubb-csp.spec.ts` |
 | **UBC1** | a healthy stack opens on Containers, a parked one on Triggers | `ubc-stack-detail.spec.ts` |

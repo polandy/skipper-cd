@@ -1426,7 +1426,7 @@ function verdictHTML(lines, stack, opts) {
       let action = '';
       let msg = '';
       if (l.action && l.action.kind === 'retry' && o.canRetry) {
-        action = btnHTML('Retry once', {
+        action = btnHTML(RETRY_LABEL, {
           tone: 'warn',
           attrs: ` data-testid="retry-btn" data-retry-stack="${escapeAttr(stack)}"`,
         });

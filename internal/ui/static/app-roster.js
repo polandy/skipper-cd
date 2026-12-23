@@ -723,7 +723,26 @@ App.roster = (function () {
   }
 
   // A refusal shows in retry-msg and re-enables the button; otherwise it stays disabled until the next snapshot rebuilds the panel.
-  const RETRY_LABEL = 'Retry once';
+  // Every retry button asks first; only the confirm sends the request.
+  function askRetry(btn) {
+    const stack = btn.dataset.retryStack;
+    const entry = S.rosterSnap.find(function (x) {
+      return x.name === stack;
+    }) || { name: stack };
+    const host = S.peersSnap && S.peersSnap.peers && S.peersSnap.peers.length ? S.selfHost : '';
+    const panel = btn.closest('.detail-panel');
+    const home =
+      `.detail-panel[data-kind="${panel.dataset.kind}"][data-stack="${CSS.escape(stack)}"] ` +
+      `[data-retry-stack="${CSS.escape(stack)}"]`;
+    btn.focus(); // Safari does not focus a clicked button; the dialog returns focus to it
+    App.chrome.confirm(retryConfirm(entry, host), function () {
+      const target = document.querySelector(home) || btn;
+      // The busy label is shorter; keep the width. An unrendered old button measures 0.
+      target.style.minWidth = target.offsetWidth + 'px';
+      retryHeld(target);
+    });
+  }
+
   function retryHeld(btn) {
     const stack = btn.dataset.retryStack;
     const line = btn.closest('.dp-v');
@@ -830,7 +849,7 @@ App.roster = (function () {
     // Retry a held change (ADR-0062), the held verdict's action.
     const retryB = e.target.closest('[data-retry-stack]');
     if (retryB) {
-      retryHeld(retryB);
+      askRetry(retryB);
       return;
     }
     // Container logs of one service, on a Containers tab line (ADR-0037).
@@ -935,6 +954,7 @@ App.roster = (function () {
   }
 
   return {
+    askRetry,
     retryHeld,
     renderDisabledStacks,
     renderOrphans,

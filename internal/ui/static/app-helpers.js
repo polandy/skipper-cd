@@ -318,8 +318,42 @@ function statusText(status) {
   return status || '';
 }
 
-// Progress form of the Retry button.
+// The Retry button and its progress form.
+const RETRY_LABEL = 'Retry once…';
 const RETRY_BUSY_LABEL = 'Retrying…';
+
+// What a second failure does, by the roster entry's rollback policy.
+const RETRY_ROLLBACK_POINTS = Object.freeze({
+  always: 'If it fails again, skipper puts the old version back and holds the change again.',
+  never: 'If it fails again, the new version stays running. skipper does not roll this stack back.',
+  patch_only:
+    'If it fails again, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held again.',
+});
+
+// The question asked before a retry; host is '' on a single-host instance.
+function retryConfirm(entry, host) {
+  const stack = entry.name;
+  const commit = entry.held && entry.held.commit;
+  const what = commit ? 'commit ' + commit.slice(0, 7) + ' to ' + stack : stack;
+  const where = host ? ' on ' + host : '';
+  const hooks = (entry.hooks && entry.hooks.pre_deploy) || [];
+  const more = hooks.length > 1 ? ' and ' + (hooks.length - 1) + ' more' : '';
+  const points = [
+    hooks.length
+      ? 'Before the deploy this runs: ' + hooks[0] + more
+      : 'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.',
+  ];
+  if (Object.prototype.hasOwnProperty.call(RETRY_ROLLBACK_POINTS, entry.rollback)) {
+    points.push(RETRY_ROLLBACK_POINTS[entry.rollback]);
+  }
+  points.push('It cannot be undone from here. To go back, revert the commit in Git.');
+  return {
+    title: 'Retry ' + stack + ' once?',
+    lead: 'skipper deploys ' + what + where + ' again, exactly as it is in Git.',
+    points,
+    okLabel: 'Retry once',
+  };
+}
 
 // Every empty and loading state's words, one place (P3). Main line is a sentence; loading ends in …
 const EMPTY_STATES = Object.freeze({
@@ -2078,7 +2112,9 @@ if (typeof module !== 'undefined' && module.exports) {
     imageRepoName,
     rosterVersion,
     statusText,
+    RETRY_LABEL,
     RETRY_BUSY_LABEL,
+    retryConfirm,
     EMPTY_STATES,
     filterEmptyText,
     statusIcon,

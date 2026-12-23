@@ -2475,6 +2475,27 @@
   }
   .btn.dismiss:hover { color: var(--text-primary); background: var(--bg-raised); border-color: transparent; }
   .dp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+  /* Confirm dialog: the box fills the element, so a click on the element itself is the backdrop. */
+  .confirm {
+    margin: auto; width: 480px; max-width: calc(100% - 2 * var(--sp-6)); max-height: calc(100% - 2 * var(--sp-6));
+    overflow-y: auto; overflow-wrap: anywhere; color: var(--text-primary); background: var(--bg-base);
+    border: 1px solid var(--border-lit); border-radius: var(--r-sheet); box-shadow: var(--shadow-3);
+  }
+  .confirm::backdrop { background: color-mix(in srgb, var(--crust) 50%, transparent); }
+  .confirm-box { display: flex; flex-direction: column; gap: var(--sp-5); padding: var(--sp-6); }
+  .confirm h2 { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-tight); }
+  .confirm p, .confirm li { font-size: var(--fs-md); line-height: var(--lh-body); }
+  .confirm ul { display: flex; flex-direction: column; gap: var(--sp-3); padding-left: var(--sp-6); color: var(--text-secondary); }
+  .confirm-actions { display: flex; justify-content: flex-end; gap: var(--sp-4); }
+  @media (max-width: 700px) {
+    .confirm {
+      margin: auto 0 0; width: 100%; max-width: 100%;
+      border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+    }
+    .confirm-box { padding: var(--sp-6) calc(var(--sp-6) + var(--safe-right)) calc(var(--sp-6) + var(--safe-bottom)) calc(var(--sp-6) + var(--safe-left)); }
+    .confirm-actions > .btn { flex: 1; justify-content: center; min-height: 44px; }
+  }
+
   .btn[data-hook-active] { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     animation: hpulse 1.4s ease-in-out infinite; }
   .dp-actions .link-wrap { margin-left: 0; }

@@ -2910,7 +2910,8 @@ describe('retryConfirm', () => {
   const commit = '0123456789abcdef';
   const held = { commit };
   const hooks = { pre_deploy: ['./backup.sh'] };
-  const noHook = 'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.';
+  const noHook =
+    'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.';
   const oneHook = 'Before the deploy this runs: ./backup.sh';
   const last = 'It cannot be undone from here. To go back, revert the commit in Git.';
   const lead = 'skipper deploys commit 0123456 to web again, exactly as it is in Git.';
@@ -2919,7 +2920,11 @@ describe('retryConfirm', () => {
     assert.deepEqual(h.retryConfirm({ name: 'web', held, hooks, rollback: 'always' }, ''), {
       title: 'Retry web once?',
       lead,
-      points: [oneHook, 'If it fails again, skipper puts the old version back and holds the change again.', last],
+      points: [
+        oneHook,
+        'If it fails again, skipper puts the old version back and holds the change again.',
+        last,
+      ],
       okLabel: 'Retry once',
     });
   });
@@ -2933,22 +2938,31 @@ describe('retryConfirm', () => {
   });
 
   test('rollback patch_only names the condition', () => {
-    assert.deepEqual(h.retryConfirm({ name: 'web', held, hooks, rollback: 'patch_only' }, '').points, [
-      oneHook,
-      'If it fails again, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held again.',
-      last,
-    ]);
+    assert.deepEqual(
+      h.retryConfirm({ name: 'web', held, hooks, rollback: 'patch_only' }, '').points,
+      [
+        oneHook,
+        'If it fails again, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held again.',
+        last,
+      ],
+    );
   });
 
   test('a missing or unknown rollback drops the point', () => {
     for (const rollback of [undefined, '', 'sometimes', 'toString']) {
-      assert.deepEqual(h.retryConfirm({ name: 'web', held, hooks, rollback }, '').points, [oneHook, last]);
+      assert.deepEqual(h.retryConfirm({ name: 'web', held, hooks, rollback }, '').points, [
+        oneHook,
+        last,
+      ]);
     }
   });
 
   test('three hooks name the first and count the rest', () => {
     const entry = { name: 'web', held, hooks: { pre_deploy: ['./backup.sh', 'b', 'c'] } };
-    assert.equal(h.retryConfirm(entry, '').points[0], 'Before the deploy this runs: ./backup.sh and 2 more');
+    assert.equal(
+      h.retryConfirm(entry, '').points[0],
+      'Before the deploy this runs: ./backup.sh and 2 more',
+    );
   });
 
   test('without pre_deploy hooks it says no backup is taken', () => {
@@ -2966,7 +2980,10 @@ describe('retryConfirm', () => {
 
   test('without a held commit the lead names only the stack', () => {
     for (const entry of [{ name: 'web' }, { name: 'web', held: {} }]) {
-      assert.equal(h.retryConfirm(entry, '').lead, 'skipper deploys web again, exactly as it is in Git.');
+      assert.equal(
+        h.retryConfirm(entry, '').lead,
+        'skipper deploys web again, exactly as it is in Git.',
+      );
     }
     assert.equal(
       h.retryConfirm({ name: 'web' }, 'nuc').lead,
