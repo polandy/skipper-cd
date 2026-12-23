@@ -28,12 +28,12 @@ test('title: build type, missing description, uppercase type, no colon space are
 
 test('body: empty, whitespace-only and too short are rejected; comments do not count', () => {
   for (const b of ['', '   \n', 'wip', null]) {
-    const p = run({ body: b });
+    const p = run({ title: 'docs: x', body: b });
     assert.equal(p.length, 1, String(b));
     assert.match(p[0], /body/i);
   }
-  assert.equal(run({ body: '<!-- describe the change -->' }).length, 1);
-  assert.equal(run({ body: '<!<!-- x -->-- describe the change here -->' }).length, 1);
+  assert.equal(run({ title: 'docs: x', body: '<!-- describe the change -->' }).length, 1);
+  assert.equal(run({ title: 'docs: x', body: '<!<!-- x -->-- describe the change here -->' }).length, 1);
 });
 
 test('trailer: a bang title needs a BREAKING CHANGE line in the body', () => {

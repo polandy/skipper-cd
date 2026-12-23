@@ -10,6 +10,10 @@ const IMAGE_RE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i;
 // Shipped UI sources whose change is visible; tests, docs and lockfiles are not.
 const UI_SOURCE_RE = /^internal\/ui\/static\/[^/]+\.(css|html|js)$/;
 const UI_TEST_RE = /\.test\.[cm]?js$/;
+const FLAKY_RE = /\bflak(e|es|ed|y|iness)\b|\bintermittent(ly)?\b/i;
+// "Root cause: …", "**Root cause:** …" or a "## Root cause" heading; prose that only says the words does not count.
+const ROOT_CAUSE_RE = /^(?:#{1,6}\s+(?:\*\*)?root cause:?(?:\*\*)?\s*$|(?:\*\*)?root cause(?::\*\*|\*\*:|:))(.*)$/i;
+const NEXT_SECTION_RE = /^(#{1,6}\s|\*\*[^*]+(:\*\*|\*\*:))/;
 
 const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
 // An unterminated comment swallows the rest; repeats until stable so a comment split by another one cannot survive.
@@ -35,6 +39,20 @@ function stripOnce(text) {
 }
 const touchesUI = (files) => files.some((f) => UI_SOURCE_RE.test(f) && !UI_TEST_RE.test(f));
 
+// Code spans and fences quote text; they neither claim a flaky test nor state a cause.
+const withoutCode = (text) => text.replace(/^[ \t]*(```|~~~)[\s\S]*?(^[ \t]*\1|(?![\s\S]))/gm, '').replace(/`[^`\n]*`/g, 'code');
+
+function statesRootCause(prose) {
+  const lines = prose.split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.some((line, i) => {
+    const m = ROOT_CAUSE_RE.exec(line);
+    if (!m) return false;
+    if (m[1]?.trim()) return true;
+    const next = lines[i + 1];
+    return Boolean(next) && !NEXT_SECTION_RE.test(next);
+  });
+}
+
 /** Returns one message per violated rule; empty when the PR is fine. */
 export function checkPR({ title, body, files = [], author }) {
   if (isBot(author)) return [];
@@ -49,6 +67,11 @@ export function checkPR({ title, body, files = [], author }) {
   }
   if (m?.[3] && !/^BREAKING CHANGE: \S/m.test(text)) {
     problems.push('trailer: a "!" title needs a "BREAKING CHANGE: <what breaks>" line in the body');
+  }
+  const prose = withoutCode(text);
+  const fixes = m?.[1] === 'fix' || FLAKY_RE.test(`${withoutCode(title ?? '')}\n${prose}`);
+  if (fixes && !statesRootCause(prose)) {
+    problems.push('root cause: a "fix" PR, or one about a flaky test, needs a "Root cause: <why it failed>" line or a "## Root cause" section in the body');
   }
   if (touchesUI(files) && !IMAGE_RE.test(text)) {
     problems.push('screenshots: a UI source changed; show the rendered change as an image in the PR body (CLAUDE.md "UI changes")');
