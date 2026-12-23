@@ -125,6 +125,19 @@ test('UX6: an unhealthy peer stack leads its host group', async ({ page, skipper
     .locator('[data-testid="roster-row"]')
     .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.host + '/' + (e as HTMLElement).dataset.stack));
   expect(order).toEqual(['host-a/api', 'host-a/web', 'host-b/postgres', 'host-b/gitea']);
+
+  // Nothing in the Stacks view may scroll sideways, so there is no allowlist.
+  for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+    await page.setViewportSize(viewport);
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      const past = Array.from(document.querySelectorAll('[data-testid="stacks-view"] *')).filter(
+        (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+      );
+      return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+    });
+    expect(overflow, `${viewport.width}x${viewport.height}`).toEqual({ page: 0, past: [] });
+  }
 });
 
 // UX7 — a peers refresh under an open peer panel keeps the order; the store is driven directly, so no poll is awaited.

@@ -1321,7 +1321,7 @@ snapshot shifts).
   `healthwatch` as the `health-history` / `health-phase` status timeline.
 - **UX6 — Unhealthy first per host.** In the Stacks view the own rows stay on
   top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
-  `gitea`.
+  `gitea`. Nothing scrolls sideways at 360x800, 390x844 or 1194x834.
 - **UX7 — Order holds under an open panel.** With the peer `gitea` panel open, a
   peers refresh that swaps the two healths leaves the rows where they are.
 
