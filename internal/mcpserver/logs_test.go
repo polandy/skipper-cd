@@ -71,12 +71,19 @@ func TestLogs_NoLinesIsNotAnError(t *testing.T) {
 
 func TestLogs_RejectsBadArguments(t *testing.T) {
 	h := connect(t, scenario(), nil)
-	for _, args := range []map[string]any{
-		{"level": "loud"}, {"limit": 501}, {"limit": -1}, {"since": "yesterday"}, {"since": "-5m"},
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"level": "loud"}, `level "loud": give one of`},
+		{map[string]any{"limit": 501}, "limit 501: give 1 to 500"},
+		{map[string]any{"limit": -1}, "limit -1: give 1 to 500"},
+		{map[string]any{"since": "yesterday"}, `since "yesterday": give an RFC3339 time`},
+		{map[string]any{"since": "-5m"}, `since "-5m": give an RFC3339 time`},
 	} {
-		res := h.call(t, "skipper_logs", args)
-		if !res.IsError {
-			t.Errorf("%v: want a tool error, got %s", args, text(res))
+		res := h.call(t, "skipper_logs", tc.args)
+		if !res.IsError || !strings.Contains(text(res), tc.want) {
+			t.Errorf("%v: got %q, want a tool error containing %q", tc.args, text(res), tc.want)
 		}
 	}
 	if q := h.fake.logQueries(); len(q) != 0 {
@@ -160,17 +167,21 @@ func TestContainerLogs_RedactsSecretsButKeepsOrdinaryWords(t *testing.T) {
 
 func TestContainerLogs_RejectsBadArgumentsBeforeAnyRequest(t *testing.T) {
 	h := connect(t, scenario(), nil)
-	for _, args := range []map[string]any{
-		{"stack": "traefik", "tail": 201},
-		{"stack": "traefik", "tail": -1},
-		{"stack": ""},
-		{"stack": "../v1/snapshot"},
-		{"stack": ".."},
-		{"stack": "traefik", "service": "a,b"},
-		{"stack": "traefik", "since": "soon"},
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"stack": "traefik", "tail": 201}, "tail 201: give 1 to 200"},
+		{map[string]any{"stack": "traefik", "tail": -1}, "tail -1: give 1 to 200"},
+		{map[string]any{"stack": ""}, `stack "": give a stack name`},
+		{map[string]any{"stack": "../v1/snapshot"}, `stack "../v1/snapshot": give a stack name`},
+		{map[string]any{"stack": ".."}, `stack "..": give a stack name`},
+		{map[string]any{"stack": "traefik", "service": "a,b"}, `service "a,b": give one service name`},
+		{map[string]any{"stack": "traefik", "since": "soon"}, `since "soon": give an RFC3339 time`},
 	} {
-		if res := h.call(t, "skipper_container_logs", args); !res.IsError {
-			t.Errorf("%v: want a tool error, got %s", args, text(res))
+		res := h.call(t, "skipper_container_logs", tc.args)
+		if !res.IsError || !strings.Contains(text(res), tc.want) {
+			t.Errorf("%v: got %q, want a tool error containing %q", tc.args, text(res), tc.want)
 		}
 	}
 	if got := h.fake.paths(); len(got) != 0 {
@@ -242,9 +253,9 @@ func TestNoContainerLogsLeavesTheToolOut(t *testing.T) {
 	if slices.Contains(names, "skipper_container_logs") {
 		t.Errorf("tools = %v, want no skipper_container_logs", names)
 	}
-	res2, err := h.session.CallTool(t.Context(), &mcp.CallToolParams{Name: "skipper_container_logs", Arguments: map[string]any{"stack": "traefik"}})
-	if err == nil && !res2.IsError {
-		t.Errorf("an unregistered tool answered: %s", text(res2))
+	_, err = h.session.CallTool(t.Context(), &mcp.CallToolParams{Name: "skipper_container_logs", Arguments: map[string]any{"stack": "traefik"}})
+	if want := `unknown tool "skipper_container_logs"`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want it to contain %q", err, want)
 	}
 	if args := h.fake.lastLogArgs(); args != nil {
 		t.Errorf("container logs were read: %v", args)

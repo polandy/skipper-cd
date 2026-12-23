@@ -187,8 +187,8 @@ func TestPrompt_WithoutContainerLogsSkipsThatStep(t *testing.T) {
 
 func TestPrompt_StackArgumentIsRequired(t *testing.T) {
 	h := connect(t, scenario(), nil)
-	if _, err := h.session.GetPrompt(t.Context(), &mcp.GetPromptParams{Name: "debug-stack"}); err == nil {
-		t.Error("debug-stack without a stack must fail")
+	if _, err := h.session.GetPrompt(t.Context(), &mcp.GetPromptParams{Name: "debug-stack"}); err == nil || !strings.Contains(err.Error(), `missing required argument "stack"`) {
+		t.Errorf("err = %v, want it to contain %q", err, `missing required argument "stack"`)
 	}
 }
 
