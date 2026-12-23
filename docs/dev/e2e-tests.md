@@ -1496,6 +1496,10 @@ unit-tested (`app-helpers.test.js`).
 - **UV8 — Chips follow the Hosts drawer.** Deselecting the peer under
   `Needs you` recounts the chips and the count line and shows the empty state;
   **Select all** restores them.
+- **UV9 — A lost host raises no alarm.** A peer that stops answering keeps its
+  rows, but they leave the state chips, `Has update` and the header update badge.
+- **UV10 — Focus survives a peers refresh.** A focused peer row keeps keyboard
+  focus when the peers snapshot rebuilds it.
 
 ### 4.24 UI — Maske W: `_nixos` rebuild row (ADR-0025)
 
@@ -3114,6 +3118,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV6** | clicking a peer row opens a read-only detail with the peer diff inline | `uv-multi-host.spec.ts` |
 | **UV7** | the host filter persists across a reload | `uv-multi-host.spec.ts` |
 | **UV8** | a Hosts drawer choice updates the Stacks chips and count line | `uv-multi-host.spec.ts` |
+| **UV9** | a lost host leaves the state chips and the update badge | `uv-multi-host.spec.ts` |
+| **UV10** | keyboard focus stays on a peer row when the peers snapshot rebuilds it | `uv-multi-host.spec.ts` |
 | **UW1** | the _nixos detail has no jump or container-logs action | `uw-nixos.spec.ts` |
 | **UW2** | clicking the _nixos row opens a panel, never nothing | `uw-nixos.spec.ts` |
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |
