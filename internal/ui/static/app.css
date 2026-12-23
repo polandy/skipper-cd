@@ -1077,6 +1077,27 @@
   .audit-panel .ap-history.show-raw .ap-folded { display: none; }
   .health-panel .hp-upin { color: var(--text-muted); font-weight: 400; }
   .hp-fold .hp-fold-glyph { flex: none; color: var(--st, var(--text-muted)); }
+  /* Toast: one floating answer to the reader's own action, above an open drawer. */
+  .toast {
+    position: fixed; z-index: var(--z-notice); left: 50%; transform: translateX(-50%);
+    bottom: calc(var(--sp-6) + var(--safe-bottom));
+    display: flex; align-items: center; gap: var(--sp-4);
+    width: max-content; max-width: min(480px, calc(100% - 2 * var(--sp-6)));
+    padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5);
+    background: var(--bg-raised); border: 1px solid var(--border-lit); border-radius: var(--r-md); box-shadow: var(--shadow-3);
+    color: var(--text-primary); font-size: var(--fs-md); line-height: var(--lh-body);
+  }
+  .toast[hidden] { display: none; }
+  .toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .toast > .btn { flex: none; }
+  .toast > .btn[hidden] { display: none; }
+  @media (max-width: 700px) {
+    .toast {
+      left: calc(var(--sp-5) + var(--safe-left)); right: calc(var(--sp-5) + var(--safe-right));
+      transform: none; width: auto; max-width: 480px; margin-inline: auto;
+    }
+  }
+
   .hp-fold .hp-count { color: var(--text-primary); font-weight: 600; }
   .hp-history > .btn, .ap-history > .btn { align-self: flex-start; margin: var(--sp-1) 0; }
 

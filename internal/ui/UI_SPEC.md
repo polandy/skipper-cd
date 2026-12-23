@@ -52,7 +52,11 @@ Up to 700 px wide the attention popover spans the screen under the header instea
 
 ### Confirm dialog
 
-An action that changes something asks first: the [Retry once](#stack-detail-panel) of a held change, and [Pause all and Resume all](#pause-all-and-resume-all). One native `<dialog>` (`data-testid="confirm-dialog"`, opened with `showModal()`) carries a title, a lead sentence, a list of points and two [buttons](#buttons): **Cancel** (`confirm-cancel`, secondary), then the confirm button (`confirm-ok`, primary). `App.chrome.confirm({title, lead, points, okLabel}, onOk)` fills it with plain text and calls `onOk` once, after the dialog closed, only when the confirm button was used. Focus starts on Cancel. Cancel, `Esc` and a tap on the backdrop confirm nothing and return focus to the opening button (its successor with the same test id and stack when a snapshot replaced it). Keys typed while it is open stay in the dialog, so `Esc` leaves the detail open and type-to-search does not react. Opening it closes every open [pop-out](#header-pop-outs). Centred and at most 480 px wide; up to 700 px a sheet at the bottom edge over the full width, with the buttons side by side and at least 44 px high. Long names wrap.
+An action that changes something asks first: the [Retry once](#stack-detail-panel) of a held change, [Pause all and Resume all](#pause-all-and-resume-all), and [resuming one stack](#pause-and-resume-one-stack) whose change is waiting. One native `<dialog>` (`data-testid="confirm-dialog"`, opened with `showModal()`) carries a title, a lead sentence, a list of points and two [buttons](#buttons): **Cancel** (`confirm-cancel`, secondary), then the confirm button (`confirm-ok`, primary). `App.chrome.confirm({title, lead, points, okLabel}, onOk)` fills it with plain text and calls `onOk` once, after the dialog closed, only when the confirm button was used. Focus starts on Cancel. Cancel, `Esc` and a tap on the backdrop confirm nothing and return focus to the opening button (its successor with the same test id and stack when a snapshot replaced it). Keys typed while it is open stay in the dialog, so `Esc` leaves the detail open and type-to-search does not react. Opening it closes every open [pop-out](#header-pop-outs). Centred and at most 480 px wide; up to 700 px a sheet at the bottom edge over the full width, with the buttons side by side and at least 44 px high. Long names wrap.
+
+### Toast
+
+One floating answer to the reader's own action (`data-testid="toast"`, a `role="status"` region of its own; it is not also sent to the announcer): a text (`toast-text`), optionally one action button (`toast-action`, `data-size="sm"`) and always a [Dismiss](#buttons) **×**. `App.chrome.toast(text, {actionLabel, onAction})` fills it with plain text. It is fixed at the bottom, centred, at most 480 px wide (on a phone the full width less the page inset), above the safe-area inset and above an open drawer; the [confirm dialog](#confirm-dialog) covers it. It moves nothing. There is one at a time: a new one replaces the old one. It goes on **×**, on its action, when replaced, or after 8 seconds. A click on it is not a click outside an open [pop-out surface](#header-pop-outs), so the drawer stays open. It takes no focus; if it closes while focus is inside it, focus returns to where it was before. The drawer's focus trap does not include it: the switch that was used keeps focus and does what **Undo** does.
 
 ### First-run header tour
 
@@ -560,6 +564,19 @@ Controls whether detected changes deploy automatically, per stack and globally. 
 - **Queued (N) · drains in this order** — the pending stacks in **deploy order** (`_nixos` first, then `skipper.yml` order), each row: position number, stack name, a `reason` chip (`global` / `stack`), changed-file count, and how long it has waited. When nothing is queued it shows the [empty state](#empty-and-loading-states) "Nothing queued.".
 - **All stacks** — one switch per managed stack with its current state, preceded by a **filter field** (case-insensitive substring match on stack name; a clear button appears when non-empty; `Esc` clears the field first, then closes the drawer). The [filtered empty state](#empty-and-loading-states) ("Nothing matches “…”." + **Clear filters**) shows when the filter excludes everything. Toggling posts `POST /api/autosync {scope:"stack", stack, enabled}`. The switch reflects `effective`, so it stays correct across a toggle **while a filter is applied** (the toggle re-renders the list but preserves the query and the matched subset).
 
+#### Pause and resume one stack
+
+**Turning a stack's switch off** is sent at once. Once the server has taken it, the [toast](#toast) reads `<stack> is paused. Pushes for it wait.` with the action `Undo`, which switches the stack on again without asking, also when a change arrived in the meantime.
+
+**Turning it on** is sent at once when no change waits for the stack. Otherwise it [asks](#confirm-dialog): title `Resume <stack>?`, lead `Its waiting change deploys at once.`, button `Resume and deploy`, and these points:
+
+- the hook point and the rollback point of [Retry once](#stack-detail-panel), from the stack's roster entry (both left out without one);
+- `It cannot be undone from here. To go back, revert the commit in Git.`
+
+Cancelling leaves the switch off and returns focus to the header control. Every successful resume, asked or not, shows the toast `<stack> deploys by itself again.`, which also replaces a paused toast still on screen.
+
+A write that the server refuses, or that never reaches it, shows the toast `Autosync for <stack> could not be changed. Try again.`
+
 #### Pause all and resume all
 
 `<host>` is this instance's host name; without a peer, ` on <host>` is left out of every text here. The [confirm dialog](#confirm-dialog) closes the drawer, and cancelling returns focus to the header control (or to the banner button it was opened from). Nothing is written before the confirm button.
@@ -597,7 +614,7 @@ copy (50 entries) on `window.__uiNotes`. The console alone is collected by
 nothing, so a CI failure would otherwise arrive without the reason the UI
 already knew; the e2e harness attaches the buffer when a test fails.
 
-**A refused write is announced, not hidden.** A toggle that the server refuses — or that never reaches it — leaves the switch showing *server* state and reports the reason on the browser console (`autosync: toggle refused for …` / `… did not reach the server`). Painting the attempted value would claim a write that did not happen; saying nothing at all is indistinguishable from a dead control, which is exactly the ambiguity that cost time chasing a flake. Mask UAM covers both paths.
+**A refused write is announced, not hidden.** A toggle that the server refuses — or that never reaches it — leaves the switch showing *server* state, shows the [failure toast](#pause-and-resume-one-stack) for a stack switch, and reports the reason on the browser console (`autosync: toggle refused for …` / `… did not reach the server`). Painting the attempted value would claim a write that did not happen; saying nothing at all is indistinguishable from a dead control, which is exactly the ambiguity that cost time chasing a flake. Mask UAM covers both paths.
 
 **A switch never snaps back.** Autosync state reaches the UI over two channels — the toggle's own `POST` response and the `autosync` SSE event the same change broadcasts — and they can overtake each other. The UI applies a snapshot only when its `version` is not below the one already applied, so a late payload is dropped instead of repainting the state before the last change (two quick toggles of the same switch are exactly that window). The version is re-baselined on every reconnect, since it restarts with the server. A drop is announced on the browser console, since it is by design invisible in the interface. See [`docs/dev/autosync-spec.md`](../../docs/dev/autosync-spec.md#snapshot-ordering).
 
@@ -971,6 +988,7 @@ assert on.
 | `log-filter-count` | Logs search hit count | |
 | `autosync-drawer` | The autosync drawer | `data-ready` — `"false"` until the first `autosync` snapshot, then `"true"`; `data-settled` — `"true"` once the open transition has finished (geometry no longer moving) |
 | `global-switch` | Global autosync switch | `aria-disabled="true"` and inert while the drawer is not ready |
+| `toast` / `toast-text` / `toast-action` | The [toast](#toast), its text and its action | `toast-action` is hidden without an action |
 | `pause-banner` | The [pause banner](#pause-all-and-resume-all) | Shown only while global autosync is off |
 | `pause-banner-resume` | Its **Resume…** button | |
 | `stack-item` | A row in the "All stacks" list | `data-stack` |

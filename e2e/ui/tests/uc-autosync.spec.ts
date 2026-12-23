@@ -816,12 +816,14 @@ test.describe('UC27: pausing a stack can be undone', () => {
     await toastAction(page).click();
     await expect(toastText(page)).toHaveText('web deploys by itself again.');
     await expect(toastAction(page)).toBeHidden();
+    await expect(toast(page)).toBeVisible();
     await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'true');
     // The toast is no outside click: the drawer it lies over stays open.
     await expect(autosyncDrawer(page)).toHaveClass(/\bopen\b/);
 
     await toast(page).getByRole('button', { name: 'Dismiss' }).click();
     await expect(toast(page)).toBeHidden();
+    await expect(stackSwitch(page, 'web')).toBeFocused();
     expect(posts).toEqual([
       { scope: 'stack', stack: 'web', enabled: false },
       { scope: 'stack', stack: 'web', enabled: true },
@@ -875,6 +877,7 @@ test.describe('UC29: resuming a stack without a waiting change', () => {
     await stackSwitch(page, 'web').click();
     await expect(toastText(page)).toHaveText('web deploys by itself again.');
     await expect(toastAction(page)).toBeHidden();
+    await expect(toast(page)).toBeVisible();
     await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'true');
     await expect(confirmDialog(page)).toBeHidden();
   });
@@ -894,6 +897,7 @@ test.describe('UC30: a failed stack write', () => {
     await stackSwitch(page, 'web').click();
     await expect(toastText(page)).toHaveText(failed);
     await expect(toastAction(page)).toBeHidden();
+    await expect(toast(page)).toBeVisible();
     await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'true');
 
     refuse = false;

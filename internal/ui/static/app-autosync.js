@@ -36,12 +36,12 @@ App.autosync = (function () {
     });
   }
 
-  // A failed write is invisible (the switch just doesn't move), so it is noted on the console; the switch keeps showing server state since the write did not happen.
+  // Resolves to whether the server took the write; the switch only ever shows server state.
   function autosyncPost(scope, stack, enabled) {
     const what = scope === 'stack' ? scope + ' ' + stack : scope;
     // Recorded before the request: marks that the click reached this handler, so an empty note buffer on a failed toggle means it never got here (T8).
     App.chrome.uiNote('debug', 'autosync: toggling', what, '->', enabled);
-    fetch('/api/autosync', {
+    return fetch('/api/autosync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scope: scope, stack: stack, enabled: enabled }),
@@ -49,16 +49,53 @@ App.autosync = (function () {
       .then(function (r) {
         if (!r.ok) {
           App.chrome.uiNote('warn', 'autosync: toggle refused for', what, '— HTTP', r.status);
-          return null;
+          return false;
         }
-        return r.json();
-      })
-      .then(function (snap) {
-        if (snap) applyAutosyncSnapshot(snap);
+        return r.json().then(function (snap) {
+          applyAutosyncSnapshot(snap);
+          return true;
+        });
       })
       .catch(function (err) {
         App.chrome.uiNote('warn', 'autosync: toggle for', what, 'did not reach the server —', err);
+        return false;
       });
+  }
+
+  // Writes one stack's switch and tells the reader what happened.
+  function writeStack(stack, enabled, text, options) {
+    autosyncPost('stack', stack, enabled).then(function (accepted) {
+      if (accepted) App.chrome.toast(text, options);
+      else App.chrome.toast(`Autosync for ${stack} could not be changed. Try again.`);
+    });
+  }
+
+  function resumeStack(stack) {
+    writeStack(stack, true, `${stack} deploys by itself again.`);
+  }
+
+  // Harmless, so sent at once with an Undo instead of a question.
+  function pauseStack(stack) {
+    writeStack(stack, false, `${stack} is paused. Pushes for it wait.`, {
+      actionLabel: 'Undo',
+      onAction: function () {
+        resumeStack(stack);
+      },
+    });
+  }
+
+  // A waiting change deploys on resume, so that asks first.
+  function askResumeStack(stack) {
+    const pending = S.queueByStack[stack];
+    if (!pending) return resumeStack(stack);
+    const entry = (S.rosterSnap || []).find(function (e) {
+      return e.name === stack;
+    });
+    // The dialog closes the drawer, so the focus returns to its button.
+    asBtn.focus();
+    App.chrome.confirm(resumeStackConfirm(entry, pending), function () {
+      resumeStack(stack);
+    });
   }
 
   // Installs a snapshot unless older than the applied one: the POST response and SSE broadcast can overtake each other and snap a switch back (docs/dev/autosync-spec.md, "Snapshot ordering").
@@ -284,7 +321,9 @@ App.autosync = (function () {
       }
       return false;
     }
-    autosyncPost('stack', sw.getAttribute('data-stack'), !sw.classList.contains('on'));
+    const stack = sw.getAttribute('data-stack');
+    if (sw.classList.contains('on')) pauseStack(stack);
+    else askResumeStack(stack);
     return true;
   }
 
