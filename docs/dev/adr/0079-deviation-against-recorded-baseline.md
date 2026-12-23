@@ -28,7 +28,10 @@ used for display and notification only; it never triggers or blocks a deploy.
   [stack roster spec](../stack-roster-spec.md). An unset restart policy equals
   `no`.
 
-The comparison and the roster field exist; nothing calls them yet.
+Every health poll runs the comparison; `deviation_check` switches it, globally
+or per stack. Without a UI client, self-heal or health watch, the poll runs
+every five minutes, and only when a notification target exists and `notify` is
+on. No notification is sent yet.
 
 ## Alternatives rejected
 

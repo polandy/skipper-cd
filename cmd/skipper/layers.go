@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/applink"
@@ -14,6 +16,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
+	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/git"
 	"github.com/polandy/skipper-cd/internal/health"
@@ -215,6 +218,173 @@ func selfHealSink(runCtx context.Context, engine *selfheal.Engine) func(context.
 	return func(pollCtx context.Context, s health.Snapshot) { engine.Observe(pollCtx, runCtx, s) }
 }
 
+const (
+	deviationStateFile = "deviation.yaml"
+	// deviationHeadlessInterval is the poll pace while only the deviation notification needs it.
+	deviationHeadlessInterval = 5 * time.Minute
+)
+
+// newDeviationTracker resumes the saved deviations and their gauge; nil while the check is off.
+func newDeviationTracker(cfg *config.Config, stateDir string) *deviation.Tracker {
+	if !cfg.DeviationCheckEnabled() {
+		return nil
+	}
+	tracker := deviation.NewTracker(deviation.Load(filepath.Join(stateDir, deviationStateFile)))
+	for stack := range tracker.Current() {
+		metrics.StackDeviation.WithLabelValues(stack).Set(1)
+	}
+	return tracker
+}
+
+// currentDeviations is the tracker's published set; nil without a tracker.
+func currentDeviations(t *deviation.Tracker) map[string]deviation.Deviation {
+	if t == nil {
+		return nil
+	}
+	return t.Current()
+}
+
+// deviationChecked reports per name of stacks whether it is compared; a parked stack is in no set.
+func deviationChecked(cfg *config.Config, stacks []config.Stack) func(string) bool {
+	return func(name string) bool {
+		i := slices.IndexFunc(stacks, func(s config.Stack) bool { return s.Name == name })
+		return i >= 0 && cfg.DeviationCheckFor(stacks[i])
+	}
+}
+
+// deviationSource is what the check reads from the deployer.
+type deviationSource interface {
+	CurrentBaselines() map[string]deploy.Baseline
+	RunningFor() (time.Duration, bool)
+}
+
+// deviationCheck is what the deviation sink works on.
+type deviationCheck struct {
+	cfg       *config.Config
+	stacks    func() []config.Stack
+	source    func() deviationSource
+	tracker   *deviation.Tracker
+	statePath string
+	republish func() // nil without a UI
+	now       func() time.Time
+}
+
+// deviationSink compares each poll with the baselines (ADR-0079); it runs on the poller goroutine only.
+func deviationSink(d *deviationCheck) func(context.Context, health.Snapshot) {
+	// known holds every stack the tracker may count, published or not.
+	known := map[string]bool{}
+	for name := range d.tracker.Current() {
+		known[name] = true
+	}
+	return func(_ context.Context, s health.Snapshot) {
+		stacks := d.stacks()
+		// Discovery has not run yet: forgetting now would drop the saved deviations.
+		if len(stacks) == 0 {
+			return
+		}
+		var changes []deviation.Change
+		keep := func(c deviation.Change, changed bool) {
+			if changed {
+				changes = append(changes, c)
+			}
+		}
+		source := d.source()
+		baselines := source.CurrentBaselines()
+		_, busy := source.RunningFor()
+		present := map[string]bool{}
+		for _, stack := range stacks {
+			baseline, recorded := baselines[stack.Name]
+			if !d.cfg.DeviationCheckFor(stack) || !recorded {
+				continue
+			}
+			present[stack.Name], known[stack.Name] = true, true
+			polled, ok := s.Stacks[stack.Name]
+			skip := busy || !ok || polled.Status == health.Unknown
+			items := deviation.Compare(deviationBaseline(baseline), deviationContainers(polled.Containers), stack.OnDemandContainers)
+			keep(d.tracker.Observe(stack.Name, baseline.RecordedAt, items, skip, d.now()))
+		}
+		for name := range known {
+			if !present[name] {
+				delete(known, name)
+				keep(d.tracker.Forget(name))
+			}
+		}
+		if len(changes) > 0 {
+			d.report(changes)
+		}
+	}
+}
+
+// report logs, exports, persists and republishes the changed deviations.
+func (d *deviationCheck) report(changes []deviation.Change) {
+	for _, c := range changes {
+		if c.Deviation == nil {
+			slog.Info("stack runs as deployed again", "stack", c.Stack, "by_apply", c.ByApply)
+			metrics.StackDeviation.DeleteLabelValues(c.Stack)
+			continue
+		}
+		sentences := make([]string, len(c.Deviation.Items))
+		for i, item := range c.Deviation.Items {
+			sentences[i] = item.Sentence()
+		}
+		slog.Warn("stack changed on the host", "stack", c.Stack, "differences", strings.Join(sentences, " "))
+		metrics.StackDeviation.WithLabelValues(c.Stack).Set(1)
+	}
+	if err := deviation.Save(d.statePath, d.tracker.Current()); err != nil {
+		slog.Error("could not save the deviation state", "path", d.statePath, "err", err)
+	}
+	if d.republish != nil {
+		d.republish()
+	}
+}
+
+func deviationBaseline(b deploy.Baseline) deviation.Baseline {
+	services := make(map[string]deviation.Service, len(b.Services))
+	for name, s := range b.Services {
+		services[name] = deviation.Service{
+			Image: s.Image, ImageID: s.ImageID, ConfigHash: s.ConfigHash, RestartPolicy: s.RestartPolicy,
+			Containers: s.Containers, Exited: s.Exited, Memory: s.Memory, NanoCPUs: s.NanoCPUs, Networks: s.Networks,
+		}
+	}
+	return deviation.Baseline{Partial: b.Partial, Services: services}
+}
+
+func deviationContainers(containers []health.Container) []deviation.Container {
+	out := make([]deviation.Container, len(containers))
+	for i, c := range containers {
+		out[i] = deviation.Container{
+			Service: c.Service, Name: c.Name, Image: c.Image, ImageID: c.ImageID, ConfigHash: c.ConfigHash,
+			State: c.State, RestartPolicy: c.RestartPolicy, Memory: c.Memory, NanoCPUs: c.NanoCPUs, Networks: c.Networks,
+		}
+	}
+	return out
+}
+
+// notifiesDeviations reports whether the check must poll headless to have something to tell a target.
+func notifiesDeviations(cfg *config.Config, check *deviationCheck) bool {
+	return check != nil && len(cfg.Notifications) > 0 && cfg.DeviationNotify()
+}
+
+// healthPollConfig wires the poller's inputs and pace; OnSnapshot is the caller's.
+func healthPollConfig(cfg *config.Config, views stackViews, stateB *events.Broadcaster[events.StateEvent], alwaysPoll bool, check *deviationCheck) health.Config {
+	hpCfg := health.Config{
+		Outputter:  command.NewShellRunner(time.Duration(cfg.CommandTimeoutSeconds) * time.Second),
+		Stacks:     func() []health.StackRef { return health.StackRefs(cfg, views.effective()) },
+		Interval:   time.Duration(*cfg.RuntimeHealthPollIntervalSeconds) * time.Second,
+		AlwaysPoll: alwaysPoll,
+		// Without a UI nobody subscribes; a nil func would poll on every tick.
+		HasSubscribers: func() bool { return false },
+	}
+	if stateB != nil {
+		hpCfg.Publish = func(s health.Snapshot) { stateB.Publish(events.StateEvent{Name: events.StateHealth, Data: s}) }
+		hpCfg.HasSubscribers = stateB.HasSubscribers
+	}
+	if notifiesDeviations(cfg, check) {
+		hpCfg.HeadlessInterval = deviationHeadlessInterval
+	}
+	return hpCfg
+}
+
 // healthLayer bundles the health poller and the detectors on its cadence; detectors are nil while the UI is off.
 type healthLayer struct {
 	poller   *health.Poller
@@ -222,32 +392,26 @@ type healthLayer struct {
 	appLinks *applink.Detector
 }
 
-// buildHealthLayer constructs the health poller: subscriber-gated for the UI, AlwaysPoll for self-heal/watchdog (ADR-0027).
-func buildHealthLayer(runCtx context.Context, cfg *config.Config, views stackViews, stateB *events.Broadcaster[events.StateEvent], selfHealEngine *selfheal.Engine, healthWatcher *healthwatch.Watcher) healthLayer {
+// buildHealthLayer constructs the health poller: subscriber-gated for the UI, AlwaysPoll for self-heal/watchdog, headless-paced for deviations.
+func buildHealthLayer(runCtx context.Context, cfg *config.Config, views stackViews, stateB *events.Broadcaster[events.StateEvent], selfHealEngine *selfheal.Engine, healthWatcher *healthwatch.Watcher, check *deviationCheck) healthLayer {
 	selfHealActive := selfHealEngine != nil
-	hasConsumer := *cfg.UIEnabled || selfHealActive || healthWatcher != nil
+	hasConsumer := *cfg.UIEnabled || selfHealActive || healthWatcher != nil || notifiesDeviations(cfg, check)
 	interval := *cfg.RuntimeHealthPollIntervalSeconds
 	if interval <= 0 || !hasConsumer {
 		return healthLayer{}
 	}
 	var hl healthLayer
 	healthTimeout := time.Duration(cfg.CommandTimeoutSeconds) * time.Second
-	hpCfg := health.Config{
-		Outputter:  command.NewShellRunner(healthTimeout),
-		Stacks:     func() []health.StackRef { return health.StackRefs(cfg, views.effective()) },
-		Interval:   time.Duration(interval) * time.Second,
-		AlwaysPoll: selfHealActive || healthWatcher != nil,
-	}
-	if stateB != nil {
-		hpCfg.Publish = func(s health.Snapshot) { stateB.Publish(events.StateEvent{Name: events.StateHealth, Data: s}) }
-		hpCfg.HasSubscribers = stateB.HasSubscribers
-	}
+	hpCfg := healthPollConfig(cfg, views, stateB, selfHealActive || healthWatcher != nil, check)
 	var snapshotSinks []func(context.Context, health.Snapshot)
 	if selfHealEngine != nil {
 		snapshotSinks = append(snapshotSinks, selfHealSink(runCtx, selfHealEngine))
 	}
 	if healthWatcher != nil {
 		snapshotSinks = append(snapshotSinks, func(_ context.Context, s health.Snapshot) { healthWatcher.Observe(s) })
+	}
+	if check != nil {
+		snapshotSinks = append(snapshotSinks, deviationSink(check))
 	}
 	// UI-gated: HasSubscribers skips the headless AlwaysPoll ticks.
 	if stateB != nil {
@@ -282,7 +446,7 @@ func buildHealthLayer(runCtx context.Context, cfg *config.Config, views stackVie
 		}
 	}
 	hl.poller = health.New(hpCfg)
-	slog.Info("stack health polling enabled", "interval_seconds", interval, "self_heal", selfHealActive, "health_watch", healthWatcher != nil)
+	slog.Info("stack health polling enabled", "interval_seconds", interval, "self_heal", selfHealActive, "health_watch", healthWatcher != nil, "deviation_check", check != nil)
 	return hl
 }
 
@@ -297,6 +461,8 @@ type autosyncPublisher struct {
 	repo     roster.RepoRef
 	noIcon   func(name string) bool       // stacks known to have no icon; nil flags none
 	updates  func() *updatecheck.Snapshot // latest update check; nil-safe (disabled)
+
+	deviations *deviation.Tracker // nil while the check is off
 }
 
 func (p autosyncPublisher) publish() {
@@ -324,7 +490,7 @@ func (p autosyncPublisher) publishStacks() {
 		updates = p.updates()
 	}
 	stacks := p.views.effective()
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks))})
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
 }
 
 // rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.

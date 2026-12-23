@@ -194,7 +194,7 @@ func main() {
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
 	}
 
-	hl := buildHealthLayer(runCtx, cfg, views, uiw.stateB, selfHealEngine, healthWatcher)
+	deviations := newDeviationTracker(cfg, stateDir)
 
 	tally := newRunTally()
 	eventSink := buildEventFanout(
@@ -212,14 +212,15 @@ func main() {
 	var updChecker *updatecheck.Checker
 	icons := newIconResolver(cfg, views.effective)
 	asPublisher := autosyncPublisher{
-		noIcon:   icons.noIcon,
-		ctrl:     autosyncCtrl,
-		queue:    autosyncQueue,
-		stateB:   uiw.stateB,
-		views:    views,
-		deployer: ref,
-		auditLog: auditLog,
-		repo:     repo,
+		deviations: deviations,
+		noIcon:     icons.noIcon,
+		ctrl:       autosyncCtrl,
+		queue:      autosyncQueue,
+		stateB:     uiw.stateB,
+		views:      views,
+		deployer:   ref,
+		auditLog:   auditLog,
+		repo:       repo,
 		updates: func() *updatecheck.Snapshot {
 			if updChecker == nil {
 				return nil
@@ -227,6 +228,21 @@ func main() {
 			return updChecker.Snapshot()
 		},
 	}
+	var check *deviationCheck
+	if deviations != nil {
+		check = &deviationCheck{
+			cfg:       cfg,
+			stacks:    views.effective,
+			source:    func() deviationSource { return ref.get() },
+			tracker:   deviations,
+			statePath: filepath.Join(stateDir, deviationStateFile),
+			now:       time.Now,
+		}
+		if uiw.enabled() {
+			check.republish = asPublisher.publishStacks
+		}
+	}
+	hl := buildHealthLayer(runCtx, cfg, views, uiw.stateB, selfHealEngine, healthWatcher, check)
 	updChecker, err = buildUpdateCheck(signalCtx, cfg, stateDir, timeout, views, ref, asPublisher.publishStacks)
 	if err != nil {
 		slog.Error("failed to build update checker", "err", err)
@@ -351,6 +367,7 @@ func main() {
 		build:           build,
 		repo:            repo,
 		updates:         asPublisher.updates,
+		deviations:      deviations,
 	}), serverFail)
 
 	// On a signal or a server failure, stop serving, then let an in-flight deploy finish.

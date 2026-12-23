@@ -64,6 +64,8 @@ type Entry struct {
 	SelfHeal bool `json:"self_heal,omitempty"`
 	// DependsOn lists the stacks that deploy before this one (ADR-0032).
 	DependsOn []string `json:"depends_on,omitempty"`
+	// DeviationCheck says the configuration has the deviation check on for this stack (ADR-0079).
+	DeviationCheck bool `json:"deviation_check"`
 	// Deviation says the running containers are not the ones last applied (ADR-0079); nil otherwise.
 	Deviation *deviation.Deviation `json:"deviation,omitempty"`
 }
