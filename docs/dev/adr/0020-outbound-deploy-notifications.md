@@ -218,22 +218,22 @@ fake-based convention.
 
 ## The terminal set has grown; it has one authority
 
-This ADR enumerates the terminal set as three statuses (`success`, `failed`,
-`rolled_back`) and calls the default "all three". Two later decisions added to
-it — `rolled_back_unhealthy` (ADR-0022) and `heal_exhausted` (ADR-0029) — so the
-set is now five, and the default is all five.
+This ADR names three statuses (`success`, `failed`, `rolled_back`) and calls the
+default "all three". `rolled_back_unhealthy` (ADR-0022) and `heal_exhausted`
+(ADR-0029) belong to the set too, so the default is five. `removed` (ADR-0036)
+is notifiable only for a target whose `on:` lists it.
 
-The second addition was only half-wired, and the shape of the gap is the point.
-`heal_exhausted` was added to the config vocabulary (`NotifyOnHealExhausted`, in
+The `heal_exhausted` addition was only half-wired, and the shape of the gap is
+the point. `heal_exhausted` was added to the config vocabulary (`NotifyOnHealExhausted`, in
 the default `on` set, accepted by validation) and given its own formatter branch,
-but the notifier's own `isTerminal` guard — the filter in `Notify` that drops
+but the notifier's own `notifiable` guard — the filter in `Notify` that drops
 non-terminal statuses before they are queued — was never extended. A target
 could subscribe to a status that could not be delivered. ADR-0029's high-signal
 alarm ("a stack is down and I could not fix it") was therefore silently dropped
 for its entire lifetime, and nothing failed: the config was valid, no error was
 logged, the message simply never arrived.
 
-The vocabulary in `internal/config` is the authority. `isTerminal` mirrors it and
+The vocabulary in `internal/config` is the authority. `notifiable` mirrors it and
 must never be the narrower of the two; a status that is subscribable but not
 deliverable is a dead subscription, and dead subscriptions do not announce
 themselves. This is enforced by a test that walks every `NotifyOn*` constant and
