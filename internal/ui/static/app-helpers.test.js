@@ -3091,3 +3091,157 @@ test('logWindowRows folds across hidden lines and keeps each hidden line as its 
   assert.equal(rows[2].first, view[0].time);
   assert.deepEqual(h.logWindowRows([], { sev: 'ALL', kinds: [], stacks: [] }), []);
 });
+
+describe('pause all / resume all', () => {
+  const later =
+    'A banner stays on every page until you resume. The pause ends by itself when skipper restarts.';
+  const running = 'A deploy that is running right now still finishes.';
+  const noUndo = 'It cannot be undone from here. To go back, revert the commit in Git.';
+
+  test('pauseAllConfirm without a host and without own switches', () => {
+    assert.deepEqual(h.pauseAllConfirm('', 0), {
+      title: 'Pause all deploys?',
+      lead: 'Autosync goes off for every stack.',
+      points: ['Pushes are still received and collected, but nothing deploys.', running, later],
+      okLabel: 'Pause all',
+    });
+  });
+
+  test('pauseAllConfirm names the host and the stacks that still deploy', () => {
+    assert.deepEqual(h.pauseAllConfirm('nuc', 2), {
+      title: 'Pause all deploys on nuc?',
+      lead: 'Autosync goes off for every stack on nuc.',
+      points: [
+        'Pushes are still received and collected. Only stacks that are switched on by themselves (2) still deploy.',
+        running,
+        later,
+      ],
+      okLabel: 'Pause all',
+    });
+  });
+
+  test('resumeAllConfirm with one waiting stack', () => {
+    assert.deepEqual(h.resumeAllConfirm('', ['web']), {
+      title: 'Resume all deploys?',
+      lead: 'Autosync goes on again for every stack that is not paused by itself.',
+      points: ['1 waiting change deploys at once: web.', noUndo],
+      okLabel: 'Resume and deploy',
+    });
+  });
+
+  test('resumeAllConfirm lists three stacks in the given order, with the host', () => {
+    const q = h.resumeAllConfirm('nuc', ['_nixos', 'web', 'api']);
+    assert.equal(q.title, 'Resume all deploys on nuc?');
+    assert.equal(q.points[0], '3 waiting changes deploy at once: _nixos, web, api.');
+  });
+
+  test('resumeAllConfirm names five of five and counts the rest beyond', () => {
+    const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    assert.equal(
+      h.resumeAllConfirm('', names.slice(0, 5)).points[0],
+      '5 waiting changes deploy at once: a, b, c, d, e.',
+    );
+    assert.equal(
+      h.resumeAllConfirm('', names).points[0],
+      '7 waiting changes deploy at once: a, b, c, d, e and 2 more.',
+    );
+  });
+
+  const snap = (global, globalConfig, overridden, stacks) => ({
+    global,
+    global_config: globalConfig,
+    global_overridden: overridden,
+    stacks,
+  });
+  const stack = (config, overridden, effective) => ({ name: 's', config, overridden, effective });
+
+  test('ownOnCount counts what deploys during a global pause', () => {
+    assert.equal(h.ownOnCount(null), 0);
+    assert.equal(h.ownOnCount({ global: false }), 0);
+    assert.equal(
+      h.ownOnCount(
+        snap(false, null, true, [
+          stack(true, false, true),
+          stack(null, true, true),
+          stack(null, false, false),
+          stack(false, false, false),
+          stack(true, true, false),
+          stack(null, false, true),
+        ]),
+      ),
+      2,
+    );
+  });
+
+  test('waitingForGlobal leaves out stacks paused by themselves', () => {
+    const item = (name, reason) => ({ stack: name, reason });
+    const stacks = [
+      { name: 'cfg-off', config: false, overridden: false, effective: false },
+      { name: 'ui-off', config: null, overridden: true, effective: false },
+      { name: 'collapsed', config: null, overridden: false, effective: false },
+      { name: 'plain', config: null, overridden: false, effective: false },
+    ];
+    const pending = [
+      item('cfg-off', 'stack'),
+      item('ui-off', 'global'),
+      item('collapsed', 'stack'),
+      item('plain', 'global'),
+      item('unknown', 'global'),
+    ];
+    assert.deepEqual(h.waitingForGlobal(pending, stacks), ['collapsed', 'plain', 'unknown']);
+    assert.deepEqual(h.waitingForGlobal(undefined, undefined), []);
+  });
+
+  test('pauseBannerText is empty while global is on or before the first snapshot', () => {
+    assert.equal(h.pauseBannerText(null, 'nuc'), '');
+    assert.equal(h.pauseBannerText(snap(true, null, false, []), ''), '');
+    assert.equal(h.pauseBannerText(snap(true, false, true, []), 'nuc'), '');
+  });
+
+  test('pauseBannerText for a pause set here', () => {
+    const none = snap(false, null, true, []);
+    const own = snap(false, null, true, [stack(true, false, true)]);
+    assert.equal(
+      h.pauseBannerText(none, ''),
+      'Autosync is paused. Pushes are collected, nothing deploys.',
+    );
+    assert.equal(
+      h.pauseBannerText(none, 'nuc'),
+      'Autosync is paused on nuc. Pushes are collected, nothing deploys.',
+    );
+    assert.equal(
+      h.pauseBannerText(own, ''),
+      'Autosync is paused. Pushes are collected, only stacks switched on by themselves deploy.',
+    );
+    assert.equal(
+      h.pauseBannerText(own, 'nuc'),
+      'Autosync is paused on nuc. Pushes are collected, only stacks switched on by themselves deploy.',
+    );
+    // A config that says off but was overridden here counts as paused here.
+    assert.equal(
+      h.pauseBannerText(snap(false, false, true, []), ''),
+      'Autosync is paused. Pushes are collected, nothing deploys.',
+    );
+  });
+
+  test('pauseBannerText for a pause from the config', () => {
+    const none = snap(false, false, false, []);
+    const own = snap(false, false, false, [stack(true, false, true)]);
+    assert.equal(
+      h.pauseBannerText(none, ''),
+      'Autosync is off in the config. Pushes are collected, nothing deploys.',
+    );
+    assert.equal(
+      h.pauseBannerText(none, 'nuc'),
+      'Autosync is off in the config on nuc. Pushes are collected, nothing deploys.',
+    );
+    assert.equal(
+      h.pauseBannerText(own, ''),
+      'Autosync is off in the config. Pushes are collected, only stacks switched on by themselves deploy.',
+    );
+    assert.equal(
+      h.pauseBannerText(own, 'nuc'),
+      'Autosync is off in the config on nuc. Pushes are collected, only stacks switched on by themselves deploy.',
+    );
+  });
+});

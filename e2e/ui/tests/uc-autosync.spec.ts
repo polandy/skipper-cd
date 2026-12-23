@@ -68,6 +68,27 @@ async function openDrawer(page: Page) {
   await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'true');
 }
 
+const confirmDialog = (page: Page) => page.locator('[data-testid="confirm-dialog"]');
+const confirmOk = (page: Page) => page.locator('[data-testid="confirm-ok"]');
+const banner = (page: Page) => page.locator('[data-testid="pause-banner"]');
+const resumeButton = (page: Page) => page.locator('[data-testid="pause-banner-resume"]');
+const PAUSED_TEXT = 'Autosync is paused. Pushes are collected, nothing deploys.';
+
+/** pauseAll turns the open drawer's global switch off and confirms; the dialog closes the drawer. */
+async function pauseAll(page: Page) {
+  await globalSwitch(page).click();
+  await confirmOk(page).click();
+}
+
+/** autosyncPosts records the bodies of every autosync write the browser sends. */
+function autosyncPosts(page: Page): unknown[] {
+  const posts: unknown[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/autosync')) posts.push(r.postDataJSON());
+  });
+  return posts;
+}
+
 // UC3 — `autosync-btn` opens the drawer; Esc and an outside click close it; aria-expanded mirrors the state.
 test.describe('UC3: drawer open/close', () => {
   test('clicking opens the drawer; Esc and an outside click close it', async ({ page, skipper }) => {
@@ -111,7 +132,7 @@ test.describe('UC4: global switch', () => {
     await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'true');
     await expect(autosyncBtn(page)).toHaveAttribute('data-global', 'true');
 
-    await globalSwitch(page).click();
+    await pauseAll(page);
     await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'false');
     await expect(autosyncBtn(page)).toHaveAttribute('data-global', 'false');
 
@@ -287,7 +308,7 @@ test.describe('UC10: re-enable does not pin', () => {
     await expect(web).toHaveAttribute('aria-checked', 'true');
 
     // If the resume had pinned an explicit override, web would stay syncing.
-    await globalSwitch(page).click();
+    await pauseAll(page);
     await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'false');
     await expect(web).toHaveAttribute('aria-checked', 'false');
   });
@@ -304,8 +325,9 @@ test.describe('UC11: UI pause does not survive a global cycle', () => {
     await expect(web).toHaveAttribute('aria-checked', 'false');
 
     const global = globalSwitch(page);
-    await global.click(); // global off
+    await pauseAll(page); // global off
     await expect(global).toHaveAttribute('aria-checked', 'false');
+    await openDrawer(page);
     await global.click(); // global back on
     await expect(global).toHaveAttribute('aria-checked', 'true');
 
@@ -382,7 +404,7 @@ test.describe('UC13: a late snapshot never overwrites a newer one', () => {
     await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'true');
 
     // Click global off: its response is held, the SSE broadcast paints the switch off (version 1).
-    await globalSwitch(page).click();
+    await pauseAll(page);
     await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'false');
 
     // A separate client turns global back on — version 2, applied over SSE.
@@ -427,6 +449,7 @@ test.describe('UC14: the drawer waits for server state', () => {
     const clicked = globalSwitch(page).click();
     release();
     await clicked;
+    await confirmOk(page).click();
 
     await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'true');
     await expect(globalSwitch(page)).not.toHaveAttribute('aria-disabled', 'true');
@@ -526,5 +549,203 @@ test.describe('UC17: restart note and pause origin', () => {
     await stackSwitch(page, 'api').click();
     await expect(chip('api')).toHaveText('paused here');
     await expect(chip('web')).toHaveText('paused in config');
+  });
+});
+
+// UC18 — turning the global switch off asks first: nothing is written before the confirm button.
+test.describe('UC18: pausing asks first', () => {
+  test('cancel writes nothing; confirm writes once and shows the banner', async ({
+    page,
+    skipper,
+  }) => {
+    const posts = autosyncPosts(page);
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await expect(banner(page)).toBeHidden();
+
+    await globalSwitch(page).click();
+    await expect(confirmDialog(page).locator('h2')).toHaveText('Pause all deploys?');
+    await expect(confirmDialog(page).locator('p')).toHaveText('Autosync goes off for every stack.');
+    await expect(confirmDialog(page).locator('li')).toHaveText([
+      'Pushes are still received and collected, but nothing deploys.',
+      'A deploy that is running right now still finishes.',
+      'A banner stays on every page until you resume. The pause ends by itself when skipper restarts.',
+    ]);
+    await expect(confirmOk(page)).toHaveText('Pause all');
+    await page.locator('[data-testid="confirm-cancel"]').click();
+    await expect(confirmDialog(page)).toBeHidden();
+    await expect(autosyncBtn(page)).toBeFocused();
+    await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'true');
+
+    await openDrawer(page);
+    await pauseAll(page);
+    await expect(banner(page)).toBeVisible();
+    await expect(banner(page)).toContainText(PAUSED_TEXT);
+    // The cancelled click would be first in this list had it written.
+    expect(posts).toEqual([{ scope: 'global', stack: '', enabled: false }]);
+  });
+});
+
+// UC19 — the banner follows the server's state on every view, after a reload and when another client paused.
+test.describe('UC19: the banner is on every view', () => {
+  test('a pause from elsewhere shows on Deploys, Stacks and Logs and survives a reload', async ({
+    page,
+    skipper,
+  }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(autosyncBtn(page)).toHaveAttribute('data-global', 'true');
+    await expect(banner(page)).toBeHidden();
+
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    for (const view of ['deploys', 'stacks', 'logs']) {
+      await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+      await expect(banner(page)).toBeVisible();
+      await expect(banner(page)).toContainText(PAUSED_TEXT);
+    }
+    await page.reload();
+    await expect(banner(page)).toContainText(PAUSED_TEXT);
+  });
+});
+
+// UC20 — with nothing waiting for the global switch, Resume writes at once.
+test.describe('UC20: resume without a waiting change', () => {
+  test('the banner button resumes without a dialog and the banner goes', async ({
+    page,
+    skipper,
+  }) => {
+    const posts = autosyncPosts(page);
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(resumeButton(page)).toHaveText('Resume…');
+
+    await resumeButton(page).click();
+    await expect(banner(page)).toBeHidden();
+    await expect(confirmDialog(page)).toBeHidden();
+    expect(posts).toEqual([{ scope: 'global', stack: '', enabled: true }]);
+  });
+});
+
+// UC21 — with a change waiting, Resume asks and names it.
+test.describe('UC21: resume with a waiting change', () => {
+  test('the dialog names the stack; confirm deploys and the banner goes', async ({
+    page,
+    skipper,
+  }) => {
+    const posts = autosyncPosts(page);
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="pending-pill"]')).toHaveText('1');
+
+    await resumeButton(page).click();
+    await expect(confirmDialog(page).locator('h2')).toHaveText('Resume all deploys?');
+    await expect(confirmDialog(page).locator('p')).toHaveText(
+      'Autosync goes on again for every stack that is not paused by itself.',
+    );
+    await expect(confirmDialog(page).locator('li')).toHaveText([
+      '1 waiting change deploys at once: web.',
+      'It cannot be undone from here. To go back, revert the commit in Git.',
+    ]);
+    await expect(confirmOk(page)).toHaveText('Resume and deploy');
+    expect(posts).toEqual([]);
+
+    await confirmOk(page).click();
+    await expect(banner(page)).toBeHidden();
+    await expect(page.locator('[data-testid="pending-pill"]')).toBeHidden();
+    expect(posts).toEqual([{ scope: 'global', stack: '', enabled: true }]);
+  });
+});
+
+// UC22 — the banner wraps on narrow screens instead of widening the page, on every view.
+test.describe('UC22: the banner fits narrow screens', () => {
+  for (const viewport of [
+    { width: 320, height: 640 },
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    test.describe(`${viewport.width}x${viewport.height}`, () => {
+      test.use({ viewport });
+
+      test('no view scrolls sideways or has an element past the viewport', async ({
+        page,
+        skipper,
+      }) => {
+        expect(await skipper.postAutosync('', false)).toBe(200);
+        await page.goto(`${skipper.baseURL}/`);
+        for (const view of ['deploys', 'stacks', 'logs']) {
+          await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+          await expect(banner(page)).toBeVisible();
+          const fit = await page.evaluate(() => {
+            const root = document.documentElement;
+            // Allowed to reach past: log content scrolls inside its own pane (#log-pane).
+            const past = Array.from(document.querySelectorAll('header *, #pause-banner, #pause-banner *, main *'))
+              .filter((el) => !el.closest('#log-pane, .sr-only'))
+              .filter(
+                (el) =>
+                  el.getClientRects().length > 0 &&
+                  el.getBoundingClientRect().right > root.clientWidth + 0.5,
+              );
+            return {
+              page: root.scrollWidth - root.clientWidth,
+              past: past.map((el) => el.outerHTML.slice(0, 120)),
+            };
+          });
+          expect(fit, view).toEqual({ page: 0, past: [] });
+          if (viewport.width <= 700) {
+            const box = await resumeButton(page).boundingBox();
+            expect(box!.height).toBeGreaterThanOrEqual(44);
+          }
+        }
+      });
+    });
+  }
+});
+
+// UC23 — a change waiting for the stack's own switch is not named and stays queued.
+test.describe('UC23: a stack paused by itself stays out of resume all', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web', 'api'],
+      discovery: { repoConfig: 'stacks:\n  web:\n    autosync: false\n', disabled: ['web'] },
+    },
+  });
+
+  test('pause all then resume all asks nothing and web stays queued', async ({ page, skipper }) => {
+    const posts = autosyncPosts(page);
+    await page.goto(`${skipper.baseURL}/`);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="pending-pill"]')).toHaveText('1');
+
+    await openDrawer(page);
+    await pauseAll(page);
+    await expect(banner(page)).toBeVisible();
+    await resumeButton(page).click();
+    await expect(banner(page)).toBeHidden();
+    await expect(confirmDialog(page)).toBeHidden();
+    expect(posts).toHaveLength(2);
+    await openDrawer(page);
+    await expect(queueItem(page, 'web')).toBeVisible();
+  });
+});
+
+// UC24 — a pause from the drawer collapses under pause all (ADR-0019), so resume all deploys it and names it.
+test.describe('UC24: a collapsed stack pause is named by resume all', () => {
+  test('the stale queue reason does not hide the stack', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await stackSwitch(page, 'web').click();
+    await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'false');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(queueItem(page, 'web').locator('.reason-stack')).toBeVisible();
+
+    await pauseAll(page);
+    await resumeButton(page).click();
+    await expect(confirmDialog(page).locator('li').first()).toHaveText(
+      '1 waiting change deploys at once: web.',
+    );
   });
 });
