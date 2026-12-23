@@ -482,7 +482,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	baseEnv, err := BaseEnv(cfg.VarsFile)
 	if err != nil {
 		slog.Error("could not load vars_file, aborting", "err", err)
-		d.recordRunEnd(ctx, d.headCommit(ctx), AbortedByVarsFile)
+		d.recordAbort(ctx, AbortedByVarsFile)
 		return
 	}
 
@@ -490,7 +490,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	if errors.Is(err, ErrStateIncompatible) {
 		// Deploying on an empty state would overwrite what a newer skipper recorded.
 		d.reportConfigError(ConfigStateKey, fmt.Errorf("no stack deploys this run: %w", err))
-		d.recordRunEnd(ctx, d.headCommit(ctx), ConfigStateKey)
+		d.recordAbort(ctx, ConfigStateKey)
 		return
 	}
 	if err != nil {
@@ -505,7 +505,10 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	}
 
 	if cfg.NixOSRebuild.IsEnabled() && !d.rebuildNixOSIfChanged(ctx, cfg, state) {
-		d.recordRunEnd(ctx, d.headCommit(ctx), NixosStateKey)
+		// A self-restarting switch is not a failure: the next process reports the run.
+		if !d.shutdownRequested() {
+			d.recordAbort(ctx, NixosStateKey)
+		}
 		return
 	}
 
@@ -516,7 +519,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	if err != nil {
 		// Earlier stack errors stay remembered: this run never evaluated them.
 		d.reportConfigError(ConfigStateKey, fmt.Errorf("stack discovery failed, no stacks deploy this run: %w", err))
-		d.recordRunEnd(ctx, d.headCommit(ctx), ConfigStateKey)
+		d.recordAbort(ctx, ConfigStateKey)
 		return
 	}
 

@@ -53,9 +53,13 @@ rule that it does not advance while a change is queued. A stack's own base
 advances regardless, since the stack itself did deploy at `HEAD`.
 
 The bases are also published outside a run, together with the HEAD the last run
-worked on, so a commit can be checked against what each stack runs. A stack that
-never deployed has no base there: the global fallback applies only to a stack
-with recorded hashes.
+worked on, so a commit can be checked against each stack. A base is the last
+version that worked, not proof of what the containers run: a failed change that
+was not restored (`rollback: false`, a `patch_only` step too large, a health wait
+that ran out while still starting, a failed rollback) can leave a newer version
+running while the base stays behind. A stack that never deployed has no base
+there: the global fallback applies only to a stack with recorded hashes. A run
+that a shutdown stopped during the NixOS rebuild is not published.
 
 ## Consequences
 

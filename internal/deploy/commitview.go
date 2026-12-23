@@ -26,7 +26,7 @@ func (d *Deployer) LastRun() (RunResult, bool) {
 	return RunResult{}, false
 }
 
-// CurrentCommitBases returns a copy of the stack→commit map of what each stack runs (ADR-0061); a stack that never deployed has no entry. Concurrent-safe.
+// CurrentCommitBases returns a copy of the stack→commit map of the last version that worked (ADR-0061, which lists where the running one differs); a stack that never deployed has no entry. Concurrent-safe.
 func (d *Deployer) CurrentCommitBases() map[string]string {
 	if p := d.commitBasesNow.Load(); p != nil {
 		return maps.Clone(*p)
@@ -40,6 +40,13 @@ func (d *Deployer) recordRunEnd(ctx context.Context, head, abortedBy string) {
 		return
 	}
 	d.lastRun.Store(&RunResult{Head: head, AbortedBy: abortedBy})
+}
+
+// recordAbort is recordRunEnd for a run stopped before its stacks; a cancelled one must not ask git for HEAD.
+func (d *Deployer) recordAbort(ctx context.Context, abortedBy string) {
+	if ctx.Err() == nil {
+		d.recordRunEnd(ctx, d.headCommit(ctx), abortedBy)
+	}
 }
 
 // publishDeployed publishes what the stacks run: their commit bases and running images.
