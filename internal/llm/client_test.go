@@ -30,10 +30,13 @@ func (d *recordingDoer) Do(req *http.Request) (*http.Response, error) {
 	return d.answer(req)
 }
 
-func respond(status int, body string) func(*http.Request) (*http.Response, error) {
-	return func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
-	}
+type reply struct {
+	status int
+	body   string
+}
+
+func (r reply) do(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: r.status, Body: io.NopCloser(strings.NewReader(r.body))}, nil
 }
 
 const okBody = `{"message":{"role":"assistant","content":"{\"steps\":[]}"},"prompt_eval_count":120,"eval_count":7,"done":true}`
@@ -72,7 +75,7 @@ func sortedKeys(m map[string]any) []string {
 }
 
 func TestChat_SendsExactlyTheAllowedFields(t *testing.T) {
-	doer := &recordingDoer{answer: respond(http.StatusOK, okBody)}
+	doer := &recordingDoer{answer: reply{http.StatusOK, okBody}.do}
 	if _, err := chat(t, doer); err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
@@ -100,7 +103,7 @@ func TestChat_SendsExactlyTheAllowedFields(t *testing.T) {
 
 func TestChat_PostsJSONToTheChatAddress(t *testing.T) {
 	for _, base := range []string{"http://models:11434/ollama", "http://models:11434/ollama/"} {
-		doer := &recordingDoer{answer: respond(http.StatusOK, okBody)}
+		doer := &recordingDoer{answer: reply{http.StatusOK, okBody}.do}
 		client := New(base, "small:1b", doer)
 		if _, err := client.Chat(t.Context(), chatRequest()); err != nil {
 			t.Fatalf("Chat(%q): %v", base, err)
@@ -122,7 +125,7 @@ func TestChat_PostsJSONToTheChatAddress(t *testing.T) {
 }
 
 func TestChat_ReturnsContentAndTokenCounts(t *testing.T) {
-	answer, err := chat(t, &recordingDoer{answer: respond(http.StatusOK, okBody)})
+	answer, err := chat(t, &recordingDoer{answer: reply{http.StatusOK, okBody}.do})
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
@@ -194,7 +197,7 @@ func TestChat_CancelStopsTheRequest(t *testing.T) {
 }
 
 func TestChat_NotFoundIsNoModel(t *testing.T) {
-	_, err := chat(t, &recordingDoer{answer: respond(http.StatusNotFound, `{"error":"model not found"}`)})
+	_, err := chat(t, &recordingDoer{answer: reply{http.StatusNotFound, `{"error":"model not found"}`}.do})
 	if !errors.Is(err, ErrNoModel) {
 		t.Errorf("err = %v, want ErrNoModel", err)
 	}
@@ -205,7 +208,7 @@ func TestChat_OtherStatusNamesIt(t *testing.T) {
 		http.StatusCreated:             "llm: server answered 201",
 		http.StatusInternalServerError: "llm: server answered 500",
 	} {
-		_, err := chat(t, &recordingDoer{answer: respond(status, okBody)})
+		_, err := chat(t, &recordingDoer{answer: reply{status, okBody}.do})
 		if err == nil || err.Error() != want {
 			t.Errorf("status %d: err = %v, want %q", status, err, want)
 		}
@@ -221,7 +224,7 @@ func TestChat_UnusableBodyIsBadAnswer(t *testing.T) {
 		"empty content": `{"message":{"content":""}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			answer, err := chat(t, &recordingDoer{answer: respond(http.StatusOK, body)})
+			answer, err := chat(t, &recordingDoer{answer: reply{http.StatusOK, body}.do})
 			if !errors.Is(err, ErrBadAnswer) {
 				t.Errorf("err = %v, want ErrBadAnswer", err)
 			}
@@ -236,10 +239,10 @@ func TestChat_AnswerOverTheLimitIsTooLarge(t *testing.T) {
 	const limit = 64 * 1024
 	padded := func(size int) string { return okBody + strings.Repeat(" ", size-len(okBody)) }
 
-	if _, err := chat(t, &recordingDoer{answer: respond(http.StatusOK, padded(limit))}); err != nil {
+	if _, err := chat(t, &recordingDoer{answer: reply{http.StatusOK, padded(limit)}.do}); err != nil {
 		t.Errorf("answer of exactly %d bytes: %v", limit, err)
 	}
-	_, err := chat(t, &recordingDoer{answer: respond(http.StatusOK, padded(limit+1))})
+	_, err := chat(t, &recordingDoer{answer: reply{http.StatusOK, padded(limit + 1)}.do})
 	if !errors.Is(err, ErrTooLarge) {
 		t.Errorf("err = %v, want ErrTooLarge", err)
 	}
@@ -253,7 +256,7 @@ func TestChat_RequestThatCannotBeBuiltSendsNothing(t *testing.T) {
 		"base is not an URL": {"://models", "{}", "llm: build request: "},
 	} {
 		t.Run(name, func(t *testing.T) {
-			doer := &recordingDoer{answer: respond(http.StatusOK, okBody)}
+			doer := &recordingDoer{answer: reply{http.StatusOK, okBody}.do}
 			_, err := New(tc.base, "small:1b", doer).Chat(t.Context(), Request{Schema: json.RawMessage(tc.schema)})
 			if err == nil || !strings.HasPrefix(err.Error(), tc.want) {
 				t.Errorf("err = %v, want prefix %q", err, tc.want)
@@ -266,7 +269,7 @@ func TestChat_RequestThatCannotBeBuiltSendsNothing(t *testing.T) {
 }
 
 func TestChat_EmptySchemaSendsNoFormat(t *testing.T) {
-	doer := &recordingDoer{answer: respond(http.StatusOK, okBody)}
+	doer := &recordingDoer{answer: reply{http.StatusOK, okBody}.do}
 	if _, err := New("http://models:11434", "small:1b", doer).Chat(t.Context(), Request{}); err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
