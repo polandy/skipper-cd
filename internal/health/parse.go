@@ -3,6 +3,7 @@ package health
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,10 +17,22 @@ type psLine struct {
 	State    string
 	Health   string
 	ExitCode int
+	Facts    Facts
 
 	onDemand bool
 	unread   bool
 }
+
+// Facts is what a container is, as opposed to how it is doing.
+type Facts struct {
+	// ImageID is the short ID, without the "sha256:" prefix.
+	ImageID, ConfigHash, RestartPolicy string
+	// Memory (bytes) and NanoCPUs are the limits; zero means none.
+	Memory, NanoCPUs int64
+	Networks         []string
+}
+
+const imageIDLen = 12
 
 // listed is one container as listArgs reports it.
 type listed struct {
@@ -66,12 +79,17 @@ func parseInspect(out []byte, listing map[string]listed) (map[string][]psLine, e
 		if err != nil {
 			return nil, fmt.Errorf("docker inspect: exit code %q: %w", f[colExitCode], err)
 		}
+		facts, err := parseFacts(f)
+		if err != nil {
+			return nil, err
+		}
 		inspected[f[colID]] = true
 		l := psLine{
 			Service: f[colService],
 			Name:    strings.TrimPrefix(f[colName], "/"),
 			Image:   listing[f[colID]].Image,
 			State:   f[colState],
+			Facts:   facts,
 		}
 		switch l.State {
 		case stateRunning:
@@ -92,6 +110,45 @@ func parseInspect(out []byte, listing map[string]listed) (map[string][]psLine, e
 		sort.SliceStable(lines, func(i, j int) bool { return lines[i].Name < lines[j].Name })
 	}
 	return byDir, nil
+}
+
+// parseFacts reads one inspect line's columns about what the container is.
+func parseFacts(f []string) (Facts, error) {
+	memory, err := strconv.ParseInt(f[colMemory], 10, 64)
+	if err != nil {
+		return Facts{}, fmt.Errorf("docker inspect: memory %q: %w", f[colMemory], err)
+	}
+	nanoCPUs, err := strconv.ParseInt(f[colNanoCPUs], 10, 64)
+	if err != nil {
+		return Facts{}, fmt.Errorf("docker inspect: nano cpus %q: %w", f[colNanoCPUs], err)
+	}
+	imageID := strings.TrimPrefix(f[colImageID], "sha256:")
+	var networks []string
+	for _, n := range strings.Split(f[colNetworks], ",") {
+		if n != "" {
+			networks = append(networks, n)
+		}
+	}
+	slices.Sort(networks)
+	return Facts{
+		ImageID:       imageID[:min(len(imageID), imageIDLen)],
+		ConfigHash:    f[colConfigHash],
+		RestartPolicy: f[colRestartPolicy],
+		Memory:        memory,
+		NanoCPUs:      nanoCPUs,
+		Networks:      networks,
+	}, nil
+}
+
+// containersOf maps parsed lines to containers; an unread line says nothing about one.
+func containersOf(lines []psLine) []Container {
+	var containers []Container
+	for _, l := range lines {
+		if !l.unread {
+			containers = append(containers, Container{Service: l.Service, Name: l.Name, Image: l.Image, State: l.State, Facts: l.Facts})
+		}
+	}
+	return containers
 }
 
 // serviceStatus prefers Health; exit 0 is stopped, and an exited on-demand container is stopped whatever its code (skipper kills it).

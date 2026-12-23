@@ -34,10 +34,18 @@ type ServiceHealth struct {
 	OnDemand bool `json:"on_demand,omitempty"`
 }
 
+// Container is one inspected container: what it runs and how it is set up.
+type Container struct {
+	Service, Name, Image, State string
+	Facts
+}
+
 // StackHealth is a stack's rolled-up status plus its per-service detail.
 type StackHealth struct {
 	Status   Status          `json:"status"`
 	Services []ServiceHealth `json:"services,omitempty"`
+	// Containers is in-process only; the published snapshot must not carry it.
+	Containers []Container `json:"-"`
 }
 
 // Snapshot is the health of every polled stack, published to the UI.
@@ -67,6 +75,8 @@ type Config struct {
 	Publish        func(Snapshot)
 	Interval       time.Duration
 	HasSubscribers func() bool
+	// HeadlessInterval polls at this slower pace while no UI client watches and AlwaysPoll is off; zero keeps the poll idle then.
+	HeadlessInterval time.Duration
 	// AlwaysPoll lets self-heal poll headless; the subscriber gate then guards only Publish (ADR-0029).
 	AlwaysPoll bool
 	// OnSnapshot feeds self-heal on the poller goroutine, so a blocking consumer serializes ticks on purpose; ctx is the poll's.
@@ -80,14 +90,15 @@ const clientPollMinInterval = 5 * time.Second
 
 // Poller periodically probes each stack's health and publishes snapshots.
 type Poller struct {
-	out            Outputter
-	stacks         func() []StackRef
-	publish        func(Snapshot)
-	interval       time.Duration
-	hasSubscribers func() bool
-	alwaysPoll     bool
-	onSnapshot     func(context.Context, Snapshot)
-	now            func() time.Time
+	out              Outputter
+	stacks           func() []StackRef
+	publish          func(Snapshot)
+	interval         time.Duration
+	hasSubscribers   func() bool
+	headlessInterval time.Duration
+	alwaysPoll       bool
+	onSnapshot       func(context.Context, Snapshot)
+	now              func() time.Time
 
 	last       atomic.Pointer[Snapshot]
 	lastPolled atomic.Int64 // UnixNano of the last finished poll
@@ -97,15 +108,16 @@ type Poller struct {
 // New builds a Poller from cfg.
 func New(cfg Config) *Poller {
 	p := &Poller{
-		out:            cfg.Outputter,
-		stacks:         cfg.Stacks,
-		publish:        cfg.Publish,
-		interval:       cfg.Interval,
-		hasSubscribers: cfg.HasSubscribers,
-		alwaysPoll:     cfg.AlwaysPoll,
-		onSnapshot:     cfg.OnSnapshot,
-		now:            cfg.Now,
-		trigger:        make(chan struct{}, 1),
+		out:              cfg.Outputter,
+		stacks:           cfg.Stacks,
+		publish:          cfg.Publish,
+		interval:         cfg.Interval,
+		hasSubscribers:   cfg.HasSubscribers,
+		headlessInterval: cfg.HeadlessInterval,
+		alwaysPoll:       cfg.AlwaysPoll,
+		onSnapshot:       cfg.OnSnapshot,
+		now:              cfg.Now,
+		trigger:          make(chan struct{}, 1),
 	}
 	if p.now == nil {
 		p.now = time.Now
@@ -113,7 +125,7 @@ func New(cfg Config) *Poller {
 	return p
 }
 
-// Run polls on the interval while a UI client is subscribed; a Poll request always refreshes.
+// Run ticks on the interval (see tick); a Poll request always refreshes.
 func (p *Poller) Run(ctx context.Context) {
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
@@ -138,7 +150,11 @@ func (p *Poller) Poll() {
 }
 
 func (p *Poller) outdated() bool {
-	return p.now().Sub(time.Unix(0, p.lastPolled.Load())) >= clientPollMinInterval
+	return p.sinceLastPoll() >= clientPollMinInterval
+}
+
+func (p *Poller) sinceLastPoll() time.Duration {
+	return p.now().Sub(time.Unix(0, p.lastPolled.Load()))
 }
 
 // Replay is Current for a connecting client; an outdated one is marked Stale and its refresh requested.
@@ -160,9 +176,11 @@ func (p *Poller) Current() Snapshot {
 	return Snapshot{Stacks: map[string]StackHealth{}}
 }
 
-// tick polls only when someone watches, unless AlwaysPoll (self-heal) is set.
+// tick polls when someone watches or AlwaysPoll (self-heal) is set, else only as HeadlessInterval comes due.
 func (p *Poller) tick(ctx context.Context) {
-	if p.alwaysPoll || p.hasSubscribers == nil || p.hasSubscribers() {
+	watched := p.alwaysPoll || p.hasSubscribers == nil || p.hasSubscribers()
+	headlessDue := p.headlessInterval > 0 && p.sinceLastPoll() >= p.headlessInterval
+	if watched || headlessDue {
 		p.pollOnce(ctx)
 	}
 }
@@ -179,7 +197,7 @@ func (p *Poller) pollOnce(ctx context.Context) {
 			}
 			lines := slices.Clone(byDir[s.projectDir()])
 			markOnDemand(lines, s.OnDemand)
-			snap.Stacks[s.Name] = StackHealth{Status: rollup(lines), Services: servicesOf(lines)}
+			snap.Stacks[s.Name] = StackHealth{Status: rollup(lines), Services: servicesOf(lines), Containers: containersOf(lines)}
 		}
 	}
 	p.last.Store(&snap)

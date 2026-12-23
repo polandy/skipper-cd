@@ -1,7 +1,9 @@
 package health
 
 import (
+	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -23,7 +25,7 @@ func TestParseList(t *testing.T) {
 }
 
 func TestParseInspect_ReadsComposeLabelsAndState(t *testing.T) {
-	out := "abc\t/srv/app/\tweb\t/app-web-1\trunning\thealthy\t0\n"
+	out := "abc\t/srv/app/\tweb\t/app-web-1\trunning\thealthy\t0\t\t\t\t0\t0\t\n"
 
 	got, err := parseInspect([]byte(out), map[string]listed{"abc": {Image: "nginx:1.27", WorkingDir: "/srv/app"}})
 	if err != nil {
@@ -42,10 +44,10 @@ func TestParseInspect_GatesHealthAndExitCodeLikeComposePS(t *testing.T) {
 		wantHealth string
 		wantExit   int
 	}{
-		{"x\t/d\ts\t/n\trunning\tunhealthy\t3", "unhealthy", 0},
-		{"x\t/d\ts\t/n\texited\tunhealthy\t3", "", 3},
-		{"x\t/d\ts\t/n\tdead\t\t137", "", 137},
-		{"x\t/d\ts\t/n\trestarting\tstarting\t1", "", 0},
+		{"x\t/d\ts\t/n\trunning\tunhealthy\t3\t\t\t\t0\t0\t", "unhealthy", 0},
+		{"x\t/d\ts\t/n\texited\tunhealthy\t3\t\t\t\t0\t0\t", "", 3},
+		{"x\t/d\ts\t/n\tdead\t\t137\t\t\t\t0\t0\t", "", 137},
+		{"x\t/d\ts\t/n\trestarting\tstarting\t1\t\t\t\t0\t0\t", "", 0},
 	}
 	for _, tt := range tests {
 		got, err := parseInspect([]byte(tt.line), nil)
@@ -60,7 +62,7 @@ func TestParseInspect_GatesHealthAndExitCodeLikeComposePS(t *testing.T) {
 }
 
 func TestParseInspect_SortsEachProjectByContainerName(t *testing.T) {
-	out := "2\t/d\tb\t/p-b-1\trunning\t\t0\n1\t/d\ta\t/p-a-1\trunning\t\t0\n"
+	out := "2\t/d\tb\t/p-b-1\trunning\t\t0\t\t\t\t0\t0\t\n1\t/d\ta\t/p-a-1\trunning\t\t0\t\t\t\t0\t0\t\n"
 
 	got, err := parseInspect([]byte(out), nil)
 	if err != nil {
@@ -72,7 +74,7 @@ func TestParseInspect_SortsEachProjectByContainerName(t *testing.T) {
 }
 
 func TestParseInspect_KeepsAListedContainerWithoutInspectLineAsUnread(t *testing.T) {
-	out := "abc\t/srv/app\tweb\t/app-web-1\trunning\t\t0\n"
+	out := "abc\t/srv/app\tweb\t/app-web-1\trunning\t\t0\t\t\t\t0\t0\t\n"
 	listing := map[string]listed{
 		"abc": {WorkingDir: "/srv/app"},
 		"def": {Image: "postgres:16", WorkingDir: "/srv/app/", Service: "db", Name: "app-db-1"},
@@ -103,12 +105,66 @@ func TestParseInspect_MalformedIsError(t *testing.T) {
 		in   string
 		want string
 	}{
-		{in: "too\tfew\tcolumns", want: "want 7 columns, got 3"},
-		{in: "x\t/d\ts\t/n\texited\t\tNaN", want: `exit code "NaN"`},
+		{in: "too\tfew\tcolumns", want: "want 13 columns, got 3"},
+		{in: "x\t/d\ts\t/n\texited\t\tNaN\t\t\t\t0\t0\t", want: `exit code "NaN"`},
 	} {
 		if _, err := parseInspect([]byte(tc.in), nil); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: err = %v, want it to contain %q", tc.in, err, tc.want)
 		}
+	}
+}
+
+func TestParseInspect_ReadsFacts(t *testing.T) {
+	const prefix = "x\t/d\ts\t/n\trunning\t\t0\t"
+	const id = "0123456789abcdef0123"
+	full := Facts{
+		ImageID: "0123456789ab", ConfigHash: "c0ffee", RestartPolicy: "unless-stopped",
+		Memory: 536870912, NanoCPUs: 1500000000, Networks: []string{"web"},
+	}
+	with := func(change func(*Facts)) Facts {
+		f := full
+		change(&f)
+		return f
+	}
+	for _, tc := range []struct {
+		name, columns string
+		want          Facts
+	}{
+		{"full line", "sha256:" + id + "\tc0ffee\tunless-stopped\t536870912\t1500000000\tweb,", full},
+		{"image id without prefix", id + "\tc0ffee\tunless-stopped\t536870912\t1500000000\tweb,", full},
+		{"no config-hash label", id + "\t\tunless-stopped\t536870912\t1500000000\tweb,", with(func(f *Facts) { f.ConfigHash = "" })},
+		{"no networks", id + "\tc0ffee\tunless-stopped\t536870912\t1500000000\t", with(func(f *Facts) { f.Networks = nil })},
+		{"networks are sorted", id + "\tc0ffee\tunless-stopped\t536870912\t1500000000\tweb,db,", with(func(f *Facts) { f.Networks = []string{"db", "web"} })},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseInspect([]byte(prefix+tc.columns+"\n"), nil)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if lines := got["/d"]; len(lines) != 1 || !reflect.DeepEqual(lines[0].Facts, tc.want) {
+				t.Errorf("got %+v\nwant facts %+v", lines, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseInspect_BadFactsAreErrors(t *testing.T) {
+	const prefix = "x\t/d\ts\t/n\trunning\t\t0\t"
+	for _, tc := range []struct{ name, line, want string }{
+		{"memory", prefix + "i\th\tno\tx\t0\t", `docker inspect: memory "x": strconv.ParseInt: parsing "x": invalid syntax`},
+		{"nano cpus", prefix + "i\th\tno\t0\ty\t", `docker inspect: nano cpus "y": strconv.ParseInt: parsing "y": invalid syntax`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseInspect([]byte(tc.line), nil)
+			if !errors.Is(err, strconv.ErrSyntax) || err.Error() != tc.want {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+	line := "x\t/d\ts\t/n\trunning\t\t0\ti\th\tno\t0\t0"
+	want := `docker inspect: want 13 columns, got 12 in "x\t/d\ts\t/n\trunning\t\t0\ti\th\tno\t0\t0"`
+	if _, err := parseInspect([]byte(line), nil); err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 }
 

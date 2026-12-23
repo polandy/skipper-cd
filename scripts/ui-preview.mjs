@@ -76,7 +76,7 @@ case " $* " in
     cat "$STUB_PS_DIR"/health-*.tsv 2>/dev/null | awk -F'\\t' -v OFS='\\t' '{ n = $4; sub("^/", "", n); print $1, $8, $2, $3, n }'
     exit 0 ;;
   *" inspect --format {{.ID}}"*)
-    cat "$STUB_PS_DIR"/health-*.tsv 2>/dev/null | cut -f1-7
+    cat "$STUB_PS_DIR"/health-*.tsv 2>/dev/null | awk -F'\\t' -v OFS='\\t' '{ print $1, $2, $3, $4, $5, $6, $7, "", "", "no", 0, 0, "" }'
     exit 0 ;;
   *" volume "*)
     [ -f "$STUB_PS_DIR/volumes.txt" ] && cat "$STUB_PS_DIR/volumes.txt"
