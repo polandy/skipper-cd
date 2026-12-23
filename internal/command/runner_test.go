@@ -33,6 +33,17 @@ func TestShellRunner_RunsCommand(t *testing.T) {
 	}
 }
 
+func assertKilled(t *testing.T, err error) {
+	t.Helper()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		t.Fatalf("err = %v, want an *exec.ExitError from a killed command", err)
+	}
+	if status, ok := exitErr.Sys().(syscall.WaitStatus); !ok || status.Signal() != syscall.SIGKILL {
+		t.Fatalf("err = %v, want the command killed by SIGKILL", err)
+	}
+}
+
 func TestShellRunner_KillsCommandAfterTimeout(t *testing.T) {
 	requireCommands(t, "sleep")
 
@@ -42,9 +53,7 @@ func TestShellRunner_KillsCommandAfterTimeout(t *testing.T) {
 	err := runner.Run(context.Background(), "", nil, "sleep", "5")
 	elapsed := time.Since(start)
 
-	if err == nil {
-		t.Fatal("expected error when command exceeds the per-command timeout")
-	}
+	assertKilled(t, err)
 	if elapsed > 2*time.Second {
 		t.Fatalf("command was not killed by the timeout, ran %v", elapsed)
 	}
@@ -81,9 +90,7 @@ func TestShellRunner_OutputKillsCommandAfterTimeout(t *testing.T) {
 	_, err := NewShellRunner(100*time.Millisecond).Output(context.Background(), "", "sleep", "5")
 	elapsed := time.Since(start)
 
-	if err == nil {
-		t.Fatal("expected error when command exceeds the per-command timeout")
-	}
+	assertKilled(t, err)
 	if elapsed > 2*time.Second {
 		t.Fatalf("command was not killed by the timeout, ran %v", elapsed)
 	}
@@ -199,8 +206,8 @@ func TestShellRunner_RespectsCallerContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // already cancelled
 
-	if err := NewShellRunner(time.Minute).Run(ctx, "", nil, "sleep", "5"); err == nil {
-		t.Fatal("expected error when caller context is cancelled")
+	if err := NewShellRunner(time.Minute).Run(ctx, "", nil, "sleep", "5"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }
 
@@ -323,9 +330,7 @@ func TestShellRunner_CancelKillsGrandchildren(t *testing.T) {
 			}
 
 			cancel()
-			if err := <-done; err == nil {
-				t.Fatal("a cancelled command must return an error")
-			}
+			assertKilled(t, <-done)
 			// A survivor reads this line and answers; a killed one leaves only EOF.
 			if _, err := gate.WriteString("go\n"); err != nil {
 				t.Fatal(err)

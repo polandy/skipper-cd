@@ -309,8 +309,8 @@ func TestHeadCommitSHA_PropagatesRunnerError(t *testing.T) {
 	runner := &fakeOutputRunner{err: context.DeadlineExceeded}
 	r := newRepoReaderWithRunner(runner, "/repo")
 
-	if _, err := r.HeadCommitSHA(context.Background()); err == nil {
-		t.Fatal("expected error when git fails")
+	if _, err := r.HeadCommitSHA(context.Background()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
 }
 

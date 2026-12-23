@@ -2,6 +2,7 @@ package health
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -98,9 +99,15 @@ func TestParseInspect_EmptyIsNoProjects(t *testing.T) {
 }
 
 func TestParseInspect_MalformedIsError(t *testing.T) {
-	for _, in := range []string{"too\tfew\tcolumns", "x\t/d\ts\t/n\texited\t\tNaN"} {
-		if _, err := parseInspect([]byte(in), nil); err == nil {
-			t.Errorf("%q: expected an error", in)
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{in: "too\tfew\tcolumns", want: "want 7 columns, got 3"},
+		{in: "x\t/d\ts\t/n\texited\t\tNaN", want: `exit code "NaN"`},
+	} {
+		if _, err := parseInspect([]byte(tc.in), nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: err = %v, want it to contain %q", tc.in, err, tc.want)
 		}
 	}
 }
