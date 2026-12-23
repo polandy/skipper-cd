@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P46 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P47 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -400,6 +400,10 @@ UI suite reuses.
 - **P46 — A major version is notified beside the update** (ADR-0054): P30's
   setup with `2.0` listed too; two `"type": "update"` payloads are POSTed,
   `latest: 1.1` and then `latest: 2.0`.
+- **P47 — A lasting sync outage is notified once, and its end** (ADR-0020): with
+  a generic target, the origin is moved away and three webhook runs fail to
+  sync; one `"type": "sync"`, `failed: true`, `failures: 3` payload is POSTed.
+  With the origin restored the next run POSTs one `failed: false` payload.
 - **P32 — `allowed_hosts` guards the UI, not the core routes** (ADR-0067): with
   `allowed_hosts: [skipper.example]`, `GET /` and `GET /api/audit` answer 200
   for that Host and 421 for `evil.example`, while `/healthz` stays 200 and an
@@ -2701,6 +2705,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P44** | `TestE2E_ServerFailureExits` | `pipeline_test.go` |
 | **P45** | `TestE2E_ShutdownKillsLogStreamGroup` | `pipeline_test.go` |
 | **P46** | `TestE2E_UpdateCheckNotifiesUpdateAndMajorSeparately` | `updatecheck_test.go` |
+| **P47** | `TestE2E_NotifiesSyncOutageAndRecovery` | `notifications_test.go` |
 
 ### 6.2 UI (Playwright)
 
