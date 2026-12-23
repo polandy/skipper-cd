@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske BC: the Stacks detail panel (UBC1-UBC14). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC15). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -339,6 +339,23 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     expect(rights.length).toBeGreaterThan(1);
     for (const r of rights) expect(r).toBeLessThanOrEqual(vw);
     expect(Math.max(...facts.map((f) => f.right))).toBeLessThanOrEqual(vw);
+  });
+  // UBC15 — Chromium reports no insets, so the test sets the tokens an installed app gets from env().
+  test('UBC15: header and sheet keep clear of the safe areas', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--safe-top', '59px');
+      document.documentElement.style.setProperty('--safe-bottom', '34px');
+    });
+    const top = (sel: string) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().top);
+    expect(await top('[data-testid="view-toggle"]')).toBeGreaterThanOrEqual(59);
+
+    await rosterRow(page, 'api').click();
+    await expect(panel(page, 'api')).toBeVisible();
+    expect(await top('[data-testid="detail-panel"] .dp-title')).toBeGreaterThanOrEqual(59);
+    const sheet = page.locator('[data-testid="detail-side"][data-detail-view="stacks"]');
+    expect(await sheet.evaluate((e) => getComputedStyle(e).paddingBottom)).toBe('34px');
   });
 });
 
