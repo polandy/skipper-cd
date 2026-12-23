@@ -297,11 +297,9 @@ func (s stateSnapshot) currentUpdates() *updatecheck.Snapshot {
 	return s.updates()
 }
 
-// healthEvent replays the cached health; a stale one is refreshed, orphans and app links with it.
+// healthEvent replays the cached health; refreshing a stale one also refreshes orphans and app links.
 func (s stateSnapshot) healthEvent() events.StateEvent {
-	cached := s.healthPoller.Current()
-	s.healthPoller.PollIfStale()
-	return events.StateEvent{Name: events.StateHealth, Data: cached}
+	return events.StateEvent{Name: events.StateHealth, Data: s.healthPoller.Replay()}
 }
 
 // collect returns the current state events, refreshing stale health data first.

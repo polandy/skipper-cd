@@ -1370,6 +1370,9 @@ are hidden whenever nothing is unhealthy, so no snapshot baseline shifts.
   1194 px.
 - **UZ6 — An open panel keeps the rows.** Loaded on a stack's deep link, the
   health marker arrives while the panel is open and no row moves.
+- **UZ7 — A stale replay does not use up the sort.** On a scripted stream a
+  health snapshot marked `stale` precedes the fresh one; the rows end up in the
+  fresh snapshot's order.
 
 ### 4.28 UI — Maske AA: Accessibility sweep (Tier 2)
 
@@ -2775,6 +2778,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UZ4** | Stacks roster floats unhealthy first | `uz-unhealthy-visibility.spec.ts` |
 | **UZ5** | the first health snapshot sorts the roster once | `uz-unhealthy-visibility.spec.ts` |
 | **UZ6** | an open panel keeps the rows where they are | `uz-unhealthy-visibility.spec.ts` |
+| **UZ7** | a stale replayed health snapshot does not use up the sort | `uz-unhealthy-visibility.spec.ts` |
 | **UAA1** | keyboard focus paints a visible ring on the focused control | `uaa-a11y.spec.ts` |
 | **UAA2** | opening a drawer moves focus in and Escape returns it to the opener | `uaa-a11y.spec.ts` |
 | **UAA3** | terminal deploy outcomes are announced live, not from history | `uaa-a11y.spec.ts` |

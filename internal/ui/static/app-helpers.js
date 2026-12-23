@@ -992,7 +992,7 @@ function rosterAttentionRank(entry, healthSnap) {
   return entry.held || AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1 ? 1 : 2;
 }
 
-// Applied at a full render and once when health first arrives, never on a later poll, so rows don't jump under an open panel.
+// Applied at a full render and once when current health first arrives, never on a later poll, so rows don't jump under an open panel.
 function rosterOrdered(rosterSnap, healthSnap) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return rosterAttentionRank(a, healthSnap) - rosterAttentionRank(b, healthSnap);

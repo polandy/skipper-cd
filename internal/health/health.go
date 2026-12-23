@@ -139,15 +139,23 @@ func (p *Poller) Poll() {
 
 // PollIfStale is Poll for client-repeatable requests; it skips within clientPollMinInterval.
 func (p *Poller) PollIfStale() {
-	if p.now().Sub(time.Unix(0, p.lastPolled.Load())) < clientPollMinInterval {
-		return
+	if p.outdated() {
+		p.Poll()
 	}
-	p.Poll()
 }
 
-// Replay is the snapshot for a connecting client.
+func (p *Poller) outdated() bool {
+	return p.now().Sub(time.Unix(0, p.lastPolled.Load())) >= clientPollMinInterval
+}
+
+// Replay is Current for a connecting client; an outdated one is marked Stale and its refresh requested.
 func (p *Poller) Replay() Snapshot {
-	return p.Current()
+	snap := p.Current()
+	if p.outdated() {
+		snap.Stale = true
+		p.Poll()
+	}
+	return snap
 }
 
 // Current returns the latest snapshot; safe for concurrent use.
