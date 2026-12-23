@@ -28,7 +28,7 @@ per-stack deploy sequence:
 
 ```
 pre_deploy hooks
-  → pull → build → up -d [--wait] → HTTP probe
+  → pull → build → up -d → readiness wait → HTTP probe
   → post_deploy hooks
   → stop on-demand containers → save state
 ```
@@ -48,16 +48,18 @@ stacks:
   old container is still up, so `docker exec … pg_dump` captures the running
   old version — this is what makes it a valid backup point. If a `pre_deploy`
   hook fails, the deploy aborts before `up`: `failed` event, hashes not saved,
-  **no rollback** (nothing changed), next sync retries. *A failed backup means
-  the update never starts.*
+  **no rollback** (nothing changed). The change is retried after 5, then 10
+  minutes and held after its third failure ([ADR-0064](0064-failures-before-start-back-off-then-hold.md)).
+  *A failed backup means the update never starts.*
 - **`post_deploy` runs after both health gates pass.** A failing `post_deploy`
   hook enters the **existing rollback path** (ADR-0022) — identical to an HTTP
-  probe failure — **even when the stack has no `health_check`.** A post_deploy
+  probe failure — **even when the stack has no `deploy_health_check`.** A post_deploy
   hook the user wrote *is* a health gate; making rollback conditional on an
-  unrelated `health_check` block would give the hook two meanings and surprise
+  unrelated `deploy_health_check` block would give the hook two meanings and surprise
   whoever wrote a validation expecting it to matter. One mental model:
-  *anything after `up` that fails, rolls back.* Without `health_check` the
-  restore `up` uses the no-`--wait` leg, exactly as a probe failure does today.
+  *anything after `up` that fails, rolls back* (as far as the stack's `rollback`
+  policy allows, ADR-0050). Without `deploy_health_check` the restore `up` runs
+  without a readiness wait (ADR-0072).
   Post hooks are not re-run against the restored version.
 
 Each entry is one `sh -c` command line run **through `command.Runner`**, so

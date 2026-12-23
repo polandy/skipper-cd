@@ -6,8 +6,8 @@ Date: 2026-07-21
 ## Context
 
 ADR-0046 made the deploy gate automatic: a stack with no `deploy_health_check`
-whose compose file declares a `healthcheck:` on any service gets the `up
---wait` + rollback gate for free, at the default timeout, no URL probe. That
+whose compose file declares a `healthcheck:` on any service gets the readiness
+wait + rollback gate for free, at the derived timeout (ADR-0072), no URL probe. That
 removed the `deploy_health_check: {}` boilerplate for the common case.
 
 But the automatic gate keys off the compose `healthcheck:` *presence alone*,
@@ -17,10 +17,10 @@ the gate off despite a compose healthcheck being present:
 
 1. **On-demand stacks.** A stack with `on_demand_containers` (Sablier-managed:
    skipper runs `up`, then immediately stops the container so the scheduler
-   owns its lifecycle) must not be `--wait`-gated. `--wait` would cold-start the
-   on-demand container and block until it reports healthy only for skipper to
-   stop it again — wasteful, and a slow warm-up would time out into a spurious
-   rollback. Before ADR-0046 these stacks were ungated precisely by *omitting*
+   owns its lifecycle) must not be gated. The readiness wait would keep the
+   cold-started on-demand container running until it reports healthy only for
+   skipper to stop it again — wasteful, and a slow warm-up would end in a held
+   change. Before ADR-0046 these stacks were ungated precisely by *omitting*
    `deploy_health_check`; ADR-0046 turned that omission into the trigger. Such
    a stack commonly declares a compose `healthcheck:` too (the on-demand app is
    an ordinary web service between activations), so on the first upgrade past
@@ -40,7 +40,7 @@ relying on the operator to remember an opt-out on every on-demand stack.
 ## Decision
 
 **Two changes, resolved together in `resolveHealthCheck` (the ADR-0046
-resolution point in `deployStackIfChanged`):**
+resolution point in `prepareStackRun`):**
 
 1. **A stack with `on_demand_containers` is never auto-gated.** When it sets no
    explicit `deploy_health_check`, no gate is inferred even if its compose file
@@ -52,10 +52,10 @@ resolution point in `deployStackIfChanged`):**
    switch, for the monitoring-only case (and any non-on-demand stack that wants
    a compose healthcheck without a gate):
    - `deploy_health_check: false` — explicitly disable the gate, overriding the
-     automatic one. Plain `up`, no `--wait`.
+     automatic one. Plain `up`, no readiness wait.
    - `deploy_health_check: true` — enable at the defaults; equivalent to the
      empty mapping `{}`. Included for symmetry and to gate a stack whose compose
-     file has no `healthcheck:` (`up --wait` still waits for container start).
+     file has no `healthcheck:` (the wait still requires every container to run).
    - A mapping (`{…}`) — unchanged: explicit gate config.
    - Omitted — the automatic behavior above (on-demand suppression, else
      ADR-0046 compose-healthcheck gate).

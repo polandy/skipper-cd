@@ -76,7 +76,8 @@ test can still reach a service that is about to be stopped.
 - **pre_deploy failure** → abort this stack's deploy before anything changed:
   `failed` event (the error names the failing hook and its index), hashes not
   saved, **no rollback** (nothing was touched, so there is nothing to roll
-  back), next sync retries. Other stacks are unaffected except `depends_on`
+  back). The change is retried after 5, then 10 minutes and held after its third
+  failure (ADR-0064). Other stacks are unaffected except `depends_on`
   dependents, which defer exactly as on any failed dependency. Critically for
   the backup case: **if the backup fails, the update never starts.**
 - **post_deploy failure** → enters the **existing rollback path** (Invariant 3
@@ -139,8 +140,8 @@ test can still reach a service that is about to be stopped.
 - post-failure: the rollback argv sequence is identical to a probe failure;
   `errors.Is(err, ErrRolledBack)` drives the event and post hooks are absent
   from the restore leg. Cover both `deploy_health_check` set (rollback re-runs the
-  `--wait` gate → `rolled_back_unhealthy` possible) and unset (no-`--wait`
-  restore leg).
+  readiness wait → `rolled_back_unhealthy` possible) and unset (restore `up`
+  without a readiness wait).
 - skip / self-heal / rollback-restore run zero hooks (guards the non-goals).
 - timeout path: a hook that exceeds `timeout_seconds` is killed and counts as a
   failure (safety-critical failure path per the repo's coverage principle).
@@ -220,7 +221,7 @@ of skipped/self-heal/rollback runs (they never execute — nothing to show).
    hooks two different meanings for no benefit and surprise the user who wrote a
    validation expecting it to matter. So: any post-`up` failure (probe *or*
    post_deploy hook) takes the rollback path; without `deploy_health_check` the restore
-   `up` uses the no-`--wait` leg exactly as a probe failure does today. One
+   `up` runs without a readiness wait. One
    mental model: *everything after `up` that fails, rolls back.*
 
 2. **No automatic restore-on-rollback (no `on_rollback` hooks).** An
@@ -234,8 +235,4 @@ of skipped/self-heal/rollback runs (they never execute — nothing to show).
 
 ## Open questions
 
-None. Both UI-increment questions were decided (2026-07-19, on a
-clickable mockup): hook commands ride **inline** on the `stacks` snapshot (no
-endpoint), and the hook log **reuses the existing log view** via a logs icon
-on the running phase (**Option A**), not a new inline panel. Recorded in the UI
-surface section above and ADR-0038.
+None.

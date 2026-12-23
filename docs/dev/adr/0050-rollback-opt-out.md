@@ -8,7 +8,7 @@ Date: 2026-07-25
 A failed deploy is rolled back automatically: the previous `docker-compose.yml`
 is fetched from the last deployed commit and re-applied (ADR-0004, ADR-0022).
 The rollback fires when `docker compose up` fails, when the health gate fails
-(`--wait` timeout or HTTP probe), or when a `post_deploy` hook fails. It is
+(a decided readiness failure, ADR-0072, or the HTTP probe), or when a `post_deploy` hook fails. It is
 **unconditional** — there is no way to turn it off. The only related knob is
 `deploy_health_check: false` (ADR-0049), which removes the *gate*, not the
 rollback that a plain `up` failure still triggers.
@@ -39,13 +39,14 @@ still *detected* and marked failed) while opting out of the *restore*.
   compose version on a failed deploy.
 - **Global** `rollback: false` — the default for every stack; a per-stack
   `rollback: true` opts back in. `nil` (omitted) at both levels means on.
-- Resolution: `Config.RollbackEnabled(name)` / `EffectiveRollback(stacks, name)`
-  — per-stack wins, else global, else on. Mirrors `SelfHealEnabled` /
-  `EffectiveSelfHeal` exactly.
+- Resolution: `Config.RollbackPolicyFor(name)` /
+  `EffectiveRollback(stacks, name)` — per-stack wins, else global,
+  else on. The key also accepts `patch_only`
+  ([ADR-0074](0074-rollback-by-image-update-level.md)).
 
 **When rollback is off and a deploy fails:** the deploy is marked `failed`
-(events, metrics, notifications), the change stays pending so the next sync
-retries, and **the failed containers are left running** — `up` already started
+(events, metrics, notifications), the change is held until a new push, a retry or
+a revert ([ADR-0062](0062-held-changes.md)), and **the failed containers are left running** — `up` already started
 them, and skipper does not touch them further. Leaving them running (rather than
 stopping the stack) is the least-destructive, most-inspectable outcome: for the
 migration case the new code stays up against the data it migrated, and the
