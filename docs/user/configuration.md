@@ -476,8 +476,15 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
   - on a first deploy;
   - when the compose file does not parse, or has `build:`, `include:`, `extends:` or a `$` in an `image:`, on every deploy, whatever changed;
   - when the compose file changed and the previously deployed one had any of those, or cannot be read;
-  - when an `image:` changed and a pulled service has a tag that is not a version (`latest`, no tag) and no digest.
-- Not counted: a version tag such as `postgres:16` that a pull moves to a newer release, and images refreshed by a `pull_policy` such as `always`.
+  - when an `image:` changed and a pulled service has a tag that is not a version (`latest`, no tag) and no digest;
+  - when a failed or still-starting version may be running, for example after a failure with `rollback: false`;
+  - when an `image:` line changed in a way that names no version step, such as another digest algorithm.
+- Not counted:
+  - a version tag such as `postgres:16` that a pull moves to a newer release;
+  - images refreshed by a `pull_policy` such as `always`;
+  - a floating tag that another stack's pull already moved on this host: a deploy of only an env file recreates the container on the new image, with an empty level;
+  - a changed source of a `type: image` volume.
+- `SKIPPER_IMAGE_CHANGES` holds newlines and can hold shell characters from the compose file: quote it (`"$SKIPPER_IMAGE_CHANGES"`) and never `eval` it.
 
 In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Deploys and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
 

@@ -59,10 +59,17 @@ stacks:
     - the compose file changed and the previously deployed one had any of those,
       or cannot be read;
     - an `image:` changed, so skipper pulls, and a pulled service has a
-      non-version tag and no digest.
+      non-version tag and no digest;
+    - a failed or still-starting version may be running (`possibly_running` in
+      `state.yaml`, ADR-0078), so the recorded images are not what gets replaced;
+    - a changed `image:` line that `imageref.Compare` reads as no step (another
+      digest algorithm).
 
-    Accepted limits: a version tag that moves within itself (`postgres:16`) and a
-    compose `pull_policy` that refreshes images are not counted.
+    Accepted limits, not counted: a version tag that moves within itself
+    (`postgres:16`); a compose `pull_policy` that refreshes images; a floating
+    tag another stack's pull already moved locally (an env-only deploy recreates
+    on the new image with an empty level); a changed source of a `type: image`
+    volume.
 
   The last four are set for both phases with the same value, after the env files,
   so none of those can override them; compose calls do not get them.

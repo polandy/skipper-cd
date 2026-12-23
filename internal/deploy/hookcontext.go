@@ -20,7 +20,7 @@ const (
 )
 
 // hookContextEnv describes the deploy to the stack's hooks; nil when it has none.
-func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cf *composeFile, cs changeSet, lastDeployedCommit string) []string {
+func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) []string {
 	if len(run.stack.Hooks.PreDeploy)+len(run.stack.Hooks.PostDeploy) == 0 {
 		return nil
 	}
@@ -28,7 +28,7 @@ func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cf *compose
 		hookEnvCommit + "=" + run.commit,
 		hookEnvChangeKinds + "=" + changeKinds(cs.fileChanges),
 		hookEnvImageChanges + "=" + imageChangeLines(cs.imageChanges),
-		hookEnvUpdateLevel + "=" + d.hookUpdateLevel(ctx, run.composePath, cf, cs, lastDeployedCommit),
+		hookEnvUpdateLevel + "=" + d.hookUpdateLevel(ctx, run.composePath, cf, cs, lastDeployedCommit, otherMayRun),
 	}
 }
 
@@ -52,13 +52,18 @@ func imageChangeLines(changes []events.ServiceImageChange) string {
 }
 
 // hookUpdateLevel names the largest image step, or "" when no image can change.
-func (d *Deployer) hookUpdateLevel(ctx context.Context, composePath string, cf *composeFile, cs changeSet, lastDeployedCommit string) string {
+func (d *Deployer) hookUpdateLevel(ctx context.Context, composePath string, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) string {
 	level := imageref.LevelNone
 	for _, c := range cs.imageChanges {
-		level = max(level, imageref.Compare(c.Old, c.New))
+		step := imageref.Compare(c.Old, c.New)
+		if step == imageref.LevelNone { // a changed line must never read as no change
+			step = imageref.LevelUnknown
+		}
+		level = max(level, step)
 	}
 	switch {
-	case cf.hidesImages(),
+	case otherMayRun,
+		cf.hidesImages(),
 		len(cs.imageChanges) > 0 && cf.pullsFloatingTag(),
 		slices.Contains(cs.files, composePath) && d.deployedComposeHidImages(ctx, composePath, lastDeployedCommit):
 		level = imageref.LevelUnknown
@@ -67,6 +72,12 @@ func (d *Deployer) hookUpdateLevel(ctx context.Context, composePath string, cf *
 		return ""
 	}
 	return level.String()
+}
+
+// mayRunAnotherVersion reports containers that may not run the base commit's version, which the image lines compare with.
+func (s *persistedState) mayRunAnotherVersion(stack, base string) bool {
+	commits, recorded := s.PossiblyRunning[stack]
+	return recorded && !slices.Equal(commits, []string{base})
 }
 
 // hidesImages reports whether an image can move without an image: line showing it; true without a parse.
