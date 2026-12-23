@@ -345,13 +345,10 @@ func (d *Deployer) isPaused(stack string) bool {
 	return d.autosync != nil && !d.autosync.Effective(stack)
 }
 
-// markQueued records a deferred deploy; only reached after isPaused, so d.autosync is non-nil.
-func (d *Deployer) markQueued(stack string, changed []string) string {
-	reason := d.autosync.Reason(stack)
-	if d.queue != nil {
-		d.queue.Mark(stack, changed, reason)
-	}
-	return reason
+// markQueued records a deferred deploy and returns the level to log it at; only reached after isPaused, so d.autosync is non-nil.
+func (d *Deployer) markQueued(stack string, changed []string) (reason string, level slog.Level) {
+	reason = d.autosync.Reason(stack)
+	return reason, d.markPending(stack, changed, reason)
 }
 
 // clearQueued removes any pending entry for the stack (when installed).

@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -342,5 +343,63 @@ func TestDeployAllStacks_AdvancesStackBaseWhenDeployed(t *testing.T) {
 	}
 	if got := after.StackCommits["gitea"]; got != "abc123" {
 		t.Errorf("stack_commits[gitea] = %q, want an own entry at HEAD", got)
+	}
+}
+
+// A deferral recurs every reconcile tick while paused: said once at info, then only at debug.
+func TestDeferral_IsLoggedOnceAtInfo(t *testing.T) {
+	const runs = 3
+	for _, tc := range []struct {
+		name string
+		msg  string
+		run  func(t *testing.T) func()
+	}{
+		{"paused stack", "deploy deferred: autosync paused", func(t *testing.T) func() {
+			cfg := healConfig(t, "web")
+			d, _, _, _ := pausedDeployer(t)
+			d.stateDir = t.TempDir()
+			return func() { d.DeployAllStacks(context.Background(), cfg) }
+		}},
+		{"stack behind a queued dependency", "deploy deferred: waiting for queued dependency", func(t *testing.T) func() {
+			_, cfg := discoveryRepo(t, []string{"db", "web"}, nil)
+			cfg.StackDiscovery = false
+			cfg.Stacks = []config.Stack{{Name: "db"}, {Name: "web", DependsOn: []string{"db"}}}
+			d, _, _, _ := pausedDeployer(t)
+			d.stateDir = t.TempDir()
+			d.autosync = autosync.NewController(nil, map[string]*bool{"db": off()})
+			return func() { d.DeployAllStacks(context.Background(), cfg) }
+		}},
+		{"paused nixos rebuild", "nixos-rebuild deferred: autosync paused", func(t *testing.T) func() {
+			d, r, _, _ := pausedDeployer(t)
+			d.outputter, d.repoDir, d.stateDir = r, t.TempDir(), t.TempDir()
+			writeFile(t, filepath.Join(d.repoDir, "flake.nix"), "{ }")
+			enabled := true
+			cfg := &config.Config{NixOSRebuild: &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles}}
+			return func() { d.rebuildNixOSIfChanged(context.Background(), cfg, newEmptyState()) }
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := tc.run(t)
+			log := captureLogAt(t, slog.LevelDebug, func(*testing.T) {
+				for range runs {
+					run()
+				}
+			})
+			var info, debug int
+			for _, line := range strings.Split(log, "\n") {
+				if !strings.Contains(line, tc.msg) {
+					continue
+				}
+				switch {
+				case strings.Contains(line, "level=INFO"):
+					info++
+				case strings.Contains(line, "level=DEBUG"):
+					debug++
+				}
+			}
+			if info != 1 || debug != runs-1 {
+				t.Errorf("%q over %d runs: %d at info, %d at debug; want 1 and %d", tc.msg, runs, info, debug, runs-1)
+			}
+		})
 	}
 }

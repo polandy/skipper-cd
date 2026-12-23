@@ -172,7 +172,8 @@ A deferred deploy is a first-class event with a new status:
 - The event carries `changed_files` (what is waiting), like `deploying`.
 - `queued` events are **persisted to the deploy history** and replayed to the UI
   (only `skipped` is excluded from history).
-- Each deferral also logs a line at INFO:
+- A new deferral, or one whose files or reason changed, also logs a line at INFO;
+  the same deferral on later runs logs it at DEBUG:
   `deploy deferred: autosync paused stack=<name> changed_files=[...]`.
 
 ---
