@@ -662,3 +662,177 @@ test.describe('UB17: loading older lines', () => {
     await expect(lines.nth(100)).toContainText('line 101');
   });
 });
+
+const chip = (page: Page, sev: string) => page.locator(`[data-testid="log-sev-${sev}"]`);
+const noMatch = (page: Page) => page.locator('[data-testid="log-show-all"]');
+const quickCount = (page: Page) => page.locator('#log-quick-count');
+const infoShown = (page: Page) =>
+  page.locator('[data-testid="log-line"][data-level="INFO"]:not(.log-out)');
+
+test.describe('UB18: a fresh browser', () => {
+  test.use({ startOptions: { stacks: ['web'] }, seedLogFilters: false });
+
+  test('a fresh browser opens on Problems', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await expect(chip(page, 'WARN')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'ALL')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#log-quick-bar [data-sev]')).toHaveText([
+      'Problems',
+      'Errors',
+      'Everything',
+    ]);
+    await expect(page.locator('#log-quick-bar [data-kind]')).toHaveText([
+      'Deploys',
+      'Command output',
+    ]);
+
+    await rejectWebhooks(skipper, 1);
+    await expect(rejected(page)).toBeVisible();
+    await expect(noMatch(page)).toBeHidden();
+    // More lines arrived than are shown, so the info lines are there to be hidden.
+    await expect(quickCount(page)).toHaveText(/^\d+ of \d+$/);
+    const [shown, all] = (await quickCount(page).innerText()).split(' of ').map(Number);
+    expect(all).toBeGreaterThan(shown);
+    await expect(infoShown(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('logQuickFilters'))).toBeNull();
+  });
+});
+
+test.describe('UB19: an empty result', () => {
+  test.use({ startOptions: { stacks: ['web'] }, seedLogFilters: false });
+
+  test('Show everything reveals the lines and is remembered after a reload', async ({
+    page,
+    skipper,
+  }) => {
+    await openLiveLogs(page, skipper);
+    await chip(page, 'ERROR').click();
+    await expect(noMatch(page)).toBeVisible();
+    await expect(noMatch(page).locator('.empty-main')).toHaveText('No line matches.');
+    // A warning arriving live is still not an error.
+    await rejectWebhooks(skipper, 1);
+    await expect(page.locator('[data-testid="log-line"]').filter({ hasText: REJECTED })).toHaveCount(1);
+    await expect(noMatch(page)).toBeVisible();
+
+    await page.locator('[data-testid="log-kind-output"]').click();
+    await page.keyboard.type('zzz');
+    await noMatch(page).getByRole('button', { name: 'Show everything' }).click();
+
+    await expect(noMatch(page)).toBeHidden();
+    await expect(rejected(page)).toBeVisible();
+    await expect(infoShown(page).first()).toBeVisible();
+    await expect(chip(page, 'ALL')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'ALL')).toBeFocused();
+    await expect(page.locator('[data-testid="log-kind-output"]')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-testid="log-filter"]')).toHaveValue('');
+    await expect(quickCount(page)).toHaveText('');
+
+    await page.reload();
+    await openLogsView(page);
+    await expect(chip(page, 'ALL')).toHaveAttribute('aria-pressed', 'true');
+    await expect(infoShown(page).first()).toBeVisible();
+  });
+
+  test('a search without a hit shows it until the search is cleared', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectWebhooks(skipper, 1);
+    await expect(rejected(page)).toBeVisible();
+
+    await page.keyboard.type('zzz');
+    await expect(noMatch(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(noMatch(page)).toBeHidden();
+  });
+});
+
+test.describe('UB20: a stored choice', () => {
+  test.use({ startOptions: { stacks: ['web'] }, seedLogFilters: false });
+
+  test('a stored choice wins', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await chip(page, 'ERROR').click();
+
+    await page.reload();
+    await openLogsView(page);
+    await expect(chip(page, 'ERROR')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'WARN')).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+test.describe('UB21: the hook log on a fresh browser', () => {
+  const repoConfig = `stacks:
+  web:
+    hooks:
+      pre_deploy:
+        - 'echo starting backup'
+        - 'while [ ! -f "$SKIPPER_E2E_HOOK_HOLD" ]; do sleep 0.05; done'
+`;
+  test.use({
+    startOptions: { stacks: ['web'], discovery: { repoConfig }, readiness: 'listening' },
+    seedLogFilters: false,
+  });
+
+  test('the view filter does not hide its lines', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    const row = page.locator('[data-testid="deploy-row"][data-stack="web"]');
+    await row.locator('[data-testid="hook-phase"] [data-testid="clog-btn"]').click();
+
+    const body = page.locator('[data-testid="clog-body"]');
+    await expect(body.locator('.log-line').filter({ hasText: 'starting backup' }).first()).toBeVisible();
+    skipper.releaseHook();
+  });
+});
+
+// A warning, then more info lines than the window holds.
+test.describe('UB22: an old problem', () => {
+  test.use({ seedLogFilters: false });
+
+  test('stays on screen behind a burst of routine lines', async ({ page, skipper }) => {
+    const body = Array.from({ length: 600 }, (_, i) => {
+      const entry = { id: i + 1, time: new Date(i * 1000).toISOString(), level: i ? 'INFO' : 'WARN' };
+      return `id: ${i + 1}\nevent: log\ndata: ${JSON.stringify({ ...entry, msg: `line ${i + 1}` })}\n\n`;
+    }).join('');
+    await page.route('**/api/logs', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: `retry: 3600000\n\n${body}` }),
+    );
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+
+    await expect(quickCount(page)).toHaveText('1 of 600');
+    await expect(shownLines(page)).toContainText('line 1');
+    await expect(noMatch(page)).toBeHidden();
+  });
+});
+
+test.describe('UB23: the empty result fits the display', () => {
+  test.use({ startOptions: { stacks: ['web'] }, seedLogFilters: false });
+
+  for (const viewport of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    test(`nothing scrolls sideways at ${viewport.width}x${viewport.height}`, async ({
+      page,
+      skipper,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openLiveLogs(page, skipper);
+      await chip(page, 'ERROR').click();
+      await expect(noMatch(page).getByRole('button')).toBeInViewport({ ratio: 1 });
+
+      const fit = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        past: [...document.querySelectorAll('#log-view *')]
+          .filter((el) => !el.closest('.log-line'))
+          .filter(
+            (el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5,
+          )
+          .map((el) => el.className),
+      }));
+      expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+      expect(fit.past).toEqual([]);
+    });
+  }
+});

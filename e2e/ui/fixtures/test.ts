@@ -8,6 +8,7 @@ export const test = base.extend<{
   skipper: Skipper;
   startOptions: StartOptions;
   seedTourSeen: boolean;
+  seedLogFilters: boolean;
 }>({
   // A Chromium per test, not per worker: a browser crash (headless-shell SEGV after ~60 contexts, CI run 46882819751) then fails only the running test, never the worker's next ones.
   // The browser is not the `browser` fixture: that one is worker-scoped; contexts made on this one still get the config's `use` options and tracing.
@@ -25,7 +26,17 @@ export const test = base.extend<{
   // Seed the first-run header tour (T3.15) as seen so baselines see the steady-state header; its own spec opts out with seedTourSeen: false.
   seedTourSeen: [true, { option: true }],
 
-  page: async ({ page, seedTourSeen }, use) => {
+  // Seed the stored log filter "everything" so masks see every line; only when missing, as the script reruns on reload.
+  seedLogFilters: [true, { option: true }],
+
+  page: async ({ page, seedTourSeen, seedLogFilters }, use) => {
+    if (seedLogFilters) {
+      await page.addInitScript(() => {
+        if (localStorage.getItem('logQuickFilters') === null) {
+          localStorage.setItem('logQuickFilters', '{"sev":"ALL","kinds":[],"stacks":[]}');
+        }
+      });
+    }
     if (seedTourSeen) {
       await page.addInitScript(() => localStorage.setItem('headerTourSeen', '1'));
     }
