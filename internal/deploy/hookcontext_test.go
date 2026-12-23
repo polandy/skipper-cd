@@ -199,6 +199,8 @@ func TestDeployStack_HookUpdateLevelNeverEmptyWhenAnImageCanMove(t *testing.T) {
 		{name: "floating sidecar is pulled along", compose: [2]string{sidecar("nginx:1.25.1", "mariadb:latest"), sidecar("nginx:1.25.2", "mariadb:latest")}, kinds: "compose", level: "unclassifiable"},
 		{name: "digest-pinned sidecar cannot move", compose: [2]string{sidecar("nginx:1.25.1", "mariadb:latest@sha256:abc"), sidecar("nginx:1.25.2", "mariadb:latest@sha256:abc")}, kinds: "compose", level: "patch"},
 		{name: "floating tag without a pull", compose: [2]string{sidecar("nginx:1.25", "mariadb:latest"), sidecar("nginx:1.25", "mariadb:latest") + "    labels: [a=b]\n"}, kinds: "compose"},
+		{name: "another digest algorithm", compose: [2]string{composeWithImage("app:1.2.3@sha512:aaa"), composeWithImage("app:1.2.3@sha512:bbb")}, kinds: "compose", level: "unclassifiable"},
+		{name: "another digest algorithm beside a patch bump", compose: [2]string{sidecar("nginx:1.25.1", "app:1.2.3@sha512:aaa"), sidecar("nginx:1.25.2", "app:1.2.3@sha512:bbb")}, kinds: "compose", level: "unclassifiable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			baseDir, stackDir := hookStackDir(t, "web")
@@ -276,5 +278,60 @@ func TestDeployStack_HookVariablesOverrideEnvFiles(t *testing.T) {
 		if got[name] != value {
 			t.Errorf("%s = %q, want %q", name, got[name], value)
 		}
+	}
+}
+
+// The image lines compare with the recorded version, which a failed deploy may not have left running.
+func TestDeployStack_HookUpdateLevelAfterADeployThatMayStillRun(t *testing.T) {
+	never := config.RollbackNever
+	failOn := func(word string) func(string, []string) error {
+		return func(_ string, args []string) error {
+			if slices.Contains(args, word) {
+				return errors.New("simulated failure of " + word)
+			}
+			return nil
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		rollback  *config.RollbackPolicy
+		postHook  []string
+		failFn    func(string, []string) error
+		health    string // of the first deploy; the next one is healthy
+		wantErr   error  // of the first deploy
+		nextImage string
+		level     string
+	}{
+		{name: "rollback disabled", rollback: &never, postHook: []string{"smoke"}, failFn: failOn("smoke"), health: "healthy", wantErr: ErrNewVersionFailed, nextImage: "nginx:1.25", level: "unclassifiable"},
+		{name: "failed rollback", failFn: failOn("up"), health: "healthy", wantErr: ErrRollbackUnhealthy, nextImage: "nginx:1.25", level: "unclassifiable"},
+		{name: "still starting", health: "starting", wantErr: errStillStarting, nextImage: "nginx:1.25", level: "unclassifiable"},
+		{name: "successful deploy", health: "healthy", nextImage: "nginx:1.26"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newReadinessEnv(t)
+			env.state.Images["mystack"] = serviceImageByName{"app": "nginx:1.25"}
+			stack := config.Stack{Name: "mystack", Rollback: tc.rollback, Hooks: config.Hooks{PreDeploy: []string{"before"}, PostDeploy: tc.postHook}}
+			env.runner.failFn = tc.failFn
+			env.health(func(int) containerLine { return appContainer("running", tc.health, 0) })
+			if err := env.deploy(t, stack); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("setup: err = %v, want %v", err, tc.wantErr)
+			}
+
+			env.runner.calls, env.runner.failFn = nil, nil
+			env.health(func(int) containerLine { return appContainer("running", "healthy", 0) })
+			writeFile(t, filepath.Join(env.baseDir, "mystack", "docker-compose.yml"), composeWithHealthcheck(tc.nextImage)+"    labels: [a=b]\n")
+			if err := env.deploy(t, stack); err != nil {
+				t.Fatal(err)
+			}
+
+			i := indexOfShellCommand(env.runner.calls, "before")
+			if i < 0 {
+				t.Fatal("hook did not run")
+			}
+			got := lastHookEnv(env.runner.calls[i].env)
+			if got[hookEnvImageChanges] != "" || got[hookEnvUpdateLevel] != tc.level {
+				t.Errorf("images, level = %q, %q; want \"\", %q", got[hookEnvImageChanges], got[hookEnvUpdateLevel], tc.level)
+			}
+		})
 	}
 }
