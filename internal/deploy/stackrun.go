@@ -135,6 +135,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	if prep.compose != nil {
 		cs.imageChanges = imageChanges(prep.currentImages, state.imagesFor(stack.Name))
 	}
+	prep.run.hookEnv = d.hookContextEnv(ctx, prep.run, prep.compose, cs, att.envFiles())
 	// A gated success reports a verified deploy, not just a completed one.
 	cs.healthGated = prep.run.stack.DeployHealthCheck != nil
 	// Every error below emits its terminal event here; the success path returns nil, so this never double-fires.
