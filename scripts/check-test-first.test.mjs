@@ -111,6 +111,12 @@ for (const path of ['README.md', 'docs/dev/x.yml', 'vendor/x/x.go', 'go.sum', 'f
   });
 }
 
+test('a docs file with a non-ASCII name counts as neither test nor source', (t) => {
+  const r = repo(t);
+  r.commit('fix: a', { 'docs/dev/über.md': 'x\n' });
+  assert.deepEqual(r.check(), passes('not applicable (no commit changes source files)'));
+});
+
 test('a branch without a feat or fix commit needs no test', (t) => {
   const r = repo(t);
   r.commit('refactor: rename', { 'a.go': 'package a\n' });
@@ -149,6 +155,14 @@ test('a helper package only tests import counts as a test', (t) => {
   r.commit('fix: a', { ...helper, 'a/a_test.go': importsHelper });
   r.commit('fix: implement a', { 'a/a.go': 'package a\n' });
   assert.equal(r.check().status, 0);
+});
+
+test('a helper package committed before the first test importing it counts as a test', (t) => {
+  const r = repo(t);
+  const tests = r.commit('fix: a', helper);
+  r.commit('test: a', { 'a/a_test.go': importsHelper });
+  const source = r.commit('fix: implement a', { 'a/a.go': 'package a\n' });
+  assert.deepEqual(r.check(), passes(`test first (tests first change in ${tests}, source in ${source})`));
 });
 
 test('a helper package that production code imports later stays source', (t) => {
