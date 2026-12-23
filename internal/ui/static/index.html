@@ -200,6 +200,12 @@
 <!-- Off-screen live region announcing terminal deploy outcomes (T2.8) and local notices. -->
 <div class="sr-only" id="a11y-announce" data-testid="a11y-announce" role="status" aria-live="polite" aria-atomic="true"></div>
 
+<div class="toast" id="toast" data-testid="toast" role="status" aria-live="polite" hidden>
+  <span class="toast-text" data-testid="toast-text"></span>
+  <button class="btn" data-size="sm" id="toast-action" data-testid="toast-action" type="button" hidden><span class="btn-lbl"></span></button>
+  <button class="btn dismiss" id="toast-close" type="button" aria-label="Dismiss">&times;</button>
+</div>
+
 <div class="drawer" id="hosts-drawer" data-testid="hosts-drawer" role="dialog" aria-modal="true" aria-label="Hosts" tabindex="-1">
   <div class="drawer-inner">
     <div class="drawer-head">

@@ -429,6 +429,7 @@ classes that fold into the component (target state, by slice).
 | K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
 | K19 | Confirm dialog `.confirm` (`<dialog>`) | asks before an action that changes something: title, what will happen, Cancel and the primary confirm button | centred; bottom sheet ≤ 700 | `app-chrome.js` `confirm()`, `index.html` | – |
+| K20 | Toast `.toast` | the answer to the reader's own action; only a harmless action gets **Undo** instead of a question (pausing one stack). Undo restores what was there, so it may deploy a change that arrived meanwhile without asking; any other action that deploys asks first with K19 | text, optional one action (`.btn` `data-size="sm"`), Dismiss; one at a time, floating at the bottom, goes after 8 s; `role="status"` | `app-chrome.js` `toast()`, `index.html` | – |
 
 Unchanged and existing: the log panel (`.log-line`), the container-log toolbar
 (`.clog-*`), the health panel/fold (`.hp-*`), the audit panel (`.ap-*`/`.ar-*`),
@@ -463,7 +464,7 @@ exists or tempts.
   and not primary (G13).
 - **Don't**: `window.confirm`, a bare "are you sure?", a second click as
   confirmation, a confirmation for a reversible control (the
-  one exception is the global autosync switch, P4). Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
+  exceptions are the autosync switches, P4). Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
   not a backlog item. Two spellings of one progress ("retrying…" / "Retrying…").
 
 ### P2 · Errors and recovery as a flow
@@ -511,7 +512,8 @@ exists or tempts.
   override is deliberately non-persistent and the label says so. The global
   autosync switch stops deploys for the whole host, so turning it off asks first
   in the confirm dialog (K19); turning it on asks only when waiting changes would
-  deploy.
+  deploy. A stack's switch pauses at once and offers **Undo** (K20); turning it
+  on asks only when a change waits for that stack.
 - **Don't**: editing configuration through the UI. Native checkboxes next to the
   toggle; validation messages (there is nothing to validate).
 
@@ -537,7 +539,7 @@ exists or tempts.
 
 ### P7 · Notices
 
-- **Do**: no toast stack. Visible notices are one bar under the header, at most
+- **Do**: visible notices are one bar under the header, at most
   one at a time, priority Update > Theme > Tour; the next appears after
   dismiss. Screen-reader announcements go through the existing announcer; the
   bar is the `role="status"` region for notices. Anything with an action
@@ -546,7 +548,10 @@ exists or tempts.
   `role="status"` region of its own, because it is a standing state that another
   notice must not hide. It shows on every view while global autosync is off, has
   no dismiss, and its action is `Resume…`.
-- **Don't**: corner notices floating over content. A success notice after every
+  The [toast](#components) (K20) is no notice: one at a time, only as the answer
+  to the reader's own action.
+- **Don't**: a toast stack. Corner notices floating over content, or a toast for
+  something the reader did not just do. A success notice after every
   deploy — the row is the receipt. A notice without dismiss (but the pause banner); a word button
   ("Got it") instead of `×`.
 

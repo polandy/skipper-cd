@@ -334,11 +334,8 @@ const RETRY_ROLLBACK_POINTS = Object.freeze({
 const RETRY_PRE_START_POINT =
   'If it fails before it starts again, nothing changes; after the third failed attempt the change is held.';
 
-// The question asked before a retry; host is '' on a single-host instance.
-function retryConfirm(entry, host) {
-  const stack = entry.name;
-  const commit = entry.held && entry.held.commit;
-  const what = commit ? 'commit ' + commit.slice(0, 7) + ' to ' + stack : stack;
+// What a deploy of this roster entry runs first and does on a failure.
+function deployPoints(entry) {
   const hooks = (entry.hooks && entry.hooks.pre_deploy) || [];
   const more = hooks.length > 1 ? ' and ' + (hooks.length - 1) + ' more' : '';
   const points = [
@@ -351,12 +348,31 @@ function retryConfirm(entry, host) {
   } else if (Object.prototype.hasOwnProperty.call(RETRY_ROLLBACK_POINTS, entry.rollback)) {
     points.push(RETRY_ROLLBACK_POINTS[entry.rollback]);
   }
-  points.push('It cannot be undone from here. To go back, revert the commit in Git.');
+  return points;
+}
+
+const NO_UNDO_POINT = 'It cannot be undone from here. To go back, revert the commit in Git.';
+
+// The question asked before a retry; host is '' on a single-host instance.
+function retryConfirm(entry, host) {
+  const stack = entry.name;
+  const commit = entry.held && entry.held.commit;
+  const what = commit ? 'commit ' + commit.slice(0, 7) + ' to ' + stack : stack;
   return {
     title: 'Retry ' + stack + ' once?',
     lead: 'skipper deploys ' + what + onHost(host) + ' again, exactly as it is in Git.',
-    points,
+    points: [...deployPoints(entry), NO_UNDO_POINT],
     okLabel: 'Retry once',
+  };
+}
+
+// Asked before a stack with a waiting change resumes; entry is its roster entry, if known.
+function resumeStackConfirm(entry, pending) {
+  return {
+    title: 'Resume ' + pending.stack + '?',
+    lead: 'Its waiting change deploys at once.',
+    points: [...(entry ? deployPoints(entry) : []), NO_UNDO_POINT],
+    okLabel: 'Resume and deploy',
   };
 }
 
@@ -421,10 +437,7 @@ function resumeAllConfirm(host, pendingStacks) {
   return {
     title: 'Resume all deploys' + onHost(host) + '?',
     lead: 'Autosync goes on again for every stack that is not paused by itself.',
-    points: [
-      what + ' at once: ' + names + '.',
-      'It cannot be undone from here. To go back, revert the commit in Git.',
-    ],
+    points: [what + ' at once: ' + names + '.', NO_UNDO_POINT],
     okLabel: 'Resume and deploy',
   };
 }
@@ -2298,6 +2311,7 @@ if (typeof module !== 'undefined' && module.exports) {
     RETRY_LABEL,
     RETRY_BUSY_LABEL,
     retryConfirm,
+    resumeStackConfirm,
     ownOnCount,
     waitingForGlobal,
     pauseAllConfirm,

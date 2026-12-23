@@ -334,7 +334,7 @@ function noticeReport(page: Page) {
 test.describe('design-system notices', () => {
   test.use({ seedTourSeen: false });
 
-  // UBI7 — tour, stale-host notice and a load error at once: each is .notice with one known tone, icon first, text second; the only notice live regions are the bar and the pause banner.
+  // UBI7 — tour, stale-host notice and a load error at once: each is .notice with one known tone, icon first, text second; the only notice live regions are the bar and the pause banner (the toast is no notice).
   test('UBI7: every visible notice has one anatomy and only the bar and the pause banner are live', async ({ page, skipper }) => {
     await page.route('**/api/audit**', (route) => route.fulfill({ status: 503, body: 'down' }));
     await page.goto(`${skipper.baseURL}/`);
@@ -347,7 +347,7 @@ test.describe('design-system notices', () => {
 
     expect([...deploys.checked, ...stacks.checked].sort()).toEqual(['header-tour', 'header-tour', 'host-stale-banner', 'load-error']);
     expect([...deploys.bad, ...stacks.bad]).toEqual([]);
-    expect(stacks.live).toEqual(['a11y-announce', 'conn-indicator', 'notice-bar', 'pause-banner']);
+    expect(stacks.live).toEqual(['a11y-announce', 'conn-indicator', 'notice-bar', 'pause-banner', 'toast']);
     expect(await noticeState(page)).toEqual({ active: 'tour', visible: ['tour'] });
   });
 
