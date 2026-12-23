@@ -563,3 +563,100 @@ test.describe('UB14: a folded line fits the display', () => {
     });
   }
 });
+
+test.describe('UB15: live arrivals into a fold', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('a live repeat folds across a line the filter hides', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await page.locator('[data-testid="log-sev-WARN"]').click();
+    await rejectAroundAnInfoLine(skipper);
+
+    await expect(rejected(page)).toHaveCount(1);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    // The grown row moves behind the hidden line, where a full render puts it.
+    await expect(page.locator('[data-testid="log-line"]').last()).toContainText(REJECTED);
+  });
+
+  test('the new-lines pill counts folded arrivals', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await rejectWebhooks(skipper, 1);
+    await expect(rejected(page)).toHaveCount(1);
+    await page.locator('#follow-logs').click();
+
+    await rejectWebhooks(skipper, 2);
+    await expect(rejected(page)).toHaveAttribute('data-count', '3');
+    await expect(page.locator('#log-newpill')).toHaveText('↓ 2 new lines');
+  });
+});
+
+test.describe('UB16: diff panel across a re-render', () => {
+  async function deployAndOpenLogs(page: Page, skipper: Skipper): Promise<void> {
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="diff-pill"]')).toHaveCount(2);
+  }
+  const newestPill = (page: Page) =>
+    page.locator('[data-testid="log-line"] [data-testid="diff-pill"]').last();
+  const panelAfterNewestPill = (page: Page) =>
+    newestPill(page).evaluate(
+      (pill) =>
+        pill.closest('[data-testid="log-line"]')?.nextElementSibling?.getAttribute('data-testid') ??
+        null,
+    );
+
+  test('an open panel survives a filter change', async ({ page, skipper }) => {
+    await deployAndOpenLogs(page, skipper);
+    await newestPill(page).click();
+    await expect(page.locator('[data-testid="diff-panel"]')).toBeVisible();
+
+    await page.locator('[data-testid="log-kind-deploy"]').click();
+    await expect(page.locator('[data-testid="diff-panel"]')).toBeVisible();
+    expect(await panelAfterNewestPill(page)).toBe('diff-panel');
+  });
+
+  test('Retry after a filter change opens the panel', async ({ page, skipper }) => {
+    let fail = true;
+    await page.route(/\/api\/events\/[^/]+\/diffs$/, (route) =>
+      fail ? route.fulfill({ status: 503 }) : route.continue(),
+    );
+    await deployAndOpenLogs(page, skipper);
+    await newestPill(page).click();
+    await expect(page.locator('[data-testid="load-error"]')).toBeVisible();
+
+    await page.locator('[data-testid="log-kind-deploy"]').click();
+    fail = false;
+    await page.locator('[data-testid="load-retry"]').click();
+    await expect(page.locator('[data-testid="diff-panel"]')).toBeVisible();
+    expect(await panelAfterNewestPill(page)).toBe('diff-panel');
+  });
+});
+
+test.describe('UB17: loading older lines', () => {
+  test('keeps the rendered lines', async ({ page, skipper }) => {
+    const body = Array.from({ length: 600 }, (_, i) => {
+      const entry = { id: i + 1, time: new Date(i * 1000).toISOString(), level: 'INFO' };
+      return `id: ${i + 1}\nevent: log\ndata: ${JSON.stringify({ ...entry, msg: `line ${i + 1}` })}\n\n`;
+    }).join('');
+    // The long retry keeps the ended stream from replaying within the test.
+    await page.route('**/api/logs', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: `retry: 3600000\n\n${body}` }),
+    );
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+
+    const lines = page.locator('[data-testid="log-line"]');
+    await expect(lines).toHaveCount(500);
+    const oldest = await lines.first().elementHandle();
+
+    await page.locator('#log-pane').evaluate((pane) => {
+      pane.scrollTop = 0;
+    });
+    await expect(lines).toHaveCount(600);
+    await expect(lines.first()).toContainText('line 1');
+    expect(await oldest?.evaluate((el) => el.isConnected)).toBe(true);
+    await expect(lines.nth(100)).toContainText('line 101');
+  });
+});

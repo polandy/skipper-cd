@@ -609,6 +609,13 @@ UI suite reuses.
 - **UB14 — A folded line fits.** At 360×800, 390×844 and 1194×834 the fold note
   is wholly in view, the document does not scroll sideways and no element of the
   Logs view ends past the viewport (only an inline diff scrolls, in its block).
+- **UB15 — Live arrivals into a fold.** With the warnings chip on, a repeat folds
+  across the hidden info line and the grown row moves behind it; with follow off,
+  the new-lines pill counts folded arrivals.
+- **UB16 — Diff panel across a re-render.** An open diff panel survives a filter
+  change, and `Retry` on a failed diff load still opens it after one.
+- **UB17 — Loading older lines.** With a stubbed stream of 600 lines, scrolling
+  to the top adds the older 100 above and keeps the rendered line elements.
 
 ### 4.4 UI — Maske C: Autosync-Drawer
 
@@ -2787,6 +2794,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UB12** | filtering while paused keeps the pane frozen | `ub-logs.spec.ts` |
 | **UB13** | stack prefix keeps focus across a filter change | `ub-logs.spec.ts` |
 | **UB14** | a folded line fits phone and tablet | `ub-logs.spec.ts` |
+| **UB15** | live repeats fold across hidden lines and count as new | `ub-logs.spec.ts` |
+| **UB16** | diff panel survives a re-render, also via Retry | `ub-logs.spec.ts` |
+| **UB17** | loading older lines keeps the rendered ones | `ub-logs.spec.ts` |
 | **UC1** | header state | `uc-autosync.spec.ts` |
 | **UC2** | pending pill | `uc-autosync.spec.ts` |
 | **UC3** | drawer open/close | `uc-autosync.spec.ts` |
