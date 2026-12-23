@@ -760,6 +760,23 @@ UI suite reuses.
   pause dialog say `on host-a`.
 - **UC26 — The banner stands beside a bar notice.** The header tour and the pause
   banner show at the same time.
+- **UC27 — Pausing a stack can be undone.** The stack switch off writes at once
+  and shows the toast with `Undo`, which switches it on again and leaves the
+  drawer open; Dismiss returns focus to the switch.
+- **UC28 — Resuming a stack with a waiting change asks.** Cancel writes nothing
+  and the change stays queued; confirm deploys it.
+- **UC29 — Resuming without a waiting change is immediate.** No dialog, a toast
+  without an action.
+- **UC30 — A failed stack write says so.** A 503 and an aborted request each show
+  the failure toast and leave the switch on.
+- **UC31 — The toast fits narrow screens.** At 320×640, 360×800, 390×844 and
+  1194×834 nothing of the toast reaches past the viewport and the page does not
+  scroll sideways.
+- **UC32 — The toast closes by itself.** It is still there just before 8 s and
+  gone at 8 s; a toast that replaces it starts the 8 s again (the page's clock is
+  faked).
+- **UC33 — Undo deploys what arrived meanwhile.** Pause, push a change, `Undo`:
+  no dialog, and the change deploys.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -2715,7 +2732,7 @@ UBI7–UBI8 run in a fresh browser (the first-run tour is due).
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   three found are named, so an empty page cannot pass. The only `role="status"`
   / `aria-live` elements are the connection indicator, the announcer, the
-  notice bar and the (here hidden) pause banner; the bar shows exactly the tour (`data-notice-active="tour"`).
+  notice bar, the (here hidden) pause banner and the (hidden) toast; the bar shows exactly the tour (`data-notice-active="tour"`).
 - **UBI8 — One notice at a time.** With the theme switcher on and a saved
   palette override, the theme and the tour notice are both due: the bar shows
   only the theme notice and `body[data-notice-active]` reads `theme` (the
@@ -2898,6 +2915,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC24** | a collapsed stack pause is named by resume all | `uc-autosync.spec.ts` |
 | **UC25** | with a peer the banner and dialog name this host | `uc-autosync.spec.ts` |
 | **UC26** | the pause banner shows beside a bar notice | `uc-autosync.spec.ts` |
+| **UC27** | pausing a stack shows Undo, Undo resumes it | `uc-autosync.spec.ts` |
+| **UC28** | resuming a stack with a waiting change asks | `uc-autosync.spec.ts` |
+| **UC29** | resuming without a waiting change is immediate | `uc-autosync.spec.ts` |
+| **UC30** | a refused write says so | `uc-autosync.spec.ts` |
+| **UC31** | the toast fits narrow screens | `uc-autosync.spec.ts` |
+| **UC32** | a toast goes after 8 s, a replacement starts them again | `uc-autosync.spec.ts` |
+| **UC33** | Undo deploys a change that arrived meanwhile without asking | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | deploy indicator names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |

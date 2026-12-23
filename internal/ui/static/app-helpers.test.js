@@ -3026,6 +3026,66 @@ describe('retryConfirm', () => {
   });
 });
 
+describe('resumeStackConfirm', () => {
+  const pending = { position: 1, stack: 'web', changed_files: ['docker-compose.yml'] };
+  const hooks = { pre_deploy: ['./backup.sh'] };
+  const oneHook = 'Before the deploy this runs: ./backup.sh';
+  const noHook =
+    'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.';
+  const last = 'It cannot be undone from here. To go back, revert the commit in Git.';
+  const rollbackPoints = {
+    always: 'If it fails again, skipper puts the old version back and holds the change again.',
+    never:
+      'If it fails again, the new version stays running. skipper does not roll this stack back.',
+    patch_only:
+      'If it fails again, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held again.',
+  };
+
+  test('the whole question for a stack with a hook', () => {
+    assert.deepEqual(h.resumeStackConfirm({ name: 'web', hooks, rollback: 'always' }, pending), {
+      title: 'Resume web?',
+      lead: 'Its waiting change deploys at once.',
+      points: [oneHook, rollbackPoints.always, last],
+      okLabel: 'Resume and deploy',
+    });
+  });
+
+  test('each rollback policy has its point, with and without a hook', () => {
+    for (const [rollback, point] of Object.entries(rollbackPoints)) {
+      assert.deepEqual(h.resumeStackConfirm({ name: 'web', hooks, rollback }, pending).points, [
+        oneHook,
+        point,
+        last,
+      ]);
+      assert.deepEqual(h.resumeStackConfirm({ name: 'web', rollback }, pending).points, [
+        noHook,
+        point,
+        last,
+      ]);
+    }
+  });
+
+  test('an unknown rollback drops the point', () => {
+    for (const rollback of [undefined, '', 'toString']) {
+      assert.deepEqual(h.resumeStackConfirm({ name: 'web', rollback }, pending).points, [
+        noHook,
+        last,
+      ]);
+    }
+  });
+
+  test('without a roster entry only the last point is left', () => {
+    for (const entry of [undefined, null]) {
+      assert.deepEqual(h.resumeStackConfirm(entry, pending), {
+        title: 'Resume web?',
+        lead: 'Its waiting change deploys at once.',
+        points: [last],
+        okLabel: 'Resume and deploy',
+      });
+    }
+  });
+});
+
 // A log entry at a given second, so the oldest and newest of a run are distinguishable.
 function logAt(second, msg, attrs, level = 'WARN') {
   return {

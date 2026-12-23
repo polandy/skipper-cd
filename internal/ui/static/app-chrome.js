@@ -68,6 +68,8 @@ App.chrome = (function () {
     });
     document.addEventListener('click', function (e) {
       if (!opts.isOpen()) return;
+      // The toast lies over open surfaces and is no click outside them.
+      if (toastEl.contains(e.target)) return;
       // composedPath() survives a handler that re-rendered and detached e.target (Hosts drawer); contains(e.target) would wrongly close.
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
       if (
@@ -214,6 +216,45 @@ App.chrome = (function () {
       restoreConfirmFocus(pending.opener);
       if (confirmDialog.returnValue === 'ok') pending.onOk();
     });
+  }
+
+  // The one toast: the answer to the reader's own action, replaced by the next one.
+  const TOAST_TTL_MS = 8000;
+  const toastEl = document.getElementById('toast');
+  const toastAction = document.getElementById('toast-action');
+  let toastTimer = null;
+  let toastOnAction = null;
+  let toastReturnFocus = null;
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastOnAction = null;
+    const hadFocus = toastEl.contains(document.activeElement);
+    toastEl.hidden = true;
+    if (hadFocus && toastReturnFocus && toastReturnFocus.isConnected) {
+      toastReturnFocus.focus({ preventScroll: true });
+    }
+  }
+
+  function showToast(text, options) {
+    const { actionLabel, onAction } = options || {};
+    clearTimeout(toastTimer);
+    if (!toastEl.contains(document.activeElement)) toastReturnFocus = document.activeElement;
+    toastOnAction = onAction || null;
+    toastEl.hidden = false;
+    toastEl.querySelector('.toast-text').textContent = text;
+    toastAction.hidden = !actionLabel;
+    toastAction.querySelector('.btn-lbl').textContent = actionLabel || '';
+    toastTimer = setTimeout(hideToast, TOAST_TTL_MS);
+  }
+
+  function initToast() {
+    toastAction.addEventListener('click', function () {
+      const run = toastOnAction;
+      hideToast();
+      if (run) run();
+    });
+    document.getElementById('toast-close').addEventListener('click', hideToast);
   }
 
   const SEARCH_LABEL_STACKS = 'Search stacks';
@@ -737,6 +778,7 @@ App.chrome = (function () {
     });
 
     initConfirm();
+    initToast();
 
     registerSurface({
       surface: beaconPop,
@@ -837,6 +879,7 @@ App.chrome = (function () {
     trackDrawerSettle,
     trapFocus,
     confirm: confirmAction,
+    toast: showToast,
     syncStackSearchBtn,
     applyView,
     setViewOptions,

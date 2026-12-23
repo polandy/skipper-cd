@@ -286,6 +286,7 @@ module.exports = [
         waitingForGlobal: 'readonly',
         pauseAllConfirm: 'readonly',
         resumeAllConfirm: 'readonly',
+        resumeStackConfirm: 'readonly',
         pauseBannerText: 'readonly',
       },
     },

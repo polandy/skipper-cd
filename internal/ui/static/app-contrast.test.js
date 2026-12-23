@@ -501,11 +501,17 @@ test('every notice in index.html is .notice with one tone: icon, text, then its 
   }
 });
 
-test('notices announce through the bar or the pause banner; live regions are exactly four', () => {
+test('notices announce through the bar or the pause banner; the toast is the fifth live region', () => {
   const live = [...html.matchAll(/<[^>]*role="status"[^>]*>/g)].map(
     (m) => (m[0].match(/data-testid="([^"]+)"/) || [])[1],
   );
-  assert.deepEqual(live.sort(), ['a11y-announce', 'conn-indicator', 'notice-bar', 'pause-banner']);
+  assert.deepEqual(live.sort(), [
+    'a11y-announce',
+    'conn-indicator',
+    'notice-bar',
+    'pause-banner',
+    'toast',
+  ]);
   const bar = html.slice(html.indexOf('data-testid="notice-bar"'));
   for (const id of ['update-banner', 'theme-notice', 'header-tour']) {
     assert.ok(
