@@ -2322,6 +2322,13 @@ peer cases take their own. Behaviour-only (no snapshot).
   360×800, 390×844 and 1194×834 neither the open detail nor the Stacks, Deploys
   and Logs views scroll sideways, and no header or page element reaches past
   the viewport.
+- **UBC16 — Safe areas on every side.** At 844×390 with all four `--safe-*`
+  tokens set and the header tour showing, the header's ends and the tour
+  notice's icon and dismiss button lie inside the side insets, the page and the
+  Logs view pad by them and by the bottom inset, the autosync drawer sits below
+  the top inset and left of the right one, and full-screen logs pad by all
+  four. At 1280×900 the side column sticks below the top inset, ends above the
+  bottom one and stays left of the right one.
 
 ## 5. Visual snapshot strategy
 
@@ -2952,6 +2959,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC13** | loading a link opens the stack it names | `ubc-stack-detail.spec.ts` |
 | **UBC14** | a peer link opens once the peer row arrives | `ubc-stack-detail.spec.ts` |
 | **UBC15** | header and sheet keep clear of the safe areas | `ubc-stack-detail.spec.ts` |
+| **UBC16** | every surface keeps clear of the left, right, top and bottom insets | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
