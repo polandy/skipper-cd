@@ -322,6 +322,7 @@ Running text is never below 12px.
 | Token | Value |
 |---|---|
 | `--sp-1` `--sp-2` `--sp-3` `--sp-4` `--sp-5` `--sp-6` `--sp-7` `--sp-8` | 2 · 4 · 6 · 8 · 12 · 16 · 20 · 28 px |
+| `--safe-top` `--safe-right` `--safe-bottom` `--safe-left` | what the notch, status bar and home indicator cover in an installed app (`env(safe-area-inset-*)`), 0 in a browser tab |
 
 Mapping of today's literals: 1, 3 → 2 · 5 → 4 · 7 → 6 · 9, 10 → 8 · 14 → 12 ·
 18 → 16 · 24 → 20 · 28+ → 28. Row: `--sp-5 --sp-7` desktop, `--sp-4 --sp-5`
@@ -549,7 +550,8 @@ exists or tempts.
   panel. `pointer: coarse` lifts free-standing controls to 44px; dense clusters
   keep ≥ 24px hit areas; the visuals stay small through pseudo-elements. Phone:
   48px header, icon-only with `aria-label`, no theme toggle (set once), panel =
-  full-screen sheet. Nothing reachable only by hover or `title=`.
+  full-screen sheet. Nothing reachable only by hover or `title=`. Anything fixed
+  to a screen edge adds the matching `--safe-*` token.
 - **Don't**: a fourth breakpoint for a single element. Horizontal scroll in a row
   or the header. Information only in a tooltip.
 
