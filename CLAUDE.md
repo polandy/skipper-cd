@@ -34,6 +34,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 - `internal/events`: deploy events, SSE broadcaster, bounded persisted history
 - `internal/sse`: the bounded flush every event stream shares
 - `internal/audit`: durable per-stack log of terminal outcomes (ADR-0033)
+- `internal/commitstatus`: pure decision whether a commit is live (ADR-0061)
 - `internal/metrics`: Prometheus metrics
 - `internal/roster`: the Stacks-view inventory and the `stacks` snapshot; pure
 - `internal/imageref`: image reference split, tag shape, update level; pure
