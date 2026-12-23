@@ -62,5 +62,3 @@ stack's `ConfigHash`, so its rename triggers no redeploy.
   or `health_poll_interval_seconds:` fails the config load with an error that
   names the new key ([ADR-0043](0043-single-config-file.md)); it is never
   silently ignored.
-- Every other ADR uses the current names, since an ADR describes the current
-  decision.

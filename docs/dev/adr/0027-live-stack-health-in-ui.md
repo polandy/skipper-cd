@@ -68,13 +68,14 @@ surface).
 
 ### UI-gated polling, unless a watcher needs it
 
-Without self-heal or `health_watch`, the poller runs only when the UI is enabled
-and only while **at least one SSE subscriber** is connected, so an unattended host
-does not poll docker forever. A connecting client triggers a poll unless the last
-one is under five seconds old, and every deploy run triggers one at its end. Self-heal
+Without self-heal or `health_watch`, the poller runs only when the UI is enabled,
+and its periodic poll only while **at least one SSE subscriber** is connected, so
+an unattended host does not poll docker on a timer forever. A connecting client
+triggers a poll unless the last one is under five seconds old, and every deploy
+run triggers one at its end, subscriber or not. Self-heal
 ([ADR-0029](0029-runtime-drift-self-heal.md)) and the health watch
 ([ADR-0031](0031-notify-on-own-stack-health-change.md)) consume the same snapshots
-and must work unattended, so with either enabled the poller runs headless.
+and must work unattended, so with either enabled the periodic poll runs headless.
 
 The interval is `runtime_health_poll_interval_seconds` (default 30; `0` disables
 the feature). There is deliberately **no separate enable/disable boolean**: the

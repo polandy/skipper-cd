@@ -5,17 +5,10 @@ Date: 2026-07-16
 
 ## Context
 
-[ADR-0027](0027-live-stack-health-in-ui.md) added a **display-only** health
-poller: it reads the runtime health of skipper's own compose stacks and renders a
-pill in the UI. It deliberately does *not* alert, and it is gated twice — it runs
-only when the UI is enabled, and it polls only while a client is watching. Its
-Consequences section flagged the obvious next step and parked it:
-
-> Notifying on a health *change* of an own stack (via the existing
-> `internal/notify` layer) is a plausible later step but is **out of scope here**:
-> it turns skipper from a viewer into a watchdog and would need its own ADR.
-
-This is that ADR. The motivation is to notify (Signal, via the existing outbound
+[ADR-0027](0027-live-stack-health-in-ui.md) covers the **display-only** side of
+the runtime-health poller: it reads the health of skipper's own compose stacks
+and renders a pill in the UI. Alerting on a change of that health is this ADR's
+decision. The motivation is to notify (Signal, via the existing outbound
 layer) when one of skipper's own stacks turns unhealthy *after* a green deploy — a
 crash-loop an hour later is today invisible unless someone has the dashboard open.
 
@@ -281,8 +274,7 @@ implementation PR is backend-only and deliberately exposes no unused API.
 - **This is a scope shift, and it is bounded on purpose.** skipper becomes a
   watchdog for **its own stacks only**. It still does not watch host containers,
   emit node-lifecycle events, or run a cooldown/incident state machine —
-  system-monitor keeps all of that. The two coexist exactly as ADR-0027's table
-  describes; this ADR moves only the "alert on own-stack health" cell.
+  system-monitor keeps all of that.
 - The deploy path, the `internal/health` UI poller's loop, and the deploy-event
   notifier are behaviourally untouched. The shared code is the pure `Probe`
   function (extracted for DRY compose-identity), the notify transport helpers,
@@ -300,9 +292,7 @@ implementation PR is backend-only and deliberately exposes no unused API.
   by an unchanged commit.
 - One health poll per interval serves the UI view, self-heal, and
   the watchdog — enabling the watchdog adds **no** additional docker work, only
-  the `AlwaysPoll` headless cadence when nothing else already forces it. The
-  batched-`docker ps` lever from ADR-0027 remains the escape hatch if an ARM
-  host ever feels the per-stack calls.
+  the `AlwaysPoll` headless cadence when nothing else already forces it.
 
 ## Alternatives considered
 
