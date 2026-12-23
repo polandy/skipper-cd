@@ -344,6 +344,7 @@ func main() {
 		peerRegistry:    uiw.peerRegistry,
 		broadcaster:     uiw.broadcaster,
 		history:         uiw.history,
+		commits:         repoReader,
 		auditLog:        auditLog,
 		logRing:         logRing,
 		autosync:        as,
