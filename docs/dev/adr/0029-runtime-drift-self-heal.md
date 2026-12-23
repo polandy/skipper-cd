@@ -57,7 +57,7 @@ A heal takes the same deploy mutex as every deploy source (Invariant 7) and reus
 
 ### Shutdown
 
-A heal is a deploy, so shutdown treats it like one ([ADR-0014](0014-self-restart-resilient-nixos-rebuild.md)):
+A heal is a deploy, so shutdown treats it like one ([ADR-0014](0014-nixos-rebuild-in-transient-systemd-unit.md)):
 
 - A heal in progress runs on the run context: it survives the signal and is cancelled only once the drain grace period is over.
 - The signal, or a server failure, ends the poll context, which the engine checks before each stack: no further heal starts.

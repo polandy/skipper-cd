@@ -1,5 +1,5 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check check-doc-links
 
 # Everything CI runs that needs no docker daemon.
 ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
@@ -22,7 +22,7 @@ vet:
 fmt:
 	test -z "$$(gofmt -l cmd internal)"
 
-test: build vet fmt
+test: build vet fmt check-doc-links
 	@scripts/check.sh --self-test
 	@node --test scripts/check.test.mjs
 	go test $(GO_PKGS) -race -coverprofile=coverage.out
@@ -33,6 +33,11 @@ vendor-check:
 	go mod tidy
 	go mod vendor
 	git diff --exit-code -- go.mod go.sum vendor/
+
+# Part of `test`; CI's test job calls it on its own.
+check-doc-links:
+	@node --test scripts/check-doc-links.test.mjs
+	@node scripts/check-doc-links.mjs
 
 ## --- ui-unit job ----------------------------------------------------------
 # Coverage floors sit just under the measured totals; raise them as coverage grows.

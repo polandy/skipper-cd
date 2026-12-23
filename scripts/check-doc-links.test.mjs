@@ -91,7 +91,7 @@ test('checks anchors under docs/user with MkDocs heading slugs', (t) => {
 });
 
 test('checks links to this repository written as GitHub URLs', (t) => {
-  const base = 'https://github.com/pollux1024/skipper-cd';
+  const base = 'https://github.com/polandy/skipper-cd';
   const run = check(t, {
     'a.md': `[ok](${base}/blob/main/README.md#t) [dir](${base}/tree/main/docs)\n[bad](${base}/blob/main/gone.md)\n`,
     'README.md': '# T\n',
