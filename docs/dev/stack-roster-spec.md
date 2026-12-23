@@ -240,11 +240,26 @@ Only what is specific to the roster is listed here.
   toggle as Deploys — one shared mode; flipping it re-renders the roster too.
   Hovering a relative time reveals the absolute value (mouse; touch uses the
   toggle).
-- **Search.** The same filter as the deploys view: a hidden bar revealed by
+- **Search.** The same text search as the deploys view: a hidden bar revealed by
   type-to-search (a printable key while on the Stacks view) or, on touch, the
   "Search stacks" row in the Stacks view-options popover. Case-insensitive
-  substring on the name; `shown/total` count; "No stack matches" note; Esc
-  clears then folds; trailing panels share their row's filtered visibility.
+  substring on the name; trailing panels share their row's filtered visibility.
+
+### State chips
+
+"Show me only the broken ones" needs one click: a single-choice chip row above
+the list (behaviour and wording: [UI_SPEC "Stacks view"](../../internal/ui/UI_SPEC.md#stacks-view)).
+Every stack is in exactly one of four groups, first match wins
+(`rosterFilterGroup`):
+
+| Group (chip) | Rule |
+|---|---|
+| `idle` (`Not deployed`) | disabled, or no `last_status` and no hold |
+| `need` (`Needs you`) | health `unhealthy`, or held without `retry_at`, or a failed `last_status` (`AUDIT_BAD_STATUSES`) |
+| `wait` (`Waiting`) | held with `retry_at`, or a change pending in the queue, or its autosync off |
+| `ok` (`Healthy`) | everything else |
+
+`All` and `Has update` cut across the groups.
 
 ## Testing
 
@@ -256,7 +271,7 @@ Only what is specific to the roster is listed here.
 - Frontend: Playwright Maske R (`ur-roster.spec.ts`) — view switch + deployed/
   disabled rows + aligned column header (UR1), click-a-row → containers +
   history (UR2), search incl. the mobile popover entry (UR3/UR4), and the shared
-  time-mode toggle (UR5). Behaviour-only; the "never deployed" state is covered
+  time-mode toggle (UR5), and the state chips (UR8–UR13). Behaviour-only; the "never deployed" state is covered
   by the roster unit test (in
   discovery mode the first sync deploys every stack, so it isn't
   deterministically seedable in e2e) and shares its `.roster-flag` rendering

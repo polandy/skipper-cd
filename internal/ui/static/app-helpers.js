@@ -474,6 +474,58 @@ const EMPTY_STATES = Object.freeze({
   logNoMatch: { kind: 'filtered', text: 'No line matches.' },
 });
 
+// The Stacks view's state chips in their order (UI_SPEC.md "Stacks view").
+const ROSTER_CHIPS = Object.freeze([
+  ['all', 'All'],
+  ['need', 'Needs you'],
+  ['wait', 'Waiting'],
+  ['ok', 'Healthy'],
+  ['update', 'Has update'],
+  ['idle', 'Not deployed'],
+]);
+
+// The one state group of a stack, first match wins (stack-roster-spec.md "State chips").
+function rosterFilterGroup(entry, health, pending, paused) {
+  const held = entry.held;
+  if (entry.disabled || (!entry.last_status && !held)) return 'idle';
+  const bad = AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1;
+  if ((health && health.status === HEALTH.UNHEALTHY) || (held && !held.retry_at) || bad)
+    return 'need';
+  if (held || pending || paused) return 'wait';
+  return 'ok';
+}
+
+// item is one row: its state group and whether an update is waiting on it.
+function rosterChipMatches(chip, item) {
+  if (chip === 'all') return true;
+  return chip === 'update' ? item.update : item.group === chip;
+}
+
+function rosterChipCounts(items) {
+  const counts = {};
+  ROSTER_CHIPS.forEach(function (c) {
+    counts[c[0]] = items.filter(function (item) {
+      return rosterChipMatches(c[0], item);
+    }).length;
+  });
+  return counts;
+}
+
+function rosterCountLine(shown, total) {
+  return `Showing ${shown} of ${total} ${total === 1 ? 'stack' : 'stacks'}`;
+}
+
+// The Stacks view's filtered empty state; query is the typed text, '' when only a chip narrows.
+function rosterNoMatch(query) {
+  return {
+    text: 'No stack matches.',
+    sub: query
+      ? `Nothing fits “${query}” in this filter. The search looks at stack names.`
+      : 'No stack is in this state right now.',
+    action: 'Show all stacks',
+  };
+}
+
 // The filtered empty state's main line: names the typed query (quoted) and the active chips.
 function filterEmptyText(query, chips) {
   const parts = [];
@@ -2328,6 +2380,12 @@ if (typeof module !== 'undefined' && module.exports) {
     pauseBannerText,
     EMPTY_STATES,
     filterEmptyText,
+    ROSTER_CHIPS,
+    rosterFilterGroup,
+    rosterChipMatches,
+    rosterChipCounts,
+    rosterCountLine,
+    rosterNoMatch,
     statusIcon,
     PHONE_QUERY,
     ICONS,

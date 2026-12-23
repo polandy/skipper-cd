@@ -686,17 +686,25 @@ function deployStatusChipsHTML(counts, active) {
     .join('');
 }
 
-// Updates-only chip (UI_SPEC.md "Updates filter"), in the queued amber; data-status="queued" is what .status-chip.active colours by. Empty when nothing is advertised.
-function rosterUpdateChipHTML(count, active) {
-  if (!count) return '';
-  const on = !!active;
-  return (
-    `<button type="button" class="clog-chip status-chip${on ? ' active' : ''}" ` +
-    `data-status="queued" data-testid="roster-update-chip" aria-pressed="${on}"` +
-    titleAttr('Show only stacks a registry update is available for') +
-    '>' +
-    `\u21e1 updates<span class="sc-count">${count}</span></button>`
-  );
+// The Stacks view's single-choice chip row (UI_SPEC.md "Stacks view"): counts by chip id; a zero chip shows only when it is All or active.
+function rosterChipsHTML(counts, active, chips = ROSTER_CHIPS) {
+  return chips
+    .filter(function (c) {
+      return counts[c[0]] || c[0] === 'all' || c[0] === active;
+    })
+    .map(function (c) {
+      const id = c[0];
+      const n = counts[id] || 0;
+      const on = id === active;
+      const name = `${c[1]}, ${n} ${n === 1 ? 'stack' : 'stacks'}`;
+      const testid = id === 'update' ? ' data-testid="roster-update-chip"' : '';
+      return (
+        `<button type="button" class="clog-chip${on ? ' active' : ''}" data-chip="${id}"${testid} ` +
+        `role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" aria-label="${escapeAttr(name)}">` +
+        `${escapeHtml(c[1])} <span class="sc-count">${n}</span></button>`
+      );
+    })
+    .join('');
 }
 
 // Marks a row that collapsed identical repeats (ADR-0056), e.g. "×199"; borrows the fold line's ↻. Empty for a one-off.
@@ -1744,7 +1752,7 @@ if (typeof module !== 'undefined' && module.exports) {
     hostTagHTML,
     rosterVersionInnerHTML,
     rosterVersionCellHTML,
-    rosterUpdateChipHTML,
+    rosterChipsHTML,
     rosterStatusHTML,
     heldChipHTML,
     rosterHealthHTML,
