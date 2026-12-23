@@ -163,6 +163,8 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        RETRY_LABEL: 'readonly',
+        retryConfirm: 'readonly',
         ...globals.browser,
         emptyHTML: 'readonly',
         filterEmptyText: 'readonly',
@@ -354,6 +356,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        RETRY_LABEL: 'readonly',
         EMPTY_STATES: 'readonly',
         STATUS: 'readonly',
         module: 'readonly',

@@ -56,6 +56,7 @@ test.describe("Maske BA: backoff before a hold", () => {
     await expect(retryBtn(page)).toBeEnabled();
 
     await retryBtn(page).click();
+    await page.locator('[data-testid="confirm-ok"]').click();
     await expect(heldChip(page)).toHaveAttribute(
       "title",
       /\(2 attempts so far\)/,
@@ -63,6 +64,7 @@ test.describe("Maske BA: backoff before a hold", () => {
     await expect(heldChip(page)).toHaveText("backoff");
 
     await retryBtn(page).click();
+    await page.locator('[data-testid="confirm-ok"]').click();
     await expect(heldChip(page)).toHaveText("held");
     await expect(heldChip(page)).toHaveAttribute(
       "title",

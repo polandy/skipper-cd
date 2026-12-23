@@ -1,5 +1,6 @@
 // Unit layer for app-helpers.js: `node --test` (`make ui-unit`). Not embedded or served.
 const test = require('node:test');
+const { describe } = test;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -2903,6 +2904,107 @@ test('deployMatchesQuery matches the stack name or a commit id prefix', () => {
   for (const [label, stack, commit, q, want] of cases) {
     assert.equal(h.deployMatchesQuery(stack, commit, q), want, label);
   }
+});
+
+describe('retryConfirm', () => {
+  const commit = '0123456789abcdef';
+  const held = { commit };
+  const hooks = { pre_deploy: ['./backup.sh'] };
+  const noHook =
+    'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.';
+  const oneHook = 'Before the deploy this runs: ./backup.sh';
+  const last = 'It cannot be undone from here. To go back, revert the commit in Git.';
+  const lead = 'skipper deploys commit 0123456 to web again, exactly as it is in Git.';
+
+  test('rollback always puts the old version back', () => {
+    assert.deepEqual(h.retryConfirm({ name: 'web', held, hooks, rollback: 'always' }, ''), {
+      title: 'Retry web once?',
+      lead,
+      points: [
+        oneHook,
+        'If it fails again, skipper puts the old version back and holds the change again.',
+        last,
+      ],
+      okLabel: 'Retry once',
+    });
+  });
+
+  test('rollback never leaves the new version running', () => {
+    assert.deepEqual(h.retryConfirm({ name: 'web', held, hooks, rollback: 'never' }, '').points, [
+      oneHook,
+      'If it fails again, the new version stays running. skipper does not roll this stack back.',
+      last,
+    ]);
+  });
+
+  test('rollback patch_only names the condition', () => {
+    assert.deepEqual(
+      h.retryConfirm({ name: 'web', held, hooks, rollback: 'patch_only' }, '').points,
+      [
+        oneHook,
+        'If it fails again, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held again.',
+        last,
+      ],
+    );
+  });
+
+  test('a missing or unknown rollback drops the point', () => {
+    for (const rollback of [undefined, '', 'sometimes', 'toString']) {
+      assert.deepEqual(h.retryConfirm({ name: 'web', held, hooks, rollback }, '').points, [
+        oneHook,
+        last,
+      ]);
+    }
+  });
+
+  test('a change that failed before it started promises no rollback under any policy', () => {
+    const point =
+      'If it fails before it starts again, nothing changes; after the third failed attempt the change is held.';
+    const backoff = { commit, attempts: 1, retry_at: '2026-12-23T12:00:00Z' };
+    for (const h2 of [backoff, { commit, attempts: 3 }]) {
+      for (const rollback of ['always', 'never', 'patch_only', undefined]) {
+        assert.deepEqual(h.retryConfirm({ name: 'web', held: h2, hooks, rollback }, '').points, [
+          oneHook,
+          point,
+          last,
+        ]);
+      }
+    }
+  });
+
+  test('three hooks name the first and count the rest', () => {
+    const entry = { name: 'web', held, hooks: { pre_deploy: ['./backup.sh', 'b', 'c'] } };
+    assert.equal(
+      h.retryConfirm(entry, '').points[0],
+      'Before the deploy this runs: ./backup.sh and 2 more',
+    );
+  });
+
+  test('without pre_deploy hooks it says no backup is taken', () => {
+    for (const hk of [undefined, {}, { pre_deploy: [] }, { post_deploy: ['x'] }]) {
+      assert.equal(h.retryConfirm({ name: 'web', held, hooks: hk }, '').points[0], noHook);
+    }
+  });
+
+  test('a host is named in the lead', () => {
+    assert.equal(
+      h.retryConfirm({ name: 'web', held }, 'nuc').lead,
+      'skipper deploys commit 0123456 to web on nuc again, exactly as it is in Git.',
+    );
+  });
+
+  test('without a held commit the lead names only the stack', () => {
+    for (const entry of [{ name: 'web' }, { name: 'web', held: {} }]) {
+      assert.equal(
+        h.retryConfirm(entry, '').lead,
+        'skipper deploys web again, exactly as it is in Git.',
+      );
+    }
+    assert.equal(
+      h.retryConfirm({ name: 'web' }, 'nuc').lead,
+      'skipper deploys web on nuc again, exactly as it is in Git.',
+    );
+  });
 });
 
 // A log entry at a given second, so the oldest and newest of a run are distinguishable.
