@@ -68,8 +68,10 @@ asserting **behaviour + visual snapshots**.
 > upcoming-deploys look-ahead — **UF1** (trail), **UF2** (run panel), **UF3**
 > (mobile `+N` chip) — driven by a multi-stack run held on its first stack. **Mask
 > G** (§4.8) covers the deploys stack search — **UG1** (type-to-reveal + filter +
-> Esc fold), **UG2** (no-match note), **UG3** (mobile popover entry) — a
-> client-side filter over the startup deploy rows. **Mask H** (§4.9) covers the
+> Esc fold), **UG2** (no-match note), **UG3** (mobile popover entry), **UG4**–**UG9**
+> (commit id on the row, search by commit, unknown commit, narrow placeholder,
+> peer commit, chip-only count) — a
+> client-side filter over the deploy rows. **Mask H** (§4.9) covers the
 > stack-health pill — **UH1** (pill per stack), **UH2** (the Containers tab lists
 > every service), **UH3** (deploy rows carry no health pill), **UH4** (health-watch status history:
 > age + phase timeline + deploy-correlated commit chip, ADR-0031), **UH5**
@@ -835,7 +837,7 @@ nothing is faked. Behaviour-only (no snapshot), like Maske E.
 
 ### 4.8 UI — Maske G: Deploys stack search
 
-A client-side type-to-search filter over the deploy rows by stack name. Three
+A client-side type-to-search filter over the deploy rows by stack name or commit id. Three
 stacks (`web`, `api`, `db`) deploy on startup, giving three success rows to
 filter; nothing is faked. Behaviour-only (no snapshot). The reveal state is read
 from `deploy-filter-wrap` (collapsed to zero height until revealed).
@@ -851,6 +853,21 @@ from `deploy-filter-wrap` (collapsed to zero height until revealed).
   no `deploy-search` row (type-to-search covers it). At 390px the row appears;
   tapping it closes the popover, reveals the bar, and focuses the field, after
   which typing `db` filters exactly as on desktop.
+- **UG4 — Commit id on the row.** `web` and `api` each get a push of their own (a
+  startup deploy records no commit). Both new rows show a 7-character commit id
+  without being opened, the replay after a reload shows the same one as a link to
+  `<forge>/commit/<full id>`, and at
+  360x800, 390x844 and 1194x834 nothing in the table reaches past the viewport.
+- **UG5 — Search by commit.** Typing the first 7 characters of `web`'s commit
+  leaves exactly that row; the field's placeholder is `Search stack or commit id`.
+- **UG6 — Unknown commit.** A commit id no row has shows the
+  `deploy-filter-empty` note naming it.
+- **UG7 — Narrow phone.** At 320, 360 and 390px the empty field shows its whole
+  placeholder.
+- **UG8 — Peer commit.** Typing the first 7 characters of a peer record's
+  `commit_sha` leaves exactly that peer's row.
+- **UG9 — Chip-only count.** At 360px with a status chip active and an empty
+  field, the field's pixels equal those of a field without a placeholder.
 
 ### 4.9 UI — Maske H: Stack health (ADR-0027)
 
@@ -2400,7 +2417,7 @@ The landed baselines:
 
 | Baseline | Anchor case | Target | Masked |
 | --- | --- | --- | --- |
-| `deploys-table.png` | UA1 | `deploys-table` | `time-cell`, `duration-cell` |
+| `deploys-table.png` | UA1 | `deploys-table` | `time-cell`, `duration-cell`, `deploy-day`, `row-sha` |
 | `autosync-drawer.png` | UC6 | `autosync-drawer` | `wait-cell` |
 | `theme-dark.png` / `theme-light.png` | UD1 | full page | `time-cell`, `duration-cell` |
 | `mobile-layout.png` | UD4 | full page (390px) | `time-cell` (the duration is hidden at this width) |
@@ -2802,6 +2819,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UG1** | typing reveals the filter, narrows the rows, and Esc folds it away | `ug-search.spec.ts` |
 | **UG2** | a non-matching query shows the empty note | `ug-search.spec.ts` |
 | **UG3** | the mobile popover "Search stacks" row reveals and focuses the filter | `ug-search.spec.ts` |
+| **UG4** | a deploy row shows its commit id without being opened | `ug-search.spec.ts` |
+| **UG5** | typing the first 7 characters of a commit leaves exactly that deploy | `ug-search.spec.ts` |
+| **UG6** | an unknown commit id shows the no-match state | `ug-search.spec.ts` |
+| **UG7** | the search placeholder is not clipped on a narrow phone | `ug-search.spec.ts` |
+| **UG8** | a commit id finds the deploy of a peer | `ug-search.spec.ts` |
+| **UG9** | beside a chip-only count the narrow placeholder is not drawn | `ug-search.spec.ts` |
 | **UH1** | health pill per stack | `uh-health.spec.ts` |
 | **UH2** | per-service panel | `uh-health.spec.ts` |
 | **UH3** | deploy rows carry no health pill | `uh-health.spec.ts` |

@@ -674,7 +674,7 @@ The `ntfy` format publishes the title as the `Title` header and the body as plai
 |---|---|---|
 | `signal` | `{"message": …, "number": …, "recipients": […]}` to `<url>/v2/send` | The `bbernhard/signal-cli-rest-api` service. |
 | `ntfy` | Plain-text body plus `Title`/`Tags`/`Priority`/`Actions` headers, POSTed to the topic URL | An [ntfy](https://ntfy.sh) topic. |
-| `generic` | The full deploy event as JSON (diffs and commit metadata stripped; changed services under `image_changes`, and which services each changed file reached under `file_changes`), plus any `headers` | Gotify, or your own endpoint. |
+| `generic` | The full deploy event as JSON (diffs and commit metadata stripped, the newest commit id under `commit`; changed services under `image_changes`, and which services each changed file reached under `file_changes`), plus any `headers` | Gotify, or your own endpoint. |
 
 > **Reachability.** `url` must be reachable from wherever skipper-cd runs. As a **host service** (e.g. the [NixOS module](nixos.md)), a container's host-published port is `http://localhost:8020` — reaching it directly, bypassing any reverse proxy/auth. When skipper-cd itself runs **in a container**, `localhost` is the container, not the host (see [Docker](docker.md)).
 

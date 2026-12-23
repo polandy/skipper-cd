@@ -2071,6 +2071,13 @@
   .stack-filter-count { position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
     font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); pointer-events: none; }
 
+  /* The placeholder must fit a phone; beside a chip-only count there is no room for it. */
+  @media (max-width: 400px) {
+    .deploy-filter .stack-filter::placeholder { font-size: var(--fs-xs); }
+    .deploy-filter:has(.stack-filter-count:empty) .stack-filter:placeholder-shown { padding-right: var(--sp-5); }
+    .deploy-filter:has(.stack-filter-count:not(:empty)) .stack-filter::placeholder { color: transparent; }
+  }
+
   /* Disabled stacks (stack discovery): quiet inventory line for stacks parked with disabled: true; hidden when empty. */
   .disabled-stacks {
     display: none;

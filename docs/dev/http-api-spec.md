@@ -110,7 +110,8 @@ Deploy-event history as paginated JSON. Query params:
 | `before` | return events with `id <` this (page backwards) | newest |
 
 Body is a `DeployEvent` array, newest first. `diffs` and `commits` are stripped
-here (as in the SSE payload); fetch them per-event. `file_changes` attributes
+here (as in the SSE payload); fetch them per-event. `commit` carries the newest
+commit id of the change and is absent when the event has no commits. `file_changes` attributes
 each changed file to the services it reached (`services` absent with
 `"wide": true` means it reaches every service; absent without it means no
 service definition changed).

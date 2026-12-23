@@ -1,6 +1,8 @@
 package events
 
 import (
+	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -156,6 +158,32 @@ func TestSSEPayload_StripsCommits(t *testing.T) {
 	// Original event should be unchanged.
 	if len(evt.Commits) != 1 {
 		t.Error("original event Commits should not be modified")
+	}
+}
+
+func TestSSEPayload_KeepsNewestCommit(t *testing.T) {
+	evt := DeployEvent{
+		Stack:   "gitea",
+		Status:  StatusSuccess,
+		Commits: []CommitInfo{{SHA: "newest1"}, {SHA: "older22"}},
+	}
+
+	payload := evt.SSEPayload()
+
+	if payload.Commit != "newest1" || payload.Commits != nil {
+		t.Fatalf("Commit = %q, Commits = %v; want newest1 and no Commits", payload.Commit, payload.Commits)
+	}
+}
+
+func TestSSEPayload_NoCommitWithoutCommits(t *testing.T) {
+	payload := DeployEvent{Stack: "gitea", Status: StatusHealed, Commits: []CommitInfo{}}.SSEPayload()
+
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if payload.Commit != "" || strings.Contains(string(raw), `"commit"`) {
+		t.Fatalf("expected no commit in payload, got %s", raw)
 	}
 }
 

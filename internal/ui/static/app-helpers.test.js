@@ -2884,3 +2884,23 @@ test('the registry is the only place an <svg is written in the app scripts', () 
   }
   assert.deepEqual(left, []);
 });
+
+test('deployMatchesQuery matches the stack name or a commit id prefix', () => {
+  const sha = 'a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0';
+  const cases = [
+    ['empty query', 'web', sha, '', true],
+    ['name hit', 'Web-App', sha, 'web', true],
+    ['name miss', 'web', sha, 'gitea', false],
+    ['4-character prefix hit', 'web', sha, 'a1b2', true],
+    ['3 hex characters not in the name', 'web', sha, 'a1b', false],
+    ['hex string in the middle of the commit', 'web', sha, 'c3d4', false],
+    ['non-hex character', 'web', sha, 'a1bz', false],
+    ['upper-case query', 'web', sha, 'A1B2C3D', true],
+    ['upper-case name hit', 'web', sha, 'WEB', true],
+    ['missing commit', 'web', undefined, 'a1b2', false],
+    ['missing commit, name hit', 'web', undefined, 'web', true],
+  ];
+  for (const [label, stack, commit, q, want] of cases) {
+    assert.equal(h.deployMatchesQuery(stack, commit, q), want, label);
+  }
+});
