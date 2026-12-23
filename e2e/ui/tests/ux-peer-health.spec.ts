@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX4, UX6, UX7; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX10; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -55,6 +55,21 @@ const deployRow = (page: Page, host: string, stack: string) =>
 const rosterRow = (page: Page, host: string, stack: string) =>
   page.locator(`[data-testid="roster-row"][data-host="${host}"][data-stack="${stack}"]`);
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
+
+// Records every row that ever flashed, so an assertion does not race the highlight's removal.
+const recordFlashes = (page: Page) =>
+  page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { flashed: string[] }).flashed = seen;
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const el = target as HTMLElement;
+        if (el.classList.contains('jump-target')) seen.push(`${el.dataset.testid}/${el.dataset.host}/${el.dataset.stack}`);
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  });
+const expectFlash = (page: Page, row: string) =>
+  expect.poll(() => page.evaluate(() => (window as unknown as { flashed: string[] }).flashed)).toContain(row);
 
 // UX2 — the merged roster shows the peer's live health pill inline; its app-link rides the detail head.
 test('UX2: peer roster rows show an inline health pill; the panel carries the app-link', async ({ page, skipper }) => {
@@ -116,6 +131,45 @@ test('UX4: peer containers show the healthwatch timeline', async ({ page, skippe
   await expect(health.locator('[data-testid="health-phase"]').first()).toBeVisible();
 });
 
+// UX5 — a peer's unhealthy stack raises the header alarm and the band, named with its host; the popover item jumps to that host's row.
+test('UX5: the beacon and the band list a peer stack with its host', async ({ page, skipper }) => {
+  skipper.setStackHealth('api', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
+  skipper.setStackHealth('web', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
+  await recordFlashes(page);
+  await page.goto(`${skipper.baseURL}/`);
+
+  const beacon = page.locator('[data-testid="health-beacon"]');
+  await expect(beacon).toHaveAttribute('aria-label', 'Attention 1: 1 stack unhealthy');
+  const bandRow = page.locator('[data-testid="attention-row"]');
+  await expect(bandRow).toHaveCount(1);
+  await expect(bandRow).toHaveAttribute('data-host', 'host-b');
+  await expect(bandRow.locator('.host-chip')).toHaveText('host-b');
+
+  await beacon.click();
+  await page.locator('[data-testid="health-beacon-item"][data-host="host-b"]').click();
+  await expectFlash(page, 'deploy-row/host-b/postgres');
+
+  // Neither the band nor the open popover may make the page scroll sideways, so there is no allowlist.
+  await page.keyboard.press('Escape');
+  for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+    await page.setViewportSize(viewport);
+    await beacon.click();
+    await expect(page.locator('[data-testid="health-beacon-pop"]')).toBeVisible();
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      const past = Array.from(
+        document.querySelectorAll('[data-testid="attention-band"] *, [data-testid="health-beacon-pop"] *'),
+      ).filter((el) => {
+        const box = el.getBoundingClientRect();
+        return box.right > root.clientWidth + 0.5 || box.left < -0.5;
+      });
+      return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+    });
+    expect(overflow, `${viewport.width}x${viewport.height}`).toEqual({ page: 0, past: [] });
+    await page.keyboard.press('Escape');
+  }
+});
+
 // UX6 — each peer's rows are ranked like the local ones, after the local set.
 test('UX6: an unhealthy peer stack leads its host group', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
@@ -167,4 +221,77 @@ test('UX7: an open peer panel keeps the peer rows where they are', async ({ page
     });
   });
   expect(order).toEqual(['postgres:healthy', 'gitea:unhealthy', 'redis:unhealthy']);
+});
+
+// The own host carries the peer's stack names, so only the host tells the two rows apart.
+test.describe('own stacks sharing the peer names', () => {
+  test.use({
+    startOptions: { stacks: ['gitea', 'postgres'], hostName: 'host-a', healthPoll: 1, peers: [hostB] },
+  });
+
+  const onlyHost = (page: Page, host: string, stack: string) =>
+    deployRow(page, host, stack).locator('.host-chip[data-size="inline"]').click();
+
+  // UX8 — the host filter does not silence the alarm; a band jump lands on its host's row and lifts a filter that hides it.
+  test('UX8: a band jump lands on the row of its host, lifting a filter that hides it', async ({ page, skipper }) => {
+    skipper.setStackHealth('gitea', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
+    skipper.setStackHealth('postgres', [{ Service: 'app', State: 'running', Health: 'unhealthy' }]);
+    await recordFlashes(page);
+    await page.goto(`${skipper.baseURL}/`);
+    const bandRow = (host: string) => page.locator(`[data-testid="attention-row"][data-host="${host}"]`);
+    await expect(page.locator('[data-testid="attention-row"]')).toHaveCount(2);
+
+    await onlyHost(page, 'host-a', 'postgres');
+    await expect(deployRow(page, 'host-b', 'postgres')).toBeHidden();
+    await expect(page.locator('[data-testid="attention-row"]')).toHaveCount(2);
+    await bandRow('host-b').click();
+    await expectFlash(page, 'deploy-row/host-b/postgres');
+    await expect(deployRow(page, 'host-b', 'postgres')).toBeVisible();
+    await expect(deployRow(page, 'host-a', 'postgres')).toBeVisible();
+
+    await onlyHost(page, 'host-b', 'postgres');
+    await expect(deployRow(page, 'host-a', 'postgres')).toBeHidden();
+    await bandRow('').click();
+    await expectFlash(page, 'deploy-row/host-a/postgres');
+    await expect(deployRow(page, 'host-a', 'postgres')).toBeVisible();
+  });
+
+  // UX9 — Show in Stacks on a peer's deploy detail stays on that host and leave a filter showing it alone.
+  test('UX9: a peer detail jumps to Stacks without touching the host filter', async ({ page, skipper }) => {
+    await recordFlashes(page);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deployRow(page, 'host-a', 'gitea')).toBeVisible();
+    await onlyHost(page, 'host-b', 'gitea');
+    await expect(deployRow(page, 'host-a', 'gitea')).toBeHidden();
+
+    await deployRow(page, 'host-b', 'gitea').click();
+    await page.locator('[data-testid="detail-panel"][data-kind="deploy"] [data-testid="jump-btn"]').click();
+    await expectFlash(page, 'roster-row/host-b/gitea');
+    await expect(rosterRow(page, 'host-a', 'gitea')).toBeHidden();
+  });
+});
+
+// UX10 — a peers refresh replaces the peer rows; jump and refresh run in one task, so no timing is involved.
+test('UX10: a peers refresh keeps the flash on the rebuilt peer row', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(deployRow(page, 'host-b', 'gitea')).toBeVisible();
+  const kept = await page.evaluate(() => {
+    const { App } = window as unknown as {
+      App: {
+        chrome: { jumpToStack(view: string, stack: string, host: string): void };
+        hosts: { applyPeers(): void };
+      };
+    };
+    return ['deploys', 'stacks'].map((view) => {
+      const row = () => document.querySelector(`.peer-row[data-stack="gitea"]${view === 'stacks' ? '.roster-row' : '.event-row'}`)!;
+      App.chrome.jumpToStack(view, 'gitea', 'host-b');
+      const before = row();
+      App.hosts.applyPeers();
+      return { rebuilt: row() !== before, flashing: row().classList.contains('jump-target') };
+    });
+  });
+  expect(kept).toEqual([
+    { rebuilt: true, flashing: true },
+    { rebuilt: true, flashing: true },
+  ]);
 });

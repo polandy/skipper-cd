@@ -231,18 +231,23 @@ App.chrome = (function () {
 
   // Switch to targetView, then scroll to and flash the stack's newest row; does nothing past the switch if the view has no row.
   // Clears that view's search filter first so the landing row is not hidden.
-  function jumpToStack(targetView, stack) {
+  // host: a peer's name; empty, absent or this host's own name means the own row.
+  function jumpToStack(targetView, stack, host) {
     switchView(targetView);
     if (targetView === 'stacks') App.roster.clearRosterFilter(true);
     else App.deploys.clearDeployFilter(true);
-    const escaped = window.CSS && CSS.escape ? CSS.escape(stack) : stack;
+    const esc = function (s) {
+      return window.CSS && CSS.escape ? CSS.escape(s) : s;
+    };
+    const peer = host && host !== S.selfHost ? host : '';
+    const scope =
+      `[data-stack="${esc(stack)}"]` + (peer ? `[data-host="${esc(peer)}"]` : ':not(.peer-row)');
     const target =
       targetView === 'stacks'
-        ? document
-            .getElementById('roster-list')
-            .querySelector(`.roster-row[data-stack="${escaped}"]`)
-        : document.getElementById('tbody').querySelector(`.event-row[data-stack="${escaped}"]`);
+        ? document.getElementById('roster-list').querySelector('.roster-row' + scope)
+        : document.getElementById('tbody').querySelector('.event-row' + scope);
     if (!target) return;
+    if (target.classList.contains('host-hidden')) App.hosts.showAllHosts();
     flashRow(target);
   }
 
@@ -254,14 +259,31 @@ App.chrome = (function () {
     applyView();
   }
 
+  let flash = null;
+
   function flashRow(target) {
+    const current = (flash = { row: target });
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.classList.remove('jump-target');
     void target.offsetWidth; // restart the animation if it's already landed once
     target.classList.add('jump-target');
     setTimeout(function () {
-      target.classList.remove('jump-target');
+      current.row.classList.remove('jump-target');
+      if (flash === current) flash = null;
     }, 1800);
+  }
+
+  // A rebuild replaced the rows; a running flash moves to its row's successor.
+  function carryFlash(rows) {
+    if (!flash || flash.row.isConnected) return;
+    const was = flash.row.dataset;
+    const next = Array.prototype.find.call(rows, function (r) {
+      const d = r.dataset;
+      return d.host === was.host && d.stack === was.stack && d.eventId === was.eventId;
+    });
+    if (!next) return;
+    next.classList.add('jump-target');
+    flash.row = next;
   }
 
   // Live-health attention surface (ADR-0027): header beacon plus Deploys-view band, from attentionStacks(S.healthSnap).
@@ -303,8 +325,14 @@ App.chrome = (function () {
     healthBeacon.setAttribute('aria-expanded', String(open));
   }
 
+  function attentionEntries() {
+    return attentionStacks(S.healthSnap, S.peersSnap).map(function (a) {
+      return a.host ? { ...a, hostTag: App.hosts.hostTag(a.host) } : a;
+    });
+  }
+
   function renderAttentionBadge() {
-    const att = attentionStacks(S.healthSnap);
+    const att = attentionEntries();
     const incidents = recentIncidentCount(S.incidentsSnap, Date.now());
     const held = heldStacks(S.rosterSnap, Date.now());
     const n = att.length + held.length + incidents;
@@ -336,7 +364,7 @@ App.chrome = (function () {
   }
 
   function renderHealthAttention() {
-    const att = attentionStacks(S.healthSnap);
+    const att = attentionEntries();
     renderAttentionBadge();
     renderAttentionBand(att);
   }
@@ -635,13 +663,17 @@ App.chrome = (function () {
         return;
       }
       // Stay in the current list view when it has stack rows, else Deploys.
-      jumpToStack(activeView === 'stacks' ? 'stacks' : 'deploys', item.dataset.stack);
+      jumpToStack(
+        activeView === 'stacks' ? 'stacks' : 'deploys',
+        item.dataset.stack,
+        item.dataset.host,
+      );
     });
 
     attentionBand.addEventListener('click', function (e) {
       const row = e.target.closest('.attention-row');
       if (!row) return;
-      jumpToStack('deploys', row.dataset.stack);
+      jumpToStack('deploys', row.dataset.stack, row.dataset.host);
     });
 
     registerSurface({
@@ -746,6 +778,7 @@ App.chrome = (function () {
     applyView,
     setViewOptions,
     jumpToStack,
+    carryFlash,
     switchView,
     flashRow,
     renderAttentionBadge,
