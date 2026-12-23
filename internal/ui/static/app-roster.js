@@ -277,7 +277,7 @@ App.roster = (function () {
     detail.reapply(VIEW, list.querySelectorAll('.roster-row'));
     App.clog.reattach();
     applyHostFilter();
-    refilterRoster();
+    refreshFilter();
     App.stream.applyRunPhase();
     App.chrome.renderUpdateBadge();
     openPendingLink();
@@ -363,10 +363,13 @@ App.roster = (function () {
   const rosterFilterClear = document.getElementById('roster-filter-clear');
   const rosterFilterCount = document.getElementById('roster-filter-count');
   const rosterFilterEmpty = document.getElementById('roster-filter-empty');
-  const rosterUpdateFilterEl = document.getElementById('roster-update-filter');
+  const rosterChipsEl = document.getElementById('roster-chips');
+  const orphansEl = document.getElementById('orphans');
 
-  // UI_SPEC.md "Updates filter": one toggle, deliberately not persisted (a sticky filter hides rows across sessions).
-  let rosterUpdatesOnly = false;
+  // UI_SPEC.md "Stacks view": the chosen chip is deliberately not persisted (a sticky filter hides rows across sessions).
+  let rosterChip = 'all';
+  let chipsHTML = '';
+  let shownOpenKey = ''; // the open row last left visible, which stays until its detail closes
 
   // app_links change on the health-poll cadence, far more often than the 'stacks' snapshot that rebuilds the panel.
   function updateAppLinks() {
@@ -610,14 +613,12 @@ App.roster = (function () {
 
   function toggleRosterDetail(row, tab) {
     detail.toggle(VIEW, row, tab);
-    refilterRoster();
   }
 
   function showDetail(stack, host, tab) {
     const row = findRow(stack, host);
     if (!row || detail.isOpen(VIEW, row, tab)) return;
     detail.show(VIEW, row, DETAIL_TAB.overview, { tab: tab });
-    refilterRoster();
   }
 
   function findRow(stack, host) {
@@ -671,80 +672,131 @@ App.roster = (function () {
     return rosterList.querySelectorAll('.roster-row[data-updates="1"]:not(.host-hidden)').length;
   }
 
-  function renderRosterUpdateChip() {
-    rosterUpdateFilterEl.innerHTML = rosterUpdateChipHTML(countRosterUpdates(), rosterUpdatesOnly);
+  // A peer's queue and autosync state are not fanned in, so neither counts for its rows.
+  function rowItem(row) {
+    const peer = row.classList.contains('peer-row');
+    const stack = row.dataset.stack;
+    const c = detailContext(stack, peer ? row.dataset.host : '');
+    const pending = !peer && !!S.queueByStack[stack];
+    const paused =
+      !peer &&
+      ((S.autosyncSnap && S.autosyncSnap.stacks) || []).some(function (x) {
+        return x.name === stack && !x.effective;
+      });
+    return {
+      group: rosterFilterGroup(c.entry, c.health, pending, paused),
+      update: row.dataset.updates === '1',
+    };
   }
 
-  function applyRosterFilter() {
-    const q = (rosterFilter.value || '').trim().toLowerCase();
+  // Keeps focus on the choice: every snapshot may rewrite the counts.
+  function renderChips(html) {
+    if (html === chipsHTML) return;
+    const focused = rosterChipsEl.contains(document.activeElement);
+    rosterChipsEl.innerHTML = chipsHTML = html;
+    if (focused) focusChosenChip();
+  }
+
+  function focusChosenChip() {
+    const chosen = rosterChipsEl.querySelector('[aria-checked="true"]');
+    if (chosen) chosen.focus();
+  }
+
+  // keepOpenRow: a data refresh never hides the row whose detail is being read; a choice of the viewer does.
+  function applyRosterFilter(keepOpenRow) {
+    const text = (rosterFilter.value || '').trim();
+    const q = text.toLowerCase();
     rosterFilterWrap.classList.toggle('has-value', q.length > 0);
-    let total = 0,
-      shown = 0,
+    const openRow = detail.openRow(VIEW);
+    const openKey = openRow
+      ? (openRow.classList.contains('peer-row') ? openRow.dataset.host : '') +
+        '/' +
+        openRow.dataset.stack
+      : '';
+    const linger = keepOpenRow && openKey === shownOpenKey ? openRow : null;
+    const items = [];
+    let shown = 0,
+      rows = 0,
       visible = false;
     const kids = rosterList.children;
     for (let i = 0; i < kids.length; i++) {
       const el = kids[i];
       if (el.dataset && el.dataset.testid === 'roster-row') {
-        total++;
-        visible =
-          el.dataset.stack.toLowerCase().indexOf(q) !== -1 &&
-          (!rosterUpdatesOnly || el.dataset.updates === '1');
-        if (visible) shown++;
+        rows++;
+        const item = rowItem(el);
+        const match =
+          el.dataset.stack.toLowerCase().indexOf(q) !== -1 && rosterChipMatches(rosterChip, item);
+        visible = match || el === linger;
+        if (!el.classList.contains('host-hidden')) {
+          items.push(item);
+          if (visible) shown++;
+        }
       }
       // A trailing history panel shares its row's visibility.
       el.classList.toggle('filtered-out', !visible);
     }
-    renderOrphans();
-    if (q) {
-      for (let j = 0; j < S.orphansSnap.length; j++) {
-        total++;
-        if (orphanMatchesQuery(S.orphansSnap[j], q)) shown++;
-      }
-    }
-    const narrowing = q.length > 0 || rosterUpdatesOnly;
-    rosterFilterCount.textContent = narrowing ? shown + '/' + total : '';
-    const none = narrowing && total > 0 && shown === 0;
+    shownOpenKey = openRow && !openRow.classList.contains('filtered-out') ? openKey : '';
+    if (!keepOpenRow) renderOrphans();
+    orphansEl.classList.toggle('filtered-out', rosterChip !== 'all');
+    const total = items.length;
+    const narrowing = q.length > 0 || rosterChip !== 'all';
+    rosterFilterCount.textContent = narrowing ? rosterCountLine(shown, total) : '';
+    // An orphan the text finds is on screen, so the list is not without a match.
+    const orphanHit =
+      rosterChip === 'all' &&
+      !!q &&
+      S.orphansSnap.some(function (o) {
+        return orphanMatchesQuery(o, q);
+      });
+    const none = narrowing && total > 0 && shown === 0 && !orphanHit;
     rosterFilterEmpty.hidden = !none;
     if (none) {
-      rosterFilterEmpty.innerHTML = emptyHTML(
-        'filtered',
-        filterEmptyText(rosterFilter.value.trim(), rosterUpdatesOnly ? ['update available'] : []),
-        '',
-        'Clear filters',
-      );
+      const words = rosterNoMatch(text);
+      rosterFilterEmpty.innerHTML = emptyHTML('filtered', words.text, words.sub, words.action);
     }
-    renderRosterUpdateChip();
+    renderChips(rows ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '');
     App.chrome.renderUpdateBadge();
     detail.relayout();
   }
-  function refilterRoster() {
-    if (rosterFilterWrap.classList.contains('has-value') || rosterUpdatesOnly) {
-      applyRosterFilter();
-    } else if (rosterFilterWrap.classList.contains('revealed')) {
-      renderRosterUpdateChip();
-    }
+
+  // After any snapshot or host choice: counts follow and rows leave or join the chosen chip.
+  function refreshFilter() {
+    applyRosterFilter(true);
   }
+
+  function chooseChip(chip) {
+    rosterChip = chip;
+    applyRosterFilter();
+  }
+
   function revealRosterFilter(on) {
     rosterFilterWrap.classList.toggle('revealed', on);
-    if (on) renderRosterUpdateChip();
     App.chrome.syncStackSearchBtn();
   }
   function clearRosterFilter(hide) {
     rosterFilter.value = '';
-    rosterUpdatesOnly = false;
-    applyRosterFilter();
+    chooseChip('all');
     if (hide) {
       revealRosterFilter(false);
       rosterFilter.blur();
     }
   }
 
-  // The update badge's landing (UI_SPEC.md "Updates filter"): toggle on, query cleared.
+  // The update badge's landing (UI_SPEC.md "Updates filter"): Has update chosen, query cleared.
   function presetRosterUpdateFilter() {
     rosterFilter.value = '';
-    rosterUpdatesOnly = true;
     revealRosterFilter(true);
-    applyRosterFilter();
+    chooseChip('update');
+  }
+
+  function onChipKeydown(e) {
+    const chips = Array.from(rosterChipsEl.querySelectorAll('[data-chip]'));
+    const key = { ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight' }[e.key] || e.key;
+    const next = tabKeyIndex(key, chips.indexOf(e.target), chips.length);
+    if (next === -1 || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    chooseChip(chips[next].dataset.chip);
+    focusChosenChip();
   }
 
   // Every retry button asks first; only the confirm sends the request.
@@ -831,7 +883,7 @@ App.roster = (function () {
     rosterFilter.focus();
   }
   function updateFilterPresetActive() {
-    return updatePresetActive(rosterUpdatesOnly, rosterFilter.value);
+    return updatePresetActive(rosterChip === 'update', rosterFilter.value);
   }
 
   function onListClick(e) {
@@ -899,6 +951,7 @@ App.roster = (function () {
     detail.onChange(function (view) {
       if (view !== VIEW) return;
       pendingLink = null; // a selection of the viewer's own wins over a waiting link
+      refreshFilter(); // a row kept for its open detail goes now
       syncDeepLink();
     });
     window.addEventListener('hashchange', followDeepLink);
@@ -912,19 +965,25 @@ App.roster = (function () {
       host.addEventListener('click', onListClick);
     });
 
-    rosterUpdateFilterEl.addEventListener('click', function (e) {
-      if (!e.target.closest('.status-chip')) return;
-      rosterUpdatesOnly = !rosterUpdatesOnly;
-      applyRosterFilter();
+    rosterChipsEl.addEventListener('click', function (e) {
+      const chip = e.target.closest('[data-chip]');
+      if (chip) chooseChip(chip.dataset.chip);
+    });
+    rosterChipsEl.addEventListener('keydown', onChipKeydown);
+    // Keeps the typing focus, so the bar does not fold and move the chips under the pointer.
+    rosterChipsEl.addEventListener('pointerdown', function (e) {
+      if (document.activeElement === rosterFilter) e.preventDefault();
     });
 
-    rosterFilter.addEventListener('input', applyRosterFilter);
+    rosterFilter.addEventListener('input', function () {
+      applyRosterFilter();
+    });
 
     rosterFilter.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (rosterFilter.value || rosterUpdatesOnly)
-          clearRosterFilter(false); // first Esc clears query and toggle together
+        if (rosterFilter.value || rosterChip !== 'all')
+          clearRosterFilter(false); // first Esc clears query and chip together
         else {
           revealRosterFilter(false);
           rosterFilter.blur();
@@ -933,10 +992,10 @@ App.roster = (function () {
     });
 
     rosterFilter.addEventListener('blur', function (e) {
-      // A chip click blurs the input before it lands; folding here would collapse the bar mid-click.
-      if (e.relatedTarget && rosterUpdateFilterEl.contains(e.relatedTarget)) return;
-      // Fold only when nothing narrows; folding with the toggle on leaves rows hidden by an invisible filter.
-      if (!rosterFilter.value && !rosterUpdatesOnly) revealRosterFilter(false);
+      // Tabbing on to the chips keeps the bar, so they stay put.
+      if (e.relatedTarget && rosterChipsEl.contains(e.relatedTarget)) return;
+      // Fold only without text; a chosen chip stays visible on its own.
+      if (!rosterFilter.value) revealRosterFilter(false);
     });
 
     rosterFilterEmpty.addEventListener('click', function (e) {
@@ -968,7 +1027,8 @@ App.roster = (function () {
         return;
       if (App.chrome.activeView() !== 'stacks' || !S.rosterSnap.length) return;
       if (e.key === 'Escape') {
-        if (rosterFilterWrap.classList.contains('revealed')) clearRosterFilter(true);
+        if (rosterFilterWrap.classList.contains('revealed') || rosterChip !== 'all')
+          clearRosterFilter(true);
         return;
       }
       if (e.key.length === 1 && e.key !== ' ') {
@@ -989,7 +1049,8 @@ App.roster = (function () {
     applyOrphansSectionOpen,
     renderRoster,
     refreshPeerRosterRows,
-    refilterRoster,
+    refreshFilter,
+    refilterRoster: refreshFilter, // the name app-hosts.js calls
     showDetail,
     syncDeepLink,
     followDeepLink,

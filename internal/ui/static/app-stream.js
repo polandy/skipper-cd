@@ -115,6 +115,7 @@ App.stream = (function () {
     switch (name) {
       case 'autosync':
         autosync.applyAutosyncSnapshot(d);
+        roster.refreshFilter();
         break;
       case 'queue':
         S.queueSnap = d;
@@ -124,6 +125,7 @@ App.stream = (function () {
         });
         applyQueueSnapshot();
         autosync.renderAutosync();
+        roster.refreshFilter();
         break;
       case 'upcoming':
         S.upcomingSnap = (d && d.upcoming) || [];
@@ -142,6 +144,7 @@ App.stream = (function () {
         updateRosterHealth(!!(d && d.stale));
         deploys.refreshBadgeHealth();
         renderHealthAttention();
+        roster.refreshFilter();
         refreshDetail();
         break;
       case 'healthwatch':

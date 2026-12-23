@@ -1342,8 +1342,7 @@ test('rosterVersionInnerHTML shows the updated service even when it is not the l
   assert.match(html, /\+1/); // the other service is still pointed at
 });
 
-const chipsOf = (html) =>
-  [...html.matchAll(/data-chip="(\w+)"/g)].map((m) => m[1]);
+const chipsOf = (html) => [...html.matchAll(/data-chip="(\w+)"/g)].map((m) => m[1]);
 const counts = (o) => ({ all: 0, need: 0, wait: 0, ok: 0, update: 0, idle: 0, ...o });
 
 test('rosterChipsHTML renders the chips in order with counts and accessible names', () => {
