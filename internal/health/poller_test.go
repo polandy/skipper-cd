@@ -32,6 +32,8 @@ func (f *fakeOutputter) Output(_ context.Context, dir, name string, args ...stri
 type fakeContainer struct {
 	ID, WorkingDir, Service, Name, Image, State, Health string
 	ExitCode                                            int
+	ImageID, ConfigHash, RestartPolicy, Networks        string
+	Memory, NanoCPUs                                    int64
 }
 
 // dockerHost answers the poller's ps and inspect calls in the shapes listArgs/inspectArgs request.
@@ -47,7 +49,8 @@ func dockerHost(containers ...fakeContainer) *fakeOutputter {
 			for _, id := range args[len(inspectArgs):] {
 				for _, c := range containers {
 					if c.ID == id {
-						fmt.Fprintf(&b, "%s\t%s\t%s\t/%s\t%s\t%s\t%d\n", c.ID, c.WorkingDir, c.Service, c.Name, c.State, c.Health, c.ExitCode)
+						fmt.Fprintf(&b, "%s\t%s\t%s\t/%s\t%s\t%s\t%d\t%s\t%s\t%s\t%d\t%d\t%s\n", c.ID, c.WorkingDir, c.Service, c.Name, c.State, c.Health, c.ExitCode,
+							c.ImageID, c.ConfigHash, c.RestartPolicy, c.Memory, c.NanoCPUs, c.Networks)
 					}
 				}
 			}

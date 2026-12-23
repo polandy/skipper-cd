@@ -1,7 +1,6 @@
 package health
 
 import (
-	"bytes"
 	"context"
 	"strings"
 )
@@ -9,6 +8,7 @@ import (
 const (
 	workingDirLabel = "com.docker.compose.project.working_dir"
 	serviceLabel    = "com.docker.compose.service"
+	configHashLabel = "com.docker.compose.config-hash"
 )
 
 // listArgs lists all compose service containers, stopped ones included, one-off run containers excluded.
@@ -37,6 +37,12 @@ const (
 	colState
 	colHealth
 	colExitCode
+	colImageID
+	colConfigHash
+	colRestartPolicy
+	colMemory
+	colNanoCPUs
+	colNetworks
 )
 
 // Fields must exist on docker's typed inspect struct (ID, not Id), or a container without healthcheck prints nothing.
@@ -48,6 +54,13 @@ var inspectColumns = []string{
 	colState:      "{{.State.Status}}",
 	colHealth:     "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
 	colExitCode:   "{{.State.ExitCode}}",
+
+	colImageID:       "{{.Image}}",
+	colConfigHash:    `{{index .Config.Labels "` + configHashLabel + `"}}`,
+	colRestartPolicy: "{{.HostConfig.RestartPolicy.Name}}",
+	colMemory:        "{{.HostConfig.Memory}}",
+	colNanoCPUs:      "{{.HostConfig.NanoCPUs}}",
+	colNetworks:      "{{range $k, $v := .NetworkSettings.Networks}}{{$k}},{{end}}",
 }
 
 // inspectArgs precede the container IDs in the batched inspect.
@@ -63,9 +76,5 @@ func (p *Poller) listContainers(ctx context.Context) (map[string][]psLine, error
 	if len(ids) == 0 {
 		return map[string][]psLine{}, nil
 	}
-	out, err = p.out.Output(ctx, "", "docker", append(inspectArgs, ids...)...)
-	if err != nil && len(bytes.TrimSpace(out)) == 0 {
-		return nil, err
-	}
-	return parseInspect(out, listing)
+	return inspectContainers(ctx, p.out, ids, listing)
 }
