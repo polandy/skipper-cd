@@ -74,3 +74,47 @@ test.describe('UK2: self-heal gives up after repeated failures', () => {
     await expect(webRow(page, 'healed')).toHaveCount(0);
   });
 });
+
+// UK3 — from the second heal in 7 days on, the Stacks row says so.
+test.describe('UK3: a stack that keeps healing says so', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      healthPoll: 1,
+      selfHeal: true,
+      selfHealMinUnhealthyPolls: 1,
+      selfHealCooldownSeconds: 1,
+      selfHealMaxAttempts: 5,
+      initialHealth: { web: healthyApp },
+    },
+  });
+
+  test('the second heal adds the heal note to the Stacks row', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(webRow(page, 'success')).toHaveCount(1);
+
+    const healOnce = async (healedRows: number) => {
+      const upsBefore = skipper.dockerUps('web');
+      skipper.setStackHealth('web', unhealthyApp);
+      await expect(() => expect(skipper.dockerUps('web')).toBeGreaterThan(upsBefore)).toPass();
+      skipper.setStackHealth('web', healthyApp);
+      await expect(webRow(page, 'healed')).toHaveCount(healedRows);
+    };
+    // A heal republishes no stacks snapshot; a fresh connect carries the current one.
+    const openStacks = async () => {
+      await page.reload();
+      await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
+    };
+    const row = page.locator('[data-testid="roster-row"][data-stack="web"]');
+
+    await healOnce(1);
+    await openStacks();
+    await expect(row.locator('[data-testid="status-badge"]')).toHaveText('healed');
+    await expect(row.locator('[data-testid="heal-count"]')).toHaveCount(0);
+
+    await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
+    await healOnce(2);
+    await openStacks();
+    await expect(row.locator('[data-testid="heal-count"]')).toHaveText('healed ×2 in 7 days');
+  });
+});

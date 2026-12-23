@@ -162,6 +162,46 @@ func TestBuildState_Incidents24hFiltersWindowAndStatuses(t *testing.T) {
 	}
 }
 
+func TestBuildState_CountsHealsOfTheLastSevenDays(t *testing.T) {
+	now := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name string
+		ages []time.Duration // of the healed records
+		want int
+	}{
+		{"none", nil, 0},
+		{"one", []time.Duration{time.Hour}, 1},
+		{"two", []time.Duration{time.Hour, 2 * time.Hour}, 2},
+		{"twelve", slices.Repeat([]time.Duration{time.Hour}, 12), 12},
+		{"the window's edge counts, a second past it does not", []time.Duration{healWindow, healWindow + time.Second}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			auditLog := audit.NewLog("")
+			for _, age := range tc.ages {
+				auditLog.Record(events.DeployEvent{Stack: "web", Status: events.StatusHealed, Timestamp: now.Add(-age)})
+			}
+			auditLog.Record(events.DeployEvent{Stack: "web", Status: events.StatusSuccess, Timestamp: now})
+			auditLog.Record(events.DeployEvent{Stack: "api", Status: events.StatusHealed, Timestamp: now})
+
+			state := buildState([]config.Stack{{Name: "web"}}, []string{"api"}, auditLog, nil, RepoRef{}, nil, now)
+
+			if got := state.Roster[0].Healed7d; got != tc.want {
+				t.Errorf("web healed_7d = %d, want %d", got, tc.want)
+			}
+			if got := state.Roster[1].Healed7d; got != 0 {
+				t.Errorf("a parked stack carries no count, got %d", got)
+			}
+			body, err := json.Marshal(state.Roster[0])
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			if got := strings.Contains(string(body), `"healed_7d"`); got != (tc.want > 0) {
+				t.Errorf("healed_7d present = %t for a count of %d: %s", got, tc.want, body)
+			}
+		})
+	}
+}
+
 func TestBuildState_Incidents24hOmittedWhenClean(t *testing.T) {
 	now := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	auditLog := audit.NewLog(t.TempDir())
