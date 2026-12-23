@@ -234,13 +234,19 @@ const BADGE_STATUSES = [
   STATUS.REMOVED,
 ];
 
-function badgeHTML(status) {
+// health is deployBadgeHealth's answer; it changes a success only.
+function badgeHTML(status, health) {
   const known = BADGE_STATUSES.indexOf(status) !== -1;
   const attrs = `class="badge" data-status="${known ? status : 'unknown'}" data-testid="status-badge"`;
   // deploying keeps its spinner; other statuses get statusIcon (T3.14).
   if (status === STATUS.DEPLOYING)
     return `<span ${attrs}><span class="spinner"></span>deploying</span>`;
   const icon = statusIcon(status);
+  if (status === STATUS.SUCCESS && health === HEALTH.UNHEALTHY) {
+    // role="img" lets the two-line label carry an accessible name.
+    const name = 'deployed, not healthy';
+    return `<span ${attrs} data-health="${health}" role="img" aria-label="${name}">${icon}<span class="badge-lbl"><span>deployed, </span><span>not healthy</span></span></span>`;
+  }
   if (status === STATUS.ROLLED_BACK_UNHEALTHY) {
     // Worst state: warning icon on a solid danger fill (T3.14); two-line label wrapped in .badge-lbl (one line overflows the column).
     return `<span ${attrs}>${icon}<span class="badge-lbl"><span>rolled back</span><span>unhealthy</span></span></span>`;
@@ -547,12 +553,12 @@ function rosterVersionCellHTML(stack, health, disabled, updates) {
 }
 
 // A live in-flight deploy wins (a peer row always passes false), then parked/never-deployed flags, else the last terminal badge plus the held chip and the heal count. Retry lives in the detail verdict.
-function rosterStatusHTML(entry, deploying) {
+function rosterStatusHTML(entry, deploying, healthStatus) {
   if (deploying) return badgeHTML(STATUS.DEPLOYING);
   if (entry.disabled) return `<span class="roster-flag">disabled</span>`;
   if (!entry.last_status) return `<span class="roster-flag">never deployed</span>`;
   return (
-    badgeHTML(entry.last_status) +
+    badgeHTML(entry.last_status, deployBadgeHealth(entry.last_status, true, healthStatus)) +
     heldChipHTML(entry.name, entry.held) +
     healCountHTML(entry.healed_7d)
   );

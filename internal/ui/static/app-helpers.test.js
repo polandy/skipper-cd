@@ -3324,3 +3324,53 @@ describe('pause all / resume all', () => {
     );
   });
 });
+
+test('deployBadgeHealth marks only the newest success of an unhealthy stack', () => {
+  assert.equal(h.deployBadgeHealth('success', true, 'unhealthy'), 'unhealthy');
+  assert.equal(h.deployBadgeHealth('success', false, 'unhealthy'), '');
+  assert.equal(h.deployBadgeHealth('failed', true, 'unhealthy'), '');
+  for (const health of ['healthy', 'starting', 'stopped', 'unknown', '', undefined]) {
+    assert.equal(h.deployBadgeHealth('success', true, health), '', String(health));
+  }
+});
+
+test('newestTerminalDeploys picks the first terminal row per stack and host', () => {
+  const row = (stack, status, host = '') => ({ stack, host, status });
+  assert.deepEqual(
+    h.newestTerminalDeploys([
+      row('web', 'deploying'),
+      row('web', 'queued'),
+      row('web', 'blocked'),
+      row('web', 'held'),
+      row('web', 'skipped'),
+      row('web', 'success'),
+      row('web', 'success'),
+      row('web', 'success', 'host-b'),
+      row('db', 'healed'),
+      row('db', 'success'),
+    ]),
+    [false, false, false, false, false, true, false, true, true, false],
+  );
+  assert.deepEqual(h.newestTerminalDeploys([]), []);
+});
+
+test('liveStackHealthStatus reads a live host and nothing from an unreachable or stale peer', () => {
+  const health = { health: { stacks: { web: { status: 'unhealthy' } } } };
+  const snap = (peer) => ({ self: 'a', peers: [{ name: 'b', state: health, ...peer }] });
+  const own = { web: { status: 'starting' } };
+  assert.equal(h.liveStackHealthStatus(null, '', '', own, 'web'), 'starting');
+  assert.equal(h.liveStackHealthStatus(null, '', '', own, 'db'), '');
+  assert.equal(
+    h.liveStackHealthStatus(snap({ reachable: true }), 'a', 'a', own, 'web'),
+    'starting',
+  );
+  assert.equal(
+    h.liveStackHealthStatus(snap({ reachable: true }), 'a', 'b', own, 'web'),
+    'unhealthy',
+  );
+  assert.equal(h.liveStackHealthStatus(snap({ reachable: false }), 'a', 'b', own, 'web'), '');
+  assert.equal(
+    h.liveStackHealthStatus(snap({ reachable: true, stale: true }), 'a', 'b', own, 'web'),
+    '',
+  );
+});

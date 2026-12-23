@@ -140,6 +140,7 @@ App.stream = (function () {
       case 'health':
         S.healthSnap = (d && d.stacks) || {};
         updateRosterHealth(!!(d && d.stale));
+        deploys.refreshBadgeHealth();
         renderHealthAttention();
         refreshDetail();
         break;
@@ -234,6 +235,7 @@ App.stream = (function () {
       const evt = JSON.parse(e.data);
       if (evt.id > lastEventId) lastEventId = evt.id;
       handleEvent(evt, false);
+      deploys.refreshBadgeHealth();
       refilterDeploys();
       schedulePeerReflow();
       if (chrome.activeView() === 'stacks') refreshRosterRow(evt.stack);

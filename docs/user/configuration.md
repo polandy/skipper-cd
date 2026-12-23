@@ -775,7 +775,7 @@ If the primary goes down, every host still deploys on its own webhook and serves
 
 ## Stack health
 
-When the web UI is enabled, skipper-cd shows the **live runtime health** of the stacks it deploys, next to each stack in the deploy view: `healthy`, `unhealthy`, `starting`, `stopped`, or `unknown`. This is a current, at-a-glance view — distinct from the deploy outcome — so a stack that deployed fine but whose container has since started crash-looping reads as `unhealthy` without waiting for the next push.
+When the web UI is enabled, skipper-cd shows the **live runtime health** of the stacks it deploys, next to each stack in the deploy view: `healthy`, `unhealthy`, `starting`, `stopped`, or `unknown`. This is a current, at-a-glance view — distinct from the deploy outcome — so a stack that deployed fine but whose container has since started crash-looping reads as `unhealthy` without waiting for the next push. While a stack is `unhealthy`, its newest deploy, if that was a success, reads **deployed, not healthy** in the deploy list and on the Stacks row instead of `success`.
 
 The health is read by one `docker ps` plus one `docker inspect` per poll, however many stacks there are; a container belongs to the stack whose project directory it was deployed with. A stack reads `unknown` when docker's answer could not be read — for the whole poll, or for one of its containers (the panel then shows that service as `unknown`); `unknown` never triggers an alert or a self-heal. Nothing is written and nothing is restarted — the view is read-only. It covers only skipper-cd's own stacks (not other containers on the host). Click a stack's health to expand a per-service breakdown (each service's container state and health).
 
