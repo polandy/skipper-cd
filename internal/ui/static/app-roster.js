@@ -389,6 +389,7 @@ App.roster = (function () {
   // Rebuilds only the peer rows, leaving local rows and an open local panel intact.
   function refreshPeerRosterRows() {
     const list = document.getElementById('roster-list');
+    const focused = focusedRowToggle(list);
     const openRow = detail.openRow(VIEW);
     const peerOpen = !!openRow && openRow.classList.contains('peer-row');
     const keep = peerOpen
@@ -403,6 +404,7 @@ App.roster = (function () {
     if (peerOpen) detail.reapply(VIEW, list.querySelectorAll('.roster-row.peer-row'));
     App.chrome.carryFlash(list.querySelectorAll('.roster-row.peer-row'));
     App.clog.reattach();
+    if (focused) focusRowToggle(focused);
     openPendingLink();
   }
 
