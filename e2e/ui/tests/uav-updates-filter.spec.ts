@@ -60,7 +60,7 @@ test.use({
         // The lead service updates — the row chip stays on it.
         "gitea/gitea": ["1.21.0", "1.22.3", "1.22.6", "latest"],
         // A NON-lead service updates: the row names neither service, so it needs the non-lead marker.
-        "grafana/grafana": ["11.6.0", "12.0.1"],
+        "grafana/grafana": ["11.6.0", "11.7.1"],
         "prom/prometheus": ["v3.1.0"],
         // Current: the control stack the filter must hide.
         plain: ["1.0.0"],
@@ -171,7 +171,7 @@ test("UAV4: every row the filter leaves standing carries a visible update marker
   // …and off the lead when the update sits elsewhere (else the cell reads "2 services").
   const mon = row(page, "monitoring").locator('[data-testid="roster-version"]');
   await expect(mon.locator(".td-svc")).toHaveText("grafana");
-  await expect(mon.locator(".td-upd")).toHaveText("⇡12.0.1");
+  await expect(mon.locator(".td-upd")).toHaveText("⇡11.7.1");
   await expect(mon.locator(".ver-count")).toHaveText("+1");
 });
 
