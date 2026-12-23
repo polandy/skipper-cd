@@ -809,7 +809,7 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := New(Config{Registry: tt.registry, Outputter: tt.outputter})
 
-			upd, _, _, err := c.checkService(context.Background(), tt.ref)
+			upd, _, _, _, err := c.checkService(context.Background(), "stack", "service", tt.ref)
 
 			if got := len(tt.registry.tagCalls); got != tt.wantTagCalls {
 				t.Errorf("checkService(%q) listed tags %d times, want %d", tt.ref, got, tt.wantTagCalls)
@@ -853,5 +853,156 @@ func TestRunningEqual(t *testing.T) {
 				t.Errorf("runningEqual(%v, %v) = %v, want %v", tt.a, tt.b, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRunOnce_CandidatesAreFilteredBeforeTheComparison(t *testing.T) {
+	const ref = "app:0.9.0"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"0.9.0", "0.11.2", "1.0.0"}}}
+	var alerts []Alert
+	var asked []string
+	cfg := testConfig(map[string]map[string]string{"web": {"app": ref}}, reg, &fakeInspector{})
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	cfg.Candidates = func(stack, service string, tags []string) []string {
+		asked = append(asked, stack+"/"+service)
+		return slices.DeleteFunc(slices.Clone(tags), func(tag string) bool { return tag == "1.0.0" })
+	}
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if len(asked) != 1 || asked[0] != "web/app" {
+		t.Fatalf("filter asked for %v, want web/app once", asked)
+	}
+	want := ServiceUpdate{Running: "0.9.0", Latest: "0.11.2", InMajor: "0.11.2", Level: "minor"}
+	if got := c.Snapshot().Stacks["web"]["app"]; got != want {
+		t.Errorf("update = %+v, want %+v", got, want)
+	}
+	if len(alerts) != 1 || alerts[0].Latest != "0.11.2" {
+		t.Errorf("alerts = %+v, want only 0.11.2", alerts)
+	}
+}
+
+func hiddenConfig(tags ...string) Config {
+	const ref = "app:0.9.0"
+	reg := &fakeRegistry{tags: map[string][]string{ref: tags}}
+	cfg := testConfig(map[string]map[string]string{"web": {"app": ref}}, reg, &fakeInspector{})
+	cfg.Outputter = nil // no digest check: only the tags decide
+	return cfg
+}
+
+func dropTag(drop string) func(string, string, []string) []string {
+	return func(_, _ string, tags []string) []string {
+		return slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return t == drop })
+	}
+}
+
+func hiddenByIgnore(_, _, _ string) (rule, limit string) { return "ignore", "" }
+
+func TestCheck_ReportsTagHiddenByRule(t *testing.T) {
+	cfg := hiddenConfig("0.9.0", "0.11.2", "1.0.0")
+	cfg.Candidates = dropTag("1.0.0")
+	cfg.HiddenBy = hiddenByIgnore
+	var alerts []Alert
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got, want := c.Snapshot().Hidden["web"]["app"], (HiddenUpdate{Tag: "1.0.0", Rule: "ignore"}); got != want {
+		t.Errorf("hidden = %+v, want %+v", got, want)
+	}
+	if got := c.Snapshot().Stacks["web"]["app"].Latest; got != "0.11.2" {
+		t.Errorf("latest = %q, want 0.11.2", got)
+	}
+	if len(alerts) != 1 || alerts[0].Latest != "0.11.2" {
+		t.Errorf("alerts = %+v, want only 0.11.2", alerts)
+	}
+}
+
+func TestCheck_HiddenTagIsReportedWithoutAnUpdate(t *testing.T) {
+	cfg := hiddenConfig("0.9.0", "1.0.0")
+	cfg.Candidates = dropTag("1.0.0")
+	cfg.HiddenBy = hiddenByIgnore
+	var alerts []Alert
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got, want := c.Snapshot().Hidden["web"]["app"], (HiddenUpdate{Tag: "1.0.0", Rule: "ignore"}); got != want {
+		t.Errorf("hidden = %+v, want %+v", got, want)
+	}
+	if n := len(c.Snapshot().Stacks); n != 0 {
+		t.Errorf("stacks with an update = %d, want none", n)
+	}
+	if len(alerts) != 0 || len(c.notified) != 0 {
+		t.Errorf("alerts = %+v, dedup = %v, want none for a hidden tag", alerts, c.notified)
+	}
+}
+
+func TestCheck_OlderIgnoredTagIsNotReported(t *testing.T) {
+	cfg := hiddenConfig("0.8.0", "0.9.0", "0.11.2")
+	cfg.Candidates = dropTag("0.8.0")
+	cfg.HiddenBy = hiddenByIgnore
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got := c.Snapshot().Stacks["web"]["app"].Latest; got != "0.11.2" {
+		t.Fatalf("latest = %q, want 0.11.2: the check did not run", got)
+	}
+	if got := c.Snapshot().Hidden; got != nil {
+		t.Errorf("hidden = %v, want none", got)
+	}
+}
+
+func TestCheck_HiddenTagInsideTheRunningMajorBelowAnOfferedMajor(t *testing.T) {
+	cfg := hiddenConfig("0.9.0", "0.11.2", "1.0.0")
+	cfg.Candidates = dropTag("0.11.2")
+	cfg.HiddenBy = hiddenByIgnore
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got, want := c.Snapshot().Hidden["web"]["app"], (HiddenUpdate{Tag: "0.11.2", Rule: "ignore"}); got != want {
+		t.Errorf("hidden = %+v, want %+v", got, want)
+	}
+	if got := c.Snapshot().Stacks["web"]["app"].Latest; got != "1.0.0" {
+		t.Errorf("latest = %q, want 1.0.0", got)
+	}
+}
+
+func TestCheck_NoHiddenForAFailedCheck(t *testing.T) {
+	const ref = "app:0.9.0"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"0.9.0", "1.0.0"}}}
+	cfg := testConfig(map[string]map[string]string{"web": {"app": ref}}, reg, &fakeInspector{repoDigests: map[string]string{ref: `["app@sha256:local"]`}})
+	cfg.Candidates = dropTag("1.0.0")
+	cfg.HiddenBy = hiddenByIgnore
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if _, failed := c.Snapshot().Failed["web"]["app"]; !failed {
+		t.Fatal("the check did not fail")
+	}
+	if got := c.Snapshot().Hidden; got != nil {
+		t.Errorf("hidden = %v, want none", got)
+	}
+}
+
+func TestCheck_NoHiddenWithoutHook(t *testing.T) {
+	cfg := hiddenConfig("0.9.0", "0.11.2", "1.0.0")
+	cfg.Candidates = dropTag("1.0.0")
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	b, err := json.Marshal(c.Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); !strings.Contains(s, "0.11.2") || strings.Contains(s, "hidden") {
+		t.Errorf("snapshot = %s, want the update and no hidden key", s)
 	}
 }

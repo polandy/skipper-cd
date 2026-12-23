@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func TestEffectiveUpdateCheck_PerStackOptOut(t *testing.T) {
 	cfg := loadFromString(t, minimalConfig)
 	stacks := []config.Stack{
 		{Name: "web"},
-		{Name: "lagging", UpdateCheck: &off},
+		{Name: "lagging", UpdateCheck: &config.StackUpdateCheck{Enabled: &off}},
 	}
 	if !cfg.EffectiveUpdateCheck(stacks, "web") {
 		t.Error("a stack without an override must be checked")
@@ -95,12 +96,78 @@ func TestLoadRepoStacks_CarriesUpdateCheckOverride(t *testing.T) {
 	}
 
 	off := false
-	repo, stackErrs, err := config.LoadRepoStacks(stacksDir, []config.Stack{{Name: "lagging", UpdateCheck: &off}}, "")
+	repo, stackErrs, err := config.LoadRepoStacks(stacksDir, []config.Stack{{Name: "lagging", UpdateCheck: &config.StackUpdateCheck{Enabled: &off}}}, "")
 	if err != nil || len(stackErrs) != 0 {
 		t.Fatalf("LoadRepoStacks: err=%v stackErrs=%v", err, stackErrs)
 	}
 	cfg := loadFromString(t, minimalConfig)
 	if cfg.EffectiveUpdateCheck(repo.Stacks, "lagging") {
 		t.Error("update_check: false was lost in the discovery merge")
+	}
+}
+
+func TestLoad_StackUpdateCheckIgnore(t *testing.T) {
+	cfg := loadFromString(t, minimalConfig+`
+stacks:
+  - name: web
+    update_check:
+      ignore:
+        app: ["1.0.0"]
+  - name: off
+    update_check: false
+`)
+	if !cfg.EffectiveUpdateCheck(cfg.Stacks, "web") {
+		t.Error("the mapping form must leave the check on")
+	}
+	if cfg.EffectiveUpdateCheck(cfg.Stacks, "off") {
+		t.Error("update_check: false must still opt the stack out")
+	}
+	tags := []string{"0.11.2", "1.0.0"}
+	for _, tt := range []struct {
+		stack, service string
+		want           []string
+	}{
+		{"web", "app", []string{"0.11.2"}},
+		{"web", "db", tags},
+		{"off", "app", tags},
+		{"unknown", "app", tags},
+	} {
+		if got := cfg.UpdateCandidates(cfg.Stacks, tt.stack, tt.service, tags); !slices.Equal(got, tt.want) {
+			t.Errorf("UpdateCandidates(%s/%s) = %v, want %v", tt.stack, tt.service, got, tt.want)
+		}
+	}
+}
+
+func TestLoad_StackUpdateCheckRejectsOtherForms(t *testing.T) {
+	for _, tt := range []struct{ name, value, want string }{
+		{"unknown key", "{ignored: {app: [\"1.0.0\"]}}", `update_check: unknown key "ignored"; use ignore`},
+		{"not a boolean", "sometimes", `update_check must be true, false or a mapping with ignore, got "sometimes"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := loadStringErr(t, minimalConfig+"\nstacks:\n  - name: web\n    update_check: "+tt.value+"\n")
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdateHiddenBy(t *testing.T) {
+	cfg := loadFromString(t, minimalConfig+`
+stacks:
+  - name: web
+    update_check:
+      ignore:
+        app: ["1.0.0"]
+`)
+	for _, tt := range []struct{ stack, service, tag, rule string }{
+		{"web", "app", "1.0.0", "ignore"},
+		{"web", "app", "0.11.2", ""},
+		{"web", "db", "1.0.0", ""},
+		{"unknown", "app", "1.0.0", ""},
+	} {
+		if rule, limit := cfg.UpdateHiddenBy(cfg.Stacks, tt.stack, tt.service, tt.tag); rule != tt.rule || limit != "" {
+			t.Errorf("UpdateHiddenBy(%s/%s, %s) = %q, %q, want %q and no limit", tt.stack, tt.service, tt.tag, rule, limit, tt.rule)
+		}
 	}
 }
