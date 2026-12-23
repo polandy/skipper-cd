@@ -115,3 +115,37 @@ test('UX4: peer containers show the healthwatch timeline', async ({ page, skippe
   await expect(health.locator('[data-testid="health-history"]')).toBeVisible();
   await expect(health.locator('[data-testid="health-phase"]').first()).toBeVisible();
 });
+
+// UX6 — each peer's rows are ranked like the local ones, after the local set.
+test('UX6: an unhealthy peer stack leads its host group', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(rosterRow(page, 'host-b', 'postgres')).toBeVisible();
+  const order = await page
+    .locator('[data-testid="roster-row"]')
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.host + '/' + (e as HTMLElement).dataset.stack));
+  expect(order).toEqual(['host-a/api', 'host-a/web', 'host-b/postgres', 'host-b/gitea']);
+});
+
+// UX7 — a peers refresh under an open peer panel keeps the order; the store is driven directly, so no poll is awaited.
+test('UX7: an open peer panel keeps the peer rows where they are', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await rosterRow(page, 'host-b', 'gitea').click();
+  await expect(page.locator('[data-testid="detail-panel"][data-stack="gitea"]')).toBeVisible();
+  const order = await page.evaluate(() => {
+    type Peer = { name: string; state: { health: { stacks: Record<string, { status: string }> } } };
+    const { App } = window as unknown as {
+      App: { state: { peersSnap: { peers: Peer[] } }; roster: { refreshPeerRosterRows(): void } };
+    };
+    const peer = App.state.peersSnap.peers.find((p) => p.name === 'host-b')!;
+    peer.state.health.stacks.postgres.status = 'healthy';
+    peer.state.health.stacks.gitea.status = 'unhealthy';
+    App.roster.refreshPeerRosterRows();
+    return Array.from(document.querySelectorAll<HTMLElement>('.roster-row.peer-row'), (e) => {
+      const pill = e.querySelector<HTMLElement>('[data-testid="health-pill"]');
+      return e.dataset.stack + ':' + pill?.dataset.health;
+    });
+  });
+  expect(order).toEqual(['postgres:healthy', 'gitea:unhealthy']);
+});
