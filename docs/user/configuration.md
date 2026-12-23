@@ -435,6 +435,8 @@ A failure **before** any container was touched — a `pre_deploy` hook, `pull`, 
 - While it waits, the Stacks view's chip reads `backoff` and says when the next attempt is due; its **retry** button attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
 - Each attempt is reported like any failed deploy. A deploy interrupted by skipper shutting down is not counted.
 
+A deploy that a shutdown cut short is not held; the next run attempts it again. If the change was reverted in Git by then, skipper brings the containers back to the last deployed version the same way as when a revert releases a hold.
+
 While a stack is held or waiting, its changed [dependents](#deploy-ordering) stay `blocked`. Holds and waits are kept in `state.yaml` (`held`), so they survive a restart, and the `skipper_stack_held` gauge carries the standing condition for alerting — only for a hold, since a wait ends on its own. The run summary counts held stacks; the Deploys view shows no row per tick, since the failure row already says what happened.
 
 ## Deploy hooks

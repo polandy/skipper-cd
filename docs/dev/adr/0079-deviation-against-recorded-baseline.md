@@ -27,7 +27,9 @@ used for display and notification only; it never triggers or blocks a deploy.
 - A stack without a baseline is compared by image only, with `running_images`,
   unless it is in `unrestored` or `possibly_running`: `running_images` then
   still names the version before the failed one, and what skipper left running
-  is no deviation.
+  is no deviation. Every deploy whose `up` did not end in a success leaves
+  such an entry (ADR-0078). The next successful deploy ends it, and so does a
+  revert, by converging the stack (ADR-0068).
 - The items and their kinds are listed in the
   [stack roster spec](../stack-roster-spec.md). An unset restart policy equals
   `no`.

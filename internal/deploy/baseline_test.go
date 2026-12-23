@@ -496,7 +496,7 @@ func TestHealStack_FailedUpKeepsBaseline(t *testing.T) {
 	assertBaseline(t, loadTestState(t, d), "web", oldBaseline())
 }
 
-func TestSettleReleasedHold_RecordsBaseline(t *testing.T) {
+func TestSettleReverted_RecordsBaseline(t *testing.T) {
 	env := newHeldEnv(t)
 	holdThenRevert(t, env)
 	env.runner.outputFn = serveBaseline(nil)
