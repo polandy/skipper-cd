@@ -161,15 +161,15 @@ test("UQ2: the stack search scans orphans — matches auto-expand, non-matches h
   await expect(item(page, "legacy-cache")).toHaveClass(/\bopen\b/);
   await expect(item(page, "portainer")).toBeHidden();
   await expect(count(page)).toHaveText("1");
-  // hits/total: 0 of 2 stack rows + 1 of 2 orphans = 1/4.
-  await expect(filterCount(page)).toHaveText("1/4");
+  // Orphans are no stacks: the line counts the stack rows only.
+  await expect(filterCount(page)).toHaveText("Showing 0 of 2 stacks");
 
   await page.keyboard.press("Escape");
   await page.keyboard.type("portainer");
   await expect(item(page, "portainer")).toBeVisible();
   await expect(item(page, "legacy-cache")).toBeHidden();
   await expect(count(page)).toHaveText("1");
-  await expect(filterCount(page)).toHaveText("1/4");
+  await expect(filterCount(page)).toHaveText("Showing 0 of 2 stacks");
 
   await page.keyboard.press("Escape");
   await page.keyboard.type("zzz");

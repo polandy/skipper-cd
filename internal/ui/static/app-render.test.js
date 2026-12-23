@@ -1342,21 +1342,47 @@ test('rosterVersionInnerHTML shows the updated service even when it is not the l
   assert.match(html, /\+1/); // the other service is still pointed at
 });
 
-test('rosterUpdateChipHTML renders the updates-only toggle with its stack count', () => {
-  const html = r.rosterUpdateChipHTML(4, false);
+const chipsOf = (html) =>
+  [...html.matchAll(/data-chip="(\w+)"/g)].map((m) => m[1]);
+const counts = (o) => ({ all: 0, need: 0, wait: 0, ok: 0, update: 0, idle: 0, ...o });
+
+test('rosterChipsHTML renders the chips in order with counts and accessible names', () => {
+  const html = r.rosterChipsHTML(
+    counts({ all: 12, need: 1, wait: 2, ok: 9, update: 4, idle: 1 }),
+    'all',
+  );
+  assert.deepEqual(chipsOf(html), ['all', 'need', 'wait', 'ok', 'update', 'idle']);
+  assert.match(html, /aria-label="Needs you, 1 stack"[^>]*>Needs you <span class="sc-count">1</);
+  assert.match(html, /aria-label="All, 12 stacks"[^>]*>All <span class="sc-count">12</);
   assert.match(html, /data-testid="roster-update-chip"/);
-  assert.match(html, /data-status="queued"/); // amber, via the shared chip rule
-  assert.match(html, /aria-pressed="false"/);
-  assert.doesNotMatch(html, /\bactive\b/);
-  assert.match(html, /⇡ updates/);
-  assert.match(html, /<span class="sc-count">4<\/span>/);
+  assert.equal(html.match(/data-testid="roster-update-chip"/g).length, 1);
 });
 
-test('rosterUpdateChipHTML marks the chip pressed while it narrows, and is empty at zero', () => {
-  assert.match(r.rosterUpdateChipHTML(1, true), /class="clog-chip status-chip active"/);
-  assert.match(r.rosterUpdateChipHTML(1, true), /aria-pressed="true"/);
-  assert.equal(r.rosterUpdateChipHTML(0, false), '');
-  assert.equal(r.rosterUpdateChipHTML(0, true), '');
+test('rosterChipsHTML hides zero counts but keeps All and the active chip', () => {
+  assert.deepEqual(chipsOf(r.rosterChipsHTML(counts({ all: 2, ok: 2 }), 'all')), ['all', 'ok']);
+  assert.deepEqual(chipsOf(r.rosterChipsHTML(counts({}), 'all')), ['all']);
+  const html = r.rosterChipsHTML(counts({ all: 2, ok: 2 }), 'wait');
+  assert.deepEqual(chipsOf(html), ['all', 'wait', 'ok']);
+  assert.match(html, /aria-label="Waiting, 0 stacks"/);
+});
+
+test('rosterChipsHTML checks only the active chip and makes it the one tab stop', () => {
+  const html = r.rosterChipsHTML(counts({ all: 2, need: 1, ok: 1 }), 'need');
+  const chips = html.match(/<button[^>]*>/g);
+  assert.equal(chips.length, 3);
+  for (const c of chips) {
+    const on = c.includes('data-chip="need"');
+    assert.match(c, /role="radio"/);
+    assert.match(c, new RegExp(`aria-checked="${on}"`));
+    assert.match(c, new RegExp(`tabindex="${on ? 0 : -1}"`));
+    assert.equal(/class="clog-chip active"/.test(c), on);
+  }
+});
+
+test('rosterChipsHTML escapes the labels', () => {
+  const html = r.rosterChipsHTML({ all: 1 }, 'all', [['all', '<a> "b"']]);
+  assert.match(html, /aria-label="&lt;a&gt; &quot;b&quot;, 1 stack"/);
+  assert.match(html, />&lt;a&gt; "b" <span/);
 });
 
 test('updateCheckMetaHTML renders count and check age, and is empty without updates', () => {

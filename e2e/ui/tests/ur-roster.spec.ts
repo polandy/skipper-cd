@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske R: Stacks roster view (docs/dev/stack-roster-spec.md, docs/dev/ui-design-concept.md). See docs/dev/e2e-tests.md §4.19.
-// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
+// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
@@ -12,6 +12,9 @@ const row = (page: Page, stack: string) => page.locator(`[data-testid="roster-ro
 const wrap = (page: Page) => page.locator('[data-testid="roster-filter-wrap"]');
 const input = (page: Page) => page.locator('[data-testid="roster-filter"]');
 const emptyNote = (page: Page) => page.locator('[data-testid="roster-filter-empty"]');
+const chips = (page: Page) => page.locator('[data-testid="roster-chips"] [role="radio"]');
+const chip = (page: Page, id: string) => page.locator(`[data-testid="roster-chips"] [data-chip="${id}"]`);
+const countLine = (page: Page) => page.locator('[data-testid="roster-filter-count"]');
 const searchRow = (page: Page) => page.locator('[data-testid="roster-search"]');
 
 test.use({
@@ -102,12 +105,15 @@ test('UR3: typing filters the roster and shows the empty note on no match', asyn
   await expect(row(page, 'api')).toBeVisible();
   await expect(row(page, 'web')).toBeHidden();
   await expect(row(page, 'wip')).toBeHidden();
-  await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText('1/3');
+  await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText('Showing 1 of 3 stacks');
 
   await input(page).fill('zzz');
   await expect(visibleRows(page)).toHaveCount(0);
   await expect(emptyNote(page)).toBeVisible();
-  await expect(emptyNote(page).locator('.empty-main')).toHaveText('Nothing matches “zzz”.');
+  await expect(emptyNote(page).locator('.empty-main')).toHaveText('No stack matches.');
+  await expect(emptyNote(page).locator('.empty-sub')).toHaveText(
+    'Nothing fits “zzz” in this filter. The search looks at stack names.',
+  );
   await emptyNote(page).locator('[data-empty-action]').click();
   await expect(input(page)).toHaveValue('');
   await expect(visibleRows(page)).toHaveCount(3);
@@ -221,4 +227,164 @@ test('UR7: arrow keys, Home and End move focus between rows on both views', asyn
     expect(await focusedIndex(), `${view}: ArrowUp stops at the first row`).toBe(0);
   }
 });
+});
+
+test.describe('state chips with one unhealthy stack', () => {
+  test.use({
+    startOptions: {
+      stacks: ['api', 'web', 'wip'],
+      discovery: { repoConfig: 'stacks:\n  wip:\n    disabled: true\n', disabled: ['wip'] },
+      healthPoll: 1,
+      initialHealth: {
+        api: [{ Service: 'api', State: 'running', Health: 'unhealthy' }],
+        web: [{ Service: 'web', State: 'running', Health: 'healthy' }],
+      },
+    },
+  });
+
+  // The Needs you chip is the positive signal that the health snapshot landed.
+  async function openStacks(page: Page, baseURL: string): Promise<void> {
+    await page.goto(`${baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(chip(page, 'need')).toBeVisible();
+    await expect(chip(page, 'ok')).toBeVisible();
+  }
+
+  // UR8 — every chip carries its count; a chip with nothing to show is absent.
+  test('UR8: chips show counts and hide empty ones', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(wrap(page)).toBeHidden(); // the chips stand without the search bar
+    await expect(chips(page)).toHaveText(['All 3', 'Needs you 1', 'Healthy 1', 'Not deployed 1']);
+    await expect(chip(page, 'all')).toHaveAttribute('aria-label', 'All, 3 stacks');
+    await expect(chip(page, 'need')).toHaveAttribute('aria-label', 'Needs you, 1 stack');
+    await expect(chip(page, 'all')).toHaveAttribute('aria-checked', 'true');
+    await expect(countLine(page)).toHaveText('');
+  });
+
+  // UR9 — one choice narrows the list; a reload starts at All again.
+  test('UR9: Needs you leaves the unhealthy stack', async ({ page, skipper }) => {
+    skipper.setOrphans([
+      { project: 'portainer', workingDir: '/opt/portainer', name: 'portainer', service: 'portainer', image: 'portainer-ce:2.19', state: 'running', status: 'Up 1 day' },
+    ]);
+    await openStacks(page, skipper.baseURL);
+    const orphans = page.locator('[data-testid="orphans"]');
+    await expect(orphans).toBeVisible();
+    await chip(page, 'need').click();
+    await expect(chip(page, 'need')).toHaveAttribute('aria-checked', 'true');
+    await expect(row(page, 'api')).toBeVisible();
+    await expect(row(page, 'web')).toBeHidden();
+    await expect(row(page, 'wip')).toBeHidden();
+    await expect(countLine(page)).toBeVisible();
+    await expect(countLine(page)).toHaveText('Showing 1 of 3 stacks');
+    await expect(orphans).toBeHidden(); // orphans are no stacks
+
+    await page.reload();
+    await expect(chip(page, 'need')).toBeVisible();
+    await expect(chip(page, 'all')).toHaveAttribute('aria-checked', 'true');
+    await expect(visibleRows(page)).toHaveCount(3);
+  });
+
+  // UR10 — chip and text must both match; the way out clears both.
+  test('UR10: a chip without match offers Show all stacks', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await chip(page, 'ok').click();
+    await page.locator('[data-testid="stack-search-btn"]').click();
+    await input(page).fill('api');
+    await expect(visibleRows(page)).toHaveCount(0);
+    await expect(emptyNote(page).locator('.empty-main')).toHaveText('No stack matches.');
+    await expect(emptyNote(page).locator('.empty-sub')).toHaveText(
+      'Nothing fits “api” in this filter. The search looks at stack names.',
+    );
+    await emptyNote(page).getByRole('button', { name: 'Show all stacks' }).click();
+    await expect(input(page)).toHaveValue('');
+    await expect(chip(page, 'all')).toHaveAttribute('aria-checked', 'true');
+    await expect(visibleRows(page)).toHaveCount(3);
+    await expect(emptyNote(page)).toBeHidden();
+  });
+
+  // UR11 — the group is one tab stop; arrows, Home and End move the choice.
+  test('UR11: arrow keys, Home and End move the chip choice', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await chip(page, 'all').focus();
+    const chosen = async (id: string) => {
+      await expect(chip(page, id)).toBeFocused();
+      await expect(chip(page, id)).toHaveAttribute('aria-checked', 'true');
+      await expect(chip(page, id)).toHaveAttribute('tabindex', '0');
+      await expect(page.locator('[data-testid="roster-chips"] [tabindex="0"]')).toHaveCount(1);
+    };
+    await page.keyboard.press('ArrowRight');
+    await chosen('need');
+    await page.keyboard.press('End');
+    await chosen('idle');
+    await expect(visibleRows(page)).toHaveCount(1);
+    await page.keyboard.press('ArrowRight');
+    await chosen('all');
+    await page.keyboard.press('ArrowLeft');
+    await chosen('idle');
+    await page.keyboard.press('Home');
+    await chosen('all');
+    await page.keyboard.press('ArrowDown');
+    await chosen('need');
+    await page.keyboard.press('ArrowUp');
+    await chosen('all');
+  });
+});
+
+// UR12 — a row that leaves the chip's state stays while its detail is open, and goes on close.
+test('UR12: an open row leaves the chip filter only when its detail closes', async ({ page, skipper }) => {
+  const autosync = async (enabled: boolean) => {
+    const res = await page.request.post(`${skipper.baseURL}/api/autosync`, {
+      data: { scope: 'stack', stack: 'api', enabled },
+    });
+    expect(res.ok()).toBe(true);
+  };
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
+
+  await autosync(false);
+  await chip(page, 'wait').click();
+  await expect(visibleRows(page)).toHaveCount(1);
+  await row(page, 'api').click();
+  await expect(row(page, 'api')).toHaveClass(/audit-open/);
+
+  await autosync(true);
+  await expect(chip(page, 'wait')).toHaveAttribute('aria-label', 'Waiting, 0 stacks');
+  await expect(row(page, 'api')).toBeVisible();
+
+  await row(page, 'api').click();
+  await expect(row(page, 'api')).toBeHidden();
+  await expect(emptyNote(page).locator('.empty-sub')).toHaveText('No stack is in this state right now.');
+});
+
+// UR13 — the chips wrap instead of scrolling the page, and are 40px high for a finger.
+test.describe('state chips on touch screens', () => {
+  test.use({ hasTouch: true });
+
+  test('UR13: the chips fit every viewport without sideways scrolling', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(chip(page, 'ok')).toBeVisible();
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+    ]) {
+      await page.setViewportSize(size);
+      const fit = await page.evaluate(() => {
+        const root = document.documentElement;
+        const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
+          .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
+          .map((e) => e.className || e.tagName);
+        const heights = [...document.querySelectorAll<HTMLElement>('#roster-chips [role="radio"]')].map(
+          (e) => e.offsetHeight,
+        );
+        return { overflow: root.scrollWidth - root.clientWidth, past, heights };
+      });
+      expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
+      expect(fit.past, `${size.width}px`).toEqual([]);
+      expect(fit.heights.length, `${size.width}px`).toBeGreaterThanOrEqual(3);
+      for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(40);
+    }
+  });
 });
