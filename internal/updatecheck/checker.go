@@ -35,6 +35,44 @@ type ServiceUpdate struct {
 type Snapshot struct {
 	Stacks    map[string]map[string]ServiceUpdate `json:"stacks,omitempty"`
 	CheckedAt time.Time                           `json:"checked_at"`
+	// Failed lists, per stack, the services whose last check errored, with the time of their last good one (nil: none).
+	Failed map[string]map[string]*time.Time `json:"failed,omitempty"`
+}
+
+// addUpdate records a service's update.
+func (s *Snapshot) addUpdate(stack, service string, upd ServiceUpdate) {
+	if s.Stacks[stack] == nil {
+		s.Stacks[stack] = map[string]ServiceUpdate{}
+	}
+	s.Stacks[stack][service] = upd
+}
+
+// addFailed records a service whose check errored.
+func (s *Snapshot) addFailed(stack, service string, lastGood *time.Time) {
+	if s.Failed == nil {
+		s.Failed = map[string]map[string]*time.Time{}
+	}
+	if s.Failed[stack] == nil {
+		s.Failed[stack] = map[string]*time.Time{}
+	}
+	s.Failed[stack][service] = lastGood
+}
+
+// goodCheck is a service's last check that did not error; upd is nil when it found nothing.
+type goodCheck struct {
+	ref string
+	at  time.Time
+	upd *ServiceUpdate
+}
+
+// despite returns what to publish when a later check errored; partial is what that check still found, or nil.
+func (g goodCheck) despite(partial *ServiceUpdate) *ServiceUpdate {
+	if partial == nil {
+		return g.upd
+	}
+	merged := *partial
+	merged.Rebuilt = g.upd != nil && g.upd.Rebuilt
+	return &merged
 }
 
 // major returns the newest tag beyond the running major version, or "".
@@ -96,6 +134,9 @@ type Checker struct {
 	snapshot atomic.Pointer[Snapshot]
 	notified map[string]string // "stack/service" → advertised identity already alerted
 
+	// lastGood holds each service's last good check, by "stack/service"; in memory only.
+	lastGood map[string]goodCheck
+
 	// lastRunning is what the previous check ran over, for RunOnceIfChanged.
 	lastRunning map[string]map[string]string
 }
@@ -146,7 +187,8 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
 	snap := &Snapshot{Stacks: map[string]map[string]ServiceUpdate{}, CheckedAt: c.cfg.Now()}
-	failed := map[string]bool{}   // "stack/service" whose check errored — no claim either way
+	failed := map[string]bool{} // "stack/service" whose check errored — its dedup records stay
+	good := map[string]goodCheck{}
 	standing := map[string]bool{} // dedup keys this check confirmed
 	changed := false
 
@@ -168,14 +210,26 @@ func (c *Checker) RunOnce(ctx context.Context) {
 				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
 				failed[key] = true
+				var lastAt *time.Time
+				published := upd
+				if last, ok := c.lastGood[key]; ok && last.ref == ref { // another image's result says nothing
+					good[key] = last
+					lastAt, published = &last.at, last.despite(upd)
+				}
+				snap.addFailed(stack, service, lastAt)
+				if published != nil {
+					snap.addUpdate(stack, service, *published)
+				}
+			} else {
+				good[key] = goodCheck{ref: ref, at: snap.CheckedAt, upd: upd}
+				if upd != nil {
+					snap.addUpdate(stack, service, *upd)
+				}
 			}
+			// Only what this check found is announced; a kept result never is.
 			if upd == nil {
 				continue
 			}
-			if snap.Stacks[stack] == nil {
-				snap.Stacks[stack] = map[string]ServiceUpdate{}
-			}
-			snap.Stacks[stack][service] = *upd
 			facts := upd.facts(key, digest)
 			if c.adoptMajor(key, facts) {
 				changed = true
@@ -205,6 +259,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	if changed {
 		saveNotified(c.cfg.StatePath, c.notified)
 	}
+	c.lastGood = good
 	c.snapshot.Store(snap)
 	if c.cfg.OnChange != nil {
 		c.cfg.OnChange()
@@ -246,7 +301,7 @@ func (c *Checker) adoptMajor(service string, facts []fact) bool {
 	return false
 }
 
-// checkService looks for newer tags, else a moved digest; nil means no claim, and a major found stands beside an error.
+// checkService looks for newer tags, else a moved digest; nil means nothing found, and a major found stands beside an error.
 func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, digest string, err error) {
 	parsed, err := registry.ParseReference(ref)
 	if err != nil {
