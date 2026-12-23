@@ -799,11 +799,17 @@ test.describe('UC26: the banner stands beside a bar notice', () => {
 const toast = (page: Page) => page.locator('[data-testid="toast"]');
 const toastText = (page: Page) => page.locator('[data-testid="toast-text"]');
 const toastAction = (page: Page) => page.locator('[data-testid="toast-action"]');
+// Stops the page's time, so the toast closes only when a case moves it; call before goto.
+const freezeClock = async (page: Page) => {
+  await page.clock.install({ time: new Date('2026-12-14T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-12-14T10:00:01Z'));
+};
 
 // UC27 — pausing one stack is sent at once and offers Undo.
 test.describe('UC27: pausing a stack can be undone', () => {
   test('pausing a stack shows Undo, Undo resumes it', async ({ page, skipper }) => {
     const posts = autosyncPosts(page);
+    await freezeClock(page);
     await page.goto(`${skipper.baseURL}/`);
     await openDrawer(page);
     await expect(toast(page)).toBeHidden();
@@ -834,6 +840,7 @@ test.describe('UC27: pausing a stack can be undone', () => {
 // UC28 — resuming a stack whose change is waiting deploys it, so it asks first.
 test.describe('UC28: resuming a stack with a waiting change', () => {
   test('resuming a stack with a waiting change asks', async ({ page, skipper }) => {
+    await freezeClock(page);
     await page.goto(`${skipper.baseURL}/`);
     await openDrawer(page);
     await stackSwitch(page, 'web').click();
@@ -846,9 +853,11 @@ test.describe('UC28: resuming a stack with a waiting change', () => {
     await stackSwitch(page, 'web').click();
     await expect(confirmDialog(page).locator('h2')).toHaveText('Resume web?');
     await expect(confirmDialog(page).locator('p')).toHaveText('Its waiting change deploys at once.');
-    await expect(confirmDialog(page).locator('li').last()).toHaveText(
+    await expect(confirmDialog(page).locator('li')).toHaveText([
+      'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.',
+      'If it fails again, skipper puts the old version back and holds the change again.',
       'It cannot be undone from here. To go back, revert the commit in Git.',
-    );
+    ]);
     await expect(confirmOk(page)).toHaveText('Resume and deploy');
     await page.locator('[data-testid="confirm-cancel"]').click();
     await expect(confirmDialog(page)).toBeHidden();
@@ -870,6 +879,7 @@ test.describe('UC28: resuming a stack with a waiting change', () => {
 test.describe('UC29: resuming a stack without a waiting change', () => {
   test('resuming without a waiting change is immediate', async ({ page, skipper }) => {
     expect(await skipper.postAutosync('web', false)).toBe(200);
+    await freezeClock(page);
     await page.goto(`${skipper.baseURL}/`);
     await openDrawer(page);
     await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'false');
@@ -890,6 +900,7 @@ test.describe('UC30: a failed stack write', () => {
     await page.route('**/api/autosync', (route) =>
       refuse ? route.fulfill({ status: 503 }) : route.abort(),
     );
+    await freezeClock(page);
     await page.goto(`${skipper.baseURL}/`);
     await openDrawer(page);
     const failed = 'Autosync for web could not be changed. Try again.';
@@ -922,6 +933,7 @@ test.describe('UC31: the toast fits narrow screens', () => {
       test.use({ viewport, startOptions: { stacks: [name] } });
 
       test(`the toast fits at ${viewport.width} px`, async ({ page, skipper }) => {
+        await freezeClock(page);
         await page.goto(`${skipper.baseURL}/`);
         await openDrawer(page);
         await stackSwitch(page, name).click();
@@ -945,4 +957,42 @@ test.describe('UC31: the toast fits narrow screens', () => {
       });
     });
   }
+});
+
+// UC32 — the toast goes after 8 seconds, counted from the toast that is shown.
+test.describe('UC32: the toast closes by itself', () => {
+  test('a toast goes after 8 s, a replacement starts them again', async ({ page, skipper }) => {
+    await freezeClock(page);
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await stackSwitch(page, 'web').click();
+    await expect(toastText(page)).toHaveText('web is paused. Pushes for it wait.');
+    await page.clock.fastForward(5000);
+
+    await stackSwitch(page, 'web').click();
+    await expect(toastText(page)).toHaveText('web deploys by itself again.');
+    await page.clock.fastForward(7999);
+    await expect(toast(page)).toBeVisible();
+    await page.clock.fastForward(1);
+    await expect(toast(page)).toBeHidden();
+  });
+});
+
+// UC33 — Undo restores what was there, so it does not ask.
+test.describe('UC33: Undo after a change arrived', () => {
+  test('Undo deploys a change that arrived meanwhile without asking', async ({ page, skipper }) => {
+    await freezeClock(page);
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await stackSwitch(page, 'web').click();
+    await expect(toastAction(page)).toHaveText('Undo');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(queueItem(page, 'web')).toBeVisible();
+
+    await toastAction(page).click();
+    await expect.poll(() => skipper.dockerUps('web')).toBe(2);
+    await expect(toastText(page)).toHaveText('web deploys by itself again.');
+    await expect(confirmDialog(page)).toBeHidden();
+  });
 });

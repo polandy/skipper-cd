@@ -24,6 +24,8 @@ stacks:
 
 The web UI has toggles for the global switch and each stack. These are **runtime overrides, in memory only** — a restart drops them and the `skipper.yml` values apply again. Toggling a stack back to the value it would inherit anyway returns it to "follow global" (there is no hidden pin). For a durable pause, set `autosync: false` in `skipper.yml`.
 
+- **Pausing one stack** takes effect at once; a message with **Undo** shows for a few seconds. **Undo** switches the stack on again without asking, so a change that arrived meanwhile deploys.
+- **Resuming one stack** asks first when a change waits for it, because **Resume and deploy** deploys it at once. Otherwise it takes effect at once.
 - **Pausing all** asks first: the dialog says what still happens, and nothing changes until **Pause all**. Stacks switched on by themselves keep deploying, and [self-heal](configuration.md#self-heal) still restores the recorded version of an opted-in stack.
 - **Banner** — while global autosync is off, from the UI or from the config, every view shows a banner with **Resume…**.
 - **Resuming all** (switch or banner) asks first when waiting changes would deploy: the dialog names the stacks, and **Resume and deploy** starts them. Otherwise it takes effect at once.

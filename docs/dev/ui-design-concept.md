@@ -426,7 +426,7 @@ classes that fold into the component (target state, by slice).
 | K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
 | K19 | Confirm dialog `.confirm` (`<dialog>`) | asks before an action that changes something: title, what will happen, Cancel and the primary confirm button | centred; bottom sheet ≤ 700 | `app-chrome.js` `confirm()`, `index.html` | – |
-| K20 | Toast `.toast` | the answer to the reader's own action; only a harmless action gets **Undo** instead of a question (pausing one stack), anything that deploys asks first with K19 | text, optional one action (`.btn` `data-size="sm"`), Dismiss; one at a time, floating at the bottom, goes after 8 s; `role="status"` | `app-chrome.js` `toast()`, `index.html` | – |
+| K20 | Toast `.toast` | the answer to the reader's own action; only a harmless action gets **Undo** instead of a question (pausing one stack). Undo restores what was there, so it may deploy a change that arrived meanwhile without asking; any other action that deploys asks first with K19 | text, optional one action (`.btn` `data-size="sm"`), Dismiss; one at a time, floating at the bottom, goes after 8 s; `role="status"` | `app-chrome.js` `toast()`, `index.html` | – |
 
 Unchanged and existing: the log panel (`.log-line`), the container-log toolbar
 (`.clog-*`), the health panel/fold (`.hp-*`), the audit panel (`.ap-*`/`.ar-*`),
@@ -461,7 +461,7 @@ exists or tempts.
   and not primary (G13).
 - **Don't**: `window.confirm`, a bare "are you sure?", a second click as
   confirmation, a confirmation for a reversible control (the
-  one exception is the global autosync switch, P4). Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
+  exceptions are the autosync switches, P4). Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
   not a backlog item. Two spellings of one progress ("retrying…" / "Retrying…").
 
 ### P2 · Errors and recovery as a flow
@@ -509,7 +509,8 @@ exists or tempts.
   override is deliberately non-persistent and the label says so. The global
   autosync switch stops deploys for the whole host, so turning it off asks first
   in the confirm dialog (K19); turning it on asks only when waiting changes would
-  deploy.
+  deploy. A stack's switch pauses at once and offers **Undo** (K20); turning it
+  on asks only when a change waits for that stack.
 - **Don't**: editing configuration through the UI. Native checkboxes next to the
   toggle; validation messages (there is nothing to validate).
 
