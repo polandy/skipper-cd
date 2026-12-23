@@ -22,6 +22,8 @@ const (
 	pathDeploys  = "/api/v1/deploys"
 	pathAudit    = "/api/v1/audit"
 	pathLogs     = "/api/v1/logs"
+	// pathCommits is followed by a commit SHA.
+	pathCommits = "/api/v1/commits/"
 	// pathMetrics is on skipper's separate metrics listener.
 	pathMetrics = "/metrics"
 	// pathContainerLogs is followed by the stack name.

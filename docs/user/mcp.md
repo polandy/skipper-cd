@@ -61,6 +61,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 | `skipper_stack` | One stack: last outcome, a held change, autosync and where it comes from, queue entry, health, the files that redeploy it, hooks, the latest deploys and the documented next steps. |
 | `skipper_deploys` | Deploy events newest first, filtered by stack and status, paged with `before`. |
 | `skipper_deploy` | One deploy event in full: error, commits and the diffs of the changed files. |
+| `skipper_commit` | Whether one commit of the deploy repo is live on this host: `applied`, `failed` or `no_change`, or not decided yet (`unknown`, `pending`, `deploying`), with each touched stack's state, last failure, running images and health. |
 | `skipper_audit` | The durable outcome record, with repeat counts: since when a stack fails the same way. |
 | `skipper_health` | Container health per stack and service. |
 | `skipper_logs` | skipper's own log lines, oldest first, filtered by stack, minimum level (`debug`, `info`, `warn`, `error`) and `since` (an RFC3339 time or a duration such as `30m`); up to 500, default 100. |
@@ -70,7 +71,7 @@ With [`allowed_hosts`](configuration.md#exposing-the-web-ui) set, pass one of it
 
 ### Peer hosts
 
-With [`peers:`](configuration.md#multi-host) configured, `skipper_overview` lists the hosts, and `skipper_overview`, `skipper_stack`, `skipper_deploys`, `skipper_deploy`, `skipper_health`, `skipper_container_logs` and `skipper_explain` take a `host` argument to read a peer through the primary — no ssh to the peer needed. A peer's data is what the primary last polled, so the answer says when that was; a peer carries no autosync, queue or run plan, and `skipper_explain` reads no log lines there. `skipper_logs`, `skipper_audit` and `skipper_metrics` cover only the instance skipper-mcp talks to.
+With [`peers:`](configuration.md#multi-host) configured, `skipper_overview` lists the hosts, and `skipper_overview`, `skipper_stack`, `skipper_deploys`, `skipper_deploy`, `skipper_health`, `skipper_container_logs` and `skipper_explain` take a `host` argument to read a peer through the primary — no ssh to the peer needed. A peer's data is what the primary last polled, so the answer says when that was; a peer carries no autosync, queue or run plan, and `skipper_explain` reads no log lines there. `skipper_logs`, `skipper_audit`, `skipper_commit` and `skipper_metrics` cover only the instance skipper-mcp talks to.
 
 ## Mutating tools
 
