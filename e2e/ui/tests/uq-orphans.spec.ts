@@ -260,13 +260,21 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
   }
 });
 
-// UQ6 — the empty state follows the orphan snapshot: an orphan hit that goes or comes changes it.
+// UQ6 — the empty state follows the orphan snapshot itself. It is delivered by hand and read in the same task, so no health snapshot can refresh the note in between.
 test("UQ6: the empty note follows orphan hits that go and come", async ({
   page,
   skipper,
 }) => {
-  const listing = orphanListing(skipper.stacksBaseDir);
-  skipper.setOrphans(listing);
+  await page.addInitScript(() => {
+    const Native = window.EventSource;
+    window.EventSource = class extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        (window as unknown as { stream: EventSource }).stream = this;
+      }
+    };
+  });
+  skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
   await page.goto(`${skipper.baseURL}/`);
   await stacksBtn(page).click();
   await expect(count(page)).toHaveText("2");
@@ -274,13 +282,16 @@ test("UQ6: the empty note follows orphan hits that go and come", async ({
   await expect(item(page, "portainer")).toBeVisible();
   await expect(emptyNote(page)).toBeHidden();
 
-  skipper.setOrphans(listing.filter((c) => c.project !== "portainer"));
-  await expect(item(page, "portainer")).toHaveCount(0);
-  await expect(emptyNote(page).locator(".empty-main")).toHaveText(
-    "No stack matches.",
-  );
-
-  skipper.setOrphans(listing);
-  await expect(item(page, "portainer")).toBeVisible();
-  await expect(emptyNote(page)).toBeHidden();
+  const hidden = await page.evaluate(() => {
+    const stream = (window as unknown as { stream: EventSource }).stream;
+    const note = document.getElementById("roster-filter-empty")!;
+    const send = (orphans: unknown[]) => {
+      const data = JSON.stringify({ orphans });
+      stream.dispatchEvent(new MessageEvent("orphans", { data }));
+      return note.hidden;
+    };
+    const hit = { project: "portainer", class: "unmanaged", containers: [] };
+    return [send([]), send([hit])];
+  });
+  expect(hidden).toEqual([false, true]);
 });
