@@ -391,8 +391,8 @@ checkboxes), and mask UAA tests it. This floor adds:
   DOM; a spinner has `aria-label="deploying"`; a two-line solid badge reads as
   one phrase ("rolled back, unhealthy").
 - **Live regions**: exactly two — the connection status and the announcer — plus
-  the one global notice bar (K12). Local panel notices are announced through the
-  announcer, not as their own region.
+  the global notice bar (K12) and the pause banner (P7). Local panel notices are
+  announced through the announcer, not as their own region.
 - **Tooltips**: `title=` is redundant or gone. Information that lives only in a
   `title` does not exist on a phone. Allowed as a repeat of the visible label
   (icon-only buttons carry `aria-label`; the title is comfort). S10 classifies
@@ -418,7 +418,7 @@ classes that fold into the component (target state, by slice).
 | K9 | Button `.btn[data-variant][data-tone]` | every clickable label | secondary (default), primary (accent fill, at most one per surface, G5), ghost, link; tone warn; hover, pressed, disabled, busy (spinner + "…ing") | `app.css`, markup per view | `.dp-act .retry-btn .le-retry .update-banner-reload .header-tour-dismiss .hp-fold-toggle .clog-tool` (S9) |
 | K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
 | K11 | Drawer `.drawer` | header-bound list (Hosts, Autosync, Run) | open, scrolled | `app-hosts.js`, `app-autosync.js`, `app-deploys.js` | title → `.eyebrow` (K16) |
-| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme > Tour) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
+| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme > Tour) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar and the pause banner (P7) | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
 | K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter, offers "Clear filters"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
 | K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (`.view-options`, `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
@@ -459,7 +459,8 @@ exists or tempts.
   with the next snapshot. The row button is amber (waiting), not red (broken)
   and not primary (G13).
 - **Don't**: `window.confirm`, a bare "are you sure?", a second click as
-  confirmation, a confirmation for a reversible control. Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
+  confirmation, a confirmation for a reversible control (the
+  one exception is the global autosync switch, P4). Red buttons; "Redeploy", "Force sync", "Delete" — out of scope,
   not a backlog item. Two spellings of one progress ("retrying…" / "Retrying…").
 
 ### P2 · Errors and recovery as a flow
@@ -501,7 +502,10 @@ exists or tempts.
   clears, zero hits → the filtered empty state. An active filter is always
   visible (an `aria-pressed` chip or a count in the field), never only in state.
   A toggle is `role=switch`, label on the left, effective at once; the autosync
-  override is deliberately non-persistent and the label says so.
+  override is deliberately non-persistent and the label says so. The global
+  autosync switch stops deploys for the whole host, so turning it off asks first
+  in the confirm dialog (K19); turning it on asks only when waiting changes would
+  deploy.
 - **Don't**: editing configuration through the UI. Native checkboxes next to the
   toggle; validation messages (there is nothing to validate).
 
@@ -530,10 +534,14 @@ exists or tempts.
 - **Do**: no toast stack. Visible notices are one bar under the header, at most
   one at a time, priority Update > Theme > Tour; the next appears after
   dismiss. Screen-reader announcements go through the existing announcer; the
-  bar is the one `role="status"` region for notices. Anything with an action
+  bar is the `role="status"` region for notices. Anything with an action
   stays until dismissed; pure information may disappear after it was seen.
+  One exception: the pause banner is a second warn notice under the bar, a
+  `role="status"` region of its own, because it is a standing state that another
+  notice must not hide. It shows on every view while global autosync is off, has
+  no dismiss, and its action is `Resume…`.
 - **Don't**: corner notices floating over content. A success notice after every
-  deploy — the row is the receipt. A notice without dismiss; a word button
+  deploy — the row is the receipt. A notice without dismiss (but the pause banner); a word button
   ("Got it") instead of `×`.
 
 ### P8 · Navigation
@@ -794,7 +802,7 @@ and a named mutation test that proves the new check can go red.
 
 **S11 deviation.** The eyebrow with a trailing rule (drawer sections, formerly `.sec-label`) is `.eyebrow[data-rule]`, not a second class; the drawer title drops from 13px/600 to the eyebrow's 10px/500 as the row says and keeps `--text-primary` inside `.drawer-head`. The one host chip mix is the row's (text 30% slot, fill 18% slot); the drawer tag loses its border and its 82% text mix. Registry names keep the status word (`status-rolled_back_unhealthy`). Three icons were not on a 24 viewBox / stroke 2 and are redrawn from the same geometry: the diff chevron (10 box, stroke 1.5), the jump compass (16 box, stroke 1.5) and the host checkbox tick (stroke 3). The chevron and the tick keep their old stroke through a CSS `stroke-width` in their context, so they stay pixel-identical; the compass renders at about 1.3px instead of 1.5px. The ship icon keeps two per-element `stroke-width="1.7"` rects. Mutation tests: `app-helpers.test.js` (registry contract, no `<svg` outside it), `app-render.test.js` (`hostChipHTML`, `hostTagHTML`, `eyebrow` markup), `app-contrast.test.js` (the eight old classes are gone, one `.eyebrow` rule, one chip mix) and UBI9–UBI10 — all red against the pre-slice code, green after. Baselines are left to CI's `e2e-ui` job (pinned container).
 
-**S10 deviation.** The global bar sits in the page flow under the header, where the tour already was, not as a fixed overlay: the update notice was fixed bottom-centre and the theme notice fixed top-right, and a fixed bar would have to follow three header heights. The theme notice's 6s auto-hide starts only when it shows and stops while a due update notice outranks it, so it cannot run out unseen. The code had a fourth live region the concept does not allow: the held verdict's refusal line (`retry-msg`, `role="status"`). It loses the role, and the announcer reads the refusal out, as it does for local notices (load errors, the stale-host notice). Tooltips are classified at the call site. Renderers write a title only through `titleAttr` (a repeat) or `tapTipAttr` (load-bearing, adds `data-taptip`), and the ESLint rule rejects a raw `title="` literal in every `app-*.js`, not only in `app-render.js`. The DOM `.title =` setters and `index.html` are listed in the `UI_SPEC.md` table. The load-error text is a human sentence, so it is now sans (it was mono). The mask's notice assertions are UBI7–UBI8 in mask BI, as in S9. The Update > Theme case is UE3 in mask E, because only the real service-worker journey makes the update notice due. Mutation tests: `app-render.test.js` (`noticeHTML`, `titleAttr`/`tapTipAttr`, the load-bearing titles), `app-helpers.test.js` (`activeNotice`), `app-contrast.test.js` (the five frames are gone, the `index.html` notices follow the anatomy, exactly three live regions, one tone map), and UBI7, UBI8 and UE3. All of them are red against the pre-slice code and green after. Swapping Theme and Tour in `NOTICE_PRIORITY` turns UBI8 red. The ESLint rule finds 48 raw titles in the pre-slice files and none after.
+**S10 deviation.** The global bar sits in the page flow under the header, where the tour already was, not as a fixed overlay: the update notice was fixed bottom-centre and the theme notice fixed top-right, and a fixed bar would have to follow three header heights. The theme notice's 6s auto-hide starts only when it shows and stops while a due update notice outranks it, so it cannot run out unseen. The code had a fourth live region the concept does not allow: the held verdict's refusal line (`retry-msg`, `role="status"`). It loses the role, and the announcer reads the refusal out, as it does for local notices (load errors, the stale-host notice). Tooltips are classified at the call site. Renderers write a title only through `titleAttr` (a repeat) or `tapTipAttr` (load-bearing, adds `data-taptip`), and the ESLint rule rejects a raw `title="` literal in every `app-*.js`, not only in `app-render.js`. The DOM `.title =` setters and `index.html` are listed in the `UI_SPEC.md` table. The load-error text is a human sentence, so it is now sans (it was mono). The mask's notice assertions are UBI7–UBI8 in mask BI, as in S9. The Update > Theme case is UE3 in mask E, because only the real service-worker journey makes the update notice due. Mutation tests: `app-render.test.js` (`noticeHTML`, `titleAttr`/`tapTipAttr`, the load-bearing titles), `app-helpers.test.js` (`activeNotice`), `app-contrast.test.js` (the five frames are gone, the `index.html` notices follow the anatomy, exactly three live regions at S10, four with the pause banner; one tone map), and UBI7, UBI8 and UE3. All of them are red against the pre-slice code and green after. Swapping Theme and Tour in `NOTICE_PRIORITY` turns UBI8 red. The ESLint rule finds 48 raw titles in the pre-slice files and none after.
 
 **S9 deviation.** A dense cluster button is `.btn[data-size="sm"]` (the log-panel tools and the history fold toggles): it keeps the 24px `::after` hit area and is exempt from the 44px coarse rule, which reads `.btn:not([data-size="sm"]), .dp-tab`. The log tools' engaged state moves from `.on` to `aria-pressed`, the busy state is `aria-busy` (spinner in place of the icon). Fold toggles are secondary, not ghost: a frame is their only affordance in a dense panel. The load-error Retry becomes the warn-toned secondary button the Button verbs table names (it was an accent underlined link). The `link` variant is not defined yet: none of the seven families is a link, and the empty state's "Clear filters" is outside S9. The mask's button check (UBI4, in mask BI, not a new mask) names the other components' button classes (header controls, tabs, chips, pills, switches, menu and list items) instead of only `.toggle`/`.hp`/`.row-toggle`, because `.toggle` does not exist yet and those components have no merge slice; every other visible button must be `.btn`. Mutation tests: `app-render.test.js` (`btnHTML`, and every button a renderer emits is a `.btn`), `app-contrast.test.js` (the eleven classes are gone, no `.btn` focus outline, one coarse rule, the dense `::after`), and UBI4–UBI6 — all red against the pre-slice code, green after. Of the four named baselines only `autosync-drawer` moved (the drawer `×`, 42 px); `theme-dark`, `theme-light` and `mobile-layout` show no button that changed and stay byte-identical.
 

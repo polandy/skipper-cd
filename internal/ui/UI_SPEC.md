@@ -52,7 +52,7 @@ Up to 700 px wide the attention popover spans the screen under the header instea
 
 ### Confirm dialog
 
-An action that changes something asks first: today the [Retry once](#stack-detail-panel) of a held change. One native `<dialog>` (`data-testid="confirm-dialog"`, opened with `showModal()`) carries a title, a lead sentence, a list of points and two [buttons](#buttons): **Cancel** (`confirm-cancel`, secondary), then the confirm button (`confirm-ok`, primary). `App.chrome.confirm({title, lead, points, okLabel}, onOk)` fills it with plain text and calls `onOk` once, after the dialog closed, only when the confirm button was used. Focus starts on Cancel. Cancel, `Esc` and a tap on the backdrop confirm nothing and return focus to the opening button (its successor with the same test id and stack when a snapshot replaced it). Keys typed while it is open stay in the dialog, so `Esc` leaves the detail open and type-to-search does not react. Opening it closes every open [pop-out](#header-pop-outs). Centred and at most 480 px wide; up to 700 px a sheet at the bottom edge over the full width, with the buttons side by side and at least 44 px high. Long names wrap.
+An action that changes something asks first: the [Retry once](#stack-detail-panel) of a held change, and [Pause all and Resume all](#pause-all-and-resume-all). One native `<dialog>` (`data-testid="confirm-dialog"`, opened with `showModal()`) carries a title, a lead sentence, a list of points and two [buttons](#buttons): **Cancel** (`confirm-cancel`, secondary), then the confirm button (`confirm-ok`, primary). `App.chrome.confirm({title, lead, points, okLabel}, onOk)` fills it with plain text and calls `onOk` once, after the dialog closed, only when the confirm button was used. Focus starts on Cancel. Cancel, `Esc` and a tap on the backdrop confirm nothing and return focus to the opening button (its successor with the same test id and stack when a snapshot replaced it). Keys typed while it is open stay in the dialog, so `Esc` leaves the detail open and type-to-search does not react. Opening it closes every open [pop-out](#header-pop-outs). Centred and at most 480 px wide; up to 700 px a sheet at the bottom edge over the full width, with the buttons side by side and at least 44 px high. Long names wrap.
 
 ### First-run header tour
 
@@ -532,7 +532,7 @@ One component, `.btn` (`app.css`; `btnHTML(label, {variant, tone, size, icon, ic
 One component, `.notice[data-tone]` (`app.css`; `noticeHTML(text, {tone, action, dismiss, testid, attrs})` in `app-render.js` for rendered markup, the same markup in `index.html`): **icon · text · [action] · [×]** — a `.notice-ico` glyph in the tone's `-text` colour, the sentence (`.notice-text`, sans), at most one [button](#buttons) and the [dismiss](#buttons) `×` (`aria-label="Dismiss"`). The tone is one `data-tone` read through one map (`--nt`, `--nt-text`, `--nt-dim`): `info` (accent; update, theme, tour), `warn` (amber; load errors, the stale-host notice), `ok`, `danger`. A notice never carries `role`.
 
 - **Global** — the notice bar (`#notice-bar`, `data-testid="notice-bar"`, `role="status"`) under the header holds the update, theme and tour notices as full-width strips. **At most one shows**, by priority **Update > Theme > Tour** (`activeNotice` in `app-helpers.js`); the next one due shows after a dismiss, and `body[data-notice-active]` names the shown one (`none` when the bar is empty). It sits in the page flow, where the tour always was.
-- **Local** — a framed box inside a view or panel: the [load-error notice](#failed-detail-fetches) with its warn **Retry**, the offline stream notice, the [stale-host notice](#multi-host-federated-ui). It is no live region; its text goes through the announcer.
+- **Local** — a framed box inside a view or panel: the [load-error notice](#failed-detail-fetches) with its warn **Retry**, the offline stream notice, the [stale-host notice](#multi-host-federated-ui). It is no live region; its text goes through the announcer. The [pause banner](#pause-all-and-resume-all) is a strip of its own under the global bar and is its own live region.
 
 ### Tooltips
 
@@ -556,9 +556,30 @@ Controls whether detected changes deploy automatically, per stack and globally. 
 
 **Autosync drawer** — an on-demand panel anchored under the header, opened by the control. Default hidden; a registered [pop-out surface](#header-pop-outs). Updated in real time from the `autosync` and `queue` SSE events, and painted from `GET /api/autosync` + `GET /api/queue` when opened. Contents, top to bottom:
 
-- **Global autosync** — a switch (the header control mirrors its state). Toggling posts `POST /api/autosync {scope:"global", enabled}`.
+- **Global autosync** — a switch (the header control mirrors its state). Toggling posts `POST /api/autosync {scope:"global", enabled}`, after [asking first](#pause-all-and-resume-all) where that section says so.
 - **Queued (N) · drains in this order** — the pending stacks in **deploy order** (`_nixos` first, then `skipper.yml` order), each row: position number, stack name, a `reason` chip (`global` / `stack`), changed-file count, and how long it has waited. When nothing is queued it shows the [empty state](#empty-and-loading-states) "Nothing queued.".
 - **All stacks** — one switch per managed stack with its current state, preceded by a **filter field** (case-insensitive substring match on stack name; a clear button appears when non-empty; `Esc` clears the field first, then closes the drawer). The [filtered empty state](#empty-and-loading-states) ("Nothing matches “…”." + **Clear filters**) shows when the filter excludes everything. Toggling posts `POST /api/autosync {scope:"stack", stack, enabled}`. The switch reflects `effective`, so it stays correct across a toggle **while a filter is applied** (the toggle re-renders the list but preserves the query and the matched subset).
+
+#### Pause all and resume all
+
+`<host>` is this instance's host name; without a peer, ` on <host>` is left out of every text here. The [confirm dialog](#confirm-dialog) closes the drawer, and cancelling returns focus to the header control (or to the banner button it was opened from). Nothing is written before the confirm button.
+
+**Stacks with a switch of their own.** A stack switched on by itself deploys while global autosync is off, and one switched off by itself stays paused when it goes on. The session override wins over the config: `<own>` counts the stacks that are overridden to on, or not overridden and `autosync: true` in the config.
+
+**Turning the global switch off** asks: title `Pause all deploys on <host>?`, lead `Autosync goes off for every stack on <host>.`, button `Pause all`, and these points:
+
+- `Pushes are still received and collected, but nothing deploys.` — with `<own>` above 0: `Pushes are still received and collected. Only stacks that are switched on by themselves (<own>) still deploy.`
+- `A deploy that is running right now still finishes.`
+- `A banner stays on every page until you resume. The pause ends by itself when skipper restarts.`
+
+**Turning it on** (switch or banner) is sent at once when no waiting change would deploy. Otherwise it asks: title `Resume all deploys on <host>?`, lead `Autosync goes on again for every stack that is not paused by itself.`, button `Resume and deploy`, and these points:
+
+- `1 waiting change deploys at once: <stack>.` or `<n> waiting changes deploy at once: <a>, <b>, <c>.`, more than five names ending with ` and <k> more`.
+- `It cannot be undone from here. To go back, revert the commit in Git.`
+
+The named stacks are those of the queue, in queue order, that the autosync snapshot does not show as paused by their own config or override. The queue item's `reason` is not used: it dates from the last deploy run and reads `stack` for an override that a global pause has since [collapsed](../../docs/dev/autosync-spec.md#override-collapse).
+
+**Pause banner** (`data-testid="pause-banner"`) — a warn [notice](#notices) strip under the notice bar, outside its one-at-a-time rule, on every view while the snapshot says `global: false`; hidden before the first snapshot, and it keeps the last known state while the stream is offline. It pushes the page down and covers nothing. Text: `Autosync is paused on <host>. Pushes are collected, nothing deploys.`, or for a pause from the config (`global_config: false`, not overridden) `Autosync is off in the config on <host>. Pushes are collected, nothing deploys.` With `<own>` above 0, `nothing deploys` reads `only stacks switched on by themselves deploy`. Its button `Resume…` (`data-testid="pause-banner-resume"`, at least 44 px high on a phone) does what turning the switch on does.
 
 **Per-stack switch is an exception, not a pin.** A per-stack UI override is held only while it differs from what the stack would inherit; toggling a stack back to its inherited value clears the override (the "return to global" gesture) and toggling the global switch collapses any per-stack override that now matches the baseline. So the global switch behaves as a true master and a UI pause does not survive a global off→on cycle. Full semantics: [`docs/dev/autosync-spec.md`](../../docs/dev/autosync-spec.md#override-collapse) / [ADR-0019](../../docs/dev/adr/0019-autosync-ui-overrides-collapse-to-inherit.md).
 
@@ -831,7 +852,7 @@ assert on.
 | `theme-menu` / `theme-option-<id>` | Palette group and its radio options in the popover | Present only when `ui_theme_switcher` is enabled. See [Theme override](#theme-override) |
 | `view-title` | Visually hidden `<h1>` | Names the active view |
 | `autosync-drawer-note` | Drawer head line | "Changes here last until skipper restarts. Set autosync in the config to keep them." |
-| `notice-bar` | The global notice bar under the header, the one `role="status"` region for notices | `body[data-notice-active]` names the notice it shows (`update`, `theme`, `tour`) or `none` |
+| `notice-bar` | The global notice bar under the header, the `role="status"` region for its notices | `body[data-notice-active]` names the notice it shows (`update`, `theme`, `tour`) or `none` |
 | `theme-notice` | Theme mismatch notice | Shown when `themeOverride` differs from `data-server-theme` |
 | `theme-notice-close` | Theme mismatch notice's dismiss button | |
 | `conn-indicator` | Connection indicator (chain-link glyph) | `data-state` = `connecting`/`connected`/`reconnecting` |
@@ -945,6 +966,8 @@ assert on.
 | `log-filter-count` | Logs search hit count | |
 | `autosync-drawer` | The autosync drawer | `data-ready` — `"false"` until the first `autosync` snapshot, then `"true"`; `data-settled` — `"true"` once the open transition has finished (geometry no longer moving) |
 | `global-switch` | Global autosync switch | `aria-disabled="true"` and inert while the drawer is not ready |
+| `pause-banner` | The [pause banner](#pause-all-and-resume-all) | Shown only while global autosync is off |
+| `pause-banner-resume` | Its **Resume…** button | |
 | `stack-item` | A row in the "All stacks" list | `data-stack` |
 | `stack-switch` | Per-stack switch in "All stacks" | `data-stack`; only in the all-stacks list |
 | `queue-item` | A row in the queued list | `data-stack` |
@@ -972,7 +995,7 @@ The UI targets WCAG 2.1 AA. Beyond the per-component semantics noted above (the 
 - **Focus ring** — one theme-aware `:focus-visible` ring (2px `--accent`) on every interactive control, keyboard-only (pointer focus never shows it). Element/role/attribute selectors cover the glyph-only header controls and the custom `role="button"`/`role="switch"` controls; a handful of non-button controls (deploy indicator, health beacon) keep their own tuned ring; a [button](#buttons) never sets its own.
 - **Row detail** — a Deploys or Stacks row holds other controls (host chip, commit link), so the row itself is not the button: its stack name (`.row-toggle`, `role="button"`, `tabindex=0`) is the keyboard way in, with `aria-expanded` following the row's detail. Enter/Space toggles the detail; Escape from inside the open detail (or on its toggle) closes it, and closing it while the focus is inside — Escape or the close button — returns the focus to the toggle. Opening leaves the focus on the toggle: below 1200 px the detail renders right after the row, so Tab enters it next; in the [side column](#detail-placement) it follows the list. The container-logs panel keeps its own Escape.
 - **Drawers/popovers** — opening the autosync / hosts / run drawer or the view-options popover moves focus inside it (onto its first control, never the close button); Escape (or a keyboard close) returns focus to the opener; an outside-click close leaves focus where the click put it. Each drawer's title row carries a visible **×** [dismiss](#buttons) (`.btn.dismiss`, `data-testid="drawer-close"`, `aria-label="Close"`), so touch and screen-reader users have a named way out besides Escape and the outside click. The three `role="dialog"` drawers are `aria-modal` and **trap Tab** so it can't wander behind the open panel.
-- **Live regions** — the connection indicator is a `role="status"` `aria-live="polite"` region (its state word is `sr-only`, not `display:none`, so it announces), and the [notice bar](#notices) is the one notice region; terminal deploy outcomes, local notices (load errors, the stale-host notice) and a refused retry are voiced through the off-screen `a11y-announce` region as they land **live** (never on the history replay — each connect shuts a gate for 700 ms while the replay burst renders, and the region publishes that gate's state as `data-announce-ready`).
+- **Live regions** — the connection indicator is a `role="status"` `aria-live="polite"` region (its state word is `sr-only`, not `display:none`, so it announces), and the [notice bar](#notices) and the [pause banner](#pause-all-and-resume-all) are the notice regions; terminal deploy outcomes, local notices (load errors, the stale-host notice) and a refused retry are voiced through the off-screen `a11y-announce` region as they land **live** (never on the history replay — each connect shuts a gate for 700 ms while the replay burst renders, and the region publishes that gate's state as `data-announce-ready`).
 - **Touch targets** — small glyph buttons and status pills carry a transparent `::after` hit-area overlay lifting them to ≥24px (WCAG 2.5.8 AA) without changing anything visible; header controls grow taller (the header has the room). On a touch screen (`pointer: coarse`) one rule makes every free-standing [button](#buttons) (`.btn` without `data-size="sm"`: panel actions, Retry, the dismiss `×`, Reload) and every tab (`.dp-tab`) a full **44px** target (AAA); a dense `.btn[data-size="sm"]` (log tools, fold toggles) keeps the 24px `::after` hit area instead.
 - **Multi-host** — the drawer host rows are keyboard-operable `role="checkbox"`es (`aria-checked` = in-view, Space toggles, focus is restored across the toggle rebuild) and the per-row `host-chip` identity chip is a keyboard-operable `role="button"` quick-filter.
 

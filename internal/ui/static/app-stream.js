@@ -170,6 +170,7 @@ App.stream = (function () {
         break;
       case 'peers':
         applyPeers(d);
+        autosync.renderAutosync(); // the pause banner names the host only with peers
         break;
     }
   }
