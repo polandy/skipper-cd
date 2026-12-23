@@ -34,6 +34,11 @@ every run and seeds from `state.yaml` at startup. `State.WithHeld` marks those
 entries (`held: {since, status, commit}`), and the Stacks view renders them as a
 chip with a retry button.
 
+A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
+containers are not the ones skipper last applied. `State.WithDeviations` marks
+those entries; a parked stack never gets one. Nothing calls it yet, so no
+snapshot carries the field and the Stacks view renders nothing for it.
+
 ## Backend
 
 `internal/roster` (small, one job): merges the three inputs into a stable,
@@ -53,6 +58,7 @@ type Entry struct {
     Rollback      string     `json:"rollback,omitempty"`       // effective policy: always, never, patch_only
     SelfHeal      bool       `json:"self_heal,omitempty"`      // self-heal corrects this stack
     DependsOn     []string   `json:"depends_on,omitempty"`     // stacks that deploy before this one
+    Deviation     *deviation.Deviation `json:"deviation,omitempty"`
 }
 
 func Build(stacks []config.Stack, disabled []string,
@@ -70,6 +76,27 @@ func Build(stacks []config.Stack, disabled []string,
   the configured list. Omitted when there are none and for a parked stack.
   These three fields are read-only: no deploy input, not hashed. A peer's
   entries pass them through; an older peer sends none.
+- **`deviation`**: `{since, items}`, where `since` is when the first difference
+  was confirmed and each item is `{service, kind, deployed, running, stays}`.
+  `deployed`, `running` and `stays` are omitted when empty; `stays` marks a
+  difference the next deploy does not put back. There are eight kinds, listed in
+  the order one service's items come in (services are in name order):
+
+  | `kind` | the service | `deployed` / `running` |
+  |---|---|---|
+  | `extra` | runs but was not recorded | — / image |
+  | `missing` | has no container, and is neither recorded as exited nor on demand | image / — |
+  | `count` | has another number of containers, and is neither recorded as exited nor on demand | `1 container`, `<n> containers` |
+  | `image` | runs another image id under another reference | image |
+  | `build` | runs another image id under the same reference | `<image>, build <id>` |
+  | `settings` | has another compose config hash | — |
+  | `limits` | has another restart policy, memory or CPU limit (`stays`) | `restart <policy>, memory <bytes>, cpus <n>`; `no` and `unlimited` when unset |
+  | `networks` | is on other networks (`stays`) | sorted names, `none` when there are none |
+
+  `extra` and `missing` are the only item of their service. A baseline that
+  holds only image and image id yields `image` and `build` items only. An empty
+  image id on either side, or an empty recorded config hash, is no difference.
+  An empty baseline or a stack with no running container has no items.
 - **`healed_7d`**: how many `healed` records the stack's audit log holds in the
   last 7 days (`healWindow`), counted while the `stacks` snapshot is built; a
   record exactly 7 days old counts. Omitted at 0 and for a parked stack. The
