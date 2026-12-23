@@ -253,6 +253,79 @@ test.describe("Maske AZ: the retry asks first", () => {
     await expect(retry).toBeEnabled();
   });
 
+  test.describe("live panel", () => {
+    const healthy = [{ Service: "app", State: "running", Health: "healthy" }];
+    const sick = [{ Service: "app", State: "running", Health: "unhealthy" }];
+    test.use({
+      startOptions: {
+        stacks: ["web"],
+        stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "2" },
+        healthPoll: 1,
+        initialHealth: { web: healthy },
+      },
+    });
+
+    // UAZ13 — a snapshot rebuilds the panel behind the dialog; focus and the confirmed retry follow the new button.
+    test("UAZ13: the retry follows the button a snapshot rebuilt", async ({
+      page,
+      skipper,
+    }) => {
+      let refuse = () => {};
+      const answered = new Promise<void>((resolve) => (refuse = resolve));
+      await page.route("**/api/stacks/web/retry", async (route) => {
+        await answered;
+        await route.fulfill({ status: 409, body: "not held" });
+      });
+      await holdAChange(page, skipper);
+      const mark = () =>
+        retryBtn(page).evaluate((b) => b.setAttribute("data-e2e-mark", "1"));
+
+      await mark();
+      await retryBtn(page).click();
+      skipper.setStackHealth("web", sick);
+      await expect(retryBtn(page)).not.toHaveAttribute("data-e2e-mark", "1");
+      await page.keyboard.press("Escape");
+      await expect(retryBtn(page)).toBeFocused();
+
+      await mark();
+      await retryBtn(page).click();
+      skipper.setStackHealth("web", healthy);
+      await expect(retryBtn(page)).not.toHaveAttribute("data-e2e-mark", "1");
+      const width = (await retryBtn(page).boundingBox())!.width;
+      await confirmOk(page).click();
+
+      await expect(retryBtn(page)).toBeDisabled();
+      await expect(retryBtn(page)).toHaveText("Retrying…");
+      expect((await retryBtn(page).boundingBox())!.width).toBeCloseTo(width, 0);
+      refuse();
+      await expect(retryMsg(page)).not.toBeEmpty();
+      await expect(retryBtn(page)).toBeEnabled();
+    });
+  });
+
+  test.describe("with peers", () => {
+    test.use({
+      startOptions: {
+        stacks: ["web"],
+        stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "2" },
+        hostName: "host-a",
+        peers: [{ name: "host-b", reachable: false }],
+      },
+    });
+
+    // UAZ14 — with more than one host the lead says which one deploys.
+    test("UAZ14: the dialog names the host on a multi-host instance", async ({
+      page,
+      skipper,
+    }) => {
+      await holdAChange(page, skipper);
+      await retryBtn(page).click();
+      await expect(dialog(page).locator("p")).toContainText(
+        " to web on host-a again, ",
+      );
+    });
+  });
+
   test.describe("phone", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

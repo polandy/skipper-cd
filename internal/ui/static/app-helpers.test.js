@@ -2957,6 +2957,20 @@ describe('retryConfirm', () => {
     }
   });
 
+  test('a change that failed before it started promises no rollback under any policy', () => {
+    const point = 'If it fails before it starts again, nothing changes; after the third failed attempt the change is held.';
+    const backoff = { commit, attempts: 1, retry_at: '2026-12-23T12:00:00Z' };
+    for (const h2 of [backoff, { commit, attempts: 3 }]) {
+      for (const rollback of ['always', 'never', 'patch_only', undefined]) {
+        assert.deepEqual(h.retryConfirm({ name: 'web', held: h2, hooks, rollback }, '').points, [
+          oneHook,
+          point,
+          last,
+        ]);
+      }
+    }
+  });
+
   test('three hooks name the first and count the rest', () => {
     const entry = { name: 'web', held, hooks: { pre_deploy: ['./backup.sh', 'b', 'c'] } };
     assert.equal(
