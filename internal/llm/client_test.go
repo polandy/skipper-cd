@@ -41,6 +41,14 @@ func (r reply) do(*http.Request) (*http.Response, error) {
 
 const okBody = `{"message":{"role":"assistant","content":"{\"steps\":[]}"},"prompt_eval_count":120,"eval_count":7,"done":true}`
 
+// sentOnce fails unless exactly one request was sent: the client does not retry.
+func sentOnce(t *testing.T, doer *recordingDoer) {
+	t.Helper()
+	if len(doer.requests) != 1 {
+		t.Errorf("sent %d requests, want 1", len(doer.requests))
+	}
+}
+
 func chatRequest() Request {
 	return Request{
 		Messages: []Message{{Role: "system", Content: "be brief"}, {Role: "user", Content: "hello"}},
@@ -125,9 +133,14 @@ func TestChat_PostsJSONToTheChatAddress(t *testing.T) {
 }
 
 func TestChat_ReturnsContentAndTokenCounts(t *testing.T) {
-	answer, err := chat(t, &recordingDoer{answer: reply{http.StatusOK, okBody}.do})
+	doer := &recordingDoer{answer: reply{http.StatusOK, okBody}.do}
+	answer, err := chat(t, doer)
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
+	}
+	sentOnce(t, doer)
+	if deadline, ok := doer.requests[0].Context().Deadline(); ok {
+		t.Errorf("request has the deadline %v, want only the caller's context", deadline)
 	}
 	want := Answer{Content: `{"steps":[]}`, PromptTokens: 120, OutputTokens: 7}
 	if answer != want {
@@ -148,7 +161,9 @@ func TestChat_TransportErrorIsOffline(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := chat(t, &recordingDoer{answer: answer})
+			doer := &recordingDoer{answer: answer}
+			_, err := chat(t, doer)
+			sentOnce(t, doer)
 			if !errors.Is(err, ErrOffline) || !errors.Is(err, cause) {
 				t.Errorf("err = %v, want ErrOffline wrapping %v", err, cause)
 			}
@@ -197,7 +212,9 @@ func TestChat_CancelStopsTheRequest(t *testing.T) {
 }
 
 func TestChat_NotFoundIsNoModel(t *testing.T) {
-	_, err := chat(t, &recordingDoer{answer: reply{http.StatusNotFound, `{"error":"model not found"}`}.do})
+	doer := &recordingDoer{answer: reply{http.StatusNotFound, `{"error":"model not found"}`}.do}
+	_, err := chat(t, doer)
+	sentOnce(t, doer)
 	if !errors.Is(err, ErrNoModel) {
 		t.Errorf("err = %v, want ErrNoModel", err)
 	}
@@ -208,7 +225,9 @@ func TestChat_OtherStatusNamesIt(t *testing.T) {
 		http.StatusCreated:             "llm: server answered 201",
 		http.StatusInternalServerError: "llm: server answered 500",
 	} {
-		_, err := chat(t, &recordingDoer{answer: reply{status, okBody}.do})
+		doer := &recordingDoer{answer: reply{status, okBody}.do}
+		_, err := chat(t, doer)
+		sentOnce(t, doer)
 		if err == nil || err.Error() != want {
 			t.Errorf("status %d: err = %v, want %q", status, err, want)
 		}
