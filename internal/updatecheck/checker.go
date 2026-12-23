@@ -37,6 +37,17 @@ type Snapshot struct {
 	CheckedAt time.Time                           `json:"checked_at"`
 	// Failed lists, per stack, the services whose last check errored, with the time of their last good one (nil: none).
 	Failed map[string]map[string]*time.Time `json:"failed,omitempty"`
+	// Hidden lists, per stack and service, the newer tag a rule removed from the comparison.
+	Hidden map[string]map[string]HiddenUpdate `json:"hidden,omitempty"`
+}
+
+// HiddenUpdate is the newest newer tag a rule of the stack's update_check removed.
+type HiddenUpdate struct {
+	Tag string `json:"tag"`
+	// Rule is the update_check key that removed it.
+	Rule string `json:"rule"`
+	// Limit is the rule's value when it has one.
+	Limit string `json:"limit,omitempty"`
 }
 
 // addUpdate records a service's update.
@@ -56,6 +67,17 @@ func (s *Snapshot) addFailed(stack, service string, lastGood *time.Time) {
 		s.Failed[stack] = map[string]*time.Time{}
 	}
 	s.Failed[stack][service] = lastGood
+}
+
+// addHidden records what a rule removed for a service.
+func (s *Snapshot) addHidden(stack, service string, h HiddenUpdate) {
+	if s.Hidden == nil {
+		s.Hidden = map[string]map[string]HiddenUpdate{}
+	}
+	if s.Hidden[stack] == nil {
+		s.Hidden[stack] = map[string]HiddenUpdate{}
+	}
+	s.Hidden[stack][service] = h
 }
 
 // lastCheck is what was last published for a service's reference.
@@ -120,6 +142,10 @@ type Config struct {
 	Running func() map[string]map[string]string
 	// Include reports whether a stack takes part; nil includes all.
 	Include func(stack string) bool
+	// Candidates drops tags that must not count as an update for a service; nil keeps all.
+	Candidates func(stack, service string, tags []string) []string
+	// HiddenBy names the rule that removed tag for a service and the rule's value, if it has one; nil or an empty rule reports nothing.
+	HiddenBy func(stack, service, tag string) (rule, limit string)
 	// Notify receives each update's first appearance; nil disables. The Checker dedups.
 	Notify func(Alert)
 	// OnChange runs after every completed check; nil disables.
@@ -208,7 +234,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 		for _, service := range sortedKeys(running[stack]) {
 			ref := running[stack][service]
 			key := stack + "/" + service
-			upd, digest, tags, err := c.checkService(ctx, ref)
+			upd, hidden, digest, tags, err := c.checkService(ctx, stack, service, ref)
 			if err != nil {
 				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
@@ -222,6 +248,9 @@ func (c *Checker) RunOnce(ctx context.Context) {
 				snap.addFailed(stack, service, prev.goodAt)
 			} else {
 				last[key] = lastCheck{ref: ref, goodAt: &snap.CheckedAt, upd: upd}
+				if hidden != nil {
+					snap.addHidden(stack, service, *hidden)
+				}
 			}
 			if published := last[key].upd; published != nil {
 				snap.addUpdate(stack, service, *published)
@@ -303,23 +332,28 @@ func (c *Checker) adoptMajor(service string, facts []fact) bool {
 
 // checkService looks for newer tags, else a moved digest; nil means nothing found, and a major found stands beside an error.
 // tags is what the listing alone said, nil when unanswered; it survives a later error.
-func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, digest string, tags *ServiceUpdate, err error) {
+func (c *Checker) checkService(ctx context.Context, stack, service, ref string) (upd *ServiceUpdate, hidden *HiddenUpdate, digest string, tags *ServiceUpdate, err error) {
 	parsed, err := registry.ParseReference(ref)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, "", nil, err
 	}
 	result := ServiceUpdate{Running: parsed.Tag}
 
 	if _, versionShaped := imageref.ParseShape(parsed.Tag); versionShaped {
 		available, err := c.cfg.Registry.Tags(ctx, ref)
 		if err != nil {
-			return nil, "", nil, err
+			return nil, nil, "", nil, err
+		}
+		if c.cfg.Candidates != nil {
+			all := available
+			available = c.cfg.Candidates(stack, service, all)
+			hidden = c.hiddenUpdate(stack, service, parsed.Tag, all, available)
 		}
 		result.Latest = imageref.NewerTag(parsed.Tag, available)
 		result.InMajor = imageref.NewerTagInMajor(parsed.Tag, available)
 		if result.InMajor != "" {
 			result.Level = imageref.TagLevel(parsed.Tag, result.InMajor).String()
-			return &result, "", &result, nil
+			return &result, hidden, "", &result, nil
 		}
 		if result.Latest != "" {
 			result.Level = imageref.LevelMajor.String()
@@ -331,21 +365,37 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 
 	local, ok, err := c.localDigests(ctx, ref, parsed)
 	if err != nil {
-		return upd, "", tags, err
+		return upd, nil, "", tags, err
 	}
 	if !ok {
 		// No local digest (locally built, or no Outputter): no truthful claim about a rebuild.
-		return upd, "", tags, nil
+		return upd, hidden, "", tags, nil
 	}
 	upstream, err := c.cfg.Registry.ManifestDigest(ctx, ref)
 	if err != nil {
-		return upd, "", tags, err
+		return upd, nil, "", tags, err
 	}
 	if !slices.Contains(local, upstream) {
 		result.Rebuilt = true
-		return &result, upstream, tags, nil
+		return &result, hidden, upstream, tags, nil
 	}
-	return upd, "", tags, nil
+	return upd, hidden, "", tags, nil
+}
+
+// hiddenUpdate returns the tag the check would offer without the stack's rules but does not offer with them; nil when no rule removed one.
+func (c *Checker) hiddenUpdate(stack, service, running string, all, kept []string) *HiddenUpdate {
+	if c.cfg.HiddenBy == nil {
+		return nil
+	}
+	for _, tag := range []string{imageref.NewerTag(running, all), imageref.NewerTagInMajor(running, all)} {
+		if tag == "" || slices.Contains(kept, tag) {
+			continue
+		}
+		if rule, limit := c.cfg.HiddenBy(stack, service, tag); rule != "" {
+			return &HiddenUpdate{Tag: tag, Rule: rule, Limit: limit}
+		}
+	}
+	return nil
 }
 
 // localDigests returns the reference's own digest, else RepoDigests via inspect; ok=false when none exists.

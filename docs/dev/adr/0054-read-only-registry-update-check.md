@@ -107,8 +107,10 @@ update_check:
 
 Per-stack opt-out: `update_check: false` in the stack's overrides (for a stack
 whose floating tag is *meant* to lag, or whose registry is unreachable).
-Like `self_heal`/`autosync`/`rollback`, the toggle is runtime policy and is
-**not** part of `ConfigHash` — flipping it must not redeploy.
+A mapping, `update_check: {ignore: {<service>: [<tag>]}}`, leaves the check on
+and names exact tags that never count as an update for that service.
+Like `self_heal`/`autosync`/`rollback`, the setting is runtime policy and is
+**not** part of `ConfigHash`: changing it must not redeploy.
 
 Default **on**: the feature is read-only, spends no pull tokens, and the check
 interval is measured in hours. The one cost of the default is outbound
@@ -126,6 +128,10 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   the digest question failed, the fresh tags, even if they offer nothing newer,
   stand beside the last rebuild answer, and the next failed check keeps that
   published result. A kept result sends no notification, and it lives in memory only.
+- **Ignored tags**: a stack's `update_check.ignore` removes tags, per service,
+  before the comparison, so they neither show nor notify. The snapshot names,
+  per service, the newest newer tag a rule removed and the rule (`hidden`), so
+  that a rule is never silent.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.
