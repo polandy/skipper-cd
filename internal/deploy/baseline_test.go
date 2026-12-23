@@ -313,6 +313,7 @@ func runRollout(t *testing.T, d *Deployer, run stackRun) (*persistedState, error
 	}
 	state := newEmptyState()
 	state.recordBaseline("app", oldBaseline(), time.Time{})
+	state.recordRunningImages("app", serviceImageByName{"web": "nginx:1@0123456789ab"})
 	return state, d.rollout(context.Background(), run, compose, state)
 }
 
@@ -375,6 +376,9 @@ func TestRollout_UnhealthyCanaryBaseline(t *testing.T) {
 			}
 			if _, ok := state.Baselines["app"]; ok != tc.kept {
 				t.Errorf("baseline kept = %v, want %v", ok, tc.kept)
+			}
+			if b, ok := state.baselinesView()["app"]; ok != tc.kept || b.Partial {
+				t.Errorf("published baseline = %+v (%v), want the recorded one: %v", b, ok, tc.kept)
 			}
 		})
 	}
@@ -576,6 +580,50 @@ func TestDeployAllStacks_FailedVersionLeftRunningHasNoBaseline(t *testing.T) {
 	}
 	if got, ok := env.d.CurrentBaselines()["signal"]; ok {
 		t.Errorf("CurrentBaselines() has %+v, want none: signal:2 was left running", got)
+	}
+}
+
+// A changed file outside the clone fails without a new commit, so the commits alone do not tell the versions apart.
+func TestDeployAllStacks_FailedRollbackOfTheSameCommitHasNoBaseline(t *testing.T) {
+	envFile := filepath.Join(t.TempDir(), "host.env")
+	writeFile(t, envFile, "TAG=1\n")
+	env := newHeldEnv(t, config.Stack{Name: "signal", EnvFiles: []string{envFile}})
+	env.run("signal")
+	env.reader.files["abc123:"+env.composePath] = []byte(composeWithImage("signal:2"))
+	state := env.state()
+	state.recordRunningImages("signal", serviceImageByName{"app": "signal:2@0123456789ab"})
+	state.recordBaseline("signal", oldBaseline(), time.Time{})
+	if err := saveDeployState(env.stateDir, state); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, envFile, "TAG=2\n")
+	env.runner.failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "up") {
+			return errors.New("port is already allocated")
+		}
+		return nil
+	}
+	from := len(env.runner.calls)
+
+	env.run("signal")
+
+	if got := len(upsSince(env, from)); got != 2 {
+		t.Fatalf("up calls = %d, want the deploy and the failed rollback", got)
+	}
+	if h := env.state().Held["signal"]; h.Status != events.StatusFailed {
+		t.Fatalf("setup: held = %+v, want failed", h)
+	}
+	if got, ok := env.d.CurrentBaselines()["signal"]; ok {
+		t.Errorf("CurrentBaselines() has %+v, want none: neither up is known to have worked", got)
+	}
+
+	env.runner.failFn = nil
+	env.runner.outputFn = serveBaseline(nil)
+	writeFile(t, envFile, "TAG=1\n")
+	env.run("signal")
+
+	if got := env.d.CurrentBaselines()["signal"].Services; !reflect.DeepEqual(got, wantBaseline) {
+		t.Errorf("CurrentBaselines() after the revert = %+v, want %+v", got, wantBaseline)
 	}
 }
 
