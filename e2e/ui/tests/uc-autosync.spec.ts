@@ -699,8 +699,9 @@ test.describe('UC22: the banner fits narrow screens', () => {
           });
           expect(fit, view).toEqual({ page: 0, past: [] });
           if (viewport.width <= 700) {
-            const box = await resumeButton(page).boundingBox();
-            expect(box!.height).toBeGreaterThanOrEqual(44);
+            // Layout height: boundingBox() is off by a float error at a fractional y.
+            const height = await resumeButton(page).evaluate((el: HTMLElement) => el.offsetHeight);
+            expect(height).toBeGreaterThanOrEqual(44);
           }
         }
       });
