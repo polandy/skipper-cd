@@ -4096,6 +4096,83 @@ describe('stackStory', () => {
     ),
   );
 
+  const held = (extra) => ({ ...ok, held: hold(extra) });
+  check(
+    'held after start, stopped',
+    held(),
+    { health: health('stopped') },
+    heldAfterStart('Update failed. No container is running.'),
+  );
+  check(
+    'held after a failed rollback, stopped',
+    held({ status: 'rolled_back_unhealthy' }),
+    { health: health('stopped') },
+    heldAfterStart('Update failed, and the rollback did not bring the stack back to healthy.'),
+  );
+  check(
+    'held after start, resting on demand',
+    held(),
+    { health: health('stopped', [{ ...svc('app'), on_demand: true }]) },
+    heldAfterStart('Update failed, but the new version was left running and is healthy now.'),
+  );
+  check(
+    'held, never started, stopped',
+    held({ attempts: 3 }),
+    { health: health('stopped') },
+    says(
+      'The update could not start after 3 tries. Nothing was changed. No container is running.',
+      'The change in Git (commit abcdef0) is not live.',
+      RETRY_OR_REVERT,
+      'retry',
+    ),
+  );
+  check(
+    'rolled back and held, stopped',
+    held({ status: 'rolled_back' }),
+    { health: health('stopped') },
+    says(
+      'Update failed and was rolled back. No container is running.',
+      'The change in Git (commit abcdef0) is not live.',
+      FIX_PUSH,
+      'retry',
+    ),
+  );
+  check(
+    'retrying, stopped',
+    held({ attempts: 1, retry_at: retryAt }),
+    { health: health('stopped') },
+    says(
+      'The update could not start. skipper tries again at clock(2026-08-10T12:10:00.000Z) (try 2 of 3).',
+      'No container is running.',
+      'Nothing yet. If the third try fails, the change is held.',
+    ),
+  );
+
+  const exhausted = { ...ok, last_status: 'heal_exhausted', self_heal: true };
+  for (const [name, under, sentence] of [
+    ['healthy', health('healthy'), 'skipper gave up healing this stack. It is healthy now.'],
+    ['starting', health('starting'), 'skipper gave up healing this stack.'],
+    ['unknown health', undefined, 'skipper gave up healing this stack.'],
+  ]) {
+    check(
+      `gave up healing, ${name}`,
+      exhausted,
+      { health: under },
+      says(sentence, '', 'Open the logs.', 'logs'),
+    );
+  }
+  check(
+    'gave up healing, stopped',
+    exhausted,
+    { health: health('stopped') },
+    says(
+      'No container is running. skipper gave up healing it.',
+      'The app is down.',
+      'Start it on the host or push a change.',
+      'logs',
+    ),
+  );
+
   check(
     'retrying',
     { ...ok, held: hold({ attempts: 1, retry_at: retryAt }) },
@@ -4131,7 +4208,7 @@ describe('stackStory', () => {
 
   const COLLECTED = 'Pushes for this stack are collected, not deployed.';
   const pausedWithChange = says(
-    'Paused. 1 change is waiting since 2d ago.',
+    'Paused. 1 change is waiting, queued 2d ago.',
     COLLECTED,
     'Resume it to deploy the waiting change.',
     'resume',
