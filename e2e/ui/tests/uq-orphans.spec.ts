@@ -199,3 +199,58 @@ test("UQ3: a manually expanded orphan stays open across an orphan-data refresh",
   await expect(legacy).toContainText("Exited (0) 3 days ago");
   await expect(legacy).toHaveClass(/\bopen\b/);
 });
+
+// UQ5 — an orphaned project shows the command that removes it, as text; an unmanaged one shows none.
+test("UQ5: an orphaned project names its removal command, an unmanaged one none", async ({
+  page,
+  skipper,
+}) => {
+  skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+
+  const legacy = item(page, "legacy-cache");
+  await legacy.locator(".orphan-row").click();
+  const remove = legacy.locator('[data-testid="orphan-remove"]');
+  await expect(remove).toBeVisible();
+  await expect(remove.locator(".of-val")).toHaveText(
+    "docker compose -p legacy-cache down",
+  );
+  await expect(remove.locator(".of-note")).toHaveText(
+    "run it on the host; keeps volumes",
+  );
+  await expect(remove.locator("button, a")).toHaveCount(0);
+
+  const portainer = item(page, "portainer");
+  await portainer.locator(".orphan-row").click();
+  await expect(portainer.locator('[data-testid="orphan-cont"]')).toBeVisible();
+  await expect(portainer.locator('[data-testid="orphan-remove"]')).toHaveCount(
+    0,
+  );
+
+  // Nothing in the Stacks view may scroll sideways, so there is no allowlist.
+  for (const size of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(remove).toBeVisible();
+    const overflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      const past = Array.from(
+        document.querySelectorAll('[data-testid="stacks-view"] *'),
+      ).filter(
+        (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+      );
+      return {
+        page: root.scrollWidth - root.clientWidth,
+        past: past.map((el) => el.className),
+      };
+    });
+    expect(overflow, `${size.width}x${size.height}`).toEqual({
+      page: 0,
+      past: [],
+    });
+  }
+});

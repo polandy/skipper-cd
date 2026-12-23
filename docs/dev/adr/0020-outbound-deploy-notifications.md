@@ -91,12 +91,13 @@ sink from whatever consumers are configured:
 So notifications require neither `ui_enabled` nor a running browser. The sink
 stays a single `func(events.DeployEvent)`; it just calls more than one consumer.
 
-### Terminal events only, filterable, default = all terminal
+### Terminal events only, filterable, default = the five deploy outcomes
 
 The notifier only ever considers terminal statuses: `success`, `failed`,
-`rolled_back`. `deploying`, `skipped` and `queued` are never delivered (noise).
-Each target declares which of the three it wants via `on:`; the **default is all
-three (`[failed, success, rolled_back]`)** — a plain target reports every
+`rolled_back`, `rolled_back_unhealthy` (ADR-0022), `heal_exhausted` (ADR-0029)
+and the opt-in `removed` (ADR-0036). `deploying`, `skipped` and `queued` are
+never delivered (noise). Each target declares which of the six it wants via
+`on:`; the **default is all but `removed`** — a plain target reports every
 completed deploy, and a quieter target opts down to `[failed, rolled_back]`.
 
 ### Fire-and-forget, bounded, never on the deploy path
@@ -226,12 +227,7 @@ blocking. `config` tests cover validation of the new section, including the
 `signal`-only `number`/`recipients` rules. No real network, matching the repo's
 fake-based convention.
 
-## The terminal set has grown; it has one authority
-
-This ADR names three statuses (`success`, `failed`, `rolled_back`) and calls the
-default "all three". `rolled_back_unhealthy` (ADR-0022) and `heal_exhausted`
-(ADR-0029) belong to the set too, so the default is five. `removed` (ADR-0036)
-is notifiable only for a target whose `on:` lists it.
+## The terminal set has one authority
 
 The `heal_exhausted` addition was only half-wired, and the shape of the gap is
 the point. `heal_exhausted` was added to the config vocabulary (`NotifyOnHealExhausted`, in
