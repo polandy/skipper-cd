@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -426,6 +427,64 @@ func TestRunOnce_FailedRebuildCheckKeepsTheLastRebuildBesideTheFreshMajor(t *tes
 	}
 	if !slices.Equal(alerts, wantAlerts) {
 		t.Errorf("alerts = %+v, want %+v", alerts, wantAlerts)
+	}
+}
+
+// What a half-failed check published must survive the next failed one.
+func TestRunOnce_FailedCheckKeepsWhatTheHalfFailedOnePublished(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	for name, hadGoodCheck := range map[string]bool{"after a good check": true, "with no good check": false} {
+		t.Run(name, func(t *testing.T) {
+			reg := &fakeRegistry{tags: map[string][]string{ref: {"16", "17"}}, digests: map[string]string{ref: "sha256:old"}}
+			c := New(testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{}))
+			if hadGoodCheck {
+				c.RunOnce(context.Background())
+			}
+			reg.tags[ref] = []string{"16", "18"}
+			reg.digests = nil
+			c.RunOnce(context.Background())
+			reg.err = errors.New("registry unreachable")
+			c.RunOnce(context.Background())
+
+			want := ServiceUpdate{Running: "16", Latest: "18", Level: "major"}
+			if got := c.Snapshot().Stacks["db"]["postgres"]; got != want {
+				t.Errorf("update = %+v, want %+v", got, want)
+			}
+			at, listed := c.Snapshot().Failed["db"]["postgres"]
+			if !listed || (at != nil) != hadGoodCheck {
+				t.Errorf("last good check = %v (listed %v), had one: %v", at, listed, hadGoodCheck)
+			}
+		})
+	}
+}
+
+// Listed tags win even when they offer nothing: a withdrawn tag must not come back.
+func TestRunOnce_HalfFailedCheckDropsAWithdrawnTag(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	tests := []struct {
+		name, firstDigest string
+		want              map[string]ServiceUpdate
+	}{
+		{"nothing left to say", "sha256:old", nil},
+		{"the rebuild stays", "sha256:new", map[string]ServiceUpdate{"postgres": {Running: "16", Rebuilt: true}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reg := &fakeRegistry{tags: map[string][]string{ref: {"16", "17"}}, digests: map[string]string{ref: tt.firstDigest}}
+			c := New(testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{}))
+			c.RunOnce(context.Background())
+
+			reg.tags[ref] = []string{"16"}
+			reg.digests = nil
+			c.RunOnce(context.Background())
+
+			if got := c.Snapshot().Stacks["db"]; !maps.Equal(got, tt.want) {
+				t.Errorf("updates = %+v, want %+v", got, tt.want)
+			}
+			if _, listed := c.Snapshot().Failed["db"]["postgres"]; !listed {
+				t.Errorf("failed = %v, want the service listed", c.Snapshot().Failed)
+			}
+		})
 	}
 }
 
