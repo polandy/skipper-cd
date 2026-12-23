@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -424,6 +425,75 @@ func TestNotify_RebuildAndMajorAlertOnceEachAcrossAnOutage(t *testing.T) {
 	}
 	if !slices.Equal(alerts, want) {
 		t.Errorf("alerts = %+v, want %+v", alerts, want)
+	}
+}
+
+// A rebuild check that fails must not take the major version found before it down with it.
+func TestRunOnce_FailedRebuildCheckKeepsTheMajor(t *testing.T) {
+	const ref = "postgres:16.4@40c2d6f1d8f0"
+	inspectable := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `["postgres@sha256:old"]`}}
+	tests := []struct {
+		name      string
+		digests   map[string]string // none: ManifestDigest fails
+		outputter *fakeInspector
+		wantLog   string
+	}{
+		{"manifest digest fails", nil, inspectable, "no digest for " + ref},
+		{"inspect fails", nil, &fakeInspector{}, "no such image: 40c2d6f1d8f0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "update-check.yaml")
+			writeState(t, path, "notified:\n  db/postgres: digest:sha256:seen\n")
+			reg := &fakeRegistry{tags: map[string][]string{ref: {"17.2"}}, digests: tt.digests}
+			var alerts []Alert
+			cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, tt.outputter)
+			cfg.StatePath = path
+			cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+			c := New(cfg)
+			logs := captureLogs(t)
+
+			c.RunOnce(context.Background())
+			c.RunOnce(context.Background())
+
+			want := ServiceUpdate{Running: "16.4", Latest: "17.2", Level: "major"}
+			if got := c.Snapshot().Stacks["db"]["postgres"]; got != want {
+				t.Errorf("update = %+v, want %+v", got, want)
+			}
+			if want := (Alert{Stack: "db", Service: "postgres", Running: "16.4", Latest: "17.2"}); len(alerts) != 1 || alerts[0] != want {
+				t.Errorf("alerts = %+v, want only %+v", alerts, want)
+			}
+			if !strings.Contains(logs.String(), tt.wantLog) {
+				t.Errorf("log = %q, want it to name %q", logs.String(), tt.wantLog)
+			}
+			got := loadNotified(path)
+			if len(got) != 2 || got["db/postgres"] != "digest:sha256:seen" || got["db/postgres#major"] != "tag:17.2" {
+				t.Errorf("persisted dedup = %v", got)
+			}
+		})
+	}
+}
+
+// The upgrade case: a standing major alone, recorded under the plain key, sends nothing.
+func TestNotify_OnlyMajorRecordedUnderTheServiceKeyMovesSilently(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "update-check.yaml")
+	writeState(t, path, "notified:\n  db/postgres: tag:17.2\n")
+	const ref = "postgres:16.4"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"17.2"}}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Outputter = nil
+	cfg.StatePath = path
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+
+	New(cfg).RunOnce(context.Background())
+
+	if len(alerts) != 0 {
+		t.Errorf("alerts = %+v, want none", alerts)
+	}
+	got := loadNotified(path)
+	if len(got) != 1 || got["db/postgres#major"] != "tag:17.2" {
+		t.Errorf("persisted dedup = %v", got)
 	}
 }
 
