@@ -41,10 +41,38 @@ stacks:
   deliberate `sh -c` in the codebase; it is documented as such next to the
   config reference.
 - Hook environment = the stack's deploy env (Invariant 6 precedence:
-  `env_files` > `vars_file` > `os.Environ()`), plus two injected variables so a
+  `env_files` > `vars_file` > `os.Environ()`), plus six injected variables so a
   single shared backup script can branch on context:
   - `SKIPPER_STACK` — the stack name.
   - `SKIPPER_HOOK` — `pre_deploy` or `post_deploy`.
+  - `SKIPPER_COMMIT` — HEAD of the synced clone; empty when it cannot be read.
+  - `SKIPPER_CHANGE_KINDS` — the distinct change kinds of the changed files,
+    sorted, comma-separated.
+  - `SKIPPER_IMAGE_CHANGES` — one `service=old->new` line per changed `image:`,
+    sorted by service; references as written in the compose file.
+  - `SKIPPER_UPDATE_LEVEL` — the largest image step (`imageref.Compare`), empty
+    when no image can change. A backup script skips on empty, so it is
+    `unclassifiable` whenever an image can move unseen:
+    - the compose file does not parse, or has `build:`, `include:`, `extends:`
+      or `$` in an `image:` — whatever changed, since an unhashed `.env` can move
+      a tag;
+    - the compose file changed and the previously deployed one had any of those,
+      or cannot be read;
+    - an `image:` changed, so skipper pulls, and a pulled service has a
+      non-version tag and no digest;
+    - a failed or still-starting version may be running (`possibly_running` in
+      `state.yaml`, ADR-0078), so the recorded images are not what gets replaced;
+    - a changed `image:` line that `imageref.Compare` reads as no step (another
+      digest algorithm).
+
+    Accepted limits, not counted: a version tag that moves within itself
+    (`postgres:16`); a compose `pull_policy` that refreshes images; a floating
+    tag another stack's pull already moved locally (an env-only deploy recreates
+    on the new image with an empty level); a changed source of a `type: image`
+    volume.
+
+  The last four are set for both phases with the same value, after the env files,
+  so none of those can override them; compose calls do not get them.
 - Working directory = the stack's effective project directory
   (`--project-directory` when set, else the compose file's dir — the same
   `stackRun.effectiveProjectDir()` every compose call uses).
@@ -125,7 +153,9 @@ test can still reach a service that is about to be stopped.
   []string) error` — called at the two points in the sequence (timeout is read
   from `run.stack.Hooks`). No new package; hooks are meaningless outside a
   deploy. It builds the env via the shared `stackRun.resolveEnv` (base env +
-  env_files, Invariant 6) then appends `SKIPPER_STACK` + `SKIPPER_HOOK`, and
+  env_files, Invariant 6) then appends `SKIPPER_STACK` + `SKIPPER_HOOK` and
+  the deploy description from `internal/deploy/hookcontext.go` (the source of the
+  other four variables), and
   shells each command via `runner.Run(ctx, run.effectiveProjectDir(), env, "sh",
   "-c", cmd)`, stopping at the first non-nil error and wrapping it with the phase
   and command index.
