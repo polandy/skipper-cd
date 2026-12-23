@@ -809,7 +809,7 @@ func TestCheckService_ErrorAndSkipPaths(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := New(Config{Registry: tt.registry, Outputter: tt.outputter})
 
-			upd, _, err := c.checkService(context.Background(), tt.ref)
+			upd, _, _, err := c.checkService(context.Background(), tt.ref)
 
 			if got := len(tt.registry.tagCalls); got != tt.wantTagCalls {
 				t.Errorf("checkService(%q) listed tags %d times, want %d", tt.ref, got, tt.wantTagCalls)

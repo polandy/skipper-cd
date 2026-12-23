@@ -122,8 +122,9 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   result while the same image runs, lists the service under `failed` with the
   time of its last good check, and logs the reason; it never blocks anything.
   Dropping the result would read as "up to date". When the tags were listed but
-  the digest question failed, the fresh tags stand beside the last rebuild
-  answer. A kept result sends no notification, and it lives in memory only.
+  the digest question failed, the fresh tags, even if they offer nothing newer,
+  stand beside the last rebuild answer, and the next failed check keeps that
+  published result. A kept result sends no notification, and it lives in memory only.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.

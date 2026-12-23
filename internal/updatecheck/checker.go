@@ -58,20 +58,23 @@ func (s *Snapshot) addFailed(stack, service string, lastGood *time.Time) {
 	s.Failed[stack][service] = lastGood
 }
 
-// goodCheck is a service's last check that did not error; upd is nil when it found nothing.
-type goodCheck struct {
-	ref string
-	at  time.Time
-	upd *ServiceUpdate
+// lastCheck is what was last published for a service's reference.
+type lastCheck struct {
+	ref    string
+	goodAt *time.Time // nil: no check of ref ever succeeded
+	upd    *ServiceUpdate
 }
 
-// despite returns what to publish when a later check errored; partial is what that check still found, or nil.
-func (g goodCheck) despite(partial *ServiceUpdate) *ServiceUpdate {
-	if partial == nil {
-		return g.upd
+// despite returns what to publish when a later check errored; tags is what the listing said, nil if unanswered.
+func (l lastCheck) despite(tags *ServiceUpdate) *ServiceUpdate {
+	if tags == nil {
+		return l.upd
 	}
-	merged := *partial
-	merged.Rebuilt = g.upd != nil && g.upd.Rebuilt
+	merged := *tags
+	merged.Rebuilt = l.upd != nil && l.upd.Rebuilt
+	if merged.Latest == "" && !merged.Rebuilt {
+		return nil
+	}
 	return &merged
 }
 
@@ -134,8 +137,8 @@ type Checker struct {
 	snapshot atomic.Pointer[Snapshot]
 	notified map[string]string // "stack/service" → advertised identity already alerted
 
-	// lastGood holds each service's last good check, by "stack/service"; in memory only.
-	lastGood map[string]goodCheck
+	// last holds each service's lastCheck, by "stack/service"; in memory only.
+	last map[string]lastCheck
 
 	// lastRunning is what the previous check ran over, for RunOnceIfChanged.
 	lastRunning map[string]map[string]string
@@ -188,7 +191,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	defer c.runMu.Unlock()
 	snap := &Snapshot{Stacks: map[string]map[string]ServiceUpdate{}, CheckedAt: c.cfg.Now()}
 	failed := map[string]bool{} // "stack/service" whose check errored — its dedup records stay
-	good := map[string]goodCheck{}
+	last := map[string]lastCheck{}
 	standing := map[string]bool{} // dedup keys this check confirmed
 	changed := false
 
@@ -205,26 +208,23 @@ func (c *Checker) RunOnce(ctx context.Context) {
 		for _, service := range sortedKeys(running[stack]) {
 			ref := running[stack][service]
 			key := stack + "/" + service
-			upd, digest, err := c.checkService(ctx, ref)
+			upd, digest, tags, err := c.checkService(ctx, ref)
 			if err != nil {
 				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
 				failed[key] = true
-				var lastAt *time.Time
-				published := upd
-				if last, ok := c.lastGood[key]; ok && last.ref == ref { // another image's result says nothing
-					good[key] = last
-					lastAt, published = &last.at, last.despite(upd)
+				prev := c.last[key]
+				if prev.ref != ref { // another image's result says nothing
+					prev = lastCheck{ref: ref}
 				}
-				snap.addFailed(stack, service, lastAt)
-				if published != nil {
-					snap.addUpdate(stack, service, *published)
-				}
+				prev.upd = prev.despite(tags)
+				last[key] = prev
+				snap.addFailed(stack, service, prev.goodAt)
 			} else {
-				good[key] = goodCheck{ref: ref, at: snap.CheckedAt, upd: upd}
-				if upd != nil {
-					snap.addUpdate(stack, service, *upd)
-				}
+				last[key] = lastCheck{ref: ref, goodAt: &snap.CheckedAt, upd: upd}
+			}
+			if published := last[key].upd; published != nil {
+				snap.addUpdate(stack, service, *published)
 			}
 			// Only what this check found is announced; a kept result never is.
 			if upd == nil {
@@ -259,7 +259,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	if changed {
 		saveNotified(c.cfg.StatePath, c.notified)
 	}
-	c.lastGood = good
+	c.last = last
 	c.snapshot.Store(snap)
 	if c.cfg.OnChange != nil {
 		c.cfg.OnChange()
@@ -302,47 +302,50 @@ func (c *Checker) adoptMajor(service string, facts []fact) bool {
 }
 
 // checkService looks for newer tags, else a moved digest; nil means nothing found, and a major found stands beside an error.
-func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, digest string, err error) {
+// tags is what the listing alone said, nil when unanswered; it survives a later error.
+func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, digest string, tags *ServiceUpdate, err error) {
 	parsed, err := registry.ParseReference(ref)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	result := ServiceUpdate{Running: parsed.Tag}
 
 	if _, versionShaped := imageref.ParseShape(parsed.Tag); versionShaped {
-		tags, err := c.cfg.Registry.Tags(ctx, ref)
+		available, err := c.cfg.Registry.Tags(ctx, ref)
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
-		result.Latest = imageref.NewerTag(parsed.Tag, tags)
-		result.InMajor = imageref.NewerTagInMajor(parsed.Tag, tags)
+		result.Latest = imageref.NewerTag(parsed.Tag, available)
+		result.InMajor = imageref.NewerTagInMajor(parsed.Tag, available)
 		if result.InMajor != "" {
 			result.Level = imageref.TagLevel(parsed.Tag, result.InMajor).String()
-			return &result, "", nil
+			return &result, "", &result, nil
 		}
 		if result.Latest != "" {
 			result.Level = imageref.LevelMajor.String()
 			upd = &result // a major version does not answer whether the running tag was rebuilt
 		}
+		listing := result // copied: a rebuild answer changes result
+		tags = &listing
 	}
 
 	local, ok, err := c.localDigests(ctx, ref, parsed)
 	if err != nil {
-		return upd, "", err
+		return upd, "", tags, err
 	}
 	if !ok {
 		// No local digest (locally built, or no Outputter): no truthful claim about a rebuild.
-		return upd, "", nil
+		return upd, "", tags, nil
 	}
 	upstream, err := c.cfg.Registry.ManifestDigest(ctx, ref)
 	if err != nil {
-		return upd, "", err
+		return upd, "", tags, err
 	}
 	if !slices.Contains(local, upstream) {
 		result.Rebuilt = true
-		return &result, upstream, nil
+		return &result, upstream, tags, nil
 	}
-	return upd, "", nil
+	return upd, "", tags, nil
 }
 
 // localDigests returns the reference's own digest, else RepoDigests via inspect; ok=false when none exists.
