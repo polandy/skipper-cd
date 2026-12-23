@@ -43,6 +43,8 @@ type StackHealth struct {
 // Snapshot is the health of every polled stack, published to the UI.
 type Snapshot struct {
 	Stacks map[string]StackHealth `json:"stacks"`
+	// Stale marks a replayed snapshot that a refresh will replace.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // StackRef mirrors how the deploy path invokes compose (Invariant 1); OnDemand containers classify as stopped.
@@ -141,6 +143,11 @@ func (p *Poller) PollIfStale() {
 		return
 	}
 	p.Poll()
+}
+
+// Replay is the snapshot for a connecting client.
+func (p *Poller) Replay() Snapshot {
+	return p.Current()
 }
 
 // Current returns the latest snapshot; safe for concurrent use.

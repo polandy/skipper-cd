@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ4, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
+// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ7, ADR-0027 extension). See docs/dev/e2e-tests.md §4.26.
 // Both read attentionStacks() over the live health snapshot (`healthPoll: 1`, ps output scripted via the stub); hidden when nothing is unhealthy, so no baseline changes.
 
 const beacon = (page: Page) => page.locator('[data-testid="health-beacon"]');
@@ -211,5 +211,41 @@ test.describe('Maske Z: roster order after a reload', () => {
     await expect(omega(page)).toHaveAttribute('data-health', 'unhealthy');
     await expect(rows(page).nth(0)).toHaveAttribute('data-stack', 'alpha');
     await expect(rows(page).nth(2)).toHaveAttribute('data-stack', 'omega');
+  });
+});
+
+// UZ7 — after an idle period the server replays a stale health snapshot first; the one re-sort must wait for the fresh one.
+test.describe('Maske Z: roster order after an idle period', () => {
+  test.use({ startOptions: { stacks: ['alpha', 'mid', 'omega'] } });
+
+  test('UZ7: a stale replayed health snapshot does not use up the sort', async ({ page, skipper }) => {
+    const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+    const health = (unhealthy: string) => ({
+      stacks: Object.fromEntries(
+        ['alpha', 'mid', 'omega'].map((s) => [s, { status: s === unhealthy ? 'unhealthy' : 'healthy' }]),
+      ),
+    });
+    // The whole stream is scripted, so the order of the two snapshots is fixed; the long retry stops a replay.
+    await page.route('**/api/events', (route) =>
+      route.fulfill({
+        contentType: 'text/event-stream',
+        body:
+          'retry: 3600000\n\n' +
+          event('stacks', { roster: [{ name: 'alpha' }, { name: 'mid' }, { name: 'omega' }] }) +
+          event('health', { ...health('mid'), stale: true }) +
+          event('health', health('omega')),
+      }),
+    );
+    // A view switch would re-render, so the page starts on Stacks.
+    await page.addInitScript(() => localStorage.setItem('activeView', 'stacks'));
+    await page.goto(`${skipper.baseURL}/`);
+
+    const rows = page.locator('[data-testid="roster-row"]');
+    await expect(page.locator('[data-testid="roster-row"][data-stack="omega"]')).toHaveAttribute(
+      'data-health',
+      'unhealthy',
+    );
+    await expect(rows.nth(0)).toHaveAttribute('data-stack', 'omega');
+    await expect(rows.nth(1)).toHaveAttribute('data-stack', 'alpha');
   });
 });
