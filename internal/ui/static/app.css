@@ -2831,6 +2831,27 @@
     [data-notice="tour"] { display: none; }
   }
 
+  /* Below 360px (UI_SPEC §Responsive). */
+  @media (max-width: 359px) {
+    header { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+    .status-area { gap: var(--sp-2); margin-left: auto; }
+    .update-badge .ub-icon { display: none; }
+    .deploy-status.active .ds-count:not(:empty) { display: none; }
+    /* With every control lit the row has no room for the logo and needs tighter controls. */
+    .brand { display: none; }
+    .view-toggle button { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+    .view-options-btn { margin-left: 0; padding: 0 var(--sp-2); }
+    .health-beacon, .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+    .hosts-btn, .autosync-btn { gap: var(--sp-2); }
+    .pending-count { gap: var(--sp-1); padding-left: var(--sp-2); padding-right: var(--sp-2); }
+
+    .detail-side .dp-head .btn[data-action="close"] { position: absolute; top: calc(var(--sp-5) + var(--safe-top)); right: var(--sp-5); }
+    /* 44px close button (sp-8 + sp-6) plus one step. */
+    .detail-side .dp-title { padding-right: calc(var(--sp-8) + var(--sp-6) + var(--sp-4)); }
+    .detail-side .dp-name { white-space: normal; overflow-wrap: anywhere; }
+    .health-panel .health-panel-head { flex-wrap: wrap; }
+  }
+
   /* Container logs (ADR-0037): live `docker compose logs` panel, per stack or container, one open at a time; the skipper Logs view reuses its wrap/search/fullscreen affordances. */
   .clog-hide { display: none !important; }
 
