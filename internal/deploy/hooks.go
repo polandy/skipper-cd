@@ -25,6 +25,7 @@ func (d *Deployer) runHooks(ctx context.Context, run stackRun, phase string, cmd
 		return err
 	}
 	env = append(env, "SKIPPER_STACK="+run.stack.Name, "SKIPPER_HOOK="+phase)
+	env = append(env, run.hookEnv...)
 	ctx = command.WithStack(ctx, run.stack.Name) // attribute hook output to the stack in the log
 	timeout := time.Duration(run.stack.Hooks.TimeoutSeconds) * time.Second
 	defer d.publishHookRun(HookRun{}) // clear the indicator when the phase finishes, pass or fail

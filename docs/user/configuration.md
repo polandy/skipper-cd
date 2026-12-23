@@ -452,12 +452,39 @@ stacks:
       timeout_seconds: 120   # optional; per-hook, capped by command_timeout_seconds
 ```
 
-- Each entry is one `sh -c` command line, run in order. Env = the stack's deploy environment plus `SKIPPER_STACK` and `SKIPPER_HOOK` (`pre_deploy`/`post_deploy`); working directory = the stack's project directory.
+- Each entry is one `sh -c` command line, run in order. Env = the stack's deploy environment plus the variables below; working directory = the stack's project directory.
 - `pre_deploy` runs **before any container is touched** — the old version is still up, so a `docker exec … pg_dump` backs up the running old version. A failing `pre_deploy` hook aborts the deploy before pull/up, with no rollback (nothing changed); the next sync retries. On a stack's first-ever deploy there is nothing to back up yet — guard the command if that matters.
 - `post_deploy` runs after a successful `up` (and health gate). A failing `post_deploy` hook **rolls the deploy back** to the previous version, exactly like a `deploy_health_check` failure — even without a `deploy_health_check` set.
 - Hooks are **not** hash-tracked: editing a hook does not trigger a redeploy; it takes effect on the stack's next deploy. (A hook that runs a script under a `watch_dirs` entry still redeploys when that script changes.)
 - Hooks run only when the stack actually deploys — never on a skip, a self-heal, or a rollback.
 - `timeout_seconds` bounds each hook; `command_timeout_seconds` is the hard ceiling (a larger value has no effect — and logs a startup warning). For a backup slower than that, raise `command_timeout_seconds`. A hook that runs out of time is killed with everything it started on the host, except a process that moved to its own process group (`setsid`, a daemon) and a background child that outlives the hook's shell. A process inside a container (`docker exec …`) keeps running, so give that command its own limit: `docker exec db timeout 240 pg_dump …`.
+
+skipper sets these for every hook, possibly to the empty string. All but `SKIPPER_HOOK` have the same value before and after the deploy. They override a variable of the same name from an env file.
+
+| Variable | Value |
+|---|---|
+| `SKIPPER_STACK` | The stack name. |
+| `SKIPPER_HOOK` | `pre_deploy` or `post_deploy`. |
+| `SKIPPER_COMMIT` | The commit being deployed (HEAD of the synced clone). Empty when it cannot be read. |
+| `SKIPPER_CHANGE_KINDS` | What changed, sorted and comma-separated: `build`, `compose`, `config`, `env`, `vars`, `watch`. |
+| `SKIPPER_IMAGE_CHANGES` | One `service=old->new` line per changed `image:`, sorted by service. `old` is empty for a new service, `new` for a removed one. |
+| `SKIPPER_UPDATE_LEVEL` | The largest image step: `digest`, `patch`, `minor`, `major` or `unclassifiable`. Empty when no image can change. |
+
+- References are the ones written in the compose file, so for an image such as `app:${TAG}` a new value of `TAG` does not appear in `SKIPPER_IMAGE_CHANGES`.
+- An empty `SKIPPER_UPDATE_LEVEL` means no image can change, so a backup script may skip (limits below).
+- `SKIPPER_UPDATE_LEVEL` is `unclassifiable` whenever an image could change unseen:
+  - on a first deploy;
+  - when the compose file does not parse, or has `build:`, `include:`, `extends:` or a `$` in an `image:`, on every deploy, whatever changed;
+  - when the compose file changed and the previously deployed one had any of those, or cannot be read;
+  - when an `image:` changed and a pulled service has a tag that is not a version (`latest`, no tag) and no digest;
+  - when a failed or still-starting version may be running, for example after a failure with `rollback: false`;
+  - when an `image:` line changed in a way that names no version step, such as another digest algorithm.
+- Not counted:
+  - a version tag such as `postgres:16` that a pull moves to a newer release;
+  - images refreshed by a `pull_policy` such as `always`;
+  - a floating tag that another stack's pull already moved on this host: a deploy of only an env file recreates the container on the new image, with an empty level;
+  - a changed source of a `type: image` volume.
+- `SKIPPER_IMAGE_CHANGES` holds newlines and can hold shell characters from the compose file: quote it (`"$SKIPPER_IMAGE_CHANGES"`) and never `eval` it.
 
 In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Deploys and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
 
