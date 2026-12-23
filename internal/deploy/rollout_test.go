@@ -262,8 +262,8 @@ func TestRollService_CancelledRunStillRemovesStrayCanary(t *testing.T) {
 	}
 	runner.errOnCommand = "--no-recreate"
 
-	if err := d.rollService(ctx, run, "web", time.Second); err == nil {
-		t.Fatal("expected the canary start failure to be returned")
+	if err := d.rollService(ctx, run, "web", time.Second); err == nil || !strings.Contains(err.Error(), `start canary for "web"`) {
+		t.Fatalf("err = %v, want it to contain %q", err, `start canary for "web"`)
 	}
 	if !dockerArgvContains(runner.calls, "stop", "--", "new1") || !dockerArgvContains(runner.calls, "rm", "--", "new1") {
 		t.Errorf("stray canary new1 must be removed despite the cancelled run; docker calls=%v", dockerArgv(runner.calls))
@@ -598,8 +598,8 @@ func TestRollout_CanaryFailureWrapsErrRolledBack(t *testing.T) {
 
 func TestRollout_NilComposeFails(t *testing.T) {
 	d, _, run := rolloutSetup(t, rolloutCompose)
-	if err := d.rollout(context.Background(), run, nil, newEmptyState()); err == nil {
-		t.Fatal("rollout must fail when the compose file could not be parsed")
+	if err := d.rollout(context.Background(), run, nil, newEmptyState()); err == nil || !strings.Contains(err.Error(), "compose file could not be parsed") {
+		t.Fatalf("err = %v, want it to contain %q", err, "compose file could not be parsed")
 	}
 }
 

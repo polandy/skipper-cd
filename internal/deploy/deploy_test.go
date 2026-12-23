@@ -160,8 +160,8 @@ func TestDeployStack_FailsOnPullError(t *testing.T) {
 	state := newEmptyState()
 
 	err := d.deployStackIfChanged(context.Background(), stack, baseDir, "", nil, state)
-	if err == nil {
-		t.Fatal("expected error when docker compose pull fails")
+	if err == nil || !strings.Contains(err.Error(), "docker compose pull: simulated error for command: pull") {
+		t.Fatalf("err = %v, want it to contain %q", err, "docker compose pull: simulated error for command: pull")
 	}
 
 	if state.Stacks["gitea"] != nil {
@@ -734,8 +734,8 @@ func TestHealth_ReportsFailedSync(t *testing.T) {
 
 	d.SyncAndDeployAll(context.Background(), cfg)
 
-	if err := d.Health(); err == nil {
-		t.Error("expected Health to report the sync failure")
+	if err := d.Health(); !errors.Is(err, syncer.err) {
+		t.Errorf("err = %v, want syncer.err", err)
 	}
 }
 
@@ -745,8 +745,8 @@ func TestHealth_RecoversAfterSuccessfulRun(t *testing.T) {
 	cfg := &config.Config{RepoURL: "ssh://git@example.com/repo.git", StacksBaseDir: t.TempDir()}
 
 	d.SyncAndDeployAll(context.Background(), cfg)
-	if err := d.Health(); err == nil {
-		t.Fatal("expected Health to report the sync failure")
+	if err := d.Health(); !errors.Is(err, syncer.err) {
+		t.Fatalf("err = %v, want syncer.err", err)
 	}
 
 	syncer.err = nil
@@ -1072,8 +1072,8 @@ func TestSyncAndDeployAll_AbortsAfterSyncAttemptsExhausted(t *testing.T) {
 	if len(runner.calls) != 0 {
 		t.Errorf("expected no commands after a failed sync, got %v", runner.calls)
 	}
-	if err := d.Health(); err == nil {
-		t.Error("expected Health to report the exhausted sync")
+	if err := d.Health(); !errors.Is(err, syncer.err) {
+		t.Errorf("err = %v, want syncer.err", err)
 	}
 }
 
