@@ -1139,6 +1139,10 @@
     .clog-head .btn[data-size="sm"], .clog-head .clog-tail button, .clog-head .clog-live { min-width: 44px; min-height: 44px; }
     .clog-head .clog-live { justify-content: center; }
     .clog-chip[data-chip] { min-height: 44px; }
+    /* By id, to win over the Stacks bar rules further down. */
+    #roster-bar .stack-filter, #roster-bar select, #roster-bar .stack-filter-clear { min-height: 44px; }
+    #roster-bar .stack-filter-clear { min-width: 44px; right: 0; }
+    #roster-bar .stack-filter:not(:placeholder-shown) { padding-right: calc(var(--sp-8) + var(--sp-7)); }
   }
 
   /* Landing flash: a temporary pulse on the row a jump lands on, leaving no persistent state. */
@@ -2117,11 +2121,6 @@
     .roster-bar .stack-filter, .roster-sort select { min-height: 40px; }
     /* The chips flow on beside the sort select instead of stacking in the room left of it. */
     .roster-bar #roster-chips:not(:empty) { display: contents; }
-  }
-  @media (pointer: coarse) {
-    .roster-bar .stack-filter, .roster-sort select, .roster-bar .stack-filter-clear { min-height: 44px; }
-    .roster-bar .stack-filter-clear { min-width: 44px; right: 0; }
-    .roster-bar .stack-filter:not(:placeholder-shown) { padding-right: calc(var(--sp-8) + var(--sp-7)); }
   }
   @media (max-width: 400px) {
     #roster-filter::placeholder { font-size: var(--fs-xs); }
