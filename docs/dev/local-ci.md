@@ -40,8 +40,8 @@ The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-
 `make check-doc-links` (`scripts/check-doc-links.mjs`, part of `make test` and of the `test` CI job) fails on a broken local link in any markdown file git does not ignore, outside `vendor/` and `node_modules/`, and names file, line and link. It runs its own tests first.
 
 - Checked: inline links, images, reference definitions, `href`/`src` attributes, and `https://github.com/polandy/skipper-cd/blob|tree/main/…` URLs. The target must be a file or directory in the repository.
-- A `#anchor` on a markdown target must match a heading or an `id`/`name` attribute: MkDocs slugs under `docs/user/`, GitHub slugs elsewhere.
-- Not checked: other URLs (no network), links in code and HTML comments, and the generated `docs/user/assets/screenshots/`.
+- A `#anchor` on a markdown target must match a heading or an `id`/`name` attribute: MkDocs slugs under `docs/user/` (no `{#id}`, `attr_list` is off), GitHub slugs elsewhere. A line anchor (`#L10`) passes where GitHub renders the link.
+- Not checked: other URLs (no network), links in code (spans, fenced and indented blocks) and HTML comments, and the generated `docs/user/assets/screenshots/`.
 
 ## What `make ci` covers
 
