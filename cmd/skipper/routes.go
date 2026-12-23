@@ -262,7 +262,7 @@ const maxCommitLookups = 4
 
 // registerCommitRoute wires the "is this commit live" lookup.
 func registerCommitRoute(mux *http.ServeMux, lookup func(context.Context, string) (commitstatus.Status, error)) {
-	mux.Handle("GET /api/v1/commits/{sha}", ui.LimitConcurrent(maxCommitLookups, ui.CommitHandler(lookup)))
+	mux.Handle("GET /api/v1/commits/{sha}", ui.LimitCommitLookups(maxCommitLookups, ui.CommitHandler(lookup)))
 }
 
 // commitStatus builds the lookup's reader; each read refreshes stale health for the next one.

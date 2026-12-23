@@ -3,7 +3,10 @@ package deploy
 import (
 	"context"
 	"maps"
+	"path/filepath"
+	"slices"
 
+	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
@@ -66,4 +69,14 @@ func (s *persistedState) commitBasesView() map[string]string {
 		}
 	}
 	return out
+}
+
+// ComposeInputs returns the Dockerfiles and included files the compose file at path names, recorded by a deploy or not.
+func ComposeInputs(path string) []string {
+	out := compose.ReferencedFiles(path)
+	cf, err := parseComposeFile(path)
+	if err != nil {
+		return out // the deploy reports an unreadable compose file
+	}
+	return slices.AppendSeq(out, maps.Keys(cf.dockerfileServices(filepath.Dir(path))))
 }

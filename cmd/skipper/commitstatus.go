@@ -131,12 +131,13 @@ func (r commitStatusReader) touched(ctx context.Context, sha string, changed []s
 	return out, nil
 }
 
-// inputs maps every stack to the paths that redeploy it: configured now, plus those recorded at its last deploy (Dockerfiles, included files).
+// inputs maps every stack to the paths that redeploy it: configured now, named by its compose file, or recorded at its last deploy.
 func (r commitStatusReader) inputs() map[string]commitstatus.Inputs {
 	tracked := r.deployer.CurrentTrackedFiles()
 	out := map[string]commitstatus.Inputs{}
 	add := func(name string, dirs []string, files ...string) {
-		files = append(files, filepath.Join(r.cfg.StacksBaseDir, name, compose.FileName))
+		composePath := filepath.Join(r.cfg.StacksBaseDir, name, compose.FileName)
+		files = append(append(files, composePath), deploy.ComposeInputs(composePath)...)
 		out[name] = commitstatus.Inputs{Files: append(files, tracked[name]...), Dirs: dirs}
 	}
 	disabled := r.deployer.CurrentDisabledStacks()
