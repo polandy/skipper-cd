@@ -282,6 +282,11 @@ module.exports = [
         autosyncRowHTML: 'readonly',
         autosyncSwitchTitle: 'readonly',
         escapeHtml: 'readonly',
+        ownOnCount: 'readonly',
+        waitingForGlobal: 'readonly',
+        pauseAllConfirm: 'readonly',
+        resumeAllConfirm: 'readonly',
+        pauseBannerText: 'readonly',
       },
     },
     rules: {

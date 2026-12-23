@@ -191,6 +191,11 @@
   <button class="btn dismiss" id="header-tour-dismiss" data-testid="header-tour-dismiss" type="button" aria-label="Dismiss">&times;</button>
 </div>
 </section>
+<div class="notice" data-tone="warn" data-place="bar" id="pause-banner" data-testid="pause-banner" role="status" hidden>
+  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+  <span class="notice-text" id="pause-banner-text"></span>
+  <button class="btn" id="pause-banner-resume" data-testid="pause-banner-resume" type="button">Resume…</button>
+</div>
 
 <!-- Off-screen live region announcing terminal deploy outcomes (T2.8) and local notices. -->
 <div class="sr-only" id="a11y-announce" data-testid="a11y-announce" role="status" aria-live="polite" aria-atomic="true"></div>

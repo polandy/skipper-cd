@@ -339,7 +339,6 @@ function retryConfirm(entry, host) {
   const stack = entry.name;
   const commit = entry.held && entry.held.commit;
   const what = commit ? 'commit ' + commit.slice(0, 7) + ' to ' + stack : stack;
-  const where = host ? ' on ' + host : '';
   const hooks = (entry.hooks && entry.hooks.pre_deploy) || [];
   const more = hooks.length > 1 ? ' and ' + (hooks.length - 1) + ' more' : '';
   const points = [
@@ -355,10 +354,90 @@ function retryConfirm(entry, host) {
   points.push('It cannot be undone from here. To go back, revert the commit in Git.');
   return {
     title: 'Retry ' + stack + ' once?',
-    lead: 'skipper deploys ' + what + where + ' again, exactly as it is in Git.',
+    lead: 'skipper deploys ' + what + onHost(host) + ' again, exactly as it is in Git.',
     points,
     okLabel: 'Retry once',
   };
+}
+
+// The host named in the autosync texts is '' on a single-host instance.
+function onHost(host) {
+  return host ? ' on ' + host : '';
+}
+
+// Stacks that deploy while global autosync is off: a session override wins over the config.
+function ownOnCount(snap) {
+  return ((snap && snap.stacks) || []).filter(function (s) {
+    return s.overridden ? s.effective : s.config === true;
+  }).length;
+}
+
+// The waiting stacks a global resume deploys; the queue's reason can be stale, so the snapshot decides.
+function waitingForGlobal(pending, stacks) {
+  const ownOff = new Set(
+    (stacks || [])
+      .filter(function (s) {
+        return s.overridden ? !s.effective : s.config === false;
+      })
+      .map(function (s) {
+        return s.name;
+      }),
+  );
+  return (pending || [])
+    .map(function (it) {
+      return it.stack;
+    })
+    .filter(function (name) {
+      return !ownOff.has(name);
+    });
+}
+
+function pauseAllConfirm(host, own) {
+  return {
+    title: 'Pause all deploys' + onHost(host) + '?',
+    lead: 'Autosync goes off for every stack' + onHost(host) + '.',
+    points: [
+      own > 0
+        ? 'Pushes are still received and collected. Only stacks that are switched on by themselves (' +
+          own +
+          ') still deploy.'
+        : 'Pushes are still received and collected, but nothing deploys.',
+      'A deploy that is running right now still finishes.',
+      'A banner stays on every page until you resume. The pause ends by itself when skipper restarts.',
+    ],
+    okLabel: 'Pause all',
+  };
+}
+
+const RESUME_NAMES_MAX = 5;
+
+function resumeAllConfirm(host, pendingStacks) {
+  const n = pendingStacks.length;
+  const rest = n - RESUME_NAMES_MAX;
+  const names =
+    pendingStacks.slice(0, RESUME_NAMES_MAX).join(', ') +
+    (rest > 0 ? ' and ' + rest + ' more' : '');
+  const what = n === 1 ? '1 waiting change deploys' : n + ' waiting changes deploy';
+  return {
+    title: 'Resume all deploys' + onHost(host) + '?',
+    lead: 'Autosync goes on again for every stack that is not paused by itself.',
+    points: [
+      what + ' at once: ' + names + '.',
+      'It cannot be undone from here. To go back, revert the commit in Git.',
+    ],
+    okLabel: 'Resume and deploy',
+  };
+}
+
+// '' while global autosync is on or no snapshot has arrived.
+function pauseBannerText(snap, host) {
+  if (!snap || snap.global) return '';
+  const fromConfig = snap.global_config === false && !snap.global_overridden;
+  const state = fromConfig ? 'off in the config' : 'paused';
+  const what = ownOnCount(snap)
+    ? 'only stacks switched on by themselves deploy'
+    : 'nothing deploys';
+  return `Autosync is ${state}${onHost(host)}. Pushes are collected, ${what}.`;
 }
 
 // Every empty and loading state's words, one place (P3). Main line is a sentence; loading ends in …
@@ -2171,6 +2250,11 @@ if (typeof module !== 'undefined' && module.exports) {
     RETRY_LABEL,
     RETRY_BUSY_LABEL,
     retryConfirm,
+    ownOnCount,
+    waitingForGlobal,
+    pauseAllConfirm,
+    resumeAllConfirm,
+    pauseBannerText,
     EMPTY_STATES,
     filterEmptyText,
     statusIcon,

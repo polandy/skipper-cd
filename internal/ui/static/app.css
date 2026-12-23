@@ -1365,7 +1365,8 @@
   .notice-ico { width: 15px; height: 15px; flex: none; color: var(--nt-text); }
   .notice-text { flex: 1; min-width: 0; word-break: break-word; }
   .notice > .btn { flex: none; }
-  .notice-bar > .notice { border-width: 0 0 1px; border-radius: 0; padding: var(--sp-4) max(var(--sp-8), var(--safe-right)) var(--sp-4) max(var(--sp-8), var(--safe-left)); font-size: var(--fs-md); }
+  .notice-bar > .notice, .notice[data-place="bar"] { border-width: 0 0 1px; border-radius: 0; padding: var(--sp-4) max(var(--sp-8), var(--safe-right)) var(--sp-4) max(var(--sp-8), var(--safe-left)); font-size: var(--fs-md); }
+  @media (max-width: 700px) { .notice[data-place="bar"] > .btn { min-height: 44px; } }
   .header-tour-seen [data-notice="tour"] { display: none; }
   @keyframes notice-in {
     from { opacity: 0; transform: translateY(-6px); }
