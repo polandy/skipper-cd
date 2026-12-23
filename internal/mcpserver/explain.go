@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
+	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/logbuf"
@@ -37,6 +38,7 @@ const (
 	codeInCurrentRun       = "in_current_run"
 	codeBootstrapRun       = "bootstrap_run"
 	codeUnhealthy          = "unhealthy"
+	codeChangedOnHost      = "changed_on_host"
 	codeNeverDeployed      = "never_deployed"
 	codeNothingUnusual     = "nothing_unusual"
 )
@@ -57,13 +59,15 @@ const (
 	explainEvents = 10
 	// explainLogLines is how many of the stack's newest skipper log lines the rules read.
 	explainLogLines = 200
+	// explainServices is how many deviating services the changed_on_host finding names and cites.
+	explainServices = 5
 )
 
 var explainTool = mcp.Tool{
 	Name: "skipper_explain",
 	Description: "Why a stack is in its state, by fixed rules over skipper's state (no guessing): held before or after start, " +
 		"still starting and not rolled back, a timeout below the compose healthcheck budget, a failed dependency, paused autosync, " +
-		"a config error or a failed nixos-rebuild. Each finding cites its evidence; next_steps say what releases it. " +
+		"a config error, a failed nixos-rebuild or containers changed on the host. Each finding cites its evidence; next_steps say what releases it. " +
 		"skipper-mcp never retries or deploys.",
 }
 
@@ -178,6 +182,7 @@ func (t *tools) explainOn(ctx context.Context, v *view, stack string) (*explainO
 	explainAutosync(v.snap, e.Name, x)
 	explainBootstrap(logs, x)
 	explainHealth(v.snap, e, x)
+	explainDeviation(e, x)
 	if len(x.findings) == before && !discoveryFailed {
 		if e.LastStatus == "" {
 			x.add(codeNeverDeployed, "No deploy of this stack is recorded yet.")
@@ -466,6 +471,69 @@ func explainHealth(snap *snapshot, e roster.Entry, x *explanation) {
 	}
 	x.add(codeUnhealthy, reason+".", evidence{Source: sourceHealth, Field: "status", Value: string(h.Status)})
 	x.step("skipper_container_logs for the stack shows why the containers are not healthy.")
+}
+
+// explainDeviation reports containers that are not what skipper deployed; image references stay out of the prose.
+func explainDeviation(e roster.Entry, x *explanation) {
+	if e.Deviation == nil || len(e.Deviation.Items) == 0 {
+		return
+	}
+	items := e.Deviation.Items
+	var services []string // in item order, each once
+	kinds := map[string][]string{}
+	for _, i := range items {
+		if _, seen := kinds[i.Service]; !seen {
+			services = append(services, i.Service)
+		}
+		kind := proseName(string(i.Kind))
+		if kind == "" {
+			kind = "changed"
+		}
+		kinds[i.Service] = append(kinds[i.Service], kind)
+	}
+	named := services[:min(len(services), explainServices)]
+	var parts []string
+	var ev []evidence
+	for _, raw := range named {
+		service := proseName(raw)
+		if service == "" {
+			service = "a service"
+		}
+		parts = append(parts, service+" ("+strings.Join(kinds[raw], ", ")+")")
+		for _, i := range items {
+			if i.Service == raw {
+				ev = append(ev, evidence{Source: sourceRoster, Field: "deviation.items", Text: untrusted(srcContainerState, itemText(i))})
+			}
+		}
+	}
+	if more := len(services) - len(named); more > 0 {
+		parts = append(parts, fmt.Sprintf("and %d more", more))
+	}
+	x.add(codeChangedOnHost, fmt.Sprintf("The running containers differ from what skipper deployed (since %s): %s. skipper corrected nothing.",
+		e.Deviation.Since.UTC().Format(time.RFC3339), strings.Join(parts, ", ")), ev...)
+	if slices.ContainsFunc(items, func(i deviation.Item) bool { return !i.Stays }) {
+		x.step("To keep the change, put it into Git; otherwise the next deploy of this stack replaces it.")
+	} else {
+		x.step("To keep the change, put it into Git.")
+	}
+	if slices.ContainsFunc(items, func(i deviation.Item) bool { return i.Stays }) {
+		x.step("A limit or network changed in place stays until its container is recreated.")
+	}
+}
+
+// itemText lists the set fields of a deviation item, one per line.
+func itemText(i deviation.Item) string {
+	lines := []string{"service: " + i.Service, "kind: " + string(i.Kind)}
+	if i.Deployed != "" {
+		lines = append(lines, "deployed: "+i.Deployed)
+	}
+	if i.Running != "" {
+		lines = append(lines, "running: "+i.Running)
+	}
+	if i.Stays {
+		lines = append(lines, "stays: true")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // stackLog returns the stack's newest skipper log lines, oldest first; a peer's log is not reachable.
