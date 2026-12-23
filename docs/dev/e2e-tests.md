@@ -637,8 +637,8 @@ UI suite reuses.
   guess.
 - **UC3 — Drawer open/close.** Clicking the control opens `autosync-drawer`;
   `Esc` and outside-click close it.
-- **UC4 — Global switch.** Toggling `global-switch` posts
-  `POST /api/autosync {scope:"global"}`; the header mirrors the new state live.
+- **UC4 — Global switch.** Toggling `global-switch` (turning it off after the
+  confirm dialog) posts `POST /api/autosync {scope:"global"}`; the header mirrors the new state live.
 - **UC5 — Per-stack switch.** Toggling a `stack-switch` posts
   `{scope:"stack",stack}`; state reflected on reopen.
 - **UC6 — Queued list.** Paused + change → `queue-item`s appear in deploy order
@@ -692,7 +692,7 @@ UI suite reuses.
   `aria-disabled` and does not accept a click (`pointer-events: none`). The test
   stalls `/api/events` with `page.route` to hold that window open, clicks the
   switch while it is inert, then releases the stream: the click must have *waited*
-  and then landed (switch `false`, header `data-global="false"`), not been
+  and then opened the confirm dialog, which the test accepts, and landed (switch `false`, header `data-global="false"`), not been
   swallowed. Every other drawer case opens through the `openDrawer` helper, which
   waits for `data-ready="true"` — the deterministic seam that replaces hoping the
   snapshot won the race.
