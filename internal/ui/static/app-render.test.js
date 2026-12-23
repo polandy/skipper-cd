@@ -2558,3 +2558,39 @@ test('load-bearing titles the renderers emit ride the tap-tip', () => {
     /class="ar-err" data-taptip title="boom"/,
   );
 });
+
+test('logLineHTML adds no note to a line that stands for itself', () => {
+  const entry = { time: '2026-07-28T10:00:00Z', level: 'WARN', msg: 'x' };
+  assert.equal(r.logLineHTML(entry, 1, entry.time), r.logLineHTML(entry));
+  assert.ok(!r.logLineHTML(entry).includes('repeat-note'));
+});
+
+test('logLineHTML ends a folded line with its count and the span of the run', () => {
+  const first = '2026-07-28T09:00:00Z';
+  for (const entry of [
+    { time: '2026-07-28T10:00:00Z', level: 'WARN', msg: 'x', attrs: { a: '1' } },
+    { time: '2026-07-28T10:00:00Z', level: 'INFO', msg: 'x', attrs: { cmd: 'docker' } },
+    { time: '2026-07-28T10:00:00Z', level: 'INFO', msg: 'deploying stack', attrs: { stack: 'w' } },
+  ]) {
+    const html = r.logLineHTML(entry, 120, first);
+    const title = `120 identical lines between ${new Date(first).toLocaleString()} and ${new Date(entry.time).toLocaleString()}`;
+    assert.ok(
+      html.endsWith(
+        `<span class="repeat-note" data-testid="log-fold" data-taptip title="${title}">×120, same line folded</span>`,
+      ),
+      html,
+    );
+  }
+});
+
+test('logLineHTML escapes the title of the fold note', () => {
+  const real = Date.prototype.toLocaleString;
+  Date.prototype.toLocaleString = () => '"><b>';
+  try {
+    const html = r.logLineHTML({ time: 0, level: 'WARN', msg: 'x' }, 2, 0);
+    assert.ok(!html.includes('<b>'), html);
+    assert.match(html, /title="2 identical lines between &quot;&gt;&lt;b&gt; and/);
+  } finally {
+    Date.prototype.toLocaleString = real;
+  }
+});
