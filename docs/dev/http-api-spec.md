@@ -43,6 +43,7 @@ Every run deploys what is in Git.
 | GET | `/api/v1/deploys/{id}` | One deploy event, including diffs |
 | GET | `/api/v1/audit` | Deploy audit records, filterable per stack |
 | GET | `/api/v1/logs` | skipper's own captured log lines, filterable |
+| GET | `/api/v1/commits/{sha}` | Whether one commit is live on this host |
 
 ### Routes outside the v1 contract
 
@@ -141,6 +142,69 @@ history; `400` for an id that is not a positive integer.
 
 skipper-mcp reads both deploy endpoints (ADR-0075).
 
+### `GET /api/v1/commits/{sha}`
+
+Whether one commit of the deploy repo is live on this host. Read-only: it never
+starts or waits for a deploy. `{sha}` is the full SHA or at least 7 characters
+of it; a prefix matching several commits is a `400`.
+
+```json
+{
+  "commit": "4f1c2a9e0b7d5c3a1f8e6d4c2b0a9f7e5d3c1b0a",
+  "state": "failed",
+  "head": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+  "stacks": [
+    {
+      "stack": "db",
+      "state": "failed",
+      "status": "rolled_back",
+      "error": "compose up: exit status 1",
+      "retry_at": "2026-07-19T09:22:44Z",
+      "images": { "db": "postgres:17.2" },
+      "health": "healthy"
+    },
+    { "stack": "web", "state": "applied", "images": { "app": "nginx:1.29" }, "health": "healthy" }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `commit` | the resolved full SHA; the asked prefix when `unknown` |
+| `state` | the commit's state, see below |
+| `head` | HEAD of the synced clone the answer is about |
+| `aborted_by` | what stopped the last run before it reached the stacks (`_nixos`, `_config` or `vars_file`); absent otherwise |
+| `error` | that abort's last failure message, when one is recorded |
+| `stacks` | the stacks the commit touched, by name; `[]` when none |
+| `stacks[].stack` | stack name |
+| `stacks[].state` | `applied`, `deploying`, `pending`, `failed`, `queued` or `blocked` |
+| `stacks[].status`, `stacks[].error` | a failed stack's last failed outcome (`failed`, `rolled_back`, `rolled_back_unhealthy`) and its message |
+| `stacks[].reason` | what a `queued` or `blocked` stack waits for, or which abort failed the stack |
+| `stacks[].retry_at` | when skipper tries a failed change again on its own |
+| `stacks[].images` | service to image recorded as running after the last deploy |
+| `stacks[].health` | the last health poll, reported and not judged; absent with polling off |
+
+Commit states:
+
+| `state` | Meaning |
+|---------|---------|
+| `unknown` | not in the synced clone: not synced yet, or on another branch |
+| `pending` | no finished run has looked at it yet, or a touched stack is queued |
+| `deploying` | a touched stack is deploying |
+| `applied` | every touched stack runs this commit or a later one |
+| `failed` | at least one touched stack does not run it or is blocked by a dependency, or the run was aborted (see `aborted_by`) |
+| `no_change` | it touches no stack input |
+
+`applied`, `failed` and `no_change` are answers; after any other state, ask
+again. A failed stack with `retry_at` is tried again on its own. A `queued` stack
+keeps the commit `pending` until autosync is resumed. `_nixos` appears as a stack
+for a commit changing a tracked nix file; a change that alters the system only
+through other files shows as `no_change`. So does a commit changing a new nix
+file that no run has recorded yet, for example while its rebuild is queued.
+Dockerfiles and included files that the clone's current compose file names count
+as stack inputs even before a deploy recorded them. A stack the commit removed is
+not listed.
+
 ### `GET /api/v1/audit`
 
 Durable deploy audit records (append-only NDJSON, ADR-0033)
@@ -169,7 +233,9 @@ front that authenticates. There is no bearer-token mode. Do not expose the API t
 
 | Status | When |
 |--------|------|
-| `400` | malformed query/body |
+| `400` | malformed query/body, or an ambiguous commit prefix |
 | `404` | unknown deploy id |
+| `429` | too many concurrent commit lookups |
+| `503` | the repo clone cannot be read (for example before the first sync) |
 
 Body on error: `{"error": "human-readable reason"}`.

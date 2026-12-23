@@ -13,7 +13,7 @@ The surface must not turn skipper into a control panel. Deploys are git-driven; 
 
 ### A versioned, read-only surface under `/api/v1/`
 
-Plain-JSON GET endpoints for the state read models: `snapshot` (all state blocks in one document), `deploys` and `deploys/{id}`, `audit`, `logs`. Endpoints, schemas and status codes are in [`http-api-spec.md`](../http-api-spec.md). `/metrics` and `/healthz` stay unversioned.
+Plain-JSON GET endpoints for the state read models: `snapshot` (all state blocks in one document), `deploys` and `deploys/{id}`, `audit`, `logs`, `commits/{sha}`. `commits/{sha}` is computed per request from the clone's history and the published run state, so it is the one endpoint that runs git; concurrent lookups are capped. Endpoints, schemas and status codes are in [`http-api-spec.md`](../http-api-spec.md). `/metrics` and `/healthz` stay unversioned.
 
 The `/api/v1/` prefix is a stability promise: additive changes only; a breaking shape change goes to `/api/v2/`. The UI's own routes (`/api/events`, `/api/audit`, …) are unversioned and not part of that promise.
 
