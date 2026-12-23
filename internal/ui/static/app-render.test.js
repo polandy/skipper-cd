@@ -1943,7 +1943,7 @@ test('verdictHTML renders one toned line per verdict, with its action', () => {
   assert.match(html, /<div class="dp-v-sub">A new push releases it\.<\/div>/);
   assert.match(
     html,
-    /data-testid="retry-btn" data-retry-stack="web"><span class="btn-lbl">Retry once<\/span><\/button>/,
+    /data-testid="retry-btn" data-retry-stack="web"><span class="btn-lbl">Retry once…<\/span><\/button>/,
   );
   assert.match(
     html,

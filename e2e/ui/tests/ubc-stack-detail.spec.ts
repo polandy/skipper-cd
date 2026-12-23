@@ -300,7 +300,7 @@ test.describe('Maske BC: a held stack', () => {
     await expect(p.locator('[data-testid="audit-panel"]')).toBeVisible();
     const held = p.locator('[data-testid="detail-verdict"] .dp-v[data-kind="held"]');
     await expect(held).toHaveAttribute('data-tone', 'rollback');
-    await expect(held.locator('[data-testid="retry-btn"]')).toHaveText('Retry once');
+    await expect(held.locator('[data-testid="retry-btn"]')).toHaveText('Retry once…');
   });
 });
 
