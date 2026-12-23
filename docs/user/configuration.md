@@ -800,7 +800,7 @@ deviation_check:
 ```
 
 - **What is compared:** each service's image, settings, restart policy and limits, networks, the services and their number of containers.
-- skipper reports and corrects nothing.
+- skipper only reports a difference; it does not correct it.
 - A difference counts after two equal polls; nothing is compared while a deploy runs.
 - It shows in the log, in `skipper_stack_deviation` ([metrics](metrics.md)) and in the `stacks` data of the web UI's API, which the UI does not display.
 - Both keys default to `true`; `enabled: false` switches the check off.

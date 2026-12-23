@@ -224,9 +224,10 @@ const (
 	deviationHeadlessInterval = 5 * time.Minute
 )
 
-// newDeviationTracker resumes the saved deviations and their gauge; nil while the check is off.
-func newDeviationTracker(cfg *config.Config, stateDir string) *deviation.Tracker {
-	if !cfg.DeviationCheckEnabled() {
+// newDeviationTracker resumes the saved deviations and their gauge; nil while no poll would run the check.
+func newDeviationTracker(cfg *config.Config, stateDir string, alwaysPolled bool) *deviation.Tracker {
+	polled := *cfg.RuntimeHealthPollIntervalSeconds > 0 && (*cfg.UIEnabled || alwaysPolled || deviationNotified(cfg))
+	if !cfg.DeviationCheckEnabled() || !polled {
 		return nil
 	}
 	tracker := deviation.NewTracker(deviation.Load(filepath.Join(stateDir, deviationStateFile)))
@@ -261,6 +262,7 @@ type deviationSource interface {
 // deviationCheck is what the deviation sink works on.
 type deviationCheck struct {
 	cfg       *config.Config
+	pending   func() bool // the stack set is not known yet
 	stacks    func() []config.Stack
 	source    func() deviationSource
 	tracker   *deviation.Tracker
@@ -277,12 +279,12 @@ func deviationSink(d *deviationCheck) func(context.Context, health.Snapshot) {
 		known[name] = true
 	}
 	return func(_ context.Context, s health.Snapshot) {
-		stacks := d.stacks()
-		// Discovery has not run yet: forgetting now would drop the saved deviations.
-		if len(stacks) == 0 {
+		// Forgetting before the first discovery would drop the saved deviations.
+		if d.pending() {
 			return
 		}
-		var changes []deviation.Change
+		stacks := d.stacks()
+		var changes, forgotten []deviation.Change
 		keep := func(c deviation.Change, changed bool) {
 			if changed {
 				changes = append(changes, c)
@@ -306,17 +308,23 @@ func deviationSink(d *deviationCheck) func(context.Context, health.Snapshot) {
 		for name := range known {
 			if !present[name] {
 				delete(known, name)
-				keep(d.tracker.Forget(name))
+				if c, changed := d.tracker.Forget(name); changed {
+					forgotten = append(forgotten, c)
+				}
 			}
 		}
-		if len(changes) > 0 {
-			d.report(changes)
+		if len(changes)+len(forgotten) > 0 {
+			d.report(changes, forgotten)
 		}
 	}
 }
 
-// report logs, exports, persists and republishes the changed deviations.
-func (d *deviationCheck) report(changes []deviation.Change) {
+// report logs, exports, persists and republishes; forgotten stacks were not compared.
+func (d *deviationCheck) report(changes, forgotten []deviation.Change) {
+	for _, c := range forgotten {
+		slog.Info("stack is no longer compared, its deviation is cleared", "stack", c.Stack)
+		metrics.StackDeviation.DeleteLabelValues(c.Stack)
+	}
 	for _, c := range changes {
 		if c.Deviation == nil {
 			slog.Info("stack runs as deployed again", "stack", c.Stack, "by_apply", c.ByApply)
@@ -360,9 +368,14 @@ func deviationContainers(containers []health.Container) []deviation.Container {
 	return out
 }
 
+// deviationNotified reports whether a target is to be told about deviations.
+func deviationNotified(cfg *config.Config) bool {
+	return len(cfg.Notifications) > 0 && cfg.DeviationNotify()
+}
+
 // notifiesDeviations reports whether the check must poll headless to have something to tell a target.
 func notifiesDeviations(cfg *config.Config, check *deviationCheck) bool {
-	return check != nil && len(cfg.Notifications) > 0 && cfg.DeviationNotify()
+	return check != nil && deviationNotified(cfg)
 }
 
 // healthPollConfig wires the poller's inputs and pace; OnSnapshot is the caller's.

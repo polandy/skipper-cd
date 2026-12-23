@@ -52,7 +52,12 @@ The comparison runs after every health poll (`deviationSink`,
   forgotten, which clears its deviation.
 - While a deploy run holds the lock, or for a stack whose health is `unknown` or
   missing from the poll, the poll is not counted.
-- An empty stack set (discovery has not run) forgets nothing.
+- Until discovery has named a stack, nothing is forgotten; an empty effective
+  set after that (every stack parked) forgets every stack.
+- No tracker is built while no health poll would run, so a saved deviation is
+  neither published nor exported then.
+- The unit tests cover the decisions; `e2e/deviation_test.go` (P49) covers the
+  wiring to the poll.
 - A change is logged, sets `skipper_stack_deviation`, is saved to
   `deviation.yaml` in the state directory and republishes the `stacks` state.
 - The poll is two docker calls, with or without the check. Alone, with a

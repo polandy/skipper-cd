@@ -5,11 +5,12 @@ package e2e
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// P49 — Deviation: an image changed on the host is exported by the health poll, and cleared once it matches again.
-func TestP49_HealthPollReportsAnImageChangedOnTheHost(t *testing.T) {
+// P49 — Deviation: a container added on the host is exported by the health poll, and cleared once it matches again.
+func TestP49_HealthPollReportsAContainerAddedOnTheHost(t *testing.T) {
 	rec := newAlertRecorder(t)
 	psDir := t.TempDir()
 	// The health watch keeps the poll running without a browser.
@@ -20,23 +21,26 @@ health_watch:
       url: %q
 `, rec.server.URL)
 	s := newSkipper(t, map[string]string{"STUB_DOCKER_UI": "1", "STUB_DOCKER_PS_DIR": psDir}, extraCfg, []string{"web"})
-	running := func(image string) {
-		writeFile(t, filepath.Join(psDir, "health-web.tsv"), fmt.Sprintf(
-			"web-app\t%s\tapp\t/web-app-1\trunning\thealthy\t0\t%s\n", filepath.Join(s.repoDir, "web"), image))
+	running := func(containers ...string) {
+		var table strings.Builder
+		for _, name := range containers {
+			fmt.Fprintf(&table, "%s\t%s\tapp\t/%s\trunning\thealthy\t0\tnginx:1\n", name, filepath.Join(s.repoDir, "web"), name)
+		}
+		writeFile(t, filepath.Join(psDir, "health-web.tsv"), table.String())
 	}
 	writeFile(t, filepath.Join(psDir, "web.json"),
-		`{"ID":"web-app","Service":"app","Name":"web-app-1","Image":"nginx:1","State":"running"}`+"\n")
-	running("nginx:1")
+		`{"ID":"web-app-1","Service":"app","Name":"web-app-1","Image":"nginx:1","State":"running"}`+"\n")
+	running("web-app-1")
 	s.bootstrap(t)
 
 	const series = `skipper_stack_deviation{stack="web"}`
-	running("nginx:2")
+	running("web-app-1", "web-app-2")
 	s.waitFor("the deviation gauge", func() bool {
 		v, ok := metricValue(s.metricsBody(), series)
 		return ok && v == 1
 	})
 
-	running("nginx:1")
+	running("web-app-1")
 	s.waitFor("the deviation gauge cleared", func() bool {
 		_, ok := metricValue(s.metricsBody(), series)
 		return !ok

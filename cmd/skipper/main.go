@@ -194,7 +194,7 @@ func main() {
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
 	}
 
-	deviations := newDeviationTracker(cfg, stateDir)
+	deviations := newDeviationTracker(cfg, stateDir, selfHealEngine != nil || healthWatcher != nil)
 
 	tally := newRunTally()
 	eventSink := buildEventFanout(
@@ -232,6 +232,7 @@ func main() {
 	if deviations != nil {
 		check = &deviationCheck{
 			cfg:       cfg,
+			pending:   views.discoveryPending,
 			stacks:    views.effective,
 			source:    func() deviationSource { return ref.get() },
 			tracker:   deviations,
