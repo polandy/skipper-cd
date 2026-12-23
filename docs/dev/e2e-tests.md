@@ -547,7 +547,8 @@ UI suite reuses.
 - **UB4 — Follow toggle.** Following (the default) pins the pane to the newest
   edge when a fresh line streams in; unfollowing leaves the scroll position
   alone. Driven against the real backend: the ring is filled so the pane
-  overflows, then live lines (bad-signature webhooks) are streamed and the pane
+  overflows, then live lines (pushes to other branches, each with its own ref so
+  they do not fold) are streamed and the pane
   is asserted to snap to `scrollTop 0` only while following. Persists
   (`localStorage followLogs`).
 - **UB5 — Prefixes.** A structured deploy line with a `stack` attr renders the

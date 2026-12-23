@@ -1023,8 +1023,16 @@ function rolloutPhaseHTML(rr) {
   return `<span class="hk-dot"></span>rolling ${escapeHtml(rr.service)}${n}`;
 }
 
+// A count above 1 marks the line as standing for a folded run that began at `first`.
+function logLineHTML(entry, count, first) {
+  const html = logLineBodyHTML(entry);
+  if (!(count > 1)) return html;
+  const title = `${count} identical lines between ${fullTime(first)} and ${fullTime(entry.time)}`;
+  return `${html}<span class="repeat-note" data-testid="log-fold"${tapTipAttr(title)}>×${count}, same line folded</span>`;
+}
+
 // Level `cmd` (child-process output) gets a command prefix and no attrs blob.
-function logLineHTML(entry) {
+function logLineBodyHTML(entry) {
   const attrs = entry.attrs || {};
   // The stack attr is a prominent prefix; hook output carries one too (ADR-0038). In the Logs view it filters to that stack (CSS and click handler scoped to #log-pane, so the hook-log panel's reuse stays inert).
   const stack = attrs.stack

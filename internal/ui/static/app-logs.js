@@ -26,7 +26,8 @@ App.logs = (function () {
   function logView() {
     return mergeLogView(pinnedLogEntries, logEntries);
   }
-  let logVisible = logPageSize; // number of newest entries currently rendered
+  let logVisible = logPageSize; // number of newest rows currently rendered
+  let pausedView = null; // the view as it was when paused, for a render during the pause
   let followLogs = store.get('followLogs') !== 'false';
   let logSource = null;
 
@@ -36,7 +37,8 @@ App.logs = (function () {
   // Lines that arrived while auto-scroll was off, so the pill can offer a jump without moving the viewport.
   let pendingLogLines = 0;
 
-  function renderLogLine(entry) {
+  // Also used by the hook log, with an entry alone.
+  function renderLogLine(entry, count, first) {
     const line = document.createElement('div');
     line.className = 'log-line';
     line.dataset.testid = 'log-line';
@@ -47,11 +49,18 @@ App.logs = (function () {
     line.dataset.kind = facets.kind;
     if (facets.stack) line.dataset.stack = facets.stack;
     if (!logMatchesFilters(facets, logFilters)) line.classList.add('log-out');
-    line.innerHTML = logLineHTML(entry);
+    fillLogLine(line, entry, count || 1, first);
+    return line;
+  }
+
+  function fillLogLine(line, entry, count, first) {
+    line.logEntry = entry;
+    line.logFirst = first || entry.time;
+    if (count > 1) line.dataset.count = String(count);
+    line.innerHTML = logLineHTML(entry, count, line.logFirst);
     // A changed file carries its diff on the record (as the console prints it); the capture layer already clamped it.
     const attrs = entry.attrs || {};
     if (attrs.diff) line.insertAdjacentHTML('beforeend', logDiffBlockHTML(attrs.diff));
-    return line;
   }
 
   // Handles the per-file header and "N commits" pill collapse controls of every diff panel (deploy table or log view); returns true when it consumed the click.
@@ -90,27 +99,20 @@ App.logs = (function () {
     }
   }
 
-  // `.log-out` is the quick filters' own hide class, separate from the in-log search's: a line stays hidden while either excludes it.
-  function applyLogQuickFilters() {
-    logPane.querySelectorAll('.log-line').forEach(function (line) {
-      const facets = {
-        level: line.dataset.sev,
-        kind: line.dataset.kind,
-        stack: line.dataset.stack || '',
-      };
-      line.classList.toggle('log-out', !logMatchesFilters(facets, logFilters));
-    });
-    updateLogQuickCount();
-  }
-
+  // Counts log lines, so a folded row counts as the lines it stands for.
   function updateLogQuickCount() {
-    const lines = logPane.querySelectorAll('.log-line');
     if (!logFiltersActive(logFilters)) {
       logQuickCount.textContent = '';
       return;
     }
-    const shown = logPane.querySelectorAll('.log-line:not(.log-out)').length;
-    logQuickCount.textContent = shown + ' of ' + lines.length;
+    let shown = 0;
+    let all = 0;
+    logPane.querySelectorAll('.log-line').forEach(function (line) {
+      const n = Number(line.dataset.count || 1);
+      all += n;
+      if (!line.classList.contains('log-out')) shown += n;
+    });
+    logQuickCount.textContent = shown + ' of ' + all;
   }
 
   function renderLogQuickChips() {
@@ -148,7 +150,8 @@ App.logs = (function () {
     logFilters = next;
     persistLogFilters();
     renderLogQuickChips();
-    applyLogQuickFilters();
+    // A filter change decides what folds, so the window is rendered again.
+    repaintLogWindow();
     if (followLogs) scrollToNewest();
   }
 
@@ -185,12 +188,21 @@ App.logs = (function () {
     applyFollow();
   }
 
-  // Also removes any diff/files panel opened below the line, so trimming never orphans a panel.
-  function removeLogLine(line) {
+  // The diff/files panel (or load error) opened below a line, if any.
+  function panelBelow(line) {
     const next = line.nextElementSibling;
-    if (next && (next.classList.contains('diff-panel') || next.classList.contains('files-list'))) {
-      next.remove();
-    }
+    if (!next) return null;
+    const isPanel =
+      next.classList.contains('diff-panel') ||
+      next.classList.contains('files-list') ||
+      next.dataset.testid === 'load-error';
+    return isPanel ? next : null;
+  }
+
+  // Also removes the panel opened below the line, so trimming never orphans one.
+  function removeLogLine(line) {
+    const panel = panelBelow(line);
+    if (panel) panel.remove();
     line.remove();
   }
 
@@ -203,9 +215,17 @@ App.logs = (function () {
     }
   }
 
-  function renderLogWindow() {
+  // Rebuilding the pane drops the elements, so open panels and a focused stack prefix are carried over.
+  function paintLogRows(view) {
+    const panels = new Map();
+    logPane.querySelectorAll('.log-diff-pill').forEach(function (pill) {
+      const panel = panelBelow(pill.closest('.log-line'));
+      if (panel) panels.set(pill.dataset.eventId, panel);
+    });
+    const focused = document.activeElement.closest('#log-pane .log-stack');
+    const focusedEntry = focused && focused.closest('.log-line').logEntry;
+
     logPane.innerHTML = '';
-    const view = logView();
     if (view.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-slot';
@@ -214,47 +234,80 @@ App.logs = (function () {
       logPane.appendChild(empty);
       return;
     }
-    const count = Math.min(logVisible, view.length);
-    const slice = view.slice(view.length - count);
     const frag = document.createDocumentFragment();
-    slice.forEach(function (e) {
-      frag.appendChild(renderLogLine(e));
-    });
+    logWindowRows(view, logFilters)
+      .slice(-logVisible)
+      .forEach(function (row) {
+        frag.appendChild(renderLogLine(row.entry, row.count, row.first));
+      });
     logPane.appendChild(frag);
-    applyLogQuickFilters();
-    scrollToNewest();
+    logPane.querySelectorAll('.log-diff-pill').forEach(function (pill) {
+      const panel = panels.get(pill.dataset.eventId);
+      if (panel) pill.closest('.log-line').after(panel);
+    });
+    updateLogQuickCount();
     logSearchApply();
+    if (focusedEntry) refocusStackPrefix(focusedEntry);
+  }
+
+  // The row for that entry, or the folded row that now stands for it.
+  function refocusStackPrefix(entry) {
+    const line = Array.from(logPane.querySelectorAll('.log-line')).find(function (l) {
+      return l.logEntry.id >= entry.id && sameLogLine(l.logEntry, entry);
+    });
+    const prefix = line && line.querySelector('.log-stack');
+    if (prefix) prefix.focus({ preventScroll: true });
+  }
+
+  // Keeps the reading position by holding the distance to the newest line.
+  function repaintLogWindow() {
+    const fromBottom = logPane.scrollHeight - logPane.scrollTop;
+    paintLogRows(pausedView || logView());
+    logPane.scrollTop = logPane.scrollHeight - fromBottom;
+  }
+
+  function renderLogWindow() {
+    pausedView = logsPaused ? logView().slice() : null;
+    paintLogRows(pausedView || logView());
+    scrollToNewest();
   }
 
   // Preserves the reading position; no-op once the whole buffer is rendered.
   function loadMoreLogs() {
-    const view = logView();
-    const have = Math.min(logVisible, view.length);
-    const target = Math.min(logVisible + logPageSize, view.length);
-    if (target <= have) return;
+    const total = logWindowRows(pausedView || logView(), logFilters).length;
+    const target = Math.min(logVisible + logPageSize, total);
+    if (target <= Math.min(logVisible, total)) return;
     logVisible = target;
-    const older = view.slice(view.length - target, view.length - have);
-    const frag = document.createDocumentFragment();
-    older.forEach(function (e) {
-      frag.appendChild(renderLogLine(e));
-    });
-    const prevHeight = logPane.scrollHeight,
-      prevTop = logPane.scrollTop;
-    logPane.insertBefore(frag, logPane.firstChild);
-    logPane.scrollTop = prevTop + (logPane.scrollHeight - prevHeight);
-    applyLogQuickFilters();
+    repaintLogWindow();
+  }
+
+  // Grows the last shown row if the entry repeats it, and reports whether it did.
+  function foldIntoLastRow(entry) {
+    const shown = logPane.querySelectorAll('.log-line:not(.log-out)');
+    const last = shown[shown.length - 1];
+    if (!last || panelBelow(last) || foldLogLines([last.logEntry, entry]).length !== 1)
+      return false;
+    const hadFocus = last.contains(document.activeElement);
+    fillLogLine(last, entry, Number(last.dataset.count || 1) + 1, last.logFirst);
+    delete last.dataset.origHtml;
+    // Behind any hidden lines, where a full render puts it and trimming reaches it last.
+    if (last.nextElementSibling) logPane.appendChild(last);
+    if (hadFocus) refocusStackPrefix(entry);
+    return true;
   }
 
   function appendNewestToDom(entry) {
     const empty = logPane.querySelector('#log-empty');
     if (empty) empty.remove();
-    const node = renderLogLine(entry);
-    logPane.appendChild(node);
-    trimLogDom();
+    const visible = logQuickVisible(entry, logFilters);
+    if (!visible || !foldIntoLastRow(entry)) {
+      logPane.appendChild(renderLogLine(entry));
+      trimLogDom();
+    }
     logSearchApply();
     if (followLogs) {
       scrollToNewest();
-    } else if (!node.classList.contains('log-out')) {
+    } else if (visible) {
       // Reading history: don't move the viewport, but count lines that survive the quick filters (offering a jump to hidden arrivals is worse than silence).
       countPendingLine();
     }
@@ -419,6 +472,7 @@ App.logs = (function () {
       logsLive.classList.toggle('paused', logsPaused);
       logsLive.querySelector('.clog-ltxt').textContent = logsPaused ? 'paused' : 'live';
       if (logsPaused) {
+        pausedView = logView().slice();
         setLogsStat('paused', 'paused');
         return;
       }

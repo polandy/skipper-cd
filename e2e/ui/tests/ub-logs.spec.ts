@@ -109,9 +109,9 @@ test.describe('UB4: follow toggle', () => {
   const newPill = (page: Page) => page.locator('[data-testid="log-newpill"]');
 
   test('autoscrolls to the newest edge only while following, and persists', async ({ page, skipper }) => {
-    // Fill the ring so the pane overflows; each signed push to another branch adds one unthrottled INFO line and starts no deploy.
+    // Fill the ring so the pane overflows; each signed push to another branch adds one unthrottled INFO line and starts no deploy. Distinct refs keep the lines from folding.
     for (let i = 0; i < 60; i++) {
-      expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
+      expect(await skipper.sendWebhook(`refs/heads/other-${i}`)).toBe(200);
     }
 
     await page.goto(`${skipper.baseURL}/`);
@@ -134,7 +134,7 @@ test.describe('UB4: follow toggle', () => {
     expect(await followLogs(page)).toBe('false');
     const parked = await scrollTop(page);
     let count = await logLines(page).count();
-    expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
+    expect(await skipper.sendWebhook('refs/heads/parked')).toBe(200);
     await expect(logLines(page)).toHaveCount(count + 1);
     expect(await scrollTop(page)).toBe(parked);
     await expect(newPill(page)).toBeVisible();
@@ -145,7 +145,7 @@ test.describe('UB4: follow toggle', () => {
     await expect(newPill(page)).toBeHidden();
 
     count = await logLines(page).count();
-    expect(await skipper.sendWebhook('refs/heads/other')).toBe(200);
+    expect(await skipper.sendWebhook('refs/heads/again')).toBe(200);
     await expect(logLines(page)).toHaveCount(count + 1);
     expect(await atTail(page)).toBe(true);
 
@@ -426,7 +426,6 @@ test.describe('UB11: identical lines', () => {
     await expect(note).toHaveAttribute('title', /^3 identical lines between .+ and .+$/);
 
     // A fourth arrival grows the same row while a search is highlighting it.
-    await page.locator('#log-pane').press('Tab');
     await page.keyboard.type('rejected');
     await expect(rejected(page).locator('mark')).toHaveText('rejected');
     await rejectWebhooks(skipper, 1);
@@ -459,8 +458,9 @@ test.describe('UB11: identical lines', () => {
     await page.locator('[data-testid="log-sev-WARN"]').click();
     await expect(rejected(page)).toHaveCount(1);
     await expect(rejected(page)).toHaveAttribute('data-count', '3');
-    // The note's count is what "N of M" counts.
-    await expect(page.locator('#log-quick-count')).toHaveText(/^3 of \d+$/);
+    // "N of M" counts log lines: the folded row stands for three.
+    const shown = (await shownLines(page).count()) + 2;
+    await expect(page.locator('#log-quick-count')).toHaveText(new RegExp(`^${shown} of \\d+$`));
 
     await page.locator('[data-testid="log-sev-ALL"]').click();
     await expect(rejected(page)).toHaveCount(2);
@@ -474,15 +474,12 @@ test.describe('UB12: filtering while paused', () => {
     await page.addInitScript(() => {
       const w = window as unknown as { logEvents: number };
       w.logEvents = 0;
-      const add = EventSource.prototype.addEventListener;
-      EventSource.prototype.addEventListener = function (
-        this: EventSource,
-        type: string,
-        listener: EventListenerOrEventListenerObject,
-      ) {
-        if (type === 'log') add.call(this, type, () => void w.logEvents++);
-        add.call(this, type, listener);
-      } as typeof EventSource.prototype.addEventListener;
+      window.EventSource = class extends EventSource {
+        constructor(url: string | URL, init?: EventSourceInit) {
+          super(url, init);
+          this.addEventListener('log', () => void w.logEvents++);
+        }
+      };
     });
     const received = () =>
       page.evaluate(() => (window as unknown as { logEvents: number }).logEvents);
@@ -517,8 +514,8 @@ test.describe('UB13: stack prefix focus', () => {
   test('filtering by keyboard keeps the focus on the prefix', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await openLogsView(page);
-    const prefix = shownLines(page)
-      .filter({ hasText: 'deploy failed' })
+    const prefix = page
+      .locator('[data-testid="log-line"][data-level="ERROR"]:not(.log-out)')
       .locator('[data-testid="stack-prefix"]')
       .first();
     const chip = page.locator('[data-testid="log-stack-chip"]');

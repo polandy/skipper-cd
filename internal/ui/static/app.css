@@ -2585,6 +2585,7 @@
   }
 
   .log-line:hover { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
+  .log-line .repeat-note { flex-shrink: 0; }
 
   .log-time {
     color: var(--text-muted);

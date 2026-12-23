@@ -628,6 +628,14 @@ Level colours: `ERROR` → red, `WARN` → yellow, `DEBUG` → muted, `INFO` →
 
 `deploy complete` lines carry the deploy event's ID as an `event_id` attr (logged only when an event sink is configured, i.e. `ui_enabled`). The log view renders it as a **diff pill** instead of a plain attr: clicking fetches the deploy's diff from `GET /api/events/{id}/diffs` and inserts the same collapsible diff panel the deploy detail uses directly below the line (click again to close; a notice appears when no diff was recorded, e.g. the event fell out of the bounded history).
 
+### Folded repeats
+
+A run of identical lines is shown as one line with a count. Two lines are identical when level, message, stack and attributes are equal; time and id are ignored. Only neighbours fold (A, B, A stays three lines), and an [outcome line](#narrated-lines) never folds, also not with its twin.
+
+The folded line renders like the newest of its run and ends in a note, `×<count>, same line folded` (`.repeat-note`, `data-testid="log-fold"`), whose title reads `<count> identical lines between <first time> and <last time>` (full timestamps). The note never shrinks. The line carries `data-count`.
+
+Folding applies to what the [quick filters](#quick-filters) and the pause let through: a line a filter hides stays its own hidden line and does not end a run, so a filter change renders the window again. Open diff panels and a focused `[stack]` prefix survive that render, and a paused pane stays as it was when paused. A repeat arriving live updates the last shown line in place instead of adding one; a line with a panel open below it does not grow, and the repeat is appended. The search works on what is shown and never changes a fold; its hit count counts shown lines. The window's size counts shown rows, a folded one as one, while the filter's `<shown> of <all>` counts log lines. The [new-lines pill](#auto-scroll-and-arriving-lines) counts arriving lines, folded or not. The hook log of a [container panel](#container-logs) does not fold.
+
 ### Quick filters
 
 A chip row (`clog-quick`, `data-testid="log-quick-bar"`) — the panel's [only chrome row](#log-view) — narrows what the pane shows, without a round trip and without a config change — the backend logs at a fixed level, so **this is the only verbosity control there is**. Three independent axes:

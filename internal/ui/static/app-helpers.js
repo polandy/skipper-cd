@@ -1239,6 +1239,56 @@ function buildHostList(peersSnap, selfHost) {
   return out;
 }
 
+// What two log lines must share to be one folded line; time and id are left out.
+function logLineKey(entry) {
+  const attrs = entry.attrs || {};
+  const rest = Object.keys(attrs)
+    .filter(function (k) {
+      return k !== 'stack';
+    })
+    .sort()
+    .map(function (k) {
+      return [k, attrs[k]];
+    });
+  return JSON.stringify([entry.level, entry.msg, attrs.stack || '', rest]);
+}
+
+function sameLogLine(a, b) {
+  return logLineKey(a) === logLineKey(b);
+}
+
+// Oldest first; neighbouring same lines become one row showing the newest. Outcome lines never fold.
+function foldLogLines(entries) {
+  const rows = [];
+  entries.forEach(function (e) {
+    const last = rows[rows.length - 1];
+    if (last && !isLogOutcome(e) && sameLogLine(last.entry, e)) {
+      last.entry = e;
+      last.count++;
+    } else rows.push({ entry: e, count: 1, first: e.time });
+  });
+  return rows;
+}
+
+// The rows of the Logs window: a line the quick filters hide keeps its own row and never takes part in a fold.
+function logWindowRows(view, filters) {
+  const shown = view.filter(function (e) {
+    return logQuickVisible(e, filters);
+  });
+  const folded = new Map(
+    foldLogLines(shown).map(function (row) {
+      return [row.entry, row];
+    }),
+  );
+  const visible = new Set(shown);
+  const rows = [];
+  view.forEach(function (e) {
+    if (!visible.has(e)) rows.push({ entry: e, count: 1, first: e.time });
+    else if (folded.has(e)) rows.push(folded.get(e));
+  });
+  return rows;
+}
+
 // In-log search filter (ADR-0037): empty query shows all; a matching non-empty query is a hit the caller highlights and counts.
 function logLineVisible(text, q) {
   if (!q) return true;
@@ -2154,6 +2204,9 @@ if (typeof module !== 'undefined' && module.exports) {
     isLogOutcome,
     logFilterSeverity,
     mergeLogView,
+    sameLogLine,
+    foldLogLines,
+    logWindowRows,
     INCIDENT_WINDOW_MS,
     recentIncidentCount,
     incidentBadgeLabel,

@@ -2907,12 +2907,21 @@ test('deployMatchesQuery matches the stack name or a commit id prefix', () => {
 
 // A log entry at a given second, so the oldest and newest of a run are distinguishable.
 function logAt(second, msg, attrs, level = 'WARN') {
-  return { id: second, time: `2026-07-28T10:00:${String(second).padStart(2, '0')}Z`, level, msg, attrs };
+  return {
+    id: second,
+    time: `2026-07-28T10:00:${String(second).padStart(2, '0')}Z`,
+    level,
+    msg,
+    attrs,
+  };
 }
 
 test('sameLogLine ignores time and id, and the order of the attributes', () => {
   const a = logAt(1, 'webhook rejected', { stack: 'web', a: '1', b: '2' });
-  assert.equal(h.sameLogLine(a, logAt(2, 'webhook rejected', { b: '2', a: '1', stack: 'web' })), true);
+  assert.equal(
+    h.sameLogLine(a, logAt(2, 'webhook rejected', { b: '2', a: '1', stack: 'web' })),
+    true,
+  );
   assert.equal(h.sameLogLine(logAt(1, 'x'), logAt(2, 'x', {})), true);
 });
 
@@ -2941,9 +2950,13 @@ test('foldLogLines shows a run as its newest entry with the oldest time', () => 
 });
 
 test('foldLogLines keeps separate runs apart and folds neighbours only', () => {
-  const rows = h.foldLogLines(
-    [logAt(1, 'a'), logAt(2, 'a'), logAt(3, 'b'), logAt(4, 'b'), logAt(5, 'a')],
-  );
+  const rows = h.foldLogLines([
+    logAt(1, 'a'),
+    logAt(2, 'a'),
+    logAt(3, 'b'),
+    logAt(4, 'b'),
+    logAt(5, 'a'),
+  ]);
   assert.deepEqual(
     rows.map((r) => [r.entry.msg, r.count]),
     [
@@ -2963,12 +2976,7 @@ test('foldLogLines never folds an outcome line', () => {
 });
 
 test('logWindowRows folds across hidden lines and keeps each hidden line as its own row', () => {
-  const view = [
-    logAt(1, 'a'),
-    logAt(2, 'i', {}, 'INFO'),
-    logAt(3, 'i', {}, 'INFO'),
-    logAt(4, 'a'),
-  ];
+  const view = [logAt(1, 'a'), logAt(2, 'i', {}, 'INFO'), logAt(3, 'i', {}, 'INFO'), logAt(4, 'a')];
   const rows = h.logWindowRows(view, { sev: 'WARN', kinds: [], stacks: [] });
   assert.deepEqual(
     rows.map((r) => [r.entry.id, r.count]),
