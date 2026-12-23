@@ -102,6 +102,7 @@ if [ -n "$STUB_DOCKER_UI" ]; then
       printf '%s2026-01-01T00:00:01Z listening on :8080\n' "$pfx"
       printf '%s2026-01-01T00:00:02Z GET /health 200 ok\n' "$pfx"
       printf '%s2026-01-01T00:00:03Z ERROR upstream timeout\n' "$pfx"
+      [ -n "$STUB_DOCKER_LOG_EXTRA" ] && printf '%s2026-01-01T00:00:04Z %s\n' "$pfx" "$STUB_DOCKER_LOG_EXTRA"
       case " $* " in
         *" --follow "*)
           i=0
