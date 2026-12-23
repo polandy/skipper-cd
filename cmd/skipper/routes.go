@@ -10,6 +10,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/applink"
 	"github.com/polandy/skipper-cd/internal/audit"
+	"github.com/polandy/skipper-cd/internal/commitstatus"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/containerlogs"
 	"github.com/polandy/skipper-cd/internal/deploy"
@@ -48,6 +49,7 @@ type webhookDeps struct {
 	peerRegistry    *peers.Registry
 	broadcaster     *events.Broadcaster[events.DeployEvent]
 	history         *events.History
+	commits         commitGraph
 	auditLog        *audit.Log
 	logRing         *logbuf.Log
 	autosync        *autosyncDeps
@@ -130,6 +132,7 @@ func webhookHandler(d webhookDeps) http.Handler {
 		registerAutosyncRoutes(mux, d.autosync)
 		registerRetryRoute(mux, d.deployer, d.autosync.trigger)
 		registerContainerLogRoutes(d.serveCtx, mux, d.cfg, d.deployer, d.healthPoller)
+		registerCommitRoute(mux, d.commitStatus().lookup)
 	}
 	return mainHandler(core, mux, d.cfg.AllowedHosts)
 }
@@ -252,6 +255,25 @@ func registerAutosyncRoutes(mux *http.ServeMux, as *autosyncDeps) {
 // registerRetryRoute wires the operator retry of a held change (ADR-0062).
 func registerRetryRoute(mux *http.ServeMux, deployer *deploy.Deployer, trigger func()) {
 	mux.Handle("POST /api/stacks/{stack}/retry", ui.RequireSameOrigin(ui.RetryHandler(deployer.RequestRetry, trigger)))
+}
+
+// maxCommitLookups caps concurrent commit lookups, each of which runs git a few times.
+const maxCommitLookups = 4
+
+// registerCommitRoute wires the "is this commit live" lookup.
+func registerCommitRoute(mux *http.ServeMux, lookup func(context.Context, string) (commitstatus.Status, error)) {
+	mux.Handle("GET /api/v1/commits/{sha}", ui.LimitCommitLookups(maxCommitLookups, ui.CommitHandler(lookup)))
+}
+
+// commitStatus builds the lookup's reader; each read refreshes stale health for the next one.
+func (d webhookDeps) commitStatus() commitStatusReader {
+	return commitStatusReader{cfg: d.cfg, stacks: d.stacks, graph: d.commits, deployer: d.deployer, queue: d.autosync.queue, auditLog: d.auditLog, history: d.history,
+		health: func() health.Snapshot {
+			if d.healthPoller == nil {
+				return health.Snapshot{}
+			}
+			return d.healthPoller.Replay()
+		}}
 }
 
 // endingWith also cancels each request's context when ctx ends, which Server.Shutdown alone does not.
