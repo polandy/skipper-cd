@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPR } from './check-pr.mjs';
 
-const body = 'Fixes the thing so it stops failing in the deploy path, with a test.';
+const plain = 'Fixes the thing so it stops failing in the deploy path, with a test.';
+const body = `${plain}\n\nRoot cause: the hold was saved before the lock.`;
 const ok = { title: 'fix(deploy): stop dropping the hold', body, files: ['internal/safego/safego.go'], author: 'andy' };
 const run = (over) => checkPR({ ...ok, ...over });
 
@@ -55,6 +56,60 @@ test('screenshots: tests, docs and baselines under UI paths alone do not require
   assert.deepEqual(run({ files: ['internal/ui/UI_SPEC.md', 'internal/ui/static/app-helpers.test.mjs', 'e2e/ui/tests/x.spec.ts', 'internal/ui/static/package-lock.json'] }), []);
   assert.match(run({ files: ['internal/ui/static/index.html', 'internal/ui/UI_SPEC.md'] }).join(), /screenshot/i);
   assert.match(run({ files: ['internal/ui/static/app-roster.js', 'internal/ui/UI_SPEC.md'] }).join(), /screenshot/i);
+});
+
+test('root cause: a fix PR without one is rejected', () => {
+  for (const title of ['fix: x', 'fix(deploy)!: x']) {
+    const p = run({ title, body: `${plain}\nBREAKING CHANGE: gone` });
+    assert.equal(p.length, 1, title);
+    assert.match(p[0], /^root cause: /);
+  }
+  assert.deepEqual(run({ title: 'feat: x', body: plain }), []);
+});
+
+test('root cause: a PR that calls a test flaky or intermittent needs one, whatever its type', () => {
+  for (const over of [
+    { title: 'feat: x', body: `${plain} This made UR12 flaky on main.` },
+    { title: 'ci: x', body: `${plain} The job failed intermittently.` },
+    { title: 'test: x', body: `${plain} Removes a flake.` },
+    { title: 'test: fix flaky UR12', body: plain },
+  ]) {
+    assert.match(run(over).join(), /^root cause: /, over.body);
+  }
+});
+
+test('root cause: a flaky word in a code span, fence or comment does not count', () => {
+  for (const extra of ['Matches `flaky` in bodies.', '```\nflaky\n```', '<!-- flaky -->']) {
+    assert.deepEqual(run({ title: 'feat: x', body: `${plain}\n${extra}` }), [], extra);
+  }
+});
+
+test('root cause: a label or a heading with text passes', () => {
+  for (const section of [
+    'Root cause: a race.',
+    '**Root cause:** a race.',
+    '**Root cause**: a race.',
+    'Root cause:\n\nA race.',
+    '## Root cause\nA race.',
+    '### Root cause:\n\n- A race.',
+  ]) {
+    assert.deepEqual(run({ body: `${plain}\n\n${section}` }), [], section);
+  }
+});
+
+test('root cause: an empty section, a comment, a code fence or prose does not pass', () => {
+  for (const section of [
+    'Root cause:',
+    '**Root cause:**',
+    '## Root cause',
+    '## Root cause\n\n## Verification\nRan it.',
+    'Root cause:\n\n**Verification:** ran it.',
+    '<!-- Root cause: a race. -->',
+    '```\nRoot cause: a race.\n```',
+    'The root cause is unknown.',
+  ]) {
+    assert.match(run({ body: `${plain}\n\n${section}` }).join(), /^root cause: /, section);
+  }
 });
 
 test('bots are exempt', () => {
