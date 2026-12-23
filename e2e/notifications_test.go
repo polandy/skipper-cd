@@ -5,6 +5,7 @@ package e2e
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"testing"
 )
 
@@ -126,5 +127,60 @@ func TestE2E_NotifiesRunSuccessesAsOneDigest(t *testing.T) {
 		if evs, _ := a["events"].([]any); len(evs) != 2 {
 			t.Errorf("digest events = %d, want 2", len(evs))
 		}
+	}
+}
+
+// syncAlerts returns the "type": "sync" payloads in arrival order.
+func (r *alertRecorder) syncAlerts() []map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []map[string]any
+	for _, a := range r.alerts {
+		if a["type"] == "sync" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// P47 — A lasting sync outage is POSTed once, and its end once (ADR-0020).
+func TestE2E_NotifiesSyncOutageAndRecovery(t *testing.T) {
+	rec := newAlertRecorder(t)
+	extraCfg := fmt.Sprintf("notifications:\n  - format: generic\n    url: %q\n", rec.server.URL)
+	s := startSkipperOpts(t, nil, extraCfg, "web")
+
+	away := s.origin + ".away"
+	if err := os.Rename(s.origin, away); err != nil {
+		t.Fatalf("move origin away: %v", err)
+	}
+	for run := 1; run <= 3; run++ {
+		if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+			t.Fatalf("webhook status = %d, want 202", code)
+		}
+		s.waitFor(fmt.Sprintf("failed sync run %d", run), func() bool {
+			v, ok := metricValue(s.metricsBody(), "skipper_git_sync_failures_total")
+			return ok && v == float64(run)
+		})
+	}
+	s.waitFor("sync outage notification", func() bool { return len(rec.syncAlerts()) == 1 })
+
+	if err := os.Rename(away, s.origin); err != nil {
+		t.Fatalf("restore origin: %v", err)
+	}
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	s.waitFor("sync recovery notification", func() bool { return len(rec.syncAlerts()) >= 2 })
+
+	// One goroutine delivers in order, so a repeated outage message would already be here.
+	alerts := rec.syncAlerts()
+	if len(alerts) != 2 {
+		t.Fatalf("sync notifications = %d, want 2: %v", len(alerts), alerts)
+	}
+	if a := alerts[0]; a["failed"] != true || a["failures"] != float64(3) || a["error"] == "" {
+		t.Errorf("unexpected outage payload: %v", a)
+	}
+	if a := alerts[1]; a["failed"] != false || a["failures"] != float64(3) || a["error"] != "" {
+		t.Errorf("unexpected recovery payload: %v", a)
 	}
 }

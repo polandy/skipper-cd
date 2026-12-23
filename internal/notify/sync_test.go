@@ -66,19 +66,34 @@ func TestSyncAlerter_ARecoveryBeforeTheThresholdIsSilent(t *testing.T) {
 }
 
 func TestSyncAlerter_MessagePerFormat(t *testing.T) {
-	signal := syncTargetOn(config.NotifyFormatSignal, config.NotifyOnFailed)
+	// wantMessage is what one delivery carries: exact headers and a body substring.
+	type wantMessage struct {
+		headers map[string]string
+		body    string
+	}
+	withExtras := func(format string) config.NotificationTarget {
+		target := syncTargetOn(format, config.NotifyOnFailed)
+		target.Prefix, target.Headers = "nuc", map[string]string{"Authorization": "Bearer t"}
+		return target
+	}
+	signal := withExtras(config.NotifyFormatSignal)
+	signal.Headers = nil
 	signal.Number, signal.Recipients = "+1", []string{"+2"}
 	tests := []struct {
 		target         config.NotificationTarget
-		failed, healed string
+		failed, healed wantMessage
 	}{
-		{syncTargetOn(config.NotifyFormatGeneric, config.NotifyOnFailed),
-			`{"error":"exit status 128","failed":true,"failures":3,"type":"sync"}`,
-			`{"error":"","failed":false,"failures":3,"type":"sync"}`},
-		{syncTargetOn(config.NotifyFormatNtfy, config.NotifyOnFailed),
-			"3 runs in a row could not sync the deploy repository; nothing deploys until it works again: exit status 128",
-			"working again after 3 failed runs"},
-		{signal, "git sync failing", "git sync recovered"},
+		{withExtras(config.NotifyFormatGeneric),
+			wantMessage{map[string]string{"Authorization": "Bearer t"}, `{"error":"exit status 128","failed":true,"failures":3,"type":"sync"}`},
+			wantMessage{map[string]string{"Authorization": "Bearer t"}, `{"error":"","failed":false,"failures":3,"type":"sync"}`}},
+		{withExtras(config.NotifyFormatNtfy),
+			wantMessage{map[string]string{"Authorization": "Bearer t", ntfyHdrTitle: "[nuc] git sync failing", ntfyHdrTags: ntfyTagFailed, ntfyHdrPriority: ntfyPrioHigh},
+				"3 runs in a row could not sync the deploy repository; nothing deploys until it works again: exit status 128"},
+			wantMessage{map[string]string{"Authorization": "Bearer t", ntfyHdrTitle: "[nuc] git sync recovered", ntfyHdrTags: ntfyTagOK, ntfyHdrPriority: ntfyPrioLow},
+				"working again after 3 failed runs"}},
+		{signal,
+			wantMessage{nil, `"message":"[nuc] 🚨 git sync failing\n3 runs in a row`},
+			wantMessage{nil, `"message":"[nuc] ✅ git sync recovered\nworking again after 3 failed runs"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.target.Format, func(t *testing.T) {
@@ -92,8 +107,15 @@ func TestSyncAlerter_MessagePerFormat(t *testing.T) {
 			if len(doer.bodies) != 2 {
 				t.Fatalf("deliveries = %d, want 2", len(doer.bodies))
 			}
-			if !strings.Contains(doer.bodies[0], tt.failed) || !strings.Contains(doer.bodies[1], tt.healed) {
-				t.Errorf("bodies = %q, want %q and %q", doer.bodies, tt.failed, tt.healed)
+			for i, want := range []wantMessage{tt.failed, tt.healed} {
+				if !strings.Contains(doer.bodies[i], want.body) {
+					t.Errorf("delivery %d body = %q, want it to contain %q", i, doer.bodies[i], want.body)
+				}
+				for name, value := range want.headers {
+					if got := doer.reqs[i].Header.Get(name); got != value {
+						t.Errorf("delivery %d header %s = %q, want %q", i, name, got, value)
+					}
+				}
 			}
 		})
 	}
