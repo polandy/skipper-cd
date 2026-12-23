@@ -529,6 +529,56 @@ func TestBaselinesView_PartialFromRunningImages(t *testing.T) {
 	}
 }
 
+func TestBaselinesView_NoPartialWhileAnotherVersionMayRun(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	partial := Baseline{Partial: true, Services: map[string]ServiceBaseline{"app": {Image: "nginx:1", ImageID: "0123456789ab"}}}
+	recorded := Baseline{RecordedAt: at, Services: oldBaseline()}
+	for name, tc := range map[string]struct {
+		mark func(*persistedState)
+		want map[string]Baseline
+	}{
+		"in neither list":  {func(*persistedState) {}, map[string]Baseline{"web": partial, "db": partial}},
+		"unrestored":       {func(s *persistedState) { s.recordRestoreOutcome("web", true) }, map[string]Baseline{"db": partial}},
+		"possibly running": {func(s *persistedState) { s.upSucceeded("web", "new-sha") }, map[string]Baseline{"db": partial}},
+		"possibly running with a recorded baseline": {func(s *persistedState) {
+			s.upSucceeded("web", "old-sha")
+			s.recordBaseline("web", oldBaseline(), at)
+		}, map[string]Baseline{"web": recorded, "db": partial}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := newEmptyState()
+			for _, stack := range []string{"web", "db"} {
+				state.recordRunningImages(stack, serviceImageByName{"app": "nginx:1@0123456789ab"})
+			}
+			tc.mark(state)
+
+			if got := state.baselinesView(); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("baselinesView() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeployAllStacks_FailedVersionLeftRunningHasNoBaseline(t *testing.T) {
+	env := newHeldEnv(t, config.Stack{Name: "signal", Rollback: rollbackPolicy(config.RollbackNever)})
+	state := env.state()
+	state.recordRunningImages("signal", serviceImageByName{"app": "signal:1@0123456789ab"})
+	state.recordBaseline("signal", oldBaseline(), time.Time{})
+	if err := saveDeployState(env.stateDir, state); err != nil {
+		t.Fatal(err)
+	}
+	env.failStart = true
+
+	env.run("signal")
+
+	if s := env.state(); !s.Unrestored["signal"] || s.RunningImages["signal"]["app"] != "signal:1@0123456789ab" {
+		t.Fatalf("setup: unrestored = %v running_images = %v, want signal:2 left running and signal:1 still named", s.Unrestored, s.RunningImages)
+	}
+	if got, ok := env.d.CurrentBaselines()["signal"]; ok {
+		t.Errorf("CurrentBaselines() has %+v, want none: signal:2 was left running", got)
+	}
+}
+
 func TestCurrentBaselines_IsACopy(t *testing.T) {
 	r := &recordingRunner{}
 	d := New(Config{Runner: r, StateDir: t.TempDir()})
