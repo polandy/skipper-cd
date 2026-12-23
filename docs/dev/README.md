@@ -38,6 +38,8 @@ These files deliberately live outside `docs/user/` so they are **not** published
   detected from Traefik labels.
 - [`orphan-detection-spec.md`](orphan-detection-spec.md) — detecting compose
   projects skipper no longer manages.
+- [`update-notes-spec.md`](update-notes-spec.md) — reading release notes with a
+  local language model: the model client's request and errors.
 - [`service-icons-spec.md`](service-icons-spec.md) — feature spec for service icons.
 - [`notification-digest-spec.md`](notification-digest-spec.md) — feature spec:
   one digest per run for successes, alarms still individual.
