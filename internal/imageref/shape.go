@@ -80,6 +80,16 @@ func (s Shape) sameScheme(o Shape) bool {
 
 // NewerTag returns the highest same-shape tag strictly newer than running, or "".
 func NewerTag(running string, tags []string) string {
+	return newestTag(running, tags, func(_, _ Shape) bool { return true })
+}
+
+// NewerTagInMajor is NewerTag limited to tags that keep running's first component.
+func NewerTagInMajor(running string, tags []string) string {
+	return newestTag(running, tags, func(cur, s Shape) bool { return s.nums[0] == cur.nums[0] })
+}
+
+// newestTag returns the highest tag newer than running among the comparable ones accept keeps, or "".
+func newestTag(running string, tags []string, accept func(cur, s Shape) bool) string {
 	cur, ok := ParseShape(running)
 	if !ok {
 		return ""
@@ -88,7 +98,7 @@ func NewerTag(running string, tags []string) string {
 	bestTag := ""
 	for _, t := range tags {
 		s, ok := ParseShape(t)
-		if !ok || !cur.Comparable(s) || !cur.sameScheme(s) {
+		if !ok || !cur.Comparable(s) || !cur.sameScheme(s) || !accept(cur, s) {
 			continue
 		}
 		if best.Less(s) {

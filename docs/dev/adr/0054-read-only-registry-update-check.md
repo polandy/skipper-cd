@@ -44,7 +44,10 @@ the two forms the version chip already distinguishes:
    compare against the running tag, considering **only tags of the same shape**
    — same prefix (`v` or none), same number of dot-separated numeric
    components, same suffix (`6.2-alpine` is only compared against
-   `*-alpine`). The highest such tag, if newer, is advertised:
+   `*-alpine`). Two facts are kept apart: the highest newer tag with the running
+   tag's first component (`in_major`, the update one can apply) and the highest
+   newer tag overall (`latest`, a major version when it differs). `level` names
+   the step: patch, minor or major. The UI shows `latest`:
    `1.22.3 ⇡ 1.22.6`. Cross-shape suggestions (`latest`, a different variant
    suffix, more/fewer components) are never made — a wrong upgrade hint is
    worse than none. A first component of 1000 or more is a year, a date or a
@@ -56,7 +59,9 @@ the two forms the version chip already distinguishes:
    inspect` of the recorded image ID, `RepoDigests`), not of the local tag,
    which a pull without a deploy has already moved. A self-heal `up` can start
    that newer image, so it records the running images too. A mismatch is advertised as *rebuilt*: `v3.1 ⇡ rebuilt` —
-   the same-tag form the Deploys column already renders as `tag ↻`.
+   the same-tag form the Deploys column already renders as `tag ↻`. It is
+   skipped only when `in_major` answers already; a newer major version says
+   nothing about whether the running tag was rebuilt.
 
 ### How it talks to registries
 
@@ -127,8 +132,9 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   references and the check time live in the chip `title`, like every chip.
 - **Notification** (opt-in `notify: true` and a sink configured): one message
   through the existing pipe when a service first flips to an advertised version —
-  "gitea: 1.22.6 available (running 1.22.3)". Deduped per
-  stack/service/advertised identity, and the dedup map is persisted in its own
+  "gitea: 1.22.6 available (running 1.22.3)". The applicable update and the
+  major version are deduped separately, per stack, service and advertised
+  identity, and the dedup map is persisted in its own
   small state file beside `state.yaml` (the healthwatch precedent —
   `state.yaml` itself is written under the deploy-run lock, which an
   out-of-run checker must not contend with), so a restart — skipper

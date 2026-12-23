@@ -17,12 +17,16 @@ import (
 	"github.com/polandy/skipper-cd/internal/registry"
 )
 
-// ServiceUpdate is one service's update: exactly one of Latest (newer tag) or Rebuilt (digest moved) is set.
+// ServiceUpdate is one service's updates: Latest beyond InMajor is a major version, and Rebuilt stands only without InMajor.
 type ServiceUpdate struct {
 	// Running is the tag the service currently runs.
 	Running string `json:"running"`
 	// Latest is the newest same-shape tag upstream, when newer than Running.
 	Latest string `json:"latest,omitempty"`
+	// InMajor is the newest same-shape tag with Running's first component, when newer than Running.
+	InMajor string `json:"in_major,omitempty"`
+	// Level is the step to InMajor (patch or minor), or major when only Latest is set.
+	Level string `json:"level,omitempty"`
 	// Rebuilt reports the running tag points at a different digest upstream.
 	Rebuilt bool `json:"rebuilt,omitempty"`
 }
@@ -31,6 +35,14 @@ type ServiceUpdate struct {
 type Snapshot struct {
 	Stacks    map[string]map[string]ServiceUpdate `json:"stacks,omitempty"`
 	CheckedAt time.Time                           `json:"checked_at"`
+}
+
+// major returns the newest tag beyond the running major version, or "".
+func (u ServiceUpdate) major() string {
+	if u.Latest == u.InMajor {
+		return ""
+	}
+	return u.Latest
 }
 
 // Alert is one update's first appearance, handed to Config.Notify.
@@ -134,7 +146,8 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
 	snap := &Snapshot{Stacks: map[string]map[string]ServiceUpdate{}, CheckedAt: c.cfg.Now()}
-	failed := map[string]bool{} // keys whose check errored — no claim either way
+	failed := map[string]bool{}   // "stack/service" whose check errored — no claim either way
+	standing := map[string]bool{} // dedup keys this check confirmed
 	changed := false
 
 	running := c.cfg.Running()
@@ -150,7 +163,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 		for _, service := range sortedKeys(running[stack]) {
 			ref := running[stack][service]
 			key := stack + "/" + service
-			upd, advertised, err := c.checkService(ctx, ref)
+			upd, digest, err := c.checkService(ctx, ref)
 			if err != nil {
 				// Skipped, and the dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
@@ -164,11 +177,19 @@ func (c *Checker) RunOnce(ctx context.Context) {
 				snap.Stacks[stack] = map[string]ServiceUpdate{}
 			}
 			snap.Stacks[stack][service] = *upd
-			if c.notified[key] != advertised {
-				c.notified[key] = advertised
+			facts := upd.facts(key, digest)
+			if c.adoptMajor(key, facts) {
+				changed = true
+			}
+			for _, f := range facts {
+				standing[f.key] = true
+				if c.notified[f.key] == f.advertised {
+					continue
+				}
+				c.notified[f.key] = f.advertised
 				changed = true
 				if c.cfg.Notify != nil {
-					c.cfg.Notify(Alert{Stack: stack, Service: service, Running: upd.Running, Latest: upd.Latest, Rebuilt: upd.Rebuilt})
+					c.cfg.Notify(Alert{Stack: stack, Service: service, Running: upd.Running, Latest: f.latest, Rebuilt: f.latest == ""})
 				}
 			}
 		}
@@ -176,10 +197,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 
 	// A record without a standing update is done; an errored check keeps it, or every outage would re-page.
 	for key := range c.notified {
-		if failed[key] {
-			continue
-		}
-		if _, stillListed := c.updateFor(snap, key); !stillListed {
+		if !standing[key] && !failed[strings.TrimSuffix(key, majorKeySuffix)] {
 			delete(c.notified, key)
 			changed = true
 		}
@@ -194,18 +212,43 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	}
 }
 
-// updateFor resolves a "stack/service" dedup key against a snapshot.
-func (c *Checker) updateFor(snap *Snapshot, key string) (ServiceUpdate, bool) {
-	stack, service, ok := strings.Cut(key, "/")
-	if !ok {
-		return ServiceUpdate{}, false
-	}
-	upd, ok := snap.Stacks[stack][service]
-	return upd, ok
+// majorKeySuffix marks the dedup key of a service's major version beside its applicable update.
+const majorKeySuffix = "#major"
+
+// fact is one separately notified statement of a ServiceUpdate; latest is "" for a rebuilt tag.
+type fact struct {
+	key, advertised, latest string
 }
 
-// checkService tries a newer same-shape tag, else a moved digest; nil, nil means no claim possible.
-func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, advertised string, err error) {
+// facts lists what u states for the service key: the applicable update first, then the major version.
+func (u ServiceUpdate) facts(key, digest string) []fact {
+	var out []fact
+	switch {
+	case u.InMajor != "":
+		out = append(out, fact{key: key, advertised: "tag:" + u.InMajor, latest: u.InMajor})
+	case u.Rebuilt:
+		out = append(out, fact{key: key, advertised: "digest:" + digest})
+	}
+	if m := u.major(); m != "" {
+		out = append(out, fact{key: key + majorKeySuffix, advertised: "tag:" + m, latest: m})
+	}
+	return out
+}
+
+// adoptMajor moves a major version recorded under the plain service key to its own key, so an upgrade does not send it again.
+func (c *Checker) adoptMajor(service string, facts []fact) bool {
+	for _, f := range facts {
+		if f.key != service && c.notified[service] == f.advertised {
+			delete(c.notified, service)
+			c.notified[f.key] = f.advertised
+			return true
+		}
+	}
+	return false
+}
+
+// checkService looks for newer same-shape tags and, without one inside the running major, for a moved digest; nil means no claim.
+func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpdate, digest string, err error) {
 	parsed, err := registry.ParseReference(ref)
 	if err != nil {
 		return nil, "", err
@@ -217,9 +260,15 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 		if err != nil {
 			return nil, "", err
 		}
-		if latest := imageref.NewerTag(parsed.Tag, tags); latest != "" {
-			result.Latest = latest
-			return &result, "tag:" + latest, nil
+		result.Latest = imageref.NewerTag(parsed.Tag, tags)
+		result.InMajor = imageref.NewerTagInMajor(parsed.Tag, tags)
+		if result.InMajor != "" {
+			result.Level = imageref.TagLevel(parsed.Tag, result.InMajor).String()
+			return &result, "", nil
+		}
+		if result.Latest != "" {
+			result.Level = imageref.LevelMajor.String()
+			upd = &result // a major version does not answer whether the running tag was rebuilt
 		}
 	}
 
@@ -228,8 +277,8 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 		return nil, "", err
 	}
 	if !ok {
-		// No local digest (locally built, or no Outputter): no truthful claim.
-		return nil, "", nil
+		// No local digest (locally built, or no Outputter): no truthful claim about a rebuild.
+		return upd, "", nil
 	}
 	upstream, err := c.cfg.Registry.ManifestDigest(ctx, ref)
 	if err != nil {
@@ -237,9 +286,9 @@ func (c *Checker) checkService(ctx context.Context, ref string) (upd *ServiceUpd
 	}
 	if !slices.Contains(local, upstream) {
 		result.Rebuilt = true
-		return &result, "digest:" + upstream, nil
+		return &result, upstream, nil
 	}
-	return nil, "", nil
+	return upd, "", nil
 }
 
 // localDigests returns the reference's own digest, else RepoDigests via inspect; ok=false when none exists.
