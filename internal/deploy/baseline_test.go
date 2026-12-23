@@ -51,6 +51,11 @@ func serveBaseline(next func(int, []string) ([]byte, error)) func(int, []string)
 	}
 }
 
+// withoutLine drops the line starting with id.
+func withoutLine(lines, id string) string {
+	return strings.Join(slices.DeleteFunc(strings.SplitAfter(lines, "\n"), func(l string) bool { return strings.HasPrefix(l, id+"\t") }), "")
+}
+
 // oldBaseline is a previous record a test seeds to see whether it survives.
 func oldBaseline() map[string]ServiceBaseline {
 	return map[string]ServiceBaseline{"app": {Image: "old:1", Containers: 1}}
@@ -142,6 +147,7 @@ func TestReadBaseline_FailedReadIsNil(t *testing.T) {
 		{name: "ps fails", ps: errFakeOutput, wantCalls: 1},
 		{name: "inspect fails", inspect: errFakeOutput, wantCalls: 2},
 		{name: "inspect misses a container", output: strings.SplitAfter(baselineInspect, "\n")[1], wantCalls: 2},
+		{name: "inspect misses a second replica", output: withoutLine(baselineInspect, "id-web-2"), wantCalls: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := &recordingRunner{outputFn: func(_ int, args []string) ([]byte, error) {
@@ -295,6 +301,82 @@ func TestDeployStack_StillStartingDropsBaseline(t *testing.T) {
 	}
 	if _, ok := env.state.Baselines["mystack"]; ok {
 		t.Error("a version left running must drop the baseline")
+	}
+}
+
+// runRollout runs a rollout over a seeded record and returns the state it leaves.
+func runRollout(t *testing.T, d *Deployer, run stackRun) (*persistedState, error) {
+	t.Helper()
+	compose, err := parseComposeFile(run.composePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := newEmptyState()
+	state.recordBaseline("app", oldBaseline(), time.Time{})
+	return state, d.rollout(context.Background(), run, compose, state)
+}
+
+func TestRollout_StillStartingNonRolledDropsBaseline(t *testing.T) {
+	d, runner, run := rolloutSetup(t, rolloutCompose, func(c *Config) { c.Now = steppingClock(10 * time.Second) })
+	run.stack.DeployHealthCheck = &config.HealthCheck{TimeoutSeconds: 30}
+	runner.outputFn = func(int, []string) ([]byte, error) {
+		return psArray(cl("db1", "db", "starting")), nil
+	}
+
+	state, err := runRollout(t, d, run)
+
+	if !errors.Is(err, errStillStarting) {
+		t.Fatalf("err = %v, want errStillStarting", err)
+	}
+	if dockerArgvMentions(runner.calls, "web=2") {
+		t.Fatalf("docker calls = %v, want the run to stop before the cutover", dockerArgv(runner.calls))
+	}
+	if _, ok := state.Baselines["app"]; ok {
+		t.Error("non-rolled services left running must drop the baseline")
+	}
+}
+
+func TestRollout_StillStartingCanaryDropsBaseline(t *testing.T) {
+	d, runner, run := rolloutSetup(t, slowHealthcheckCompose, func(c *Config) { c.Now = steppingClock(10 * time.Second) })
+	runner.outputFn = startingCanary
+
+	state, err := runRollout(t, d, run)
+
+	if !errors.Is(err, errStillStarting) {
+		t.Fatalf("err = %v, want errStillStarting", err)
+	}
+	if _, ok := state.Baselines["app"]; ok {
+		t.Error("a canary left running must drop the baseline")
+	}
+}
+
+func TestRollout_UnhealthyCanaryBaseline(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		compose string
+		kept    bool
+	}{
+		{name: "upgraded non-rolled services drop it", compose: rolloutCompose},
+		{name: "untouched old version keeps it", compose: slowHealthcheckCompose, kept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, runner, run := rolloutSetup(t, tc.compose)
+			runner.outputFn = func(call int, _ []string) ([]byte, error) {
+				if call == 0 {
+					return psArray(cl("old1", "web", "healthy")), nil
+				}
+				return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "unhealthy")), nil
+			}
+
+			state, err := runRollout(t, d, run)
+
+			if !errors.Is(err, ErrRolledBack) {
+				t.Fatalf("err = %v, want ErrRolledBack", err)
+			}
+			if _, ok := state.Baselines["app"]; ok != tc.kept {
+				t.Errorf("baseline kept = %v, want %v", ok, tc.kept)
+			}
+		})
 	}
 }
 
