@@ -118,6 +118,7 @@ App.deploys = (function () {
       repoBase: S.repoWebURL,
     });
 
+    if (evt.commit) setRowCommit(row, evt.commit);
     populateIcon(row.querySelector('.stack-icon'), evt.stack);
     rowEvents.set(row, evt);
     return row;
@@ -267,6 +268,7 @@ App.deploys = (function () {
       existing.dataset.status = evt.status;
       existing.dataset.eventId = evt.id;
       if (evt.has_diffs) existing.dataset.hasDiffs = '1';
+      if (evt.commit) setRowCommit(existing, evt.commit);
       // Only the terminal event knows this success retries a rollback.
       existing.querySelector('.status-cell').innerHTML =
         badgeHTML(evt.status) + repeatNoteHTML(evt);
@@ -487,7 +489,7 @@ App.deploys = (function () {
       if (el.dataset && el.dataset.testid === 'deploy-row') {
         total++;
         visible =
-          el.dataset.stack.toLowerCase().indexOf(q) !== -1 &&
+          deployMatchesQuery(el.dataset.stack, el.dataset.commit, q) &&
           (statuses.length === 0 || statuses.indexOf(el.dataset.status) !== -1);
         if (visible) shown++;
       }

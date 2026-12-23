@@ -9,6 +9,7 @@ const deployMasks = (page: import('@playwright/test').Page) => [
   page.locator('[data-testid="time-cell"]'),
   page.locator('[data-testid="duration-cell"]'),
   page.locator('[data-testid="deploy-day"]'),
+  page.locator('[data-testid="row-sha"]'),
 ];
 
 // UA1 — Row lifecycle: a deploying stack appears as one newest-first row that mutates in place; also the UI-harness smoke test.

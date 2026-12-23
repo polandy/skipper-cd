@@ -174,6 +174,19 @@ function shortSHA(sha) {
   return (sha || '').slice(0, 7);
 }
 
+// Shorter queries are name searches only.
+const MIN_COMMIT_QUERY = 4;
+
+function deployMatchesQuery(stack, commit, q) {
+  const needle = q.toLowerCase();
+  if (stack.toLowerCase().includes(needle)) return true;
+  return (
+    needle.length >= MIN_COMMIT_QUERY &&
+    /^[0-9a-f]+$/.test(needle) &&
+    (commit || '').startsWith(needle)
+  );
+}
+
 const COMMIT_PATH = '/commit/';
 
 // The scheme check keeps a hostile base ('javascript:…') out of an href; '' renders the SHA as plain text.
@@ -2056,6 +2069,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseStackDeepLink,
     classifyDiffLine,
     shortSHA,
+    deployMatchesQuery,
     commitURL,
     httpURL,
     parseImageRef,
