@@ -419,7 +419,7 @@ classes that fold into the component (target state, by slice).
 | K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
 | K11 | Drawer `.drawer` | header-bound list (Hosts, Autosync, Run) | open, scrolled | `app-hosts.js`, `app-autosync.js`, `app-deploys.js` | title → `.eyebrow` (K16) |
 | K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme > Tour) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar and the pause banner (P7) | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
-| K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter, offers "Clear filters"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
+| K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter and offers "Clear filters"; the Logs pane: "No line matches." + "Show everything"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
 | K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (`.view-options`, `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
 | K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
@@ -487,6 +487,9 @@ exists or tempts.
 - **Do**: never an empty sheet. Three kinds: none ("No deploys yet." + a sub-line
   saying where content comes from), filtered (names the filter: "Nothing matches
   failed on host-a." + "Clear filters"), loading (spinner + "Loading history…").
+  The Logs pane says "No line matches." and offers "Show everything": its chips
+  and search field already show the filter (P4), and the action also leaves the
+  default filter.
   The skeleton shows only until the first snapshot. A loading state never looks
   like an empty one. One sentence form: main line with a full stop, sans; mono
   only for what is quoted (the filter value).
@@ -633,6 +636,7 @@ exists or tempts.
 | Close | ghost, small | panel action bar (ADR-0073) | – |
 | `×` (Dismiss / Close) | dismiss | notice (`aria-label="Dismiss"`) · drawer (`aria-label="Close"`) | – |
 | Clear filters · Clear search | link | filtered empty state | – |
+| Show everything | link | filtered empty state of the Logs pane | – |
 
 Gone: "Got it" (→ `×`), lower-case "retrying…".
 

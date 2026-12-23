@@ -706,6 +706,9 @@ test.describe('UB19: an empty result', () => {
     skipper,
   }) => {
     await openLiveLogs(page, skipper);
+    await chip(page, 'ALL').click();
+    await page.locator('[data-testid="stack-prefix"]').first().click();
+    await expect(page.locator('[data-testid="log-stack-chip"]')).toHaveCount(1);
     await chip(page, 'ERROR').click();
     await expect(noMatch(page)).toBeVisible();
     await expect(noMatch(page).locator('.empty-main')).toHaveText('No line matches.');
@@ -723,6 +726,7 @@ test.describe('UB19: an empty result', () => {
     await expect(infoShown(page).first()).toBeVisible();
     await expect(chip(page, 'ALL')).toHaveAttribute('aria-pressed', 'true');
     await expect(chip(page, 'ALL')).toBeFocused();
+    await expect(page.locator('[data-testid="log-stack-chip"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="log-kind-output"]')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('[data-testid="log-filter"]')).toHaveValue('');
     await expect(quickCount(page)).toHaveText('');
@@ -783,23 +787,82 @@ test.describe('UB21: the hook log on a fresh browser', () => {
   });
 });
 
-// A warning, then more info lines than the window holds.
+// Serves the log stream from a list of levels; line n reads "line n".
+async function stubLogStream(page: Page, levels: string[]): Promise<void> {
+  const body = levels
+    .map((level, i) => {
+      const entry = { id: i + 1, time: new Date(i * 1000).toISOString(), level, msg: `line ${i + 1}` };
+      return `id: ${i + 1}\nevent: log\ndata: ${JSON.stringify(entry)}\n\n`;
+    })
+    .join('');
+  // The long retry keeps the ended stream from replaying within the test.
+  await page.route('**/api/logs', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: `retry: 3600000\n\n${body}` }),
+  );
+}
+
+const lineNo = (page: Page, n: number) =>
+  shownLines(page).filter({ hasText: new RegExp(`line ${n}(?!\\d)`) });
+
 test.describe('UB22: an old problem', () => {
   test.use({ seedLogFilters: false });
 
-  test('stays on screen behind a burst of routine lines', async ({ page, skipper }) => {
-    const body = Array.from({ length: 600 }, (_, i) => {
-      const entry = { id: i + 1, time: new Date(i * 1000).toISOString(), level: i ? 'INFO' : 'WARN' };
-      return `id: ${i + 1}\nevent: log\ndata: ${JSON.stringify({ ...entry, msg: `line ${i + 1}` })}\n\n`;
-    }).join('');
-    await page.route('**/api/logs', (route) =>
-      route.fulfill({ contentType: 'text/event-stream', body: `retry: 3600000\n\n${body}` }),
-    );
+  test('stays on screen behind a burst of routine lines, also after a repaint', async ({
+    page,
+    skipper,
+  }) => {
+    await stubLogStream(page, ['WARN', ...Array<string>(599).fill('INFO')]);
     await page.goto(`${skipper.baseURL}/`);
     await openLogsView(page);
 
     await expect(quickCount(page)).toHaveText('1 of 600');
-    await expect(shownLines(page)).toContainText('line 1');
+    await expect(lineNo(page, 1)).toHaveCount(1);
+    await expect(noMatch(page)).toBeHidden();
+
+    // A filter change paints the window again from the buffer.
+    await chip(page, 'ERROR').click();
+    await expect(noMatch(page)).toBeVisible();
+    await chip(page, 'WARN').click();
+    await expect(lineNo(page, 1)).toHaveCount(1);
+    await expect(noMatch(page)).toBeHidden();
+  });
+
+  test('is loaded at the top behind routine lines', async ({ page, skipper }) => {
+    const levels = ['WARN', ...Array<string>(600).fill('INFO'), ...Array<string>(500).fill('WARN')];
+    await stubLogStream(page, levels);
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+
+    // The window holds the newest 500 warnings; the last line shows the stream is in.
+    await expect(lineNo(page, 1101)).toHaveCount(1);
+    await expect(shownLines(page)).toHaveCount(500);
+
+    await page.locator('#log-pane').evaluate((pane) => {
+      pane.scrollTop = 0;
+    });
+    await expect(lineNo(page, 1)).toHaveCount(1);
+    await expect(shownLines(page)).toHaveCount(501);
+  });
+});
+
+test.describe('UB24: an empty buffer', () => {
+  test.use({ seedLogFilters: false });
+
+  test('keeps the loading state whatever the filters say', async ({ page, skipper }) => {
+    await stubLogStream(page, []);
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+    const loading = page.locator('#log-empty');
+    await expect(loading).toHaveText('Awaiting log output…');
+
+    await chip(page, 'ERROR').click();
+    await expect(chip(page, 'ERROR')).toHaveAttribute('aria-pressed', 'true');
+    await expect(loading).toBeVisible();
+    await expect(noMatch(page)).toBeHidden();
+
+    await page.keyboard.type('zzz');
+    await expect(page.locator('#log-filter-count')).toHaveText('0 hits');
+    await expect(loading).toBeVisible();
     await expect(noMatch(page)).toBeHidden();
   });
 });

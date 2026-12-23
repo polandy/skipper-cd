@@ -628,15 +628,18 @@ UI suite reuses.
   total exceeds what is shown, no info line is visible and nothing is stored.
 - **UB19 — An empty result.** `Errors` without an error shows `No line matches.`,
   also after a warning arrives; `Show everything` reveals the lines, clears the
-  kind chip and the search and is remembered after a reload. A search without a
+  kind chip, the stack chip and the search and is remembered after a reload. A search without a
   hit shows the same state until it is cleared.
 - **UB20 — A stored choice wins.** `Errors` is still active after a reload.
 - **UB21 — Hook log on a fresh browser.** The Logs view's filters do not hide
   the lines of the inline hook log.
 - **UB22 — An old problem stays.** With a stubbed stream of one warning and 599
-  info lines, the warning is on screen.
+  info lines, the warning is on screen, also after a filter change. With 600 info
+  lines and 500 warnings behind it, scrolling to the top loads the old warning.
 - **UB23 — The empty result fits.** At 360×800, 390×844 and 1194×834 the
   `Show everything` button is wholly in view and nothing scrolls sideways.
+- **UB24 — An empty buffer.** With an empty stream, a filter and a search keep
+  the loading state and never show `No line matches.`.
 
 ### 4.4 UI — Maske C: Autosync-Drawer
 
@@ -2868,6 +2871,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UB21** | the view filter does not hide the hook log | `ub-logs.spec.ts` |
 | **UB22** | an old warning stays behind a burst of routine lines | `ub-logs.spec.ts` |
 | **UB23** | the empty log result fits phone and tablet | `ub-logs.spec.ts` |
+| **UB24** | an empty log buffer keeps the loading state | `ub-logs.spec.ts` |
 | **UC1** | header state | `uc-autosync.spec.ts` |
 | **UC2** | pending pill | `uc-autosync.spec.ts` |
 | **UC3** | drawer open/close | `uc-autosync.spec.ts` |
