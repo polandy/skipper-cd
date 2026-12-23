@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import { openStackDetail } from '../fixtures/stack-detail';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 // Maske T: Container logs (ADR-0037). See docs/dev/e2e-tests.md §4.21.
 // The stub docker answers `compose … logs` with a fixed backlog (harness.ts): one service drops the compose prefix (--no-log-prefix), the whole stack or a subset keeps it (`<stack>-1  | `).
@@ -25,6 +25,18 @@ const openRowLog = async (page: Page, stack: string) => {
   await deployRow(page, stack).first().locator('.stack-name').click();
   await detailLogBtn(page, stack).click();
 };
+
+// Page overflow, and every element of the panel that leaves the viewport.
+const overflowOf = (panel: Locator) =>
+  panel.evaluate((el) => {
+    const root = document.documentElement;
+    const vw = root.clientWidth;
+    const past = [el, ...el.querySelectorAll('*')].filter((n) => {
+      const r = n.getBoundingClientRect();
+      return r.width > 0 && (r.right > vw + 0.5 || r.left < -0.5);
+    });
+    return { page: root.scrollWidth - vw, past: past.map((n) => n.className.toString()) };
+  });
 
 // UT1 — the detail's Logs action streams the whole stack's logs (services merged, prefixed).
 test.describe('UT1: per-stack log panel', () => {
@@ -193,6 +205,12 @@ test.describe('UT9: a log opens wrapped', () => {
 
     // Above 700 px the panel stays inline.
     await expect(panel).not.toHaveClass(/clog-fullscreen/);
+
+    const line = body.locator('.clog-ln').filter({ hasText: 'x'.repeat(400) });
+    const wrappedHeight = (await line.boundingBox())!.height;
+    await wrap.click();
+    await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+    expect((await line.boundingBox())!.height).toBeLessThan(wrappedHeight);
   });
 });
 
@@ -217,6 +235,9 @@ test.describe('UT10: on a phone the log opens full screen', () => {
     const fs = panel.locator('[data-clog="fs"]');
     await expect(fs).toHaveAttribute('title', 'Close full screen');
     await expect(fs).toHaveAttribute('aria-label', 'Close full screen');
+    // A visible ×, and no toggle state: the button closes.
+    await expect(fs.locator('svg path')).toHaveAttribute('d', 'M6 6l12 12M18 6L6 18');
+    await expect(fs).not.toHaveAttribute('aria-pressed', /.*/);
 
     await fs.click();
 
@@ -262,6 +283,9 @@ test.describe('UT10: on a phone the log opens full screen', () => {
     const panel = await openOnPhone(page, skipper.baseURL);
     const body = panel.locator('[data-testid="clog-body"]');
     await expect(body).toContainText('END-OF-BACKLOG');
+    // Paused, so no tick line can land between the scroll and the measurement.
+    await panel.locator('[data-testid="clog-live"]').click();
+    await expect(panel.locator('[data-testid="clog-live"] .clog-ltxt')).toHaveText('paused');
     const head = panel.locator('.clog-head');
     const before = await head.boundingBox();
     await body.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
@@ -318,17 +342,28 @@ test.describe('UT12: the open log does not widen the page', () => {
       { width: 1194, height: 834 },
     ]) {
       await page.setViewportSize(viewport);
-      const overflow = await panel.evaluate((el) => {
-        const root = document.documentElement;
-        const vw = root.clientWidth;
-        const past = [el, ...el.querySelectorAll('*')].filter((n) => {
-          const r = n.getBoundingClientRect();
-          return r.width > 0 && (r.right > vw + 0.5 || r.left < -0.5);
-        });
-        return { page: root.scrollWidth - vw, past: past.map((n) => n.className.toString()) };
-      });
+      const overflow = await overflowOf(panel);
       expect(overflow, `${viewport.width}x${viewport.height}`).toEqual({ page: 0, past: [] });
     }
+  });
+});
+
+// UT14 — the inline panel on a touch tablet, with its 44 px controls.
+test.describe('UT14: the inline log on a touch tablet', () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 1194, height: 834 },
+    startOptions: { stacks: [LONG_NAME], healthPoll: 1, initialHealth: { [LONG_NAME]: APP_DB }, logBacklogLine: 'x'.repeat(400) },
+  });
+
+  test('at 1194x834 it stays inline and no element leaves the viewport', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openRowLog(page, LONG_NAME);
+    const panel = page.locator('[data-testid="clog-panel"]');
+    await expect(panel.locator('[data-testid="clog-body"]')).toContainText('x'.repeat(400));
+    await expect(panel).not.toHaveClass(/clog-fullscreen/);
+
+    expect(await overflowOf(panel)).toEqual({ page: 0, past: [] });
   });
 });
 
