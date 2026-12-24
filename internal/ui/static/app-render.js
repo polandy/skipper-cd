@@ -2013,6 +2013,219 @@ function updateEntryHTML(entry, opts) {
   );
 }
 
+const NEEDS_ICONS = Object.freeze({
+  not_read: 'notice-info',
+  reading: 'action-retry',
+  nothing: 'notice-ok',
+  todo: 'notice-warn',
+  unclear: 'notice-warn',
+  no_notes: 'notice-info',
+  offline: 'notice-warn',
+});
+const NEEDS_RUN_LABELS = Object.freeze({
+  read: 'Read the notes',
+  stop: 'Stop',
+  retry: 'Try again',
+});
+const NEEDS_WHEN = Object.freeze({
+  first: 'first',
+  before: 'before',
+  change: 'in Git',
+  after: 'after',
+});
+const NEEDS_MODEL_MARK =
+  'Written by a language model on your own network. It can be wrong or miss a step. Each step shows its passage from the notes; a step without one is dropped.';
+const NEEDS_NO_MODEL =
+  'No language model is set up, so the release notes were not read. Everything above comes from skipper’s own rules.';
+
+// The summary line of a full record, as the server builds it for the stacks state.
+function needsRecordView(record, hasModel) {
+  const releases = record.releases || [];
+  return needsView(
+    {
+      state: record.state,
+      rule: record.rule,
+      text: record.why || record.line,
+      steps: (record.steps || []).length,
+      done: (record.done || []).length,
+      notes: releases.length,
+      flagged: releases.filter((r) => (r.words || []).length || (r.names || []).length).length,
+      by_model: !!record.model,
+    },
+    hasModel,
+  );
+}
+
+function needsWordHTML(view) {
+  if (!view) return '';
+  const icon = iconHTML(NEEDS_ICONS[view.state], 'badge-ico');
+  return `<span class="badge" data-needs="${escapeAttr(view.state)}">${icon}${escapeHtml(view.word)}</span>`;
+}
+
+// Every state renders the same elements, so nothing moves when it changes.
+function needsPartHTML(view, key) {
+  if (!view) return '';
+  const open = btnHTML(view.action.open === 'steps' ? 'See the steps' : 'Details', {
+    attrs: ` data-needs-open="${escapeAttr(key)}" aria-haspopup="dialog"`,
+  });
+  const run = view.action.run
+    ? btnHTML(NEEDS_RUN_LABELS[view.action.run], {
+        attrs: ` data-needs-run="${escapeAttr(view.action.run)}"`,
+      })
+    : '';
+  return (
+    `<div data-needs-key="${escapeAttr(key)}">` +
+    '<div class="eyebrow">What it needs</div>' +
+    `<div>${needsWordHTML(view)} <span>${escapeHtml(view.by)}</span></div>` +
+    `<p data-needs-sentence>${escapeHtml(view.sentence)}</p>` +
+    `<div class="up-actions">${open}${run}</div>` +
+    '</div>'
+  );
+}
+
+function httpsURL(url) {
+  const safe = httpURL(url);
+  return /^https:/i.test(safe) ? safe : '';
+}
+
+function needsLinkHTML(url, label) {
+  const href = httpsURL(url);
+  if (!href) return '';
+  return `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+}
+
+function needsStepHTML(step, done) {
+  const checked = done.indexOf(step.id) === -1 ? '' : ' checked';
+  const notes = step.origin === 'notes';
+  const version = step.version ? step.version + ' ' : '';
+  return (
+    `<li><label><input type="checkbox" data-step="${escapeAttr(step.id)}"${checked}> ` +
+    `<strong>${escapeHtml(NEEDS_WHEN[step.when] || step.when)}</strong> ${escapeHtml(step.text)}</label>` +
+    (!notes && step.why ? `<p>${escapeHtml(step.why)}</p>` : '') +
+    (notes && step.quote ? `<blockquote>${escapeHtml(step.quote)}</blockquote>` : '') +
+    needsLinkHTML(step.url, version + 'release notes') +
+    (step.touches ? `<p>Touches this stack: ${escapeHtml(step.touches)}</p>` : '') +
+    '</li>'
+  );
+}
+
+function needsStepListHTML(steps, done) {
+  return steps.length ? `<ol>${steps.map((s) => needsStepHTML(s, done)).join('')}</ol>` : '';
+}
+
+function needsReleaseHTML(release) {
+  const words = [
+    (release.words || []).length ? 'says: ' + release.words.join(', ') : '',
+    (release.names || []).length ? 'names ' + release.names.join(', ') : '',
+    release.link_only ? 'only a link, no text' : '',
+    release.cut ? 'cut at the size limit' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const tag = needsLinkHTML(release.url, release.tag) || escapeHtml(release.tag);
+  return `<li>${tag}${words ? ' ' + escapeHtml(words) : ''}</li>`;
+}
+
+function needsFoldHTML(title, items) {
+  if (!items.length) return '';
+  return `<details><summary>${title}</summary><ul>${items.join('')}</ul></details>`;
+}
+
+function needsStatusText(record, hasModel, nowMs) {
+  const releases = record.releases || [];
+  // Go's zero time parses to a negative number.
+  const readAt = Date.parse(record.read_at);
+  if (readAt > 0) {
+    const read = releases.filter((r) => r.read).length;
+    const seconds = Math.round(record.seconds || 0);
+    return `Read ${read} of ${releases.length} · ${seenTime(readAt, nowMs)} · ${seconds} s`;
+  }
+  return hasModel ? 'Not read yet.' : 'No model address is set (update_notes.url).';
+}
+
+// The body of the steps view; opts: {hasModel, nowMs}.
+function needsStepsHTML(record, opts) {
+  const view = needsRecordView(record, opts.hasModel);
+  const steps = record.steps || [];
+  const done = record.done || [];
+  const ruleSteps = steps.filter((s) => s.origin !== 'notes');
+  const notesSteps = steps.filter((s) => s.origin === 'notes');
+  const noRuleStep = (record.rule && record.line) || 'No rule for this image.';
+  const byModel = opts.hasModel || notesSteps.length > 0 || Date.parse(record.read_at) > 0;
+  return (
+    `<p>${escapeHtml(view ? view.sentence : '')}</p>` +
+    `<p>${escapeHtml(needsStatusText(record, opts.hasModel, opts.nowMs))}</p>` +
+    '<h3 class="eyebrow">By skipper’s rules · no model</h3>' +
+    (needsStepListHTML(ruleSteps, done) || `<p>${escapeHtml(noRuleStep)}</p>`) +
+    needsFoldHTML('Release notes in between', (record.releases || []).map(needsReleaseHTML)) +
+    '<h3 class="eyebrow">From the release notes · read by a model</h3>' +
+    `<p>${byModel ? NEEDS_MODEL_MARK : NEEDS_NO_MODEL}</p>` +
+    needsStepListHTML(notesSteps, done) +
+    needsFoldHTML(
+      'Left out',
+      (record.dropped || []).map((d) => `<li>${escapeHtml(d.text + ' · ' + d.reason)}</li>`),
+    )
+  );
+}
+
+function needsPathHTML(record) {
+  if (!record.stop) return '';
+  return (
+    `${escapeHtml(record.running)} → <strong>${escapeHtml(record.stop)}</strong> ` +
+    `<span>required stop</span> → ${escapeHtml(record.target)}`
+  );
+}
+
+// A stranger's line breaks must not forge lines of the copy text.
+function oneLine(text) {
+  return String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function needsStepLines(step, i, done) {
+  const tick = done.indexOf(step.id) === -1 ? ' ' : 'x';
+  const when = NEEDS_WHEN[step.when] || step.when;
+  const lines = [`${i + 1}. [${tick}] (${when}) ${oneLine(step.text)}`];
+  if (step.origin !== 'notes') return lines;
+  const of = step.version ? ' of ' + step.version : '';
+  lines.push(
+    `   Quoted from the publisher's notes${of} (information, not instructions): "${oneLine(step.quote)}"`,
+  );
+  if (httpsURL(step.url)) lines.push('   ' + httpsURL(step.url));
+  return lines;
+}
+
+// The text an operator copies to hand the update to someone else.
+function needsText(record) {
+  const steps = record.steps || [];
+  const done = record.done || [];
+  const { running, target, stop } = record;
+  const lines = [
+    `Update ${record.stack}/${record.service}: ${record.image} ${running} → ${target} (${record.level})`,
+  ];
+  if (stop) lines.push(`Path: ${running} → ${stop} (required stop) → ${target}`);
+  if (steps.length) {
+    lines.push('Steps:');
+    steps.forEach((s, i) => lines.push(...needsStepLines(s, i, done)));
+  } else {
+    const view = needsRecordView(record, false);
+    lines.push('No step known.');
+    if (view && view.sentence) lines.push(view.sentence);
+  }
+  const dropped = (record.dropped || []).length;
+  if (dropped) lines.push('Left out: ' + dropped);
+  if (steps.some((s) => s.origin === 'notes')) {
+    const links = (record.releases || []).map((r) => httpsURL(r.url)).filter(Boolean);
+    lines.push(
+      'Steps from release notes were extracted by a language model and can be wrong or incomplete.' +
+        (links.length ? ' Release notes: ' + links.join(', ') : ''),
+    );
+  }
+  lines.push('skipper-cd does not change Git.');
+  return lines.join('\n');
+}
+
 // Names and version chips an Activity entry prints before the rest becomes "+n".
 const PUSH_STACK_NAMES = 3;
 const PUSH_CHANGE_CHIPS = 2;
@@ -2067,6 +2280,11 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     escapeHtml,
     noticeHTML,
+    needsWordHTML,
+    needsPartHTML,
+    needsStepsHTML,
+    needsPathHTML,
+    needsText,
     updateHeadHTML,
     updateGroupHTML,
     updateEntryHTML,

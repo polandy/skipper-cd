@@ -3487,6 +3487,81 @@ function updateAdvice(entry) {
   };
 }
 
+const NEEDS_WORDS = Object.freeze({
+  not_read: 'not read',
+  reading: 'reading…',
+  nothing: 'nothing to do',
+  todo: 'to do',
+  unclear: 'unclear',
+  no_notes: 'no notes',
+  offline: 'reader offline',
+});
+
+function needsBy(line) {
+  if (line.state === 'reading') return 'a model is reading the notes';
+  if (line.rule && line.by_model) return 'rules + read by a model · may be wrong';
+  if (line.rule) return 'by skipper’s rules';
+  if (line.by_model) return 'read by a model · may be wrong';
+  return 'no model involved';
+}
+
+function needsUnreadSentence(line) {
+  const notes = line.notes || 0;
+  if (!notes) return 'skipper has no list of the releases between the two versions.';
+  const span =
+    notes === 1
+      ? '1 release lies between the two versions.'
+      : notes + ' releases lie between the two versions.';
+  const flagged = line.flagged || 0;
+  if (!flagged) return line.rule ? span : span + ' skipper has no rule for this image.';
+  const whose =
+    notes === 1
+      ? 'Its note contains'
+      : flagged + ' of their notes ' + (flagged === 1 ? 'contains' : 'contain');
+  const them = flagged === 1 ? 'it' : 'them';
+  return `${span} ${whose} upgrade words. Read ${them} before you update.`;
+}
+
+function needsSentence(line) {
+  const steps = line.steps || 0;
+  const ticked = `${line.done || 0} of ${steps} ticked.`;
+  switch (line.state) {
+    case 'reading':
+      return 'Reading the release notes. You can leave; the result is kept.';
+    case 'todo':
+      if (line.by_model) return `${steps} ${steps === 1 ? 'step' : 'steps'} to do. ${ticked}`;
+      return [line.text, steps ? ticked : ''].filter(Boolean).join(' ');
+    case 'nothing':
+      if (!line.by_model) return line.text || '';
+      return line.notes === 1
+        ? '1 release note read. It names no step.'
+        : `${line.notes} release notes read. None names a step.`;
+    case 'not_read':
+      return needsUnreadSentence(line);
+    default:
+      return line.text || '';
+  }
+}
+
+function needsRun(state, hasModel) {
+  if (state === 'reading') return 'stop';
+  if (!hasModel) return null;
+  if (state === 'offline') return 'retry';
+  return ['not_read', 'unclear', 'nothing'].indexOf(state) === -1 ? null : 'read';
+}
+
+// What the reader is told about an update_notes line; null without one or for an unknown state.
+function needsView(line, hasModel) {
+  if (!line || !Object.prototype.hasOwnProperty.call(NEEDS_WORDS, line.state)) return null;
+  return {
+    state: line.state,
+    word: NEEDS_WORDS[line.state],
+    by: needsBy(line),
+    sentence: needsSentence(line),
+    action: { open: line.steps > 0 ? 'steps' : 'details', run: needsRun(line.state, hasModel) },
+  };
+}
+
 // Queued and blocked recur on every run until the stack deploys.
 const WAITING_STATUSES = [STATUS.QUEUED, STATUS.BLOCKED];
 const HEAL_STATUSES = [STATUS.HEALED, STATUS.HEAL_EXHAUSTED];
@@ -3840,6 +3915,7 @@ if (typeof module !== 'undefined' && module.exports) {
     liveStackHealthStatus,
     updatesModel,
     updateAdvice,
+    needsView,
     pushesFrom,
     pushEventFromRecord,
     newestDeploys,

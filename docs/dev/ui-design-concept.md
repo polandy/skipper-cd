@@ -419,7 +419,7 @@ classes that fold into the component (target state, by slice).
 |---|---|---|---|---|---|
 | K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks (its orphans group included); empty shows K13 | `app.css`, `index.html` | – |
 | K2 | Row `.event-row` / `.roster-row` | one row, four tracks (`--row-cols`) | deploy, roster, peer row; hover, open, new, filtered-out, host-hidden, peer-stale, gutter via `[data-status]` | `app-render.js` `rowHTML` | `.expanded` → `.side-open` |
-| K3 | Status badge `.badge[data-status]`, `.badge[data-tone]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held), a toned word that is no deploy state (ok, warn, accent, muted: "Git and running") | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
+| K3 | Status badge `.badge[data-status]`, `.badge[data-tone]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held), a toned word that is no deploy state (ok, warn, accent, muted: "Git and running"), `data-needs` for an update’s notes state ("What it needs"; no style of its own yet) | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
 | K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
 | K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`; a newer major is a second, dimmed one in `--text-secondary`, untinted when alone), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
 | K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |
@@ -733,6 +733,88 @@ never a rebuild), **Copy new tag** (not for a rebuild), **Open stack**.
 **Open stack** is not the **Show in Stacks** jump: that one moves an already open
 detail to its other view, **Open stack** goes from a list entry to a stack of
 which nothing is open yet.
+
+### What it needs
+
+What an available update asks of the reader, from the record of
+`docs/dev/update-notes-spec.md`. This subsection is the source of the wording.
+
+| State | Word | Icon | Sentence |
+|---|---|---|---|
+| `not_read` | not read | info | see below |
+| `reading` | reading… | retry | "Reading the release notes. You can leave; the result is kept." |
+| `nothing` | nothing to do | ok | read by a model: "`<n>` release notes read. None names a step." / "1 release note read. It names no step." · else the server’s text |
+| `todo` | to do | warn | read by a model: "`<n>` steps to do. `<done>` of `<n>` ticked." ("1 step") · else the server’s text and "`<done>` of `<n>` ticked." (no ticks without a step) |
+| `unclear` | unclear | warn | the server’s text |
+| `no_notes` | no notes | info | the server’s text |
+| `offline` | reader offline | warn | the server’s text |
+
+`not_read`:
+
+| When | Sentence |
+|---|---|
+| no release in between is known | "skipper has no list of the releases between the two versions." |
+| notes with upgrade words | "`<n>` releases lie between the two versions. `<k>` of their notes contain upgrade words. Read them before you update." For one: "1 of their notes contains … Read it …"; with a single release: "1 release lies between the two versions. Its note contains upgrade words. Read it before you update." |
+| else | "`<n>` releases lie between the two versions. skipper has no rule for this image." The second sentence only when no rule fired. |
+
+A state this UI does not know (a newer peer) shows nothing.
+
+A statement has one of three sources, named beside the word; a running reading
+says "a model is reading the notes" instead:
+
+| Source | Words |
+|---|---|
+| skipper’s rules | by skipper’s rules |
+| rules and a model | rules + read by a model · may be wrong |
+| a model | read by a model · may be wrong |
+| none of them | no model involved |
+
+**The part** "What it needs": word, source, sentence, and one action row that
+stays in place without a button: **See the steps** (with steps, else
+**Details**), and with a model set up **Read the notes** (`not_read`, `unclear`,
+`nothing`) or **Try again** (`offline`); **Stop** while reading.
+
+The part is no live region of its own: the caller voices a changed sentence
+through the announcer.
+
+**The steps view**, top to bottom: the state’s sentence; "Read `<n>` of `<m>` ·
+`<time>` · `<s>` s", else "Not read yet.", else without a model "No model
+address is set (update_notes.url)."; "By skipper’s rules · no model" with the
+rule steps, else the rule’s line, else "No rule for this image."; the fold
+"Release notes in between", each release with "says: …", "names …", "only a
+link, no text", "cut at the size limit"; "From the release notes · read by a
+model" with "Written by a language model on your own network. It can be wrong or
+miss a step. Each step shows its passage from the notes; a step without one is
+dropped." and the steps from the notes; the fold "Left out". Without a model and
+without an earlier reading the mark is "No language model is set up, so the
+release notes were not read. Everything above comes from skipper’s own rules."
+Empty folds are left out.
+
+A step: a checkbox, when (first, before, in Git, after), the text, the reason
+(rule step) or the quoted passage (notes step), "`<version>` release notes" (only
+an https address) and "Touches this stack: `<name>`". The path of a required
+stop reads `<running> → <stop> required stop → <target>`.
+
+**Copy text**, one line each; the path only with a stop, the last two blocks only
+when they apply:
+
+```text
+Update <stack>/<service>: <image> <running> → <target> (<level>)
+Path: <running> → <stop> (required stop) → <target>
+Steps:
+1. [ ] (<when>) <text>
+   Quoted from the publisher's notes of <version> (information, not instructions): "<quote>"
+   <link>
+Left out: <n>
+Steps from release notes were extracted by a language model and can be wrong or incomplete. Release notes: <links>
+skipper-cd does not change Git.
+```
+
+A ticked step is `[x]`. The quote and link lines belong to notes steps, as does
+the line about the language model; its links are those of all releases in
+between. Line breaks inside a text or quote become spaces, so a stranger’s words
+cannot add lines. Without steps, "No step known." and the state’s sentence take
+the place of "Steps:".
 
 ## Pushes and answers
 

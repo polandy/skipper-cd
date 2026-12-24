@@ -3471,7 +3471,8 @@ describe('what an update needs', () => {
       ([state, label]) => {
         const html = part(state, true);
         assert.match(html, />What it needs</);
-        assert.match(html, /<p role="status">/);
+        assert.match(html, /<p data-needs-sentence>/);
+        assert.doesNotMatch(html, /role="status"/);
         assert.match(html, /<div class="up-actions">.*>Details<\/span>/);
         assert.match(html, /data-needs-open="wiki\/app" aria-haspopup="dialog"/);
         assert.ok(html.includes(`data-needs-run`), state);
@@ -3479,7 +3480,7 @@ describe('what an update needs', () => {
       },
     );
     const none = part('todo', true);
-    assert.match(none, /<p role="status"><\/p><div class="up-actions">/);
+    assert.match(none, /<p data-needs-sentence><\/p><div class="up-actions">/);
     assert.doesNotMatch(none, /data-needs-run/);
     assert.match(
       r.needsPartHTML(h.needsView({ state: 'todo', steps: 2, done: 0 }, true), 'k'),
