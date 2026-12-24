@@ -3,6 +3,7 @@ package deploy
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -940,5 +941,105 @@ func TestDeployStack_LogsNoEventIDWithoutSink(t *testing.T) {
 
 	if strings.Contains(logBuf.String(), "event_id=") {
 		t.Errorf("expected no event_id attr without an event sink, got:\n%s", logBuf.String())
+	}
+}
+
+// --- the run an event belongs to ---
+
+// newRunFixture builds a Deployer over two never-deployed stacks, collecting its events.
+func newRunFixture(t *testing.T, clock *testClock) (*Deployer, *config.Config, *[]events.DeployEvent) {
+	t.Helper()
+	baseDir := t.TempDir()
+	for _, name := range []string{"gitea", "mealie"} {
+		if err := os.MkdirAll(filepath.Join(baseDir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(baseDir, name, "docker-compose.yml"), composeWithImage("nginx:1.25"))
+	}
+	runner := &recordingRunner{}
+	emitted := &[]events.DeployEvent{}
+	d := New(Config{Runner: runner, Outputter: runner, CommitReader: &fakeCommitReader{}, RepoDir: baseDir, StateDir: t.TempDir(), Now: clock.Now,
+		EventSink: func(e events.DeployEvent) { *emitted = append(*emitted, e) }})
+	cfg := &config.Config{StacksBaseDir: baseDir, Stacks: []config.Stack{{Name: "gitea"}, {Name: "mealie"}}}
+	return d, cfg, emitted
+}
+
+func TestEmit_CarriesRunAndHead(t *testing.T) {
+	clock := newTestClock()
+	d, cfg, emitted := newRunFixture(t, clock)
+
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if len(*emitted) != 4 {
+		t.Fatalf("expected deploying and success for two stacks, got %+v", *emitted)
+	}
+	for _, e := range *emitted {
+		if e.Run != clock.Now().UnixMilli() || e.Head != "abc123" {
+			t.Errorf("%s %s: run = %d, head = %q, want %d, \"abc123\"", e.Stack, e.Status, e.Run, e.Head, clock.Now().UnixMilli())
+		}
+	}
+}
+
+func TestEmit_TwoRunsDiffer(t *testing.T) {
+	clock := newTestClock()
+	d, cfg, emitted := newRunFixture(t, clock)
+
+	d.DeployAllStacks(context.Background(), cfg)
+	first := len(*emitted)
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if len(*emitted) <= first {
+		t.Fatalf("expected the second run to emit something, got %+v", *emitted)
+	}
+	want := clock.Now().UnixMilli()
+	for i, e := range *emitted {
+		run := want
+		if i >= first {
+			run = want + 1
+		}
+		if e.Run != run {
+			t.Errorf("event %d (%s %s): run = %d, want %d", i, e.Stack, e.Status, e.Run, run)
+		}
+	}
+}
+
+func TestHealEvents_HaveNoRun(t *testing.T) {
+	d, _, emitted := newRunFixture(t, newTestClock())
+	d.beginRun(context.Background())
+
+	d.EmitHealed("gitea", 0, nil)
+	d.EmitHealExhausted("gitea")
+
+	if len(*emitted) != 2 {
+		t.Fatalf("expected a healed and a heal_exhausted event, got %+v", *emitted)
+	}
+	for _, e := range *emitted {
+		if e.Run != 0 || e.Head != "" {
+			t.Errorf("%s: run = %d, head = %q, want neither", e.Status, e.Run, e.Head)
+		}
+	}
+}
+
+// headlessCommitReader cannot read HEAD.
+type headlessCommitReader struct{ fakeCommitReader }
+
+func (*headlessCommitReader) HeadCommitSHA(context.Context) (string, error) {
+	return "", errors.New("not a git repository")
+}
+
+func TestEmit_AnUnreadableHeadKeepsTheRun(t *testing.T) {
+	clock := newTestClock()
+	d, cfg, emitted := newRunFixture(t, clock)
+	d.commitReader = &headlessCommitReader{}
+
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if len(*emitted) != 4 {
+		t.Fatalf("expected deploying and success for two stacks, got %+v", *emitted)
+	}
+	for _, e := range *emitted {
+		if e.Run != clock.Now().UnixMilli() || e.Head != "" {
+			t.Errorf("%s %s: run = %d, head = %q, want %d and no head", e.Stack, e.Status, e.Run, e.Head, clock.Now().UnixMilli())
+		}
 	}
 }

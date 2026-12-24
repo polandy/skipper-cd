@@ -401,6 +401,8 @@ module.exports = [
         require: 'readonly',
         AUDIT_BAD_STATUSES: 'readonly',
         ROSTER_CHIPS: 'readonly',
+        PUSH_CHIPS: 'readonly',
+        PUSH_KIND: 'readonly',
         AUDIT_FOLD_NOUN: 'readonly',
         HEALTH: 'readonly',
         DEPLOY_TAB: 'readonly',

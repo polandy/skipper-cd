@@ -170,6 +170,8 @@ type Deployer struct {
 	// projectDirErrors is its own log: configErrors is cleared against a stack-error set this phase runs before.
 	projectDirErrors *configErrorLog
 	pendingDirty     bool // the pending records changed since they were last saved
+	run              runRef
+	lastRunID        int64 // keeps run ids distinct within one clock millisecond
 
 	// Read/written from any goroutine without holding mu.
 	nextEventID       atomic.Int64
@@ -501,6 +503,8 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	if d.runEndHook != nil {
 		defer d.runEndHook()
 	}
+	d.beginRun(ctx)
+	defer d.endRun()
 	baseEnv, err := BaseEnv(cfg.VarsFile)
 	if err != nil {
 		slog.Error("could not load vars_file, aborting", "err", err)
@@ -550,7 +554,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 
 	// Debug: the run outcome is logged at the end (ADR-0042).
 	slog.Debug("starting deploy run", "stacks", len(cfg.Stacks))
-	head := d.headCommit(ctx)
+	head := d.run.head
 	d.deployStacksGated(ctx, cfg, baseEnv, state, stackErrs, head)
 	if d.bootstrapRun && ctx.Err() != nil {
 		// Like a killed bootstrap run: an empty state makes the resume a bootstrap run too (ADR-0051).

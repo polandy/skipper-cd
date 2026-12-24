@@ -19,6 +19,24 @@ type deployEvt struct {
 	Stack  string `json:"stack"`
 	Status string `json:"status"`
 	Error  string `json:"error"`
+	// Run, Head and SupersedesID tie an event to its push.
+	Run          int64  `json:"run"`
+	Head         string `json:"head"`
+	SupersedesID int64  `json:"supersedes_id"`
+}
+
+// last returns the newest event received for the stack and status.
+func (es *eventStream) last(stack, status string) deployEvt {
+	es.t.Helper()
+	es.mu.Lock()
+	defer es.mu.Unlock()
+	for i := len(es.deploys) - 1; i >= 0; i-- {
+		if e := es.deploys[i]; e.Stack == stack && e.Status == status {
+			return e
+		}
+	}
+	es.t.Fatalf("no %s/%s event", stack, status)
+	return deployEvt{}
 }
 
 // eventStream accumulates the `deploy` events (replayed and live) from /api/events.

@@ -5098,3 +5098,339 @@ describe('updateAdvice', () => {
     assert.equal(before(null), '');
   });
 });
+
+describe('pushesFrom', () => {
+  const S = h.STATUS;
+  const at = (n) => new Date(Date.UTC(2026, 11, 1, 10, n)).toISOString();
+  const ev = (id, stack, status, over) =>
+    Object.assign({ id, stack, status, timestamp: at(id), head: 'aaa', run: 1000 }, over);
+  const shape = (entries) =>
+    entries.map((e) => [e.id, e.kind, e.items.map((i) => i.stack + ':' + i.status)]);
+
+  test('one push holds its stacks, the pseudo stack first', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.SUCCESS),
+        ev(2, 'db', S.SUCCESS),
+        ev(3, '_nixos', S.SUCCESS),
+        ev(4, 'app', S.SUCCESS),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(shape(got), [
+      ['nas:aaa', 'push', ['_nixos:success', 'app:success', 'db:success', 'web:success']],
+    ]);
+    assert.equal(got[0].host, 'nas');
+    assert.equal(got[0].head, 'aaa');
+    assert.equal(got[0].run, 1000);
+    assert.equal(got[0].at, at(4));
+  });
+
+  test('a deploy in flight is an item, and its outcome replaces it', () => {
+    const flying = [ev(1, 'web', S.DEPLOYING)];
+    assert.deepEqual(shape(h.pushesFrom(flying, 'nas', {})), [
+      ['nas:aaa', 'push', ['web:deploying']],
+    ]);
+    const done = flying.concat(ev(2, 'web', S.SUCCESS));
+    assert.deepEqual(shape(h.pushesFrom(done, 'nas', {})), [['nas:aaa', 'push', ['web:success']]]);
+  });
+
+  test('a queued change resumed under a later head stays with its push', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.QUEUED, { commit: 'c1' }),
+        ev(2, 'web', S.SUCCESS, { commit: 'c1', head: 'bbb' }),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(shape(got), [['nas:aaa', 'push', ['web:success']]]);
+    assert.equal(h.pushAnswer(got[0], {}, h.newestDeploys(got[0].items)).key, 'live');
+  });
+
+  test('a deploy in flight under a later head is a push of its own until its commit is known', () => {
+    const files = { changed_files: ['web/docker-compose.yml'] };
+    const flying = [
+      ev(1, 'web', S.FAILED, { commit: 'c1', ...files }),
+      ev(2, 'web', S.DEPLOYING, { head: 'bbb', ...files }),
+    ];
+    assert.deepEqual(shape(h.pushesFrom(flying, 'nas', {})), [
+      ['nas:bbb', 'push', ['web:deploying']],
+      ['nas:aaa', 'push', ['web:failed']],
+    ]);
+    const fixed = flying.concat(ev(3, 'web', S.SUCCESS, { commit: 'c2', head: 'bbb' }));
+    assert.deepEqual(shape(h.pushesFrom(fixed, 'nas', {})), [
+      ['nas:bbb', 'push', ['web:success']],
+      ['nas:aaa', 'push', ['web:failed']],
+    ]);
+    const retried = flying.concat(ev(3, 'web', S.SUCCESS, { commit: 'c1', head: 'bbb' }));
+    assert.deepEqual(shape(h.pushesFrom(retried, 'nas', {})), [
+      ['nas:aaa', 'push', ['web:success']],
+    ]);
+  });
+
+  test('entries of the same instant are ordered by event id as a number, newest first', () => {
+    const got = h.pushesFrom(
+      [
+        ev(9, 'old', S.REMOVED, { timestamp: at(1) }),
+        ev(10, 'gone', S.REMOVED, { timestamp: at(1) }),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(
+      got.map((e) => e.id),
+      ['nas:e10', 'nas:e9'],
+    );
+  });
+
+  test('a failure followed by a newer commit keeps its failure', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.FAILED, { commit: 'c1' }),
+        ev(2, 'web', S.SUCCESS, { commit: 'c2', head: 'bbb' }),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(shape(got), [
+      ['nas:bbb', 'push', ['web:success']],
+      ['nas:aaa', 'push', ['web:failed']],
+    ]);
+  });
+
+  test('an overtaken waiting change is dropped with its empty entry', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.QUEUED, { commit: 'c1' }),
+        ev(2, 'web', S.SUCCESS, { commit: 'c2', head: 'bbb' }),
+      ],
+      'nas',
+      null,
+    );
+    assert.deepEqual(shape(got), [['nas:bbb', 'push', ['web:success']]]);
+  });
+
+  test('a withdrawn waiting change is dropped, an unknown queue keeps it', () => {
+    const events = [ev(1, 'web', S.QUEUED)];
+    assert.deepEqual(h.pushesFrom(events, 'nas', {}), []);
+    assert.deepEqual(shape(h.pushesFrom(events, 'nas', null)), [
+      ['nas:aaa', 'push', ['web:queued']],
+    ]);
+    assert.deepEqual(shape(h.pushesFrom(events, 'nas', { web: {} })), [
+      ['nas:aaa', 'push', ['web:queued']],
+    ]);
+  });
+
+  test('a blocked stack waits, dated by its run', () => {
+    const run = Date.UTC(2026, 11, 1, 9, 0);
+    const got = h.pushesFrom([ev(1, 'web', S.BLOCKED, { run })], 'nas', { web: {} });
+    assert.equal(got[0].at, new Date(run).toISOString());
+    assert.equal(h.pushAnswer(got[0], {}, {}).key, 'notyet');
+    const noRun = h.pushesFrom([ev(1, 'web', S.BLOCKED, { run: 0 })], 'nas', null);
+    assert.equal(noRun[0].at, at(1));
+  });
+
+  test('a replaced event and a held one never appear', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.FAILED),
+        ev(2, 'web', S.FAILED, { supersedes_id: 1 }),
+        ev(3, 'web', S.HELD, { head: 'bbb' }),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(
+      got.map((e) => e.items.map((i) => i.id)),
+      [[2]],
+    );
+  });
+
+  test('a skipped run of a new head is an entry of its own, of a known head is not', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.SUCCESS),
+        ev(2, 'web', S.SKIPPED),
+        ev(3, 'web', S.SKIPPED, { head: 'bbb' }),
+        ev(4, 'db', S.SKIPPED, { head: 'bbb' }),
+        ev(5, 'web', S.SKIPPED, { head: 'bbb' }),
+        ev(6, 'web', S.SKIPPED, { head: '' }),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(shape(got), [
+      ['nas:bbb', 'nothing', ['db:skipped', 'web:skipped']],
+      ['nas:aaa', 'push', ['web:success']],
+    ]);
+    assert.equal(got[0].at, at(3));
+  });
+
+  test('a skipped run of a head known from a heal is left out', () => {
+    const got = h.pushesFrom([ev(1, 'web', S.HEALED), ev(2, 'web', S.SKIPPED)], 'nas', {});
+    assert.deepEqual(shape(got), [['nas:e1', 'heal', ['web:healed']]]);
+  });
+
+  test('the first head seen is not called nothing', () => {
+    assert.deepEqual(h.pushesFrom([ev(1, 'web', S.SKIPPED)], 'nas', {}), []);
+  });
+
+  test('removals and heals are entries of their own, a push of only a removal', () => {
+    const got = h.pushesFrom(
+      [ev(1, 'old', S.REMOVED), ev(2, 'web', S.HEALED), ev(3, 'db', S.HEAL_EXHAUSTED)],
+      'nas',
+      {},
+    );
+    assert.deepEqual(shape(got), [
+      ['nas:e3', 'heal', ['db:heal_exhausted']],
+      ['nas:e2', 'heal', ['web:healed']],
+      ['nas:e1', 'removed', ['old:removed']],
+    ]);
+  });
+
+  test('a push that only removed a stack is a removal entry', () => {
+    const got = h.pushesFrom([ev(1, 'old', S.REMOVED)], 'nas', {});
+    assert.deepEqual(shape(got), [['nas:e1', 'removed', ['old:removed']]]);
+  });
+
+  test('without a head the run names the push, without both the event', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.SUCCESS, { head: '' }),
+        ev(2, 'db', S.SUCCESS, { head: '' }),
+        ev(3, 'app', S.SUCCESS, { head: undefined, run: undefined }),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(
+      got.map((e) => [e.id, e.run, e.head]),
+      [
+        ['nas:e3', 0, ''],
+        ['nas:r1000', 1000, ''],
+      ],
+    );
+  });
+
+  test('entries at the same instant order by id', () => {
+    const got = h.pushesFrom(
+      [
+        ev(1, 'web', S.SUCCESS, { head: 'aaa', timestamp: at(1) }),
+        ev(2, 'db', S.SUCCESS, { head: 'bbb', timestamp: at(1) }),
+      ],
+      'nas',
+      {},
+    );
+    assert.deepEqual(
+      got.map((e) => e.id),
+      ['nas:bbb', 'nas:aaa'],
+    );
+  });
+
+  test('order of the input does not matter and the input is not changed', () => {
+    const events = [ev(2, 'web', S.SUCCESS), ev(1, 'web', S.DEPLOYING)];
+    const before = JSON.stringify(events);
+    assert.deepEqual(shape(h.pushesFrom(events, 'nas', {})), [
+      ['nas:aaa', 'push', ['web:success']],
+    ]);
+    assert.equal(JSON.stringify(events), before);
+  });
+
+  test('no events, no entries', () => {
+    assert.deepEqual(h.pushesFrom([], 'nas', null), []);
+  });
+});
+
+describe('pushAnswer', () => {
+  const S = h.STATUS;
+  const entry = (statuses, kind) => ({
+    kind: kind || 'push',
+    items: statuses.map((status, i) => ({ id: i + 1, stack: 's' + i, status })),
+  });
+  const key = (statuses, kind, health, newest) =>
+    h.pushAnswer(entry(statuses, kind), health || {}, newest || {}).key;
+  const sick = { s0: { status: h.HEALTH.UNHEALTHY } };
+
+  test('each answer', () => {
+    assert.equal(key([S.REMOVED], 'removed'), 'removed');
+    assert.equal(key([S.HEALED], 'heal'), 'healed');
+    assert.equal(key([S.HEAL_EXHAUSTED], 'heal'), 'gaveup');
+    assert.equal(key([S.SKIPPED], 'nothing'), 'nothing');
+    assert.equal(key([S.DEPLOYING]), 'deploying');
+    assert.equal(key([S.ROLLED_BACK]), 'notlive');
+    assert.equal(key([S.QUEUED]), 'notyet');
+    assert.equal(key([S.BLOCKED]), 'notyet');
+    assert.equal(key([S.SUCCESS], 'push', sick, { s0: 1 }), 'unhealthy');
+    assert.equal(key([S.SUCCESS]), 'live');
+  });
+
+  test('a failed stack outranks a queued one', () => {
+    assert.equal(key([S.QUEUED, S.FAILED]), 'notlive');
+  });
+
+  test('a superseded success is live however the stack is now', () => {
+    assert.equal(key([S.SUCCESS], 'push', sick, { s0: 9 }), 'live');
+    assert.equal(key([S.SUCCESS], 'push', { s0: { status: h.HEALTH.HEALTHY } }, { s0: 1 }), 'live');
+  });
+
+  test('answerChips adds all to the answer chips', () => {
+    const chips = {
+      deploying: ['all', 'waiting'],
+      notlive: ['all', 'problems'],
+      notyet: ['all', 'waiting'],
+      unhealthy: ['all', 'problems'],
+      live: ['all', 'live'],
+      nothing: ['all', 'nothing'],
+      healed: ['all', 'selfheal'],
+      gaveup: ['all', 'problems', 'selfheal'],
+      removed: ['all', 'removed'],
+    };
+    assert.deepEqual(Object.keys(h.PUSH_ANSWER), Object.keys(chips));
+    Object.entries(chips).forEach(([k, want]) =>
+      assert.deepEqual(h.answerChips(h.PUSH_ANSWER[k]), want, k),
+    );
+  });
+
+  test('every chip an answer names exists', () => {
+    assert.deepEqual(
+      h.PUSH_CHIPS.map((c) => c.join(':')),
+      [
+        'all:All',
+        'problems:Problems',
+        'waiting:Waiting',
+        'live:Live',
+        'selfheal:Self-heal',
+        'removed:Removed',
+        'nothing:Nothing to deploy',
+      ],
+    );
+  });
+
+  test('newestDeploys ignores heals, removals and waiting', () => {
+    const got = h.newestDeploys([
+      { id: 5, stack: 'web', status: S.SUCCESS },
+      { id: 3, stack: 'web', status: S.FAILED },
+      { id: 7, stack: 'web', status: S.HEALED },
+      { id: 8, stack: 'web', status: S.QUEUED },
+      { id: 9, stack: 'db', status: S.REMOVED },
+      { id: 2, stack: 'app', status: S.ROLLED_BACK },
+      { id: 4, stack: 'app', status: S.ROLLED_BACK_UNHEALTHY },
+    ]);
+    assert.deepEqual(got, { web: 5, app: 4 });
+  });
+
+  test('pushEventFromRecord renames the commit and drops the file count', () => {
+    const rec = { id: 1, stack: 'web', commit_sha: 'c1', changed_files: 3 };
+    assert.deepEqual(h.pushEventFromRecord(rec), {
+      id: 1,
+      stack: 'web',
+      commit_sha: 'c1',
+      commit: 'c1',
+      changed_files: [],
+    });
+    assert.equal(h.pushEventFromRecord({ id: 2 }).commit, '');
+    assert.equal(rec.changed_files, 3);
+  });
+});
