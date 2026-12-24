@@ -41,7 +41,7 @@ go_pkgs() {
 
 ui_changed() {
 	local paths
-	paths=$(git diff --name-only origin/main...HEAD && git status --porcelain) || {
+	paths=$(git diff --name-only --no-renames origin/main...HEAD && git status --porcelain) || {
 		echo "$0: cannot list changed files; run git fetch origin" >&2
 		exit 1
 	}

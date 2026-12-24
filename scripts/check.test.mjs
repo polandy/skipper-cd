@@ -146,7 +146,7 @@ for (const [name, env] of [
   test(`the UI steps run for ${name}`, (t) => {
     const run = check(t, env);
     assert.deepEqual(run.out, [...lines([...STEPS, ...UI_STEPS]), CI_ONLY]);
-    assert.ok(run.calls.includes('git diff --name-only origin/main...HEAD'));
+    assert.ok(run.calls.includes('git diff --name-only --no-renames origin/main...HEAD'));
   });
 }
 
