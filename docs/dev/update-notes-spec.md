@@ -438,7 +438,8 @@ not 200 returns `llm: server answered <status>`.
 
 `updatenotes.Read` takes a record, the names of the stack and the text of each
 release, asks a model and returns the record with the steps the notes prove.
-Nothing calls it yet. It stores nothing. The model is behind an interface; one
+Nothing calls it yet; a caller skips a record without releases, whose state is the
+rule's. It stores nothing. The model is behind an interface; one
 that also has `Model() string` gives the record its `model`, otherwise that field
 stays as it is.
 
@@ -501,7 +502,7 @@ unknown `kind` drops only that statement.
 1. Up to 12 releases are read. When the span has more, they are chosen in this
    order, newest first within each: the target; the first release of each major
    or minor line (`x.0`, `x.y.0`); releases with an upgrade word or a name of the
-   stack.
+   stack. The others are not read, also when fewer than 12 were chosen.
 2. Oldest first, each note is cut into [parts](#parts-of-a-long-note) of at most
    12000 characters. A link-only note is not sent. A part without any of these,
    in any letter case, is not sent and counts as read:
@@ -516,8 +517,9 @@ unknown `kind` drops only that statement.
 5. A reading makes at most 16 requests, repeated ones included. A release with a
    part beyond that is not read.
 6. A release is `read` when each of its parts was answered or needed no request.
-   A chosen release whose text was not passed goes to `dropped` with "its text is
-   missing".
+   A chosen release whose text was not passed or is blank (an empty release body)
+   is not read and goes to `dropped` with "its text is missing"; a link-only note
+   keeps its own cause.
 
 #### What is kept
 
@@ -564,7 +566,7 @@ it; its answer counts only through kept steps and the dropped list.
 
 | Cause | `why` |
 |---|---|
-| a part failed or a text was missing | `<n>` of `<m>` release notes were read and name no step. One could not be read: `<reason>`. |
+| a part failed, or a text was missing or blank | `<n>` of `<m>` release notes were read and name no step. One could not be read: `<reason>`. |
 | a release was not chosen or not finished | `<n>` of `<m>` release notes were read. The others were left out by the limit; `<k>` of them contain upgrade words. |
 | a link-only note | The notes of `<tag>` are only a link, no text. skipper does not follow it. |
 | a cut note | The notes of `<tag>` were cut at the size limit. |

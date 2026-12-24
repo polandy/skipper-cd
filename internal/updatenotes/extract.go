@@ -145,7 +145,7 @@ func partsToAsk(rec *Record, notes []Note) []part {
 		switch {
 		case !chosen[i] || release.LinkOnly:
 			continue
-		case !found:
+		case !found || strings.TrimSpace(note.Text) == "":
 			rec.Dropped = append(rec.Dropped, Dropped{Text: release.Tag, Reason: reasonNoText})
 			continue
 		}
