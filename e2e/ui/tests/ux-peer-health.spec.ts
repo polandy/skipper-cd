@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Locator, Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX10; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX11; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -326,6 +326,9 @@ test('UX11: a peers poll between mouse down and up does not lose the click', asy
     await page.mouse.up();
   };
   await page.goto(`${skipper.baseURL}/`);
+  await expect(deployRow(page, 'host-b', 'gitea')).toBeVisible();
+  // Closed, the stream sends no poll of its own; dispatching on it still reaches the page's listeners.
+  await page.evaluate(() => (window as unknown as { stream: EventSource }).stream.close());
 
   await clickAcrossPoll(deployRow(page, 'host-b', 'gitea'));
   const deployDetail = page.locator('[data-testid="detail-panel"][data-kind="deploy"][data-host="host-b"]');

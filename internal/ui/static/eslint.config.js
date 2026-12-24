@@ -15,6 +15,7 @@ module.exports = [
         ...globals.browser,
         App: 'readonly',
         makeReconnector: 'readonly',
+        samePeersView: 'readonly',
       },
     },
     rules: {

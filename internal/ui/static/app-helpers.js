@@ -2100,6 +2100,16 @@ function resolveRepoWebURL(peersSnap, selfHost, host, selfRepoWebURL) {
   return p ? (p.state && p.state.stacks && p.state.stacks.repo_web_url) || '' : selfRepoWebURL;
 }
 
+// last_seen moves on every poll but is shown only for a lost peer, so an answering peer's is ignored.
+function samePeersView(a, b) {
+  const shown = function (snap) {
+    return JSON.stringify(snap || null, function (key, value) {
+      return value && value.reachable && !value.stale ? { ...value, last_seen: '' } : value;
+    });
+  };
+  return shown(a) === shown(b);
+}
+
 function buildHostList(peersSnap, selfHost) {
   const out = [
     { name: selfHost, url: '', self: true, reachable: true, stale: false, lastSeen: '' },
@@ -3754,6 +3764,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterGroupFolded,
     rosterFoldChoice,
     resolvePeerView,
+    samePeersView,
     resolveHealthMap,
     resolveHealthwatchMap,
     resolveAppLinksMap,
