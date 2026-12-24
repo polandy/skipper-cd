@@ -1037,3 +1037,72 @@ test.describe('an update on a row', () => {
     await expect(row(page, 'db').getByTestId('roster-version').locator('.td-upd')).toHaveCount(0);
   });
 });
+
+// How far each part of the Last deploy cell is cut off, by its own box or by the cell's.
+const cutOff = (cell: import('@playwright/test').Locator, parts: string[]) =>
+  cell.evaluate((last, selectors) => {
+    const edge = last.getBoundingClientRect().right;
+    return selectors.map((selector) => {
+      const el = last.querySelector(selector)!;
+      return Math.max(el.scrollWidth - el.clientWidth, Math.floor(el.getBoundingClientRect().right - edge));
+    });
+  }, parts);
+
+test.describe('a rolled back row in the narrowest table', () => {
+  test.use({
+    viewport: { width: 1000, height: 800 },
+    startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } },
+  });
+
+  // UR43 — the Last deploy cell wraps rather than cuts.
+  test('UR43: badge, absolute time and commit are fully readable at 1000 px', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const badge = row(page, 'web').getByTestId('status-badge');
+    await expect(badge).toHaveText('success');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(badge).toHaveText('rolled back');
+    await optionsBtn(page).click();
+    await page.getByTestId('roster-time-mode').click();
+    await expect(row(page, 'web').locator('.roster-when')).toContainText(':');
+    await expect(page.locator('.roster-list-header')).toBeVisible();
+    const parts = ['[data-testid="status-badge"]', '.roster-when', '.roster-sha'];
+    expect(await cutOff(row(page, 'web').locator('.roster-last'), parts)).toEqual([0, 0, 0]);
+
+    await page.setViewportSize({ width: 999, height: 800 });
+    await expectLayout(page, 999);
+    await expect(page.locator('.roster-list-header')).toBeHidden();
+  });
+});
+
+test.describe('a running hook in the narrowest table', () => {
+  test.use({
+    viewport: { width: 1000, height: 800 },
+    startOptions: {
+      stacks: ['web'],
+      discovery: {
+        repoConfig: `stacks:
+  web:
+    hooks:
+      pre_deploy:
+        - 'while [ ! -f "$SKIPPER_E2E_HOOK_HOLD" ]; do sleep 0.05; done'
+`,
+      },
+      readiness: 'listening',
+    },
+  });
+
+  // UR44 — the phase of a running hook stays in its cell.
+  test('UR44: the running hook phase stays inside its cell at 1000 px', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const last = row(page, 'web').locator('.roster-last');
+    await expect(last.getByTestId('hook-phase')).toContainText('pre_deploy hook');
+    expect(await cutOff(last, ['[data-testid="status-badge"]'])).toEqual([0]);
+    // By its box alone: the log button's tap target widens scrollWidth without cutting anything.
+    const [cell, phase] = [await box(last), await box(last.getByTestId('hook-phase'))];
+    expect(phase.x + phase.width).toBeLessThanOrEqual(cell.x + cell.width);
+    skipper.releaseHook();
+  });
+});

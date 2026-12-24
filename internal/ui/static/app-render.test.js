@@ -582,7 +582,7 @@ test('hostTagHTML renders the drawer form of the same chip: full name, no button
   const html = r.hostTagHTML('nuc', 2);
   assert.equal(
     html,
-    '<span class="host-chip" data-size="tag" data-host-color="2"><span class="host-name">nuc</span></span>',
+    '<span class="host-chip" data-size="tag" data-host-color="2" title="nuc"><span class="host-name">nuc</span></span>',
   );
   assert.doesNotMatch(r.hostTagHTML('<b>', undefined), /data-host-color|<b>/);
 });
