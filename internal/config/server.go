@@ -49,9 +49,9 @@ func (c *Config) applyServerDefaults() {
 	if c.UITheme == "" {
 		c.UITheme = uitheme.ThemeCatppuccin
 	}
-	// A value of slashes only stays, so that validation rejects it.
-	if trimmed := strings.TrimRight(c.UIURL, "/"); trimmed != "" {
-		c.UIURL = trimmed
+	// An invalid value stays as written, so that validation quotes it.
+	if validateUIURL(c.UIURL) == nil {
+		c.UIURL = strings.TrimRight(c.UIURL, "/")
 	}
 	if c.HostName == "" {
 		if h, err := os.Hostname(); err == nil {
