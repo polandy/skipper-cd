@@ -27,6 +27,8 @@ func TestLabelReleaseURL(t *testing.T) {
 		{"port", "https://github.com:8443/acme/api", "v1.5", ""},
 		{"query", "https://github.com/acme/api?x=1", "v1.5", ""},
 		{"a path below the repo", "https://github.com/acme/api/tree/main", "v1.5", ""},
+		{"a name starting with a dot", "https://github.com/acme/.name", "v1.5", ""},
+		{"doubled trailing slash", "https://github.com/acme/api//", "v1.5", ""},
 		{"owner only", "https://github.com/acme", "v1.5", ""},
 		{"dot segments", "https://github.com/acme/..", "v1.5", ""},
 		{"a comma would split the ntfy header", "https://github.com/acme/api,x", "v1.5", ""},

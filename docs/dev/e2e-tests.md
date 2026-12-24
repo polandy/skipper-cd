@@ -322,8 +322,11 @@ UI suite reuses.
   deploy-triggered counter for the stack.
 - **P8 — Rollback** (`STUB_DOCKER_FAIL_NTH_UP=1`): stub log shows the rollback
   `up -d` against the previous compose; SSE event `rolled_back`.
-- **P9 — Autosync-paused → queued**: SSE `queued`, no `up -d`, `state.yaml`
-  unchanged for the stack, `/api/queue` lists it.
+- **P9 — Autosync-paused → queued**: a push changing two stacks gives their
+  events one `run` and the pushed commit as `head`, deployed and paused alike.
+  Paused: SSE `queued`, no `up -d`, `state.yaml` unchanged for the stack,
+  `/api/queue` lists it. A second webhook leaves one `queued` event per stack in
+  `/api/v1/deploys`, with `supersedes_id` and the first `run` and `head`.
   `GET /api/v1/stacks/{stack}/pending` answers the record with its diff, and the
   snapshot's roster entry carries `pending_change` without one.
 - **P13 — Held change waits for a retry** (ADR-0062, `STUB_DOCKER_FAIL_NTH_UP=2`):

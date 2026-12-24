@@ -1,8 +1,198 @@
 # Update notes
 
-skipper will ask a local language model to extract steps from release notes.
-This spec covers the client that talks to the model (`internal/llm`); nothing
-calls it yet.
+skipper reports what an available update asks of the operator
+([ADR-0081](adr/0081-release-notes-read-by-rule-and-model.md)). Built so far:
+the rules for known images (`internal/updatenotes`), the release list of a
+GitHub repository (`internal/relnotes`) and the client that talks to a language
+model (`internal/llm`). Nothing calls them yet; only the release-notes link of a
+notification uses the strict rule below.
+
+## The record
+
+An update is one service of one stack: `Stack`, `Service`, `Image` (repository
+without tag or digest), `Running` and `Target` (tags) and `Siblings` (image
+references of the stack's other services).
+
+The rules answer with an `Advice`: `Level`, `Rule`, `Line`, `Stop` and `Steps`.
+`Level` is the step between the two tags (`patch`, `minor`, `major`,
+`unclassifiable`), and `digest` when they are the same tag. An empty `Rule`
+means no rule fired; then only `Level` is set.
+
+A step is one thing to do or check:
+
+| JSON field | Content |
+|---|---|
+| `id` | `StepID` of the origin and a key |
+| `when` | `first`, `before`, `change` or `after` |
+| `text` | what to do |
+| `why` | the reason; rule steps only, omitted when empty |
+| `origin` | `rule` or `notes` |
+| `quote` | the passage of the note; notes steps only |
+| `version`, `url`, `touches` | omitted when empty |
+| `backup` | the step asks for a backup or a dump; omitted when false |
+
+`StepID` is the first 12 hex characters of SHA-256 over `origin + "\n" + key`.
+The key of a rule step is `<rule>/<position>`, counted from 1 over all steps of
+the rule, so leaving out the first one does not move the IDs of the others.
+
+## Rules for known images
+
+Image names are compared without tag, digest, registry host and `library/`.
+
+A version is read from the start of a tag, after an optional `v` or `version-`;
+a first number of 1000 or more is a date or build number, not a version. A
+rule that cannot read a version it needs does not fire.
+
+The PostgreSQL major is read from the `pg<N>` part when the tag has one
+(`pg16-v0.2.0` and `2.17.2-pg16` → 16), else from the start of the tag (`16.6`
+→ 16, `14-vectorchord0.3.0-pgvectors0.2.0` → 14). Before PostgreSQL 10 the
+major is the first two numbers (`9.5.25` and `pg9.5` → 9.5), so 9.5 → 9.6 is a
+`database major`; a lone `9` against a `9.x` names no major, and no rule fires.
+
+"The tag grows" means both tags have the same shape and the target is newer
+(`imageref.NewerTag`).
+
+| Family | Images | Fires when | Rule |
+|---|---|---|---|
+| PostgreSQL | `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb`, `tensorchord/pgvecto-rs`, `ghcr.io/immich-app/postgres` | the PostgreSQL major grows | `database major` |
+| PostgreSQL | same | the major is equal, the tag has no `pg<N>` part and grows | `database patch` |
+| MariaDB | `mariadb`, `linuxserver/mariadb` | the first two numbers grow | `database series` |
+| MariaDB | same | they are equal and the tag grows | `database patch` |
+| MongoDB | `mongo` | the running version is 4.4 or newer and the first number grows by more than one | `one major at a time` |
+| Nextcloud | `nextcloud`, `linuxserver/nextcloud` | the first number grows by more than one | `one major at a time` |
+
+A tag with a `pg<N>` part versions an extension in front of it, and an extension
+release can need work of its own, so it never gets `database patch`. MongoDB
+before 4.4 has further 4.x series in between, which the rule does not know.
+
+For every image, checked before the table: the same tag twice is `rebuilt`, and
+a target older than the running version of the same shape is `downgrade`.
+
+In the texts, `<old>` and `<new>` are majors (`16`, `9.6`), `<running>` and `<target>` tags,
+`<service>` the service name and `<stop>` the version to install first.
+
+| Rule | Line | Stop |
+|---|---|---|
+| `downgrade` | This is a downgrade: `<target>` is older than `<running>`. Most software cannot open data written by a newer version. | |
+| `rebuilt` | Same version, new image. A rebuild has no release notes. | |
+| `database major` | A database major: the data of `<old>` does not start under `<new>`. It needs a dump and a restore. | |
+| `database patch` | A database patch keeps the data format. By skipper's rules nothing is needed. | |
+| `database series` | A new MariaDB series upgrades the data in place and cannot go back. | |
+| `one major at a time` (MongoDB) | MongoDB upgrades one major at a time: 6 → 7 → 8. | `<running major + 1>.0` |
+| `one major at a time` (Nextcloud) | Nextcloud upgrades one major at a time: 28 → 29 → 30. | `<running major + 1>` |
+
+The chain in the last two lines runs from the running to the target major.
+
+| Rule | # | When | Text | Why |
+|---|---|---|---|---|
+| `database major` | 1 | before | Check that `<sibling repositories, comma separated>` supports PostgreSQL `<new>`. (only with siblings) | The other services of this stack use this database. |
+| | 2 | before, backup | Dump the database while `<running>` still runs, and keep the file outside the data volume. | A copy of the data folder is not enough: `<new>` cannot read it. |
+| | 3 | change | In Git: set the tag of `<service>` to `<target>` and give it a new, empty data volume. | `<target>` refuses to start on a data folder written by `<old>`. |
+| | 4 | after | Restore the dump into `<target>`, then let the other services start. | |
+| `database series` | 1 | before, backup | Take a backup or a dump while `<running>` still runs. | After the first start of `<target>` the data cannot be used by `<running>` any more. |
+| | 2 | change | In Git: set the tag of `<service>` to `<target>` and set MARIADB_AUTO_UPGRADE=1 on it, or run mariadb-upgrade in the container after the start. | |
+| | 3 | after | Check the container log for the end of the upgrade before you rely on the service. | |
+| `one major at a time` (MongoDB) | 1 | first | Go to the newest `<stop>` release first and let it start once. | |
+| | 2 | before | Before each step, set the feature compatibility version to the version that runs. | |
+| `one major at a time` (Nextcloud) | 1 | first | Go to the newest `<stop>` release first and let its upgrade finish. | |
+
+The publisher pages the rules rest on:
+
+- PostgreSQL family: <https://www.postgresql.org/docs/current/upgrading.html>
+- MariaDB: <https://mariadb.com/kb/en/downgrading-between-major-versions-of-mariadb/>,
+  <https://hub.docker.com/_/mariadb>,
+  <https://docs.linuxserver.io/images/docker-mariadb/>
+- MongoDB: <https://www.mongodb.com/docs/manual/release-notes/8.0-upgrade-standalone/>
+- Nextcloud: <https://docs.nextcloud.com/server/latest/admin_manual/maintenance/upgrade.html>
+
+## Sources
+
+### Where the notes of an image come from
+
+In this order, the first that applies:
+
+1. A setting in Git (`release_notes:` in the stack's entry).
+2. The label `org.opencontainers.image.source` of the running image, by the
+   strict rule.
+3. For an image `ghcr.io/<owner>/<repo>`: `github.com/<owner>/<repo>`.
+4. The list of known images.
+5. None: there are no notes.
+
+`internal/relnotes` provides steps 2 and 3; choosing between the steps comes with
+their caller. It reads GitHub only; a source of another kind is an error.
+
+### The strict rule
+
+A label is untrusted text. It names a source only if all of this holds:
+
+- the scheme is `https`;
+- the host is `github.com`, `gitlab.com` or `codeberg.org` (Gitea), in any letter
+  case, without a port;
+- the path is `/<owner>/<repo>`, optionally followed by `.git`, a `/` or both;
+- both parts are made of `A-Z a-z 0-9 . _ -`, and neither is `.` or `..`;
+- there is no user info, query or fragment, not even an empty `?` or `#`.
+
+The release-notes link of a notification uses the same rule, and additionally
+wants both parts to start with a letter or a digit.
+
+### The GitHub list
+
+`GET https://api.github.com/repos/<owner>/<repo>/releases?per_page=100` with
+`Accept: application/vnd.github+json` and `User-Agent: skipper-cd`, following
+`Link: rel="next"` for up to three pages. A next link to another host is an
+error. The `ETag` of the first page is kept in memory per source and sent as
+`If-None-Match`; on 304 the kept list is the answer.
+
+The page of a release is built from owner, repository and escaped tag; the
+address in the answer is not used.
+
+| Answer | Error |
+|---|---|
+| 404 | `ErrNotFound` |
+| 403 or 429 with `X-RateLimit-Remaining: 0` or `Retry-After` | `RateLimitedError`: the host and when to try again, from `Retry-After` if present, else `X-RateLimit-Reset`; no time when neither is readable |
+| a page over 32 MB | `ErrTooLarge` |
+| any other status | names the host and the status |
+
+### The text of a note
+
+`\r\n` becomes `\n` and HTML comments are dropped. A note with block HTML is
+reduced to text: headings become `## `, list items `- `, `script` and `style` are
+dropped, entities are decoded, blank runs collapsed, and a link keeps its address
+as `[text](address)`. Only known tag names are removed, and Markdown code (fenced
+or in backticks) stays as written, so a placeholder such as `<hostname>` is not
+lost.
+
+A note is **link only** when it holds an address and fewer than 40 letters
+beside its addresses.
+
+### The span
+
+The releases after the running version up to the new one, oldest version first. A
+release counts when
+
+- it is neither a draft nor a pre-release;
+- its tag has the same shape as the image tag (`imageref.ParseShape`), once a
+  leading `v` is dropped on both sides and the image tag's variant, the part from
+  the first `-` (`-alpine`), is ignored; a release tag may repeat that variant;
+- it is newer than running and not newer than the new version;
+- it was not published after the new version's release. A later patch of an old
+  line is not passed through.
+
+When no release matches the new version, the span holds what matched below it and
+says that the target is missing. Tags that are no versions, or whose shapes
+differ, give an empty span.
+
+### Limits
+
+| What | Limit |
+|---|---|
+| Time per request | 15 s, set by the caller's context |
+| Body of one page | 32 MB |
+| Text of one note | 256 KB, cut at a line break and marked |
+| Pages per repository | 3 |
+
+The page limit is far above the text limit because every release of the answer
+lists its assets: 100 releases of a large repository are up to 15 MB.
 
 ## Reading with a model
 
@@ -42,3 +232,11 @@ It fails with one of five errors a caller can tell apart:
 
 A cancelled context returns the context's own error. Any other status that is
 not 200 returns `llm: server answered <status>`.
+
+## API
+
+Added by a later change.
+
+## UI
+
+Added by a later change.

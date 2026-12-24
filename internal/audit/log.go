@@ -49,6 +49,9 @@ type Record struct {
 	RepeatCount int `json:"repeat_count,omitempty"`
 	// FirstSeen is when the collapsed run started; zero unless RepeatCount is set.
 	FirstSeen time.Time `json:"first_seen,omitzero"`
+	// Run and Head are the deploy event's run and the commit it worked on; unset outside a run.
+	Run  int64  `json:"run,omitempty"`
+	Head string `json:"head,omitempty"`
 }
 
 // repeatsOf reports whether r merely repeats prev and so collapses into it (ADR-0056).
@@ -60,6 +63,9 @@ func (r Record) repeatsOf(prev Record) bool {
 func (r Record) absorb(prev Record) Record {
 	s := r.span().AbsorbInto(prev.span())
 	r.RepeatCount, r.FirstSeen, r.Timestamp = s.Count, s.FirstSeen, s.Latest
+	if r.CommitSHA == prev.CommitSHA && r.ChangedFiles == prev.ChangedFiles {
+		r.Run, r.Head = prev.Run, prev.Head
+	}
 	return r
 }
 
@@ -144,6 +150,8 @@ func recordFromEvent(e events.DeployEvent) Record {
 		DurationMs:   e.DurationMs,
 		ChangedFiles: len(e.ChangedFiles),
 		Error:        e.Error,
+		Run:          e.Run,
+		Head:         e.Head,
 	}
 	if len(e.Commits) > 0 {
 		r.CommitSHA = e.Commits[0].SHA // newest (HEAD) — git log is newest-first

@@ -4792,3 +4792,344 @@ test('rosterFoldChoice keeps the default-folded group under rosterUnfolded', () 
     value: '[]',
   });
 });
+
+describe('updatesModel', () => {
+  const NOW = Date.parse('2026-11-10T12:00:00Z');
+  const fmt = { clock: () => 'CLOCK', ago: (ms, now) => (now - ms) / 3600000 + 'h ago' };
+  const at = (h) => new Date(NOW - h * 3600000).toISOString();
+  const host = (stacks, extra, over) =>
+    Object.assign(
+      {
+        host: 'nuc',
+        self: true,
+        reachable: true,
+        updates: Object.assign({ stacks, checked_at: at(2) }, extra),
+      },
+      over,
+    );
+  const roster = { nuc: [{ name: 'web' }], pi: [{ name: 'web' }] };
+  const model = (perHost, r) => h.updatesModel(perHost, r || roster, NOW, fmt);
+  const one = (upd, extra) => model([host(upd ? { web: { app: upd } } : {}, extra)]);
+  const brief = (m) =>
+    m.groups.map((g) => [g.key, g.entries.map((e) => [e.word, e.target, e.releaseNotes])]);
+  const NOTICE =
+    'skipper only reports updates. An update is a change in Git: once the new tag is merged, it deploys like any push.';
+
+  test('a patch update is small', () => {
+    const m = one({
+      running: '1.0.0',
+      latest: '1.0.1',
+      in_major: '1.0.1',
+      level: 'patch',
+      release_notes: 'https://x/n',
+    });
+    assert.deepEqual(m.groups, [
+      {
+        key: 'small',
+        title: 'Small updates',
+        note: '',
+        entries: [
+          {
+            host: 'nuc',
+            stack: 'web',
+            service: 'app',
+            running: '1.0.0',
+            target: '1.0.1',
+            word: 'patch',
+            releaseNotes: 'https://x/n',
+            entryRollback: '',
+            entryHooks: {},
+          },
+        ],
+      },
+    ]);
+    assert.equal(m.empty, null);
+  });
+
+  test('a minor update is small', () => {
+    const m = one({ running: '1.0.0', latest: '1.1.0', in_major: '1.1.0', level: 'minor' });
+    assert.deepEqual(brief(m), [['small', [['minor', '1.1.0', '']]]]);
+  });
+
+  test('a major alone is read first and owns the release notes', () => {
+    const m = one({ running: '1.0.0', latest: '2.0.0', level: 'major', release_notes: 'u' });
+    assert.deepEqual(brief(m), [['major', [['major', '2.0.0', 'u']]]]);
+    assert.equal(m.groups[0].title, 'Major: read first');
+    assert.equal(m.groups[0].note, 'may need a manual step');
+  });
+
+  test('a minor beside a major is in both groups and only the minor has the notes', () => {
+    const m = one({
+      running: '1.0.0',
+      latest: '2.0.0',
+      in_major: '1.1.0',
+      level: 'minor',
+      release_notes: 'u',
+    });
+    assert.deepEqual(brief(m), [
+      ['small', [['minor', '1.1.0', 'u']]],
+      ['major', [['major', '2.0.0', '']]],
+    ]);
+  });
+
+  test('a rebuild is small with the running tag and no notes', () => {
+    const m = one({ running: 'v3', rebuilt: true, release_notes: 'u' });
+    assert.deepEqual(brief(m), [['small', [['rebuilt', 'v3', '']]]]);
+  });
+
+  test('a rebuild beside a major is in both groups', () => {
+    const m = one({ running: '1', latest: '2', level: 'major', rebuilt: true, release_notes: 'u' });
+    assert.deepEqual(brief(m), [
+      ['small', [['rebuilt', '1', '']]],
+      ['major', [['major', '2', 'u']]],
+    ]);
+  });
+
+  test('an older peer without a level lands in Small updates as update', () => {
+    const m = one({ running: '1.0.0', latest: '2.0.0' });
+    assert.deepEqual(brief(m), [['small', [['update', '2.0.0', '']]]]);
+  });
+
+  test('a failed check names the last good one, or that there is none', () => {
+    const m = one(undefined, { stacks: {}, failed: { web: { db: at(5), app: null } } });
+    assert.deepEqual(m.groups, [
+      {
+        key: 'unknown',
+        title: 'Not known',
+        note: 'the check failed',
+        entries: [
+          { host: 'nuc', stack: 'web', service: 'app', text: 'No good check yet' },
+          { host: 'nuc', stack: 'web', service: 'db', text: 'Last good check 5h ago' },
+        ],
+      },
+    ]);
+  });
+
+  test('a hidden update names the rule that hid it', () => {
+    const m = one(undefined, {
+      stacks: {},
+      hidden: {
+        web: {
+          a: { tag: '9.0', rule: 'ignore' },
+          b: { tag: '3.0', rule: 'max', limit: '2' },
+        },
+      },
+    });
+    assert.equal(m.groups[0].key, 'hidden');
+    assert.equal(m.groups[0].title, 'Hidden by your rules');
+    assert.equal(m.groups[0].note, 'set in Git');
+    assert.deepEqual(
+      m.groups[0].entries.map((e) => e.text),
+      ['9.0 is hidden by update_check.ignore', '3.0 is hidden by update_check.max (2)'],
+    );
+  });
+
+  test('entries order by host with this one first, then stack and service numerically', () => {
+    const upd = { running: '1', latest: '1.1', in_major: '1.1', level: 'minor' };
+    const stacks = { app10: { b: upd, a: upd }, app2: { z: upd } };
+    const m = model([
+      host(stacks, {}, { host: 'zed', self: false }),
+      host({ web: { a: upd } }, {}, { host: 'beta', self: false }),
+      host(stacks, {}),
+    ]);
+    assert.deepEqual(
+      m.groups[0].entries.map((e) => `${e.host}/${e.stack}/${e.service}`),
+      [
+        'nuc/app2/z',
+        'nuc/app10/a',
+        'nuc/app10/b',
+        'beta/web/a',
+        'zed/app2/z',
+        'zed/app10/a',
+        'zed/app10/b',
+      ],
+    );
+  });
+
+  test('the roster entry of the same host gives rollback and hooks', () => {
+    const upd = { running: '1', latest: '2', level: 'major' };
+    const m = model(
+      [
+        host({ web: { a: upd } }, {}),
+        host({ web: { a: upd }, gone: { a: upd } }, {}, { host: 'pi', self: false }),
+      ],
+      {
+        nuc: [{ name: 'web', rollback: 'never', hooks: { pre_deploy: ['b'] } }],
+        pi: [{ name: 'web', rollback: 'always' }],
+      },
+    );
+    assert.deepEqual(
+      m.groups[0].entries.map((e) => [e.host, e.stack, e.entryRollback, e.entryHooks]),
+      [
+        ['nuc', 'web', 'never', { pre_deploy: ['b'] }],
+        ['pi', 'gone', '', null],
+        ['pi', 'web', 'always', {}],
+      ],
+    );
+  });
+
+  test('an unreachable host contributes nothing', () => {
+    const upd = { running: '1', latest: '2', level: 'major' };
+    const down = host(
+      { web: { a: upd } },
+      { failed: { web: { a: null } }, checked_at: at(90) },
+      { host: 'pi', self: false, reachable: false },
+    );
+    const m = model([host({}, {}), down]);
+    assert.deepEqual(m.groups, []);
+    assert.equal(m.head, 'checked 2h ago');
+    assert.deepEqual(m.notices, [NOTICE]);
+  });
+
+  test('the head counts both kinds and takes the oldest check', () => {
+    const small = { running: '1', latest: '1.1', in_major: '1.1', level: 'minor' };
+    const major = { running: '1', latest: '2', level: 'major' };
+    const m = model([
+      host({ web: { a: small, b: small, c: major, d: major } }, {}),
+      host({}, { checked_at: at(7) }, { host: 'pi', self: false }),
+    ]);
+    assert.equal(m.head, '2 small updates · 2 major to read first · checked 7h ago');
+  });
+
+  test('the head is singular and leaves zero parts out', () => {
+    const small = { running: '1', latest: '1.1', in_major: '1.1', level: 'minor' };
+    assert.equal(one(small).head, '1 small update · checked 2h ago');
+    const major = { running: '1', latest: '2', level: 'major' };
+    assert.equal(one(major).head, '1 major to read first · checked 2h ago');
+  });
+
+  test('the head leaves checked out without a time', () => {
+    const small = { running: '1', latest: '1.1', in_major: '1.1', level: 'minor' };
+    assert.equal(one(small, { checked_at: undefined }).head, '1 small update');
+    assert.equal(one(small, { checked_at: '0001-01-01T00:00:00Z' }).head, '1 small update');
+  });
+
+  test('a failed check adds a notice, singular and plural', () => {
+    assert.deepEqual(one(undefined, { failed: { web: { a: null } } }).notices, [
+      NOTICE,
+      '1 image could not be checked. It is listed as “not known” below, not as up to date.',
+    ]);
+    assert.deepEqual(one(undefined, { failed: { web: { a: null, b: null } } }).notices, [
+      NOTICE,
+      '2 images could not be checked. They are listed as “not known” below, not as up to date.',
+    ]);
+  });
+
+  test('empty without any stack on a reachable host', () => {
+    const down = host({}, {}, { host: 'pi', reachable: false });
+    const m = model([host({}, {}, { updates: null }), down], { nuc: [], pi: [{ name: 'web' }] });
+    assert.deepEqual(m.empty, { text: 'No stack, no updates', sub: '' });
+    assert.deepEqual(model([host({}, {}, { updates: null })], {}).empty, m.empty);
+  });
+
+  test('empty when no host has an update snapshot', () => {
+    const m = model([host({}, {}, { updates: null })]);
+    assert.deepEqual(m.empty, {
+      text: 'No update check has run',
+      sub: 'The update check is off or has not finished its first run.',
+    });
+    assert.equal(m.head, '');
+  });
+
+  test('empty when everything is up to date, also with a bare snapshot', () => {
+    const m = model([host(undefined, {})]);
+    assert.deepEqual(m.empty, {
+      text: 'Everything is up to date',
+      sub: 'No newer image for any running service.',
+    });
+    assert.deepEqual(m.groups, []);
+  });
+
+  test('a host nothing was checked on is named and nothing is up to date', () => {
+    const pi = host({}, {}, { host: 'pi', self: false, updates: null });
+    const mixed = model([host({}, {}), pi]);
+    assert.equal(mixed.empty, null);
+    assert.deepEqual(mixed.notices, [
+      NOTICE,
+      'No update check has run on pi, so its images are not listed here.',
+    ]);
+    const nas = host({}, {}, { host: 'nas', self: false, updates: null });
+    const two = model([host({}, {}), pi, nas], Object.assign({ nas: [{ name: 'web' }] }, roster));
+    assert.equal(
+      two.notices[1],
+      'No update check has run on nas, pi, so their images are not listed here.',
+    );
+  });
+
+  test('an unchecked host without stacks is not named', () => {
+    const pi = host({}, {}, { host: 'pi', self: false, updates: null });
+    const m = model([host({}, {}), pi], { nuc: [{ name: 'web' }] });
+    assert.deepEqual(m.notices, [NOTICE]);
+    assert.equal(m.empty.text, 'Everything is up to date');
+  });
+
+  test('a listed update counts as a stack without a roster', () => {
+    const m = model([host({ web: { a: { running: '1', latest: '2' } } }, {})], {});
+    assert.equal(m.empty, null);
+    assert.equal(m.groups.length, 1);
+  });
+});
+
+describe('updateAdvice', () => {
+  const entry = (over) =>
+    Object.assign(
+      {
+        service: 'app',
+        target: '1.0.1',
+        word: 'patch',
+        releaseNotes: '',
+        entryRollback: 'always',
+        entryHooks: {},
+      },
+      over,
+    );
+  const NO_HOOK =
+    'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.';
+
+  test('the four parts of a tag update', () => {
+    assert.deepEqual(h.updateAdvice(entry()), {
+      apply:
+        'Change the tag of app to 1.0.1 in the stack’s compose file in Git and push. skipper deploys it like any push.',
+      before: NO_HOOK,
+      fails: 'If it fails, skipper puts the old version back and holds the change.',
+      know: '',
+    });
+  });
+
+  test('a rebuild asks for a new reference', () => {
+    assert.equal(
+      h.updateAdvice(entry({ word: 'rebuilt' })).apply,
+      'The tag did not change, only the image behind it. skipper pulls only when the image reference changes in Git: pin the new digest or change the tag, then push.',
+    );
+  });
+
+  test('a major warns, and points at release notes only when it has them', () => {
+    const warn = 'A major version can need a manual step.';
+    assert.equal(h.updateAdvice(entry({ word: 'major' })).know, warn);
+    assert.equal(
+      h.updateAdvice(entry({ word: 'major', releaseNotes: 'u' })).know,
+      warn + ' Read the release notes first.',
+    );
+  });
+
+  test('each rollback value, without the word again', () => {
+    const fails = (entryRollback) => h.updateAdvice(entry({ entryRollback })).fails;
+    assert.equal(
+      fails('never'),
+      'If it fails, the new version stays running. skipper does not roll this stack back.',
+    );
+    assert.equal(
+      fails('patch_only'),
+      'If it fails, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held.',
+    );
+    assert.equal(fails(''), '');
+    assert.equal(fails('toString'), '');
+  });
+
+  test('the hooks', () => {
+    const before = (entryHooks) => h.updateAdvice(entry({ entryHooks })).before;
+    assert.equal(before({ pre_deploy: ['a', 'b'] }), 'Before the deploy this runs: a and 1 more');
+    assert.equal(before({ post_deploy: ['a'] }), NO_HOOK);
+    assert.equal(before(null), '');
+  });
+});

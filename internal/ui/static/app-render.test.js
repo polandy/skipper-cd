@@ -3043,3 +3043,151 @@ test('rosterGroupHeadHTML says folded with aria-expanded and locks while the lis
     / aria-expanded="true" aria-disabled="true">/,
   );
 });
+
+describe('updates view pieces', () => {
+  const entry = (over) =>
+    Object.assign(
+      {
+        host: 'nuc',
+        stack: 'web',
+        service: 'app',
+        running: '1.0.0',
+        target: '1.0.1',
+        word: 'patch',
+        releaseNotes: 'https://example.org/n?a=1&b="2"',
+        entryRollback: 'always',
+        entryHooks: {},
+      },
+      over,
+    );
+
+  test('a closed entry is one button line', () => {
+    const html = r.updateEntryHTML(entry());
+    assert.match(
+      html,
+      /<button type="button" class="up-line" data-testid="update-entry" aria-expanded="false">/,
+    );
+    assert.match(html, /web[\s\S]*app[\s\S]*1\.0\.0 → 1\.0\.1/);
+    assert.match(html, /<span class="td-upd" data-level="patch">/);
+    assert.doesNotMatch(html, /host-chip|How to apply|data-copy/);
+  });
+
+  test('a host tag with several hosts', () => {
+    const html = r.updateEntryHTML(entry(), { multiHost: true, hostSlot: () => 3 });
+    assert.match(html, /class="host-chip" data-size="tag" data-host-color="3"/);
+    assert.match(r.updateEntryHTML(entry(), { multiHost: true }), /class="host-chip"/);
+  });
+
+  test('an open entry shows the four headings and the actions', () => {
+    const html = r.updateEntryHTML(entry({ word: 'major' }), { isOpen: () => true });
+    assert.match(html, / aria-expanded="true">/);
+    const heads = [...html.matchAll(/<div class="eyebrow">([^<]*)<\/div>/g)].map((m) => m[1]);
+    assert.deepEqual(heads, [
+      'How to apply',
+      'Before it deploys',
+      'If the new version fails',
+      'Good to know',
+    ]);
+    assert.ok(
+      html.includes(
+        'target="_blank" rel="noopener noreferrer" href="https://example.org/n?a=1&amp;b=&quot;2&quot;">',
+      ),
+    );
+    assert.match(html, /Release notes/);
+    assert.match(html, /data-copy="1\.0\.1"[\s\S]*Copy new tag/);
+    assert.match(
+      html,
+      /data-action="open-stack" data-stack="web" data-host="nuc"[\s\S]*Open stack/,
+    );
+  });
+
+  test('parts without a text have no heading, and no notes means no link', () => {
+    const html = r.updateEntryHTML(
+      entry({ releaseNotes: '', entryRollback: '', entryHooks: null }),
+      { isOpen: () => true },
+    );
+    assert.match(html, /How to apply/);
+    assert.doesNotMatch(
+      html,
+      /Before it deploys|If the new version fails|Good to know|Release notes/,
+    );
+  });
+
+  test('a release notes address that is not http gets no link', () => {
+    const html = r.updateEntryHTML(entry({ releaseNotes: 'javascript:alert(1)' }), {
+      isOpen: () => true,
+    });
+    assert.match(html, /Open stack/);
+    assert.doesNotMatch(html, /Release notes|javascript/);
+  });
+
+  test('beside a major only the minor has the link', () => {
+    const open = { isOpen: () => true };
+    const minor = r.updateEntryHTML(entry({ word: 'minor' }), open);
+    const major = r.updateEntryHTML(entry({ word: 'major', releaseNotes: '' }), open);
+    assert.match(minor, /Release notes/);
+    assert.match(major, /Copy new tag/);
+    assert.doesNotMatch(major, /Release notes/);
+  });
+
+  test('a rebuild has nothing to copy', () => {
+    const html = r.updateEntryHTML(entry({ word: 'rebuilt' }), { isOpen: () => true });
+    assert.match(html, /The tag did not change/);
+    assert.doesNotMatch(html, /data-copy|Copy new tag/);
+  });
+
+  test('hostile names and tags are escaped', () => {
+    const bad = '"><img src=x>';
+    const html = r.updateEntryHTML(
+      entry({ stack: bad, service: bad, running: bad, target: bad, host: bad }),
+      { multiHost: true, isOpen: () => true },
+    );
+    assert.doesNotMatch(html, /<img/);
+    assert.match(html, /data-copy="&quot;&gt;&lt;img src=x&gt;"/);
+    assert.doesNotMatch(
+      r.updateEntryHTML({ host: bad, stack: bad, service: bad, text: bad }),
+      /<img/,
+    );
+  });
+
+  test('a plain line has its text and Open stack only', () => {
+    const line = { host: 'nuc', stack: 'web', service: 'db', text: 'No good check yet' };
+    const html = r.updateEntryHTML(line, { multiHost: true, isOpen: () => true });
+    assert.match(html, /web[\s\S]*db[\s\S]*No good check yet[\s\S]*Open stack/);
+    assert.match(html, /host-chip/);
+    assert.doesNotMatch(html, /aria-expanded|update-entry|Copy|Release/);
+  });
+
+  test('a group has its title, note and entries', () => {
+    const html = r.updateGroupHTML({
+      key: 'major',
+      title: 'Major: read first',
+      note: 'may need a manual step',
+      entries: [entry(), entry({ service: 'db' })],
+    });
+    assert.match(html, /data-group="major"/);
+    assert.match(html, /<h2 class="eyebrow">Major: read first<\/h2>/);
+    assert.match(html, /may need a manual step/);
+    assert.equal(html.split('data-testid="update-entry"').length, 3);
+    const bare = r.updateGroupHTML({ key: 'small', title: 'Small updates', note: '', entries: [] });
+    assert.doesNotMatch(bare, /up-group-note/);
+  });
+
+  test('the head shows the counts, the notices and the empty state', () => {
+    const html = r.updateHeadHTML({
+      head: '1 small update',
+      notices: ['one <b>', 'two'],
+      groups: [],
+      empty: { text: 'Everything is up to date', sub: 'No newer image for any running service.' },
+    });
+    assert.match(html, /<p class="up-head" data-testid="updates-head">1 small update<\/p>/);
+    assert.match(html, /data-tone="info"[\s\S]*one &lt;b&gt;[\s\S]*data-tone="warn"[\s\S]*two/);
+    assert.match(html, /class="empty" data-kind="none"[\s\S]*Everything is up to date/);
+  });
+
+  test('the head without counts or empty state is just the notice', () => {
+    const html = r.updateHeadHTML({ head: '', notices: ['n'], groups: [], empty: null });
+    assert.match(html, /class="notice"/);
+    assert.doesNotMatch(html, /up-head|class="empty"/);
+  });
+});

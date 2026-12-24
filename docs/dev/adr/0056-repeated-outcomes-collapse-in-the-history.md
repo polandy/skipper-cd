@@ -48,6 +48,23 @@ connected UI can drop that row rather than draw both. The count and the span are
 what 199 rows actually told the reader; the rows themselves told them nothing
 the first one did not.
 
+**A repeat stays with the change it repeats.** The run and head of an event or
+record (which sync-and-deploy run produced it, and at which commit) are those of
+the first occurrence while the changed files and newest commit are the same, so a
+retry does not move to every later push. Another change takes the new pair. The
+audit log stores only the count of changed files and compares that. The order of
+the files does not matter. A change without a newest commit (a bootstrap run, a
+failed Git read, only files outside the clone) is told apart by its files alone,
+so a later edit of the same files keeps the first pair until an event in between
+ends the repeat. The alternative, a new pair whenever there is no commit, would
+move every standing failure without one to each later push.
+
+**A repeated deferral replaces its predecessor** in the event ring. `queued` and
+`blocked` recur on every run, so one that repeats the stack's newest event (same
+status, error and change) takes its place, with its run, head and
+`supersedes_id`. It gets no `repeat_count`: waiting is not counted. The audit log
+records neither status.
+
 **On load, existing runs fold too.** Both stores replay their persisted contents
 through the same rule on startup, so a flood written before this existed stops
 crowding the store after one restart instead of for another 100 events.
