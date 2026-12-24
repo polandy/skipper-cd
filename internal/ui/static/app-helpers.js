@@ -3514,12 +3514,14 @@ function needsUnreadSentence(line) {
       : notes + ' releases lie between the two versions.';
   const flagged = line.flagged || 0;
   if (!flagged) return line.rule ? span : span + ' skipper has no rule for this image.';
-  const whose =
-    notes === 1
-      ? 'Its note contains'
-      : flagged + ' of their notes ' + (flagged === 1 ? 'contains' : 'contain');
+  // flagged counts notes with an upgrade word or a name of the stack.
+  const found =
+    flagged === 1
+      ? 'contains upgrade words or names something of this stack'
+      : 'contain upgrade words or name something of this stack';
+  const whose = notes === 1 ? 'Its note' : flagged + ' of their notes';
   const them = flagged === 1 ? 'it' : 'them';
-  return `${span} ${whose} upgrade words. Read ${them} before you update.`;
+  return `${span} ${whose} ${found}. Read ${them} before you update.`;
 }
 
 function needsSentence(line) {

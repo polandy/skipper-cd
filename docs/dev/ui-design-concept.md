@@ -754,7 +754,7 @@ What an available update asks of the reader, from the record of
 | When | Sentence |
 |---|---|
 | no release in between is known | "skipper has no list of the releases between the two versions." |
-| notes with upgrade words | "`<n>` releases lie between the two versions. `<k>` of their notes contain upgrade words. Read them before you update." For one: "1 of their notes contains … Read it …"; with a single release: "1 release lies between the two versions. Its note contains upgrade words. Read it before you update." |
+| notes with upgrade words or a name of the stack | "`<n>` releases lie between the two versions. `<k>` of their notes contain upgrade words or name something of this stack. Read them before you update." For one: "1 of their notes contains upgrade words or names something of this stack. Read it …"; with a single release: "1 release lies between the two versions. Its note contains upgrade words or names something of this stack. Read it before you update." |
 | else | "`<n>` releases lie between the two versions. skipper has no rule for this image." The second sentence only when no rule fired. |
 
 A state this UI does not know (a newer peer) shows nothing.
