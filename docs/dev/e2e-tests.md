@@ -2869,6 +2869,13 @@ UBI9–UBI10 run on the multi-host seed.
   mix for both sizes). Every visible `svg.badge-ico` is on `0 0 24 24` with
   `stroke-width="2"` and `aria-hidden="true"`; the list is non-empty.
 
+UBI11 runs on UBI2's seed.
+
+- **UBI11 — Group headings are whole pixels tall.** At 390, 820 and 1194 px, by
+  state and by host, every Stacks group heading is 27 px tall. With a note that
+  wraps its height is still a whole number, from 18 px note lines, so the rows
+  below stay on the pixel grid.
+
 ### 4.63 UI — Maske BJ: grouping in the Stacks view
 
 Own host `host-a` with a healthy `api` and an unhealthy `web`, a peer `host-b`
@@ -3404,6 +3411,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI8** | one notice at a time, the next after a dismiss | `ubi-contrast-tablet.spec.ts` |
 | **UBI9** | every visible eyebrow has the one computed style | `ubi-contrast-tablet.spec.ts` |
 | **UBI10** | one host chip mix in both sizes, and registry icons | `ubi-contrast-tablet.spec.ts` |
+| **UBI11** | a Stacks group heading is 27 px tall, and whole pixels when its note wraps | `ubi-contrast-tablet.spec.ts` |
 | **UBJ1** | groups by state by default, trouble first | `ubj-stack-groups.spec.ts` |
 | **UBJ2** | group by host shows one heading per host and no Host column | `ubj-stack-groups.spec.ts` |
 | **UBJ3** | a chip filter removes empty groups | `ubj-stack-groups.spec.ts` |

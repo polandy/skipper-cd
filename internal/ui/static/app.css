@@ -2460,19 +2460,20 @@
     width: 3px; background: color-mix(in srgb, var(--h-stopped) 70%, transparent);
   }
   .roster-list .filtered-out { display: none !important; }
-  /* The Deploys day separator, holding a title, a count and a note. */
+  /* The Deploys day separator, holding a title, a count and a note. Every line is whole pixels, so the rows below stay on the pixel grid. */
   .roster-group-head {
+    min-height: 27px;
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3);
     padding: var(--sp-2) var(--sp-7); background: color-mix(in srgb, var(--overlay2) 5%, transparent);
   }
   .two-line .roster-group-head { padding-inline: var(--sp-5); }
   .roster-group-count {
-    min-width: 2ch; font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600;
+    min-width: 2ch; font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; line-height: 1;
     font-variant-numeric: tabular-nums; color: var(--text-secondary);
   }
   .roster-group-count[data-tone="bad"] { color: var(--danger-text); }
   .roster-group-count[data-tone="warn"] { color: var(--queued-text); }
-  .roster-group-note { font-size: var(--fs-xs); color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
+  .roster-group-note { font-size: var(--fs-sm); color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
   .roster-stack {
     display: flex; align-items: center; gap: var(--sp-4); min-width: 0;
     font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 500;
