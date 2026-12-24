@@ -38,19 +38,22 @@ the rule, so leaving out the first one does not move the IDs of the others.
 Image names are compared without tag, digest, registry host and `library/`.
 
 A version is read from the start of a tag, after an optional `v` or `version-`;
-a first number of 1000 or more is a date or build number, not a version. The
-PostgreSQL version is the number of a `pg<N>` part when the tag has one
-(`pg16-v0.2.0` and `2.17.2-pg16` → 16), else the first number (`16.6` → 16,
-`14-vectorchord0.3.0-pgvectors0.2.0` → 14). A rule that cannot read a version
-it needs does not fire.
+a first number of 1000 or more is a date or build number, not a version. A
+rule that cannot read a version it needs does not fire.
+
+The PostgreSQL major is read from the `pg<N>` part when the tag has one
+(`pg16-v0.2.0` and `2.17.2-pg16` → 16), else from the start of the tag (`16.6`
+→ 16, `14-vectorchord0.3.0-pgvectors0.2.0` → 14). Before PostgreSQL 10 the
+major is the first two numbers (`9.5.25` and `pg9.5` → 9.5), so 9.5 → 9.6 is a
+`database major`; a lone `9` against a `9.x` names no major, and no rule fires.
 
 "The tag grows" means both tags have the same shape and the target is newer
 (`imageref.NewerTag`).
 
 | Family | Images | Fires when | Rule |
 |---|---|---|---|
-| PostgreSQL | `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb`, `tensorchord/pgvecto-rs`, `ghcr.io/immich-app/postgres` | the PostgreSQL version grows | `database major` |
-| PostgreSQL | same | it is equal, the tag has no `pg<N>` part and grows | `database patch` |
+| PostgreSQL | `postgres`, `postgis/postgis`, `pgvector/pgvector`, `timescale/timescaledb`, `tensorchord/pgvecto-rs`, `ghcr.io/immich-app/postgres` | the PostgreSQL major grows | `database major` |
+| PostgreSQL | same | the major is equal, the tag has no `pg<N>` part and grows | `database patch` |
 | MariaDB | `mariadb`, `linuxserver/mariadb` | the first two numbers grow | `database series` |
 | MariaDB | same | they are equal and the tag grows | `database patch` |
 | MongoDB | `mongo` | the running version is 4.4 or newer and the first number grows by more than one | `one major at a time` |
@@ -63,7 +66,7 @@ before 4.4 has further 4.x series in between, which the rule does not know.
 For every image, checked before the table: the same tag twice is `rebuilt`, and
 a target older than the running version of the same shape is `downgrade`.
 
-In the texts, `<old>` and `<new>` are majors, `<running>` and `<target>` tags,
+In the texts, `<old>` and `<new>` are majors (`16`, `9.6`), `<running>` and `<target>` tags,
 `<service>` the service name and `<stop>` the version to install first.
 
 | Rule | Line | Stop |

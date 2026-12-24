@@ -94,8 +94,11 @@ func shortName(image string) string {
 
 var (
 	leadingVersion = regexp.MustCompile(`^(?:version-)?v?(\d+(?:\.\d+)*)`)
-	postgresMarker = regexp.MustCompile(`(?:^|-)pg(\d+)`)
+	postgresMarker = regexp.MustCompile(`(?:^|-)pg(\d+(?:\.\d+)?)`)
 )
+
+// From this major on, PostgreSQL names a major by one number.
+const postgresSingleMajor = 10
 
 // versionLimit rejects dates and build numbers, which also bounds the chain of majors.
 const versionLimit = 1000
@@ -120,50 +123,67 @@ func numbers(tag string) []int {
 	return nums
 }
 
-// postgresVersion reads the PostgreSQL major; marked is true when a "pg<N>" part names it.
-func postgresVersion(tag string) (major int, marked, ok bool) {
+// postgresVersion reads the numbers naming the PostgreSQL major: two before 10, else one.
+// marked is true when a "pg<N>" part names it; nil when the tag has none.
+func postgresVersion(tag string) (major []int, marked bool) {
+	var nums []int
 	if m := postgresMarker.FindStringSubmatch(tag); m != nil {
-		n, err := strconv.Atoi(m[1])
-		return n, true, err == nil
+		nums, marked = numbers(m[1]), true
+	} else {
+		nums = numbers(tag)
 	}
-	nums := numbers(tag)
-	if nums == nil {
-		return 0, false, false
+	switch {
+	case nums == nil:
+		return nil, marked
+	case nums[0] < postgresSingleMajor && len(nums) > 1:
+		return nums[:2], marked
+	default:
+		return nums[:1], marked
 	}
-	return nums[0], false, true
 }
 
 func postgres(u Update, a *Advice) {
-	from, marked, okFrom := postgresVersion(u.Running)
-	to, _, okTo := postgresVersion(u.Target)
-	switch {
-	case !okFrom || !okTo:
-	case to > from:
-		databaseMajor(u, a, from, to)
+	from, marked := postgresVersion(u.Running)
+	to, _ := postgresVersion(u.Target)
+	// Before 10, a lone first number does not say which major it is.
+	if from == nil || to == nil || (from[0] == to[0] && len(from) != len(to)) {
+		return
+	}
+	switch order := slices.Compare(to, from); {
+	case order > 0:
+		databaseMajor(u, a, dotted(from), dotted(to))
 	// A marked tag versions an extension in front, whose release may need work.
-	case to == from && !marked && newer(u.Running, u.Target):
+	case order == 0 && !marked && newer(u.Running, u.Target):
 		databasePatch(a)
 	}
 }
 
-func databaseMajor(u Update, a *Advice, from, to int) {
+func dotted(nums []int) string {
+	parts := make([]string, len(nums))
+	for i, n := range nums {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ".")
+}
+
+func databaseMajor(u Update, a *Advice, from, to string) {
 	a.Rule = ruleDatabaseMajor
-	a.Line = fmt.Sprintf("A database major: the data of %d does not start under %d. It needs a dump and a restore.", from, to)
+	a.Line = fmt.Sprintf("A database major: the data of %s does not start under %s. It needs a dump and a restore.", from, to)
 	steps := []Step{
 		{
 			When: WhenBefore,
-			Text: fmt.Sprintf("Check that %s supports PostgreSQL %d.", strings.Join(repositories(u.Siblings), ", "), to),
+			Text: fmt.Sprintf("Check that %s supports PostgreSQL %s.", strings.Join(repositories(u.Siblings), ", "), to),
 			Why:  "The other services of this stack use this database.",
 		},
 		{
 			When: WhenBefore, Backup: true,
 			Text: fmt.Sprintf("Dump the database while %s still runs, and keep the file outside the data volume.", u.Running),
-			Why:  fmt.Sprintf("A copy of the data folder is not enough: %d cannot read it.", to),
+			Why:  fmt.Sprintf("A copy of the data folder is not enough: %s cannot read it.", to),
 		},
 		{
 			When: WhenChange,
 			Text: fmt.Sprintf("In Git: set the tag of %s to %s and give it a new, empty data volume.", u.Service, u.Target),
-			Why:  fmt.Sprintf("%s refuses to start on a data folder written by %d.", u.Target, from),
+			Why:  fmt.Sprintf("%s refuses to start on a data folder written by %s.", u.Target, from),
 		},
 		{When: WhenAfter, Text: fmt.Sprintf("Restore the dump into %s, then let the other services start.", u.Target)},
 	}
