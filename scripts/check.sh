@@ -56,6 +56,7 @@ run_checks() {
 	step no-sleeps make -s check-no-sleeps
 	step e2e-trace make -s check-e2e-trace
 	step action-pins make -s check-action-pins
+	step backup-hook make -s check-backup-hook
 	step host-colors make -s check-host-colors
 	step playwright-pin make -s check-playwright-pin
 	step ci-ui make -s check-ci-ui

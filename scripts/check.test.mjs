@@ -15,7 +15,7 @@ case $1 in diff) printf '%s' "$GIT_DIFF" ;; status) printf '%s' "$GIT_STATUS" ;;
 };
 
 const STEPS = [
-  'gofmt', 'build', 'vet', 'no-sleeps', 'e2e-trace', 'action-pins',
+  'gofmt', 'build', 'vet', 'no-sleeps', 'e2e-trace', 'action-pins', 'backup-hook',
   'host-colors', 'playwright-pin', 'ci-ui', 'ci-reuse', 'ui-tokens', 'doc-links', 'test-first', 'test',
 ];
 const UI_STEPS = ['ui-fmt', 'ui-lint', 'ui-unit', 'e2e-ui-lint'];

@@ -448,10 +448,10 @@ stacks:
   - name: paperless
     hooks:
       pre_deploy:
-        - "docker exec paperless-db pg_dump -U paperless | zstd > /backup/paperless-$(date +%F-%H%M).sql.zst"
+        - "sh /etc/skipper/pre-deploy-backup.sh postgres paperless-db paperless paperless /backup"
       post_deploy:
         - "curl -fsS http://localhost:8000/api/health/"
-      timeout_seconds: 120   # optional; per-hook, capped by command_timeout_seconds
+      timeout_seconds: 270   # optional; per-hook, capped by command_timeout_seconds
 ```
 
 - Each entry is one `sh -c` command line, run in order. Env = the stack's deploy environment plus the variables below; working directory = the stack's project directory.
@@ -497,6 +497,25 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
 - `SKIPPER_IMAGE_CHANGES` holds newlines and can hold shell characters from the compose file: quote it (`"$SKIPPER_IMAGE_CHANGES"`) and never `eval` it.
 
 In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Deploys and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
+
+### Backup before an update
+
+[pre-deploy-backup.sh](assets/pre-deploy-backup.sh) is an example backup hook. Copy it to the host (or mount it into the skipper container) and call it from `pre_deploy`. It has two forms:
+
+- `postgres <container> <db-user> <database> <backup-dir>` dumps that one database
+- `volume <volume> <backup-dir>`
+
+Give full names as `docker ps -a` and `docker volume ls` show them. Unless the compose file sets `container_name:` or a volume `name:`, Compose names them `<project>-<service>-1` and `<project>_<volume>`; `<project>` is `COMPOSE_PROJECT_NAME` if set, else the compose file's `name:`, else the project directory's name.
+
+The hook fails, and the update does not start, when the dump fails, runs out of time or is smaller than `BACKUP_MIN_BYTES` (default 1024).
+
+- It skips a deploy that changes no image.
+- A missing container or volume is skipped only while the stack has no container at all, as on a first deploy. Otherwise the hook fails. A deploy that adds the database to a running stack therefore fails too: add the hook after that deploy.
+- `BACKUP_TIMEOUT` (seconds, default 240) must stay below the hook's own limit, `timeout_seconds` or `command_timeout_seconds`.
+- It needs `docker` and `gzip` on skipper's PATH and a backup directory skipper may write to. With the NixOS module, add `pkgs.gzip` to `systemd.services.skipper-cd.path` and the directory to `systemd.services.skipper-cd.serviceConfig.ReadWritePaths`.
+- The volume form copies files while the service runs. For a database use its own dump.
+- Do not write a dump as `pg_dump … | gzip > file`: the hook would then pass although the dump failed.
+- Old archives are not deleted.
 
 ## Zero-downtime rollout
 
