@@ -35,6 +35,9 @@ func (d *Deployer) collectChange(ctx context.Context, changedFiles []string, las
 	return changeSet{files: changedFiles, diffs: diffs, commits: commits, readFailed: diffsFailed || commitsFailed}
 }
 
+// beginRun is a stub.
+func (d *Deployer) beginRun(context.Context) {}
+
 // emit sends a deploy event to the sink and returns its ID, 0 without a sink.
 func (d *Deployer) emit(status events.Status, stack string, duration time.Duration, errMsg string, cs changeSet) int64 {
 	if d.eventSink == nil {

@@ -104,6 +104,10 @@ type DeployEvent struct {
 	FirstSeen time.Time `json:"first_seen,omitzero" yaml:"first_seen,omitempty"`
 	// SupersedesID names the event this one replaced in the history, so a UI can drop it.
 	SupersedesID int64 `json:"supersedes_id,omitempty" yaml:"supersedes_id,omitempty"`
+	// Run identifies the sync-and-deploy run that produced the event: its start in Unix milliseconds; 0 outside a run (a self-heal).
+	Run int64 `json:"run,omitempty" yaml:"run,omitempty"`
+	// Head is the deploy repo's commit the run worked on; empty outside a run.
+	Head string `json:"head,omitempty" yaml:"head,omitempty"`
 }
 
 // Progress statuses are excluded: two successes are two deploys, not one seen twice (ADR-0056).

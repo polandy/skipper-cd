@@ -49,6 +49,9 @@ type Record struct {
 	RepeatCount int `json:"repeat_count,omitempty"`
 	// FirstSeen is when the collapsed run started; zero unless RepeatCount is set.
 	FirstSeen time.Time `json:"first_seen,omitzero"`
+	// Run and Head are the deploy event's run and the commit it worked on; unset outside a run.
+	Run  int64  `json:"run,omitempty"`
+	Head string `json:"head,omitempty"`
 }
 
 // repeatsOf reports whether r merely repeats prev and so collapses into it (ADR-0056).
