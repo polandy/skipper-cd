@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske BJ: grouping in the Stacks view (UBJ1-UBJ6). See docs/dev/e2e-tests.md §4.63.
+// Maske BJ: grouping in the Stacks view (UBJ1-UBJ10). See docs/dev/e2e-tests.md §4.63.
 
 const done = (name: string) => ({ name, last_status: 'success' });
 
@@ -46,7 +46,7 @@ test('UBJ2: group by host shows one heading per host and no Host column', async 
   const hostHeader = page.locator('.roster-list-header .rh-host');
   await expect(hostHeader).toBeVisible();
   await groupSelect(page).selectOption({ label: 'Host' });
-  await expect(heads(page)).toHaveText([/host-a\s*2\s*1 need you$/, /host-b\s*1\s*all healthy$/, /host-c\s*1\s*all healthy$/]);
+  await expect(heads(page)).toHaveText([/host-a\s*2\s*1 needs you$/, /host-b\s*1$/, /host-c\s*1$/]);
   await expect(hostHeader).toBeHidden();
   await expect(rows(page).first().locator('.roster-host')).toBeHidden();
 });
@@ -167,4 +167,15 @@ test('UBJ9: an unselected host contributes no rows and no heading', async ({ pag
   await page.getByTestId('hosts-all-btn').click();
   await expect(row(page, 'gitea')).toBeVisible();
   await expect(heads(page)).toHaveCount(3);
+});
+
+test('UBJ10: a peers refresh under an open own panel keeps every row in its group', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  const before = ['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]', 'old'];
+  await row(page, 'api').click();
+  await expect(page.locator('[data-testid="detail-panel"][data-stack="api"]')).toBeVisible();
+  skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy' }]);
+  await expect(row(page, 'api').getByTestId('stack-state')).toHaveText('not healthy');
+  await page.evaluate(() => (window as unknown as { App: { roster: { refreshPeerRosterRows(): void } } }).App.roster.refreshPeerRosterRows());
+  expect(await placed(page)).toEqual(before);
 });

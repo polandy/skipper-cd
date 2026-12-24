@@ -4544,7 +4544,11 @@ const groupRow = (name, cat, host = 'host-a', extra = {}) => ({
   host,
   self: host === 'host-a',
   entry: { name, ...extra },
-  state: { cat, rank: ['need', 'wait', 'look', 'ok', 'idle', 'stale'].indexOf(cat) },
+  state: {
+    cat,
+    word: cat === 'ok' || cat === 'look' ? 'healthy' : cat,
+    rank: ['need', 'wait', 'look', 'ok', 'idle', 'stale'].indexOf(cat),
+  },
 });
 const groupHost = (name, extra = {}) => ({
   name,
@@ -4655,11 +4659,20 @@ test('rosterGroups by host puts self first and says what each host needs', () =>
     [
       ['host-a', 'host-a', '2 need you, 1 waiting', 'up'],
       ['host-b', 'host-b', 'all healthy', 'up'],
-      ['host-c', 'host-c', 'all healthy', 'up'],
+      ['host-c', 'host-c', '', 'up'],
       ['host-d', 'host-d', '1 waiting', 'up'],
-      ['host-e', 'host-e', '1 need you', 'up'],
+      ['host-e', 'host-e', '1 needs you', 'up'],
     ],
   );
+});
+
+test('rosterGroups by host says all healthy only when every stack that is not idle is healthy', () => {
+  const unknown = { ...groupRow('u', 'ok'), state: { cat: 'ok', word: 'deployed', rank: 3 } };
+  const note = (rows) => h.rosterGroups(rows, 'host', 'name', [groupHost('host-a')])[0].note;
+  assert.equal(note([groupRow('a', 'ok'), groupRow('b', 'look'), groupRow('p', 'idle')]), 'all healthy');
+  assert.equal(note([groupRow('a', 'ok'), unknown]), '');
+  assert.equal(note([unknown]), '');
+  assert.equal(note([groupRow('p', 'idle')]), '');
 });
 
 test('rosterGroups by host keeps a lost peer with its last-seen time, with or without rows', () => {
