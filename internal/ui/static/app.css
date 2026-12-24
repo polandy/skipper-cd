@@ -1307,7 +1307,6 @@
   }
   /* A newer major version is a second, dimmed fact: it does not tint the chip, and a row that names a nearer update leaves it to the panel. */
   .tag-delta .td-upd[data-level="major"] { color: var(--text-secondary); font-weight: 500; }
-  .roster-row .td-upd ~ .td-upd[data-level="major"] { display: none; }
   .tag-delta:has(.td-upd:not([data-level="major"])) {
     background: var(--queued-dim);
     border-color: color-mix(in srgb, var(--queued) 30%, transparent);
@@ -2409,13 +2408,18 @@
   /* Roster rows reuse the deploy row frame minus the status bar; one fixed grid shared with the header so columns align. */
   .roster-list { display: flex; flex-direction: column; }
   /* The Version column stays one line (lead version + "+N") to keep the inventory rhythm; a shared track aligns versions. */
-  /* The state column is one fixed track, wide enough for the longest word, the mark and the count, so a changed word moves nothing. */
-  #stacks-view { --row-cols: minmax(0, 1.2fr) 200px minmax(0, 1fr) minmax(0, 1.1fr); }
-  .roster-list-header, .roster-row {
-    display: grid;
-    grid-template-columns: var(--row-cols);
-    gap: var(--sp-5);
-    align-items: center;
+  /* State is one fixed track, wide enough for the longest word and the mark, so a changed word moves nothing. */
+  #stacks-view { --row-cols: minmax(0, 1.25fr) 150px 56px minmax(0, 1.15fr) minmax(0, 0.9fr) 210px; }
+  #stacks-view.host-column { --row-cols: minmax(0, 1.25fr) 84px 150px 56px minmax(0, 1.15fr) minmax(0, 0.9fr) 210px; }
+  #stacks-view:not(.host-column) :is(.rh-host, .roster-host) { display: none; }
+  /* Media-gated: the class follows a resize one event later, and fixed tracks must not overflow until then. */
+  @media (min-width: 1000px) {
+    .roster-list-header, .roster-row {
+      display: grid;
+      grid-template-columns: var(--row-cols);
+      gap: var(--sp-4);
+      align-items: center;
+    }
   }
   .roster-row .col-version { align-items: center; gap: var(--sp-2); overflow: hidden; }
   /* The "+n" gets its own track: the chip shrinks (the new tag ellipsizes), the counter never does. */
@@ -2424,7 +2428,7 @@
   .roster-row .col-version .ver-count { flex: none; }
   /* The roster chip stays on ONE line (a variable-height row would lose the inventory rhythm); under pressure the service name ellipsizes and the version survives. */
   .roster-row .col-version .tag-delta { flex-wrap: nowrap; }
-  .roster-row .col-version .td-svc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .roster-row .col-version .td-svc { flex-shrink: 10000; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* Deploys' Change cell follows the same rule: one chip plus "+N", one line. */
   .event-row .col-version { align-items: center; overflow: hidden; }
   .event-row .svc-delta { flex-direction: row; align-items: center; gap: var(--sp-2); min-width: 0; }
@@ -2434,7 +2438,7 @@
 
   .roster-list-header:has(+ .roster-list:empty) { display: none; }
   .roster-row {
-    padding: var(--sp-5) var(--sp-7);
+    padding: var(--sp-4) var(--sp-7);
     position: relative;
     cursor: pointer;
     transition: background var(--dur-slow);
@@ -2461,9 +2465,18 @@
     color: var(--text-primary); letter-spacing: -0.01em;
   }
   .roster-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Host chip + icon + name are one never-wrapping group: as separate flex items a long name took its own line, putting the version above the name it describes. min-width: 0 lets it shrink; the full name stays in the title. */
+  /* Icon + name never wrap apart; min-width: 0 lets the name ellipsize, the full one is in its title. */
   .roster-ident { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
-  .roster-health { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+  /* min-height sets the 40px one-line row; a min-height on the row would count its hairline. */
+  .roster-state { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 24px; }
+  .roster-host, .roster-health { display: flex; align-items: center; min-width: 0; }
+  .roster-host .host-chip { min-width: 0; }
+  .roster-host .host-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .roster-update {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; color: var(--queued-text);
+  }
+  .roster-update [data-level="major"] { color: var(--text-secondary); font-weight: 500; }
   /* The one health count: grey, so the state word is the only colour of a healthy row. */
   .roster-row .health-pill { margin: 0; padding: 0; color: var(--text-muted); cursor: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .roster-row .health-pill:hover { background: none; }
@@ -2482,22 +2495,18 @@
   .roster-note:empty { display: none; }
   .roster-sentence { font-size: var(--fs-sm); color: var(--text-secondary); min-width: 0; overflow-wrap: anywhere; }
   .roster-note .held-chip:not([data-tag="held"], [data-tag="retry"]) { color: var(--text-secondary); background: var(--bg-sunken); }
-  .roster-row .host-chip[data-size="tag"] { display: none; flex: 0 1 auto; min-width: 0; }
-  .show-hosts .roster-row .host-chip[data-size="tag"] { display: inline-flex; }
   .roster-row .badge:is([data-status="success"], [data-status="healed"]) .badge-ico { color: var(--text-muted); }
-  /* gap, not margins, so a wrapped line keeps the row's spacing. */
-  .roster-last { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--sp-2) var(--sp-4); min-width: 0; }
-  .roster-last .roster-status { display: inline-flex; align-items: center; gap: var(--sp-3); }
+  /* Wraps rather than cuts; gap, not margins, so a wrapped line keeps the row's spacing. */
+  .roster-last { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); min-width: 0; }
+  .roster-last .roster-status { display: inline-flex; align-items: center; gap: var(--sp-3); min-width: 0; }
   .roster-when {
     font-family: var(--font-display); font-size: var(--fs-md);
     font-variant-numeric: tabular-nums;
     color: var(--text-secondary); white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis;
   }
   .roster-sha {
     font-family: var(--font-mono); font-size: var(--fs-sm);
     color: var(--text-secondary); white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis;
   }
   /* A held change (ADR-0062): queued tint, since it is a standing wait. */
   .held-chip {
@@ -2508,6 +2517,27 @@
     white-space: nowrap;
   }
   .held-chip svg { width: 12px; height: 12px; }
+  /* Below 1000px and beside an open detail: two lines per stack; app-roster.js sets the class. */
+  .roster-list-header:has(+ .roster-list.two-line) { display: none; }
+  .two-line .roster-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-4) var(--sp-5); }
+  .two-line .roster-stack { flex: 1 1 0; }
+  .two-line .roster-state { order: 1; flex: none; }
+  /* The line break between line one and line two. */
+  .two-line .roster-row::after { content: ''; order: 2; flex-basis: 100%; }
+  .two-line .roster-row > :is(.roster-host, .roster-health, .col-version, .roster-update) { order: 3; min-width: 0; }
+  .two-line .roster-row > :is(.roster-host, .roster-health, .col-version, .roster-update):empty { display: none; }
+  .two-line .roster-health { flex: none; }
+  /* The middot trails its item, so a wrapped line never starts with one. */
+  .host-column .two-line .roster-host:not(:empty):has(~ :is(.roster-health, .col-version, .roster-update):not(:empty))::after,
+  .two-line .roster-health:not(:empty):has(~ :is(.col-version, .roster-update):not(:empty))::after,
+  .two-line .col-version:not(:empty):has(~ .roster-update:not(:empty))::after {
+    content: '\00b7'; margin-left: var(--sp-3); color: var(--text-muted);
+  }
+  .two-line .roster-last { order: 4; margin-left: auto; }
+  .two-line .roster-when { font-size: var(--fs-xs); }
+  .two-line .roster-row [data-testid="status-badge"], .two-line .roster-sha { display: none; }
+  .two-line .roster-note { order: 5; flex-basis: 100%; }
+
   #roster-empty { display: none; }
   .roster-list:empty ~ #roster-empty { display: block; }
   /* Stacks detail panel (docs/dev/ui-redesign-plan.md §3.2): bound to its row by the open row's accent bar, which the panel continues down its left edge. */
@@ -2802,10 +2832,9 @@
       gap: var(--sp-6);
       align-items: start;
     }
-    /* Deploys keep Stack · Result; Stacks keep Stack · Health and the last deploy's badge. */
-    #stacks-view .side-open { --row-cols: minmax(0, 1fr) 200px auto; }
-    .side-open .col-version, .side-open .cell-when, .side-open .roster-when, .side-open .roster-sha,
-    .side-open .sheet-head > :nth-child(3), #deploy-table .side-open .sheet-head > :nth-child(4) { display: none; }
+    /* Deploys keep Stack · Result; Stacks switch to their two-line list. */
+    #deploy-table .side-open :is(.col-version, .cell-when),
+    #deploy-table .side-open .sheet-head > :is(:nth-child(3), :nth-child(4)) { display: none; }
     .side-open .detail-side {
       display: block;
       position: sticky;
@@ -2849,14 +2878,8 @@
     body.view-stacks:has(#stacks-view .side-open) main { z-index: var(--z-notice); }
   }
 
-  /* Tablet: each view drops its least essential read-out (Deploys: When's duration; Stacks: Commit) and keeps Version/Change before the status, so the stack NAME stays whole. */
+  /* Tablet: Deploys drops When's duration and keeps Change before the status, so the stack NAME stays whole. */
   @media (min-width: 701px) and (max-width: 1000px) {
-    /* Last deploy drops its commit, keeping badge + `48s ago`. */
-    #stacks-view { --row-cols: minmax(0, 1.1fr) 200px minmax(0, 1fr) minmax(0, 1fr); }
-    .roster-row .roster-sha { display: none; }
-    /* Top-align once the stack cell can wrap, so version, status and time stay on the name's line. */
-    .roster-row { align-items: start; }
-
     #deploy-table { --row-cols: minmax(0, 1.15fr) 112px minmax(0, 1fr) minmax(0, 0.7fr); }
     #deploy-table.no-version { --row-cols: minmax(0, 1.15fr) 112px minmax(0, 0.7fr); }
     .event-row .cell-duration { display: none; }
@@ -2870,12 +2893,8 @@
     .brand-text { display: none; }
     .cell-stack .stack-name { flex-shrink: 1; }
     /* Never to nothing: below the floor the chip and icon wrap instead. */
-    .cell-stack, .roster-stack { flex-wrap: wrap; }
-    .cell-stack .stack-name, .roster-stack .roster-name { min-width: 7ch; }
-    .roster-ident { flex: 1 1 auto; }
-    /* Too narrow for the full host name beside the stack name: it takes its own line under it. */
-    .show-hosts .roster-row .roster-ident { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: var(--sp-1); }
-    .show-hosts .roster-row .roster-ident .host-chip { grid-area: 2 / 2; justify-self: start; }
+    .cell-stack { flex-wrap: wrap; }
+    .cell-stack .stack-name { min-width: 7ch; }
   }
 
   @media (max-width: 700px) {
@@ -2933,21 +2952,6 @@
     .event-list .event-row .status-cell { grid-column: 2; grid-row: 2; justify-self: end; }
     .event-row .cell-time { font-size: var(--fs-xs); }
     .event-row .cell-duration, .event-row .cell-sha { display: none; }
-
-    /* Roster rows go to two lines: identity + health, then version + last deploy right-aligned under the health. */
-    .roster-list-header { display: none; }
-    .roster-row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: auto auto;
-      gap: var(--sp-2) var(--sp-5);
-      padding: var(--sp-4) var(--sp-5);
-    }
-    .roster-stack  { grid-column: 1; grid-row: 1; }
-    .roster-health { grid-column: 2; grid-row: 1; justify-self: end; }
-    .roster-row .col-version { grid-column: 1; grid-row: 2; }
-    .roster-last   { grid-column: 2; grid-row: 2; justify-self: end; justify-content: flex-end; }
-    .roster-when   { font-size: var(--fs-xs); }
-    .roster-row .roster-sha { display: none; }
 
     /* Facts go two to a row and actions drop their labels (title / aria-label remain). */
     .dp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -3099,6 +3103,7 @@
   }
   .hook-phase .hk-dot, .rollout-phase .hk-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent);
     animation: breathe 1.4s ease-in-out infinite; }
+  .roster-last .rollout-phase { white-space: normal; overflow-wrap: anywhere; }
   .hook-phase .clog-btn { width: 17px; height: 15px; }
   .hook-phase .clog-btn svg { width: 10px; height: 10px; }
 

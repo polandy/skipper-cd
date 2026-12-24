@@ -582,7 +582,7 @@ test('hostTagHTML renders the drawer form of the same chip: full name, no button
   const html = r.hostTagHTML('nuc', 2);
   assert.equal(
     html,
-    '<span class="host-chip" data-size="tag" data-host-color="2"><span class="host-name">nuc</span></span>',
+    '<span class="host-chip" data-size="tag" data-host-color="2" title="nuc"><span class="host-name">nuc</span></span>',
   );
   assert.doesNotMatch(r.hostTagHTML('<b>', undefined), /data-host-color|<b>/);
 });
@@ -632,6 +632,71 @@ test('rosterVersionCellHTML always emits the cell, empty for a disabled stack', 
   assert.match(r.rosterVersionCellHTML('web', health, false), /td-cur">1\.27</);
 });
 
+const updateCell = (updates) => r.rosterUpdateCellHTML(updates);
+const updateWord = (updates) => (updateCell(updates).match(/>([^<>]+)<\/span><\/span>$/) || [])[1];
+
+test('rosterUpdateCellHTML says the size of an update in a word', () => {
+  const up = (o) => updateWord({ web: o });
+  assert.equal(up({ latest: '1.4.3', in_major: '1.4.3', level: 'patch' }), 'patch 1.4.3');
+  assert.equal(up({ latest: '1.5.0', in_major: '1.5.0', level: 'minor' }), 'minor 1.5.0');
+  assert.equal(up({ latest: '2.0.0', level: 'major' }), 'major 2.0.0');
+  assert.equal(up({ latest: '2.0.0', in_major: '1.4.3', level: 'patch' }), 'patch 1.4.3');
+  assert.equal(up({ rebuilt: true }), 'rebuilt');
+  assert.equal(up({ latest: '2.0.0', level: 'major', rebuilt: true }), 'rebuilt');
+});
+
+test('rosterUpdateCellHTML carries the testid, the level and a title naming every service', () => {
+  const html = updateCell({
+    web: { latest: '2.0.0', in_major: '1.5.0', level: 'minor' },
+    db: { rebuilt: true },
+  });
+  assert.equal(
+    html,
+    '<span class="roster-update"><span data-testid="stack-update" data-level="minor" ' +
+      'title="db: rebuilt\nweb: minor 1.5.0, major 2.0.0">minor 1.5.0</span></span>',
+  );
+});
+
+test('rosterUpdateCellHTML takes patch before minor, then the first service by name', () => {
+  const minor = { latest: '1.5.0', in_major: '1.5.0', level: 'minor' };
+  const patch = { latest: '1.4.3', in_major: '1.4.3', level: 'patch' };
+  assert.equal(updateWord({ a: minor, z: patch }), 'patch 1.4.3');
+  const other = { latest: '3.1.0', in_major: '3.1.0', level: 'minor' };
+  assert.equal(updateWord({ b: other, a: minor }), 'minor 1.5.0');
+});
+
+test('rosterUpdateCellHTML shows an older peer version without a word or a level', () => {
+  const html = updateCell({ web: { latest: '1.22.6' } });
+  assert.match(html, />1\.22\.6<\/span><\/span>$/);
+  assert.doesNotMatch(html, /data-level/);
+});
+
+test('rosterUpdateCellHTML is an empty cell without an update', () => {
+  for (const updates of [undefined, null, {}, { web: { running: '1.0' } }]) {
+    assert.equal(updateCell(updates), '<span class="roster-update"></span>');
+  }
+});
+
+test('rosterUpdateCellHTML escapes what the registry and the repo sent', () => {
+  const html = updateCell({ '<svc>': { latest: '"1"' } });
+  assert.doesNotMatch(html, /<svc>|title="[^"]*"1"/);
+  assert.match(html, /&lt;svc&gt;/);
+});
+
+test('rosterVersionCellHTML leaves the update token to the Update cell, for the same service', () => {
+  const health = {
+    services: [
+      { name: 'web', image: 'nginx:1.27' },
+      { name: 'db', image: 'postgres:16.4' },
+    ],
+  };
+  const updates = { db: { latest: '16.4.1', in_major: '16.4.1', level: 'patch' } };
+  const html = r.rosterVersionCellHTML('web', health, false, updates);
+  assert.match(html, /td-svc">db</);
+  assert.match(html, /td-cur">16\.4</);
+  assert.doesNotMatch(html, /td-upd|16\.4\.1/);
+});
+
 test('rosterStatusHTML lets a live deploy win over every stored state', () => {
   const html = r.rosterStatusHTML({ name: 'web', disabled: true, last_status: 'success' }, true);
   assert.match(html, /data-status="deploying"/);
@@ -672,6 +737,7 @@ function rosterRow(entry, health, over) {
     summary,
     sentence: stackStory(c, summary, ROW_FMT).sentence,
     version: '',
+    update: '',
     status: r.rosterStatusHTML(entry, false),
     lastAt: '',
     absolute: false,
@@ -1932,7 +1998,7 @@ const PLAIN_SUMMARY = { word: 'deployed', tone: 'muted', cat: 'ok', tags: [], co
 const PLAIN_WORD =
   '<span class="badge" data-testid="stack-state" data-state="deployed" data-tone="muted">deployed</span>';
 
-test('tableRowHTML renders a roster row: identity, health, version, last deploy with its commit', () => {
+test('tableRowHTML renders a roster row as seven cells in order: stack, host, state, health, version, update, last deploy', () => {
   const ts = '2020-01-02T03:04:05Z';
   const html = r.tableRowHTML(r.ROW_KIND.roster, {
     host: '<HOST>',
@@ -1940,6 +2006,7 @@ test('tableRowHTML renders a roster row: identity, health, version, last deploy 
     entry: PLAIN_ENTRY,
     summary: PLAIN_SUMMARY,
     version: '<VERCELL>',
+    update: '<UPDCELL>',
     status: '<STATE>',
     lastAt: ts,
     absolute: true,
@@ -1947,14 +2014,41 @@ test('tableRowHTML renders a roster row: identity, health, version, last deploy 
   });
   assert.equal(
     html,
-    '<span class="roster-stack"><span class="roster-ident"><HOST><span class="stack-icon" data-testid="stack-icon"></span><span class="roster-name row-toggle" title="web" role="button" tabindex="0" aria-expanded="false">web</span></span></span>' +
-      `<span class="roster-health" data-testid="roster-health">${PLAIN_WORD}</span>` +
-      '<VERCELL>' +
+    '<span class="roster-stack"><span class="roster-ident"><span class="stack-icon" data-testid="stack-icon"></span><span class="roster-name row-toggle" title="web" role="button" tabindex="0" aria-expanded="false">web</span></span></span>' +
+      '<span class="roster-host"><HOST></span>' +
+      `<span class="roster-state" data-testid="roster-state">${PLAIN_WORD}</span>` +
+      '<span class="roster-health" data-testid="roster-health"></span>' +
+      '<VERCELL><UPDCELL>' +
       '<span class="roster-last"><span class="roster-status"><STATE></span>' +
       `<span class="roster-when" title="${globalThis.formatTime(ts)}">${globalThis.fullTime(ts)}</span>` +
       '<span class="roster-sha" title="abc1234def">abc1234</span>' +
       '</span><span class="roster-note"></span>',
   );
+});
+
+test('tableRowHTML puts the host tag of an own or a peer row in the Host cell, and leaves it empty on one host', () => {
+  const cellOf = (host) =>
+    r
+      .tableRowHTML(r.ROW_KIND.roster, {
+        host,
+        stack: 'web',
+        entry: PLAIN_ENTRY,
+        summary: PLAIN_SUMMARY,
+        version: '',
+        update: '',
+        status: '',
+        lastAt: '',
+        absolute: false,
+        commit: '',
+      })
+      .match(/<span class="roster-host">(.*?)<span class="roster-state"/)[1];
+  assert.equal(cellOf(''), '</span>');
+  for (const [name, slot] of [
+    ['nuc', 0],
+    ['peer-b', 1],
+  ]) {
+    assert.equal(cellOf(r.hostTagHTML(name, slot)), r.hostTagHTML(name, slot) + '</span>');
+  }
 });
 
 test('tableRowHTML leaves a roster row with no past deploy untitled and its cells empty', () => {
@@ -1964,6 +2058,7 @@ test('tableRowHTML leaves a roster row with no past deploy untitled and its cell
     entry: PLAIN_ENTRY,
     summary: PLAIN_SUMMARY,
     version: '',
+    update: '',
     status: '',
     lastAt: '',
     absolute: false,
@@ -1983,6 +2078,8 @@ test('tableRowHTML makes the stack name the one keyboard toggle of either row ki
       commit: '',
       entry: PLAIN_ENTRY,
       summary: PLAIN_SUMMARY,
+      version: '',
+      update: '',
     });
     const toggles = [...html.matchAll(/class="[^"]*\brow-toggle\b[^"]*"[^>]*>([^<]*)</g)];
     assert.equal(toggles.length, 1, kind);

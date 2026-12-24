@@ -71,9 +71,9 @@ test.describe('Maske BF: the detail panel beside the list', () => {
     await row.click();
     await expect(sidePanels(page, 'stacks').and(panel(page, 'api'))).toHaveCount(1);
     expect(await besideList(page, 'api', row)).toBe(true);
-    await expect(row.locator('.roster-status')).toBeVisible();
-    await expect(row.locator('.roster-when')).toBeHidden();
-    await expect(row.locator('[data-testid="roster-version"]')).toBeHidden();
+    await expect(page.locator('.roster-list-header')).toBeHidden();
+    await expect(row.locator('.roster-when')).toBeVisible();
+    await expect(row.locator('[data-testid="status-badge"]')).toBeHidden();
   });
 
   // UBF4 — a resize across the breakpoint moves the open detail, never closes it.

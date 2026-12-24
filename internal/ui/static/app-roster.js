@@ -74,7 +74,8 @@ App.roster = (function () {
   // Rewrites the state word, count and second line in place; a row never moves.
   function patchRowState(row, entry) {
     const s = rowState(entry, '');
-    row.querySelector('.roster-health').innerHTML = rosterStateCellHTML(s.summary, s.health);
+    row.querySelector('.roster-state').innerHTML = rosterStateCellHTML(s.summary);
+    row.querySelector('.roster-health').innerHTML = rosterHealthHTML(s.health);
     row.querySelector('.roster-note').innerHTML = rosterNoteHTML(entry, s.summary, s.sentence);
   }
 
@@ -336,6 +337,7 @@ App.roster = (function () {
           entry.disabled,
           stackUpdatesFor(entry.name, ''),
         ),
+        update: rosterUpdateCellHTML(stackUpdatesFor(entry.name, '')),
         status: rosterStatusHTML(entry, deploying, liveHealthStatusFor(entry.name, '')),
         lastAt: last.at,
         absolute: S.absoluteTime,
@@ -408,6 +410,7 @@ App.roster = (function () {
             entry.disabled,
             stackUpdatesFor(entry.name, p.name),
           ),
+          update: rosterUpdateCellHTML(stackUpdatesFor(entry.name, p.name)),
           status: rosterStatusHTML(entry, false, liveHealthStatusFor(entry.name, p.name)),
           lastAt: last.at,
           absolute: S.absoluteTime,
@@ -455,6 +458,17 @@ App.roster = (function () {
   const rosterChipsEl = document.getElementById('roster-chips');
   const orphansEl = document.getElementById('orphans');
 
+  // The table needs 1000px and the whole width; keep in step with the .two-line rules in app.css.
+  const narrow = window.matchMedia(NARROW_QUERY);
+  const rosterLayout = stacksView.querySelector('.detail-layout');
+  function syncTwoLine() {
+    const beside = rosterLayout.classList.contains('side-open');
+    rosterList.classList.toggle('two-line', narrow.matches || beside);
+  }
+  narrow.addEventListener('change', syncTwoLine);
+  new MutationObserver(syncTwoLine).observe(rosterLayout, { attributeFilter: ['class'] });
+  syncTwoLine();
+
   // UI_SPEC.md "Stacks view": the chosen chip is deliberately not persisted (a sticky filter hides rows across sessions).
   let rosterChip = 'all';
   let chipsHTML = '';
@@ -490,6 +504,7 @@ App.roster = (function () {
           row.dataset.stack,
           h,
           stackUpdatesFor(row.dataset.stack, ''),
+          true,
         );
       patchLastDeployBadge(row);
       // No re-sort, so a row never jumps out from under an open panel.

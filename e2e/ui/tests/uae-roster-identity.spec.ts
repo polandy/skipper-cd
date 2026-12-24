@@ -14,8 +14,8 @@ async function openStacks(page: Page, skipper: { baseURL: string }) {
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
 }
 
-// UAE7 — the identity is one non-wrapping box: a long name ellipsises on the first line, keeping the version aligned with it.
-test.describe('UAE7: tablet — an over-long name ellipsises instead of taking a line', () => {
+// UAE7 — the identity is one non-wrapping box: a long name ellipsises on line one, beside the state word.
+test.describe('UAE7: phone — an over-long name ellipsises instead of taking a line', () => {
   const LONG = 'docker-registry-proxy-service';
   test.use({
     startOptions: {
@@ -25,10 +25,10 @@ test.describe('UAE7: tablet — an over-long name ellipsises instead of taking a
         [LONG]: [{ Service: 'app', Image: 'nginx:1.25', State: 'running', Health: 'healthy' }],
       },
     },
-    viewport: { width: 744, height: 1133 }, // iPad mini, portrait
+    viewport: { width: 320, height: 640 },
   });
 
-  test('the name clips on the first line and keeps the version beside it', async ({
+  test('the name clips on line one, beside the state word', async ({
     page,
     skipper,
   }) => {
@@ -45,7 +45,7 @@ test.describe('UAE7: tablet — an over-long name ellipsises instead of taking a
       return {
         chip: mid(r.querySelector('.roster-ident > :first-child')!),
         name: mid(name),
-        version: mid(r.querySelector('[data-testid="roster-version"] > *')!),
+        state: mid(r.querySelector('[data-testid="stack-state"]')!),
         clipped: name.scrollWidth > name.clientWidth,
         title: name.title,
       };
@@ -53,7 +53,7 @@ test.describe('UAE7: tablet — an over-long name ellipsises instead of taking a
 
     expect(boxes.clipped).toBe(true);
     expect(Math.abs(boxes.name - boxes.chip)).toBeLessThanOrEqual(3);
-    expect(Math.abs(boxes.version - boxes.name)).toBeLessThanOrEqual(3);
+    expect(Math.abs(boxes.state - boxes.name)).toBeLessThanOrEqual(3);
     expect(boxes.title).toBe(LONG);
   });
 });

@@ -131,27 +131,22 @@ test('UAK5: a new image on the next poll updates the cell without dropping a pan
   await expect(row(page, 'immich')).toHaveClass(/audit-open/);
 });
 
-// UAK6 — below 1000 px Last deploy drops its SHA so Version keeps its place beside the name.
-test('UAK6: the SHA gives up its place so Version keeps the first line', async ({ page, skipper }) => {
+// UAK6 — below 1000 px the version moves to line two, without the header and the SHA.
+test('UAK6: the version takes line two under the name', async ({ page, skipper }) => {
   await page.setViewportSize({ width: 820, height: 900 });
   await openStacks(page, skipper.baseURL);
 
-  await expect(page.locator('.roster-list-header .rh-ver')).toBeVisible();
+  await expect(row(page, 'immich').locator('[data-testid="roster-version"] .tag-delta')).toBeVisible();
+  await expect(page.locator('.roster-list-header')).toBeHidden();
   await expect(row(page, 'immich').locator('.roster-sha')).toBeHidden();
 
-  const { stackBox, verBox, nameWidth } = await row(page, 'immich').evaluate((r) => {
+  const { stackBox, verBox } = await row(page, 'immich').evaluate((r) => {
     const rect = (sel: string) => {
       const b = (r.querySelector(sel) as HTMLElement).getBoundingClientRect();
-      return { x: b.x, y: b.y, width: b.width, height: b.height };
+      return { y: b.y, height: b.height };
     };
-    return {
-      stackBox: rect('.roster-stack'),
-      verBox: rect('[data-testid="roster-version"]'),
-      nameWidth: rect('.roster-name').width,
-    };
+    return { stackBox: rect('.roster-stack'), verBox: rect('[data-testid="roster-version"]') };
   });
-  expect(Math.abs(verBox.y - stackBox.y)).toBeLessThan(6);
-  expect(verBox.x).toBeGreaterThan(stackBox.x + stackBox.width - 2);
+  expect(verBox.y).toBeGreaterThanOrEqual(stackBox.y + stackBox.height);
   await expect(row(page, 'immich').locator('.roster-name')).toHaveText('immich');
-  expect(nameWidth).toBeGreaterThan(0);
 });

@@ -186,17 +186,19 @@ Only what is specific to the roster is listed here.
   gains the `stacks` value (persisted in `localStorage`). The roster container
   shows for the stacks view and hides the deploy table + logs pane (and back).
 - **Aligned table**, same fixed-grid + header treatment as the deploy table
-  (`.roster-list-header`): columns `Stack · Version · Status · Last deploy ·
-  Commit`. The
+  (`.roster-list-header`): columns `Stack · Host · State · Health · Version ·
+  Update · Last deploy`. The
   Stack cell is icon (`/api/icons/<name>`) + name, like the deploy table's Stack
   cell. Rows are the deploy table's frame **without** the status left bar
-  (status is the badge). Mobile collapses to the same 2×2 shape.
+  (status is the badge). Below 1000 px and beside an open detail a stack is a
+  two-line entry without a header.
 - **Status** reuses `badgeHTML` for the last terminal outcome; a parked or
   never deployed stack leaves it empty, since its state word says so (see
   [Stacks view](../../internal/ui/UI_SPEC.md#stacks-view)). Time and commit
   reuse `formatTime` / `fullTime` / `shortSHA`; the commit is text in the row and
   a forge link in the detail ([Commit links](../../internal/ui/UI_SPEC.md#commit-links)).
-- **Version** shows the running version of the stack's lead service plus a `+N`
+- **Version** shows the running version of the stack's lead service, or of the
+  service the Update cell names, plus a `+N`
   for the rest — the glance; the containers panel below carries every service's
   version. It reads the image each container actually runs
   (`health.ServiceHealth.Image`, from the container listing the health poller
@@ -204,6 +206,8 @@ Only what is specific to the roster is listed here.
   the same version chip as the Deploys view's per-service image delta, in its
   current-value mode. Details (lead-service rule, degradation, mobile) in
   `internal/ui/UI_SPEC.md`.
+- **Update** names the nearest registry update of the stack in a word; the row's
+  columns and its two-line form are in `internal/ui/UI_SPEC.md` § Stacks view.
 - **No title line.** The roster starts straight at the column header — no count
   or mode hint, matching the deploy table (which has none either).
 - Re-renders on each `stacks` snapshot. A live `deploying` event refreshes only
@@ -263,7 +267,7 @@ the `upcoming` list arrives.
 - `internal/roster`: table tests — merge/sort, never-deployed (no record),
   disabled ordering + parking, empty set.
 - The Version column has its own coverage: `internal/health` (the image reaches
-  the snapshot), the `app-helpers` unit layer (`rosterVersion` picks the lead) and
+  the snapshot), the `app-helpers` unit layer (`rosterVersion` picks the service) and
   Playwright Maske AK (`uak-service-versions.spec.ts`).
 - Frontend: Playwright Maske R (`ur-roster.spec.ts`) — view switch + deployed/
   disabled rows + aligned column header (UR1), click-a-row → containers +

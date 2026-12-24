@@ -54,8 +54,8 @@ for (const scheme of ['dark', 'light'] as const) {
   });
 }
 
-// UBI2 — at 820 px a long version tag ellipsizes inside its chip; the "+n" counter keeps its width and stays on the row.
-test('UBI2: the version chip shrinks, the +n counter does not, at 820 px', async ({ page, skipper }) => {
+// UBI2 — at 820 px a long version tag stays readable on line two; the "+n" counter keeps its width and nothing overlaps.
+test('UBI2: the long version stays readable on line two at 820 px', async ({ page, skipper }) => {
   await page.setViewportSize({ width: 820, height: 900 });
   await openStacks(page, skipper.baseURL);
 
@@ -75,12 +75,13 @@ test('UBI2: the version chip shrinks, the +n counter does not, at 820 px', async
         chipClearsCount: chip.right <= countBox.left,
         countInsideCell: countBox.right <= cellBox.right + 0.5,
         countKeepsWidth: count.clientWidth > 0 && count.scrollWidth <= count.clientWidth,
-        tagEllipsized: cur.scrollWidth > cur.clientWidth,
+        tagReadable: cur.scrollWidth <= cur.clientWidth,
+        clearOfTime: cellBox.right <= c.parentElement!.querySelector('.roster-when')!.getBoundingClientRect().left,
       };
     });
   await expect
     .poll(layout)
-    .toEqual({ chipClearsCount: true, countInsideCell: true, countKeepsWidth: true, tagEllipsized: true });
+    .toEqual({ chipClearsCount: true, countInsideCell: true, countKeepsWidth: true, tagReadable: true, clearOfTime: true });
 
   await visualSnapshot(page.locator('[data-testid="roster-row"][data-stack="immich"]'), 'tablet-version-chip.png');
 });
