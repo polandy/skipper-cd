@@ -127,9 +127,9 @@ func (uc *StackUpdateCheck) enabled() *bool {
 	return uc.Enabled
 }
 
-// validateServices checks that every service named under ignore and max is one of the stack's.
+// validateServices checks the services named under ignore and max; include: hides services, so such a file is not checked.
 func (uc *StackUpdateCheck) validateServices(cf *compose.File) error {
-	if uc == nil {
+	if uc == nil || len(cf.Include) > 0 {
 		return nil
 	}
 	for _, service := range slices.Sorted(maps.Keys(uc.Ignore)) {

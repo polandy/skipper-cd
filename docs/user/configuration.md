@@ -973,7 +973,7 @@ stacks:
 - Locally-built images (`build:`) and stacks with nothing running are skipped. A per-stack `update_check: false` opts a stack out.
 - An ignored tag neither shows nor notifies; the next best tag is reported instead. Tags match exactly, as the registry spells them (`v1.0.0` is not `1.0.0`). A rebuild of the running tag is still reported.
 - `max` takes `<` and a version; tags at or above it neither show nor notify.
-- A service named under `ignore` or `max` that the compose file does not define is a configuration error of that stack; with `stack_discovery: false` it is not checked.
+- A service named under `ignore` or `max` that the compose file does not define is a configuration error of that stack; it is not checked with `stack_discovery: false`, or when the compose file uses `include:`.
 - The API names, with the rule, a hidden tag that the check would otherwise offer: the newest newer one, else the newest newer one within the running major version. A removed tag that is the highest newer one neither overall nor within the running major version is not named, and neither is any tag of a service whose check just failed.
 - The check is read-only: applying an update is still a git commit — a tag bump by hand, or a [Renovate](#keeping-images-up-to-date) PR.
 

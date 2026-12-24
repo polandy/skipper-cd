@@ -111,7 +111,9 @@ The same key takes a mapping that narrows the check per service: `ignore` lists
 exact tags, `max` holds an exclusive upper bound (`<17`). Both remove tags before
 the comparison, so the next best tag is reported and nothing is sent for the
 others. A service the compose file does not define is a configuration error,
-because a misspelled name would otherwise have no effect and no symptom.
+because a misspelled name would otherwise have no effect and no symptom. A
+compose file with `include:` is not checked: its services are spread over files
+that may be remote or interpolated.
 Like `self_heal`/`autosync`/`rollback`, the setting is runtime policy and is
 **not** part of `ConfigHash`: changing it must not redeploy.
 
