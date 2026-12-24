@@ -1695,7 +1695,7 @@ function rosterAttentionRank(entry, stateOf) {
   return stateOf(entry).rank;
 }
 
-// Own rows: ranked at a full render and on first current health only; peer rows also on each peers refresh, unless a peer panel is open.
+// The order of 'trouble first'; when it is applied is layoutRows' business.
 function rosterOrdered(rosterSnap, stateOf) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return (
@@ -1787,9 +1787,16 @@ function hostGroupNote(host, lost, rows) {
   const need = count('need');
   const wait = count('wait');
   const parts = [];
-  if (need) parts.push(need + ' need you');
+  if (need) parts.push(need === 1 ? '1 needs you' : need + ' need you');
   if (wait) parts.push(wait + ' waiting');
-  return parts.join(', ') || 'all healthy';
+  if (parts.length) return parts.join(', ');
+  const watched = rows.filter(function (r) {
+    return r.state.cat !== 'idle';
+  });
+  const healthy = watched.every(function (r) {
+    return r.state.word === 'healthy';
+  });
+  return watched.length && healthy ? 'all healthy' : '';
 }
 
 function rosterHostGroups(rows, hostsMeta) {

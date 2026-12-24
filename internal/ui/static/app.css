@@ -2110,7 +2110,7 @@
   .clog-chip.active[data-chip] { color: var(--text); }
   .roster-count { margin: 0 var(--sp-1) var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
   .roster-count:empty { display: none; }
-  /* Stacks bar: phone order is search, then sort beside the chips, then count. */
+  /* Stacks bar: phone order is search, the two selects, chips, then count. */
   .roster-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin: 0 var(--sp-1) var(--sp-4); }
   .roster-bar[hidden] { display: none; }
   .roster-bar > * { margin: 0; }

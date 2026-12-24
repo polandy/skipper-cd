@@ -191,7 +191,8 @@ no per-host reskin.
   host filter is signalled by the lit Hosts control + the count badge + the
   chip halos (there is no separate summary line).
 - **Merged roster (Stacks view).** The Stacks view is merged the same way:
-  local stacks first, then each peer's stacks appended per host, every row
+  peer stacks join the local ones in the chosen order and grouping
+  (`internal/ui/UI_SPEC.md` § Grouping), every row
   carrying the host tag and obeying the same host filter. A peer roster row reads
   like a local one (state word, health count, version, last deploy and commit as
   text) and holds no control; its app link and containers are in the same

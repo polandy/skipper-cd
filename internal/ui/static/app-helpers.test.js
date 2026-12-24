@@ -4669,7 +4669,10 @@ test('rosterGroups by host puts self first and says what each host needs', () =>
 test('rosterGroups by host says all healthy only when every stack that is not idle is healthy', () => {
   const unknown = { ...groupRow('u', 'ok'), state: { cat: 'ok', word: 'deployed', rank: 3 } };
   const note = (rows) => h.rosterGroups(rows, 'host', 'name', [groupHost('host-a')])[0].note;
-  assert.equal(note([groupRow('a', 'ok'), groupRow('b', 'look'), groupRow('p', 'idle')]), 'all healthy');
+  assert.equal(
+    note([groupRow('a', 'ok'), groupRow('b', 'look'), groupRow('p', 'idle')]),
+    'all healthy',
+  );
   assert.equal(note([groupRow('a', 'ok'), unknown]), '');
   assert.equal(note([unknown]), '');
   assert.equal(note([groupRow('p', 'idle')]), '');

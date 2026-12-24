@@ -1296,13 +1296,13 @@ e2e — and reads as a state word like the disabled row.
 - **UR16 — Sort by Name.** With the unhealthy stack leading by default and
   `Group by` on `Nothing`, `Name` orders the rows, keeps the open detail and survives a reload.
 - **UR17 — Bar fit.** At 320x640, 360x800, 390x844 and 1194x834 nothing in the
-  view reaches past the viewport; up to 700 px field and select are at least
-  40px high.
+  view reaches past the viewport; up to 700 px field and both selects are at
+  least 40px high. At 744x1133 the field has its own line above the selects.
 - **UR18 — Sort per host.** With a peer and `Group by` on `Host`, `Name` orders
   the rows inside each host's block and keeps the hosts in place.
 - **UR19 — Empty roster.** No stacks: the empty state shows, no search bar.
 - **UR20 — Touch size.** On a touch screen at 360x800, 390x844, 744x1133 and
-  1194x834 the field, its clear button and the sort select are at least 44px
+  1194x834 the field, its clear button and both selects are at least 44px
   high and nothing scrolls sideways.
 - **UR21 — Peer search.** A peer's image tag, known from the peer's health,
   leaves its row only.
@@ -2876,7 +2876,8 @@ with a deployed stack and a peer `host-c` with a parked one.
 
 - **UBJ1 — By state.** The default is `State`; the headings read `Needs you 1`,
   `Healthy 2`, `Parked or not deployed yet 1`.
-- **UBJ2 — By host.** One heading per host with its note; no Host column.
+- **UBJ2 — By host.** One heading per host, `1 needs you` on `host-a` and no
+  note on the two peers without known health; no Host column.
 - **UBJ3 — Filtered.** The `Needs you` chip leaves only that heading; `All`
   brings the others back.
 - **UBJ4 — Nothing.** No headings, one list in the sort, `web` first.
@@ -2889,6 +2890,8 @@ with a deployed stack and a peer `host-c` with a parked one.
 - **UBJ8 — Held under an open panel.** A peers refresh with a failed peer stack
   and its panel open leaves every row in its group.
 - **UBJ9 — Unselected host.** Its rows and heading go, and return.
+- **UBJ10 — Held under an own panel.** With an own stack's panel open and that
+  stack turned unhealthy, a peers refresh leaves every row in its group.
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -3148,7 +3151,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR17** | at 320 px the bar does not widen the page | `ur-roster.spec.ts` |
 | **UR18** | sorting stays inside each host block | `ur-roster.spec.ts` |
 | **UR19** | an empty roster shows the empty state and no search bar | `ur-roster.spec.ts` |
-| **UR20** | the search field, clear button and sort select are 44px high | `ur-roster.spec.ts` |
+| **UR20** | the search field, clear button and selects are 44px high | `ur-roster.spec.ts` |
 | **UR21** | the search finds a peer stack by its image tag | `ur-roster.spec.ts` |
 | **UR22** | an unknown stored sort value falls back to Trouble first | `ur-roster.spec.ts` |
 | **UR23** | typing changes neither the field width nor the select position | `ur-roster.spec.ts` |
@@ -3410,6 +3413,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBJ7** | a health poll changes the word but not the group | `ubj-stack-groups.spec.ts` |
 | **UBJ8** | a peers refresh under an open panel keeps the groups | `ubj-stack-groups.spec.ts` |
 | **UBJ9** | an unselected host contributes no rows and no heading | `ubj-stack-groups.spec.ts` |
+| **UBJ10** | a peers refresh under an open own panel keeps the groups | `ubj-stack-groups.spec.ts` |
 
 ### 6.3 Known gaps
 
