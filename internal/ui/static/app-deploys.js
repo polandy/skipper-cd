@@ -865,7 +865,7 @@ App.deploys = (function () {
 
       // Shown is the markup last rendered, so an unchanged refresh keeps focus and scroll.
       let shown = '';
-      const render = function () {
+      const render = function (tick) {
         const tabs = deployTabs(evt, { commits: d.commits.length });
         const offered = function (t) {
           return tabs.some(function (x) {
@@ -891,11 +891,13 @@ App.deploys = (function () {
         if (next === shown) return;
         shown = next;
         panel.dataset.tab = opts.tab || '';
-        panel.innerHTML = html;
-        populateIcon(panel.querySelector('.dp-head .stack-icon'), evt.stack);
-        const pane = panel.querySelector('.dp-pane');
+        const target = tick ? document.createElement('div') : panel;
+        target.innerHTML = html;
+        const pane = target.querySelector('.dp-pane');
         if (loadError) pane.appendChild(createLoadError(d.error, loadDiff));
         else pane.innerHTML = paneHTML;
+        if (tick) detail.patchInPlace(panel, target);
+        else populateIcon(panel.querySelector('.dp-head .stack-icon'), evt.stack);
       };
 
       const loadDiff = function () {
@@ -941,6 +943,9 @@ App.deploys = (function () {
       slot.onRefresh(function () {
         health = healthMapFor(logHost)[evt.stack];
         render();
+      });
+      slot.onTick(function () {
+        render(true);
       });
       slot.set(panel);
       const hasDiff = peer ? !!evt.id && changedFileCount(evt) > 0 : !!evt.has_diffs;

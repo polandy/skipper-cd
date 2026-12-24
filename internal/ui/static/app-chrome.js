@@ -571,6 +571,8 @@ App.chrome = (function () {
             if (abs) cell.textContent = formatTime(abs);
           });
       }
+      App.roster.tickPeerRows();
+      App.detail.tick();
       // The 24h window ages out here; the snapshot only republishes after runs.
       renderAttentionBadge();
     }, 30000);

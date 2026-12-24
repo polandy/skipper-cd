@@ -186,6 +186,7 @@ module.exports = [
         detailTabClick: 'readonly',
         ROW_KIND: 'readonly',
         rosterLastDeploy: 'readonly',
+        timeLabelPair: 'readonly',
         tableRowHTML: 'readonly',
         escapeAttr: 'readonly',
         escapeHtml: 'readonly',

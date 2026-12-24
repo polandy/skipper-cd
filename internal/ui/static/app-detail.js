@@ -135,6 +135,9 @@ App.detail = (function () {
       onRefresh: function (fn) {
         entry.refresh = fn;
       },
+      onTick: function (fn) {
+        entry.tick = fn;
+      },
     };
   }
 
@@ -147,6 +150,47 @@ App.detail = (function () {
       const was = focusKey(e.nodes);
       e.refresh();
       if (was !== null && open[view] === e) refocus(e.nodes, was);
+    });
+  }
+
+  // A peer's ages move with no snapshot to refresh them.
+  function tick() {
+    Object.keys(open).forEach(function (view) {
+      const e = entryFor(view);
+      if (e && e.tick && e.row.classList.contains('peer-row')) e.tick();
+    });
+  }
+
+  // Elements a click or an open log may hold; the icon fills in on its own.
+  const UNPATCHED = '.clog-panel, .stack-icon';
+
+  // Copies fresh's text, titles and data attributes onto live, replacing children only where their shape differs.
+  function patchInPlace(live, fresh) {
+    if (live.nodeType !== Node.ELEMENT_NODE) {
+      if (live.nodeValue !== fresh.nodeValue) live.nodeValue = fresh.nodeValue;
+      return;
+    }
+    Array.from(fresh.attributes).forEach(function (a) {
+      const timed = a.name === 'title' || a.name.startsWith('data-');
+      if (timed && live.getAttribute(a.name) !== a.value) live.setAttribute(a.name, a.value);
+    });
+    if (live.matches(UNPATCHED)) return;
+    const kids = Array.from(live.childNodes).filter(function (n) {
+      return !(n.nodeType === Node.ELEMENT_NODE && n.matches('.clog-panel'));
+    });
+    const next = Array.from(fresh.childNodes);
+    const sameShape =
+      kids.length === next.length &&
+      kids.every(function (n, i) {
+        return n.nodeName === next[i].nodeName;
+      });
+    if (!sameShape) {
+      live.replaceChildren(...next);
+      App.clog.reattach();
+      return;
+    }
+    kids.forEach(function (n, i) {
+      patchInPlace(n, next[i]);
     });
   }
 
@@ -288,6 +332,8 @@ App.detail = (function () {
 
   return {
     registerPane,
+    tick,
+    patchInPlace,
     onChange,
     isOpen,
     openRow,

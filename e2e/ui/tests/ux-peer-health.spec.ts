@@ -390,9 +390,9 @@ test.describe('peer ages', () => {
     const phase = panel.locator('.hp-for').first();
     await expect(when).toHaveText('1h ago');
     await expect(row.getByTestId('stack-sentence')).toHaveCount(1);
-    await expect(facts).toContainText('1h 0m ago');
+    await expect(facts).toContainText('1h ago');
     await expect(facts.getByTestId('last-incident')).toBeVisible();
-    await expect(phase).toContainText('1h 0m');
+    await expect(phase).toContainText('1h');
     for (const el of [row, panel, deployDetail]) {
       await el.evaluate((node: HTMLElement) => (node.dataset.e2eSame = '1'));
     }
@@ -400,9 +400,9 @@ test.describe('peer ages', () => {
     await page.clock.fastForward('01:00:00');
     await expect(when).toHaveText('2h ago');
     await expect(row.getByTestId('stack-sentence')).toHaveCount(0);
-    await expect(facts).toContainText('2h 0m ago');
-    await expect(phase).toContainText('2h 0m');
-    await expect(deployDetail.locator('.dp-meta')).toContainText('2h 0m ago');
+    await expect(facts).toContainText('2h ago');
+    await expect(phase).toContainText('2h');
+    await expect(deployDetail.locator('.dp-meta')).toContainText('2h ago');
     await panel.locator('[data-testid="detail-tab"][data-tab="history"]').click();
     await expect(panel.locator('.ar-time').first()).toHaveText('2h ago');
     await page.clock.fastForward('01:00:00');

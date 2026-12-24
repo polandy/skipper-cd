@@ -1634,6 +1634,10 @@ snapshot shifts).
   delivered to the page's stream between mouse down and mouse up, leaves a click
   on a peer deploy row, on its **Show in Stacks** and on a peer roster row
   intact; a poll that changes a health status reaches the row.
+- **UX12 — Peer ages advance.** With unchanged polls and a hand-jumped browser
+  clock, a peer row's time and incident tag, its open Stacks detail (last
+  deploy, health phase, history) and its open deploy detail age in place: the
+  elements stay the same.
 - **UX6 — Unhealthy first per host.** In the Stacks view, grouped by host, the
   own rows stay on top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
   `gitea`. Nothing scrolls sideways at 360x800, 390x844 or 1194x834.
@@ -1657,8 +1661,8 @@ forward. Behaviour-only.
   fills with the peer's log lines, forwarded frame-by-frame through the proxy.
 - **UY2 — Toggle closed.** A second click on the same peer `clog-btn` closes the
   panel, like a local container log.
-- **UY3 — Survives the peers poll.** Every peers poll rebuilds the open peer
-  panel; the open `clog-panel` moves into the rebuilt panel, still streaming and
+- **UY3 — Survives the peers poll.** A peers poll that changes a health status
+  rebuilds the open peer panel; the open `clog-panel` moves into the rebuilt panel, still streaming and
   with its `clog-btn` still marked on, instead of vanishing with the old one.
 
 ### 4.27 UI — Maske Z: Unhealthy-stack visibility (ADR-0027 extension)
@@ -3297,6 +3301,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UX9** | a peer detail jumps to Stacks without touching the host filter | `ux-peer-health.spec.ts` |
 | **UX10** | a peers refresh keeps the flash on the rebuilt peer row | `ux-peer-health.spec.ts` |
 | **UX11** | a peers poll between mouse down and up does not lose the click | `ux-peer-health.spec.ts` |
+| **UX12** | peer ages advance without a peer change, in place | `ux-peer-health.spec.ts` |
 | **UY1** | a peer container log button streams the peer log through the proxy | `uy-peer-logs.spec.ts` |
 | **UY2** | clicking the peer container log button again closes the panel | `uy-peer-logs.spec.ts` |
 | **UY3** | the peer log panel survives the peers poll rebuilding its row | `uy-peer-logs.spec.ts` |
