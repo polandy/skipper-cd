@@ -247,3 +247,59 @@ func TestReferencedFiles_UnreadableRootReferencesNothing(t *testing.T) {
 		t.Errorf("ReferencedFiles = %v, want none", got)
 	}
 }
+
+func TestEnvNames_ReadsMapAndListWithoutValues(t *testing.T) {
+	f, err := Parse(write(t, `services:
+  map:
+    environment:
+      ZED: s3cr3t
+      ABC:
+      5: number
+  list:
+    environment:
+      - ZED=a=b
+      - ABC
+      - ZED=again
+      - =orphan
+  none:
+    image: nginx
+`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	for service, want := range map[string][]string{"map": {"5", "ABC", "ZED"}, "list": {"ABC", "ZED"}, "none": nil} {
+		if got := f.Services[service].EnvNames(); !slices.Equal(got, want) {
+			t.Errorf("EnvNames(%s) = %q, want %q", service, got, want)
+		}
+	}
+}
+
+func TestVolumeTargets_ReadsShortAndLongForm(t *testing.T) {
+	f, err := Parse(write(t, `services:
+  web:
+    volumes:
+      - ./data:/var/lib/data
+      - cache:/var/cache:ro
+      - /anonymous
+      - ${MEDIA:-./media}:/media
+      - ./other:${TARGET:-/in/container}:ro
+      - type: bind
+        source: ./conf
+        target: /etc/app
+      - type: tmpfs
+      - cache:/var/cache
+      - ""
+  none:
+    image: nginx
+`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	want := []string{"${TARGET:-/in/container}", "/anonymous", "/etc/app", "/media", "/var/cache", "/var/lib/data"}
+	if got := f.Services["web"].VolumeTargets(); !slices.Equal(got, want) {
+		t.Errorf("VolumeTargets = %q, want %q", got, want)
+	}
+	if got := f.Services["none"].VolumeTargets(); got != nil {
+		t.Errorf("VolumeTargets without volumes = %q, want none", got)
+	}
+}
