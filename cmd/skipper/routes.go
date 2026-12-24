@@ -178,7 +178,7 @@ func registerEventRoutes(mux *http.ServeMux, broadcaster *events.Broadcaster[eve
 	mux.Handle("GET /api/events/{id}/diffs", ui.DiffHandler(history))
 	mux.Handle("GET /api/v1/deploys", ui.DeploysHandler(history))
 	mux.Handle("GET /api/v1/deploys/{id}", ui.DeployHandler(history))
-	mux.Handle("GET /api/v1/stacks/{stack}/pending", ui.PendingHandler(func(stack string) (any, bool) {
+	mux.Handle("/api/v1/stacks/{stack}/pending", ui.PendingHandler(func(stack string) (any, bool) {
 		p, ok := snap.deployer.CurrentPending()[stack]
 		return p, ok
 	}))
