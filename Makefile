@@ -53,7 +53,7 @@ check-docs-sync:
 # The self-test and tests of scripts/check.sh.
 check-gate:
 	@scripts/check.sh --self-test
-	@node --test scripts/check.test.mjs
+	@node --test scripts/check.test.mjs scripts/ui-changed.test.mjs
 
 ## --- ui-unit job ----------------------------------------------------------
 # Coverage floors sit just under the measured totals; raise them as coverage grows.
@@ -185,7 +185,7 @@ check-e2e-trace:
 ## --- check-ci-reuse (part of the ui-unit job) ------------------------------
 # When a push to main may skip jobs; a wrong "reuse" would leave main unchecked.
 check-ci-reuse:
-	@node --test scripts/ci-tree-reuse.test.mjs scripts/ci-reuse-guard.test.mjs scripts/ci-gate-guard.test.mjs
+	@node --test scripts/ci-tree-reuse.test.mjs scripts/ci-reuse-guard.test.mjs scripts/ci-gate-guard.test.mjs scripts/ci-pixels-guard.test.mjs
 
 ## --- check-test-first (part of the test target, the pr-meta workflow in CI) -
 # Self-test first, then the commits of this branch.

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // Pixels are deterministic only in Playwright's pinned container, so the compare is opt-in via RUN_SNAPSHOTS (set by the `e2e-ui` CI job); locally only behaviour is asserted (docs/dev/e2e-tests.md §5).
+// Which CI runs set it: scripts/ui-changed.mjs.
 export const snapshotsEnabled = !!process.env.RUN_SNAPSHOTS;
 
 type ScreenshotOptions = Parameters<ReturnType<typeof expect<Locator>>['toHaveScreenshot']>[1];
