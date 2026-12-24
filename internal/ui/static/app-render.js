@@ -790,7 +790,7 @@ function deployStatusChipsHTML(counts, active) {
 }
 
 // The Stacks view's single-choice chip row (UI_SPEC.md "Stacks view"): counts by chip id; a zero chip shows only when it is All or active.
-function rosterChipsHTML(counts, active, chips = ROSTER_CHIPS) {
+function rosterChipsHTML(counts, active, chips = ROSTER_CHIPS, noun = ['stack', 'stacks']) {
   return chips
     .filter(function (c) {
       return counts[c[0]] || c[0] === 'all' || c[0] === active;
@@ -799,7 +799,7 @@ function rosterChipsHTML(counts, active, chips = ROSTER_CHIPS) {
       const id = c[0];
       const n = counts[id] || 0;
       const on = id === active;
-      const name = `${c[1]}, ${n} ${n === 1 ? 'stack' : 'stacks'}`;
+      const name = `${c[1]}, ${n} ${noun[n === 1 ? 0 : 1]}`;
       const testid = id === 'update' ? ' data-testid="roster-update-chip"' : '';
       return (
         `<button type="button" class="clog-chip${on ? ' active' : ''}" data-chip="${id}"${testid} ` +
@@ -1942,6 +1942,55 @@ function updateEntryHTML(entry, opts) {
   );
 }
 
+// Names and version chips an Activity entry prints before the rest becomes "+n".
+const PUSH_STACK_NAMES = 3;
+const PUSH_CHANGE_CHIPS = 2;
+
+function pushTitle(entry) {
+  const first = entry.items[0];
+  if (entry.kind === PUSH_KIND.removed) return `${first.stack} left Git`;
+  if (entry.kind === PUSH_KIND.heal) {
+    const gaveUp = first.status === STATUS.HEAL_EXHAUSTED;
+    return `skipper ${gaveUp ? 'gave up healing' : 'healed'} ${first.stack}`;
+  }
+  const names = entry.items.map((i) => i.stack);
+  const rest = names.length - PUSH_STACK_NAMES;
+  return names.slice(0, PUSH_STACK_NAMES).join(', ') + (rest > 0 ? ` +${rest}` : '');
+}
+
+// One Activity entry; answer is pushAnswer's. opts: {multiHost, hostSlot(host), absolute}, all optional.
+function pushEntryHTML(entry, answer, opts) {
+  const o = opts || {};
+  const slot = o.hostSlot && o.hostSlot(entry.host);
+  const t = timeLabelPair(entry.at, o.absolute);
+  const head = entry.head
+    ? ` <span class="pe-head">${escapeHtml(shortSHA(entry.head))}</span>`
+    : '';
+  const chips = entry.items.flatMap((i) => imageDeltaChips(i.image_changes));
+  const rest = chips.length - PUSH_CHANGE_CHIPS;
+  const changes = chips.length
+    ? `<span class="pe-changes">${chips.slice(0, PUSH_CHANGE_CHIPS).join('')}` +
+      (rest > 0 ? `<span class="ver-count">+${rest}</span>` : '') +
+      '</span>'
+    : '';
+  return (
+    `<button type="button" class="push-entry" data-testid="push-entry" data-push="${escapeAttr(entry.id)}" data-answer="${answer.key}">` +
+    '<span class="pe-top">' +
+    `<span class="badge" data-tone="${answer.tone}">${answer.label}</span>` +
+    (o.multiHost ? hostTagHTML(entry.host, slot) : '') +
+    `<span class="pe-time"${titleAttr(t.title)}>${escapeHtml(t.text)}</span>` +
+    '</span>' +
+    `<span class="pe-sub"><span class="pe-names">${escapeHtml(pushTitle(entry))}</span>${head}</span>` +
+    changes +
+    '</button>'
+  );
+}
+
+// The Activity view's single-choice chip row; counts by chip id.
+function answerChipsHTML(counts, active) {
+  return rosterChipsHTML(counts, active, PUSH_CHIPS, ['entry', 'entries']);
+}
+
 // Dual-use export: skipped in the browser, used by `node --test`.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -1984,6 +2033,8 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterVersionInnerHTML,
     rosterVersionCellHTML,
     rosterChipsHTML,
+    pushEntryHTML,
+    answerChipsHTML,
     rosterStatusHTML,
     rosterStateCellHTML,
     rosterUpdateCellHTML,

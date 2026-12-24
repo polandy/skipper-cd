@@ -3,6 +3,7 @@ const test = require('node:test');
 const { describe } = test;
 const assert = require('node:assert/strict');
 const r = require('./app-render.js');
+const h = require('./app-helpers.js');
 const {
   STATUS,
   EMPTY_STATES,
@@ -3189,5 +3190,101 @@ describe('updates view pieces', () => {
     const html = r.updateHeadHTML({ head: '', notices: ['n'], groups: [], empty: null });
     assert.match(html, /class="notice"/);
     assert.doesNotMatch(html, /up-head|class="empty"/);
+  });
+});
+
+describe('push pieces', () => {
+  const at = new Date(2026, 11, 1, 10, 0).toISOString();
+  const entry = (names, over) =>
+    Object.assign(
+      {
+        id: 'nas:abcdef0123',
+        host: 'nas',
+        head: 'abcdef0123',
+        kind: 'push',
+        at,
+        items: names.map((stack) => ({ stack, status: STATUS.SUCCESS })),
+      },
+      over,
+    );
+  const live = () => h.PUSH_ANSWER.live;
+  const part = (html, cls) =>
+    (new RegExp(`<span class="${cls}">([^<]*)</span>`).exec(html) || [])[1];
+  const sub = (html) => [part(html, 'pe-names'), part(html, 'pe-head')].filter(Boolean).join(' ');
+
+  test('one stack: a button with the answer, the stack, the head and the time', () => {
+    const html = r.pushEntryHTML(entry(['web']), live(), { absolute: true });
+    assert.match(
+      html,
+      /^<button type="button" class="push-entry" data-testid="push-entry" data-push="nas:abcdef0123" data-answer="live">/,
+    );
+    assert.match(html, /<span class="badge" data-tone="ok">Live<\/span>/);
+    assert.equal(sub(html), 'web abcdef0');
+    assert.ok(html.includes(new Date(at).toLocaleString()), html);
+    assert.doesNotMatch(html, /host-chip|tag-delta|pe-changes/);
+  });
+
+  test('five stacks name three and count the rest', () => {
+    const html = r.pushEntryHTML(entry(['a', 'b', 'c', 'd', 'e']), live());
+    assert.equal(sub(html), 'a, b, c +2 abcdef0');
+  });
+
+  test('without a head none is shown', () => {
+    assert.equal(sub(r.pushEntryHTML(entry(['web'], { head: '' }), live())), 'web');
+  });
+
+  test('several hosts show the host tag', () => {
+    const html = r.pushEntryHTML(entry(['web']), live(), { multiHost: true, hostSlot: () => 3 });
+    assert.match(html, /class="host-chip" data-size="tag" data-host-color="3"/);
+    assert.match(r.pushEntryHTML(entry(['web']), live(), { multiHost: true }), /host-chip/);
+  });
+
+  test('a heal and a removal say what happened', () => {
+    const heal = (status) =>
+      entry(['web'], { kind: 'heal', head: '', items: [{ stack: 'web', status }] });
+    assert.equal(
+      sub(r.pushEntryHTML(heal(STATUS.HEALED), h.PUSH_ANSWER.healed)),
+      'skipper healed web',
+    );
+    assert.equal(
+      sub(r.pushEntryHTML(heal(STATUS.HEAL_EXHAUSTED), h.PUSH_ANSWER.gaveup)),
+      'skipper gave up healing web',
+    );
+    const gone = entry(['web'], { kind: 'removed', head: '' });
+    assert.equal(sub(r.pushEntryHTML(gone, h.PUSH_ANSWER.removed)), 'web left Git');
+  });
+
+  test('version changes show two chips and count the rest', () => {
+    const change = (service) => ({ service, old: 'x:1', new: 'x:2' });
+    const e = entry(['web'], {
+      items: [
+        { stack: 'web', image_changes: [change('a'), change('b')] },
+        { stack: 'db', image_changes: [change('c')] },
+      ],
+    });
+    const html = r.pushEntryHTML(e, live());
+    assert.equal(html.match(/class="tag-delta"/g).length, 2);
+    assert.match(html, /<span class="ver-count">\+1<\/span>/);
+    e.items.pop();
+    assert.doesNotMatch(r.pushEntryHTML(e, live()), /ver-count/);
+  });
+
+  test('hostile names are escaped', () => {
+    const html = r.pushEntryHTML(entry(['<img src=x>'], { id: 'nas:"><b>', head: '<i>' }), live());
+    assert.doesNotMatch(html, /<img|<b>|<i>/);
+    assert.match(html, /data-push="nas:&quot;&gt;&lt;b&gt;"/);
+    const gone = entry(['<img>'], { kind: 'removed' });
+    assert.match(r.pushEntryHTML(gone, h.PUSH_ANSWER.removed), /&lt;img&gt; left Git/);
+  });
+
+  test('answerChipsHTML hides empty chips but keeps All and the active one', () => {
+    const chips = (counts, active) =>
+      [...r.answerChipsHTML(counts, active).matchAll(/data-chip="([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(chips({ all: 2, live: 2 }, 'all'), ['all', 'live']);
+    assert.deepEqual(chips({}, 'problems'), ['all', 'problems']);
+    const html = r.answerChipsHTML({ all: 1, live: 1 }, 'live');
+    assert.match(html, /data-chip="live" role="radio" aria-checked="true" tabindex="0"/);
+    assert.match(html, /aria-label="Live, 1 entry"/);
+    assert.match(r.answerChipsHTML({ all: 2 }, 'all'), /aria-label="All, 2 entries"/);
   });
 });
