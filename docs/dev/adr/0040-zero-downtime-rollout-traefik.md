@@ -165,13 +165,14 @@ service:
 
 - **Nothing changed:** `rolled_back` without a restore, also with rollback
   disabled. The baseline stays, since the recorded containers still run, and
-  `possibly_running` gets no entry.
-- **An earlier failed deploy may have left its version running** (`unrestored` or
-  `possibly_running`): the comparison proves nothing, since a kept canary is in
-  both lists. The whole stack is restored, also when nothing changed; compose
-  removes the kept canary first and leaves a container of the base version alone.
-  Without a restore the deploy is `failed`, and the error adds that more services
-  may run the earlier version.
+  `possibly_running` stays as it was before the rollout.
+- **An earlier failed deploy may have left its version running** (the stack is
+  `unrestored`, or `possibly_running` lists a commit other than its base; a
+  successful restore leaves only the base there): the comparison proves nothing,
+  since a kept canary was there before and after. The whole stack is restored,
+  also when nothing changed; compose removes the kept canary first and leaves a
+  container of the base version alone. Without a restore the deploy is `failed`,
+  and the error adds that more services may run the earlier version.
 - **Something changed:** the regular git-restore rollback (ADR-0004), limited to
   the services that need it: `up -d --remove-orphans --no-deps -- <services>` from
   the base commit. It leaves out each rolled service whose old containers all still

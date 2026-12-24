@@ -38,8 +38,8 @@ entry is made even when the commit is the base already (a changed file outside
 the clone) or unknown, since the containers may differ all the same. The list
 outlives the hold: a later attempt that fails before its `up`, or a shutdown,
 does not change it. It ends when a deploy or a revert reaches the recorded
-version. A failed rollout that only had to remove its own canary drops it again, if the
-stack had none before (ADR-0040). A difference from any listed commit recreates. A still-starting version
+version. A failed rollout that only had to remove its own canary puts the list back as
+it was before (ADR-0040). A difference from any listed commit recreates. A still-starting version
 that is retried once healthy (ADR-0072) is compared with itself only and is not
 restarted.
 

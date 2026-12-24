@@ -40,7 +40,9 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		rolled[s] = true
 	}
 
-	uncertain := state.mayRunFailedVersion(run.stack.Name) // read before upStarting makes it true
+	// Read before upStarting adds this commit.
+	uncertain := state.failedVersionMayBeLeft(run.stack.Name)
+	ranBefore := state.PossiblyRunning[run.stack.Name]
 	before := d.snapshotContainers(ctx, run)
 	state.upStarting(run.stack.Name, run.commit)
 
@@ -53,7 +55,7 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		if errors.Is(cause, errCanaryUnhealthy) && intact && !uncertain {
 			// The old version never stopped serving and nothing else changed, so there is nothing to restore.
 			if known {
-				state.runsRecordedVersion(run.stack.Name)
+				state.upUndone(run.stack.Name, ranBefore)
 			}
 			metrics.DeployRollbacks.WithLabelValues(run.stack.Name).Inc()
 			return fmt.Errorf("%s: %w (%w)%w", stage, cause, ErrRolledBack, errNewVersionMark)

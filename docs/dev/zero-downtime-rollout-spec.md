@@ -143,10 +143,11 @@ stack's container IDs from before the rollout with those after the failure:
   `up -d --remove-orphans --no-deps -- <services>`, which also removes services
   the failed version added. Rolled services whose old container still runs are left
   out, so it is not restarted. The deploy is `rolled_back`.
-- **An earlier failed deploy may have left its version running** (`unrestored` or
-  `possibly_running` in `state.yaml`, for example a canary kept while still
-  starting): the whole stack is restored with `up -d --remove-orphans`, even if
+- **An earlier failed deploy may have left its version running** (in
+  `state.yaml` the stack is `unrestored`, or `possibly_running` lists a commit
+  other than its base; for example a canary kept while still starting): the whole stack is restored with `up -d --remove-orphans`, even if
   this deploy changed nothing else. It removes the kept canary.
+  After a successful restore only the base commit is listed, so this does not apply.
 - **Rollback is disabled, or nothing can be restored** (no base commit, or the
   old files cannot be read): the deploy is `failed`,
   and the error adds `services left on the new version: …` and, if any,
