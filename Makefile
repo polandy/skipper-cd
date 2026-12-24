@@ -1,5 +1,5 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-backup-hook check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check-dead-code check check-gate check-doc-links check-ci-ui check-docs-sync
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-backup-hook check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check-dead-code check check-gate check-doc-links check-ci-ui check-docs-sync notes-eval
 
 # Everything CI runs that needs no docker daemon.
 ci: test vendor-check check-action-pins check-backup-hook lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-ci-ui check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
@@ -204,6 +204,11 @@ ui-tokens:
 check-pr:
 	@node --test scripts/check-pr.test.mjs
 	@node scripts/check-pr.mjs
+
+## --- notes-eval (not a CI job) ---------------------------------------------
+# Asks a real model: make notes-eval URL=http://model-host:11434 MODEL=name [ARGS="-runs 3"].
+notes-eval:
+	go run ./cmd/skipper-noteseval -url "$(URL)" -model "$(MODEL)" $(ARGS)
 
 ## --- e2e-ui-lint (part of the ui-unit job) ---------------------------------
 # For no-floating-promises: a missing `await` on an assertion passes vacuously. Not Prettier-formatted.

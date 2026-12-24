@@ -1,8 +1,34 @@
 // Package evalset is the public update cases the model part is measured with (docs/dev/update-notes-eval.md).
 package evalset
 
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+//go:embed data
+var data embed.FS
+
+const sourceLine = "Source: "
+
 // Verdicts are the record states a case accepts.
 type Verdicts []string
+
+// UnmarshalJSON takes one state or a list of them.
+func (v *Verdicts) UnmarshalJSON(b []byte) error {
+	var one string
+	if json.Unmarshal(b, &one) == nil {
+		*v = Verdicts{one}
+		return nil
+	}
+	return json.Unmarshal(b, (*[]string)(v))
+}
+
+func (v Verdicts) allows(state string) bool { return slices.Contains(v, state) }
 
 // Stack is what the invented stack of a case names; never a value.
 type Stack struct {
@@ -49,4 +75,41 @@ type Case struct {
 }
 
 // Load returns the cases of the set with the text of their notes.
-func Load() ([]Case, error) { return nil, nil }
+func Load() ([]Case, error) {
+	raw, err := data.ReadFile("data/cases.json")
+	if err != nil {
+		return nil, err
+	}
+	var set struct {
+		Cases []Case `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &set); err != nil {
+		return nil, fmt.Errorf("cases.json: %w", err)
+	}
+	for _, c := range set.Cases {
+		for _, pattern := range slices.Concat(c.Expect.Must, c.Expect.MustNot) {
+			if _, err := regexp.Compile(pattern); err != nil {
+				return nil, fmt.Errorf("%s: %w", c.ID, err)
+			}
+		}
+		for i := range c.Notes {
+			if c.Notes[i].Text, err = noteText(c.Notes[i].File); err != nil {
+				return nil, fmt.Errorf("%s: %w", c.ID, err)
+			}
+		}
+	}
+	return set.Cases, nil
+}
+
+// noteText is a note file without its first line, the source address the model never sees.
+func noteText(file string) (string, error) {
+	raw, err := data.ReadFile("data/notes/" + file)
+	if err != nil {
+		return "", err
+	}
+	first, text, _ := strings.Cut(string(raw), "\n")
+	if !strings.HasPrefix(first, sourceLine) {
+		return "", fmt.Errorf("note %s: the first line is not %q and the address", file, sourceLine)
+	}
+	return text, nil
+}
