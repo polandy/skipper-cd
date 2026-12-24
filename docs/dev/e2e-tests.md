@@ -1638,6 +1638,9 @@ snapshot shifts).
   clock, a peer row's time and incident tag, its open Stacks detail (last
   deploy, health phase, history) and its open deploy detail age in place: the
   elements stay the same.
+- **UX13 — An expanded history survives the tick.** A peer panel's expanded
+  health timeline and History list keep their toggle label, `aria-expanded` and
+  full list after a hand-jumped tick.
 - **UX6 — Unhealthy first per host.** In the Stacks view, grouped by host, the
   own rows stay on top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
   `gitea`. Nothing scrolls sideways at 360x800, 390x844 or 1194x834.
@@ -3302,6 +3305,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UX10** | a peers refresh keeps the flash on the rebuilt peer row | `ux-peer-health.spec.ts` |
 | **UX11** | a peers poll between mouse down and up does not lose the click | `ux-peer-health.spec.ts` |
 | **UX12** | peer ages advance without a peer change, in place | `ux-peer-health.spec.ts` |
+| **UX13** | an expanded peer history keeps its label and list across the tick | `ux-peer-health.spec.ts` |
 | **UY1** | a peer container log button streams the peer log through the proxy | `uy-peer-logs.spec.ts` |
 | **UY2** | clicking the peer container log button again closes the panel | `uy-peer-logs.spec.ts` |
 | **UY3** | the peer log panel survives the peers poll rebuilding its row | `uy-peer-logs.spec.ts` |

@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Locator, Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX12; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX13; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -410,5 +410,58 @@ test.describe('peer ages', () => {
     for (const el of [row, panel, deployDetail]) {
       await expect(el).toHaveAttribute('data-e2e-same', '1');
     }
+  });
+});
+
+// UX13 — the tick leaves an expanded history as the reader left it.
+test.describe('expanded peer histories', () => {
+  const base = Date.now();
+  const at = (minsAgo: number) => new Date(base - minsAgo * 60_000).toISOString();
+  const deploy = (id: number) => ({ stack: 'gitea', status: 'success', timestamp: at(id), duration_ms: 1400, changed_files: 1, commit_sha: 'aaa1111', id });
+  // Two starts fold into one item, so the timeline offers its raw list.
+  const phases = [10, 10.1, 20, 20.1].map((mins, i) => ({ status: i % 2 ? 'starting' : 'healthy', since: at(mins) }));
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: { roster: [{ name: 'gitea', disabled: false, last_status: 'success', last_at: at(1), last_commit: 'aaa1111' }], disabled: [] },
+            health: { stacks: { gitea: { status: 'healthy', services: [{ name: 'web', state: 'running', status: 'healthy' }] } } },
+            healthwatch: { stacks: { gitea: { web: phases } } },
+          },
+          audit: [deploy(1), deploy(2), deploy(3), deploy(4)],
+        },
+      ],
+    },
+  });
+
+  test('UX13: an expanded history keeps its label and list across a clock tick', async ({ page, skipper }) => {
+    await page.clock.install();
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await rosterRow(page, 'host-b', 'gitea').click();
+    const panel = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"][data-host="host-b"]');
+    await page.clock.pauseAt(base + 3_600_000);
+
+    const expandedSurvivesTick = async (toggleId: string, label: string, age: string, raw: string) => {
+      const toggle = panel.getByTestId(toggleId);
+      await toggle.click();
+      await expect(toggle).toHaveText(label);
+      const before = await panel.locator(age).first().textContent();
+      await page.clock.fastForward('01:00:00');
+      // The aged text proves the tick patched the panel.
+      await expect(panel.locator(age).first()).not.toHaveText(before!);
+      await expect(toggle).toHaveText(label);
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel.locator(raw)).toBeVisible();
+    };
+
+    await expandedSurvivesTick('health-fold-toggle', 'fold routine cycles', '.hp-for', '.hp-raw');
+    await panel.locator('[data-testid="detail-tab"][data-tab="history"]').click();
+    await expandedSurvivesTick('audit-fold-toggle', 'fold routine outcomes', '.ar-time', '.ap-raw');
   });
 });
