@@ -5149,33 +5149,40 @@ describe('pushesFrom', () => {
     assert.equal(h.pushAnswer(got[0], {}, h.newestDeploys(got[0].items)).key, 'live');
   });
 
-  test('a retry in flight after a failure stays with its push', () => {
-    const got = h.pushesFrom(
-      [
-        ev(1, 'web', S.FAILED, { changed_files: ['web/docker-compose.yml'] }),
-        ev(2, 'web', S.DEPLOYING, { head: 'bbb', changed_files: ['web/docker-compose.yml'] }),
-      ],
-      'nas',
-      {},
-    );
-    assert.deepEqual(shape(got), [['nas:aaa', 'push', ['web:deploying']]]);
+  test('a deploy in flight under a later head is a push of its own until its commit is known', () => {
+    const files = { changed_files: ['web/docker-compose.yml'] };
+    const flying = [
+      ev(1, 'web', S.FAILED, { commit: 'c1', ...files }),
+      ev(2, 'web', S.DEPLOYING, { head: 'bbb', ...files }),
+    ];
+    assert.deepEqual(shape(h.pushesFrom(flying, 'nas', {})), [
+      ['nas:bbb', 'push', ['web:deploying']],
+      ['nas:aaa', 'push', ['web:failed']],
+    ]);
+    const fixed = flying.concat(ev(3, 'web', S.SUCCESS, { commit: 'c2', head: 'bbb' }));
+    assert.deepEqual(shape(h.pushesFrom(fixed, 'nas', {})), [
+      ['nas:bbb', 'push', ['web:success']],
+      ['nas:aaa', 'push', ['web:failed']],
+    ]);
+    const retried = flying.concat(ev(3, 'web', S.SUCCESS, { commit: 'c1', head: 'bbb' }));
+    assert.deepEqual(shape(h.pushesFrom(retried, 'nas', {})), [
+      ['nas:aaa', 'push', ['web:success']],
+    ]);
   });
 
-  test('a later deploy of other files is a new push', () => {
+  test('entries of the same instant are ordered by event id as a number, newest first', () => {
     const got = h.pushesFrom(
       [
-        ev(1, 'web', S.FAILED, { changed_files: ['a'] }),
-        ev(2, 'web', S.DEPLOYING, { head: 'bbb', changed_files: ['b'] }),
-        ev(3, 'db', S.FAILED),
-        ev(4, 'db', S.DEPLOYING, { head: 'bbb' }),
+        ev(9, 'old', S.REMOVED, { timestamp: at(1) }),
+        ev(10, 'gone', S.REMOVED, { timestamp: at(1) }),
       ],
       'nas',
       {},
     );
-    assert.deepEqual(shape(got), [
-      ['nas:bbb', 'push', ['db:deploying', 'web:deploying']],
-      ['nas:aaa', 'push', ['db:failed', 'web:failed']],
-    ]);
+    assert.deepEqual(
+      got.map((e) => e.id),
+      ['nas:e10', 'nas:e9'],
+    );
   });
 
   test('a failure followed by a newer commit keeps its failure', () => {
