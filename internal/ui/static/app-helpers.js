@@ -2735,6 +2735,108 @@ function activeNotice(due) {
   );
 }
 
+const DEVIATION_WORDS = Object.freeze({
+  image: 'other image',
+  build: 'same tag, other build',
+  settings: 'other settings',
+  limits: 'limits changed',
+  networks: 'networks changed',
+  missing: 'missing',
+  extra: 'not in the deploy',
+  count: 'other number',
+});
+
+const COMPARE_TONES = Object.freeze({
+  same: 'ok',
+  waiting: 'warn',
+  different: 'accent',
+  'last known': 'muted',
+});
+
+// Words that explain themselves better than the compare word does.
+const COMPARE_HINTS = Object.freeze({
+  deploying: 'Being deployed right now, not compared meanwhile.',
+  'never deployed': 'The next run deploys it.',
+  parked: 'Nothing is asked for, nothing runs.',
+  stopped: 'Nothing runs, so nothing is compared.',
+  'last known': 'This is what its host reported last.',
+});
+
+// A lost or parked stack has nothing pending to speak of, whatever it still differs in.
+function compareHint(state, canDiff) {
+  if (canDiff && state.compare === 'different') return 'Changed on the host.';
+  if (canDiff && state.compare === 'waiting') return 'Not applied yet.';
+  if (COMPARE_HINTS[state.word]) return COMPARE_HINTS[state.word];
+  if (state.compare === 'waiting') return 'The last deploy did not bring it live.';
+  return 'Nothing differs.';
+}
+
+const BUILD_SEPARATOR = ', build ';
+
+// An empty `new` is a removed service: Git asks for no version of it.
+function askedVersion(entry, service, running) {
+  const bySvc = function (i) {
+    return i.service === service;
+  };
+  const change = ((entry.pending_change && entry.pending_change.image_changes) || []).find(bySvc);
+  if (change) return shortImageTag(change.new);
+  const moved = ((entry.deviation && entry.deviation.items) || []).find(function (i) {
+    return bySvc(i) && (i.kind === 'image' || i.kind === 'build');
+  });
+  // A `build` item reads "<image>, build <id>" (internal/deviation).
+  return moved ? shortImageTag(moved.deployed.split(BUILD_SEPARATOR)[0]) : running;
+}
+
+// A changed service that is not running (`missing`) still counts into the total.
+function changedNote(entry, services) {
+  const names = new Set(
+    services.concat(entry.deviation.items).map(function (s) {
+      return s.name || s.service;
+    }),
+  );
+  return deviationServices(entry) + ' of ' + names.size + ' changed on the host';
+}
+
+function runningSide(entry, health) {
+  const services = (health && health.services) || [];
+  const n = services.length;
+  if (!n || stateHealth(health) === HEALTH.STOPPED)
+    return { version: '', more: 0, note: 'nothing' };
+  let note = n === 1 ? '1 container' : n + ' containers';
+  if (hasDeviation(entry)) note = changedNote(entry, services);
+  return { version: shortImageTag(services[0].image), more: n - 1, note: note };
+}
+
+function askedSide(entry, word, services) {
+  const lead = services[0] || { name: '', image: '' };
+  const commit =
+    (entry.held && entry.held.commit) ||
+    (entry.pending_change && entry.pending_change.commit) ||
+    entry.last_commit;
+  const version = askedVersion(entry, lead.name, shortImageTag(lead.image));
+  let note = '';
+  if (word === 'parked') note = 'nothing: parked in Git';
+  else if (word === 'never deployed') note = 'this stack, not deployed yet';
+  else if (!commit && !version) note = 'nothing yet';
+  const more = Math.max(services.length - 1, 0);
+  return { version: version, more: more, sha: shortSHA(commit), note: note };
+}
+
+// Git against what runs; c is stackState's input, state its result.
+function gitRunningFact(c, state) {
+  const entry = c.entry;
+  const services = (c.health && c.health.services) || [];
+  const canDiff = hasDeviation(entry) || !!entry.pending_change;
+  return {
+    word: state.compare,
+    tone: COMPARE_TONES[state.compare],
+    git: askedSide(entry, state.word, services),
+    runs: runningSide(entry, c.health),
+    hint: compareHint(state, canDiff),
+    canDiff: canDiff,
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
@@ -2838,6 +2940,8 @@ if (typeof module !== 'undefined' && module.exports) {
     stackState,
     stackStory,
     deviationServices,
+    DEVIATION_WORDS,
+    gitRunningFact,
     rosterAttentionRank,
     rosterOrdered,
     rosterMatchesQuery,

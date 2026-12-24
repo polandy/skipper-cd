@@ -4286,3 +4286,243 @@ describe('stackStory', () => {
     assert.equal(h.deviationServices({ deviation: deviates(...ten) }), 10);
   });
 });
+
+describe('gitRunningFact', () => {
+  const sha = (c) => c.repeat(40);
+  const app = { name: 'app', image: 'ghcr.io/x/app:1.22.3' };
+  const three = [app, { name: 'db', image: 'postgres:16' }, { name: 'redis', image: 'redis:7' }];
+  const base = { name: 'web', last_status: 'success', last_commit: sha('a') };
+  const fact = (entry, c) => {
+    const input = {
+      entry,
+      health: { status: 'healthy', services: [app] },
+      autosyncOn: true,
+      nowMs: NOW,
+      ...c,
+    };
+    return h.gitRunningFact(input, h.stackState(input, testFmt));
+  };
+  const git = (extra) => ({ version: '1.22.3', more: 0, sha: 'aaaaaaa', note: '', ...extra });
+  const runs = (extra) => ({ version: '1.22.3', more: 0, note: '1 container', ...extra });
+  const want = (word, tone, hint, extra) => ({
+    word,
+    tone,
+    git: git(),
+    runs: runs(),
+    hint,
+    canDiff: false,
+    ...extra,
+  });
+  const item = (service, kind = 'image') => ({
+    service,
+    kind,
+    deployed: 'ghcr.io/x/app:1.22.2',
+    running: 'ghcr.io/x/app:1.22.3',
+  });
+  const pending = (changes) => ({ kind: 'paused', commit: sha('b'), image_changes: changes });
+  const bump = [{ service: 'app', old: 'ghcr.io/x/app:1.22.3', new: 'ghcr.io/x/app:1.23.0' }];
+
+  test('healthy and same', () => {
+    assert.deepStrictEqual(fact(base), want('same', 'ok', 'Nothing differs.'));
+  });
+
+  test('paused with a pending change: what the change asks for', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, pending_change: pending(bump) }, { autosyncOn: false }),
+      want('waiting', 'warn', 'Not applied yet.', {
+        git: git({ version: '1.23.0', sha: 'bbbbbbb' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('a removed lead service asks for no version', () => {
+    const gone = [{ service: 'app', old: 'ghcr.io/x/app:1.22.3', new: '' }];
+    assert.deepStrictEqual(
+      fact({ ...base, pending_change: pending(gone) }).git,
+      git({ version: '', sha: 'bbbbbbb' }),
+    );
+  });
+
+  test('held: the commit of the held change', () => {
+    const held = { status: 'failed', since: ago(1), commit: sha('c') };
+    assert.deepStrictEqual(
+      fact({ ...base, last_status: 'failed', held, pending_change: pending([]) }),
+      want('waiting', 'warn', 'Not applied yet.', {
+        git: git({ sha: 'ccccccc' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('held without a commit falls back to the pending one', () => {
+    const held = { status: 'failed', since: ago(1) };
+    assert.equal(fact({ ...base, held, pending_change: pending([]) }).git.sha, 'bbbbbbb');
+  });
+
+  for (const kind of ['image', 'build']) {
+    test(`a deviation of kind ${kind} on the lead: Git asks for the deployed version`, () => {
+      assert.deepStrictEqual(
+        fact({ ...base, deviation: { items: [item('app', kind)] } }),
+        want('different', 'accent', 'Changed on the host.', {
+          git: git({ version: '1.22.2' }),
+          runs: runs({ note: '1 of 1 changed on the host' }),
+          canDiff: true,
+        }),
+      );
+    });
+  }
+
+  test('a deviation on another service only keeps the lead version', () => {
+    assert.deepStrictEqual(
+      fact(
+        { ...base, deviation: { items: [item('db')] } },
+        { health: { status: 'healthy', services: three } },
+      ),
+      want('different', 'accent', 'Changed on the host.', {
+        git: git({ more: 2 }),
+        runs: runs({ more: 2, note: '1 of 3 changed on the host' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('a changed service that is not running counts into the total', () => {
+    const items = [item('db', 'missing'), item('redis', 'missing')];
+    assert.equal(fact({ ...base, deviation: { items } }).runs.note, '2 of 3 changed on the host');
+  });
+
+  test('deviation and pending change together are different', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, deviation: { items: [item('app')] }, pending_change: pending(bump) }),
+      want('different', 'accent', 'Changed on the host.', {
+        git: git({ version: '1.23.0', sha: 'bbbbbbb' }),
+        runs: runs({ note: '1 of 1 changed on the host' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('deploying', () => {
+    assert.deepStrictEqual(
+      fact(base, { deploying: true }),
+      want('waiting', 'warn', 'Being deployed right now, not compared meanwhile.'),
+    );
+  });
+
+  test('never deployed', () => {
+    assert.deepStrictEqual(
+      fact({ name: 'web' }, { health: null }),
+      want('waiting', 'warn', 'The next run deploys it.', {
+        git: { version: '', more: 0, sha: '', note: 'this stack, not deployed yet' },
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('parked', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, disabled: true }, { health: null }),
+      want('same', 'ok', 'Nothing is asked for, nothing runs.', {
+        git: git({ version: '', note: 'nothing: parked in Git' }),
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('stopped: no version and no count is claimed as running', () => {
+    assert.deepStrictEqual(
+      fact(base, { health: { status: 'stopped', services: [app] } }),
+      want('same', 'ok', 'Nothing runs, so nothing is compared.', {
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('a resting on-demand stack counts as running', () => {
+    const health = { status: 'stopped', services: [{ ...app, on_demand: true }] };
+    assert.deepStrictEqual(fact(base, { health }).runs, runs());
+  });
+
+  for (const [name, ref, shown] of [
+    ['tagged', 'ghcr.io/x/app:1.22.2', '1.22.2'],
+    ['untagged', 'ghcr.io/x/app', 'ghcr.io/x/app'],
+  ]) {
+    test(`a build deviation on a ${name} image: Git asks for no image ID`, () => {
+      const deviation = {
+        items: [{ ...item('app', 'build'), deployed: `${ref}, build 0123456789ab` }],
+      };
+      assert.equal(fact({ ...base, deviation }).git.version, shown);
+    });
+  }
+
+  test('a lost host with a deviation says what the host reported', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, deviation: { items: [item('app')] } }, { hostLost: true }),
+      want('last known', 'muted', 'This is what its host reported last.', {
+        git: git({ version: '1.22.2' }),
+        runs: runs({ note: '1 of 1 changed on the host' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('a parked stack with a deviation has nothing to apply', () => {
+    const entry = { ...base, disabled: true, deviation: { items: [item('app')] } };
+    assert.equal(fact(entry).hint, 'Nothing is asked for, nothing runs.');
+  });
+
+  test('last known', () => {
+    assert.deepStrictEqual(
+      fact(base, { hostLost: true }),
+      want('last known', 'muted', 'This is what its host reported last.'),
+    );
+  });
+
+  test('last deploy failed without a hold', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, last_status: 'failed' }),
+      want('waiting', 'warn', 'The last deploy did not bring it live.'),
+    );
+  });
+
+  test('no health', () => {
+    assert.deepStrictEqual(
+      fact(base, { health: null }),
+      want('same', 'ok', 'Nothing differs.', {
+        git: git({ version: '' }),
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('neither a commit nor a version: nothing yet', () => {
+    assert.equal(
+      fact({ name: 'web', last_status: 'success' }, { health: null }).git.note,
+      'nothing yet',
+    );
+  });
+
+  test('several containers without a deviation', () => {
+    const c = { health: { status: 'healthy', services: three } };
+    assert.equal(fact(base, c).runs.note, '3 containers');
+  });
+
+  test('empty new fields read like an entry without them', () => {
+    assert.deepStrictEqual(fact({ ...base, deviation: { items: [] } }), fact(base));
+  });
+});
+
+test('DEVIATION_WORDS has exactly the eight kinds', () => {
+  assert.ok(Object.isFrozen(h.DEVIATION_WORDS));
+  assert.deepStrictEqual(h.DEVIATION_WORDS, {
+    image: 'other image',
+    build: 'same tag, other build',
+    settings: 'other settings',
+    limits: 'limits changed',
+    networks: 'networks changed',
+    missing: 'missing',
+    extra: 'not in the deploy',
+    count: 'other number',
+  });
+});

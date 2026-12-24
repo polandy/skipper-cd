@@ -2615,6 +2615,27 @@
   .dp-fv .tag-delta, .dp-fv .tag-delta .td-val { flex-wrap: wrap; max-width: 100%; }
   .dp-fv .td-svc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .dp-fact-wide { grid-column: 1 / -1; }
+  /* "Git and running": fixed shape, so a changing word or value moves nothing. Two columns of four; the whole row on a phone. */
+  .git-running { grid-column: span 2; display: flex; flex-direction: column; gap: var(--sp-2); }
+  .gr-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+  .gr-head .eyebrow { margin-bottom: 0; }
+  .gr-word { display: flex; justify-content: flex-end; min-width: 12ch; }
+  .gr-row { display: grid; grid-template-columns: 10ch minmax(0, 1fr); align-items: center; gap: var(--sp-3); min-height: 24px; font-size: var(--fs-sm); white-space: nowrap; }
+  .gr-label { color: var(--text-secondary); }
+  .gr-value { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+  .gr-value .tag-delta { min-width: 0; padding-inline: var(--sp-2); }
+  .gr-value .td-val, .gr-value .td-svc, .gr-value .td-cur, .gr-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* The note takes what is left; in the chip the service name gives way before the version. */
+  .gr-value .gr-note { flex: 1 1 0; }
+  .gr-value .td-svc { flex-shrink: 100; }
+  .gr-value .ver-count, .gr-sha { flex: none; }
+  .gr-sha { font-family: var(--font-mono); color: var(--text-secondary); }
+  .gr-note { color: var(--text-secondary); }
+  .gr-next { display: flex; align-items: center; min-height: 40px; font-size: var(--fs-sm); line-height: var(--lh-tight); color: var(--text-secondary); }
+  .badge[data-tone="ok"] { color: var(--success-text); }
+  .badge[data-tone="warn"] { color: var(--queued-text); }
+  .badge[data-tone="accent"] { color: var(--accent-text); }
+  .badge[data-tone="muted"] { color: var(--text-muted); }
   .dp-fact-wide .dp-subject { white-space: normal; overflow-wrap: anywhere; }
   .dp-sha { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-secondary); }
   .dp-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }

@@ -1,5 +1,6 @@
 // Unit layer for app-render.js: `node --test` (`make ui-unit`). Not embedded or served.
 const test = require('node:test');
+const { describe } = test;
 const assert = require('node:assert/strict');
 const r = require('./app-render.js');
 const {
@@ -2687,4 +2688,96 @@ test('rosterStatusHTML marks the last success of an unhealthy stack', () => {
   assert.equal(r.rosterStatusHTML(entry, false, 'starting'), r.badgeHTML('success'));
   assert.equal(r.rosterStatusHTML(entry, false), r.badgeHTML('success'));
   assert.equal(r.rosterStatusHTML(entry, true, 'unhealthy'), r.badgeHTML('deploying'));
+});
+
+describe('gitRunningFactHTML', () => {
+  const fact = (extra) => ({
+    word: 'same',
+    tone: 'ok',
+    git: { version: '1.22.3', more: 0, sha: 'aaaaaaa', note: '' },
+    runs: { version: '1.22.3', more: 0, note: '1 container' },
+    hint: 'Nothing differs.',
+    canDiff: false,
+    ...extra,
+  });
+  const chip = (verb, version) =>
+    `<span class="tag-delta" role="img" aria-label="server ${verb} ${version}" title="server ${version}">` +
+    `<span class="td-svc">server</span><span class="td-val"><span class="td-cur">${version}</span></span></span>`;
+  const row = (label, body) =>
+    `<div class="gr-row"><span class="gr-label">${label}</span><span class="gr-value">${body}</span></div>`;
+
+  test('same: word, both rows and the hint, no button', () => {
+    assert.equal(
+      r.gitRunningFactHTML(fact(), { diff: true, service: 'server' }),
+      '<div class="dp-fact git-running" data-testid="git-running" data-compare="same">' +
+        '<div class="gr-head"><span class="eyebrow">Git and running</span>' +
+        '<span class="gr-word"><span class="badge" data-tone="ok" data-testid="git-running-word">same</span></span></div>' +
+        row('Git asks for', chip('asked for', '1.22.3') + '<span class="gr-sha">aaaaaaa</span>') +
+        row(
+          'Runs',
+          chip('running', '1.22.3') +
+            '<span class="gr-note" data-taptip title="1 container">1 container</span>',
+        ) +
+        '<div class="gr-next" data-testid="git-running-next"><span class="gr-hint">Nothing differs.</span></div>' +
+        '</div>',
+    );
+  });
+
+  test('canDiff with opts.diff is a button, without it the hint', () => {
+    const f = fact({ canDiff: true, hint: 'Not applied yet.' });
+    const withButton = r.gitRunningFactHTML(f, { diff: true });
+    assert.match(
+      withButton,
+      /data-testid="git-running-next"><button type="button" class="btn" data-variant="secondary" data-size="sm" data-testid="git-running-diff"><span class="btn-lbl">See the difference<\/span><\/button>/,
+    );
+    assert.doesNotMatch(withButton, /Not applied yet/);
+    const without = r.gitRunningFactHTML(f);
+    assert.match(without, /class="gr-hint">Not applied yet\.</);
+    assert.doesNotMatch(without, /<button/);
+  });
+
+  test('a note replaces the Git row; no version draws no chip', () => {
+    const html = r.gitRunningFactHTML(
+      fact({
+        git: { version: '', more: 0, sha: 'aaaaaaa', note: 'nothing: parked in Git' },
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+    assert.match(
+      html,
+      /Git asks for<\/span><span class="gr-value"><span class="gr-note" data-taptip title="nothing: parked in Git">/,
+    );
+    assert.match(
+      html,
+      /Runs<\/span><span class="gr-value"><span class="gr-note" data-taptip title="nothing">/,
+    );
+    assert.doesNotMatch(html, /tag-delta|aaaaaaa/);
+  });
+
+  test('a version without a commit draws no empty commit', () => {
+    const html = r.gitRunningFactHTML(
+      fact({ git: { version: '1.0', more: 0, sha: '', note: '' } }),
+    );
+    assert.doesNotMatch(html, /gr-sha/);
+    assert.match(html, /aria-label="asked for 1\.0"/);
+  });
+
+  test('10 further services read +10', () => {
+    const f = fact({
+      git: { version: '1', more: 10, sha: 'aaaaaaa', note: '' },
+      runs: { version: '1', more: 10, note: '11 containers' },
+    });
+    assert.equal(r.gitRunningFactHTML(f).match(/<span class="ver-count">\+10<\/span>/g).length, 2);
+  });
+
+  test('a service name and a version are escaped', () => {
+    const f = fact({
+      git: { version: '<v>', more: 0, sha: '', note: '' },
+      runs: { version: '<v>', more: 0, note: '1 container' },
+    });
+    const html = r.gitRunningFactHTML(f, { service: '<s>' });
+    assert.doesNotMatch(html, /<v>|<s>[^<]/);
+    assert.match(html, /<span class="td-svc">&lt;s&gt;<\/span>/);
+    assert.match(html, /<span class="td-cur">&lt;v&gt;<\/span>/);
+  });
 });
