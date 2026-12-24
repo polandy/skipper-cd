@@ -1,7 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
+import type { Skipper } from '../fixtures/harness';
 
-// Maske BJ: grouping in the Stacks view (UBJ1-UBJ18). See docs/dev/e2e-tests.md §4.63.
+// Maske BJ: grouping in the Stacks view (UBJ1-UBJ24). See docs/dev/e2e-tests.md §4.63.
 
 const done = (name: string) => ({ name, last_status: 'success' });
 
@@ -276,3 +277,110 @@ test('UBJ18: Show in Stacks unfolds the group of its target', async ({ page, ski
   await expect(row(page, 'api')).toBeVisible();
   await expect(row(page, 'api')).toHaveClass(/\bjump-target\b/);
 });
+
+/** rebuilt marks a row and waits for a 'stacks' snapshot to replace it. */
+async function rebuilt(page: Page, skipper: Skipper) {
+  await row(page, 'web').evaluate((e) => ((e as HTMLElement).dataset.before = '1'));
+  skipper.setStackImage('api', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(page.locator('[data-testid="roster-row"][data-before]')).toHaveCount(0);
+}
+
+test('UBJ19: a focused heading keeps the focus across peers and stacks snapshots', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'need').focus();
+  skipper.dropPeer('host-b');
+  await expect(row(page, 'gitea')).toHaveClass(/\bpeer-stale\b/);
+  await expect(head(page, 'need')).toBeFocused();
+  await rebuilt(page, skipper);
+  await expect(head(page, 'need')).toBeFocused();
+});
+
+test('UBJ20: a focused row that a snapshot moves into a folded group leaves the focus on its heading', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'healthy').click();
+  await row(page, 'web').locator('.row-toggle').focus();
+  skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'healthy' }]);
+  await expect(row(page, 'web').getByTestId('stack-state')).toHaveText('healthy');
+  await rebuilt(page, skipper);
+  await expect(row(page, 'web')).toHaveCount(0);
+  await expect(head(page, 'healthy')).toBeFocused();
+});
+
+test('UBJ21: Escape that folds the focused row away leaves the focus on its heading', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'healthy').click();
+  await chip(page, 'ok').click();
+  await row(page, 'api').locator('.row-toggle').focus();
+  await page.keyboard.press('Escape');
+  await expect(row(page, 'api')).toHaveCount(0);
+  await expect(head(page, 'healthy')).toBeFocused();
+});
+
+test.describe('with a peer update', () => {
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: {
+              roster: [done('gitea')],
+              updates: { stacks: { gitea: { gitea: { running: '1.21', latest: '1.22', level: 'minor' } } } },
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  test('UBJ22: the update badge counts a folded row', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
+    await expect(page.getByTestId('update-badge-count')).toHaveText('1');
+    await head(page, 'healthy').click();
+    await expect(row(page, 'gitea')).toHaveCount(0);
+    await expect(page.getByTestId('update-badge-count')).toHaveText('1');
+  });
+});
+
+test('UBJ23: a jump that lifts the host filter unfolds the group of its target', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'need').click();
+  await page.getByTestId('hosts-btn').click();
+  await expect(page.getByTestId('hosts-drawer')).toHaveAttribute('data-settled', 'true');
+  await page.locator('[data-testid="host-row"][data-host="host-a"]').click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('health-beacon').click();
+  await page.locator('.beacon-item[data-stack="web"]').click();
+  await expect(row(page, 'web')).toBeVisible();
+  await expect(row(page, 'web')).toHaveClass(/\bjump-target\b/);
+});
+
+test.describe('with a held hook', () => {
+  const HELD = `stacks:
+  web:
+    hooks:
+      pre_deploy:
+        - 'while [ ! -f "$SKIPPER_E2E_HOOK_HOLD" ]; do sleep 0.05; done'
+`;
+  test.use({ startOptions: { stacks: ['web'], discovery: { repoConfig: HELD }, readiness: 'listening' } });
+
+  test('UBJ24: folding a group closes the hook log opened from its row', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
+    const log = row(page, 'web').locator('.hook-log-btn');
+    await log.click();
+    await expect(page.locator('#roster-list .clog-panel')).toBeVisible();
+    await heads(page).first().click();
+    await expect(row(page, 'web')).toHaveCount(0);
+    await heads(page).first().click();
+    // A log left open would be closed, not opened, by this click.
+    await log.click();
+    await expect(page.locator('#roster-list .clog-panel')).toBeVisible();
+    skipper.releaseHook();
+  });
+});
+
