@@ -414,6 +414,37 @@ func TestRollout_SecondCanaryFailureInARowRestoresNothing(t *testing.T) {
 	assertRestoreUps(t, env.docker.restoreUps())
 }
 
+// A successful restore leaves the base version running, so the next canary failure has nothing to restore.
+func TestRollout_CanaryFailureAfterARestoreRestoresNothing(t *testing.T) {
+	for _, policy := range []config.RollbackPolicy{config.RollbackAlways, config.RollbackPatchOnly, config.RollbackNever} {
+		t.Run(string(policy), func(t *testing.T) {
+			env := newFailedRolloutEnv(t, restoreBaseCompose, restoreNewCompose, map[string]string{"web": "old-web", "db": "old-db"})
+			env.docker.recreates = map[string]bool{"db": true, "cache": true}
+			env.run.commit = "new-1"
+			if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
+				t.Fatalf("setup: err = %v, want ErrRolledBack", err)
+			}
+			restored := []string{"up -d --remove-orphans --no-deps -- db"}
+			assertRestoreUps(t, env.docker.restoreUps(), restored...)
+
+			writeFile(t, env.run.composePath, restoreBaseCompose)
+			env.docker.recreates = nil
+			env.run.commit = "new-2"
+			env.run.stack.Rollback = rollbackPolicy(policy)
+			err := env.rollout(t)
+
+			if got := failureStatus(err); got != events.StatusRolledBack || errors.Is(err, errRestoreSkipped) {
+				t.Fatalf("status = %q, err = %v, want rolled_back", got, err)
+			}
+			assertRestoreUps(t, env.docker.restoreUps(), restored...)
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": "restored-db"})
+			if got, want := env.state.PossiblyRunning["app"], []string{"base-sha"}; !slices.Equal(got, want) {
+				t.Errorf("possibly running = %v, want %v as the restore left it", got, want)
+			}
+		})
+	}
+}
+
 // Without a listing nothing proves which containers changed: the whole stack is restored, or every candidate named.
 func TestRollout_FirstCanaryFailureWithUnreadableContainers(t *testing.T) {
 	t.Run("restores the whole stack", func(t *testing.T) {
