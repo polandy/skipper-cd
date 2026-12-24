@@ -375,3 +375,57 @@ test.describe('on a phone', () => {
     await expect(page.locator('html')).toHaveClass(/\blight\b/);
   });
 });
+
+test.describe('every header control lit', () => {
+  const digest = `sha256:${'a'.repeat(64)}`;
+  test.use({
+    startOptions: {
+      stacks: ['api', 'web', 'old'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      peers: [{ name: 'host-b' }, { name: 'host-c', reachable: false }],
+      initialCompose: { old: 'services:\n  app:\n    image: {{registry}}/old:1.0.0\n' },
+      initialHealth: {
+        web: RESTARTING,
+        old: [{ Service: 'app', Name: 'old-app-1', Image: '{{registry}}/old:1.0.0', State: 'running', Health: 'healthy' }],
+      },
+      updateCheck: { tags: { old: ['1.0.0', '1.1.0'] }, digest },
+    },
+  });
+
+  // The logo counts as overlapped when a control starts left of its right edge.
+  const headerFit = (page: Page) =>
+    page.evaluate(() => {
+      const logo = document.querySelector('header .brand-icon')!.getBoundingClientRect();
+      const controls = [...document.querySelectorAll('header .status-area > *, header #view-switch')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+      const root = document.documentElement;
+      return {
+        page: root.scrollWidth - root.clientWidth,
+        covered: logo.width > 0 && controls.some((box) => box.left < logo.right - 0.5),
+      };
+    });
+
+  test('UBK23: the four view buttons fit the header at every width', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    expect(await skipper.postAutosync('api', false)).toBe(200);
+    skipper.setStackImage('api', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.getByTestId('pending-pill')).toBeVisible();
+    skipper.hold();
+    skipper.setStackImage('old', '1.0.1');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.getByTestId('deploy-count')).toHaveText('+1');
+    await expect(page.getByTestId('health-beacon')).toBeVisible();
+    await expect(page.getByTestId('update-badge')).toBeVisible();
+    await expect(page.getByTestId('hosts-btn')).toBeVisible();
+
+    for (const width of [320, 359, 360, 375, 390, 412, 440, 500, 701, 744, 834, 1001, 1100, 1194]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => headerFit(page), `at ${width}`).toEqual({ page: 0, covered: false });
+    }
+    skipper.release();
+  });
+});
