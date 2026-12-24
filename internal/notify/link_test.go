@@ -179,6 +179,28 @@ func TestDigest_HasNoLink(t *testing.T) {
 	}
 }
 
+func TestDigest_SingleSuccessKeepsTheLink(t *testing.T) {
+	doer := &fakeDoer{}
+	n, err := New([]config.NotificationTarget{{Format: config.NotifyFormatNtfy, URL: "https://ntfy.example/skipper", On: []string{config.NotifyOnSuccess}}}, doer, 0, testUIURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	n.handle(context.Background(), success("web"))
+	if doer.count() != 0 {
+		t.Fatalf("deliveries before the run ended = %d, want the success held for the digest", doer.count())
+	}
+	n.flushDigest(context.Background(), digestEnd)
+
+	if doer.count() != 1 {
+		t.Fatalf("deliveries = %d, want 1", doer.count())
+	}
+	want := "view, Open in skipper, https://skipper.example.org/#stacks/web, clear=false"
+	if got := doer.reqs[0].Header.Get("Actions"); got != want {
+		t.Errorf("Actions = %q, want %q", got, want)
+	}
+}
+
 func TestNtfyDeploy_RemovedStackHasNoLink(t *testing.T) {
 	ev := events.DeployEvent{Stack: "old-blog", Status: events.StatusRemoved}
 	req := ntfyRequest(t, ntfyFormatter{url: "https://ntfy.example/skipper", uiURL: testUIURL}, ev)

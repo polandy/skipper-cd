@@ -18,7 +18,7 @@ func TestLoad_UIURL(t *testing.T) {
 		{name: "only a slash", value: "/", wantErr: notAbsolute("/")},
 		{name: "ftp", value: "ftp://skipper.example.org", wantErr: notAbsolute("ftp://skipper.example.org")},
 		{name: "no host", value: "https://:8080", wantErr: notAbsolute("https://:8080")},
-		{name: "scheme only", value: "https://", wantErr: notAbsolute("https:")},
+		{name: "scheme only", value: "https://", wantErr: notAbsolute("https://")},
 		{name: "query", value: "https://host?a=1", wantErr: notAbsolute("https://host?a=1")},
 		{name: "empty query", value: "https://host?", wantErr: notAbsolute("https://host?")},
 		{name: "fragment", value: "https://host/#x", wantErr: notAbsolute("https://host/#x")},
