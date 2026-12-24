@@ -245,3 +245,7 @@ func argPresent(argv []string, want string) bool {
 	}
 	return false
 }
+
+func newCheckoutWithRunner(r outputRunner, dir string) *Checkout {
+	return &Checkout{runner: r, dir: dir}
+}

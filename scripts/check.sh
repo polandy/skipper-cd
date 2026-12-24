@@ -24,7 +24,7 @@ step() {
 # gofmt -l exits 0 on unformatted files, so the list itself is the result.
 gofmt_clean() {
 	local files
-	files=$(gofmt -l cmd internal e2e) || return
+	files=$(gofmt -l cmd internal scripts e2e) || return
 	[[ -z $files ]] || {
 		printf 'not formatted, run gofmt -w on:\n%s\n' "$files"
 		return 1
@@ -66,6 +66,7 @@ run_checks() {
 	step doc-links make -s check-doc-links
 	step docs-sync make -s check-docs-sync
 	step test-first make -s check-test-first
+	step dead-code make -s check-dead-code
 	step test go_pkgs test
 	if ui_changed; then
 		for target in ui-fmt ui-lint ui-unit e2e-ui-lint; do

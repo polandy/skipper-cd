@@ -31,7 +31,7 @@ make docker-build    # NOT in `make ci` — see below
 
 `make check` (`scripts/check.sh`) runs every fast check before a push. Each step prints one `ok` or `FAIL` line, a failing step also its full output, and the run goes on to the next step. It exits 1 when any step failed.
 
-The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `backup-hook`, `host-colors`, `playwright-pin`, `ci-ui`, `ci-reuse`, `check-gate`, `ui-tokens`, `doc-links`, `docs-sync`, `test-first`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/` (a rename counts with its old and its new path); otherwise the run prints one `skip ui` line. The last line names what only CI runs.
+The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `backup-hook`, `host-colors`, `playwright-pin`, `ci-ui`, `ci-reuse`, `check-gate`, `ui-tokens`, `doc-links`, `docs-sync`, `test-first`, `dead-code`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/` (a rename counts with its old and its new path); otherwise the run prints one `skip ui` line. The last line names what only CI runs.
 
 `make check-gate` runs the script's self-test (`scripts/check.sh --self-test`) and its tests (`scripts/check.test.mjs`). It is part of `make test` and of the `test` CI job; `scripts/ci-gate-guard.test.mjs` (`make check-ci-reuse`, in the `ui-unit` job) fails if the `test` job drops it.
 
@@ -104,6 +104,17 @@ The accepted risk: the second run on an identical tree is gone, so a test that f
 - docs duty: a changed code path listed in `docs/dev/docs-duty.json` (tests excluded) comes with a change to one of its mapped documents, or the PR body has a `Docs-Unchanged: <reason>` line. Add a rule there when a new document starts describing a code area.
 
 Bot PRs (Dependabot, release-please) are exempt. With no PR yet the local target passes; the rules have unit tests in `scripts/check-pr.test.mjs`.
+
+## Dead-code check
+
+`make check-dead-code` (part of `make test`, `make check` and the `test` CI job) fails on code that only tests, or nothing, still use. Delete it; a test-only helper belongs in a `_test.go` file.
+
+Both checkers are the repo's own and need no dependency beyond `go` and `node`. golangci-lint's `unused` skips exported names, counts a test as a use and does not run in `make test`.
+
+- Go (`scripts/deadcode`): every package-level function, method, type, constant and variable must be reachable from a `main` or an `init`; a `var _` assertion that calls nothing keeps nothing alive. A method whose name any interface in the build declares counts as used with its type. Struct fields are not checked.
+- UI (`scripts/check-dead-js.mjs`): every function declaration and top-level binding in `app-*.js` and `sw.js` must be named by a UI script; the `module.exports` block for the unit tests does not count. A function that only names itself, or two that only name each other, count as used. Destructured bindings, later names of one `const a, b`, object members and CSS are not checked.
+
+Code that stays on purpose, such as the pieces of a feature that is not wired up yet, gets a line with a reason: `<package>[.<symbol>] <reason>` in `scripts/deadcode.allow`, `<file>:<name> <reason>` in `scripts/dead-js.allow`. A line that no longer keeps anything fails the check, so the change that wires the code removes it.
 
 ## Test-first order check
 

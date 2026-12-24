@@ -666,3 +666,14 @@ func TestWatcher_NilAlerterOnlyRecords(t *testing.T) {
 		t.Fatalf("transitions must still be recorded without targets, got %+v", phases)
 	}
 }
+
+// phases returns a copy of a service's recorded history, newest first.
+func (w *Watcher) phases(stack, svc string) []Phase {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ss := w.state.stacks[stack]
+	if ss == nil {
+		return nil
+	}
+	return append([]Phase(nil), ss.Services[svc]...)
+}
