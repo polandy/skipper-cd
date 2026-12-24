@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P53 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P54 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -421,6 +421,9 @@ UI suite reuses.
   listed too and under `update_check.ignore` of `web`/`app`; the `update`
   payload says `latest: 1.1` and the `stacks` state event names `1.2` under
   `updates.hidden`.
+- **P54 — What an update needs is served**: P31's setup; the `stacks` state
+  event carries `update_notes` for `web`/`app` (`1.1`, `no_notes`) and
+  `GET /api/v1/update-notes/web/app` returns the record.
 - **P47 — A lasting sync outage is notified once, and its end** (ADR-0020): with
   a generic target, the origin is moved away and three webhook runs fail to
   sync; one `"type": "sync"`, `failed: true`, `failures: 3` payload is POSTed.
@@ -3077,6 +3080,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P51** | `TestE2E_NotificationsLinkToTheStack` | `notificationlinks_test.go` |
 | **P52** | `TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices` | `pipeline_test.go` |
 | **P53** | `TestE2E_RollbackPassesTheOverrideFile` | `pipeline_test.go` |
+| **P54** | `TestE2E_UpdateCheckServesUpdateNotes` | `updatecheck_test.go` |
 
 ### 6.2 UI (Playwright)
 

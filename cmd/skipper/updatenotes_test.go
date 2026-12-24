@@ -147,15 +147,6 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-func mustRead(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 func captureLogs(t *testing.T) func() string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -345,6 +336,36 @@ func TestWiring_FailedServiceCheckKeepsItsRecord(t *testing.T) {
 	}
 	if snap.Stacks != nil {
 		t.Errorf("the check's snapshot was changed: %+v", snap.Stacks)
+	}
+}
+
+func TestWiring_FailedCheckKeepsTheRecordOfAnUntaggedImage(t *testing.T) {
+	n := testUpdateNotes(t, map[string]map[string]string{"web": {"app": "nginx@sha256:abc"}})
+	builder := &recordingBuilder{}
+	n.builder = builder
+	if err := n.store.Put(updatenotes.Record{Stack: "web", Service: "app", Running: "latest", Target: "latest"}); err != nil {
+		t.Fatal(err)
+	}
+	snap := &updatecheck.Snapshot{Failed: map[string]map[string]*time.Time{"web": {"app": nil}}}
+
+	n.afterCheck(context.Background(), snap, func() {})
+
+	if len(builder.calls) != 1 || len(builder.calls[0]) != 1 {
+		t.Fatalf("builds = %+v, want one with one target", builder.calls)
+	}
+	if got := builder.calls[0][0]; got.Service != "app" || got.Running != "latest" || got.Target != "latest" {
+		t.Errorf("target = %+v, want app latest rebuilt", got.Update)
+	}
+}
+
+func TestSummary_NamesTheModelNeverItsAddress(t *testing.T) {
+	n := testUpdateNotes(t, nil)
+	n.cfg.UpdateNotes = &config.UpdateNotes{URL: "http://model-host:11434", Model: "gemma"}
+
+	got := n.summary()
+
+	if got == nil || got.Model != "gemma" {
+		t.Errorf("summary = %+v, want model gemma", got)
 	}
 }
 

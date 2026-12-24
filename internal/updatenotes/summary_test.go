@@ -1,6 +1,7 @@
 package updatenotes
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -42,6 +43,25 @@ func TestSummarize_LineCountsStepsDoneNotesAndFlagged(t *testing.T) {
 	}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Summarize = %+v, want %+v", got, want)
+	}
+}
+
+func TestSummary_JSONKeys(t *testing.T) {
+	summary := Summarize([]Record{{
+		Stack: "db", Service: "pg", Target: "17", State: StateTodo, Rule: "r", Line: "l",
+		Steps: []Step{{ID: "a"}}, Done: []string{"a"}, Releases: []ReleaseRef{{Tag: "17", Words: []string{"breaking"}}},
+		Model: "gemma",
+	}}, "gemma")
+
+	got, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `{"stacks":{"db":{"pg":{"target":"17","state":"todo","rule":"r","text":"l",` +
+		`"steps":1,"done":1,"notes":1,"flagged":1,"by_model":true}}},"model":"gemma"}`
+	if string(got) != want {
+		t.Errorf("json = %s, want %s", got, want)
 	}
 }
 
