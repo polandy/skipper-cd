@@ -383,11 +383,11 @@ test('gap, padding and margin after the token marker carry no positive px litera
   assert.deepEqual(bad, []);
 });
 
-test('the row padding is --sp-5 --sp-7 on desktop and --sp-4 --sp-5 on a phone', () => {
+test('a deploy row pads --sp-5 --sp-7, a one-line stack row --sp-4 --sp-7, a two-line row --sp-4 --sp-5', () => {
   const all = stripComments(rawCss);
   const rowRule = (sel) => all.match(new RegExp(`(?:^|\\n)\\s*${sel}\\s*\\{([^}]*)\\}`))[1];
   assert.match(rowRule('\\.event-row'), /padding:\s*var\(--sp-5\) var\(--sp-7\);/);
-  assert.match(rowRule('\\.roster-row'), /padding:\s*var\(--sp-5\) var\(--sp-7\);/);
+  assert.match(rowRule('\\.roster-row'), /padding:\s*var\(--sp-4\) var\(--sp-7\);/);
   assert.match(all, /padding:\s*var\(--sp-4\) var\(--sp-5\);/);
 });
 

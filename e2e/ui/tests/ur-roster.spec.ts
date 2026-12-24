@@ -39,7 +39,7 @@ test('UR1: lists the full set as an aligned table and replaces the deploy table'
 
   const header = page.locator('.roster-list-header');
   await expect(header).toBeVisible();
-  await expect(header.locator('> span')).toHaveText(['Stack', 'Health', 'Version', 'Last deploy']);
+  await expect(header.locator('> span').filter({ visible: true })).toHaveText(['Stack', 'State', 'Health', 'Version', 'Update', 'Last deploy']);
 
   // Order: enabled stacks alphabetically, then the parked one (api, web, wip).
   await expect(rows(page)).toHaveCount(3);
@@ -810,6 +810,7 @@ test.describe('rows of a peer', () => {
     const height = (stack: string) => row(page, stack).evaluate((el: HTMLElement) => el.clientHeight);
     for (const size of [{ width: 1280, height: 900 }, { width: 744, height: 1133 }, { width: 360, height: 800 }]) {
       await page.setViewportSize(size);
+      await expectLayout(page, size.width);
       expect(await height('aa'), `${size.width}px`).toBe(await height('bb'));
     }
   });
@@ -830,6 +831,7 @@ test.describe('rows of a peer', () => {
     ];
     for (const size of sizes) {
       await page.setViewportSize(size);
+      await expectLayout(page, size.width);
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
         const sentence = document.querySelector<HTMLElement>(
@@ -865,6 +867,9 @@ const box = async (target: import('@playwright/test').Locator) => (await target.
 const headerCells = (page: Page) => page.locator('.roster-list-header > span').filter({ visible: true });
 const CELLS = ['.roster-stack', '.roster-host', '.roster-state', '.roster-health', '.col-version', '.roster-update', '.roster-last'];
 const HEADERS = ['Stack', 'Host', 'State', 'Health', 'Version', 'Update', 'Last deploy'];
+// The layout class follows a resize by one event: wait for it before measuring.
+const expectLayout = (page: Page, width: number) =>
+  expect(page.getByTestId('roster-list')).toHaveClass(width < 1000 ? /two-line/ : /^(?!.*two-line)/);
 
 test.describe('seven columns', () => {
   const peer = (name: string) => ({
@@ -890,13 +895,16 @@ test.describe('seven columns', () => {
     await openStacks(page, skipper.baseURL);
     await expect(rows(page)).toHaveCount(3);
     await expect(headerCells(page)).toHaveText(HEADERS);
-    for (const stack of ['a', 'host-c-app']) {
-      for (const [i, cell] of CELLS.entries()) {
-        const head = await box(headerCells(page).nth(i));
-        const own = await box(row(page, stack).locator(cell));
-        expect(Math.abs(own.x - head.x), `${stack} ${HEADERS[i]}`).toBeLessThanOrEqual(1);
-      }
-    }
+    // One in-page read: a peers refresh replaces the peer rows between separate reads.
+    const off = await page.evaluate((cells) => {
+      const x = (el: Element) => el.getBoundingClientRect().x;
+      const heads = [...document.querySelectorAll('.roster-list-header > span')];
+      return ['a', 'host-c-app'].flatMap((stack) =>
+        cells.map((cell, i) => Math.abs(x(document.querySelector(`[data-testid="roster-row"][data-stack="${stack}"] ${cell}`)!) - x(heads[i]))),
+      );
+    }, CELLS);
+    expect(off).toHaveLength(14);
+    expect(Math.max(...off)).toBeLessThanOrEqual(1);
   });
 
   // UR37 — one selected host needs no Host column.
@@ -989,6 +997,7 @@ test.describe('the narrowest phone', () => {
     await expect(row(page, LONG_STACK).getByTestId('roster-version')).toContainText('2026.12.24');
     for (const width of [320, 412]) {
       await page.setViewportSize({ width, height: 915 });
+      await expectLayout(page, width);
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
         return {

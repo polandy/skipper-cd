@@ -286,18 +286,6 @@ function serviceVersionHTML(service, image, labelled, upd) {
   return versionChipHTML(labelled === false ? '' : service, body, aria, title);
 }
 
-// updateFacts splits an update into the applicable tag and the major beyond it; an older peer sends latest without a level.
-function updateFacts(upd) {
-  const u = upd || {};
-  if (!u.level) return { near: u.latest || '', level: '', major: '', rebuilt: !!u.rebuilt };
-  return {
-    near: u.in_major || '',
-    level: u.in_major ? u.level : '',
-    major: u.latest === u.in_major ? '' : u.latest,
-    rebuilt: !!u.rebuilt,
-  };
-}
-
 function updateTokenHTML(level, text) {
   const attr = level ? ` data-level="${escapeAttr(level)}"` : '';
   return `<span class="td-upd"${attr}><span aria-hidden="true">⇡</span>${escapeHtml(text)}</span>`;
@@ -487,7 +475,7 @@ function rolloutCount(rollout) {
 const ROW_KIND = Object.freeze({ deploy: 'deploy', roster: 'roster' });
 
 // deploy model: host, stack, cause, ts, absolute, version, state, durationMs, commit, repoBase.
-// roster model: host, stack, entry, health, summary, sentence, version (whole cell), status, lastAt, absolute, commit.
+// roster model: host, stack, entry, health, summary, sentence, version and update (whole cells), status, lastAt, absolute, commit.
 // Neither row carries controls: a click opens the detail panel.
 function tableRowHTML(kind, m) {
   return kind === ROW_KIND.roster ? rosterRowCellsHTML(m) : deployRowCellsHTML(m);
@@ -529,12 +517,16 @@ function deployWhenHTML(m) {
 }
 
 // summary is stackState's result, sentence stackStory's; the commit is text, since nothing in a row is a control.
+// The seven cells in column order, then the second line of a row in trouble; app.css places them.
 function rosterRowCellsHTML(m) {
   const t = timeLabelPair(m.lastAt, m.absolute);
   return (
-    `<span class="roster-stack"><span class="roster-ident">${m.host}${stackIconHTML()}<span class="roster-name row-toggle"${titleAttr(m.stack)}${ROW_TOGGLE_ATTRS}>${escapeHtml(m.stack)}</span></span></span>` +
-    `<span class="roster-health" data-testid="roster-health">${rosterStateCellHTML(m.summary, m.health)}</span>` +
+    `<span class="roster-stack"><span class="roster-ident">${stackIconHTML()}<span class="roster-name row-toggle"${titleAttr(m.stack)}${ROW_TOGGLE_ATTRS}>${escapeHtml(m.stack)}</span></span></span>` +
+    `<span class="roster-host">${m.host}</span>` +
+    `<span class="roster-state" data-testid="roster-state">${rosterStateCellHTML(m.summary)}</span>` +
+    `<span class="roster-health" data-testid="roster-health">${rosterHealthHTML(m.health)}</span>` +
     m.version +
+    m.update +
     `<span class="roster-last"><span class="roster-status">${m.status}</span>` +
     `<span class="roster-when"${titleAttr(t.title)}>${escapeHtml(t.text)}</span>` +
     commitLinkHTML(m.commit, { cls: 'roster-sha', title: m.commit }) +
@@ -545,8 +537,8 @@ function rosterRowCellsHTML(m) {
 
 const DIFFERS_LABEL = 'Runs differently from Git';
 
-// The state word, the mark of a difference from Git and the health count.
-function rosterStateCellHTML(summary, health) {
+// The state word and the mark of a difference from Git.
+function rosterStateCellHTML(summary) {
   const word = escapeHtml(summary.word);
   const mark =
     summary.compare === 'different'
@@ -554,8 +546,7 @@ function rosterStateCellHTML(summary, health) {
       : '';
   return (
     `<span class="badge" data-testid="stack-state" data-state="${word}" data-tone="${summary.tone}">${word}</span>` +
-    mark +
-    rosterHealthHTML(health)
+    mark
   );
 }
 
@@ -623,7 +614,8 @@ const LINK_ICON = iconHTML('action-link');
 
 // Stacks-row Version cell: the running version of the service the stack is named after, plus a muted "+N"; the full list lives in the containers panel.
 // health is empty while none exists (parked, stopped, first poll pending). A service with an available update (ADR-0054) outranks the lead, so the header badge count matches the list (see rosterVersion).
-function rosterVersionInnerHTML(stack, health, updates) {
+// unmarked: the row's chip leaves the update to the Update cell; the panel's keeps the token.
+function rosterVersionInnerHTML(stack, health, updates, unmarked) {
   const v = rosterVersion(stack, health && health.services, updates);
   if (!v) return '';
   // No lead service: naming one of several equals would be arbitrary.
@@ -635,12 +627,21 @@ function rosterVersionInnerHTML(stack, health, updates) {
     v.more > 0
       ? `<span class="ver-count"${titleAttr(v.more + ' more service' + (v.more === 1 ? '' : 's') + ' — open the row for every version')}>+${v.more}</span>`
       : '';
-  return serviceVersionHTML(v.service, v.image, true, updates && updates[v.service]) + more;
+  const upd = !unmarked && updates ? updates[v.service] : undefined;
+  return serviceVersionHTML(v.service, v.image, true, upd) + more;
+}
+
+// Stacks-row Update cell: the nearest update of the stack in a word; empty without one.
+function rosterUpdateCellHTML(updates) {
+  const u = stackUpdate(updates);
+  if (!u) return '<span class="roster-update"></span>';
+  const level = u.level ? ` data-level="${escapeAttr(u.level)}"` : '';
+  return `<span class="roster-update"><span data-testid="stack-update"${level}${titleAttr(u.title)}>${escapeHtml(u.text)}</span></span>`;
 }
 
 // A parked stack's cell stays empty (never polled) so the grid lines up.
 function rosterVersionCellHTML(stack, health, disabled, updates) {
-  const inner = disabled ? '' : rosterVersionInnerHTML(stack, health, updates);
+  const inner = disabled ? '' : rosterVersionInnerHTML(stack, health, updates, true);
   return `<span class="col-version" data-testid="roster-version">${inner}</span>`;
 }
 
@@ -1883,6 +1884,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterChipsHTML,
     rosterStatusHTML,
     rosterStateCellHTML,
+    rosterUpdateCellHTML,
     rosterNoteHTML,
     rosterHealthHTML,
     outcomeLabel,

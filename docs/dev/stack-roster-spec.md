@@ -204,6 +204,8 @@ Only what is specific to the roster is listed here.
   the same version chip as the Deploys view's per-service image delta, in its
   current-value mode. Details (lead-service rule, degradation, mobile) in
   `internal/ui/UI_SPEC.md`.
+- **Update** names the nearest registry update of the stack in a word; the row's
+  columns and its two-line form are in `internal/ui/UI_SPEC.md` § Stacks view.
 - **No title line.** The roster starts straight at the column header — no count
   or mode hint, matching the deploy table (which has none either).
 - Re-renders on each `stacks` snapshot. A live `deploying` event refreshes only

@@ -2043,7 +2043,10 @@ test('tableRowHTML puts the host tag of an own or a peer row in the Host cell, a
       })
       .match(/<span class="roster-host">(.*?)<span class="roster-state"/)[1];
   assert.equal(cellOf(''), '</span>');
-  for (const [name, slot] of [['nuc', 0], ['peer-b', 1]]) {
+  for (const [name, slot] of [
+    ['nuc', 0],
+    ['peer-b', 1],
+  ]) {
     assert.equal(cellOf(r.hostTagHTML(name, slot)), r.hostTagHTML(name, slot) + '</span>');
   }
 });

@@ -96,8 +96,8 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     },
   });
 
-  // UAS1 — the health pill (first line) and last deploy (second) share one right edge.
-  test("UAS1: health pill and last deploy share the row right edge", async ({
+  // UAS1 — the state word (line one) and the last deploy's time (line two) share one right edge.
+  test("UAS1: state word and last deploy share the row right edge", async ({
     page,
     skipper,
   }) => {
@@ -105,19 +105,20 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     await expect(
       rosterRow(page, "web").locator('[data-testid="health-pill"]'),
     ).toBeVisible();
-    const [pill, badge, last] = await rowRects(page, "web", [
+    const [state, when, pill] = await rowRects(page, "web", [
+      ".roster-state",
+      ".roster-when",
       '[data-testid="health-pill"]',
-      '[data-testid="status-badge"]',
-      ".roster-last",
     ]);
 
-    expect(badge.y).toBeGreaterThanOrEqual(pill.y + pill.height);
+    expect(when.y).toBeGreaterThanOrEqual(state.y + state.height);
+    expect(pill.y).toBeGreaterThanOrEqual(state.y + state.height);
     expect(
-      Math.abs(pill.x + pill.width - (last.x + last.width)),
+      Math.abs(state.x + state.width - (when.x + when.width)),
     ).toBeLessThanOrEqual(1);
   });
 
-  // UAS2 — the version keeps a real width beside the last deploy; the SHA gives up its place.
+  // UAS2 — the version keeps a real width on line two; badge and SHA are left to the detail.
   test("UAS2: the version cell keeps its width beside the last deploy", async ({
     page,
     skipper,
@@ -126,22 +127,23 @@ test.describe("Maske AS: the Stacks row lines up on a phone", () => {
     const row = rosterRow(page, "web");
 
     await expect(row.locator(".col-version")).toBeVisible();
-    const [version, badge, rowBox] = await rowRects(page, "web", [
+    const [version, when, rowBox] = await rowRects(page, "web", [
       ".col-version",
-      '[data-testid="status-badge"]',
+      ".roster-when",
       "",
     ]);
 
     expect(version.width).toBeGreaterThan(60);
-    expect(version.x + version.width).toBeLessThanOrEqual(badge.x);
-    // Same line: the badge's vertical centre falls inside the version cell.
-    const mid = badge.y + badge.height / 2;
+    expect(version.x + version.width).toBeLessThanOrEqual(when.x);
+    // Same line: the time's vertical centre falls inside the version cell.
+    const mid = when.y + when.height / 2;
     expect(mid).toBeGreaterThan(version.y);
     expect(mid).toBeLessThan(version.y + version.height);
     expect(version.y + version.height).toBeLessThanOrEqual(
       rowBox.y + rowBox.height,
     );
     await expect(row.locator(".roster-sha")).toBeHidden();
+    await expect(row.locator('[data-testid="status-badge"]')).toBeHidden();
   });
 
   // UAS4 — the Deploys row gets the same edge (the views share one look, ui-design-concept.md).

@@ -248,7 +248,7 @@ function rosterVersion(stack, services, updates) {
   ) {
     return null;
   }
-  const pick = updatedService(stack, all, updates) || leadService(stack, all);
+  const pick = updatedService(all, updates) || leadService(stack, all);
   return {
     service: pick ? pick.name : '',
     image: pick ? pick.image : '',
@@ -256,23 +256,78 @@ function rosterVersion(stack, services, updates) {
   };
 }
 
-// An applicable update or rebuild outranks a major-only one; then the lead, else the shortest name (as in leadService).
-function updatedService(stack, services, updates) {
-  if (!updates) return null;
-  const marked = services.filter(function (s) {
-    return s.image && updates[s.name];
+// updateFacts splits an update into the applicable tag and the major beyond it; an older peer sends latest without a level.
+function updateFacts(upd) {
+  const u = upd || {};
+  if (!u.level) return { near: u.latest || '', level: '', major: '', rebuilt: !!u.rebuilt };
+  return {
+    near: u.in_major || '',
+    level: u.in_major ? u.level : '',
+    major: u.latest === u.in_major ? '' : u.latest,
+    rebuilt: !!u.rebuilt,
+  };
+}
+
+// The Stacks Update cell's order: patch, minor, a level-less near update, rebuild, major.
+const UPDATE_RANK = Object.freeze({ patch: 0, minor: 1, near: 2, rebuilt: 3, major: 4 });
+
+// One service's update in words; null when nothing is on offer.
+function serviceUpdate(upd) {
+  const { near, level, major, rebuilt } = updateFacts(upd);
+  const found = [];
+  if (near) {
+    const rank = level ? UPDATE_RANK[level] : UPDATE_RANK.near;
+    found.push({ rank: rank, level: level, text: level ? level + ' ' + near : near });
+  } else if (rebuilt) {
+    found.push({ rank: UPDATE_RANK.rebuilt, level: 'rebuilt', text: 'rebuilt' });
+  }
+  if (major) found.push({ rank: UPDATE_RANK.major, level: 'major', text: 'major ' + major });
+  if (!found.length) return null;
+  const all = found.map(function (f) {
+    return f.text;
   });
-  if (!marked.length) return null;
-  const applicable = marked.filter(function (s) {
-    const u = updates[s.name];
-    return !u.level || !!u.in_major || !!u.rebuilt;
+  return Object.assign({}, found[0], { all: all.join(', ') });
+}
+
+// Services with an update: nearest first, then by name.
+function rankedUpdates(updates) {
+  return Object.keys(updates || {})
+    .map(function (name) {
+      const u = serviceUpdate(updates[name]);
+      return u && Object.assign({ service: name }, u);
+    })
+    .filter(Boolean)
+    .sort(function (a, b) {
+      return a.rank - b.rank || a.service.localeCompare(b.service);
+    });
+}
+
+// The update a stack's row names; title lists every service with its update. null without one.
+function stackUpdate(updates) {
+  const ranked = rankedUpdates(updates);
+  if (!ranked.length) return null;
+  const title = ranked
+    .slice()
+    .sort(function (a, b) {
+      return a.service.localeCompare(b.service);
+    })
+    .map(function (u) {
+      return u.service + ': ' + u.all;
+    });
+  const top = ranked[0];
+  return { service: top.service, level: top.level, text: top.text, title: title.join('\n') };
+}
+
+// The service the Update cell names, so the Version cell beside it speaks of the same one; null when none runs an image.
+function updatedService(services, updates) {
+  let found = null;
+  rankedUpdates(updates).some(function (u) {
+    found = services.find(function (s) {
+      return s.name === u.service && s.image;
+    });
+    return !!found;
   });
-  const best = applicable.length ? applicable : marked;
-  const lead = leadService(stack, services);
-  if (lead && best.indexOf(lead) !== -1) return lead;
-  return best.slice().sort(function (a, b) {
-    return a.name.length - b.name.length || a.name.localeCompare(b.name);
-  })[0];
+  return found || null;
 }
 
 function leadService(stack, services) {
@@ -532,6 +587,8 @@ function filterEmptyText(query, chips) {
 
 // The phone breakpoint; keep in step with the 700px media queries in app.css.
 const PHONE_QUERY = '(max-width: 700px)';
+// Below the Stacks table's width; 1000px itself belongs to the table.
+const NARROW_QUERY = '(max-width: 999.98px)';
 
 // The icon registry (K18): inner SVG content on a 24×24 grid, named <group>-<meaning>; the two worst terminal states share the warning triangle by design (T3.14).
 const ICONS = Object.freeze({
@@ -2855,6 +2912,8 @@ if (typeof module !== 'undefined' && module.exports) {
     fullTime,
     timeLabelPair,
     rosterLastDeploy,
+    updateFacts,
+    stackUpdate,
     STATUS,
     DETAIL_VIEW,
     DETAIL_TAB,
@@ -2908,6 +2967,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterNoMatch,
     statusIcon,
     PHONE_QUERY,
+    NARROW_QUERY,
     ICONS,
     iconHTML,
     auditStatusLabel,

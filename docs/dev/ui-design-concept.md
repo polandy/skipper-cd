@@ -124,7 +124,8 @@ practical the *same CSS rules* are shared rather than duplicated.
   **error strip** under a failed row, which is the part that needs the alarm, and
   the row of a deploy running right now.
 - **Padding** `12px 20px` desktop, `10px 14px` mobile (*target*:
-  `--sp-5 --sp-7` / `--sp-4 --sp-5`).
+  `--sp-5 --sp-7` / `--sp-4 --sp-5`). A Stacks table row is one line and pads
+  `--sp-4 --sp-7`.
 - **A Stacks row is one tap target**: nothing inside it is interactive, and on a
   coarse pointer it is at least 56 px high. Its state word is the only colour of
   a healthy row. The one exception is the logs button of a running hook's phase,
@@ -141,22 +142,23 @@ practical the *same CSS rules* are shared rather than duplicated.
   labels in the display face on a faintly sunken ground.
   - Deploys: `Stack · Result · Change · When` (one change chip plus `+N`;
     time, duration and SHA as one group).
-  - Stacks: `Stack · Health · Version · Last deploy` (status, time and SHA as
-    one wrapping group).
+  - Stacks: `Stack · Host · State · Health · Version · Update · Last deploy`
+    (status, time and SHA as one group; no Host column with one host in view).
+    A healthy row is one line.
 - **One version chip everywhere** (`.tag-delta`): both views render versions with
   the same component — a deploy's `old → new` change in Deploys, a stack's running
   version in Stacks, each line of the containers panel. Never a second chip built
   per surface.
 - **Tablet (≤ 1000 px)**: drop content, don't squeeze every column. Deploys
-  drops When's duration and keeps all four columns; Stacks drops the SHA from
-  its Last deploy group. A cell that no longer fits its track shrinks and
+  drops When's duration and keeps all four columns; Stacks switches below
+  1000 px to the two-line list. A cell that no longer fits its track shrinks and
   ellipsises **inside** it — a row never prints one column over the next — and
   the stack name keeps a floor. The version chip ellipsises in the row and is
   complete in the panel (G11).
 - **Mobile (≤ 700 px)**: the header hides and each row is **two lines** with no
   horizontal scroll — in Deploys name + time on the first, change + result on
-  the second; in Stacks identity + state word and count on the first, version + last
-  deploy on the second. What a narrower width drops stays reachable in the
+  the second; in Stacks identity + state word on the first, host, health count,
+  version, update and the time of the last deploy on the second. What a narrower width drops stays reachable in the
   row's detail panel.
 - Grid columns (`--row-cols`) stay in px: they are layout, not rhythm, and are
   not part of the spacing scale.
@@ -201,7 +203,8 @@ blocks (verdict · facts · tabs) are the three reading levels of the
 
 On a wide screen the open detail leaves the sheet and sits in a **side column**
 to the right of its list, with the same panel and content. The list narrows to
-a 470 px column of identity + status (what the panel repeats comes off the row),
+a 470 px column of identity + status (what the panel repeats comes off a deploy
+row; a Stacks list switches to its two-line form),
 and the side column draws the sheet's border and radius on the sunken ground,
 so it reads as the same surface split in two rather than a card floating over
 it. It is sticky under the header and scrolls on its own. Nothing is drawn

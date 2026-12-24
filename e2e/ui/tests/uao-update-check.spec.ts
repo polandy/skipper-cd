@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
 // Maske AO: registry update check (ADR-0054). See docs/dev/e2e-tests.md §4.41.
-// Covers the newer-tag row chip (UAO1), panel markers + head summary (UAO2), the rebuilt form (UAO3), the unmarked control stack (UAO4),
+// Covers the newer tag on the row (UAO1), panel markers + head summary (UAO2), the rebuilt form (UAO3), the unmarked control stack (UAO4),
 // minor beside major (UAO5) and a failed check, also at phone and tablet widths (UAO6).
 
 const UPSTREAM_DIGEST = 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -101,6 +101,7 @@ test.use({
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const row = (page: Page, stack: string) => page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
 const versionCell = (page: Page, stack: string) => row(page, stack).locator('[data-testid="roster-version"]');
+const updateWord = (page: Page, stack: string) => row(page, stack).getByTestId('stack-update');
 
 // overflow reports the page's sideways scroll and the Stacks view's elements that reach past the viewport.
 const overflow = (page: Page) =>
@@ -119,19 +120,19 @@ async function openStacks(page: Page, baseURL: string): Promise<void> {
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
 }
 
-// UAO1 — a newer same-shape tag reads as `running ⇡ latest` on the row chip.
-test('UAO1: a roster row chip carries the amber marker for a newer tag', async ({ page, skipper }) => {
+// UAO1 — a newer same-shape tag reads as its size and version in the Update cell.
+test('UAO1: a roster row names a newer tag in its Update cell', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
-  const chip = versionCell(page, 'gitea').locator('.tag-delta');
-  await expect(chip.locator('.td-upd')).toHaveText('⇡1.22.6');
-  await expect(chip.locator('.td-cur')).toHaveText('1.22.3');
-  await expect(chip).toHaveAttribute('title', /upstream patch update 1\.22\.6 available/);
+  await expect(updateWord(page, 'gitea')).toHaveText('patch 1.22.6');
+  await expect(updateWord(page, 'gitea')).toHaveAttribute('title', 'server: patch 1.22.6');
+  await expect(versionCell(page, 'gitea').locator('.td-cur')).toHaveText('1.22.3');
+  await expect(versionCell(page, 'gitea').locator('.td-upd')).toHaveCount(0);
 });
 
 // UAO2 — the containers panel marks the service and its head sums up the updates.
 test('UAO2: the containers panel carries per-service markers and the head summary', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
-  await expect(versionCell(page, 'gitea').locator('.td-upd')).toBeVisible();
+  await expect(updateWord(page, 'gitea')).toBeVisible();
   await row(page, 'gitea').click();
   const panel = page.locator('[data-testid="health-panel"]');
   await expect(panel).toBeVisible();
@@ -143,36 +144,33 @@ test('UAO2: the containers panel carries per-service markers and the head summar
 });
 
 // UAO3 — a moved upstream digest reads as rebuilt.
-test('UAO3: a republished tag reads as ⇡ rebuilt', async ({ page, skipper }) => {
+test('UAO3: a republished tag reads as rebuilt', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
-  const chip = versionCell(page, 'proxy').locator('.tag-delta');
-  await expect(chip.locator('.td-upd')).toHaveText('⇡rebuilt');
-  await expect(chip).toHaveAttribute('title', /rebuilt upstream/);
+  await expect(updateWord(page, 'proxy')).toHaveText('rebuilt');
+  await expect(updateWord(page, 'proxy')).toHaveAttribute('title', 'traefik: rebuilt');
 });
 
 // UAO4 — a current stack shows no marker and no summary.
 test('UAO4: an up-to-date stack shows no marker and no head summary', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
 // Positive signal: gitea is marked, so the check has run and plain's absence means something.
-  await expect(versionCell(page, 'gitea').locator('.td-upd')).toBeVisible();
+  await expect(updateWord(page, 'gitea')).toBeVisible();
   await expect(versionCell(page, 'plain').locator('.tag-delta')).toBeVisible();
-  await expect(versionCell(page, 'plain').locator('.td-upd')).toHaveCount(0);
+  await expect(updateWord(page, 'plain')).toHaveCount(0);
   await row(page, 'plain').click();
   const panel = page.locator('[data-testid="health-panel"]');
   await expect(panel).toBeVisible();
   await expect(panel.locator('[data-testid="update-check-meta"]')).toHaveCount(0);
 });
 
-// UAO5 — the applicable update leads; the major is a second fact, shown in the panel.
+// UAO5 — the applicable update leads; the major is in the title and the panel.
 test('UAO5: a minor update leads and the major version is a second, dimmed fact', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
-  const rowChip = versionCell(page, 'db').locator('.tag-delta');
-  await expect(rowChip.locator('.td-upd[data-level="minor"]')).toHaveText('⇡16.6');
-  await expect(rowChip.locator('.td-upd[data-level="major"]')).toHaveCount(1);
-  await expect(rowChip.locator('.td-upd[data-level="major"]')).toBeHidden();
+  await expect(updateWord(page, 'db')).toHaveText('minor 16.6');
+  await expect(updateWord(page, 'db')).toHaveAttribute('title', 'postgres: minor 16.6, major 17.2');
   // A major that is the only update stays on the row.
-  await expect(versionCell(page, 'mq').locator('.td-upd[data-level="major"]')).toBeVisible();
-  await expect(versionCell(page, 'mq').locator('.td-upd')).toHaveText('⇡major 4.0');
+  await expect(updateWord(page, 'mq')).toHaveText('major 4.0');
+  await expect(updateWord(page, 'mq')).toHaveAttribute('data-level', 'major');
   await row(page, 'db').click();
   const line = page.locator('[data-testid="health-panel"] [data-testid="health-service"]');
   await expect(line.locator('.td-upd[data-level="minor"]')).toBeVisible();
@@ -184,7 +182,7 @@ test('UAO5: a minor update leads and the major version is a second, dimmed fact'
 test('UAO6: a failed check is named in the panel head', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
   // Positive signal: gitea is marked, so the check has run.
-  await expect(versionCell(page, 'gitea').locator('.td-upd')).toBeVisible();
+  await expect(updateWord(page, 'gitea')).toBeVisible();
   await row(page, 'dark').click();
   await expect(page.locator('[data-testid="update-check-meta"]')).toHaveText('check failed, no result yet');
   for (const size of [
@@ -193,6 +191,8 @@ test('UAO6: a failed check is named in the panel head', async ({ page, skipper }
     { width: 1194, height: 834 },
   ]) {
     await page.setViewportSize(size);
+    // The layout class follows a resize by one event: wait for it before measuring.
+    await expect(page.getByTestId('roster-list')).toHaveClass(size.width < 1000 ? /two-line/ : /^(?!.*two-line)/);
     expect(await overflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
   }
   // The head's longest text needs an earlier good check, which the stub cannot stage: render it in place.

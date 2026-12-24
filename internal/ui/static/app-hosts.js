@@ -109,7 +109,7 @@ App.hosts = (function () {
     App.clog.reattach();
   }
 
-  // A deploy row leads with the filter chip, a Stacks row with the host tag.
+  // A deploy row leads with the filter chip.
   function setLeadingHost(cell, markup) {
     const existing = cell.querySelector('.host-chip');
     if (existing) existing.remove();
@@ -128,9 +128,8 @@ App.hosts = (function () {
       .querySelectorAll('.roster-row[data-stack]:not(.peer-row)')
       .forEach(function (row) {
         row.dataset.host = S.selfHost;
-        // The tag leads the identity group, the cell's first child.
-        const cell = row.querySelector('.roster-ident');
-        if (cell) setLeadingHost(cell, S.selfHost ? hostTag(S.selfHost) : '');
+        const cell = row.querySelector('.roster-host');
+        if (cell) cell.innerHTML = S.selfHost ? hostTag(S.selfHost) : '';
       });
   }
 
@@ -228,7 +227,7 @@ App.hosts = (function () {
     const roster = document.getElementById('roster-list');
     if (!S.peersSnap || !(S.peersSnap.peers || []).length) {
       table.classList.remove('show-hosts', 'host-filter-active');
-      stacksView.classList.remove('show-hosts', 'host-filter-active');
+      stacksView.classList.remove('show-hosts', 'host-column', 'host-filter-active');
       banner.hidden = true;
       return;
     }
@@ -238,12 +237,12 @@ App.hosts = (function () {
 
     // While filtering, highlight the single-host dots so a re-click clears it.
     const hosts = hostList();
-    const active = hostFilterActive(
-      hosts.filter(function (h) {
-        return isHostSelected(h.name);
-      }).length,
-      hosts.length,
-    );
+    const selected = hosts.filter(function (h) {
+      return isHostSelected(h.name);
+    }).length;
+    const active = hostFilterActive(selected, hosts.length);
+    // The Host column says something only with more than one host in view.
+    stacksView.classList.toggle('host-column', selected > 1);
     table.classList.toggle('host-filter-active', active);
     stacksView.classList.toggle('host-filter-active', active);
 
