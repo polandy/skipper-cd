@@ -46,13 +46,17 @@ func DockerImageSource(out Outputter) ImageSource {
 	}
 }
 
-// inspectRef turns an event's image reference into one docker resolves: repo@sha256:… when pinned, else repo:tag without the short id.
+// inspectRef names the image the reference runs: repo@sha256:… when pinned, else the short id (ADR-0053), else the reference.
 func inspectRef(ref string) string {
-	name, digest, _ := strings.Cut(ref, "@")
-	if strings.HasPrefix(digest, "sha256:") {
-		return imageRepository(name) + "@" + digest
+	name, id, hasID := strings.Cut(ref, "@")
+	switch {
+	case !hasID:
+		return name
+	case strings.HasPrefix(id, "sha256:"):
+		return imageRepository(name) + "@" + id
+	default:
+		return id
 	}
-	return name
 }
 
 // labelReleaseURL builds the release page of tag from a source label; "" unless it is https://<known forge>/<owner>/<repo>.
