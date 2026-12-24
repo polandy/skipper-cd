@@ -349,3 +349,24 @@ func TestUpdateNotesRoute_ServedOnlyWithTheFeatureOn(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildUpdateCheck_FeedsEachCheckToTheNotes(t *testing.T) {
+	n := testUpdateNotes(t, nil)
+	builder := &recordingBuilder{}
+	n.builder = builder
+	cfg := &config.Config{}
+	ref := &deployerRef{}
+	ref.set(deploy.New(deploy.Config{}))
+	published := 0
+	checker, err := buildUpdateCheck(context.Background(), cfg, t.TempDir(), time.Second,
+		stackViews{cfg: cfg, deployer: ref}, ref, func() { published++ }, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checker.RunOnce(context.Background()) // nothing runs yet, so no registry request
+
+	if len(builder.calls) != 1 || published != 2 {
+		t.Errorf("builds = %d, publishes = %d, want 1 and 2", len(builder.calls), published)
+	}
+}

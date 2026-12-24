@@ -64,7 +64,7 @@ When the [update check](configuration.md#update-check) is enabled, it keeps its 
 
 ## Update-notes state
 
-Not written yet: this version of skipper does not create the file. It will keep one record per available update in `update-notes.yaml` in the same directory (`version: 1`, written atomically, readable by skipper's user only, secrets in texts masked): the update, what skipper's own rules say about it, the releases found for it, and the steps ticked as done. Deleting it loses only the ticks and the results of reading the notes; the rest is built again. A file that does not parse, or was written by a newer skipper, is replaced after the warning `update notes state unreadable, starting empty`; it holds nothing a deploy needs.
+With the update check on, skipper keeps one record per available update in `update-notes.yaml` in the same directory (`version: 1`, written atomically, readable by skipper's user only, secrets in texts masked): the update, what skipper's own rules say about it, the releases found for it, and the steps ticked as done. Deleting it loses only the ticks and the results of reading the notes; the rest is built again. A file that does not parse, or was written by a newer skipper, is replaced after the warning `update notes state unreadable, starting empty`; it holds nothing a deploy needs.
 
 ## Deviation state
 

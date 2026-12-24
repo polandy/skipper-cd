@@ -1,5 +1,7 @@
 package updatenotes
 
+import "cmp"
+
 // Summary is what rides the stacks state: one line per update, no steps.
 type Summary struct {
 	Stacks map[string]map[string]Line `json:"stacks"`
@@ -20,4 +22,29 @@ type Line struct {
 }
 
 // Summarize is nil for no records and no model.
-func Summarize(records []Record, model string) *Summary { return nil }
+func Summarize(records []Record, model string) *Summary {
+	if len(records) == 0 && model == "" {
+		return nil
+	}
+	s := &Summary{Stacks: map[string]map[string]Line{}, Model: model}
+	for _, r := range records {
+		if s.Stacks[r.Stack] == nil {
+			s.Stacks[r.Stack] = map[string]Line{}
+		}
+		s.Stacks[r.Stack][r.Service] = lineOf(r)
+	}
+	return s
+}
+
+func lineOf(r Record) Line {
+	flagged := 0
+	for _, release := range r.Releases {
+		if len(release.Words) > 0 || len(release.Names) > 0 {
+			flagged++
+		}
+	}
+	return Line{
+		Target: r.Target, State: r.State, Rule: r.Rule, Text: cmp.Or(r.Why, r.Line),
+		Steps: len(r.Steps), Done: len(r.Done), Notes: len(r.Releases), Flagged: flagged, ByModel: r.Model != "",
+	}
+}

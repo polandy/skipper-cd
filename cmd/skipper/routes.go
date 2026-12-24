@@ -58,6 +58,7 @@ type webhookDeps struct {
 	repo            roster.RepoRef
 	updates         func() *updatecheck.Snapshot
 	deviations      *deviation.Tracker
+	notes           *updateNotes // nil with the update check off
 }
 
 // deployReconciler adapts the deployer to reconcile.Reconciler, keeping that package free of deploy/config.
@@ -127,10 +128,12 @@ func webhookHandler(d webhookDeps) http.Handler {
 			repo:            d.repo,
 			noIcon:          d.icons.noIcon,
 			updates:         d.updates,
+			notes:           d.notes,
 			deviations:      d.deviations,
 		}
 		registerAppRoutes(mux, d.cfg, d.build)
 		registerEventRoutes(mux, d.broadcaster, d.history, d.auditLog, d.logRing, snap)
+		registerUpdateNotesRoute(mux, d.notes)
 		registerIconRoutes(mux, d.icons)
 		registerAutosyncRoutes(mux, d.autosync)
 		registerRetryRoute(mux, d.deployer, d.autosync.trigger)

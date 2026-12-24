@@ -161,7 +161,7 @@ func buildHealthWatch(ctx context.Context, cfg *config.Config, stateDir string, 
 }
 
 // buildUpdateCheck constructs the read-only registry update checker (ADR-0054); nil when its interval is 0.
-func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef, onChange func()) (*updatecheck.Checker, error) {
+func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef, onChange func(), notes *updateNotes) (*updatecheck.Checker, error) {
 	interval := cfg.UpdateCheckInterval()
 	if interval <= 0 {
 		return nil, nil
@@ -185,6 +185,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 		Outputter: command.NewShellRunner(timeout),
 		Running:   func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
 		Include: func(name string) bool {
+			notes.noteBlind()
 			stacks := views.effective()
 			for _, s := range stacks {
 				if s.Name == name {
@@ -212,7 +213,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 				}
 				metrics.UpdatesAvailable.Set(float64(n))
 			}
-			onChange()
+			notes.afterCheck(ctx, checker.Snapshot(), onChange)
 		},
 		StatePath: filepath.Join(stateDir, "update-check.yaml"),
 	})
