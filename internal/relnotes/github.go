@@ -27,14 +27,16 @@ type Release struct {
 }
 
 // Doer sends an HTTP request. *http.Client satisfies it; tests inject a fake.
+// A response's Request, when set, is the one that was answered after any redirect.
 type Doer interface {
 	Do(*http.Request) (*http.Response, error)
 }
 
 const (
-	githubAPI = "https://api.github.com"
-	userAgent = "skipper-cd"
-	maxPages  = 3
+	githubAPI  = "https://api.github.com"
+	userAgent  = "skipper-cd"
+	acceptJSON = "application/json"
+	maxPages   = 3
 	// Every release lists its assets: 100 releases of a large repository are 15 MB.
 	maxPageBytes  = 32 << 20
 	maxDrainBytes = 4 << 10
@@ -82,7 +84,12 @@ func (e RateLimitedError) Error() string {
 
 // Releases returns the release list of src; the caller's context sets the time limit.
 func (c *Client) Releases(ctx context.Context, src Source) ([]Release, error) {
-	if src.Kind != KindGitHub {
+	switch {
+	case src.Kind == KindGitLab && src.Host == hostGitLab:
+		return c.gitlabReleases(ctx, src)
+	case src.Kind == KindGitea && src.Host != "":
+		return c.giteaReleases(ctx, src)
+	case src.Kind != KindGitHub:
 		return nil, fmt.Errorf("relnotes: releases of a %q source are not read", src.Kind)
 	}
 	c.mu.Lock()
@@ -152,45 +159,108 @@ type page struct {
 	unchanged bool   // 304 to If-None-Match
 }
 
-// get reads one page of a list.
+// get reads one page of a GitHub list.
 func (c *Client) get(ctx context.Context, pageURL, ifNoneMatch string) (page, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
+	resp, err := c.send(ctx, pageURL, "application/vnd.github+json", ifNoneMatch)
 	if err != nil {
-		return page{}, fmt.Errorf("relnotes: build request: %w", err)
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", userAgent)
-	if ifNoneMatch != "" {
-		req.Header.Set("If-None-Match", ifNoneMatch)
-	}
-	host := req.URL.Host
-	resp, err := c.doer.Do(req)
-	if err != nil {
-		return page{}, fmt.Errorf("relnotes: request to %s: %w", host, err)
+		return page{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotModified && ifNoneMatch != "" {
 		return page{unchanged: true}, nil
 	}
+	host := resp.Request.URL.Host
 	if resp.StatusCode != http.StatusOK {
-		// Capped drain keeps the connection reusable.
-		_, _ = io.CopyN(io.Discard, resp.Body, maxDrainBytes)
+		drain(resp.Body)
 		return page{}, c.statusError(host, resp)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxPageBytes+1))
+	p := page{etag: resp.Header.Get("ETag")}
+	if err := decodeAnswer(host, resp.Body, &p.releases); err != nil {
+		return page{}, err
+	}
+	p.next, err = nextPage(resp.Header.Get("Link"), resp.Request.URL)
+	return p, err
+}
+
+// send sends one GET; the response's Request is the one sent, and the caller closes the body.
+func (c *Client) send(ctx context.Context, address, accept, ifNoneMatch string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return page{}, fmt.Errorf("relnotes: read answer of %s: %w", host, err)
+		return nil, fmt.Errorf("relnotes: build request: %w", err)
+	}
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	req.Header.Set("User-Agent", userAgent)
+	if ifNoneMatch != "" {
+		req.Header.Set("If-None-Match", ifNoneMatch)
+	}
+	resp, err := c.doer.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("relnotes: request to %s: %w", req.URL.Host, err)
+	}
+	// A client that follows redirects may have left the host or https.
+	if last := resp.Request; last != nil && (last.URL.Scheme != req.URL.Scheme || last.URL.Host != req.URL.Host) {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("relnotes: %s redirected to %s, which is not read", req.URL.Host, last.URL.Redacted())
+	}
+	resp.Request = req
+	return resp, nil
+}
+
+// getList decodes one page of a GitLab or Gitea list into list and returns its Link header and address.
+func (c *Client) getList(ctx context.Context, pageURL string, list any) (link string, asked *url.URL, err error) {
+	resp, err := c.send(ctx, pageURL, acceptJSON, "")
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	host := resp.Request.URL.Host
+	if resp.StatusCode != http.StatusOK {
+		drain(resp.Body)
+		return "", nil, c.refusal(host, resp)
+	}
+	return resp.Header.Get("Link"), resp.Request.URL, decodeAnswer(host, resp.Body, list)
+}
+
+// drain reads a capped rest of a body, which keeps the connection reusable.
+func drain(body io.Reader) { _, _ = io.CopyN(io.Discard, body, maxDrainBytes) }
+
+// readAnswer reads a body of at most maxPageBytes.
+func readAnswer(host string, body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxPageBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("relnotes: read answer of %s: %w", host, err)
 	}
 	if len(data) > maxPageBytes {
-		return page{}, fmt.Errorf("%w: a page of %s is over %d bytes", ErrTooLarge, host, maxPageBytes)
+		return nil, fmt.Errorf("%w: a page of %s is over %d bytes", ErrTooLarge, host, maxPageBytes)
 	}
-	p := page{etag: resp.Header.Get("ETag")}
-	if err := json.Unmarshal(data, &p.releases); err != nil {
-		return page{}, fmt.Errorf("relnotes: decode answer of %s: %w", host, err)
+	return data, nil
+}
+
+func decodeAnswer(host string, body io.Reader, v any) error {
+	data, err := readAnswer(host, body)
+	if err != nil {
+		return err
 	}
-	p.next, err = nextPage(resp.Header.Get("Link"), req.URL)
-	return p, err
+	if err := json.Unmarshal(data, v); err != nil {
+		return fmt.Errorf("relnotes: decode answer of %s: %w", host, err)
+	}
+	return nil
+}
+
+// refusal is the error of an answer other than 200 from a host that is not GitHub.
+func (c *Client) refusal(host string, resp *http.Response) error {
+	retryAfter := resp.Header.Get("Retry-After")
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return ErrNotFound
+	case resp.StatusCode == http.StatusTooManyRequests || retryAfter != "":
+		return RateLimitedError{Host: host, Until: c.retryTime(retryAfter, resp.Header.Get("RateLimit-Reset"))}
+	}
+	return fmt.Errorf("relnotes: %s answered %d", host, resp.StatusCode)
 }
 
 func (c *Client) statusError(host string, resp *http.Response) error {

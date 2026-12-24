@@ -1037,7 +1037,13 @@ stacks:
 - `model` (default empty): the model name sent to `url`. `url` and `model` are set together or not at all.
 - `read_ahead` (default `major`): `major` or `off`; whether major updates are read ahead.
 - `timeout_seconds` (default `120`, `10` to `600`): the limit of one request to the model.
-- `release_notes` (per stack, default none): per compose service one of `https://github.com/owner/repo`, `https://gitlab.com/owner/repo`, `https://codeberg.org/owner/repo`, `gitea+https://host/owner/repo` or an `https` page address that contains `{version}`, without user info. Owner and repository consist of letters, digits, `.`, `_` and `-`. An invalid address rejects the whole configuration. A refused address containing `@` may hold a password and is not repeated in the error.
+- `release_notes` (per stack, default none): per compose service one of these forms. An invalid address rejects the whole configuration. A refused address containing `@` may hold a password and is not repeated in the error. Owner and repository consist of letters, digits, `.`, `_` and `-`.
+  - `https://github.com/owner/repo`: the releases of a GitHub repository.
+  - `https://gitlab.com/owner/repo`: the releases of a GitLab project (no subgroups).
+  - `https://codeberg.org/owner/repo`: the releases of a Codeberg repository.
+  - `gitea+https://host/owner/repo`: the releases of a repository on a Gitea or Forgejo server, without user info.
+  - an `https` page address that contains `{version}`, without user info: one page per version. The placeholder is replaced by the version.
+- A single changelog file for all versions is not supported.
 - Planned, not implemented yet: the model part will be experimental, skipper will send the model the image name, the two versions and names of settings, never a value, and nothing will be applied because of a result.
 
 ## Keeping images up to date
