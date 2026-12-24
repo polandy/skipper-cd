@@ -52,7 +52,12 @@ the first one did not.
 record (which sync-and-deploy run produced it, and at which commit) are those of
 the first occurrence while the changed files and newest commit are the same, so a
 retry does not move to every later push. Another change takes the new pair. The
-audit log stores only the count of changed files and compares that.
+audit log stores only the count of changed files and compares that. The order of
+the files does not matter. A change without a newest commit (a bootstrap run, a
+failed Git read, only files outside the clone) is told apart by its files alone,
+so a later edit of the same files keeps the first pair until an event in between
+ends the repeat. The alternative, a new pair whenever there is no commit, would
+move every standing failure without one to each later push.
 
 **A repeated deferral replaces its predecessor** in the event ring. `queued` and
 `blocked` recur on every run, so one that repeats the stack's newest event (same

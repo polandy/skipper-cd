@@ -122,7 +122,8 @@ service definition changed).
 Unix milliseconds) and `head` is the deploy repo's commit that run worked on, so
 the events of one push share both. A self-heal event (`healed`,
 `heal_exhausted`) has neither, and `head` alone is absent when the commit could
-not be read. A repeat of the same change (same changed files and newest commit:
+not be read. A repeat of the same change (same changed files and newest commit,
+or the files alone when there is no commit:
 a collapsed failure, or a `queued`/`blocked` that still waits) keeps the pair of
 its first occurrence
 ([ADR-0056](adr/0056-repeated-outcomes-collapse-in-the-history.md)).

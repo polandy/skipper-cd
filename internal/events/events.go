@@ -160,7 +160,7 @@ func (e DeployEvent) replaces(prev DeployEvent) DeployEvent {
 
 // sameChange reports whether both events are about the same files at the same newest commit.
 func (e DeployEvent) sameChange(prev DeployEvent) bool {
-	return e.newestCommit() == prev.newestCommit() && slices.Equal(e.ChangedFiles, prev.ChangedFiles)
+	return e.newestCommit() == prev.newestCommit() && slices.Equal(slices.Sorted(slices.Values(e.ChangedFiles)), slices.Sorted(slices.Values(prev.ChangedFiles)))
 }
 
 // newestCommit is the SHA of the change's newest commit, "" without one.
