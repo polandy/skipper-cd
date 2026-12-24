@@ -1,5 +1,5 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-backup-hook check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check check-doc-links check-ci-ui
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-backup-hook check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check check-gate check-doc-links check-ci-ui
 
 # Everything CI runs that needs no docker daemon.
 ci: test vendor-check check-action-pins check-backup-hook lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-ci-ui check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
@@ -22,9 +22,7 @@ vet:
 fmt:
 	test -z "$$(gofmt -l cmd internal)"
 
-test: build vet fmt check-doc-links check-test-first check-ci-ui
-	@scripts/check.sh --self-test
-	@node --test scripts/check.test.mjs
+test: build vet fmt check-doc-links check-test-first check-ci-ui check-gate
 	go test $(GO_PKGS) -race -coverprofile=coverage.out
 	go tool cover -func=coverage.out | tail -1
 
@@ -38,6 +36,12 @@ vendor-check:
 check-doc-links:
 	@node --test scripts/check-doc-links.test.mjs
 	@node scripts/check-doc-links.mjs
+
+## --- check-gate (part of the test job) ------------------------------------
+# The self-test and tests of scripts/check.sh.
+check-gate:
+	@scripts/check.sh --self-test
+	@node --test scripts/check.test.mjs
 
 ## --- ui-unit job ----------------------------------------------------------
 # Coverage floors sit just under the measured totals; raise them as coverage grows.
@@ -166,7 +170,7 @@ check-e2e-trace:
 ## --- check-ci-reuse (part of the ui-unit job) ------------------------------
 # When a push to main may skip jobs; a wrong "reuse" would leave main unchecked.
 check-ci-reuse:
-	@node --test scripts/ci-tree-reuse.test.mjs scripts/ci-reuse-guard.test.mjs
+	@node --test scripts/ci-tree-reuse.test.mjs scripts/ci-reuse-guard.test.mjs scripts/ci-gate-guard.test.mjs
 
 ## --- check-test-first (part of the test target, the pr-meta workflow in CI) -
 # Self-test first, then the commits of this branch.

@@ -61,6 +61,7 @@ run_checks() {
 	step playwright-pin make -s check-playwright-pin
 	step ci-ui make -s check-ci-ui
 	step ci-reuse make -s check-ci-reuse
+	step check-gate make -s check-gate
 	step ui-tokens make -s ui-tokens
 	step doc-links make -s check-doc-links
 	step test-first make -s check-test-first
