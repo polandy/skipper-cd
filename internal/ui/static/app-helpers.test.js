@@ -5005,6 +5005,29 @@ describe('updatesModel', () => {
     assert.deepEqual(m.groups, []);
   });
 
+  test('a host nothing was checked on is named and nothing is up to date', () => {
+    const pi = host({}, {}, { host: 'pi', self: false, updates: null });
+    const mixed = model([host({}, {}), pi]);
+    assert.equal(mixed.empty, null);
+    assert.deepEqual(mixed.notices, [
+      NOTICE,
+      'No update check has run on pi, so its images are not listed here.',
+    ]);
+    const nas = host({}, {}, { host: 'nas', self: false, updates: null });
+    const two = model([host({}, {}), pi, nas], Object.assign({ nas: [{ name: 'web' }] }, roster));
+    assert.equal(
+      two.notices[1],
+      'No update check has run on nas, pi, so their images are not listed here.',
+    );
+  });
+
+  test('an unchecked host without stacks is not named', () => {
+    const pi = host({}, {}, { host: 'pi', self: false, updates: null });
+    const m = model([host({}, {}), pi], { nuc: [{ name: 'web' }] });
+    assert.deepEqual(m.notices, [NOTICE]);
+    assert.equal(m.empty.text, 'Everything is up to date');
+  });
+
   test('a listed update counts as a stack without a roster', () => {
     const m = model([host({ web: { a: { running: '1', latest: '2' } } }, {})], {});
     assert.equal(m.empty, null);

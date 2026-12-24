@@ -3070,9 +3070,10 @@ describe('updates view pieces', () => {
       'If the new version fails',
       'Good to know',
     ]);
-    assert.match(
-      html,
-      /href="https:\/\/example\.org\/n\?a=1&amp;b=&quot;2&quot;"[^>]*target="_blank" rel="noopener noreferrer"|target="_blank" rel="noopener noreferrer"[^>]*href="https:\/\/example\.org/,
+    assert.ok(
+      html.includes(
+        'target="_blank" rel="noopener noreferrer" href="https://example.org/n?a=1&amp;b=&quot;2&quot;">',
+      ),
     );
     assert.match(html, /Release notes/);
     assert.match(html, /data-copy="1\.0\.1"[\s\S]*Copy new tag/);
