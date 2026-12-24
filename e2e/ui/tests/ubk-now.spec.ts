@@ -492,9 +492,15 @@ test.describe('every header control lit', () => {
     test('UBK27: the wordmark is not clipped beside the tour captions', async ({ page, skipper }) => {
       await lightHeader(page, skipper);
       await expect(page.getByTestId('header-tour')).toBeVisible();
-      for (const width of [1101, 1200]) {
+      const name = page.getByTestId('brand-name');
+      for (const width of [1001, 1049]) {
         await page.setViewportSize({ width, height: 800 });
-        const clipped = () => page.getByTestId('brand-name').evaluate((e) => e.scrollWidth - e.clientWidth);
+        await expect(name, `wordmark at ${width}`).toBeHidden();
+      }
+      for (const width of [1050, 1101, 1200]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(name, `wordmark at ${width}`).toBeVisible();
+        const clipped = () => name.evaluate((e) => e.scrollWidth - e.clientWidth);
         await expect.poll(clipped, `wordmark at ${width}`).toBe(0);
       }
       skipper.release();
