@@ -1800,8 +1800,9 @@
   .view-options-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .view-options-btn[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-dim); }
   /* Logs has no view options (its controls live inline); only the palette can still fill the popover. */
-  body.view-logs .view-options-btn { display: none; }
-  html[data-theme-switcher="on"] body.view-logs .view-options-btn { display: flex; }
+  body.view-logs .view-options-btn, body.view-now .view-options-btn { display: none; }
+  html[data-theme-switcher="on"] body.view-logs .view-options-btn,
+  html[data-theme-switcher="on"] body.view-now .view-options-btn { display: flex; }
 
   /* Splits controls that report instance activity from the two that are only this browser's preference. */
   .hdr-sep { width: 1px; height: 20px; flex: none; background: var(--border); margin: 0 var(--sp-1); }
@@ -2364,6 +2365,43 @@
   /* Fullscreen is a fixed overlay whose `display: flex` would outrank `#log-view { display: none }` and cover another view; applyView clears the class, this is the backstop. */
   body:not(.view-logs) #log-view { display: none !important; }
 
+  /* Now page (docs/dev/ui-design-concept.md "Now") */
+  #now-view { display: none; max-width: 720px; margin: 0 auto; }
+  body.view-now #now-view { display: flex; flex-direction: column; gap: var(--sp-5); }
+  body.view-now #deploy-table, body.view-now #empty-state, body.view-now #loading-state { display: none !important; }
+  body.view-now .stack-search-btn { display: none; }
+  .now-headline { font-size: var(--fs-xl); line-height: var(--lh-tight); }
+  .now-headline[data-tone="ok"] { color: var(--success-text); }
+  .now-headline[data-tone="bad"] { color: var(--danger-text); }
+  .now-headline[data-tone="warn"] { color: var(--queued-text); }
+  .now-headline[data-tone="accent"] { color: var(--accent-text); }
+  .now-sub { margin-top: calc(-1 * var(--sp-3)); font-size: var(--fs-md); color: var(--text-secondary); }
+  .now-group { display: flex; flex-direction: column; gap: var(--sp-3); }
+  .now-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); font-size: var(--fs-xs); font-weight: 500; color: var(--text-muted); }
+  .now-entry {
+    position: relative; width: 100%; min-width: 0;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: start; gap: var(--sp-2) var(--sp-4);
+    padding: var(--sp-5); text-align: left; font: inherit; font-size: var(--fs-md); color: var(--text-primary);
+    background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--r-sheet); cursor: pointer;
+  }
+  .now-entry > :not(.stack-icon) { grid-column: 2; }
+  .now-entry:hover { border-color: var(--border-lit); }
+  .now-name, .now-sentence, .now-host-name, .now-host-text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .now-name { font-weight: 600; }
+  .now-sentence { color: var(--text-secondary); }
+  .now-entry .held-chip { white-space: normal; }
+  .now-hosts {
+    display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4);
+    padding: var(--sp-5); background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--r-sheet);
+  }
+  .now-host { display: flex; align-items: baseline; gap: var(--sp-4); max-width: 100%; font-size: var(--fs-md); }
+  .now-host .host-dot { align-self: center; }
+  .now-host-text { color: var(--text-secondary); }
+  @media (min-width: 900px) {
+    .now-entry { display: flex; flex-wrap: wrap; align-items: center; }
+    .now-sentence { flex: 1 1 240px; }
+  }
+
   /* Roster rows reuse the deploy row frame minus the status bar; one fixed grid shared with the header so columns align. */
   .roster-list { display: flex; flex-direction: column; }
   /* The Version column stays one line (lead version + "+N") to keep the inventory rhythm; a shared track aligns versions. */
@@ -2848,10 +2886,10 @@
       border-bottom: 1px solid var(--border);
     }
     .detail-side .dp-verdict { margin-top: var(--sp-5); }
-    body:not(.view-stacks):not(.view-logs):has(#deploy-table .side-open),
+    body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open),
     body.view-stacks:has(#stacks-view .side-open) { overflow: hidden; }
     /* The sheet sits in main, whose stacking context is below the header's. */
-    body:not(.view-stacks):not(.view-logs):has(#deploy-table .side-open) main,
+    body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open) main,
     body.view-stacks:has(#stacks-view .side-open) main { z-index: var(--z-notice); }
   }
 
@@ -2894,6 +2932,7 @@
     .log-diff { --log-diff-indent: 12px; }
     /* The row must never scroll sideways: a tighter gap and no light/dark toggle (a set-once preference, unlike the state-reporting controls) buy the room; it moves into the view-options popover (.vo-theme). */
     .status-area { gap: var(--sp-3); }
+    .view-toggle button { padding-left: var(--sp-2); padding-right: var(--sp-2); }
     #theme-toggle { display: none; }
     /* Hosts compacts to its glyph plus the red dot (state, not decoration); the count and chevron restate what the drawer says. */
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
@@ -2914,6 +2953,9 @@
     /* Touch has no type-to-search, so the view-options popover carries a "Search" entry (hidden on desktop). */
     .view-options .vo-search { display: flex; }
     .view-options .vo-theme { display: flex; }
+    /* Now has no view options of its own; only the theme toggle, which the header drops here. */
+    body.view-now .view-options-btn { display: flex; }
+    body.view-now .view-options .vo-group > :not(.vo-theme) { display: none; }
     /* The header magnifier is desktop-only; mobile uses the popover row above (T3.11). */
     .stack-search-btn { display: none; }
 
@@ -2973,7 +3015,7 @@
     .deploy-status.active .ds-count:not(:empty) { display: none; }
     /* With every control lit the row has no room for the logo and needs tighter controls. */
     .brand { display: none; }
-    .view-toggle button { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+    .view-toggle button { padding-left: var(--sp-1); padding-right: var(--sp-1); }
     .view-options-btn { margin-left: 0; padding: 0 var(--sp-2); }
     .health-beacon, .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .hosts-btn, .autosync-btn { gap: var(--sp-2); }

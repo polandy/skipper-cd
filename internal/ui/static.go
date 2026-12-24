@@ -28,6 +28,7 @@ var appScripts = []string{
 	"app-autosync",
 	"app-logs",
 	"app-clog",
+	"app-now",
 	"app-stream",
 }
 

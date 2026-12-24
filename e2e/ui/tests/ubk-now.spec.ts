@@ -296,6 +296,21 @@ test.describe('with peers', () => {
     await expect(entry(page, 'web', 'host-b')).toBeVisible();
     await expect(view(page).locator('.now-host')).toHaveCount(3);
   });
+
+  test("UBK21: a tap opens a stack the Hosts drawer hides", async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(entry(page, 'web', 'host-b')).toBeVisible();
+    await page.getByTestId('hosts-btn').click();
+    await page.locator('[data-testid="host-row"][data-host="host-b"]').click();
+    await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('2/3');
+    await page.keyboard.press('Escape');
+
+    await entry(page, 'web', 'host-b').click();
+
+    await expect(page.getByTestId('detail-panel')).toBeVisible();
+    await expect(page).toHaveURL(/#stacks\/host-b\/web$/);
+  });
+
 });
 
 test.describe('no stack', () => {
@@ -344,4 +359,19 @@ test.describe('a long stack name', () => {
       expect(await overflow(page)).toEqual({ page: 0, past: [] });
     });
   }
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, startOptions: { stacks: ['web'] } });
+
+  test('UBK22: Now keeps the light theme toggle in reach', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(view(page)).toBeVisible();
+
+    await page.getByTestId('view-options-btn').click();
+    await expect(page.getByTestId('deploy-search')).toBeHidden();
+    await page.getByTestId('deploy-theme-toggle').click();
+
+    await expect(page.locator('html')).toHaveClass(/\blight\b/);
+  });
 });

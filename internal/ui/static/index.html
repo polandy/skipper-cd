@@ -72,7 +72,11 @@
     </span>
     <div class="view-switch" id="view-switch">
       <div class="view-toggle" id="view-toggle" data-testid="view-toggle">
-        <button data-view="deploys" class="active" title="Deploys" aria-label="Deploys">
+        <button data-view="now" title="Now" aria-label="Now">
+          <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+          <span class="vt-lbl">Now</span>
+        </button>
+        <button data-view="deploys" title="Deploys" aria-label="Deploys">
           <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3.5 9.5h17M9 9.5V19" stroke="currentColor" stroke-width="2"/></svg>
           <span class="vt-lbl">Deploys</span>
         </button>
@@ -263,6 +267,8 @@
 
 <main>
 <h1 class="sr-only" id="view-title" data-testid="view-title">Deploys</h1>
+  <section id="now-view" data-testid="now-view"></section>
+
   <!-- Skeleton until the first snapshot settles (T4.17), so "connecting" never reads as "no deployments"; decorative, the connection indicator carries the state. -->
   <div class="deploy-skeleton" id="loading-state" data-testid="loading-state" aria-hidden="true">
     <div class="sk-status"><span class="sk-spin"></span>Connecting to the deploy stream…</div>
