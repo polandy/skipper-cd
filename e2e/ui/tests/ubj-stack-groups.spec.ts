@@ -29,20 +29,9 @@ const groups = (page: Page) =>
 const groupSelect = (page: Page) => page.getByLabel('Group by');
 
 async function openStacks(page: Page, baseURL: string) {
-  const errs: string[] = [];
-  page.on('pageerror', (e) => errs.push(String(e.stack)));
-  page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.goto(`${baseURL}/`);
   await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
-  try {
-    await expect(rows(page)).toHaveCount(3);
-  } catch (e) {
-    console.log('DIAG', JSON.stringify(await page.evaluate(() => {
-      const { App } = window as any;
-      return { roster: App.state.rosterSnap.length, peers: (App.state.peersSnap?.peers || []).length, conn: document.querySelector('#conn-dot')?.parentElement?.textContent?.trim(), view: localStorage.getItem('activeView'), list: document.getElementById('roster-list')!.innerHTML.slice(0, 200), folded: [localStorage.getItem('rosterFolded'), localStorage.getItem('rosterUnfolded')], vis: document.visibilityState };
-    })), JSON.stringify(errs));
-    throw e;
-  }
+  await expect(rows(page)).toHaveCount(3);
   await expect(page.locator('[data-testid="roster-row"][data-stack="web"]')).toHaveAttribute('data-health', 'unhealthy');
 }
 
