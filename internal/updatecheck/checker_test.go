@@ -262,7 +262,7 @@ func TestNotify_OncePerAdvertisedVersion(t *testing.T) {
 	if len(alerts) != 1 {
 		t.Fatalf("alerts = %+v, want exactly one", alerts)
 	}
-	want := Alert{Stack: "gitea", Service: "server", Running: "1.22.3", Latest: "1.22.6"}
+	want := Alert{Stack: "gitea", Service: "server", Image: "gitea/gitea:1.22.3", Running: "1.22.3", Latest: "1.22.6"}
 	if alerts[0] != want {
 		t.Errorf("alert = %+v, want %+v", alerts[0], want)
 	}
@@ -425,9 +425,9 @@ func TestRunOnce_FailedRebuildCheckKeepsTheLastRebuildBesideTheFreshMajor(t *tes
 		t.Errorf("failed = %v, want the last good time", c.Snapshot().Failed)
 	}
 	wantAlerts := []Alert{
-		{Stack: "db", Service: "postgres", Running: "16", Rebuilt: true},
-		{Stack: "db", Service: "postgres", Running: "16", Latest: "17"},
-		{Stack: "db", Service: "postgres", Running: "16", Latest: "18"},
+		{Stack: "db", Service: "postgres", Image: ref, Running: "16", Rebuilt: true},
+		{Stack: "db", Service: "postgres", Image: ref, Running: "16", Latest: "17"},
+		{Stack: "db", Service: "postgres", Image: ref, Running: "16", Latest: "18"},
 	}
 	if !slices.Equal(alerts, wantAlerts) {
 		t.Errorf("alerts = %+v, want %+v", alerts, wantAlerts)
@@ -456,7 +456,7 @@ func TestRunOnce_TooLongTagListStillChecksForARebuild(t *testing.T) {
 	if at, listed := c.Snapshot().Failed["db"]["postgres"]; !listed || at != nil {
 		t.Errorf("failed = %v, want the service without a good check", c.Snapshot().Failed)
 	}
-	if wantAlerts := []Alert{{Stack: "db", Service: "postgres", Running: "16", Rebuilt: true}}; !slices.Equal(alerts, wantAlerts) {
+	if wantAlerts := []Alert{{Stack: "db", Service: "postgres", Image: ref, Running: "16", Rebuilt: true}}; !slices.Equal(alerts, wantAlerts) {
 		t.Errorf("alerts = %+v, want %+v", alerts, wantAlerts)
 	}
 }
@@ -705,7 +705,7 @@ func TestNotify_MajorRecordedUnderTheServiceKeyIsNotSentAgain(t *testing.T) {
 
 	New(cfg).RunOnce(context.Background())
 
-	if want := (Alert{Stack: "db", Service: "postgres", Running: "16.4", Latest: "16.6"}); len(alerts) != 1 || alerts[0] != want {
+	if want := (Alert{Stack: "db", Service: "postgres", Image: ref, Running: "16.4", Latest: "16.6"}); len(alerts) != 1 || alerts[0] != want {
 		t.Errorf("alerts = %+v, want only %+v", alerts, want)
 	}
 	got := loadNotified(path)
@@ -730,8 +730,8 @@ func TestNotify_RebuildAndMajorAlertOnceEachAcrossAnOutage(t *testing.T) {
 	c.RunOnce(context.Background())
 
 	want := []Alert{
-		{Stack: "db", Service: "postgres", Running: "16", Rebuilt: true},
-		{Stack: "db", Service: "postgres", Running: "16", Latest: "17"},
+		{Stack: "db", Service: "postgres", Image: ref, Running: "16", Rebuilt: true},
+		{Stack: "db", Service: "postgres", Image: ref, Running: "16", Latest: "17"},
 	}
 	if !slices.Equal(alerts, want) {
 		t.Errorf("alerts = %+v, want %+v", alerts, want)
@@ -770,7 +770,7 @@ func TestRunOnce_FailedRebuildCheckKeepsTheMajor(t *testing.T) {
 			if got := c.Snapshot().Stacks["db"]["postgres"]; got != want {
 				t.Errorf("update = %+v, want %+v", got, want)
 			}
-			if want := (Alert{Stack: "db", Service: "postgres", Running: "16.4", Latest: "17.2"}); len(alerts) != 1 || alerts[0] != want {
+			if want := (Alert{Stack: "db", Service: "postgres", Image: ref, Running: "16.4", Latest: "17.2"}); len(alerts) != 1 || alerts[0] != want {
 				t.Errorf("alerts = %+v, want only %+v", alerts, want)
 			}
 			if !strings.Contains(logs.String(), tt.wantLog) {

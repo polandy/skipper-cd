@@ -164,7 +164,10 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   the chip `title`, like every chip.
 - **Notification** (opt-in `notify: true` and a sink configured): one message
   through the existing pipe when a service first flips to an advertised version —
-  "gitea: 1.22.6 available (running 1.22.3)". The applicable update and the
+  "gitea: 1.22.6 available (running 1.22.3)", followed by the step, what
+  skipper's rules say and a link
+  ([update notes](../update-notes-spec.md#messages-level-and-rule-only-never-model-text)).
+  The applicable update and the
   major version are deduped separately, per stack, service and advertised
   identity, and the dedup map is persisted in its own
   small state file beside `state.yaml` (the healthwatch precedent —
