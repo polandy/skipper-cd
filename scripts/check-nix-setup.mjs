@@ -11,7 +11,8 @@ const SETUP = /uses:\s*\.\/\.github\/actions\/setup-nix\b/;
 const INSTALLER = /uses:\s*\S*\/(nix-installer-action|determinate-nix-action|install-nix-action)@/;
 const NIX_ACTION = /uses:\s*DeterminateSystems\//;
 const NIX_COMMAND = /(^|[\s;&|("'])nix(-(shell|build|env|store|instantiate))?\s/;
-const TOOL_FETCH = /(^|[\s;&|("'])nix\s+(shell|run)\s/;
+const TOOL_FETCH = /(^|[\s;&|("'])(nix\s+(-[^;&|]*\s)?(shell|run)|nix-shell)\s/;
+const JOB_KEY = /^( +)["']?([\w-]+)["']?:/;
 const NO_BUILD = /--max-jobs[ =]0\b/;
 
 const problems = [];
@@ -20,13 +21,16 @@ let nixJobs = 0;
 for (const file of readdirSync(workflows).filter((f) => /\.ya?ml$/.test(f))) {
   let inJobs = false;
   let job = null;
+  let indent = null;
   const lines = readFileSync(join(workflows, file), "utf8").split("\n");
   for (const [index, raw] of lines.entries()) {
+    if (/^\s*#/.test(raw)) continue;
     if (/^\S/.test(raw)) inJobs = raw.startsWith("jobs:");
     if (!inJobs) continue;
-    const key = raw.match(/^ {2}([\w-]+):\s*$/);
-    if (key) {
-      job = { name: key[1], setUp: false, nix: false };
+    const key = raw.match(JOB_KEY);
+    indent ??= key?.[1].length ?? null;
+    if (key && key[1].length === indent) {
+      job = { name: key[2], setUp: false, nix: false };
       continue;
     }
     const line = raw.replace(/(^|\s)#.*$/, "");

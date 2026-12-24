@@ -113,7 +113,7 @@ A red step saying `the Nix binary cache https://cache.nixos.org does not answer`
 
 Jobs that only fetch tools run `nix shell --max-jobs 0`, which forbids local builds: a tool the cache does not deliver fails the step with `local builds are disabled (max-jobs = 0)` instead of compiling stdenv. The setting is on the command, not in the action, because `nix flake check` has to build this repository's package.
 
-`make check-action-pins` (`scripts/check-nix-setup.mjs`, tests included) fails when a job runs Nix or a `DeterminateSystems/` action before the shared step, installs Nix itself, or runs `nix shell` or `nix run` without `--max-jobs 0`. It reads the `run:` and `uses:` lines of `.github/workflows/`, so Nix called from inside a script or make target is not seen.
+`make check-action-pins` (`scripts/check-nix-setup.mjs`, tests included) fails when a job runs Nix or a `DeterminateSystems/` action before the shared step, installs Nix with an installer action, or has a line that runs `nix shell`, `nix run` (also with options before the subcommand) or `nix-shell` without `--max-jobs 0` on that line. It reads every line under `jobs:` in `.github/workflows/` except comments and `name:` lines, so an `env:` value containing `nix ` counts too. Nix called from inside a script or make target is not seen.
 
 ## Dependency updates
 
