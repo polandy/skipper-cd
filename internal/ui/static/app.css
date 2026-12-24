@@ -2873,6 +2873,9 @@
     .cell-stack, .roster-stack { flex-wrap: wrap; }
     .cell-stack .stack-name, .roster-stack .roster-name { min-width: 7ch; }
     .roster-ident { flex: 1 1 auto; }
+    /* Too narrow for the full host name beside the stack name: it takes its own line under it. */
+    .show-hosts .roster-row .roster-ident { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: var(--sp-1); }
+    .show-hosts .roster-row .roster-ident .host-chip { grid-area: 2 / 2; justify-self: start; }
   }
 
   @media (max-width: 700px) {
