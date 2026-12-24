@@ -143,8 +143,11 @@ check-baselines:
 
 ## --- check-action-pins (part of the test job) ----------------------------
 # Actions by commit SHA, Dockerfile base images by digest (a tag can be moved).
+# Every job that runs Nix goes through .github/actions/setup-nix.
 check-action-pins:
 	@scripts/check-action-pins.sh
+	@node --test scripts/check-nix-setup.test.mjs
+	@node scripts/check-nix-setup.mjs
 
 ## --- check-backup-hook (part of the test job) ----------------------------
 # The documented backup hook must fail on a bad dump.

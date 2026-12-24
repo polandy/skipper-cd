@@ -261,8 +261,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      - run: nix shell --inputs-from . nixpkgs#actionlint nixpkgs#zizmor -c make lint-workflows
+      - uses: ./.github/actions/setup-nix
+      - run: nix shell --max-jobs 0 --inputs-from . nixpkgs#actionlint nixpkgs#zizmor -c make lint-workflows
 
   # The Go jobs never evaluate the NixOS module.
   nix-flake-check:
@@ -274,7 +274,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: ./.github/actions/setup-nix
       - run: nix flake check -L
 
   # Only vulnerabilities reachable from called code.
