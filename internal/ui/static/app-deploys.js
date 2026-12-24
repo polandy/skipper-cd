@@ -483,7 +483,7 @@ App.deploys = (function () {
     });
   }
 
-  // Type-to-search by stack name: no header control, the bar folds down on the first keystroke.
+  // Type-to-search by stack name or commit id; the bar is always shown.
   const deployFilterWrap = document.getElementById('deploy-filter-wrap');
   const deployFilter = document.getElementById('deploy-filter');
   const deployFilterClear = document.getElementById('deploy-filter-clear');
@@ -550,6 +550,7 @@ App.deploys = (function () {
       renderDeployStatusChips();
       scheduleRefold();
     }
+    App.chrome.refreshFind(); // an open dialog lists what the event brought
   }
 
   function clearDeployFilter() {
