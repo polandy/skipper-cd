@@ -80,7 +80,7 @@ func TestNotifier_ReleaseNotesComeFromTheImageLabel(t *testing.T) {
 		inspect string // the inspected reference, "" for no lookup
 		want    string
 	}{
-		{"label on a floating tag", bump("acme/img:1.4@aaaaaaaaaaaa", "acme/img:1.5@bbbbbbbbbbbb"), recordingOutputter{out: label + "\n"}, "acme/img:1.5", labelled},
+		{"label on a floating tag", bump("acme/img:1.4@aaaaaaaaaaaa", "acme/img:1.5@bbbbbbbbbbbb"), recordingOutputter{out: label + "\n"}, "bbbbbbbbbbbb", labelled},
 		{"label on a pinned digest", bump("acme/img:1.4@sha256:aa", "acme/img:1.5@sha256:bb"), recordingOutputter{out: label}, "acme/img@sha256:bb", labelled},
 		{"label wins over the ghcr rule", bump("ghcr.io/acme/img:1.4", "ghcr.io/acme/img:1.5"), recordingOutputter{out: label}, "ghcr.io/acme/img:1.5", labelled},
 		{"no label keeps the ghcr rule", bump("ghcr.io/acme/img:1.4", "ghcr.io/acme/img:1.5"), recordingOutputter{out: "\n"}, "ghcr.io/acme/img:1.5", ghcr},
