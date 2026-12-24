@@ -381,3 +381,34 @@ test.describe('design-system notices', () => {
     });
   });
 });
+
+// UBI11 — a fractional heading would move every row below it off the pixel grid.
+test('UBI11: a Stacks group heading is 27 px tall, and whole pixels when its note wraps', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  const note = page.locator('[data-testid="roster-group-head"][data-group="host-b"] .roster-group-note');
+  // Headings are found and measured in one in-page step: a peers snapshot rebuilds them, and a detached one measures 0.
+  const heights = () =>
+    page.evaluate(() => [...document.querySelectorAll('.roster-group-head')].map((e) => e.getBoundingClientRect().height));
+  for (const width of [390, 820, 1194]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const by of ['state', 'host']) {
+      await page.getByTestId('roster-group').selectOption(by);
+      await expect(note).toHaveCount(by === 'host' ? 1 : 0);
+      expect(await heights(), `${by} ${width}px`).toEqual([27, 27]);
+    }
+  }
+
+  // A note too long for the line wraps.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { oneLine, wrapped, noteLine } = await page.evaluate(() => {
+    const el = document.querySelector('.roster-group-head[data-group="host-b"] .roster-group-note')!;
+    const height = () => el.parentElement!.getBoundingClientRect().height;
+    const before = height();
+    el.textContent = 'last seen a long time ago, '.repeat(4);
+    return { oneLine: before, wrapped: height(), noteLine: getComputedStyle(el).lineHeight };
+  });
+  expect(wrapped).toBeGreaterThan(oneLine + 20);
+  expect(wrapped).toBe(Math.round(wrapped));
+  // Two lines of 16.5 px would add up to a whole number too.
+  expect(noteLine).toBe('18px');
+});
