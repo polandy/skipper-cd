@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -10,10 +11,12 @@ import (
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/audit"
+	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
+	"github.com/polandy/skipper-cd/internal/orphans"
 	"github.com/polandy/skipper-cd/internal/redact"
 	"github.com/polandy/skipper-cd/internal/selfheal"
 )
@@ -319,5 +322,97 @@ func TestRecordThenPublish_StoresTheOutcomeBeforeItsRowIsVisible(t *testing.T) {
 
 	if storedAtPublish != 1 {
 		t.Errorf("records stored when the event was published = %d, want 1", storedAtPublish)
+	}
+}
+
+// managedFor discovers one stack dir "media" per config in turn, sharing one state dir, and returns the last expected set.
+func managedFor(t *testing.T, base config.Config, runner command.Runner, runs ...[]config.Stack) orphans.Managed {
+	t.Helper()
+	dir := filepath.Join(base.StacksBaseDir, "media")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "docker-compose.yml"), []byte("services:\n  a:\n    image: x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := deploy.New(deploy.Config{StateDir: base.StateDir, Runner: runner, RepoDir: base.RepoDir})
+	cfg := base
+	for _, stacks := range runs {
+		cfg.Stacks = stacks
+		d.DeployAllStacks(context.Background(), &cfg)
+	}
+	ref := &deployerRef{}
+	ref.set(d)
+	return stackViews{cfg: &cfg, deployer: ref}.managed()
+}
+
+func discoveryConfig(t *testing.T) config.Config {
+	t.Helper()
+	repoDir := t.TempDir()
+	return config.Config{StackDiscovery: true, RepoDir: repoDir, StacksBaseDir: filepath.Join(repoDir, "stacks"), StateDir: t.TempDir()}
+}
+
+func runningIn(dir string) []orphans.Project {
+	return []orphans.Project{{Name: filepath.Base(dir), WorkingDir: dir}}
+}
+
+func TestStackViews_ManagedCountsAnInactiveStacksProjectDirsAsManaged(t *testing.T) {
+	withBase := func(cfg *config.Config) { cfg.ProjectDirectoryBase = "/opt/base" }
+	override := []config.Stack{{Name: "media", ProjectDirectory: "/opt/jellyfin"}}
+	for _, tc := range []struct {
+		name  string
+		setup func(*config.Config)
+		runs  [][]config.Stack
+		dir   string
+	}{
+		{name: "disabled with an override", dir: "/opt/jellyfin",
+			runs: [][]config.Stack{{{Name: "media", ProjectDirectory: "/opt/jellyfin", Disabled: true}}}},
+		{name: "disabled under project_directory_base", setup: withBase, dir: "/opt/base/media",
+			runs: [][]config.Stack{{{Name: "media", Disabled: true}}}},
+		{name: "disabled after the override was dropped", dir: "/opt/jellyfin",
+			runs: [][]config.Stack{override, {{Name: "media", Disabled: true}}}},
+		{name: "entry error with an override", dir: "/opt/jellyfin",
+			runs: [][]config.Stack{{{Name: "media", ProjectDirectory: "/opt/jellyfin", DependsOn: []string{"nope"}}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := discoveryConfig(t)
+			if tc.setup != nil {
+				tc.setup(&cfg)
+			}
+			m := managedFor(t, cfg, noopRunner{}, tc.runs...)
+
+			for _, running := range [][]orphans.Project{runningIn(tc.dir), nil} {
+				if got := orphans.Classify(running, m).Orphans; len(got) != 0 {
+					t.Errorf("Classify(%v) = %+v, want no orphan", running, got)
+				}
+			}
+		})
+	}
+}
+
+// failAfterFirstUp lets one `compose up` succeed and fails every later one, so the first project dir stays recorded.
+type failAfterFirstUp struct{ ups int }
+
+func (r *failAfterFirstUp) Run(_ context.Context, _ string, _ []string, _ string, args ...string) error {
+	if slices.Contains(args, "up") {
+		if r.ups++; r.ups > 1 {
+			return errors.New("up failed")
+		}
+	}
+	return nil
+}
+
+func TestStackViews_ManagedLeavesAnActiveStacksFormerDirOrphaned(t *testing.T) {
+	m := managedFor(t, discoveryConfig(t), &failAfterFirstUp{},
+		[]config.Stack{{Name: "media", ProjectDirectory: "/opt/jellyfin"}},
+		[]config.Stack{{Name: "media", ProjectDirectory: "/opt/moved"}})
+	if m.StateDirs["media"] != "/opt/jellyfin" {
+		t.Fatalf("StateDirs = %v, want the first deploy's dir still recorded", m.StateDirs)
+	}
+
+	got := orphans.Classify(runningIn("/opt/jellyfin"), m).Orphans
+
+	if len(got) != 1 || got[0].Class != orphans.Orphaned {
+		t.Errorf("Classify() = %+v, want the former dir orphaned", got)
 	}
 }
