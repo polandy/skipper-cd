@@ -5844,3 +5844,25 @@ test('buildHostList carries a peer’s last_seen, and none for this host', () =>
     ['', '2026-12-24T08:30:00Z', ''],
   );
 });
+
+test('samePeersView ignores only the last_seen of a peer that answers', () => {
+  const snap = (peer) => ({
+    self: 'a',
+    peers: [{ name: 'b', reachable: true, last_seen: '1', state: { health: 'ok' }, ...peer }],
+  });
+  assert.equal(h.samePeersView(snap(), snap({ last_seen: '2' })), true);
+  assert.equal(h.samePeersView(snap(), snap({ state: { health: 'bad' } })), false);
+  assert.equal(h.samePeersView(snap(), snap({ reachable: false })), false);
+  assert.equal(h.samePeersView(snap(), snap({ stale: true })), false);
+  const lost = (at) => snap({ reachable: false, stale: true, last_seen: at });
+  assert.equal(h.samePeersView(lost('1'), lost('2')), false);
+  assert.equal(h.samePeersView(snap(), { self: 'a', peers: [] }), false);
+  assert.equal(h.samePeersView(snap(), { ...snap(), self: 'c' }), false);
+});
+
+test('samePeersView: the first snapshot and the loss of peers are changes', () => {
+  const snap = { self: 'a', peers: [] };
+  assert.equal(h.samePeersView(null, snap), false);
+  assert.equal(h.samePeersView(snap, null), false);
+  assert.equal(h.samePeersView(null, null), true);
+});

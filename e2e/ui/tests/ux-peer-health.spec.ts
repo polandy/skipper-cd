@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 // Maske X: peer health parity (UX2-UX10; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
@@ -296,4 +296,47 @@ test('UX10: a peers refresh keeps the flash on the rebuilt peer row', async ({ p
     { rebuilt: true, flashing: true },
     { rebuilt: true, flashing: true },
   ]);
+});
+
+// UX11 — a poll that changes nothing leaves the peer rows in place, so a click spanning it lands; the poll is delivered by hand between press and release.
+test('UX11: a peers poll between mouse down and up does not lose the click', async ({ page, skipper }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { stream: EventSource; lastPeers: string };
+    window.EventSource = class extends EventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        w.stream = this;
+        this.addEventListener('peers', (e) => (w.lastPeers = (e as MessageEvent<string>).data));
+      }
+    };
+  });
+  // The next poll: a newer last_seen, and optionally a changed health status of gitea.
+  const deliverPoll = (health?: string) =>
+    page.evaluate((health) => {
+      const w = window as unknown as { stream: EventSource; lastPeers: string };
+      const snap = JSON.parse(w.lastPeers);
+      snap.peers[0].last_seen = new Date(Date.now() + 1000).toISOString();
+      if (health) snap.peers[0].state.health.stacks.gitea.status = health;
+      w.stream.dispatchEvent(new MessageEvent('peers', { data: JSON.stringify(snap) }));
+    }, health);
+  const clickAcrossPoll = async (target: Locator) => {
+    await target.hover();
+    await page.mouse.down();
+    await deliverPoll();
+    await page.mouse.up();
+  };
+  await page.goto(`${skipper.baseURL}/`);
+
+  await clickAcrossPoll(deployRow(page, 'host-b', 'gitea'));
+  const deployDetail = page.locator('[data-testid="detail-panel"][data-kind="deploy"][data-host="host-b"]');
+  await expect(deployDetail).toHaveCount(1);
+  await clickAcrossPoll(deployDetail.locator('[data-testid="jump-btn"]'));
+  await expect(page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"][data-host="host-b"]')).toHaveCount(1);
+
+  await clickAcrossPoll(rosterRow(page, 'host-b', 'postgres'));
+  await expect(page.locator('[data-testid="detail-panel"][data-host="host-b"][data-stack="postgres"].peer-panel')).toHaveCount(1);
+
+  // A poll that does change something still reaches the rows.
+  await deliverPoll('unhealthy');
+  await expect(rosterRow(page, 'host-b', 'gitea').locator('[data-testid="health-pill"]')).toHaveAttribute('data-health', 'unhealthy');
 });
