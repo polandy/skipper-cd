@@ -1829,6 +1829,8 @@
   .vo-group { display: none; }
   body:not(.view-logs):not(.view-stacks) .view-options .vo-group[data-view="deploys"] { display: block; }
   body.view-stacks .view-options .vo-group[data-view="stacks"] { display: block; }
+  /* Now has no view options of its own: palette, plus the phone theme row. */
+  body.view-now .view-options .vo-group > :not(.vo-theme) { display: none; }
 
   /* Inside the popover there is room for the full label + switch track. */
   .view-options .filter-toggle {
@@ -2379,7 +2381,7 @@
   .now-group { display: flex; flex-direction: column; gap: var(--sp-3); }
   .now-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); font-size: var(--fs-xs); font-weight: 500; color: var(--text-muted); }
   .now-entry {
-    position: relative; width: 100%; min-width: 0;
+    position: relative; width: 100%; min-width: 0; min-height: 56px; align-content: center;
     display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: start; gap: var(--sp-2) var(--sp-4);
     padding: var(--sp-5); text-align: left; font: inherit; font-size: var(--fs-md); color: var(--text-primary);
     background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--r-sheet); cursor: pointer;
@@ -2960,9 +2962,8 @@
     /* Touch has no type-to-search, so the view-options popover carries a "Search" entry (hidden on desktop). */
     .view-options .vo-search { display: flex; }
     .view-options .vo-theme { display: flex; }
-    /* Now has no view options of its own; only the theme toggle, which the header drops here. */
+    /* The header drops the theme toggle here, so Now needs the popover for it. */
     body.view-now .view-options-btn { display: flex; }
-    body.view-now .view-options .vo-group > :not(.vo-theme) { display: none; }
     /* The header magnifier is desktop-only; mobile uses the popover row above (T3.11). */
     .stack-search-btn { display: none; }
 

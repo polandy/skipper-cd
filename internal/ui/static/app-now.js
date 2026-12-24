@@ -53,14 +53,13 @@ App.now = (function () {
   }
 
   function render() {
-    // Before the first snapshot there is nothing to compute; the load error speaks for itself.
-    const model = S.rosterKnown ? currentModel() : null;
     if (App.chrome.activeView() !== 'now') return;
-    if (!model) return write(App.stream.offlineNoticeShown() ? '' : nowLoadingHTML(), '');
+    // Before the first snapshot there is nothing to compute; the load error speaks for itself.
+    if (!S.rosterKnown) return write(App.stream.offlineNoticeShown() ? '' : nowLoadingHTML(), '');
     const icons = S.rosterSnap.map(function (e) {
       return e.icon || '';
     });
-    write(pageHTML(model), icons.join());
+    write(pageHTML(currentModel()), icons.join());
   }
 
   function onClick(e) {

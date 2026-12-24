@@ -546,7 +546,7 @@ allows, below that it stacks them.
 autosync, orphans, peers, deploy), on a connection change and on the 30 s tick;
 an unchanged page is left alone. A focused control keeps the focus across a
 re-render (found by `data-testid`, `data-kind`, `data-host`, `data-stack`).
-While another view is up only the model is computed; switching to Now renders it.
+While another view is up nothing is computed; switching to Now renders it.
 `connected` is the open event stream (`App.stream.isOpen()`), `as of <HH:MM>` is
 `App.state.lastStreamAt`, the time of the stream's last message.
 
@@ -624,7 +624,7 @@ normal connect never flashes it), the skeleton gives way to the same warn
 **load-error notice** the [failed detail fetches](#failed-detail-fetches) use
 (`data-testid="load-error"`), reading `Can't reach skipper — the deploy stream is
 offline.`, whose **Retry** reconnects on the spot rather than reloading. The line
-stands **beside** the skeleton, not inside it: that subtree is `aria-hidden`
+stands under the view title, not inside the skeleton: that subtree is `aria-hidden`
 decoration, and a focusable Retry placed in there would be tabbable while absent
 from the accessibility tree. Clearing the line restores the skeleton when the
 picture is still unknown. The count is
