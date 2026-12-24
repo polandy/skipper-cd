@@ -86,7 +86,8 @@ func TestUpdateNotes_RefusedURL(t *testing.T) {
 
 func TestUpdateNotes_RefusesCredentialsInURL(t *testing.T) {
 	// The password must never be echoed back, also when the value is no URL at all.
-	for _, bad := range []string{"http://u:p@model-host:11434", "ftp://u:p@model-host", "u:p@model-host:11434", "http://u:p@model-host:bad"} {
+	for _, bad := range []string{"http://u:p@model-host:11434", "ftp://u:p@model-host", "u:p@model-host:11434", "http://u:p@model-host:bad",
+		"http://admin:1234#secret@model-host", "http://admin:?secret@model-host", "http://admin:1234?secret@model-host"} {
 		assertLoadError(t, "update_notes:\n  model: m\n  url: \""+bad+"\"\n", "update_notes.url: must not contain credentials")
 	}
 }
@@ -169,18 +170,42 @@ func TestReleaseNotes_RefusedForms(t *testing.T) {
 		"https://github.com/owner/repo/",
 		"https://github.com/owner/repo?tab=releases",
 		"https://github.com/owner/repo#readme",
-		"https://user@github.com/owner/repo",
-		"https://user@example.com/{version}",
 		"https:///{version}",
 		"gitea+http://git.example.com/owner/repo",
 		"gitea+https:///owner/repo",
+		"gitea+https://:3000/owner/repo",
+		"gitea+https://git example.com/owner/repo",
+		"gitea+https://git.example.com:abc/owner/repo",
+		"gitea+https://git.example.com:/owner/repo",
 		"gitea+https://git.example.com/owner",
-		"gitea+https://user@git.example.com/owner/repo",
 		"gitea+https://git.example.com/owner/repo?x=1",
 	} {
 		t.Run(value, func(t *testing.T) {
 			assertLoadError(t, releaseNotesStack(value), `stack "web": `+releaseNotesRefusal(value))
 		})
+	}
+}
+
+// A refused value with "@" may hold a password, so the error names the key and leaves the value out.
+func TestReleaseNotes_RefusalNeverRepeatsUserInfo(t *testing.T) {
+	const want = `stack "web": release_notes.app: a value with "@" that skipper cannot read is not repeated here, it may hold a password; use https://github.com/owner/repo, https://gitlab.com/owner/repo, https://codeberg.org/owner/repo, gitea+https://host/owner/repo or an https page address that contains {version}`
+	for _, value := range []string{
+		"https://user:token@github.com/owner/repo",
+		"gitea+https://user:token@git.example.com/owner/repo",
+		"https://user@example.com/{version}",
+		"user:token@github.com/owner/repo",
+	} {
+		t.Run(value, func(t *testing.T) {
+			assertLoadError(t, releaseNotesStack(value), want)
+		})
+	}
+}
+
+func TestReleaseNotes_AtSignInPagePathAccepted(t *testing.T) {
+	const value = "https://example.com/@scope/pkg/{version}"
+	cfg := loadFromString(t, minimalConfig+releaseNotesStack(value))
+	if got := cfg.ReleaseNotesFor(cfg.Stacks, "web", "app"); got != value {
+		t.Errorf("ReleaseNotesFor = %q, want %q", got, value)
 	}
 }
 
