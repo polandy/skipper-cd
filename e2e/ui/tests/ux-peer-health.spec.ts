@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Locator, Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX11; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX12; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -342,4 +342,73 @@ test('UX11: a peers poll between mouse down and up does not lose the click', asy
   // A poll that does change something still reaches the rows.
   await deliverPoll('unhealthy');
   await expect(rosterRow(page, 'host-b', 'gitea').locator('[data-testid="health-pill"]')).toHaveAttribute('data-health', 'unhealthy');
+});
+
+// UX12 — unchanged polls rebuild nothing, so the clock tick advances a peer's ages; the clock is paused and jumped by hand.
+test.describe('peer ages', () => {
+  const HOUR = 3_600_000;
+  const base = Date.now();
+  const at = (msAgo: number) => new Date(base - msAgo).toISOString();
+  // Seven days old between the two clock readings, so the incident ages out on the second one.
+  const incident = { status: 'rolled_back', at: at(7 * 24 * HOUR - 1.5 * HOUR) };
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: {
+              roster: [{ name: 'gitea', disabled: false, last_status: 'success', last_at: at(0), last_commit: 'aaa1111', last_incident: incident }],
+              disabled: [],
+            },
+            health: { stacks: { gitea: { status: 'healthy', services: [{ name: 'web', state: 'running', status: 'healthy' }] } } },
+            healthwatch: { stacks: { gitea: { web: [{ status: 'healthy', since: at(0) }] } } },
+          },
+          audit: [{ stack: 'gitea', status: 'success', timestamp: at(0), duration_ms: 1400, changed_files: 1, commit_sha: 'aaa1111', id: 42 }],
+        },
+      ],
+    },
+  });
+
+  test('UX12: peer ages advance without a peer change, in place', async ({ page, skipper }) => {
+    await page.clock.install();
+    await page.goto(`${skipper.baseURL}/`);
+    await deployRow(page, 'host-b', 'gitea').click();
+    const deployDetail = page.locator('[data-testid="detail-panel"][data-kind="deploy"][data-host="host-b"]');
+    await deployDetail.locator('[data-testid="jump-btn"]').click();
+    const row = rosterRow(page, 'host-b', 'gitea');
+    const panel = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"][data-host="host-b"]');
+    await expect(panel.locator('[data-testid="health-panel"]')).toBeVisible();
+
+    await page.clock.pauseAt(base + HOUR);
+    await page.clock.fastForward('00:30');
+    const when = row.locator('.roster-when');
+    const facts = panel.locator('[data-testid="detail-facts"]');
+    const phase = panel.locator('.hp-for').first();
+    await expect(when).toHaveText('1h ago');
+    await expect(row.getByTestId('stack-sentence')).toHaveCount(1);
+    await expect(facts).toContainText('1h 0m ago');
+    await expect(facts.getByTestId('last-incident')).toBeVisible();
+    await expect(phase).toContainText('1h 0m');
+    for (const el of [row, panel, deployDetail]) {
+      await el.evaluate((node: HTMLElement) => (node.dataset.e2eSame = '1'));
+    }
+
+    await page.clock.fastForward('01:00:00');
+    await expect(when).toHaveText('2h ago');
+    await expect(row.getByTestId('stack-sentence')).toHaveCount(0);
+    await expect(facts).toContainText('2h 0m ago');
+    await expect(phase).toContainText('2h 0m');
+    await expect(deployDetail.locator('.dp-meta')).toContainText('2h 0m ago');
+    await panel.locator('[data-testid="detail-tab"][data-tab="history"]').click();
+    await expect(panel.locator('.ar-time').first()).toHaveText('2h ago');
+    await page.clock.fastForward('01:00:00');
+    await expect(panel.locator('.ar-time').first()).toHaveText('3h ago');
+    for (const el of [row, panel, deployDetail]) {
+      await expect(el).toHaveAttribute('data-e2e-same', '1');
+    }
+  });
 });
