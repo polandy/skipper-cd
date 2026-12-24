@@ -261,7 +261,9 @@ test.describe('with a peer', () => {
 
     await expect(dialog(page)).toBeHidden();
     await expect(page).toHaveURL(/#.*host-b/);
-    await expect(page.getByTestId('detail-panel')).toContainText('host-b');
+    const panel = page.getByTestId('detail-panel');
+    await expect(panel).toHaveAttribute('data-stack', 'web');
+    await expect(panel).toHaveAttribute('data-host', 'host-b');
   });
 
   test('UBL9: All matches shows every one in Stacks, hidden hosts included', async ({
