@@ -3,12 +3,12 @@ package notify
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/relnotes"
 )
 
 // ImageSource returns the source-repository URL a local image declares, "" when it declares none.
@@ -59,18 +59,15 @@ func inspectRef(ref string) string {
 	}
 }
 
-// labelReleaseURL builds the release page of tag from a source label; "" unless it is https://<known forge>/<owner>/<repo>.
+// labelReleaseURL builds the release page of tag from a source label; "" unless relnotes.ParseSource accepts it.
 func labelReleaseURL(source, tag string) string {
-	u, err := url.Parse(source)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	src, ok := relnotes.ParseSource(source)
+	path := src.Owner + "/" + src.Repo
+	// repoPathRe is narrower than the source rule: the link is left out for "owner/.name".
+	if !ok || !repoPathRe.MatchString(path) || !imageTagRe.MatchString(tag) {
 		return ""
 	}
-	format, known := forgeReleaseFmts[strings.ToLower(u.Host)]
-	path := strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
-	if !known || !repoPathRe.MatchString(path) || !imageTagRe.MatchString(tag) {
-		return ""
-	}
-	return fmt.Sprintf(format, path, tag)
+	return fmt.Sprintf(forgeReleaseFmts[src.Host], path, tag)
 }
 
 // ReleaseNotesURL builds the release page of tag for the image ref: from the source label src reads, else by the ghcr.io rule; "" when neither applies.
