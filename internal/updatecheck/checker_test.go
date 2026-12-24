@@ -434,12 +434,12 @@ func TestRunOnce_FailedRebuildCheckKeepsTheLastRebuildBesideTheFreshMajor(t *tes
 	}
 }
 
-// tooLongList is the error of a repository whose tag list the client gives up on.
-var tooLongList = fmt.Errorf("app: %w (10 pages)", registry.ErrTooManyTagPages)
+// errTooLongList is the error of a repository whose tag list the client gives up on.
+var errTooLongList = fmt.Errorf("app: %w (10 pages)", registry.ErrTooManyTagPages)
 
 func TestRunOnce_TooLongTagListStillChecksForARebuild(t *testing.T) {
 	const ref = "postgres:16@sha256:old"
-	reg := &fakeRegistry{tagsErr: tooLongList, digests: map[string]string{ref: "sha256:new"}}
+	reg := &fakeRegistry{tagsErr: errTooLongList, digests: map[string]string{ref: "sha256:new"}}
 	var alerts []Alert
 	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
 	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
@@ -495,7 +495,7 @@ func TestRunOnce_TooLongTagListKeepsTheLastTagsBesideTheFreshRebuildAnswer(t *te
 			c.RunOnce(context.Background())
 			alerts = nil
 
-			reg.tagsErr = tooLongList
+			reg.tagsErr = errTooLongList
 			reg.digests = map[string]string{}
 			if tt.digest != "" {
 				reg.digests[ref] = tt.digest
@@ -527,7 +527,7 @@ func TestRunOnce_TooLongTagListDoesNotAlertARebuildBelowAKeptTag(t *testing.T) {
 	c.RunOnce(context.Background())
 	alerts = nil
 
-	reg.tagsErr = tooLongList
+	reg.tagsErr = errTooLongList
 	c.RunOnce(context.Background())
 
 	if len(reg.digestCalls) != 1 {
