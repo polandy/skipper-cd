@@ -20,9 +20,6 @@ window.App = {
     // stack -> service -> phases (newest first, <= 10); empty when the watchdog is off (ADR-0031).
     healthwatchSnap: {},
 
-    // Names parked with disabled: true (ADR-0034); empty in host-list mode.
-    disabledSnap: [],
-
     // Inventory of every declared stack, not an event log (docs/dev/stack-roster-spec.md).
     rosterSnap: [],
     rosterKnown: false, // the first stacks snapshot arrived; icon requests wait for it
@@ -41,6 +38,7 @@ window.App = {
 
     // Compose projects the discovered set no longer accounts for (ADR-0036).
     orphansSnap: [],
+    orphansDetected: false, // false while the server sends null instead of a list
 
     // Currently-executing deploy hook, {} when none (ADR-0038).
     hookRunSnap: {},

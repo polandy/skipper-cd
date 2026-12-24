@@ -1,6 +1,7 @@
 package orphans
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -100,6 +101,17 @@ func TestClassify_RemovedStackWithProjectDirOutsideBaseIsOrphanedViaState(t *tes
 	}
 	if got.Orphans[0].StateOnly {
 		t.Fatalf("a running project must not be marked state-only: %+v", got.Orphans[0])
+	}
+}
+
+// null on the wire means "not detected yet", so a detection that finds nothing sends [].
+func TestClassify_NothingFoundIsAnEmptyListNotNull(t *testing.T) {
+	got, err := json.Marshal(Classify(nil, Managed{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"orphans":[]}` {
+		t.Fatalf("got %s", got)
 	}
 }
 

@@ -129,11 +129,9 @@ carry it with no schema change.
   stack out at heal time.
 ## UI surface
 
-- **Disabled line** — the `stacks` SSE snapshot (`{"disabled": [...]}`,
-  published on connect and after every deploy run) drives a quiet chip line
-  in the Stacks view (`data-testid="disabled-stacks"`); hidden when
-  empty and in the logs view. Deliberately not table rows — the table is an
-  event log, a disabled stack has no events.
+- **Parked rows** — a disabled stack is a row of the Stacks list with the word
+  `parked`, in the group `Parked or not deployed yet`. Deliberately not a row of
+  the deploy table — that is an event log, a disabled stack has no events.
 - **`_config` row** — file-level failures render through the ordinary
   failed-event path (error panel shows the message incl. the marked
   excerpt); the pseudo-stack resolves the `git` icon, like `_nixos` resolves

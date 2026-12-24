@@ -112,9 +112,8 @@ App.roster = (function () {
   const placed = new Map(); // row key → the state the row was last placed by
   // Expanded rows survive the per-poll re-render.
   let orphansOpen = new Set();
-  let orphansSectionOpen = false; // the user's manual toggle of the section header
   let healthKnown = false; // the first current, non-empty health snapshot arrived; it re-sorts the roster once
-  let announcedOrphans = new Set(); // orphaned projects already surfaced, so a manual close sticks
+  let announcedOrphans = null; // orphaned projects seen so far; null before the first snapshot
 
   function orphanContainerRow(c) {
     const row = document.createElement('div');
@@ -179,37 +178,25 @@ App.roster = (function () {
       });
   }
 
-  // A newly appearing orphan opens the section once; tracked per project so a manual close sticks.
-  function openSectionForNewOrphans() {
+  // One fold for every grouping mode.
+  const ORPHAN_SCOPE = 'all';
+  const ORPHAN_GROUP = 'orphans';
+  const ORPHAN_ID = ORPHAN_SCOPE + ':' + ORPHAN_GROUP;
+
+  // A project newly orphaned since the page opened unfolds the group; nothing is stored.
+  function unfoldForNewOrphans() {
+    if (!S.orphansDetected) return;
     const current = orphanedProjects();
-    const fresh = current.some(function (p) {
-      return !announcedOrphans.has(p);
-    });
+    const seen = announcedOrphans;
+    if (seen && current.some((p) => !seen.has(p))) visitOpen.add(ORPHAN_ID);
     announcedOrphans = new Set(current);
-    if (fresh) orphansSectionOpen = true;
   }
 
   function renderOrphans() {
-    const wrap = document.getElementById('orphans');
     const body = document.getElementById('orphans-body');
-    const count = document.getElementById('orphans-count');
     body.textContent = '';
-    const orphaned = orphanedProjects();
-    openSectionForNewOrphans();
-    // Orphaned colour only when one is present; all-unmanaged stays muted.
-    count.classList.toggle('has-orphaned', orphaned.length > 0);
+    unfoldForNewOrphans();
     const q = (rosterFilter.value || '').trim().toLowerCase();
-    count.textContent = String(
-      q
-        ? S.orphansSnap.filter(function (o) {
-            return orphanMatchesQuery(o, q);
-          }).length
-        : S.orphansSnap.length,
-    );
-    if (!S.orphansSnap.length) {
-      wrap.classList.remove('shown');
-      return;
-    }
     S.orphansSnap.forEach(function (o) {
       const conts = o.containers || [];
       const item = document.createElement('div');
@@ -218,10 +205,11 @@ App.roster = (function () {
       item.setAttribute('data-project', o.project);
       item.setAttribute('data-class', o.class);
 
-      const row = document.createElement(conts.length ? 'button' : 'div');
+      const row = document.createElement('button');
+      row.type = 'button';
       row.className = 'orphan-row';
       const caret = document.createElement('span');
-      caret.className = 'orphan-caret' + (conts.length ? '' : ' blank');
+      caret.className = 'orphan-caret';
       caret.textContent = '▶';
       caret.setAttribute('aria-hidden', 'true');
       const tag = document.createElement('span');
@@ -244,18 +232,24 @@ App.roster = (function () {
       detail.className = 'orphan-detail';
       const vols = o.volumes || [];
       const down = orphanDownCommand(o);
-      if (o.config_file || vols.length || down) {
+      if (o.config_file || vols.length) {
         const facts = document.createElement('div');
         facts.className = 'orphan-facts';
         if (o.config_file) facts.appendChild(orphanFactRow('config', o.config_file));
         if (vols.length)
           facts.appendChild(orphanFactRow('volumes', vols.join(', '), 'never removed'));
-        if (down) {
-          const line = orphanFactRow('remove', down, 'run it on the host; keeps volumes');
-          line.dataset.testid = 'orphan-remove';
-          facts.appendChild(line);
-        }
         detail.appendChild(facts);
+      }
+      const why = document.createElement('p');
+      why.className = 'orphan-why';
+      why.textContent = orphanExplanation(o, S.selfHost);
+      detail.appendChild(why);
+      if (down) {
+        const cmd = document.createElement('code');
+        cmd.className = 'orphan-cmd';
+        cmd.dataset.testid = 'orphan-remove';
+        cmd.textContent = down;
+        detail.appendChild(cmd);
       }
       const anyContMatch =
         q &&
@@ -272,61 +266,77 @@ App.roster = (function () {
       const orphanMatch = !q || orphanMatchesQuery(o, q);
       item.classList.toggle('filtered-out', !orphanMatch);
 
-      if (conts.length) {
-        const startOpen = orphansOpen.has(o.project) || (!!q && orphanMatch);
-        item.classList.toggle('open', startOpen);
-        row.setAttribute('aria-expanded', startOpen ? 'true' : 'false');
-        row.addEventListener('click', function () {
-          const open = item.classList.toggle('open');
-          row.setAttribute('aria-expanded', open ? 'true' : 'false');
-          if (open) {
-            orphansOpen.add(o.project);
-          } else {
-            orphansOpen.delete(o.project);
-          }
-        });
-      }
+      const startOpen = orphansOpen.has(o.project) || (!!q && orphanMatch);
+      item.classList.toggle('open', startOpen);
+      row.setAttribute('aria-expanded', startOpen ? 'true' : 'false');
+      row.addEventListener('click', function () {
+        const open = item.classList.toggle('open');
+        row.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+          orphansOpen.add(o.project);
+        } else {
+          orphansOpen.delete(o.project);
+        }
+      });
 
       item.append(row, detail);
       body.appendChild(item);
     });
-    wrap.classList.add('shown');
-    applyOrphansSectionOpen();
+    applyOrphansGroup();
   }
 
-  function applyOrphansSectionOpen() {
+  // The heading, fold and visibility of the last group; the heading stays the same node, so it keeps focus.
+  function applyOrphansGroup() {
     const q = (rosterFilter.value || '').trim().toLowerCase();
-    const searchOpen =
-      !!q &&
-      S.orphansSnap.some(function (o) {
-        return orphanMatchesQuery(o, q);
-      });
-    const open = orphansSectionOpen || searchOpen;
-    document.getElementById('orphans').classList.toggle('open', open);
-    document.getElementById('orphans-head').setAttribute('aria-expanded', open ? 'true' : 'false');
+    const matching = q
+      ? S.orphansSnap.filter((o) => orphanMatchesQuery(o, q)).length
+      : S.orphansSnap.length;
+    const folded = rosterGroupFolded(
+      ORPHAN_SCOPE,
+      ORPHAN_GROUP,
+      store.get(FOLDED_KEY),
+      store.get(UNFOLDED_KEY),
+      narrowing() || visitOpen.has(ORPHAN_ID),
+    );
+    const head = orphansEl.querySelector('.roster-group-head');
+    head.setAttribute('aria-expanded', String(!folded));
+    if (narrowing()) head.setAttribute('aria-disabled', 'true');
+    else head.removeAttribute('aria-disabled');
+    const count = head.querySelector('.roster-group-count');
+    count.textContent = String(matching);
+    // The orphaned colour only when such a project is present; all-unmanaged stays neutral.
+    if (orphanedProjects().length) count.dataset.tone = 'orphaned';
+    else delete count.dataset.tone;
+    orphansEl.classList.toggle('shown', matching > 0 && rosterChip === 'all' && selfSelected());
+    orphansEl.classList.toggle('folded', folded);
   }
 
-  function renderDisabledStacks() {
-    const wrap = document.getElementById('disabled-stacks');
-    const list = document.getElementById('disabled-list');
-    list.textContent = '';
-    if (!S.disabledSnap.length) {
-      wrap.classList.remove('shown');
-      return;
-    }
-    S.disabledSnap.forEach(function (name) {
-      const chip = document.createElement('span');
-      chip.className = 'dis-chip';
-      chip.textContent = name;
-      list.appendChild(chip);
-    });
-    wrap.classList.add('shown');
+  function selfSelected() {
+    return App.hosts.selectedHosts().some((h) => h.self);
+  }
+
+  function toggleOrphans() {
+    if (narrowing()) return;
+    const fold = !orphansEl.classList.contains('folded');
+    if (fold) visitOpen.delete(ORPHAN_ID);
+    const choice = rosterFoldChoice(
+      ORPHAN_SCOPE,
+      ORPHAN_GROUP,
+      fold,
+      store.get(FOLDED_KEY),
+      store.get(UNFOLDED_KEY),
+    );
+    store.set(choice.storeKey, choice.value);
+    applyOrphansGroup();
   }
 
   function renderRoster() {
     const list = document.getElementById('roster-list');
     const focused = focusedInList(list);
     list.textContent = '';
+    document.getElementById('roster-empty').innerHTML = emptyStateHTML(
+      S.rosterKnown ? 'stacksNone' : 'stacksLoading',
+    );
     closeAppLinkPopover();
     S.rosterSnap.forEach(function (entry) {
       const deploying = App.deploys.isDeploying(entry.name);
@@ -662,7 +672,9 @@ App.roster = (function () {
   const rosterLayout = stacksView.querySelector('.detail-layout');
   function syncTwoLine() {
     const beside = rosterLayout.classList.contains('side-open');
-    rosterList.classList.toggle('two-line', narrow.matches || beside);
+    const two = narrow.matches || beside;
+    rosterList.classList.toggle('two-line', two);
+    orphansEl.classList.toggle('two-line', two);
   }
   narrow.addEventListener('change', syncTwoLine);
   new MutationObserver(syncTwoLine).observe(rosterLayout, { attributeFilter: ['class'] });
@@ -1037,7 +1049,7 @@ App.roster = (function () {
     });
     shownOpenKey = openRow && !openRow.classList.contains('filtered-out') ? openKey : '';
     if (!keepOpenRow) renderOrphans();
-    orphansEl.classList.toggle('filtered-out', rosterChip !== 'all');
+    else applyOrphansGroup();
     const total = items.length;
     const narrowed = narrowing();
     rosterList.querySelectorAll('.roster-group-head').forEach(function (head) {
@@ -1051,6 +1063,7 @@ App.roster = (function () {
     // An orphan the text finds is on screen, so the list is not without a match.
     const orphanHit =
       rosterChip === 'all' &&
+      selfSelected() &&
       !!q &&
       S.orphansSnap.some(function (o) {
         return orphanMatchesQuery(o, q);
@@ -1243,10 +1256,23 @@ App.roster = (function () {
     toggleRosterDetail(row, DETAIL_TAB.overview);
   }
   function init() {
-    document.getElementById('orphans-head').addEventListener('click', function () {
-      orphansSectionOpen = !orphansSectionOpen;
-      applyOrphansSectionOpen();
-    });
+    orphansEl.insertAdjacentHTML(
+      'afterbegin',
+      rosterGroupHeadHTML(
+        {
+          key: ORPHAN_GROUP,
+          title: 'Running, but not in Git',
+          note: 'skipper does not touch them',
+          tone: '',
+          rows: [],
+          testid: 'orphans-head',
+          countTestid: 'orphans-count',
+        },
+        false,
+        false,
+      ),
+    );
+    orphansEl.querySelector('.roster-group-head').addEventListener('click', toggleOrphans);
 
     detail.onChange(function (view) {
       if (view !== VIEW) return;
@@ -1338,9 +1364,7 @@ App.roster = (function () {
   return {
     askRetry,
     retryHeld,
-    renderDisabledStacks,
     renderOrphans,
-    applyOrphansSectionOpen,
     renderRoster,
     refreshPeerRosterRows,
     layoutRows,
