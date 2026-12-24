@@ -28,11 +28,6 @@ func EnvFileError(line string) (string, bool) {
 	return envFileMessage(line, false)
 }
 
-// ComposeEnvFileError is EnvFileError for compose's own output, where an unknown form is dropped too.
-func ComposeEnvFileError(line string) (string, bool) {
-	return envFileMessage(line, true)
-}
-
 func envFileMessage(line string, fromCompose bool) (string, bool) {
 	m := envFileError.FindStringSubmatch(line)
 	if m == nil {

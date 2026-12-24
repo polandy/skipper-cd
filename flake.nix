@@ -22,6 +22,8 @@
             commit = self.shortRev or self.dirtyShortRev or "unknown";
             src = ./.;
             vendorHash = null;
+            # scripts/ holds repo checkers, not programs to install.
+            excludedPackages = [ "scripts" ];
             ldflags = [ "-X main.version=${version}" "-X main.commit=${commit}" ];
             meta = {
               description = "Lightweight GitOps CD for Docker Compose";

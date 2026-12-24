@@ -46,10 +46,6 @@ type syncRunner interface {
 // repoDirMode keeps the clone owner-only: its .git/config can hold a credential-bearing repo_url.
 const repoDirMode os.FileMode = 0o700
 
-func newRepoSyncWithRunner(r syncRunner, repoURL, repoDir, branch string) *RepoSync {
-	return &RepoSync{runner: r, repoURL: repoURL, repoDir: repoDir, branch: branch, now: time.Now}
-}
-
 // Sync clones or fetches and resets; it checks for .git since a failed clone leaves an empty repoDir.
 func (s *RepoSync) Sync(ctx context.Context) error {
 	if _, err := os.Stat(filepath.Join(s.repoDir, ".git")); os.IsNotExist(err) {
@@ -162,10 +158,6 @@ type RepoReader struct {
 // NewRepoReader returns a RepoReader; a non-nil sink also receives git's stderr.
 func NewRepoReader(repoDir string, commandTimeout time.Duration, sink command.LineSink) *RepoReader {
 	return &RepoReader{runner: command.NewShellRunnerWithSink(commandTimeout, sink), repoDir: repoDir}
-}
-
-func newRepoReaderWithRunner(r outputRunner, repoDir string) *RepoReader {
-	return &RepoReader{runner: r, repoDir: repoDir}
 }
 
 // HeadCommitSHA returns the SHA of the current HEAD commit.

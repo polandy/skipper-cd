@@ -584,3 +584,11 @@ func assertArgPresent(t *testing.T, args []string, expected string) {
 		t.Errorf("expected argument %q to be present in %v", expected, args)
 	}
 }
+
+func newRepoSyncWithRunner(r syncRunner, repoURL, repoDir, branch string) *RepoSync {
+	return &RepoSync{runner: r, repoURL: repoURL, repoDir: repoDir, branch: branch, now: time.Now}
+}
+
+func newRepoReaderWithRunner(r outputRunner, repoDir string) *RepoReader {
+	return &RepoReader{runner: r, repoDir: repoDir}
+}

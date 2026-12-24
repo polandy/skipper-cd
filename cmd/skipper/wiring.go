@@ -4,7 +4,6 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
-	"slices"
 
 	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
@@ -56,14 +55,35 @@ func (v stackViews) managed() orphans.Managed {
 		DisabledDirs: map[string]bool{},
 		StateDirs:    v.deployer.get().CurrentProjectDirs(),
 	}
+	active := map[string]bool{}
 	for _, s := range v.effective() {
+		active[s.Name] = true
 		m.ActiveDirs[stackProjectDir(v.cfg, s)] = true
 	}
 	// A discovered directory that is disabled or fails its entry checks is paused or broken, not gone.
-	for _, name := range slices.Concat(v.deployer.get().CurrentDisabledStacks(), v.deployer.get().CurrentDiscoveredStacks()) {
+	for _, name := range v.deployer.get().CurrentDiscoveredStacks() {
 		m.DisabledDirs[filepath.Join(v.cfg.StacksBaseDir, name)] = true
+		if !active[name] {
+			for _, dir := range v.inactiveProjectDirs(name, m.StateDirs) {
+				m.DisabledDirs[dir] = true
+			}
+		}
 	}
 	return m
+}
+
+// inactiveProjectDirs returns where an inactive stack's containers may run besides its repo dir: configured and last recorded.
+func (v stackViews) inactiveProjectDirs(name string, recorded map[string]string) []string {
+	var dirs []string
+	if entry, ok := v.cfg.StackByName(name); ok && entry.ProjectDirectory != "" {
+		dirs = append(dirs, entry.ProjectDirectory)
+	} else if v.cfg.ProjectDirectoryBase != "" {
+		dirs = append(dirs, filepath.Join(v.cfg.ProjectDirectoryBase, name))
+	}
+	if dir := recorded[name]; dir != "" {
+		dirs = append(dirs, dir)
+	}
+	return dirs
 }
 
 // appLinkDirs maps each active stack to its project dir for app-link detection.

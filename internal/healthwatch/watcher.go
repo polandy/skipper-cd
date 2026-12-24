@@ -308,17 +308,6 @@ func (w *Watcher) catchUpStack(stack string, now time.Time) {
 	}
 }
 
-// phases returns a copy of a service's recorded history, newest first.
-func (w *Watcher) phases(stack, svc string) []Phase {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	ss := w.state.stacks[stack]
-	if ss == nil {
-		return nil
-	}
-	return append([]Phase(nil), ss.Services[svc]...)
-}
-
 // commitFor is the last deploy's newest commit, empty before any deploy.
 func (w *Watcher) commitFor(ss *stackState) string {
 	if ss.LastDeploy == nil {
