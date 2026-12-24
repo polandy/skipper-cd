@@ -78,7 +78,9 @@ A `pull_request` run compares pixels when the pull request changes a UI file or 
 - `e2e/ui/`
 - `scripts/ci-ui.sh` (the pinned browser image)
 
-The `pixels` step of the `reuse` job diffs from the merge base of the tested merge commit, so files that only `main` changed do not count; a rename counts with both paths. If the changed files cannot be determined (no merge base, a git error, an empty list, a failed job), the compare runs. The step log says in one line why it runs or does not. `make check-gate` tests the script; `scripts/ci-pixels-guard.test.mjs` (`make check-ci-reuse`) fails when `ci.yml` no longer follows it. A change outside these paths that moves a pixel is found by the compare on `main`; add the label to compare on the pull request.
+The `pixels` step of the `reuse` job diffs from the merge base of the tested merge commit, so files that only `main` changed do not count; a rename counts with both paths. If the changed files cannot be determined (no merge base, a git error, an empty list, a failed job), the compare runs. The step log says in one line why it runs or does not.
+
+The label still forces the compare on a pull request that changes no UI file. When the compare is due and the `baselines` job does not succeed (a failed or timed-out download), `e2e-ui` fails in its first step: it is never skipped or run without the compare. `make check-gate` tests the script; `scripts/ci-pixels-guard.test.mjs` (`make check-ci-reuse`) fails when `ci.yml` no longer follows it. A change outside these paths that moves a pixel is found by the compare on `main`; add the label to compare on the pull request.
 
 ## What a push to main runs
 
