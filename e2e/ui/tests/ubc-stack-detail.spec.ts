@@ -413,7 +413,7 @@ test.describe('Maske BC: the safe areas in landscape', () => {
     expect((await box('header .status-area')).right).toBeLessThanOrEqual(844 - 47);
     expect((await box('[data-testid="header-tour"] .notice-ico')).left).toBeGreaterThanOrEqual(47);
     expect((await box('[data-testid="header-tour-dismiss"]')).right).toBeLessThanOrEqual(844 - 47);
-    expect(await style('main', sides)).toEqual(['47px', '34px', '47px']);
+    expect(await style('main', sides)).toEqual(['47px', '94px', '47px']); // 34px inset + the 60px tab bar
 
     await page.locator('[data-testid="autosync-btn"]').click();
     const drawer = '[data-testid="autosync-drawer"]';
@@ -423,7 +423,7 @@ test.describe('Maske BC: the safe areas in landscape', () => {
     await page.keyboard.press('Escape');
 
     await page.locator('[data-testid="view-toggle"] button[data-view="logs"]').click();
-    expect(await style('main', sides)).toEqual(['47px', '34px', '47px']);
+    expect(await style('main', sides)).toEqual(['47px', '94px', '47px']); // 34px inset + the 60px tab bar
     await page.locator('[data-testid="log-fs"]').click();
     await expect(page.locator('#log-view')).toHaveClass(/clog-fullscreen/);
     expect(await style('#log-view', ['padding-top', ...sides])).toEqual(['59px', '47px', '34px', '47px']);

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
 import { detailHome } from '../fixtures/stack-detail';
+import type { Skipper } from '../fixtures/harness';
 
 // Maske BK: the Now view, the start page. See docs/dev/e2e-tests.md §4.64.
 
@@ -21,6 +22,23 @@ const RESTARTING = [{ Service: 'app', State: 'restarting', Health: 'unhealthy' }
 const LONG_NAME = 'a-stack-name-that-is-forty-characters-ok';
 
 test.use({ startView: null });
+
+// Every header control lit, with a deploy held open; the caller releases it.
+async function lightHeader(page: Page, skipper: Skipper) {
+  await page.goto(`${skipper.baseURL}/`);
+  expect(await skipper.postAutosync('api', false)).toBe(200);
+  skipper.setStackImage('api', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(page.getByTestId('pending-pill')).toBeVisible();
+  skipper.hold();
+  skipper.setStackImage('old', '1.0.1');
+  skipper.setStackImage('web', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(page.getByTestId('deploy-count')).toHaveText('+1');
+  await expect(page.getByTestId('health-beacon')).toBeVisible();
+  await expect(page.getByTestId('update-badge')).toBeVisible();
+  await expect(page.getByTestId('hosts-btn')).toBeVisible();
+}
 
 test.describe('one healthy stack', () => {
   test.use({ startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } } });
@@ -458,25 +476,34 @@ test.describe('every header control lit', () => {
       };
     });
 
-  test('UBK23: the four view buttons fit the header at every width', async ({ page, skipper }) => {
-    await page.goto(`${skipper.baseURL}/`);
-    expect(await skipper.postAutosync('api', false)).toBe(200);
-    skipper.setStackImage('api', '1.26');
-    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-    await expect(page.getByTestId('pending-pill')).toBeVisible();
-    skipper.hold();
-    skipper.setStackImage('old', '1.0.1');
-    skipper.setStackImage('web', '1.26');
-    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-    await expect(page.getByTestId('deploy-count')).toHaveText('+1');
-    await expect(page.getByTestId('health-beacon')).toBeVisible();
-    await expect(page.getByTestId('update-badge')).toBeVisible();
-    await expect(page.getByTestId('hosts-btn')).toBeVisible();
+  test('UBK23: the lit header fits at every width', async ({ page, skipper }) => {
+    await lightHeader(page, skipper);
 
     for (const width of [320, 359, 360, 375, 389, 390, 412, 440, 499, 500, 700, 701, 744, 767, 768, 834, 1001, 1100, 1101, 1194]) {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(() => headerFit(page), `at ${width}`).toEqual({ page: 0, covered: false });
     }
     skipper.release();
+  });
+
+  test.describe('on the first run', () => {
+    test.use({ seedTourSeen: false });
+
+    test('UBK27: the wordmark is not clipped beside the tour captions', async ({ page, skipper }) => {
+      await lightHeader(page, skipper);
+      await expect(page.getByTestId('header-tour')).toBeVisible();
+      const name = page.getByTestId('brand-name');
+      for (const width of [1001, 1049]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(name, `wordmark at ${width}`).toBeHidden();
+      }
+      for (const width of [1050, 1101, 1200]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(name, `wordmark at ${width}`).toBeVisible();
+        const clipped = () => name.evaluate((e) => e.scrollWidth - e.clientWidth);
+        await expect.poll(clipped, `wordmark at ${width}`).toBe(0);
+      }
+      skipper.release();
+    });
   });
 });

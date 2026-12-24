@@ -301,12 +301,15 @@ App.chrome = (function () {
     const viewTitle = document.getElementById('view-title');
     if (viewTitle)
       viewTitle.textContent =
-        { now: 'Now', stacks: 'Stacks', logs: 'Logs' }[activeView] || 'Deploys';
+        { now: 'Now', stacks: 'Stacks', logs: 'Log' }[activeView] || 'Activity';
     document.body.classList.toggle('view-now', activeView === 'now');
     document.body.classList.toggle('view-logs', activeView === 'logs');
     document.body.classList.toggle('view-stacks', activeView === 'stacks');
     viewButtons.forEach(function (btn) {
-      btn.classList.toggle('active', btn.dataset.view === activeView);
+      const active = btn.dataset.view === activeView;
+      btn.classList.toggle('active', active);
+      if (active) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
     if (activeView === 'logs') {
       App.logs.connectLogs();
@@ -319,7 +322,44 @@ App.chrome = (function () {
     syncStackSearchBtn(); // the trigger is view-aware + logs-hidden (T3.11)
   }
 
-  // The view tabs only navigate; the options button next to them toggles the popover.
+  // One nav node: in the header from 1000 px, else at the end of body (the header would contain a fixed bar).
+  const viewTabs = document.getElementById('view-toggle');
+  const nowTab = viewTabs.querySelector('[data-view="now"]');
+
+  function placeTabs(wide) {
+    const focused = viewTabs.contains(document.activeElement) ? document.activeElement : null;
+    if (wide) document.getElementById('tab-slot').appendChild(viewTabs);
+    else document.body.insertBefore(viewTabs, document.querySelector('body > script'));
+    if (focused) focused.focus({ preventScroll: true });
+  }
+
+  function initTabs() {
+    if (!window.matchMedia) return;
+    const wide = window.matchMedia('(min-width: 1000px)');
+    placeTabs(wide.matches);
+    wide.addEventListener('change', function (e) {
+      placeTabs(e.matches);
+    });
+  }
+
+  function setNeedCount(need) {
+    const { pill, label } = tabNeed(need);
+    nowTab.setAttribute('aria-label', label);
+    let badge = nowTab.querySelector('.tab-need');
+    if (!pill) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'tab-need';
+      badge.dataset.testid = 'tab-need';
+      nowTab.querySelector('.vt-icobox').appendChild(badge);
+    }
+    badge.textContent = pill;
+  }
+
+  // The view tabs only navigate; the options button toggles the popover.
   const viewSwitch = document.getElementById('view-switch');
   const viewOptions = document.getElementById('view-options');
   const viewOptionsBtn = document.getElementById('view-options-btn');
@@ -553,6 +593,7 @@ App.chrome = (function () {
 
   function init() {
     window.__uiNotes = [];
+    initTabs();
 
     // Fonts arriving is the one late reflow; timestamped to order stray-click notes against it (T8).
     if (document.fonts && document.fonts.ready) {
@@ -804,7 +845,7 @@ App.chrome = (function () {
       close: function () {
         setViewOptions(false);
       },
-      within: [viewSwitch], // the switch wraps both buttons and the options popover
+      within: [viewSwitch], // wraps the options button and its popover
     });
 
     fetch('/api/version')
@@ -895,6 +936,7 @@ App.chrome = (function () {
     renderAttentionBadge,
     renderUpdateBadge,
     renderHealthAttention,
+    setNeedCount,
     activeView: function () {
       return activeView;
     },

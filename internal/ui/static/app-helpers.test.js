@@ -5487,6 +5487,19 @@ describe('pushAnswer', () => {
   });
 });
 
+describe('tabNeed', () => {
+  test('nothing to do means no pill and the plain name', () => {
+    assert.deepEqual(h.tabNeed(0), { pill: '', label: 'Now' });
+  });
+  test('the pill and the name carry the count', () => {
+    assert.deepEqual(h.tabNeed(1), { pill: '1', label: 'Now, 1 need you' });
+    assert.deepEqual(h.tabNeed(99), { pill: '99', label: 'Now, 99 need you' });
+  });
+  test('from 100 the pill says 99+ and the name keeps the number', () => {
+    assert.deepEqual(h.tabNeed(100), { pill: '99+', label: 'Now, 100 need you' });
+  });
+});
+
 describe('nowModel', () => {
   const fmt = {
     clock: (ms) => new Date(ms).toISOString().slice(11, 16),

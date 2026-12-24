@@ -7,8 +7,8 @@ code may still show the old form, and the slice is the place to change it.
 In review, a pre-existing literal or parallel class is not a finding until the
 slice that applies its scale or merge has landed; a *new* one is.
 
-The web UI has three top-level views (**Deploys · Stacks · Logs**, header
-switcher). Deploys and Stacks are both **tables of stacks**, and they
+The web UI has three top-level views (**Now · Stacks · Activity · Log**, named
+tabs). Activity (the deploys view) and Stacks are both **tables of stacks**, and they
 deliberately share one visual language so switching between them feels like the
 same surface with different data. This document is the reference for that
 language and for the tokens, components, patterns and wording every view uses.
@@ -971,13 +971,17 @@ exists or tempts.
 
 ### P8 · Navigation
 
-- **Do**: four views (Now · Deploys · Stacks · Logs) in the view toggle, fixed order,
-  icon + label, the label drops at ≤ 1100px. Fixed header order: brand · deploy
-  status · attention · update · search · views · options · hosts · autosync ·
-  theme · connection. Deep links only in Stacks (`#stacks/[host/]stack[?tab=]`)
-  — stacks are stable names, deploy IDs age out of the history.
-- **Don't**: a further view for a sub-view — that is a panel tab. A filter that
-  lives only in state and is shown nowhere.
+- **Do**: four named tabs (Now · Stacks · Activity · Log), fixed order, icon and
+  word at every width: text tabs in the header from 1000 px, a bar at the bottom
+  edge below it, one node either way. The active tab has a top bar and
+  `aria-current="page"`. A count on a tab says how many stacks need the reader,
+  sits over the icon's corner and moves nothing. Fixed header order: brand ·
+  tabs · deploy status · attention · update · search · options · hosts ·
+  autosync · theme · connection. Deep links only in Stacks
+  (`#stacks/[host/]stack[?tab=]`) — stacks are stable names, deploy IDs age out
+  of the history.
+- **Don't**: a fifth tab, or a view for a sub-view — that is a panel tab. An
+  icon-only tab. A filter that lives only in state and is shown nowhere.
 
 ### P9 · Mobile vs desktop
 
@@ -985,7 +989,7 @@ exists or tempts.
   701–1000, side column ≥ 1200; 1001–1199 is the desktop layout with the inline
   panel. `pointer: coarse` lifts free-standing controls to 44px; dense clusters
   keep ≥ 24px hit areas; the visuals stay small through pseudo-elements. Phone:
-  48px header, icon-only with `aria-label`, no theme toggle (set once), panel =
+  48px header, icon-only with `aria-label` (the tabs, in the bottom bar, keep their words), no theme toggle (set once), panel =
   full-screen sheet. Nothing reachable only by hover or `title=`. Anything fixed
   to a screen edge adds the matching `--safe-*` token.
 - **Don't**: a fourth breakpoint for a single element. Horizontal scroll in a row
@@ -1014,7 +1018,7 @@ exists or tempts.
   space in the badge ("rolled back"). Human sentences (labels, buttons,
   explanations) are sentence case and sans.
 - **Header control labels are human words** — owner decision 2026-12-13 (Q1):
-  sentence case, **"Autosync"** and **"Light"**, like "Deploys · Stacks · Logs ·
+  sentence case, **"Autosync"** and **"Light"**, like "Now · Stacks · Activity · Log ·
   Search" beside them. "connecting / connected / reconnecting…" is machine state
   and stays lower case. The change lands with S1 and regenerates the
   `theme-dark` and `theme-light` baselines — in the code those two labels are

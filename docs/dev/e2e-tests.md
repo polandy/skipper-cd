@@ -858,19 +858,41 @@ UI suite reuses.
   layout.*
 - **UD16 — Nothing scrolls sideways at 320 px.** A phone (`isMobile`, touch) with
   two peers (one unreachable), the theme switcher and an unhealthy stack: with the
-  attention beacon shown, Deploys, Stacks and Logs have no sideways scroll and
-  nothing in the header or `main` past the right edge at 320×640, 360×800,
-  390×844 and 1194×834 (no allowlist). The case then lights every header control
+  attention beacon shown, Now, Activity, Stacks and Log have no sideways scroll
+  and nothing in the header, the tabs or `main` past the right edge at 320×640,
+  360×800, 390×844, 1000×800 and 1194×834 (no allowlist). The case then lights every header control
   (pending count, running deploy with one more stack queued, update badge) and
-  repeats the check at 320×640.
+  repeats the check at 1000×800 and 320×640.
 - **UD17 — The detail can be closed at 320 px.** A 40-character stack's sheet has
   its close button inside the screen and nothing past the edge, and its other
   head actions sit below the title, clear of the close button; a click closes it
   and the row is visible again. A stack with an update then opens with nothing
   past the edge and the same action placement.
+- **UD18 — Four named tabs at 1440 px.** `view-toggle` is the `nav` "Views"
+  inside the header, its buttons read "Now", "Stacks", "Activity", "Log" with
+  every word visible; the active one alone has `aria-current="page"`, and the
+  hidden view title says the same word.
+- **UD19 — The tabs move with the width.** At 999 px the one `nav` sits at the
+  end of `body` before the scripts, at 1000 px in the header; there is never a
+  second copy and a focused tab keeps focus across the move. At 360 px, tabs
+  still in the header (the moment before the move) push nothing past the edge.
+- **UD20 — Bottom bar at 390 px.** The bar spans the width and touches the
+  bottom edge, with four equal items at least 60 px high, the icon above the
+  word; an open stack sheet lies over it.
+- **UD21 — The bar covers nothing.** With 12 stacks at 390×844 the last row
+  scrolled to the end, the log panel and a toast all end above the bar.
+- **UD22 — The Now tab counts.** With one unhealthy stack the `tab-need` pill
+  reads "1" and the tab is named "Now, 1 need you"; healthy again, the headline
+  changes, the pill is gone and no tab word has moved. It comes back while the
+  Stacks view is up.
+- **UD23 — Four items at 320 px.** No sideways scroll; every word is visible
+  inside its item and every item inside the screen.
+- **UD24 — Loading and offline.** Before the first snapshot the four tabs stand
+  with no pill; with the pill up and the stream lost, the tabs, the pill and the
+  tab name keep the last known number.
 - **UD8 — View-options popover.** The view-specific toggle (`time-mode`, shared
   by deploys/stacks) lives in the `view-options` popover opened from the
-  *active* view button, not the header row — so switching views never surfaces
+  options button, not the header row — so switching views never surfaces
   or hides a header control. It stays hidden until the popover opens; the
   toggle works from inside it, and Esc / outside-click dismiss it. Logs carries
   no group at all — its controls live inline in its own panel header instead
@@ -1805,7 +1827,7 @@ Behaviour + computed-style only (no snapshot).
 - **UAC4 — Honest `aria-expanded`.** Switching views closes the popover and
   resets it to `false`.
 - **UAC5 — Hidden view title.** One `h1[data-testid="view-title"]` exists and
-  reads Deploys, then Stacks, Logs and Deploys again as the tabs are clicked.
+  reads Activity, then Stacks, Log and Activity again as the tabs are clicked.
 
 ### 4.31 UI — Maske AD: deploy-row ⋯ overflow menu (retired)
 
@@ -2702,10 +2724,12 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport, also once the sub line carries a date.
 - **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
 - **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle, and no search row.
-- **UBK23 — The four view buttons fit the header.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
+- **UBK23 — The lit header fits.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
 - **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
 - **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
 - **UBK26 — A time from another day carries its date.** After skipper stops and a day passes the sub line ends `as of 23 Dec <HH:MM>`.
+- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is hidden at 1001 and 1049 px, and shown unclipped at 1050, 1101
+  and 1200 px.
 
 ## 5. Visual snapshot strategy
 
@@ -3200,7 +3224,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD6** | theme picker switches live, persists a local override, and surfaces a mismatch notice | `ud-chrome.spec.ts` |
 | **UD6b** | theme mismatch notice auto-hides a few seconds after it appears | `ud-chrome.spec.ts` |
 | **UD7** | with the switcher off, the picker is hidden and a saved override is ignored | `ud-chrome.spec.ts` |
-| **UD8** | view-specific options live in a popover opened from the active view button | `ud-chrome.spec.ts` |
+| **UD8** | view-specific options live in a popover opened from the options button | `ud-chrome.spec.ts` |
 | **UD9** | the theme toggle glyph shows a moon in dark and a sun in light | `ud-chrome.spec.ts` |
 | **UD10** | indicator recovers after a fatal (non-200) stream error the browser will not retry | `ud-chrome.spec.ts` |
 | **UD11** | tap-tip opt-in on non-header controls | `ud-chrome.spec.ts` |
@@ -3210,6 +3234,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD15** | header controls are named "Autosync" and "Light" | `ud-chrome.spec.ts` |
 | **UD16** | nothing scrolls sideways at 320 px | `ud-chrome.spec.ts` |
 | **UD17** | the detail can be closed at 320 px | `ud-chrome.spec.ts` |
+| **UD18** | four named tabs in the header at 1440 px | `ud-chrome.spec.ts` |
+| **UD19** | the tabs move to the bottom when the window narrows and back | `ud-chrome.spec.ts` |
+| **UD20** | a bottom bar at 390 px | `ud-chrome.spec.ts` |
+| **UD21** | the bar covers no last row, log line or toast | `ud-chrome.spec.ts` |
+| **UD22** | the Now tab counts stacks that need you | `ud-chrome.spec.ts` |
+| **UD23** | at 320 px the four items fit | `ud-chrome.spec.ts` |
+| **UD24** | loading and a lost connection leave the tabs alone | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |
@@ -3591,10 +3622,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK20** | nothing scrolls sideways | `ubk-now.spec.ts` |
 | **UBK21** | a tap opens a stack the Hosts drawer hides | `ubk-now.spec.ts` |
 | **UBK22** | the light theme toggle stays in reach on a phone | `ubk-now.spec.ts` |
-| **UBK23** | the four view buttons fit the header at every width | `ubk-now.spec.ts` |
+| **UBK23** | the lit header fits at every width | `ubk-now.spec.ts` |
 | **UBK24** | the desktop options popover on Now holds only the palette | `ubk-now.spec.ts` |
 | **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
 | **UBK26** | a time from another day carries its date | `ubk-now.spec.ts` |
+| **UBK27** | the first-run captions clip no wordmark | `ubk-now.spec.ts` |
 
 ### 6.3 Known gaps
 

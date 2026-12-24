@@ -76,11 +76,11 @@ test('UAC5: the hidden view title follows the active view', async ({ page, skipp
   const title = page.locator('h1[data-testid="view-title"]');
 
   await expect(title).toHaveCount(1);
-  await expect(title).toHaveText('Deploys');
+  await expect(title).toHaveText('Activity');
   for (const [view, text] of [
     ['stacks', 'Stacks'],
-    ['logs', 'Logs'],
-    ['deploys', 'Deploys'],
+    ['logs', 'Log'],
+    ['deploys', 'Activity'],
   ]) {
     await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
     await expect(title).toHaveText(text);
