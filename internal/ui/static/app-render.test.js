@@ -9,6 +9,8 @@ const {
   filterEmptyText,
   statusText,
   auditStatusLabel,
+  stackState,
+  stackStory,
 } = require('./app-helpers.js');
 
 test('escapeHtml escapes the three markup characters and nothing else', () => {
@@ -636,85 +638,174 @@ test('rosterStatusHTML lets a live deploy win over every stored state', () => {
   assert.match(html, /spinner/);
 });
 
-test('rosterStatusHTML falls through deploy → disabled → never deployed → last badge', () => {
-  assert.equal(
-    r.rosterStatusHTML({ disabled: true }, false),
-    '<span class="roster-flag">disabled</span>',
-  );
-  assert.equal(
-    r.rosterStatusHTML({ disabled: false }, false),
-    '<span class="roster-flag">never deployed</span>',
-  );
+test('rosterStatusHTML falls through deploy → disabled or never deployed (empty) → last badge', () => {
+  assert.equal(r.rosterStatusHTML({ disabled: true, last_status: 'success' }, false), '');
+  assert.equal(r.rosterStatusHTML({ disabled: false }, false), '');
   assert.match(
     r.rosterStatusHTML({ last_status: 'success' }, false),
-    /class="badge" data-status="success"/,
+    /^<span class="badge" data-status="success"/,
   );
 });
 
-test('rosterStatusHTML appends the held chip after the last badge — never a retry button', () => {
+test('rosterStatusHTML carries no hold and no heal count: they are tags of the second line', () => {
   const held = { since: '2026-09-29T00:05:00Z', status: 'rolled_back', commit: 'd430ece9aa' };
-  const html = r.rosterStatusHTML({ name: 'signal', last_status: 'rolled_back', held }, false);
-  assert.match(html, /class="badge" data-status="rolled_back"[\s\S]*data-testid="held-chip"/);
-  assert.doesNotMatch(html, /retry-btn/, 'retry lives in the detail verdict');
-
-  const deploying = r.rosterStatusHTML({ name: 'signal', last_status: 'rolled_back', held }, true);
-  assert.doesNotMatch(deploying, /held-chip/, 'a live deploy replaces the standing hold');
-
-  assert.doesNotMatch(r.rosterStatusHTML({ name: 'web', last_status: 'success' }, false), /held/);
+  const html = r.rosterStatusHTML(
+    { name: 'signal', last_status: 'rolled_back', held, healed_7d: 3 },
+    false,
+  );
+  assert.match(html, /data-status="rolled_back"/);
+  assert.doesNotMatch(html, /held|heal/);
 });
 
-test('heldChipHTML says how and at which commit the change failed, and escapes the stack', () => {
-  const html = r.heldChipHTML('a"b', {
-    since: '2026-09-29T00:05:00Z',
-    status: 'rolled_back_unhealthy',
+const ROW_NOW = Date.parse('2026-10-07T02:30:00Z');
+const ROW_FMT = { clock: () => '02:45', ago: () => '2m ago' };
+const svc = (name, status, over) => ({ name, state: 'running', status, ...over });
+
+function rosterRow(entry, health, over) {
+  const c = { entry, health, autosyncOn: true, nowMs: ROW_NOW, ...over };
+  const summary = stackState(c, ROW_FMT);
+  return r.tableRowHTML(r.ROW_KIND.roster, {
+    host: '',
+    stack: entry.name,
+    entry,
+    health,
+    summary,
+    sentence: stackStory(c, summary, ROW_FMT).sentence,
+    version: '',
+    status: r.rosterStatusHTML(entry, false),
+    lastAt: '',
+    absolute: false,
     commit: 'd430ece9aa',
   });
-  assert.match(html, /title="The change at d430ece rolled back · unhealthy /);
-  assert.match(html, /not retried until a new commit changes a&quot;b\./);
-  assert.equal(r.heldChipHTML('web', undefined), '');
+}
+
+const okEntry = { name: 'web', last_status: 'success' };
+const threeHealthy = {
+  status: 'healthy',
+  services: [svc('a', 'healthy'), svc('b', 'healthy'), svc('c', 'stopped', { on_demand: true })],
+};
+
+test('a healthy roster row says one word and a count, and has no second line', () => {
+  const html = rosterRow(okEntry, {
+    status: 'healthy',
+    services: [svc('a', 'healthy'), svc('b', 'healthy'), svc('c', 'stopped')],
+  });
+  assert.ok(
+    html.includes(
+      '<span class="badge" data-testid="stack-state" data-state="healthy" data-tone="ok">healthy</span>',
+    ),
+  );
+  assert.match(html, /data-testid="health-pill" data-health="healthy"[^>]*>2 of 3<\/span>/);
+  assert.ok(html.endsWith('<span class="roster-note"></span>'));
+  assert.doesNotMatch(html, /stack-mark|stack-sentence|stack-tag/);
 });
 
-test('heldChipHTML reads backoff while a change that failed before it started retries on its own', () => {
-  const html = r.heldChipHTML('nextcloud', {
+test('the count takes a stopped on-demand container as healthy and lists every service', () => {
+  const html = rosterRow(okEntry, threeHealthy);
+  assert.match(html, /title="a: healthy\nb: healthy\nc: stopped">3 of 3<\/span>/);
+});
+
+test('a service without a health status is listed with its container state', () => {
+  const html = rosterRow(okEntry, {
+    status: 'healthy',
+    services: [{ name: 'proxy', state: 'running' }],
+  });
+  assert.match(html, /title="proxy: running">0 of 1<\/span>/);
+});
+
+test('a held unhealthy row has the word, the sentence and the held tag', () => {
+  const held = { since: '2026-10-07T02:00:00Z', status: 'failed', commit: 'abeb8e2b11' };
+  const entry = { name: 'web', last_status: 'failed', held };
+  const html = rosterRow(entry, {
+    status: 'unhealthy',
+    services: [svc('web', 'unhealthy')],
+  });
+  assert.match(html, /data-state="update failed" data-tone="bad">update failed</);
+  assert.match(
+    html,
+    /<span class="roster-sentence" data-testid="stack-sentence">Update failed\. The new version was left running and is not healthy\.<\/span>/,
+  );
+  assert.match(
+    html,
+    /<span class="held-chip" data-testid="held-chip" data-tag="held" title="The change at abeb8e2 failed [^"]*not retried until a new commit changes web\."><svg.*?<\/svg>held<\/span>/s,
+  );
+});
+
+test('a retrying row has the next try tag with the backoff tooltip', () => {
+  const held = {
     since: '2026-10-07T02:06:16Z',
     status: 'failed',
     commit: 'abeb8e2b11',
-    attempts: 2,
-    retry_at: '2026-10-07T02:21:00Z',
-  });
-  assert.match(html, /<\/svg>backoff<\/span>/);
+    attempts: 1,
+    retry_at: '2026-10-07T02:45:00Z',
+  };
+  const html = rosterRow({ name: 'web', last_status: 'failed', held }, undefined);
+  assert.match(html, /data-state="retrying"/);
   assert.match(
     html,
-    /title="The change at abeb8e2 failed before it started \(2 attempts so far\), /,
-  );
-  assert.ok(
-    html.includes('Next attempt ' + new Date('2026-10-07T02:21:00Z').toLocaleString() + ';'),
-    'the tooltip names when the next attempt is due',
+    /data-testid="held-chip" data-tag="retry" title="The change at abeb8e2 failed before it started \(1 attempt so far\), [^"]*if it keeps failing, it is held\."><svg.*?<\/svg>next try 02:45<\/span>/s,
   );
 });
 
-test('heldChipHTML counts the attempts of a change held after failing before it started', () => {
-  const html = r.heldChipHTML('nextcloud', {
-    since: '2026-10-07T02:21:00Z',
-    status: 'failed',
-    commit: 'abeb8e2b11',
-    attempts: 3,
-  });
-  assert.match(html, /<\/svg>held<\/span>/);
-  assert.match(html, /title="The change at abeb8e2 failed 3 times before it started, last /);
-  assert.match(html, /not retried until a new commit changes nextcloud\./);
+test('a change held after failing before it started counts the attempts', () => {
+  const held = { status: 'failed', attempts: 3 };
+  const html = rosterRow({ name: 'web', last_status: 'failed', held }, undefined);
+  assert.match(html, /title="The change failed 3 times before it started, last\./);
 });
 
-test("rosterHealthHTML is the row's health word: a dot and the status, not a control", () => {
-  assert.equal(r.rosterHealthHTML(undefined), '');
-  assert.equal(r.rosterHealthHTML({}), '');
-  const html = r.rosterHealthHTML({ status: 'unhealthy' });
+test('a flapping row carries the heal-count tag with its tooltip, an incident a stack-tag', () => {
+  const entry = {
+    ...okEntry,
+    healed_7d: 2,
+    last_incident: { status: 'failed', at: '2026-10-06T02:00:00Z' },
+  };
+  const html = rosterRow(entry, threeHealthy);
   assert.match(
     html,
-    /^<span class="health-pill" data-testid="health-pill" data-health="unhealthy">/,
+    /data-testid="heal-count" data-tag="healed" title="Self-heal restored this stack 2 times in the last 7 days">healed 2× in 7 d</,
   );
-  assert.match(html, /<span class="hlabel">unhealthy<\/span>/);
-  assert.doesNotMatch(html, /<button/);
+  assert.match(html, /data-testid="stack-tag" data-tag="incident">failed 2m ago</);
+});
+
+test('a parked row reads parked, with no count and an empty status', () => {
+  const html = rosterRow({ name: 'wip', disabled: true, last_status: 'success' }, undefined);
+  assert.match(html, /data-state="parked" data-tone="muted">parked</);
+  assert.doesNotMatch(html, /health-pill|status-badge|stack-sentence/);
+  assert.match(html, /<span class="roster-status"><\/span>/);
+});
+
+test('a row without health data shows only the word', () => {
+  for (const health of [undefined, {}, { status: 'stopped' }, { status: 'healthy', services: [] }]) {
+    const html = rosterRow(okEntry, health);
+    assert.doesNotMatch(html, /health-pill/, JSON.stringify(health));
+    assert.match(html, /data-testid="stack-state"/);
+  }
+});
+
+test('a row that differs from Git carries the mark after the word, a lost host none', () => {
+  const entry = { ...okEntry, deviation: { items: [{ service: 'a' }] } };
+  assert.match(
+    rosterRow(entry, threeHealthy),
+    />healthy<\/span><span class="state-mark" data-testid="stack-mark" title="Runs differently from Git">≠ Git<\/span><span class="sr-only">: runs differently from Git<\/span>/,
+  );
+  const lost = rosterRow(entry, threeHealthy, { hostLost: true });
+  assert.match(lost, /data-state="last known"/);
+  assert.doesNotMatch(lost, /stack-mark/);
+});
+
+test('a row escapes a hostile stack name and service name', () => {
+  const html = rosterRow(
+    { name: XSS, last_status: 'success', deviation: { items: [{ service: XSS }] } },
+    { status: 'unhealthy', services: [svc(XSS, 'unhealthy')] },
+  );
+  assert.ok(!html.includes(XSS));
+  assert.ok(html.includes(r.escapeHtml(XSS)));
+});
+
+test('the row shows the commit as text, never a link', () => {
+  const html = rosterRow(okEntry, threeHealthy);
+  assert.match(html, /<span class="roster-sha"[^>]*>d430ece<\/span>/);
+  assert.doesNotMatch(html, /<a[ >]/);
 });
 
 // Fixed clock: the renderers take it as a parameter, so wait text is asserted exactly.
@@ -1522,18 +1613,6 @@ test('a step line renders its ↳ marker — the only thing tying it to the line
   });
   assert.match(html, /data-testid="log-glyph"[^>]*>↳</);
   assert.match(html, />flake\.nix</);
-});
-
-test('rosterStatusHTML counts the heals of the last 7 days from the second one on', () => {
-  const html = (n, over) =>
-    r.rosterStatusHTML({ name: 'web', last_status: 'success', healed_7d: n, ...over }, false);
-  for (const n of [undefined, 0, 1]) assert.ok(!html(n).includes('heal-count'), String(n));
-  assert.match(html(2), /data-testid="heal-count"[^>]*>healed ×2 in 7 days<\/span>$/);
-  assert.match(html(12), /title="Self-heal restored this stack 12 times in the last 7 days"/);
-  assert.ok(html(2).startsWith(r.badgeHTML('success')), 'the badge still leads');
-  assert.ok(!html(2, { disabled: true }).includes('heal-count'));
-  assert.ok(!html(2, { last_status: undefined }).includes('heal-count'), 'never deployed');
-  assert.ok(!r.rosterStatusHTML({ name: 'web', healed_7d: 2 }, true).includes('heal-count'));
 });
 
 test('outcomeStripHTML renders one dot per record, oldest → newest', () => {
