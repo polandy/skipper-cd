@@ -4,7 +4,10 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-actions=$(grep -rnE '^[[:space:]-]*uses:' .github/workflows |
+dirs=.github/workflows
+[ ! -d .github/actions ] || dirs="$dirs .github/actions"
+# shellcheck disable=SC2086 # two plain directory names
+actions=$(grep -rnE '^[[:space:]-]*uses:' $dirs |
 	grep -vE 'uses:[[:space:]]*\./' |
 	grep -vE 'uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]' || true)
 images=$(grep -nE '^FROM[[:space:]]' Dockerfile | grep -v '@sha256:[0-9a-f]\{64\}' || true)

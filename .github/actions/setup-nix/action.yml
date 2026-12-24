@@ -1,0 +1,13 @@
+name: Set up Nix
+description: Wait for the binary cache, then install Nix. Every job that runs Nix uses this.
+runs:
+  using: composite
+  steps:
+    - name: Wait for the Nix binary cache
+      shell: sh
+      run: scripts/wait-nix-cache.sh
+    - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      with:
+        extra-conf: |
+          connect-timeout = 30
+          download-attempts = 5
