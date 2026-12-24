@@ -204,10 +204,8 @@ the *doing*; shape B stays rejected.
   without a recorded running image are skipped — there is nothing truthful to
   compare.
 - The state dir gains one small report-only file (the notification dedup map).
-- The UI change is a chip state, not a new element — the
-  [ui-design-concept](../ui-design-concept.md) budget questions are answered
-  with "the version chip carries it" and "nothing comes off, nothing was
-  added".
+- In a Stacks row the update has its own Update cell; in the containers panel
+  it is a state of the version chip.
 
 ## Alternatives considered
 
@@ -277,11 +275,11 @@ But then a role-named stack (`monitoring` over prometheus/grafana/loki, with
 be counted off the list it points at: 4 claimed, 3 visible. Rather than weaken
 the badge to a services count (which answers a question nobody asked) or mark
 the `+N` (rejected above, still wrong), **a service with an available update
-now outranks the lead** in `rosterVersion()`. A service with an applicable
-update or a rebuild outranks one with only a newer major. Among equals the lead
-wins when it is one of them, else the shortest name — the same stable tie-break
-`leadService` uses. The cell's job is to say *which*
-service moved, so it has to be free to step off the lead to do it.
+outranks the lead** in `rosterVersion()`: the Version cell shows the service the
+Update cell names, in the order of
+[UI_SPEC, Update markers](../../../internal/ui/UI_SPEC.md#update-markers), and
+the lead has no precedence among updating services. The cell's job is to say
+*which* service moved, so it has to be free to step off the lead to do it.
 
 The badge remains a filter. Applying an update is still a git commit; nothing
 in this section triggers a deploy.

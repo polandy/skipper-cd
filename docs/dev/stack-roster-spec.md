@@ -197,7 +197,8 @@ Only what is specific to the roster is listed here.
   [Stacks view](../../internal/ui/UI_SPEC.md#stacks-view)). Time and commit
   reuse `formatTime` / `fullTime` / `shortSHA`; the commit is text in the row and
   a forge link in the detail ([Commit links](../../internal/ui/UI_SPEC.md#commit-links)).
-- **Version** shows the running version of the stack's lead service plus a `+N`
+- **Version** shows the running version of the stack's lead service, or of the
+  service the Update cell names, plus a `+N`
   for the rest — the glance; the containers panel below carries every service's
   version. It reads the image each container actually runs
   (`health.ServiceHealth.Image`, from the container listing the health poller
@@ -266,7 +267,7 @@ the `upcoming` list arrives.
 - `internal/roster`: table tests — merge/sort, never-deployed (no record),
   disabled ordering + parking, empty set.
 - The Version column has its own coverage: `internal/health` (the image reaches
-  the snapshot), the `app-helpers` unit layer (`rosterVersion` picks the lead) and
+  the snapshot), the `app-helpers` unit layer (`rosterVersion` picks the service) and
   Playwright Maske AK (`uak-service-versions.spec.ts`).
 - Frontend: Playwright Maske R (`ur-roster.spec.ts`) — view switch + deployed/
   disabled rows + aligned column header (UR1), click-a-row → containers +
