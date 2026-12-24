@@ -61,7 +61,7 @@ jobs:
           go-version-file: go.mod
       - run: go build ./...
       - run: go vet ./...
-      - run: test -z "$(gofmt -l cmd internal)"
+      - run: test -z "$(gofmt -l cmd internal scripts)"
       - run: go test ./... -race -coverprofile=coverage.out
       - name: Coverage summary
         run: go tool cover -func=coverage.out | tail -1
@@ -79,6 +79,8 @@ jobs:
       - run: make check-docs-sync
       # The self-test and tests of the local gate, scripts/check.sh.
       - run: make check-gate
+
+      - run: make check-dead-code
 
   # Node's built-in runner, no npm deps for the shipped app (ADR-0035); Prettier/ESLint are dev-only.
   ui-unit:
