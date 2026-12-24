@@ -133,6 +133,9 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   the digest question failed, the fresh tags, even if they offer nothing newer,
   stand beside the last rebuild answer, and the next failed check keeps that
   published result. A kept result sends no notification, and it lives in memory only.
+  An update carries a release-notes link when the running image's source label
+  names a known forge, or else the image is on `ghcr.io`; the check still never
+  pulls. Fresh tags published beside a failed digest question carry it too.
 - **Removed tags**: a stack's `update_check.ignore` and `max` remove tags, per
   service, before the comparison, so they neither show nor notify. So that a
   rule never silently withholds an offer, the snapshot names per service

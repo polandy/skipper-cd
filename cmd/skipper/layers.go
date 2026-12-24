@@ -177,6 +177,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 		notifyFn = alerter.Fire
 	}
 
+	imageSource := notify.DockerImageSource(command.NewShellRunner(timeout))
 	var checker *updatecheck.Checker
 	checker = updatecheck.New(updatecheck.Config{
 		Interval:  interval,
@@ -198,6 +199,9 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 		},
 		HiddenBy: func(stack, service, tag string) (rule, limit string) {
 			return cfg.UpdateHiddenBy(views.effective(), stack, service, tag)
+		},
+		ReleaseNotes: func(ctx context.Context, runningRef, newTag string) string {
+			return notify.ReleaseNotesURL(ctx, imageSource, runningRef, newTag)
 		},
 		Notify: notifyFn,
 		OnChange: func() {
