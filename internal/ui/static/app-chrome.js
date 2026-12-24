@@ -344,10 +344,13 @@ App.chrome = (function () {
       `[data-stack="${esc(stack)}"]` + (peer ? `[data-host="${esc(peer)}"]` : ':not(.peer-row)');
     const target =
       targetView === 'stacks'
-        ? document.getElementById('roster-list').querySelector('.roster-row' + scope)
+        ? App.roster.revealRow(stack, peer)
         : document.getElementById('tbody').querySelector('.event-row' + scope);
     if (!target) return;
-    if (target.classList.contains('host-hidden')) App.hosts.showAllHosts();
+    if (target.classList.contains('host-hidden')) {
+      App.hosts.showAllHosts();
+      if (targetView === 'stacks') App.roster.revealRow(stack, peer);
+    }
     flashRow(target);
   }
 

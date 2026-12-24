@@ -677,8 +677,8 @@ exists or tempts.
   content and ellipsises the version chip; phone goes two-line — never
   horizontal scroll, never growing rows. What was cut is complete in the panel.
   Opening is one class (`.side-open`), one panel place per width (ADR-0073).
-  Stacks rows stand under group headings: the eyebrow title, a count and, per
-  host, a note, on the day separator's tint
+  Stacks rows stand under group headings, each a fold button: a chevron, the
+  eyebrow title, a count and, per host, a note, on the day separator's tint
   ([Grouping](../../internal/ui/UI_SPEC.md#grouping)).
 - **Don't**: a second row template for a new section. A state colour as row
   background. A value as long in the panel as in the row.

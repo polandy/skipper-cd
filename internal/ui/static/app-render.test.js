@@ -3020,5 +3020,8 @@ test('rosterGroupHeadHTML says folded with aria-expanded and locks while the lis
   const group = { key: 'idle', title: 'Idle', note: '', tone: '', rows: [1] };
   assert.match(r.rosterGroupHeadHTML(group, true), / aria-expanded="false">/);
   assert.match(r.rosterGroupHeadHTML(group, false), / aria-expanded="true">/);
-  assert.match(r.rosterGroupHeadHTML(group, false, true), / aria-expanded="true" aria-disabled="true">/);
+  assert.match(
+    r.rosterGroupHeadHTML(group, false, true),
+    / aria-expanded="true" aria-disabled="true">/,
+  );
 });

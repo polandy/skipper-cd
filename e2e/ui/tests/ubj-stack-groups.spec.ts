@@ -217,7 +217,7 @@ test('UBJ13: a deep link unfolds the group of its stack for the visit only', asy
   await expect(page.locator('[data-testid="detail-panel"][data-stack="api"]')).toBeVisible();
   await expect(row(page, 'api')).toBeVisible();
   await page.goto('about:blank');
-  await openStacks(page, skipper.baseURL);
+  await page.goto(`${skipper.baseURL}/`);
   await expect(head(page, 'healthy')).toHaveAttribute('aria-expanded', 'false');
   await expect(row(page, 'api')).toHaveCount(0);
 });

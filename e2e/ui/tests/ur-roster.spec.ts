@@ -1,6 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
+test.use({ seedParkedOpen: true });
+
 // Maske R: Stacks roster view (docs/dev/stack-roster-spec.md, docs/dev/ui-design-concept.md). See docs/dev/e2e-tests.md §4.19.
 // The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13, UR24), the always-shown search, sort and fit (UR14-UR23), focus across a rebuild (UR25). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
