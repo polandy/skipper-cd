@@ -289,3 +289,35 @@ stacks:
 		}
 	}
 }
+
+func TestLoadRepoStacks_UpdateCheckAcceptsAServiceFromAnIncludedFile(t *testing.T) {
+	stacksDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(stacksDir, "web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, content := range map[string]string{
+		"docker-compose.yml": "include:\n  - db.yml\nservices:\n  app:\n    image: nginx:1.25\n",
+		"db.yml":             "services:\n  postgres:\n    image: postgres:16.4\n",
+	} {
+		if err := os.WriteFile(filepath.Join(stacksDir, "web", file), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		name string
+		uc   config.StackUpdateCheck
+	}{
+		{"ignore", config.StackUpdateCheck{Ignore: map[string][]string{"postgres": {"17.2"}}}},
+		{"max", config.StackUpdateCheck{Max: map[string]imageref.Ceiling{"postgres": {}}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, stackErrs, err := config.LoadRepoStacks(stacksDir, []config.Stack{{Name: "web", UpdateCheck: &tt.uc}}, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(stackErrs) != 0 || len(repo.Stacks) != 1 || repo.Stacks[0].Name != "web" {
+				t.Fatalf("stacks = %v, errors = %v; want web deployable", repo.Stacks, stackErrs)
+			}
+		})
+	}
+}
