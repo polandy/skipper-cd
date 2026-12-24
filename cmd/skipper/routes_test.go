@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/logbuf"
+	"github.com/polandy/skipper-cd/internal/roster"
 )
 
 func TestRegisterEventRoutes_ServesAuditOnVersionedAndLegacyPaths(t *testing.T) {
@@ -156,4 +160,95 @@ func TestStateSnapshot_CarriesPolicies(t *testing.T) {
 		}
 	}
 	t.Fatal("collect returned no stacks event")
+}
+
+// pausedDeployer is a deployer whose state directory records a paused change for web.
+func pausedDeployer(t *testing.T) *deploy.Deployer {
+	t.Helper()
+	dir := t.TempDir()
+	const pending = `stacks:
+  web:
+    kind: paused
+    commit: 4f2a9c1
+    since: 2026-12-24T09:30:00Z
+    diffs:
+      web/docker-compose.yml: "+x"
+    fingerprint: f1
+`
+	if err := os.WriteFile(filepath.Join(dir, "pending.yaml"), []byte(pending), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return deploy.New(deploy.Config{StateDir: dir})
+}
+
+func pausedSnapshot(t *testing.T) stateSnapshot {
+	t.Helper()
+	return stateSnapshot{
+		stacks:   func() []config.Stack { return []config.Stack{{Name: "web"}} },
+		cfg:      uiConfig(true),
+		deployer: pausedDeployer(t),
+		auditLog: audit.NewLog(t.TempDir()),
+		autosync: &autosyncDeps{
+			ctrl:   autosync.NewController(nil, nil),
+			queue:  autosync.NewQueue(),
+			order:  func() []string { return nil },
+			stateB: events.NewStateBroadcaster(),
+		},
+	}
+}
+
+func eventMux(t *testing.T, snap stateSnapshot) *http.ServeMux {
+	t.Helper()
+	mux := http.NewServeMux()
+	registerEventRoutes(mux, events.NewBroadcaster(), events.NewHistory(""), audit.NewLog(""), logbuf.New(8), snap)
+	return mux
+}
+
+func TestRoutes_PendingIsBehindTheHostCheck(t *testing.T) {
+	h := mainHandler(http.NewServeMux(), eventMux(t, pausedSnapshot(t)), []string{"skipper.lan"})
+
+	tests := []struct {
+		path, host string
+		want       int
+		body       string
+	}{
+		{"/api/v1/stacks/web/pending", "attacker.example", http.StatusMisdirectedRequest, ""},
+		{"/api/v1/deploys/1", "attacker.example", http.StatusMisdirectedRequest, ""},
+		{"/api/v1/stacks/web/pending", "skipper.lan", http.StatusOK, `"diffs":{"web/docker-compose.yml":"+x"}`},
+		{"/api/v1/stacks/ghost/pending", "skipper.lan", http.StatusNotFound, "no pending change"},
+	}
+	for _, tt := range tests {
+		req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+		req.Host = tt.host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tt.want || !strings.Contains(rec.Body.String(), tt.body) {
+			t.Errorf("GET %s (Host %s): status = %d body = %s, want %d with %q", tt.path, tt.host, rec.Code, rec.Body, tt.want, tt.body)
+		}
+	}
+}
+
+func TestSnapshot_CarriesPendingChange(t *testing.T) {
+	rec := httptest.NewRecorder()
+	eventMux(t, pausedSnapshot(t)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/snapshot", nil))
+
+	var got struct {
+		Stacks roster.State `json:"stacks"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode %s: %v", rec.Body, err)
+	}
+	assertPausedRef(t, got.Stacks)
+}
+
+func assertPausedRef(t *testing.T, state roster.State) {
+	t.Helper()
+	if len(state.Roster) != 1 || state.Roster[0].PendingChange == nil {
+		t.Fatalf("roster = %+v, want web with a pending change", state.Roster)
+	}
+	ref := state.Roster[0].PendingChange
+	since := time.Date(2026, 12, 24, 9, 30, 0, 0, time.UTC)
+	if ref.Kind != deploy.PendingPaused || ref.Commit != "4f2a9c1" || !ref.Since.Equal(since) {
+		t.Errorf("pending_change = %+v, want the paused record of 4f2a9c1", ref)
+	}
 }
