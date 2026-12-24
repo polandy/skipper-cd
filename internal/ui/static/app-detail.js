@@ -164,14 +164,14 @@ App.detail = (function () {
   // Elements a click or an open log may hold; the icon fills in on its own.
   const UNPATCHED = '.clog-panel, .stack-icon, [data-fold-toggle]';
 
-  // Copies fresh's text, titles and data attributes onto live, replacing children only where their shape differs.
+  // Copies fresh's text, titles, styles and data attributes onto live, replacing children only where their shape differs.
   function patchInPlace(live, fresh) {
     if (live.nodeType !== Node.ELEMENT_NODE) {
       if (live.nodeValue !== fresh.nodeValue) live.nodeValue = fresh.nodeValue;
       return;
     }
     Array.from(fresh.attributes).forEach(function (a) {
-      const timed = a.name === 'title' || a.name.startsWith('data-');
+      const timed = a.name === 'title' || a.name === 'style' || a.name.startsWith('data-');
       if (timed && live.getAttribute(a.name) !== a.value) live.setAttribute(a.name, a.value);
     });
     if (live.matches(UNPATCHED)) return;

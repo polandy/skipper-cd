@@ -192,6 +192,7 @@ module.exports = [
         escapeHtml: 'readonly',
         rosterMatchesQuery: 'readonly',
         rosterGroups: 'readonly',
+        rosterHostGroups: 'readonly',
         rosterGroupFolded: 'readonly',
         rosterFoldChoice: 'readonly',
         rosterGroupHeadHTML: 'readonly',

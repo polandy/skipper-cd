@@ -115,7 +115,17 @@ App.roster = (function () {
         detail.patchInPlace(row.querySelector(cell), fresh.querySelector(cell));
       });
     });
+    if (groupsByHost()) tickHostNotes();
     refreshFilter();
+  }
+
+  // Only a lost host's note carries an age, and only lost hosts group without rows.
+  function tickHostNotes() {
+    const heads = Array.from(rosterList.querySelectorAll('.roster-group-head'));
+    rosterHostGroups([], App.hosts.selectedHosts()).forEach(function (g) {
+      const head = heads.find((el) => el.dataset.group === g.key);
+      if (head) head.querySelector('.roster-group-note').textContent = g.note;
+    });
   }
 
   const SORT_KEY = 'rosterSort';
