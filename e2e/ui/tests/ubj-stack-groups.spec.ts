@@ -207,7 +207,7 @@ test('UBJ14: a chip or a search shows every group unfolded', async ({ page, skip
   await expect(head(page, 'healthy')).toHaveAttribute('aria-expanded', 'true');
   await chip(page, 'need').click();
   await expect(head(page, 'need')).toHaveAttribute('aria-disabled', 'true');
-  // One in-page step: a forced click fails when a peers poll replaces the heading under it.
+  // In-page click: Playwright would wait for the aria-disabled heading to become enabled.
   await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="roster-group-head"][data-group="need"]')!.click());
   await chip(page, 'all').click();
   await expect(row(page, 'web')).toBeVisible(); // the narrowed click stored no fold

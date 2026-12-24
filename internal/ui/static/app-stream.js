@@ -99,7 +99,10 @@ App.stream = (function () {
   );
 
   function applyPeers(d) {
+    // A rebuild of unchanged peer rows would drop a click that spans it.
+    const unchanged = samePeersView(S.peersSnap, d || null);
     S.peersSnap = d || null;
+    if (unchanged) return;
     S.selfHost = (S.peersSnap && S.peersSnap.self) || '';
     hosts.applyPeers();
     roster.renderOrphans(); // the explanation names this host

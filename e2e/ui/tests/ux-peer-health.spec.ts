@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX10; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX14; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -296,4 +296,209 @@ test('UX10: a peers refresh keeps the flash on the rebuilt peer row', async ({ p
     { rebuilt: true, flashing: true },
     { rebuilt: true, flashing: true },
   ]);
+});
+
+// UX11 — a poll that changes nothing leaves the peer rows in place, so a click spanning it lands; the poll is delivered by hand between press and release.
+test('UX11: a peers poll between mouse down and up does not lose the click', async ({ page, skipper }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { stream: EventSource; lastPeers: string };
+    window.EventSource = class extends EventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        w.stream = this;
+        this.addEventListener('peers', (e) => (w.lastPeers = (e as MessageEvent<string>).data));
+      }
+    };
+  });
+  // The next poll: a newer last_seen, and optionally a changed health status of gitea.
+  const deliverPoll = (health?: string) =>
+    page.evaluate((health) => {
+      const w = window as unknown as { stream: EventSource; lastPeers: string };
+      const snap = JSON.parse(w.lastPeers);
+      snap.peers[0].last_seen = new Date(Date.now() + 1000).toISOString();
+      if (health) snap.peers[0].state.health.stacks.gitea.status = health;
+      w.stream.dispatchEvent(new MessageEvent('peers', { data: JSON.stringify(snap) }));
+    }, health);
+  const clickAcrossPoll = async (target: Locator) => {
+    await target.hover();
+    await page.mouse.down();
+    await deliverPoll();
+    await page.mouse.up();
+  };
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(deployRow(page, 'host-b', 'gitea')).toBeVisible();
+  // Closed, the stream sends no poll of its own; dispatching on it still reaches the page's listeners.
+  await page.evaluate(() => (window as unknown as { stream: EventSource }).stream.close());
+
+  await clickAcrossPoll(deployRow(page, 'host-b', 'gitea'));
+  const deployDetail = page.locator('[data-testid="detail-panel"][data-kind="deploy"][data-host="host-b"]');
+  await expect(deployDetail).toHaveCount(1);
+  await clickAcrossPoll(deployDetail.locator('[data-testid="jump-btn"]'));
+  await expect(page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"][data-host="host-b"]')).toHaveCount(1);
+
+  await clickAcrossPoll(rosterRow(page, 'host-b', 'postgres'));
+  await expect(page.locator('[data-testid="detail-panel"][data-host="host-b"][data-stack="postgres"].peer-panel')).toHaveCount(1);
+
+  // A poll that does change something still reaches the rows.
+  await deliverPoll('unhealthy');
+  await expect(rosterRow(page, 'host-b', 'gitea').locator('[data-testid="health-pill"]')).toHaveAttribute('data-health', 'unhealthy');
+});
+
+// UX12 — unchanged polls rebuild nothing, so the clock tick advances a peer's ages; the clock is paused and jumped by hand.
+test.describe('peer ages', () => {
+  const HOUR = 3_600_000;
+  const base = Date.now();
+  const at = (msAgo: number) => new Date(base - msAgo).toISOString();
+  // Seven days old between the two clock readings, so the incident ages out on the second one.
+  const incident = { status: 'rolled_back', at: at(7 * 24 * HOUR - 1.5 * HOUR) };
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: {
+              roster: [{ name: 'gitea', disabled: false, last_status: 'success', last_at: at(0), last_commit: 'aaa1111', last_incident: incident }],
+              disabled: [],
+            },
+            health: { stacks: { gitea: { status: 'healthy', services: [{ name: 'web', state: 'running', status: 'healthy' }] } } },
+            healthwatch: { stacks: { gitea: { web: [{ status: 'healthy', since: at(0) }] } } },
+          },
+          audit: [{ stack: 'gitea', status: 'success', timestamp: at(0), duration_ms: 1400, changed_files: 1, commit_sha: 'aaa1111', id: 42 }],
+        },
+      ],
+    },
+  });
+
+  test('UX12: peer ages advance without a peer change, in place', async ({ page, skipper }) => {
+    await page.clock.install();
+    await page.goto(`${skipper.baseURL}/`);
+    await deployRow(page, 'host-b', 'gitea').click();
+    const deployDetail = page.locator('[data-testid="detail-panel"][data-kind="deploy"][data-host="host-b"]');
+    await deployDetail.locator('[data-testid="jump-btn"]').click();
+    const row = rosterRow(page, 'host-b', 'gitea');
+    const panel = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"][data-host="host-b"]');
+    await expect(panel.locator('[data-testid="health-panel"]')).toBeVisible();
+
+    await page.clock.pauseAt(base + HOUR);
+    await page.clock.fastForward('00:30');
+    const when = row.locator('.roster-when');
+    const facts = panel.locator('[data-testid="detail-facts"]');
+    const phase = panel.locator('.hp-for').first();
+    await expect(when).toHaveText('1h ago');
+    await expect(row.getByTestId('stack-sentence')).toHaveCount(1);
+    await expect(facts).toContainText('1h ago');
+    await expect(facts.getByTestId('last-incident')).toBeVisible();
+    await expect(phase).toContainText('1h');
+    for (const el of [row, panel, deployDetail]) {
+      await el.evaluate((node: HTMLElement) => (node.dataset.e2eSame = '1'));
+    }
+
+    await page.clock.fastForward('01:00:00');
+    await expect(when).toHaveText('2h ago');
+    await expect(row.getByTestId('stack-sentence')).toHaveCount(0);
+    await expect(facts).toContainText('2h ago');
+    await expect(phase).toContainText('2h');
+    await expect(deployDetail.locator('.dp-meta')).toContainText('2h ago');
+    await panel.locator('[data-testid="detail-tab"][data-tab="history"]').click();
+    await expect(panel.locator('.ar-time').first()).toHaveText('2h ago');
+    await page.clock.fastForward('01:00:00');
+    await expect(panel.locator('.ar-time').first()).toHaveText('3h ago');
+    for (const el of [row, panel, deployDetail]) {
+      await expect(el).toHaveAttribute('data-e2e-same', '1');
+    }
+  });
+});
+
+// UX13 — the tick leaves an expanded history as the reader left it.
+test.describe('expanded peer histories', () => {
+  const base = Date.now();
+  const at = (minsAgo: number) => new Date(base - minsAgo * 60_000).toISOString();
+  const deploy = (id: number) => ({ stack: 'gitea', status: 'success', timestamp: at(id), duration_ms: 1400, changed_files: 1, commit_sha: 'aaa1111', id });
+  // Two starts fold into one item, so the timeline offers its raw list.
+  const phases = [10, 10.1, 20, 20.1].map((mins, i) => ({ status: i % 2 ? 'starting' : 'healthy', since: at(mins) }));
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: { roster: [{ name: 'gitea', disabled: false, last_status: 'success', last_at: at(1), last_commit: 'aaa1111' }], disabled: [] },
+            health: { stacks: { gitea: { status: 'healthy', services: [{ name: 'web', state: 'running', status: 'healthy' }] } } },
+            healthwatch: { stacks: { gitea: { web: phases } } },
+          },
+          audit: [deploy(1), deploy(2), deploy(3), deploy(4)],
+        },
+      ],
+    },
+  });
+
+  test('UX13: an expanded history keeps its label and list across a clock tick', async ({ page, skipper }) => {
+    await page.clock.install();
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await rosterRow(page, 'host-b', 'gitea').click();
+    const panel = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"][data-host="host-b"]');
+    await page.clock.pauseAt(base + 3_600_000);
+
+    const expandedSurvivesTick = async (toggleId: string, label: string, age: string, raw: string) => {
+      const toggle = panel.getByTestId(toggleId);
+      await toggle.click();
+      await expect(toggle).toHaveText(label);
+      const before = await panel.locator(age).first().textContent();
+      await page.clock.fastForward('01:00:00');
+      // The aged text proves the tick patched the panel.
+      await expect(panel.locator(age).first()).not.toHaveText(before!);
+      await expect(toggle).toHaveText(label);
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel.locator(raw)).toBeVisible();
+    };
+
+    const current = panel.getByTestId('health-strip').locator('span').last();
+    const width = await current.getAttribute('style');
+    await expandedSurvivesTick('health-fold-toggle', 'fold routine cycles', '.hp-for', '.hp-raw');
+    await expect(current).not.toHaveAttribute('style', width!);
+    await panel.locator('[data-testid="detail-tab"][data-tab="history"]').click();
+    await expandedSurvivesTick('audit-fold-toggle', 'fold routine outcomes', '.ar-time', '.ap-raw');
+  });
+});
+
+// UX14 — a lost peer's group heading ages on the tick; the lost snapshot is delivered by hand.
+test('UX14: a lost peer group heading keeps ageing', async ({ page, skipper }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { stream: EventSource; lastPeers: string };
+    window.EventSource = class extends EventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        w.stream = this;
+        this.addEventListener('peers', (e) => (w.lastPeers = (e as MessageEvent<string>).data));
+      }
+    };
+  });
+  await page.clock.install();
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await page.getByTestId('roster-group').selectOption('host');
+  await expect(rosterRow(page, 'host-b', 'gitea')).toBeVisible();
+  await page.evaluate(() => {
+    const w = window as unknown as { stream: EventSource; lastPeers: string };
+    w.stream.close();
+    const snap = JSON.parse(w.lastPeers);
+    snap.peers[0].reachable = false;
+    snap.peers[0].last_seen = new Date().toISOString();
+    w.stream.dispatchEvent(new MessageEvent('peers', { data: JSON.stringify(snap) }));
+  });
+  const head = page.locator('[data-testid="roster-group-head"][data-group="host-b"]');
+  const note = head.locator('.roster-group-note');
+  await expect(note).toContainText('last known');
+  await head.evaluate((node: HTMLElement) => (node.dataset.e2eSame = '1'));
+  await page.clock.fastForward('01:00:00');
+  await expect(note).toHaveText('not reachable, last known 1h ago');
+  await expect(head).toHaveAttribute('data-e2e-same', '1');
 });

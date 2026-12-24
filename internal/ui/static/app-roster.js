@@ -72,8 +72,8 @@ App.roster = (function () {
   }
 
   // Rewrites the state word, count and second line in place; a row never moves.
-  function patchRowState(row, entry) {
-    const s = rowState(entry, '');
+  function patchRowState(row, entry, host) {
+    const s = rowState(entry, host);
     row.querySelector('.roster-state').innerHTML = rosterStateCellHTML(s.summary);
     row.querySelector('.roster-health').innerHTML = rosterHealthHTML(s.health);
     row.querySelector('.roster-note').innerHTML = rosterNoteHTML(entry, s.summary, s.sentence);
@@ -96,7 +96,35 @@ App.roster = (function () {
       const entry = S.rosterSnap.find(function (x) {
         return x.name === row.dataset.stack;
       });
-      if (entry) patchRowState(row, entry);
+      if (entry) patchRowState(row, entry, '');
+    });
+  }
+
+  // Unchanged polls rebuild no peer row, so its ages are patched on the clock tick.
+  function tickPeerRows() {
+    allRows.forEach(function (row) {
+      if (!row.classList.contains('peer-row')) return;
+      const d = rowData.get(row);
+      const fresh = row.cloneNode(true);
+      patchRowState(fresh, d.entry, d.host);
+      const when = fresh.querySelector('.roster-when');
+      const t = timeLabelPair(rosterLastDeploy(d.entry, false).at, S.absoluteTime);
+      when.textContent = t.text;
+      if (t.title) when.setAttribute('title', t.title);
+      ['.roster-state', '.roster-health', '.roster-note', '.roster-when'].forEach(function (cell) {
+        detail.patchInPlace(row.querySelector(cell), fresh.querySelector(cell));
+      });
+    });
+    if (groupsByHost()) tickHostNotes();
+    refreshFilter();
+  }
+
+  // Only a lost host's note carries an age, and only lost hosts group without rows.
+  function tickHostNotes() {
+    const heads = Array.from(rosterList.querySelectorAll('.roster-group-head'));
+    rosterHostGroups([], App.hosts.selectedHosts()).forEach(function (g) {
+      const head = heads.find((el) => el.dataset.group === g.key);
+      if (head) head.querySelector('.roster-group-note').textContent = g.note;
     });
   }
 
@@ -885,6 +913,11 @@ App.roster = (function () {
       opts.tab = resolveTab(c, tabs, opts.tab);
       fillPanel(panel, c, tabs, opts.tab);
       let inputs = panelInputs(c, opts.tab);
+      slot.onTick(function () {
+        const fresh = document.createElement('div');
+        fillPanel(fresh, c, tabs, opts.tab);
+        detail.patchInPlace(panel, fresh);
+      });
       // The History pane keeps its fetched records across a live re-render.
       slot.onRefresh(function () {
         const fresh = detailContext(c.stack, host);
@@ -1178,7 +1211,7 @@ App.roster = (function () {
     });
     const cell = row.querySelector('.roster-status');
     if (entry && cell) {
-      patchRowState(row, entry);
+      patchRowState(row, entry, '');
       const health = liveHealthStatusFor(name, '');
       cell.innerHTML = rosterStatusHTML(entry, App.deploys.isDeploying(name), health);
     }
@@ -1367,6 +1400,7 @@ App.roster = (function () {
     renderOrphans,
     renderRoster,
     refreshPeerRosterRows,
+    tickPeerRows,
     layoutRows,
     groupsByHost,
     refreshFilter,
