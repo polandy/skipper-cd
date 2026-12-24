@@ -100,7 +100,7 @@ test.describe('Maske D: the narrowest phone', () => {
   const overflow = (page: Page) =>
     page.evaluate(() => {
       const root = document.documentElement;
-      const past = [...document.querySelectorAll<HTMLElement>('header *, main *')].filter(
+      const past = [...document.querySelectorAll<HTMLElement>('header *, main *, nav[aria-label="Views"] *')].filter(
         (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > root.clientWidth + 0.5,
       );
       return {
@@ -112,6 +112,7 @@ test.describe('Maske D: the narrowest phone', () => {
 
   async function expectNoSidewaysScroll(page: Page, sizes: { width: number; height: number }[]) {
     for (const [view, ready] of [
+      ['now', '[data-testid="now-headline"]'],
       ['deploys', '[data-testid="deploy-row"]'],
       ['stacks', '[data-testid="roster-row"]'],
       ['logs', '.log-line'],
@@ -152,6 +153,7 @@ test.describe('Maske D: the narrowest phone', () => {
       { width: 360, height: 800 },
       { width: 390, height: 844 },
       { width: 1194, height: 834 },
+      { width: 1000, height: 800 },
       { width: 320, height: 640 },
     ]);
 
@@ -168,7 +170,10 @@ test.describe('Maske D: the narrowest phone', () => {
     await expect(beacon).toBeVisible();
     await expect(page.locator('[data-testid="update-badge"]')).toBeVisible();
     await expect(page.locator('[data-testid="hosts-btn"]')).toBeVisible();
-    await expectNoSidewaysScroll(page, [{ width: 320, height: 640 }]);
+    await expectNoSidewaysScroll(page, [
+      { width: 1000, height: 800 },
+      { width: 320, height: 640 },
+    ]);
     skipper.release();
   });
 
@@ -197,6 +202,203 @@ test.describe('Maske D: the narrowest phone', () => {
     await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
     const old = page.locator('[data-testid="detail-panel"][data-stack="old"]');
     await expect.poll(() => misplacedActions(old)).toEqual({ actions: true, misplaced: [] });
+  });
+});
+
+// UD18-UD23 — The views are named tabs: in the header from 1000 px, a bottom bar below (UI_SPEC §Layout).
+test.describe('Maske D: named tabs', () => {
+  type Page = import('@playwright/test').Page;
+  const nav = (page: Page) => page.getByTestId('view-toggle');
+  const tab = (page: Page, view: string) => nav(page).locator(`button[data-view="${view}"]`);
+  const home = (page: Page) =>
+    nav(page).evaluate((el) => ({
+      parent: el.closest('header') ? 'header' : el.parentElement!.tagName.toLowerCase(),
+      beforeScripts: el.nextElementSibling?.tagName === 'SCRIPT',
+    }));
+  const box = async (locator: import('@playwright/test').Locator) => (await locator.boundingBox())!;
+  const WORDS = ['Now', 'Stacks', 'Activity', 'Log'];
+
+  test('UD18: four named tabs in the header at 1440 px', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(nav(page).locator('button')).toHaveText(WORDS);
+    for (const word of await nav(page).locator('.vt-lbl').all()) await expect(word).toBeVisible();
+    expect(await home(page)).toEqual({ parent: 'header', beforeScripts: false });
+    await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(1);
+
+    await tab(page, 'logs').click();
+    await expect(nav(page).locator('[aria-current="page"]')).toHaveText(['Log']);
+    await expect(page.getByTestId('view-title')).toHaveText('Log');
+    await tab(page, 'deploys').click();
+    await expect(nav(page).locator('[aria-current="page"]')).toHaveText(['Activity']);
+    await expect(page.getByTestId('view-title')).toHaveText('Activity');
+  });
+
+  test('UD19: the tabs move to the bottom when the window narrows and back', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect.poll(() => home(page)).toEqual({ parent: 'header', beforeScripts: false });
+    await tab(page, 'stacks').focus();
+
+    await page.setViewportSize({ width: 999, height: 800 });
+    await expect.poll(() => home(page)).toEqual({ parent: 'body', beforeScripts: true });
+    await expect(nav(page)).toHaveCount(1);
+    await expect(tab(page, 'stacks')).toBeFocused();
+
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect.poll(() => home(page)).toEqual({ parent: 'header', beforeScripts: false });
+    await expect(nav(page)).toHaveCount(1);
+    await expect(tab(page, 'stacks')).toBeFocused();
+
+    // The layout must not depend on when the move runs: put the narrow page's tabs back into the header.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect.poll(() => home(page)).toEqual({ parent: 'body', beforeScripts: true });
+    const early = await page.evaluate(() => {
+      document.getElementById('tab-slot')!.appendChild(document.getElementById('view-toggle')!);
+      const root = document.documentElement;
+      return {
+        page: root.scrollWidth - root.clientWidth,
+        past: [...document.querySelectorAll('header *')].filter((el) => el.getBoundingClientRect().right > root.clientWidth + 0.5).length,
+      };
+    });
+    expect(early).toEqual({ page: 0, past: 0 });
+  });
+
+  test('UD20: a bottom bar at 390 px', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect.poll(() => home(page)).toEqual({ parent: 'body', beforeScripts: true });
+    await expect.poll(() => box(nav(page))).toMatchObject({ x: 0, width: 390 });
+    const bar = await box(nav(page));
+    expect(bar.y + bar.height).toBe(844);
+    expect(bar.height).toBe(60);
+    const items = await nav(page).locator('button').all();
+    expect(items).toHaveLength(4);
+    for (const item of items) {
+      const size = await box(item);
+      expect(size.height).toBeGreaterThanOrEqual(60);
+      expect(size.width).toBeCloseTo(390 / 4, 0);
+      const icon = await box(item.locator('.vt-ico'));
+      const word = await box(item.locator('.vt-lbl'));
+      expect(word.y).toBeGreaterThanOrEqual(icon.y + icon.height);
+    }
+
+    // The phone sheet lies over the bar.
+    await openStackDetail(page, 'web');
+    await expect(page.getByTestId('detail-panel')).toBeVisible();
+    const covered = await nav(page).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    expect(covered).toBe(true);
+  });
+
+  test.describe('twelve stacks', () => {
+    const STACKS = Array.from({ length: 12 }, (_, i) => `stack-${String(i + 1).padStart(2, '0')}`);
+    test.use({ viewport: { width: 390, height: 844 }, startOptions: { stacks: STACKS } });
+
+    test('UD21: the bar covers no last row, log line or toast', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await tab(page, 'stacks').click();
+      const rows = page.getByTestId('roster-row');
+      await expect(rows).toHaveCount(STACKS.length);
+      const barTop = (await box(nav(page))).y;
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(844);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const last = await box(rows.last());
+      expect(last.y + last.height).toBeLessThanOrEqual(barTop);
+
+      await tab(page, 'logs').click();
+      await expect(page.locator('.log-line').first()).toBeAttached();
+      const log = await box(page.locator('#log-view'));
+      expect(log.y + log.height).toBeLessThanOrEqual(barTop);
+
+      await page.getByTestId('autosync-btn').click();
+      await page.locator('[data-testid="stack-switch"][data-stack="stack-01"]').click();
+      const toast = page.getByTestId('toast');
+      await expect(toast).toBeVisible();
+      await expect
+        .poll(async () => {
+          const t = await box(toast);
+          return t.y + t.height <= barTop;
+        })
+        .toBe(true);
+    });
+  });
+
+  test.describe('an unhealthy stack', () => {
+    const HEALTHY = [{ Service: 'web', Name: 'web-web-1', State: 'running', Health: 'healthy' }];
+    const SICK = [{ Service: 'web', Name: 'web-web-1', State: 'restarting', Health: 'unhealthy' }];
+    test.use({
+      viewport: { width: 390, height: 844 },
+      startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: SICK } },
+    });
+
+    test('UD22: the Now tab counts stacks that need you', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await tab(page, 'now').click();
+      const headline = page.getByTestId('now-headline');
+      const pill = page.getByTestId('tab-need');
+      const words = () => Promise.all(WORDS.map((_, i) => box(nav(page).locator('.vt-lbl').nth(i))));
+      await expect(headline).toHaveText('1 stack needs you');
+      await expect(pill).toHaveText('1');
+      await expect(tab(page, 'now')).toHaveAccessibleName('Now, 1 need you');
+      const withPill = await words();
+
+      skipper.setStackHealth('web', HEALTHY);
+      await expect(headline).toHaveText('Your stack is healthy');
+      await expect(pill).toHaveCount(0);
+      await expect(tab(page, 'now')).toHaveAccessibleName('Now');
+      expect(await words()).toEqual(withPill);
+
+      // The count follows while another view is up.
+      await tab(page, 'stacks').click();
+      skipper.setStackHealth('web', SICK);
+      await expect(pill).toHaveText('1');
+    });
+
+    test('UD24: loading and a lost connection leave the tabs alone', async ({ page, skipper }) => {
+      const stream = { unreachable: true };
+      await page.route('**/api/events', (route) =>
+        stream.unreachable ? route.fulfill({ status: 503, body: 'unreachable' }) : route.continue(),
+      );
+      await page.goto(`${skipper.baseURL}/`);
+      const pill = page.getByTestId('tab-need');
+      await expect(page.getByTestId('load-error')).toBeVisible();
+      await expect(nav(page).locator('.vt-lbl')).toHaveText(WORDS);
+      await expect(pill).toHaveCount(0);
+
+      stream.unreachable = false;
+      await page.getByTestId('load-retry').click();
+      await expect(pill).toHaveText('1');
+
+      await skipper.stop();
+      await expect(page.getByTestId('conn-indicator')).toHaveAttribute('data-state', 'reconnecting');
+      await expect(nav(page).locator('.vt-lbl')).toHaveText(WORDS);
+      await expect(pill).toHaveText('1');
+      await expect(tab(page, 'now')).toHaveAccessibleName('Now, 1 need you');
+    });
+  });
+
+  test.describe('at 320 px', () => {
+    test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+
+    test('UD23: at 320 px the four items fit', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect.poll(() => home(page)).toEqual({ parent: 'body', beforeScripts: true });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      ).toBe(0);
+      for (const item of await nav(page).locator('button').all()) {
+        const word = item.locator('.vt-lbl');
+        await expect(word).toBeVisible();
+        const outer = await box(item);
+        const inner = await box(word);
+        expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+        expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+        expect(outer.x + outer.width).toBeLessThanOrEqual(320);
+      }
+    });
   });
 });
 

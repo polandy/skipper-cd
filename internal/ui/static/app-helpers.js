@@ -2357,6 +2357,12 @@ function nowModel(rows, orphans, hosts, live, fmt) {
   };
 }
 
+// The Now tab's count pill and accessible name.
+function tabNeed(need) {
+  if (need <= 0) return { pill: '', label: 'Now' };
+  return { pill: need > 99 ? '99+' : String(need), label: 'Now, ' + need + ' need you' };
+}
+
 // What two log lines must share to be one folded line; time and id are left out.
 function logLineKey(entry) {
   const attrs = entry.attrs || {};
@@ -3861,6 +3867,7 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveUpdates,
     buildHostList,
     nowModel,
+    tabNeed,
     levelClass,
     logLineLevel,
     rowClass,
