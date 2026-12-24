@@ -1755,6 +1755,50 @@ function deployPaneHTML(tab, evt, d) {
   }
 }
 
+function gitRunningVersionHTML(service, verb, side) {
+  if (!side.version) return '';
+  const name = service ? service + ' ' : '';
+  const chip = versionChipHTML(
+    service,
+    `<span class="td-cur">${escapeHtml(side.version)}</span>`,
+    `${name}${verb} ${side.version}`,
+    name + side.version,
+  );
+  return chip + (side.more > 0 ? `<span class="ver-count">+${side.more}</span>` : '');
+}
+
+function gitRunningNoteHTML(note) {
+  return note ? `<span class="gr-note"${titleAttr(note)}>${escapeHtml(note)}</span>` : '';
+}
+
+function gitRunningRowHTML(label, body) {
+  return `<div class="gr-row"><span class="gr-label">${label}</span><span class="gr-value">${body}</span></div>`;
+}
+
+// The fact of gitRunningFact as one block of fixed shape; opts: service (the lead's name), diff (offer the button).
+function gitRunningFactHTML(fact, opts) {
+  const o = opts || {};
+  const git = fact.git;
+  const sha = git.sha ? `<span class="gr-sha">${escapeHtml(git.sha)}</span>` : '';
+  const asked =
+    gitRunningNoteHTML(git.note) || gitRunningVersionHTML(o.service, 'asked for', git) + sha;
+  const runs =
+    gitRunningVersionHTML(o.service, 'running', fact.runs) + gitRunningNoteHTML(fact.runs.note);
+  const next =
+    o.diff && fact.canDiff
+      ? btnHTML('See the difference', { size: 'sm', attrs: ' data-testid="git-running-diff"' })
+      : `<span class="gr-hint">${escapeHtml(fact.hint)}</span>`;
+  return (
+    `<div class="dp-fact git-running" data-testid="git-running" data-compare="${escapeAttr(fact.word)}">` +
+    '<div class="gr-head"><span class="eyebrow">Git and running</span>' +
+    `<span class="gr-word"><span class="badge" data-tone="${escapeAttr(fact.tone)}" data-testid="git-running-word">${escapeHtml(fact.word)}</span></span></div>` +
+    gitRunningRowHTML('Git asks for', asked) +
+    gitRunningRowHTML('Runs', runs) +
+    `<div class="gr-next" data-testid="git-running-next">${next}</div>` +
+    '</div>'
+  );
+}
+
 // Dual-use export: skipped in the browser, used by `node --test`.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -1775,6 +1819,7 @@ if (typeof module !== 'undefined' && module.exports) {
     escapeAttr,
     commitLinkHTML,
     versionChipHTML,
+    gitRunningFactHTML,
     imageDeltaChipsHTML,
     changeChipsHTML,
     changeCellHTML,

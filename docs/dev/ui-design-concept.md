@@ -541,6 +541,46 @@ of this one stack; when only the global switch is off, resuming the stack turns
 it on by itself while the rest stays paused. A stack that also differs keeps
 the texts of its state unless the word is `healthy`.
 
+### Git and running
+
+One fact that compares version with version: what Git asks for and what runs,
+each as a version plus commit. `gitRunningFact` (`app-helpers.js`) computes it
+and `gitRunningFactHTML` (`app-render.js`) draws it. No view shows it yet.
+
+Its word is the `compare` word above:
+
+| Word | When | Tone |
+|---|---|---|
+| `same` | nothing differs, or the stack is parked | ok |
+| `waiting` | a change in Git is not live yet | warn |
+| `different` | the running containers are not the deployed ones | accent |
+| `last known` | the stack's peer is unreachable or stale | muted |
+
+Health is a separate fact: an unhealthy stack can read `same`, and the word
+never says anything about health.
+
+The **lead** is the first service of the health report. **Runs** shows its
+version (the tag, else the short digest, as the Stacks row shows an image), `+N`
+for the other services and a note: `<n> containers` (`1 container`), or `<k> of
+<n> changed on the host`, where `n` also counts a changed service that is not
+running. Without health services it reads `nothing`.
+
+**Git asks for** shows, first match, the lead's new image of a pending change,
+the deployed image of a lead deviation of kind `image` or `build`, else the
+running version, then the commit (held, else pending, else last deployed; the
+first that is set). A change that removes the lead shows the commit alone. The
+notes `nothing: parked in Git`, `this stack, not deployed yet` and `nothing
+yet` (neither commit nor version) replace the row.
+
+The last line offers **See the difference** where a view can open it and there
+is a deviation or a pending change. Otherwise it is one sentence, first match:
+`Changed on the host.` (`different`) or `Not applied yet.` for a deviation or a
+pending change; `Being deployed right now, not compared meanwhile.`; `The next
+run deploys it.`; `Nothing is asked for, nothing runs.` (parked); `Nothing runs,
+so nothing is compared.` (stopped); `This is what its host reported last.`; `The
+last deploy did not bring it live.` (any other `waiting`); else `Nothing
+differs.`
+
 ## Patterns
 
 One way per recurring job. *Do* is the target; *Don't* names the deviation that
