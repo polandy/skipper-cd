@@ -20,6 +20,33 @@ function baselinesRun(job, event, compare) {
   return Function(`return (${expression});`)();
 }
 
+// A step `if` on the baselines result; anything else (no `if`, other terms) does not count.
+function stepRuns(step, result) {
+  const condition = step.match(/^ {8}if: (.*)$/m)?.[1] ?? step.match(/^if: (.*)$/m)?.[1];
+  if (condition === undefined) return false;
+  const expression = condition.replaceAll('needs.baselines.result', JSON.stringify(result));
+  if (!/^(?:"[^"]*"|'[^']*'|==|!=|&&|\|\||[\s()])+$/.test(expression)) return false;
+  return Function(`return (${expression});`)();
+}
+
+// The job must run and its first step must fail: a skipped job would satisfy a required check.
+function baselinesFailureProblems(job) {
+  const found = [];
+  if (job.match(/^ {4}if: (.*)$/m)?.[1] !== '${{ !cancelled() }}') {
+    found.push('e2e-ui is skipped, not red, when baselines fails');
+  }
+  if (/^ {4,8}continue-on-error:/m.test(job)) found.push('e2e-ui may fail and stay green');
+  const first = job.split(/^ {6}- /m)[1] ?? '';
+  const fails = /^ {8}run: (?:.*; )?exit 1$/m.test(first);
+  for (const result of ['failure', 'cancelled']) {
+    if (!fails || !stepRuns(first, result)) found.push(`a ${result} baselines job does not fail e2e-ui`);
+  }
+  for (const result of ['success', 'skipped']) {
+    if (stepRuns(first, result)) found.push(`a ${result} baselines job fails e2e-ui`);
+  }
+  return found;
+}
+
 function problems(yml) {
   const found = [];
   const reuse = jobIn(yml, 'reuse');
@@ -55,6 +82,7 @@ function problems(yml) {
     e2eUI.includes("RUN_SNAPSHOTS: ${{ needs.baselines.result == 'success' && '1' || '' }}"),
     'e2e-ui does not compare when baselines ran',
   );
+  found.push(...baselinesFailureProblems(e2eUI));
   return found;
 }
 
@@ -74,6 +102,25 @@ for (const [name, from, to, problem] of [
   ['a condition that needs a green decision', "compare != 'false'", "compare == 'true'", 'an unknown decision would not compare'],
   ['no decision in the step', 'node scripts/ui-changed.mjs ci', 'true', 'the pixels step does not run the decision'],
   ['a shallow checkout', /^ +fetch-depth: .*\n/m, '', 'reuse fetches no history, so there is no merge base'],
+  [
+    'an e2e-ui that skips after a failed download',
+    'if: ${{ !cancelled() }}\n    runs-on',
+    "if: ${{ !cancelled() && needs.baselines.result != 'failure' }}\n    runs-on",
+    'e2e-ui is skipped, not red, when baselines fails',
+  ],
+  ['a failing step that does not fail', 'exit 1\n', 'exit 0\n', 'a failure baselines job does not fail e2e-ui'],
+  [
+    'a timed-out download that passes',
+    "needs.baselines.result != 'success' && needs.baselines.result != 'skipped'",
+    "needs.baselines.result == 'failure'",
+    'a cancelled baselines job does not fail e2e-ui',
+  ],
+  [
+    'a skipped download that fails',
+    " && needs.baselines.result != 'skipped'",
+    '',
+    'a skipped baselines job fails e2e-ui',
+  ],
 ]) {
   test(`the guard fails for ${name}`, () => {
     const mutated = workflow.replace(from, to);
