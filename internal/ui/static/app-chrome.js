@@ -293,14 +293,16 @@ App.chrome = (function () {
 
   const viewButtons = document.querySelectorAll('#view-toggle button');
   const savedView = store.get('activeView');
-  let activeView = savedView === 'logs' || savedView === 'stacks' ? savedView : 'deploys';
+  let activeView = ['deploys', 'stacks', 'logs'].indexOf(savedView) === -1 ? 'now' : savedView;
 
   function applyView() {
     App.clog.close(); // a container-log panel belongs to its row; drop it on a view switch
     if (activeView !== 'logs') App.logs.exitLogFullscreen(); // it would overlay the new view
     const viewTitle = document.getElementById('view-title');
     if (viewTitle)
-      viewTitle.textContent = { stacks: 'Stacks', logs: 'Logs' }[activeView] || 'Deploys';
+      viewTitle.textContent =
+        { now: 'Now', stacks: 'Stacks', logs: 'Logs' }[activeView] || 'Deploys';
+    document.body.classList.toggle('view-now', activeView === 'now');
     document.body.classList.toggle('view-logs', activeView === 'logs');
     document.body.classList.toggle('view-stacks', activeView === 'stacks');
     viewButtons.forEach(function (btn) {
@@ -311,6 +313,7 @@ App.chrome = (function () {
       App.logs.renderLogWindow();
     }
     if (activeView === 'stacks') App.roster.renderRoster();
+    if (activeView === 'now') App.now.render();
     App.roster.syncDeepLink(); // the hash names a Stacks selection only while Stacks is up
     renderUpdateBadge(); // its .active state is view-dependent (Stacks only)
     syncStackSearchBtn(); // the trigger is view-aware + logs-hidden (T3.11)
@@ -572,6 +575,7 @@ App.chrome = (function () {
           });
       }
       App.roster.tickPeerRows();
+      App.now.render();
       App.detail.tick();
       // The 24h window ages out here; the snapshot only republishes after runs.
       renderAttentionBadge();
