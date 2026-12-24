@@ -358,6 +358,39 @@ App.roster = (function () {
     applyOrphansGroup();
   }
 
+  function revealOrphans() {
+    App.chrome.switchView(VIEW);
+    clearRosterFilter();
+    if (!selfSelected()) App.hosts.showAllHosts();
+    visitOpen.add(ORPHAN_ID);
+    applyOrphansGroup();
+    orphansEl.scrollIntoView({ block: 'center' });
+  }
+
+  // Every host's rows as nowModel takes them; the host selection does not apply.
+  function modelRows() {
+    const row = function (entry, peer) {
+      const input = stateInput(entry, peer);
+      return {
+        host: peer || S.selfHost,
+        self: !peer,
+        entry: entry,
+        input: input,
+        state: stackState(input, STATE_FMT),
+      };
+    };
+    const rows = S.rosterSnap.map(function (entry) {
+      return row(entry, '');
+    });
+    ((S.peersSnap && S.peersSnap.peers) || []).forEach(function (p) {
+      const roster = (p.state && p.state.stacks && p.state.stacks.roster) || [];
+      roster.forEach(function (entry) {
+        rows.push(row(entry, p.name));
+      });
+    });
+    return rows;
+  }
+
   function renderRoster() {
     const list = document.getElementById('roster-list');
     const focused = focusedInList(list);
@@ -996,7 +1029,11 @@ App.roster = (function () {
 
   function followDeepLink() {
     const link = parseStackDeepLink(location.hash);
-    if (!link) return;
+    if (link) openStack(link);
+  }
+
+  // link: {host, stack, tab}, host '' for this host.
+  function openStack(link) {
     pendingLink = link;
     App.chrome.switchView(VIEW);
     clearRosterFilter(); // a leftover query could hide the landing row
@@ -1009,6 +1046,7 @@ App.roster = (function () {
     const row = revealRow(link.stack, link.host);
     if (!row) return;
     pendingLink = null;
+    if (row.classList.contains('host-hidden')) App.hosts.showAllHosts();
     showDetail(link.stack, link.host, link.tab || undefined);
     App.chrome.flashRow(row);
     syncDeepLink();
@@ -1407,6 +1445,9 @@ App.roster = (function () {
     showDetail,
     syncDeepLink,
     followDeepLink,
+    openStack,
+    revealOrphans,
+    modelRows,
     revealRow,
     allRows: () => allRows,
     updateAppLinks,

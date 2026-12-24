@@ -38,7 +38,7 @@ New here? The **[Getting Started walkthrough](getting-started.md)** covers the w
 - **Autosync & queue** — pause deploys globally or per stack; changes that arrive while paused are queued and applied when you resume ([details](autosync.md)).
 - **Periodic reconcile** — the convergence baseline: re-syncs and redeploys on a timer (default every 5 minutes) so each host catches up to the repo with or without a webhook ([details](configuration.md#periodic-reconcile)).
 - **Orphan detection** — surfaces compose projects still running on the host that your current stack set no longer covers, e.g. a stack directory removed from the repo ([details](state.md#orphaned-stacks)).
-- **Web UI** — a single embedded page with live deploy status, a **Stacks inventory** (every stack skipper owns, its last outcome, the version each service runs, and its containers, one click away from any deploy row and back), **live container logs** (per stack, filterable to any subset of its services, streamed from a logs icon), service icons, an event log, and installable as a PWA.
+- **Web UI** — a single embedded page that opens on **Now** (the stacks of every host that need you, wait or are worth a look), with live deploy status, a **Stacks inventory** (every stack skipper owns, its last outcome, the version each service runs, and its containers, one click away from any deploy row and back), **live container logs** (per stack, filterable to any subset of its services, streamed from a logs icon), service icons, an event log, and installable as a PWA.
 - **Observability** — Prometheus metrics and a `/healthz` endpoint out of the box.
 - **Secure webhooks** — HMAC-SHA256 signature verification for Gitea and GitHub/Forgejo.
 

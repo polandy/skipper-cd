@@ -10,6 +10,7 @@ export const test = base.extend<{
   seedTourSeen: boolean;
   seedLogFilters: boolean;
   seedParkedOpen: boolean;
+  startView: string | null;
 }>({
   // A Chromium per test, not per worker: a browser crash (headless-shell SEGV after ~60 contexts, CI run 46882819751) then fails only the running test, never the worker's next ones.
   // The browser is not the `browser` fixture: that one is worker-scoped; contexts made on this one still get the config's `use` options and tracing.
@@ -33,7 +34,15 @@ export const test = base.extend<{
   // Open the default-folded Stacks group, for specs that look at parked rows.
   seedParkedOpen: [false, { option: true }],
 
-  page: async ({ page, seedTourSeen, seedLogFilters, seedParkedOpen }, use) => {
+  // The stored view, seeded only when missing; null opens the app's own default (Now).
+  startView: ['deploys', { option: true }],
+
+  page: async ({ page, seedTourSeen, seedLogFilters, seedParkedOpen, startView }, use) => {
+    if (startView !== null) {
+      await page.addInitScript((view) => {
+        if (localStorage.getItem('activeView') === null) localStorage.setItem('activeView', view);
+      }, startView);
+    }
     if (seedParkedOpen) {
       await page.addInitScript(() => {
         if (localStorage.getItem('rosterUnfolded') === null) {

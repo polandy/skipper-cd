@@ -7,6 +7,26 @@ const globals = require('globals');
 module.exports = [
   js.configs.recommended,
   {
+    files: ['app-now.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        ...globals.browser,
+        App: 'readonly',
+        PSEUDO_STACKS: 'readonly',
+        buildHostList: 'readonly',
+        clockTime: 'readonly',
+        formatTime: 'readonly',
+        nowModel: 'readonly',
+        nowHeadHTML: 'readonly',
+        nowGroupHTML: 'readonly',
+        nowHostsCardHTML: 'readonly',
+        nowEmptyHTML: 'readonly',
+        nowLoadingHTML: 'readonly',
+      },
+    },
+  },
+  {
     files: ['app-stream.js'],
     languageOptions: {
       sourceType: 'script',
