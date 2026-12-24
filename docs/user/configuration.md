@@ -1022,10 +1022,8 @@ stacks:
 - `model` (default empty): the model name sent to `url`. `url` and `model` are set together or not at all.
 - `read_ahead` (default `major`): `major` or `off`; whether major updates are read ahead.
 - `timeout_seconds` (default `120`, `10` to `600`): the limit of one request to the model.
-- `release_notes` (per stack, default none): per compose service one of `https://github.com/owner/repo`, `https://gitlab.com/owner/repo`, `https://codeberg.org/owner/repo`, `gitea+https://host/owner/repo` or an `https` page address that contains `{version}`, without user info. Owner and repository consist of letters, digits, `.`, `_` and `-`. An invalid address rejects the whole configuration.
-- The model part is experimental.
-- skipper sends the model the image name, the two versions and names of settings, never a value.
-- Nothing is applied because of a result.
+- `release_notes` (per stack, default none): per compose service one of `https://github.com/owner/repo`, `https://gitlab.com/owner/repo`, `https://codeberg.org/owner/repo`, `gitea+https://host/owner/repo` or an `https` page address that contains `{version}`, without user info. Owner and repository consist of letters, digits, `.`, `_` and `-`. An invalid address rejects the whole configuration. A refused address containing `@` may hold a password and is not repeated in the error.
+- Planned, not implemented yet: the model part will be experimental, skipper will send the model the image name, the two versions and names of settings, never a value, and nothing will be applied because of a result.
 
 ## Keeping images up to date
 

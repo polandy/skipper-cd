@@ -110,11 +110,12 @@ func (un *UpdateNotes) validate() error {
 func validateModelURL(raw string) error {
 	u, err := url.Parse(raw)
 	usable := err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
-	// An unusable value with "@" may hold a password, so it is not echoed either.
-	if (err == nil && u.User != nil) || (!usable && strings.Contains(raw, "@")) {
+	refused := !usable || strings.ContainsAny(raw, "?#")
+	// A refused value with "@" may hold a password; "?" or "#" before it hides the user info from Parse.
+	if (err == nil && u.User != nil) || (refused && strings.Contains(raw, "@")) {
 		return fmt.Errorf("update_notes.url: must not contain credentials")
 	}
-	if !usable || strings.ContainsAny(raw, "?#") {
+	if refused {
 		return fmt.Errorf("update_notes.url: %q is not an absolute http(s) URL; set it to the address of an Ollama-compatible server, for example http://model-host:11434", raw)
 	}
 	return nil
@@ -126,25 +127,43 @@ var (
 	giteaSource       = regexp.MustCompile(`^gitea\+https://[^/?#@]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 )
 
-const versionPlaceholder = "{version}"
+const (
+	versionPlaceholder = "{version}"
+	giteaPrefix        = "gitea+"
+	releaseNotesAdvice = "use https://github.com/owner/repo, https://gitlab.com/owner/repo, https://codeberg.org/owner/repo, gitea+https://host/owner/repo or an https page address that contains " + versionPlaceholder
+)
 
 // validateReleaseNotes checks a stack's release_notes, in service order so the reported entry is stable.
 func validateReleaseNotes(notes map[string]string) error {
 	for _, service := range slices.Sorted(maps.Keys(notes)) {
-		if value := notes[service]; !isReleaseNotesSource(value) {
-			return fmt.Errorf("release_notes.%s: %q is not a source skipper can read; use https://github.com/owner/repo, https://gitlab.com/owner/repo, https://codeberg.org/owner/repo, gitea+https://host/owner/repo or an https page address that contains %s", service, value, versionPlaceholder)
+		value := notes[service]
+		if isReleaseNotesSource(value) {
+			continue
 		}
+		if strings.Contains(value, "@") {
+			return fmt.Errorf("release_notes.%s: a value with \"@\" that skipper cannot read is not repeated here, it may hold a password; %s", service, releaseNotesAdvice)
+		}
+		return fmt.Errorf("release_notes.%s: %q is not a source skipper can read; %s", service, value, releaseNotesAdvice)
 	}
 	return nil
 }
 
 func isReleaseNotesSource(value string) bool {
-	if publicForgeSource.MatchString(value) || giteaSource.MatchString(value) {
+	if publicForgeSource.MatchString(value) {
 		return true
+	}
+	if giteaSource.MatchString(value) {
+		return hasUsableHost(strings.TrimPrefix(value, giteaPrefix))
 	}
 	if !strings.Contains(value, versionPlaceholder) {
 		return false
 	}
 	u, err := url.Parse(value)
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
+}
+
+// hasUsableHost refuses an address without a hostname or with a malformed host or port.
+func hasUsableHost(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Hostname() != "" && !strings.HasSuffix(u.Host, ":")
 }
