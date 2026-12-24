@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 import type { Skipper } from '../fixtures/harness';
 
-// Maske BJ: grouping in the Stacks view (UBJ1-UBJ24). See docs/dev/e2e-tests.md §4.63.
+// Maske BJ: grouping in the Stacks view (UBJ1-UBJ25). See docs/dev/e2e-tests.md §4.63.
 
 const done = (name: string) => ({ name, last_status: 'success' });
 
@@ -123,19 +123,6 @@ const placed = (page: Page) =>
       .filter((e) => e.checkVisibility())
       .map((e) => (e.dataset.group ? `[${e.dataset.group}]` : e.dataset.stack)),
   );
-
-test('UBJ7: a health poll changes the word but not the group, the next choice regroups', async ({ page, skipper }) => {
-  await openStacks(page, skipper.baseURL);
-  const before = ['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]'];
-  expect(await placed(page)).toEqual(before);
-
-  skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy' }]);
-  await expect(row(page, 'api').getByTestId('stack-state')).toHaveText('not healthy');
-  expect(await placed(page)).toEqual(before);
-
-  await page.getByTestId('roster-sort').selectOption('name');
-  expect(await placed(page)).toEqual(['[need]', 'api', 'web', '[healthy]', 'gitea', '[idle]']);
-});
 
 test('UBJ8: a peers refresh under an open panel keeps every row in its group', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
@@ -285,17 +272,6 @@ test('UBJ19: a focused heading keeps the focus across peers and stacks snapshots
   await expect(head(page, 'need')).toBeFocused();
 });
 
-test('UBJ20: a focused row that a snapshot moves into a folded group leaves the focus on its heading', async ({ page, skipper }) => {
-  await openStacks(page, skipper.baseURL);
-  await head(page, 'healthy').click();
-  await row(page, 'web').locator('.row-toggle').focus();
-  skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'healthy' }]);
-  await expect(row(page, 'web').getByTestId('stack-state')).toHaveText('healthy');
-  await rebuilt(page, skipper);
-  await expect(row(page, 'web')).toHaveCount(0);
-  await expect(head(page, 'healthy')).toBeFocused();
-});
-
 test('UBJ21: Escape that folds the focused row away leaves the focus on its heading', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
   await head(page, 'healthy').click();
@@ -374,3 +350,57 @@ test.describe('with a held hook', () => {
   });
 });
 
+// No peers: their poll regroups on its own, so here only a 'stacks' snapshot or a choice moves a row.
+test.describe('one host', () => {
+  test.use({
+    startOptions: {
+      stacks: ['api', 'web'],
+      healthPoll: 1,
+      initialHealth: {
+        api: [{ Service: 'api', State: 'running', Health: 'healthy' }],
+        web: [{ Service: 'web', State: 'running', Health: 'unhealthy' }],
+      },
+    },
+  });
+
+  async function openOwnStacks(page: Page, baseURL: string) {
+    await page.goto(`${baseURL}/`);
+    await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
+    await expect(row(page, 'web')).toHaveAttribute('data-health', 'unhealthy');
+    await expect(row(page, 'api')).toHaveAttribute('data-health', 'healthy');
+  }
+
+  test('UBJ7: a health poll changes the word but not the group, the next choice regroups', async ({ page, skipper }) => {
+    await openOwnStacks(page, skipper.baseURL);
+    const before = ['[need]', 'web', '[healthy]', 'api'];
+    expect(await placed(page)).toEqual(before);
+
+    skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy' }]);
+    await expect(row(page, 'api').getByTestId('stack-state')).toHaveText('not healthy');
+    expect(await placed(page)).toEqual(before);
+
+    await page.getByTestId('roster-sort').selectOption('name');
+    expect(await placed(page)).toEqual(['[need]', 'api', 'web']);
+  });
+
+  test('UBJ20: a focused row that a snapshot moves into a folded group leaves the focus on its heading', async ({ page, skipper }) => {
+    await openOwnStacks(page, skipper.baseURL);
+    await head(page, 'healthy').click();
+    await row(page, 'web').locator('.row-toggle').focus();
+    skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'healthy' }]);
+    await expect(row(page, 'web').getByTestId('stack-state')).toHaveText('healthy');
+    await rebuilt(page, skipper);
+    await expect(row(page, 'web')).toHaveCount(0);
+    await expect(head(page, 'healthy')).toBeFocused();
+  });
+
+  test('UBJ25: a focused heading whose group empties hands the focus to the chosen chip', async ({ page, skipper }) => {
+    await openOwnStacks(page, skipper.baseURL);
+    await head(page, 'need').focus();
+    skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'healthy' }]);
+    await expect(row(page, 'web').getByTestId('stack-state')).toHaveText('healthy');
+    await rebuilt(page, skipper);
+    await expect(head(page, 'need')).toHaveCount(0);
+    await expect(chip(page, 'all')).toBeFocused();
+  });
+});
