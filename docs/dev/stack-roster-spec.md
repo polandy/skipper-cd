@@ -34,6 +34,14 @@ every run and seeds from `state.yaml` at startup. `State.WithHeld` marks those
 entries (`held: {since, status, commit}`), and the Stacks view renders them as a
 tag on the row, with the retry button in the stack's detail.
 
+**`pending_change`** names the change that is in Git and not applied
+([ADR-0080](adr/0080-pending-change-record.md)), from
+`Deployer.CurrentPending()` via `State.WithPending`:
+`{kind, commit, since, image_changes}`; absent when nothing waits. It carries no
+diff, since it rides every `stacks` event; the full record is
+`GET /api/v1/stacks/{stack}/pending`
+([http-api-spec.md](http-api-spec.md)). The Stacks view renders nothing for it.
+
 A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
 containers are not the ones skipper last applied. `State.WithDeviations` marks
 those entries with the tracker's published set; a parked stack never gets one.

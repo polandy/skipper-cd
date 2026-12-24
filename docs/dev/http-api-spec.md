@@ -41,6 +41,7 @@ Every run deploys what is in Git.
 | GET | `/api/v1/snapshot` | All state blocks in one document |
 | GET | `/api/v1/deploys` | Deploy-event history (paginated) |
 | GET | `/api/v1/deploys/{id}` | One deploy event, including diffs |
+| GET | `/api/v1/stacks/{stack}/pending` | The change a stack waits for, including its diff |
 | GET | `/api/v1/audit` | Deploy audit records, filterable per stack |
 | GET | `/api/v1/logs` | skipper's own captured log lines, filterable |
 | GET | `/api/v1/commits/{sha}` | Whether one commit is live on this host |
@@ -142,6 +143,43 @@ history; `400` for an id that is not a positive integer.
 
 skipper-mcp reads both deploy endpoints (ADR-0075).
 
+### `GET /api/v1/stacks/{stack}/pending`
+
+The change that is in Git and not applied on this host
+([ADR-0080](adr/0080-pending-change-record.md)):
+
+```json
+{
+  "kind": "paused",
+  "commit": "4f2a9c1",
+  "base": "9b1e0d3",
+  "since": "2026-12-24T09:30:00Z",
+  "image_changes": [{"service": "app", "old": "app:1.0", "new": "app:1.1"}],
+  "file_changes": [{"file": "web/docker-compose.yml", "kind": "compose", "services": ["app"]}],
+  "diffs": {"web/docker-compose.yml": "-    image: app:1.0\n+    image: app:1.1\n"},
+  "commits": [{"sha": "4f2a9c1", "subject": "bump app", "author": "Sam", "date": "2026-12-24T09:28:00Z"}]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `kind` | why it waits: `paused` (autosync off), `blocked` (a dependency failed), `waiting` (a dependency is queued), `held` or `retrying` (backing off) |
+| `commit` | newest commit of the change |
+| `base` | deployed commit the change is compared with |
+| `since` | when the stack began to wait for these inputs |
+| `image_changes` | services whose image reference differs, `old` → `new` |
+| `file_changes` | changed input files, as on a deploy event |
+| `diffs` | diff per repo-relative file |
+| `commits` | commits of the change |
+
+Every field but `kind` and `since` is omitted when empty. Diffs are the same
+redacted text deploy events carry; for an env file they show keys only.
+
+`404` with `no pending change` when the stack has none, also for an unknown
+stack; `405` for a method other than `GET` or `HEAD`. A peer's record is read on
+that peer; its `stacks` snapshot carries the short form (`pending_change`,
+[stack-roster-spec.md](stack-roster-spec.md)).
+
 ### `GET /api/v1/commits/{sha}`
 
 Whether one commit of the deploy repo is live on this host. Read-only: it never
@@ -234,7 +272,8 @@ front that authenticates. There is no bearer-token mode. Do not expose the API t
 | Status | When |
 |--------|------|
 | `400` | malformed query/body, or an ambiguous commit prefix |
-| `404` | unknown deploy id |
+| `404` | unknown deploy id, or `no pending change` |
+| `405` | a pending change asked for with another method than `GET` or `HEAD` |
 | `429` | too many concurrent commit lookups |
 | `503` | the repo clone cannot be read (for example before the first sync) |
 

@@ -58,6 +58,8 @@ type Entry struct {
 	NoIcon bool `json:"no_icon,omitempty"`
 	// Held is set while the pending change is held (ADR-0062) or backing off (ADR-0064); nil otherwise.
 	Held *Held `json:"held,omitempty"`
+	// PendingChange names the change that is in Git and not applied (ADR-0080); nil otherwise.
+	PendingChange *PendingRef `json:"pending_change,omitempty"`
 	// Rollback is the effective rollback policy: "always", "never" or "patch_only" (ADR-0074); empty when the builder was given none.
 	Rollback string `json:"rollback,omitempty"`
 	// SelfHeal says self-heal corrects this stack (ADR-0029).
@@ -77,6 +79,14 @@ type Held struct {
 	Commit   string        `json:"commit,omitempty"`
 	Attempts int           `json:"attempts,omitempty"`
 	RetryAt  time.Time     `json:"retry_at,omitzero"`
+}
+
+// PendingRef is the short form of a pending change (ADR-0080); it carries no diff.
+type PendingRef struct {
+	Kind         string                      `json:"kind"`
+	Commit       string                      `json:"commit,omitempty"`
+	Since        time.Time                   `json:"since"`
+	ImageChanges []events.ServiceImageChange `json:"image_changes,omitempty"`
 }
 
 // Hooks is the roster view of a stack's deploy hooks: command lines only.
