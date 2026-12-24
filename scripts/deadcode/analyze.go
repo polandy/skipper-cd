@@ -67,7 +67,9 @@ func (g *graph) add(u unit, decl ast.Decl) {
 				}
 				for _, name := range s.Names {
 					if name.Name == "_" {
-						g.roots = append(g.roots, refs...)
+						if calls(u, s) { // a bare compile-time assertion keeps nothing alive
+							g.roots = append(g.roots, refs...)
+						}
 						continue
 					}
 					g.edges[u.info.Defs[name]] = refs
@@ -75,6 +77,20 @@ func (g *graph) add(u unit, decl ast.Decl) {
 			}
 		}
 	}
+}
+
+// calls reports whether initialising the spec runs code; a conversion does not.
+func calls(u unit, spec *ast.ValueSpec) bool {
+	found := false
+	for _, v := range spec.Values {
+		ast.Inspect(v, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok && !u.info.Types[c.Fun].IsType() {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
 }
 
 func used(u unit, node ast.Node) []types.Object {

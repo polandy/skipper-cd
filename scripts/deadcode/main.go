@@ -61,14 +61,14 @@ func run(dir, allowFile string, out io.Writer) error {
 		if err != nil {
 			rel = pos.Filename
 		}
-		fmt.Fprintf(out, "%s:%d: %s is not reachable from any main or init\n", rel, pos.Line, name)
+		_, _ = fmt.Fprintf(out, "%s:%d: %s is not reachable from any main or init\n", rel, pos.Line, name)
 		findings++
 	}
 	for _, name := range slices.Sorted(maps.Keys(allowed)) {
 		if hit[name] {
 			continue
 		}
-		fmt.Fprintf(out, "%s: %q is not dead; remove its line\n", allowFile, name)
+		_, _ = fmt.Fprintf(out, "%s: %q is not dead; remove its line\n", allowFile, name)
 		findings++
 	}
 	if findings > 0 {

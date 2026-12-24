@@ -24,7 +24,7 @@ step() {
 # gofmt -l exits 0 on unformatted files, so the list itself is the result.
 gofmt_clean() {
 	local files
-	files=$(gofmt -l cmd internal e2e) || return
+	files=$(gofmt -l cmd internal scripts e2e) || return
 	[[ -z $files ]] || {
 		printf 'not formatted, run gofmt -w on:\n%s\n' "$files"
 		return 1

@@ -110,6 +110,30 @@ func main() { _ = used{} }
 	}
 }
 
+func TestRun_ABlankAssertionKeepsNothingAlive(t *testing.T) {
+	out, _ := check(t, "", map[string]string{"main.go": `package main
+
+import "fmt"
+
+type lost struct{}
+
+func (*lost) String() string { return "" }
+
+var _ fmt.Stringer = (*lost)(nil)
+
+func register() int { return 0 }
+
+var _ = register()
+
+func main() {}
+`})
+	want := "main.go:5: ex.lost is not reachable from any main or init\n" +
+		"main.go:7: ex.lost.String is not reachable from any main or init\n"
+	if out != want {
+		t.Errorf("out = %q, want %q", out, want)
+	}
+}
+
 func TestRun_AllowFile(t *testing.T) {
 	source := func() map[string]string {
 		return map[string]string{

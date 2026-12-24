@@ -20,7 +20,7 @@ vet:
 	go vet $(GO_PKGS)
 
 fmt:
-	test -z "$$(gofmt -l cmd internal)"
+	test -z "$$(gofmt -l cmd internal scripts)"
 
 test: build vet fmt check-doc-links check-test-first check-ci-ui check-gate check-dead-code
 	go test $(GO_PKGS) -race -coverprofile=coverage.out

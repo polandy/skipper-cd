@@ -95,8 +95,8 @@ Bot PRs (Dependabot, release-please) are exempt. With no PR yet the local target
 
 Both checkers are the repo's own and need no dependency beyond `go` and `node`. golangci-lint's `unused` skips exported names, counts a test as a use and does not run in `make test`.
 
-- Go (`scripts/deadcode`): every package-level function, method, type, constant and variable must be reachable from a `main` or an `init`. A method whose name any interface in the build declares counts as used with its type. Struct fields are not checked.
-- UI (`scripts/check-dead-js.mjs`): every function declaration and top-level binding in `app-*.js` and `sw.js` must be named by a UI script; the `module.exports` block for the unit tests does not count. Object members and CSS are not checked.
+- Go (`scripts/deadcode`): every package-level function, method, type, constant and variable must be reachable from a `main` or an `init`; a `var _` assertion that calls nothing keeps nothing alive. A method whose name any interface in the build declares counts as used with its type. Struct fields are not checked.
+- UI (`scripts/check-dead-js.mjs`): every function declaration and top-level binding in `app-*.js` and `sw.js` must be named by a UI script; the `module.exports` block for the unit tests does not count. A function that only names itself, or two that only name each other, count as used. Destructured bindings, later names of one `const a, b`, object members and CSS are not checked.
 
 Code that stays on purpose, such as the pieces of a feature that is not wired up yet, gets a line with a reason: `<package>[.<symbol>] <reason>` in `scripts/deadcode.allow`, `<file>:<name> <reason>` in `scripts/dead-js.allow`. A line that no longer keeps anything fails the check, so the change that wires the code removes it.
 

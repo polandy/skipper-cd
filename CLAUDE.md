@@ -7,8 +7,8 @@ Lightweight Docker Compose CD tool in Go. Receives Git push webhooks (Gitea/GitH
 - Build: `go build ./...` (binary: `go build -o skipper ./cmd/skipper`)
 - Test: `go test ./...` — fast, needs no docker/git; tests inject fake runners
 - Verify before finishing any change:
-  `go build ./... && go vet ./... && go test ./... && test -z "$(gofmt -l cmd internal)"`
-  (the `test -z` wrapper is required — `gofmt -l` exits 0 even when files need formatting; the paths `cmd internal` keep `vendor/` out)
+  `go build ./... && go vet ./... && go test ./... && test -z "$(gofmt -l cmd internal scripts)"`
+  (the `test -z` wrapper is required — `gofmt -l` exits 0 even when files need formatting; the paths `cmd internal scripts` keep `vendor/` out)
 - Dead code: `make check-dead-code` (part of `make test`); delete what it names, or add an allow line with a reason (`docs/dev/local-ci.md`, "Dead-code check")
 - Fast local gate: `make check` (one `ok`/`FAIL` line per step; what only CI runs is its last line)
 - Lint: `golangci-lint run ./...` (config in `.golangci.yml`; locally via `nix run nixpkgs#golangci-lint -- run ./...`). CI runs it plus `go test -race`.
