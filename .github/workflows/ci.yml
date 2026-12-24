@@ -198,10 +198,13 @@ jobs:
   # Pinned Playwright container so font rasterisation matches the baselines (docs/dev/e2e-tests.md §5, §7).
   e2e-ui:
     needs: baselines
-    if: ${{ !cancelled() && needs.baselines.result != 'failure' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      # Red, not skipped: a skipped job would satisfy the required check.
+      - if: needs.baselines.result != 'success' && needs.baselines.result != 'skipped'
+        run: echo "::error::the baselines job did not succeed, so no pixels can be compared"; exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
