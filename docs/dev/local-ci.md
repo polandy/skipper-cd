@@ -31,7 +31,7 @@ make docker-build    # NOT in `make ci` — see below
 
 `make check` (`scripts/check.sh`) runs every fast check before a push. Each step prints one `ok` or `FAIL` line, a failing step also its full output, and the run goes on to the next step. It exits 1 when any step failed.
 
-The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `backup-hook`, `host-colors`, `playwright-pin`, `ci-ui`, `ci-reuse`, `check-gate`, `ui-tokens`, `doc-links`, `docs-sync`, `test-first`, `dead-code`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/` (a rename counts with its old and its new path); otherwise the run prints one `skip ui` line. The last line names what only CI runs.
+The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `backup-hook`, `host-colors`, `playwright-pin`, `ci-ui`, `ci-reuse`, `check-gate`, `ui-tokens`, `doc-links`, `docs-sync`, `test-first`, `dead-code`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches a [UI file](#which-pull-requests-compare-pixels) (a rename counts with its old and its new path); otherwise the run prints one `skip ui` line. The last line names what only CI runs.
 
 `make check-gate` runs the script's self-test (`scripts/check.sh --self-test`) and its tests (`scripts/check.test.mjs`). It is part of `make test` and of the `test` CI job; `scripts/ci-gate-guard.test.mjs` (`make check-ci-reuse`, in the `ui-unit` job) fails if the `test` job drops it.
 
@@ -68,6 +68,18 @@ Every CI job **except** `docker-build`, which needs a running Docker daemon
 make docker-build
 ```
 
+## Which pull requests compare pixels
+
+A `pull_request` run compares pixels when the pull request changes a UI file or carries the `snapshots` label. Every other run (push to `main`, tag, `workflow_call`, `workflow_dispatch`) always compares.
+
+`scripts/ui-changed.mjs` is the one list of UI files, shared with `make check`:
+
+- `internal/ui/`, `internal/uitheme/`
+- `e2e/ui/`
+- `scripts/ci-ui.sh` (the pinned browser image)
+
+The `pixels` step of the `reuse` job diffs from the merge base of the tested merge commit, so files that only `main` changed do not count; a rename counts with both paths. If the changed files cannot be determined (no merge base, a git error, an empty list, a failed job), the compare runs. The step log says in one line why it runs or does not. `make check-gate` tests the script; `scripts/ci-pixels-guard.test.mjs` (`make check-ci-reuse`) fails when `ci.yml` no longer follows it. A change outside these paths that moves a pixel is found by the compare on `main`; add the label to compare on the pull request.
+
 ## What a push to main runs
 
 The `CI` workflow on main runs `reuse`, `test`, `ui-unit`, `baselines` and `e2e-ui`, and skips the other eight jobs, when the pull request run already passed on the very same tree.
@@ -76,7 +88,7 @@ These always run:
 
 - `reuse` decides; its step log says why.
 - `test` and `ui-unit` are one real check on every main commit and refresh the Go and npm caches that pull requests read.
-- `baselines` and `e2e-ui`: a pull request without the `snapshots` label compares no pixels, so main does.
+- `baselines` and `e2e-ui`: a pull request without UI changes and without the `snapshots` label compares no pixels, so main does.
 
 The others are skipped only if all of this holds (`scripts/ci-tree-reuse.mjs`, tests: `make check-ci-reuse`):
 
