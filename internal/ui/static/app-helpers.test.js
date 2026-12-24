@@ -5503,6 +5503,35 @@ describe('nowModel', () => {
         health: { status: 'healthy' },
       },
       idle: { entry: { disabled: true }, health: undefined },
+      unknown: { entry: { last_status: 'success' }, health: undefined },
+      unknownLook: { entry: { last_status: 'success', healed_7d: 3 }, health: undefined },
+      pending: {
+        entry: { last_status: 'success', pending_change: { to: 'def' } },
+        health: { status: 'healthy' },
+      },
+      retryStopped: {
+        entry: { last_status: 'failed', held: { retry_at: '2026-12-24T12:05:00Z' } },
+        health: { status: 'stopped' },
+      },
+      retryUnhealthy: {
+        entry: { last_status: 'failed', held: { retry_at: '2026-12-24T12:05:00Z' } },
+        health: { status: 'unhealthy' },
+      },
+      retryUnknown: {
+        entry: { last_status: 'failed', held: { retry_at: '2026-12-24T12:05:00Z' } },
+        health: undefined,
+      },
+      nextStopped: {
+        entry: { last_status: 'success' },
+        health: { status: 'stopped' },
+        upcoming: true,
+      },
+      nextNew: { entry: {}, health: { status: 'stopped' }, upcoming: true },
+      deployingStopped: {
+        entry: { last_status: 'success' },
+        health: { status: 'stopped' },
+        deploying: true,
+      },
       stale: { entry: { last_status: 'failed' }, health: { status: 'unhealthy' }, hostLost: true },
     };
     const i = inputs[kind];
@@ -5510,8 +5539,8 @@ describe('nowModel', () => {
       entry: { name, ...i.entry },
       health: i.health,
       autosyncOn: true,
-      deploying: false,
-      upcoming: false,
+      deploying: !!i.deploying,
+      upcoming: !!i.upcoming,
       hostLost: !!i.hostLost,
       nowMs: NOW,
     };
@@ -5559,6 +5588,56 @@ describe('nowModel', () => {
     assert.equal(two.headline, 'All 2 stacks are healthy');
     assert.equal(two.sub, 'They run what Git asks for · updated just now');
     assert.equal(two.empty, false);
+  });
+
+  test('health not known: only such stacks are never called healthy', () => {
+    const m = model([row('a', 'unknown'), row('b', 'unknown'), row('c', 'unknownLook')]);
+    assert.equal(m.headline, 'Nothing needs you');
+    assert.equal(m.tone, 'muted');
+    assert.equal(m.sub, '3 health not known · updated just now');
+    assert.equal(m.hostsCard.lines[0].text, '3 health not known');
+  });
+
+  test('health not known: mixed with healthy stacks', () => {
+    const m = model([row('a', 'ok'), row('b', 'unknown'), row('c', 'idle')]);
+    assert.equal(m.headline, 'Nothing needs you');
+    assert.equal(
+      m.sub,
+      '1 healthy · 1 health not known · 1 parked or not deployed · updated just now',
+    );
+    assert.equal(m.hostsCard.lines[0].text, '1 healthy · 1 health not known · 1 not deployed');
+  });
+
+  test('health not known: counted apart under a waiting headline', () => {
+    const m = model([row('a', 'wait'), row('b', 'unknown')]);
+    assert.equal(m.headline, 'Nothing is broken, 1 stack waits');
+    assert.equal(m.sub, '1 waiting, 0 healthy · 1 health not known · updated just now');
+  });
+
+  test('sub line: a healthy stack with a change not live drops the “run” sentence', () => {
+    const m = model([row('a', 'pending'), row('b', 'ok')]);
+    assert.equal(m.headline, 'All 2 stacks are healthy');
+    assert.equal(m.sub, 'updated just now');
+  });
+
+  test('a waiting stack with no healthy container needs you', () => {
+    for (const kind of ['retryStopped', 'retryUnhealthy', 'nextStopped']) {
+      const m = model([row('a', kind)]);
+      assert.equal(m.headline, '1 stack needs you', kind);
+      assert.deepEqual(
+        m.groups.map((g) => g.key),
+        ['need'],
+        kind,
+      );
+      assert.equal(m.hostsCard.lines[0].text, '1 needs you', kind);
+    }
+  });
+
+  test('a waiting stack stays waiting when nothing says it is down', () => {
+    for (const kind of ['retryUnknown', 'nextNew', 'deployingStopped']) {
+      const m = model([row('a', kind)]);
+      assert.equal(m.headline, 'Nothing is broken, 1 stack waits', kind);
+    }
   });
 
   test('headline: only parked stacks', () => {
