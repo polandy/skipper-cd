@@ -79,6 +79,7 @@ test.describe('one healthy stack', () => {
   });
 
   test('UBK6: a lost connection keeps the page and says from when it is', async ({ page, skipper }) => {
+    await page.clock.install({ time: new Date(2026, 11, 23, 14, 5) });
     await page.goto(`${skipper.baseURL}/`);
     await expect(sub(page)).toHaveText(/updated just now$/);
 
@@ -365,8 +366,16 @@ test.describe('a long stack name', () => {
   ]) {
     test(`UBK20: nothing scrolls sideways at ${width}x${height} with a 40 character stack name`, async ({ page, skipper }) => {
       await page.setViewportSize({ width, height });
+      await page.clock.install({ time: new Date(2026, 11, 23, 14, 5) });
       await page.goto(`${skipper.baseURL}/`);
       await expect(entry(page, LONG_NAME)).toBeVisible();
+
+      expect(await overflow(page)).toEqual({ page: 0, past: [] });
+
+      await skipper.stop();
+      await expect(sub(page)).toHaveText(/ · as of 14:\d\d$/);
+      await page.clock.fastForward('24:00:00');
+      await expect(sub(page)).toHaveText(/ · as of 23 Dec 14:\d\d$/);
 
       expect(await overflow(page)).toEqual({ page: 0, past: [] });
     });

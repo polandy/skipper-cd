@@ -2699,7 +2699,7 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK17 — A tap on a peer's entry opens that host's stack.** The hash names host and stack and the detail is open.
 - **UBK18 — The Hosts drawer does not filter the page.** With a peer deselected its entry and all host lines stay.
 - **UBK19 — No stack: the empty state.** `skipper runs, but it has no stack yet`, no headline, no hosts card.
-- **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport.
+- **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport, also once the sub line carries a date.
 - **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
 - **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle, and no search row.
 - **UBK23 — The four view buttons fit the header.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
