@@ -161,7 +161,7 @@ func main() {
 	auditLog := audit.NewLog(stateDir)
 
 	// Config is validated in Load, so an error here is a programming bug.
-	notifier, err := notify.New(cfg.Notifications, nil, 0)
+	notifier, err := notify.New(cfg.Notifications, nil, 0, cfg.UIURL)
 	if err != nil {
 		slog.Error("failed to build notifier", "err", err)
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: stop() is the only pending defer and merely unregisters the signal handler; nothing is serving yet

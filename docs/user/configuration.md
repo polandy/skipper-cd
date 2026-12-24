@@ -115,6 +115,7 @@ nixos_rebuild:
 | `icons` | object | no | — | Web-UI service-icon configuration (see [Service Icons](#service-icons)). Omit to use defaults. |
 | `notifications` | list | no | — | Outbound notification targets messaged on terminal deploy outcomes (see [Notifications](#notifications)). Omit to disable. |
 | `ui_theme` | string | no | `catppuccin` | Web UI colour palette: one of `catppuccin`, `nord`, `solarized`, `gruvbox`, `rose-pine`, `flake` (see [Web UI Theme](#web-ui-theme)). |
+| `ui_url` | string | no | — | Address the web UI is opened under; notifications about one stack link to it (see [Links into the web UI](#links-into-the-web-ui)). An `http(s)` URL, a path allowed, without credentials, `?`, `#`, `,`, `;` or spaces. Trailing slashes are removed; a value of slashes only is rejected. An invalid value containing `@` is reported as containing credentials and not repeated. |
 | `ui_theme_switcher` | bool | no | `false` | Show a Palette group in the view-options menu so a browser can try other palettes locally. Off by default — the deployed `ui_theme` is then fixed (see [Web UI Theme](#web-ui-theme)). |
 | `runtime_health_poll_interval_seconds` | int | no | `30` | How often the web UI polls its stacks' runtime health (see [Stack health](#stack-health)). `0` disables the health view. The view polls only while a browser is connected; [self-heal](#self-heal), [health watch](#health-watch) and the [deviation check](#deviation-check) also poll without one. |
 | `reconcile_interval_seconds` | int | no | `300` | How often skipper re-runs its git sync + deploy on a timer — the convergence baseline that keeps each host caught up to the repo with or without a webhook (see [Periodic reconcile](#periodic-reconcile)). `0` disables it, leaving the webhook + startup as the only triggers (valid only when `webhook_secret` is set). Runs headless — not tied to the UI. |
@@ -684,6 +685,16 @@ app, immich-machine-learning (openvino)
 - No timestamp, duration or health-gate line in a single-stack message: the receiving app shows the time, and the `generic` payload carries `health_gated`. The [run digest](#run-digest) has both, once per run.
 - A first-time deploy after upgrading skipper has no recorded baseline and still compares compose references; from the next deploy on the delta is the real one.
 
+### Links into the web UI
+
+```yaml
+ui_url: https://skipper.example.org   # a path works too: https://host.example.org/skipper
+```
+
+- A `signal` or `ntfy` message about one stack links to `<ui_url>/#stacks/<stack>`: `signal` as the last line, `ntfy` as an **Open in skipper** view button.
+- Empty by default: messages carry no such link.
+- Linked: the deploy outcome of a stack (also a run digest with a single success) and a health alert. Not linked: a removed stack, run digests of several stacks, git sync outages, update messages, run-level failures (such as `_nixos`) and `generic` payloads.
+
 ### Git sync outage
 
 When three runs in a row cannot sync the deploy repository, every target whose `on` contains `failed` gets one message, and one more when a sync works again.
@@ -713,7 +724,7 @@ apc-monitor, authelia, changedetection, crowdsec, duckdns, gitea, homepage, immi
 - On shutdown, the successes of the run still in progress are sent as a partial digest.
 - `digest: off` sends every success as its own message, the moment it happens — the choice for a `generic` target that feeds a log or dashboard.
 
-The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success and on `removed`, `high` on any failure), not emoji in the text. On a success with one version change, an `Actions` header adds a **Release notes** view button linking the release page of the new tag (without a suffix such as `-alpine` that the old and new tag share). The repository comes from the image's `org.opencontainers.image.source` label when it is `https://<host>/<owner>/<repo>` on `github.com`, `codeberg.org` or `gitlab.com`; without such a label an image from `ghcr.io/<owner>/<name>` links `https://github.com/<owner>/<name>/releases/tag/<new tag>`; every other image has no button. An image that inherits the label from its base image links the base image's repository. No `Click` header is set, so tapping the notification opens the ntfy app. `headers` are applied last, so they can override any of these.
+The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success and on `removed`, `high` on any failure), not emoji in the text. On a success with one version change, the `Actions` header also carries a **Release notes** view button linking the release page of the new tag (without a suffix such as `-alpine` that the old and new tag share). The repository comes from the image's `org.opencontainers.image.source` label when it is `https://<host>/<owner>/<repo>` on `github.com`, `codeberg.org` or `gitlab.com`; without such a label an image from `ghcr.io/<owner>/<name>` links `https://github.com/<owner>/<name>/releases/tag/<new tag>`; every other image has no button. An image that inherits the label from its base image links the base image's repository. No `Click` header is set, so tapping the notification opens the ntfy app. `headers` are applied last, so they can override any of these.
 
 ### Target Fields
 

@@ -23,10 +23,11 @@ const (
 	ntfyHdrActions  = "Actions"
 )
 
-// The release notes ride a view action, not a Click header, so a tap opens the ntfy app.
+// Links ride view actions, not a Click header, so a tap opens the ntfy app.
 const (
 	ntfyActionView        = "view"
 	ntfyLabelReleaseNotes = "Release notes"
+	ntfyLabelOpenStack    = "Open in skipper"
 	ntfyActionNoClear     = "clear=false"
 )
 
@@ -35,6 +36,7 @@ type ntfyFormatter struct {
 	url     string
 	headers map[string]string
 	prefix  string
+	uiURL   string
 	source  ImageSource // nil: only the ghcr.io rule links release notes
 }
 
@@ -49,11 +51,24 @@ func (f ntfyFormatter) Format(ctx context.Context, ev events.DeployEvent) (*http
 	if m.Success {
 		tag, prio = ntfyTagOK, ntfyPrioLow
 	}
-	return ntfyPost(ctx, f.url, f.headers, ntfyMessage{title: prefixed(f.prefix, m.Title), body: m.Body, tag: tag, priority: prio, releaseNotes: f.releaseNotes(ctx, ev, m)})
+	return ntfyPost(ctx, f.url, f.headers, ntfyMessage{title: prefixed(f.prefix, m.Title), body: m.Body, tag: tag, priority: prio, releaseNotes: f.releaseNotes(ctx, ev, m), link: deployLink(f.uiURL, ev)})
 }
 
 type ntfyMessage struct {
-	title, body, tag, priority, releaseNotes string
+	title, body, tag, priority, releaseNotes, link string
+}
+
+// actions renders the Actions header, "" without a link.
+func (m ntfyMessage) actions() string {
+	var actions []string
+	add := func(label, url string) {
+		if url != "" {
+			actions = append(actions, strings.Join([]string{ntfyActionView, label, url, ntfyActionNoClear}, ", "))
+		}
+	}
+	add(ntfyLabelOpenStack, m.link)
+	add(ntfyLabelReleaseNotes, m.releaseNotes)
+	return strings.Join(actions, "; ")
 }
 
 // ntfyPost applies static headers last so an operator can override ours.
@@ -67,8 +82,8 @@ func ntfyPost(ctx context.Context, url string, headers map[string]string, m ntfy
 	req.Header.Set(ntfyHdrTitle, mime.QEncoding.Encode("utf-8", m.title))
 	req.Header.Set(ntfyHdrTags, m.tag)
 	req.Header.Set(ntfyHdrPriority, m.priority)
-	if m.releaseNotes != "" {
-		req.Header.Set(ntfyHdrActions, strings.Join([]string{ntfyActionView, ntfyLabelReleaseNotes, m.releaseNotes, ntfyActionNoClear}, ", "))
+	if actions := m.actions(); actions != "" {
+		req.Header.Set(ntfyHdrActions, actions)
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
