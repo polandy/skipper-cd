@@ -31,11 +31,14 @@ jobs:
       pull-requests: read
     outputs:
       reuse: ${{ steps.verdict.outputs.reuse }}
+      compare: ${{ steps.pixels.outputs.compare }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: scripts
+          # The pixels step needs both parents of the merge ref and their merge base.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       # The ref check is a release guard: a tag build is also a `push`.
       - id: verdict
         env:
@@ -48,6 +51,11 @@ jobs:
           reuse=false
           if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && node scripts/ci-tree-reuse.mjs "$REPO" "$SHA"; then reuse=true; fi
           echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+      - id: pixels
+        env:
+          EVENT: ${{ github.event_name }}
+          SNAPSHOTS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'snapshots') }}
+        run: node scripts/ui-changed.mjs ci
 
   test:
     runs-on: ubuntu-latest
@@ -169,9 +177,10 @@ jobs:
       - run: make ui-preview-smoke
 
   # LFS baselines (ADR-0052) are fetched here, so only runs that compare pixels download them.
-  # Pixel compares run on main/tags/dispatch or with the `snapshots` label; a skipped job still satisfies a required check.
+  # A pull request without UI changes or the `snapshots` label skips this; a skipped job still satisfies a required check.
   baselines:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'snapshots')
+    needs: reuse
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.reuse.outputs.compare != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -57,6 +57,7 @@ function check(t, env = {}, args = [], repo) {
   mkdirSync(join(root, 'bin'));
   const script = join(root, 'scripts', 'check.sh');
   copyFileSync(new URL('check.sh', import.meta.url), script);
+  copyFileSync(new URL('ui-changed.mjs', import.meta.url), join(root, 'scripts', 'ui-changed.mjs'));
   chmodSync(script, 0o755);
   const calls = join(root, 'calls');
   writeFileSync(calls, '');
@@ -142,6 +143,8 @@ for (const [name, env] of [
   ['an untracked file', { GIT_STATUS: '?? e2e/ui/tests/new.spec.ts\n' }],
   ['a rename into the UI', { GIT_STATUS: 'R  old.js -> internal/ui/static/new.js\n' }],
   ['a quoted path', { GIT_STATUS: '?? "e2e/ui/a b.ts"\n' }],
+  ['a Go file under internal/ui', { GIT_STATUS: ' M internal/ui/static.go\n' }],
+  ['the pinned browser image script', { GIT_DIFF: 'scripts/ci-ui.sh\n' }],
 ]) {
   test(`the UI steps run for ${name}`, (t) => {
     const run = check(t, env);
@@ -168,8 +171,8 @@ test('the UI steps are skipped for a committed rename outside the UI directories
 
 test('the UI steps are skipped for paths that only resemble UI paths', (t) => {
   const run = check(t, {
-    GIT_DIFF: 'internal/ui/UI_SPEC.md\ndocs/e2e/ui/a.md\n',
-    GIT_STATUS: ' M internal/ui/static.go\n',
+    GIT_DIFF: 'internal/uix/a.go\ndocs/e2e/ui/a.md\n',
+    GIT_STATUS: ' M scripts/ci-ui.test.mjs\n',
   });
   assert.deepEqual(run.out, [...lines(STEPS), SKIP, CI_ONLY]);
 });
@@ -184,6 +187,15 @@ test('unlistable changes (no origin/main) exit 1 and say what to do', (t) => {
   const run = check(t, { GIT_EXIT: '128' });
   assert.match(run.err, /cannot list changed files; run git fetch origin/);
   assert.deepEqual(run.out, lines(STEPS));
+  assert.equal(run.status, 1);
+});
+
+test('a failing UI path rule fails the gate instead of skipping the UI steps', (t) => {
+  const run = check(t, {}, [], (root) => {
+    writeFileSync(join(root, 'scripts', 'ui-changed.mjs'), 'process.exit(1);\n');
+    renamed('docs/a.md', 'docs/b.md')(root);
+  });
+  assert.match(run.err, /cannot tell whether a UI file changed/);
   assert.equal(run.status, 1);
 });
 

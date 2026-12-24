@@ -54,7 +54,8 @@ rewrite. Per asset class:
 3. **Write-once binaries** — unchanged, committed as normal files.
 
 The baselines are fetched in a small `baselines` CI job, which runs only when
-pixel compares do (`main`, tags, dispatch or the `snapshots` label), so other
+pixel compares do (`main`, tags, dispatch, and a pull request that changes a UI
+file or has the `snapshots` label), so other
 runs download no LFS bytes. It hands them to the `e2e-ui` job as an artifact,
 which overwrites the pointer files that job's checkout wrote. `e2e-ui` compares
 them inside Playwright's pinned container, which stays untouched: it is pinned

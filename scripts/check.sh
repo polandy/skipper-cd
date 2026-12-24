@@ -40,12 +40,16 @@ go_pkgs() {
 }
 
 ui_changed() {
-	local paths
+	local paths answer
 	paths=$(git diff --name-only --no-renames origin/main...HEAD && git status --porcelain) || {
 		echo "$0: cannot list changed files; run git fetch origin" >&2
 		exit 1
 	}
-	grep -qE '(^|[ "])(internal/ui/static|e2e/ui)/' <<<"$paths"
+	answer=$(node scripts/ui-changed.mjs match <<<"$paths") && [[ $answer == @(ui|none) ]] || {
+		echo "$0: cannot tell whether a UI file changed; run node scripts/ui-changed.mjs match" >&2
+		exit 1
+	}
+	[[ $answer == ui ]]
 }
 
 run_checks() {
