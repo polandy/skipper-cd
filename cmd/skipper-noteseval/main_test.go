@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/polandy/skipper-cd/internal/updatenotes/evalset"
 )
 
 // silentModel answers every request with no statement.
@@ -43,6 +46,29 @@ func TestMain_PrintsTableAndVerdict(t *testing.T) {
 	}
 	wantOutput(t, out, "Model m1", "| Case | Verdict | Right | False all-clear | Required | Forbidden | Kept | Dropped | Requests | Seconds |",
 		"| C14 | nothing | yes |", "| C18 | no_notes | yes |", "Partial set: 2 of 19 cases.", "\nPASS\n")
+}
+
+func TestMain_PrintsWhatIsReadByHand(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"message":{"role":"assistant","content":"{\"items\":[{\"kind\":\"before\",`+
+			`\"text\":\"Back up.\",\"quote\":\"take a full backup before upgrading\",\"fact\":\"\"}]}"}}`)
+	}))
+	t.Cleanup(server.Close)
+
+	_, out, _ := runTool("-url", server.URL, "-model", "m1", "-case", "C07")
+
+	wantOutput(t, out, "Kept statements:\n- C07 \"[before] Back up.\"\n", "\nRequests under 2m0s: ")
+}
+
+func TestUnderLimit_CountsTheRequestsBelowIt(t *testing.T) {
+	report := evalset.Report{Results: []evalset.Result{
+		{Took: []time.Duration{time.Second, 2 * time.Minute}},
+		{Took: []time.Duration{3 * time.Minute, 119 * time.Second}},
+	}}
+
+	if under, of := underLimit(report, 2*time.Minute); under != 2 || of != 4 {
+		t.Errorf("underLimit = %d of %d, want 2 of 4", under, of)
+	}
 }
 
 func TestMain_AFailedBarExitsOne(t *testing.T) {

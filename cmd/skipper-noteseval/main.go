@@ -151,6 +151,9 @@ func evaluate(ctx context.Context, opts options, cases []evalset.Case, total int
 	return true
 }
 
+// underLimit counts the requests of a run that took less than limit.
+func underLimit(evalset.Report, time.Duration) (under, of int) { return 0, 0 }
+
 // printer keeps the first failed write.
 type printer struct {
 	w   io.Writer

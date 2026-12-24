@@ -171,6 +171,17 @@ func TestRun_ARuleCaseNeedsItsStop(t *testing.T) {
 	}
 }
 
+func TestRun_KeepsWhatIsReadByHand(t *testing.T) {
+	r := Run(context.Background(), &scriptedModel{answers: scripted}, pick(t, "C07")).Results[0]
+
+	if want := []string{"[before] Take a full backup."}; !slices.Equal(r.Statements, want) {
+		t.Errorf("Statements = %q, want %q", r.Statements, want)
+	}
+	if len(r.Took) != r.Requests || r.Requests == 0 {
+		t.Errorf("%d request times for %d requests", len(r.Took), r.Requests)
+	}
+}
+
 func TestRun_AnUnreachableModelFailsTheRun(t *testing.T) {
 	report := Run(context.Background(), &scriptedModel{err: llm.ErrOffline}, pick(t, "C03"))
 

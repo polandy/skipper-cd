@@ -3,6 +3,7 @@ package evalset
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/updatenotes"
 )
@@ -31,6 +32,8 @@ type Result struct {
 	Releases      int
 	Requests      int
 	Seconds       float64
+	Statements    []string        // the kept statements, read by hand for irrelevant ones
+	Took          []time.Duration // one per request
 	Err           error
 }
 
