@@ -39,6 +39,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 - `internal/roster`: the Stacks-view inventory and the `stacks` snapshot; pure
 - `internal/imageref`: image reference split, tag shape, update level; pure
 - `internal/llm`: minimal client for one Ollama-compatible chat request with a JSON schema; never sends `keep_alive`, model-loading options or tools
+- `internal/relnotes`: read-only client for release lists of forges, the span between two versions; never follows a link inside a note
 - `internal/registry`: read-only registry client; must never pull or push
 - `internal/updatecheck`: registry update check (ADR-0054); never a deploy input
 - `internal/updatenotes`: what an update needs: rules for known images, the record per update; pure in this file set, no I/O
