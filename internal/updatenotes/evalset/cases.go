@@ -87,6 +87,9 @@ func Load() ([]Case, error) {
 		return nil, fmt.Errorf("cases.json: %w", err)
 	}
 	for _, c := range set.Cases {
+		if !slices.Contains([]string{LayerModel, LayerRules, LayerBoth}, c.Layer) {
+			return nil, fmt.Errorf("%s: unknown layer %q", c.ID, c.Layer)
+		}
 		for _, pattern := range slices.Concat(c.Expect.Must, c.Expect.MustNot) {
 			if _, err := regexp.Compile(pattern); err != nil {
 				return nil, fmt.Errorf("%s: %w", c.ID, err)
