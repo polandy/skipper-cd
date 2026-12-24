@@ -20,6 +20,7 @@ var notHashed = map[string]bool{
 	"ConfigHash":  true, // the hash itself
 
 	"DeviationCheck": true,
+	"ReleaseNotes":   true,
 }
 
 func TestStackFields_AreHashedOrExplicitlyExcluded(t *testing.T) {
