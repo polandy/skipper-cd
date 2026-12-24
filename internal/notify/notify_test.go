@@ -98,7 +98,7 @@ func (d *fakeDoer) count() int {
 
 func mustNew(t *testing.T, targets []config.NotificationTarget, doer Doer) *Notifier {
 	t.Helper()
-	n, err := New(targets, doer, 0)
+	n, err := New(targets, doer, 0, "")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

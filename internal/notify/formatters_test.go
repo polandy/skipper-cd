@@ -170,7 +170,7 @@ func TestGenericFormatter_StripsDiffs(t *testing.T) {
 }
 
 func TestFormatterFor_UnknownFormat(t *testing.T) {
-	if _, err := formatterFor(config.NotificationTarget{Format: "telegram", URL: "https://x"}); err == nil || !strings.Contains(err.Error(), `unknown format "telegram"`) {
+	if _, err := formatterFor(config.NotificationTarget{Format: "telegram", URL: "https://x"}, ""); err == nil || !strings.Contains(err.Error(), `unknown format "telegram"`) {
 		t.Fatalf("err = %v, want it to contain %q", err, `unknown format "telegram"`)
 	}
 }
