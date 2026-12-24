@@ -77,8 +77,12 @@ func (h *History) Add(event DeployEvent) DeployEvent {
 	return stored
 }
 
-// addLocked appends or collapses one event, trims, and returns it as stored.
+// addLocked appends, replaces or collapses one event, trims, and returns it as stored.
 func (h *History) addLocked(event DeployEvent) DeployEvent {
+	if i, prev, ok := h.lastForStack(event.Stack); ok && event.defersAgain(prev) {
+		h.events = append(h.events[:i], h.events[i+1:]...)
+		event = event.replaces(prev)
+	}
 	if i, prev, ok := h.lastOutcomeForStack(event.Stack); ok && event.RepeatsOf(prev) {
 		// Also drop the repeating run's in-flight phases, or the ring fills at half speed.
 		h.events = append(h.events[:i], h.keepOthers(i+1, event.Stack)...)
@@ -106,6 +110,16 @@ func (h *History) keepOthers(from int, stack string) []DeployEvent {
 func (h *History) lastOutcomeForStack(stack string) (int, DeployEvent, bool) {
 	for i := len(h.events) - 1; i >= 0; i-- {
 		if h.events[i].Stack == stack && Terminal(h.events[i].Status) {
+			return i, h.events[i], true
+		}
+	}
+	return 0, DeployEvent{}, false
+}
+
+// lastForStack returns the stack's newest event of any status.
+func (h *History) lastForStack(stack string) (int, DeployEvent, bool) {
+	for i := len(h.events) - 1; i >= 0; i-- {
+		if h.events[i].Stack == stack {
 			return i, h.events[i], true
 		}
 	}

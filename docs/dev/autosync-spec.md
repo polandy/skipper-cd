@@ -172,8 +172,10 @@ A deferred deploy is a first-class event with a new status:
 | `queued` | A change was detected but not deployed because autosync is paused.   |
 
 - The event carries `changed_files` (what is waiting), like `deploying`.
-- `queued` events are **persisted to the deploy history** and replayed to the UI
-  (only `skipped` is excluded from history).
+- `queued` events are **kept in the deploy history** (in memory, not written to
+  its file) and replayed to the UI (only `skipped` is excluded from history); a
+  repeat of the same waiting change replaces its predecessor and keeps its run
+  and head ([ADR-0056](adr/0056-repeated-outcomes-collapse-in-the-history.md)).
 - A new deferral, or one whose files or reason changed, also logs a line at INFO;
   the same deferral on later runs logs it at DEBUG:
   `deploy deferred: autosync paused stack=<name> changed_files=[...]`.

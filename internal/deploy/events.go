@@ -35,11 +35,28 @@ func (d *Deployer) collectChange(ctx context.Context, changedFiles []string, las
 	return changeSet{files: changedFiles, diffs: diffs, commits: commits, readFailed: diffsFailed || commitsFailed}
 }
 
-// beginRun is a stub.
-func (d *Deployer) beginRun(context.Context) {}
+// runRef names the run an event belongs to; the zero value is an event outside a run.
+type runRef struct {
+	id   int64  // start in Unix milliseconds
+	head string // the clone's HEAD
+}
 
-// emit sends a deploy event to the sink and returns its ID, 0 without a sink.
+// beginRun starts the run every event carries until endRun; the caller holds d.mu.
+func (d *Deployer) beginRun(ctx context.Context) {
+	id := max(d.now().UnixMilli(), d.lastRunID+1)
+	d.lastRunID = id
+	d.run = runRef{id: id, head: d.headCommit(ctx)}
+}
+
+func (d *Deployer) endRun() { d.run = runRef{} }
+
+// emit sends an event of the current run; the caller holds d.mu.
 func (d *Deployer) emit(status events.Status, stack string, duration time.Duration, errMsg string, cs changeSet) int64 {
+	return d.emitFor(d.run, status, stack, duration, errMsg, cs)
+}
+
+// emitFor sends a deploy event of run to the sink and returns its ID, 0 without a sink.
+func (d *Deployer) emitFor(run runRef, status events.Status, stack string, duration time.Duration, errMsg string, cs changeSet) int64 {
 	if d.eventSink == nil {
 		return 0
 	}
@@ -57,6 +74,8 @@ func (d *Deployer) emit(status events.Status, stack string, duration time.Durati
 		ImageChanges: cs.imageChanges,
 		FileChanges:  cs.fileChanges,
 		HealthGated:  cs.healthGated,
+		Run:          run.id,
+		Head:         run.head,
 	}
 	if status == events.StatusSuccess {
 		e.FollowsRollback, e.RollbackEventID = d.followsRollback(stack)
@@ -175,7 +194,7 @@ func (d *Deployer) EmitHealed(stack string, duration time.Duration, drift []even
 // EmitHealExhausted records that self-heal gave up on a stack (ADR-0029), through the deploy event pipeline.
 func (d *Deployer) EmitHealExhausted(stack string) {
 	metrics.DeployErrors.WithLabelValues(stack).Inc()
-	d.emit(events.StatusHealExhausted, stack, 0, "self-heal exhausted: still unhealthy after repeated corrective redeploys", changeSet{})
+	d.emitFor(runRef{}, events.StatusHealExhausted, stack, 0, "self-heal exhausted: still unhealthy after repeated corrective redeploys", changeSet{})
 }
 
 const (
