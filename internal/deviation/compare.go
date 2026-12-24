@@ -74,10 +74,14 @@ const (
 	buildSeparator  = ", build "
 )
 
+// AnyRunning reports whether there is anything to compare: a stopped stack is no proof either way.
+func AnyRunning(containers []Container) bool {
+	return slices.ContainsFunc(containers, func(c Container) bool { return c.State == stateRunning })
+}
+
 // Compare lists how running differs from base, by service name; nil for an empty baseline or a stack with no running container.
 func Compare(base Baseline, running []Container, onDemand []string) []Item {
-	isRunning := func(c Container) bool { return c.State == stateRunning }
-	if len(base.Services) == 0 || !slices.ContainsFunc(running, isRunning) {
+	if len(base.Services) == 0 || !AnyRunning(running) {
 		return nil
 	}
 	byService := map[string][]Container{}

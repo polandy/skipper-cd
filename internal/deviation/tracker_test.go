@@ -194,3 +194,17 @@ func TestTracker_Forget(t *testing.T) {
 	c, ok = tr.Forget("unknown")
 	quiet(t, c, ok)
 }
+
+func TestTracker_ObserveStoppedChangesOnlyOnAnApply(t *testing.T) {
+	recorded := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	items := []Item{{Service: "app", Kind: KindImage}}
+	tracker := NewTracker(map[string]Deviation{"web": {Items: items, RecordedAt: recorded}})
+
+	if c, changed := tracker.ObserveStopped("web", recorded); changed || len(tracker.Current()["web"].Items) != 1 {
+		t.Fatalf("change = %+v, %v; want the deviation kept", c, changed)
+	}
+	c, changed := tracker.ObserveStopped("web", recorded.Add(time.Minute))
+	if !changed || !c.ByApply || c.Deviation != nil || len(tracker.Current()) != 0 {
+		t.Errorf("change = %+v, %v; want cleared by apply", c, changed)
+	}
+}

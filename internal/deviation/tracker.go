@@ -51,16 +51,9 @@ func (t *Tracker) Observe(stack string, recordedAt time.Time, items []Item, skip
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	s := t.stacks[stack]
-	if s == nil {
-		s = &trackedStack{}
-		t.stacks[stack] = s
-	}
-	applied := s.seen && !s.recordedAt.Equal(recordedAt)
-	s.recordedAt, s.seen = recordedAt, true
+	s, applied := t.track(stack, recordedAt)
 	if applied {
 		// This poll may predate the apply, so it does not count.
-		s.candidate, s.count = "", 0
 		return s.remove(stack)
 	}
 
@@ -94,6 +87,32 @@ func (t *Tracker) Observe(stack string, recordedAt time.Time, items []Item, skip
 	s.published = &d
 	out := clone(d)
 	return Change{Stack: stack, Deviation: &out}, true
+}
+
+// ObserveStopped is a poll with no running container: only an apply since the last poll changes anything.
+func (t *Tracker) ObserveStopped(stack string, recordedAt time.Time) (Change, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s, applied := t.track(stack, recordedAt)
+	if !applied {
+		return Change{}, false
+	}
+	return s.remove(stack)
+}
+
+// track returns the stack's entry and whether it was applied since its last poll; callers hold mu.
+func (t *Tracker) track(stack string, recordedAt time.Time) (*trackedStack, bool) {
+	s := t.stacks[stack]
+	if s == nil {
+		s = &trackedStack{}
+		t.stacks[stack] = s
+	}
+	applied := s.seen && !s.recordedAt.Equal(recordedAt)
+	s.recordedAt, s.seen = recordedAt, true
+	if applied {
+		s.candidate, s.count = "", 0
+	}
+	return s, applied
 }
 
 // Forget drops everything about a stack, reporting the removal of a published deviation like an apply does.

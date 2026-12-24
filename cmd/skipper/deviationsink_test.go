@@ -19,6 +19,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/metrics"
+	"github.com/polandy/skipper-cd/internal/notify"
 	"github.com/polandy/skipper-cd/internal/roster"
 )
 
@@ -495,5 +496,165 @@ running_images:
 	const changed = `msg="stack changed on the host"`
 	if logs := env.logs.String(); strings.Count(logs, changed) != 1 || !strings.Contains(logs, changed+" stack=other") {
 		t.Errorf("logs = %s, want one change, of other", logs)
+	}
+}
+
+type recordingAlerter struct{ alerts []notify.DeviationAlert }
+
+func (r *recordingAlerter) Fire(a notify.DeviationAlert) { r.alerts = append(r.alerts, a) }
+
+func newAlertingSinkEnv(t *testing.T, seed map[string]deviation.Deviation) (*sinkEnv, *recordingAlerter) {
+	t.Helper()
+	env := newSinkEnv(t, seed, "web")
+	alerter := &recordingAlerter{}
+	env.check.alerter = alerter
+	return env, alerter
+}
+
+func TestDeviationSink_FiresOncePerChangedSet(t *testing.T) {
+	env, alerter := newAlertingSinkEnv(t, nil)
+
+	env.poll(changedSnapshot("web"))
+	env.poll(changedSnapshot("web"))
+	if len(env.check.tracker.Current()["web"].Items) != 1 || len(alerter.alerts) != 1 {
+		t.Fatalf("current = %v, alerts = %+v; want one of each", env.check.tracker.Current(), alerter.alerts)
+	}
+	got := alerter.alerts[0]
+	if got.Stack != "web" || got.Cleared || len(got.Items) != 1 || got.Items[0].Running != "nginx:2" {
+		t.Errorf("alert = %+v, want the nginx:2 image of web", got)
+	}
+
+	for range 10 {
+		env.poll(changedSnapshot("web"))
+	}
+	if len(env.check.tracker.Current()["web"].Items) != 1 || len(alerter.alerts) != 1 {
+		t.Fatalf("alerts after ten equal polls = %d, want 1", len(alerter.alerts))
+	}
+
+	more := changedSnapshot("web")
+	web := more.Stacks["web"]
+	web.Containers = append(web.Containers, health.Container{Service: "extra", Name: "web-extra-1", Image: "redis:7", State: "running"})
+	more.Stacks["web"] = web
+	env.poll(more)
+	env.poll(more)
+
+	if len(alerter.alerts) != 2 || len(alerter.alerts[1].Items) != 2 || alerter.alerts[1].Cleared {
+		t.Errorf("alerts = %+v, want a second one with both differences", alerter.alerts)
+	}
+}
+
+func TestDeviationSink_FiresClearedWhenTheContainersMatchAgain(t *testing.T) {
+	env, alerter := newAlertingSinkEnv(t, seeded("web"))
+
+	env.poll(runningImage("web", "nginx:1", "aaaa"))
+	env.poll(runningImage("web", "nginx:1", "aaaa"))
+
+	if len(alerter.alerts) != 1 || !alerter.alerts[0].Cleared || alerter.alerts[0].Stack != "web" {
+		t.Errorf("alerts = %+v, want web cleared once", alerter.alerts)
+	}
+}
+
+func TestDeviationSink_FiresNothingWhenADeployOrAForgetClears(t *testing.T) {
+	for name, change := range map[string]func(*sinkEnv){
+		"applied": func(env *sinkEnv) {
+			baseline := env.source.baselines["web"]
+			baseline.RecordedAt = deviationNow
+			env.source.baselines["web"] = baseline
+		},
+		"forgotten": func(env *sinkEnv) { env.stacks = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, alerter := newAlertingSinkEnv(t, seeded("web"))
+			change(env)
+
+			env.poll(changedSnapshot("web"))
+
+			if len(env.check.tracker.Current()) != 0 || env.published != 1 {
+				t.Fatalf("current = %v, published = %d; want cleared once", env.check.tracker.Current(), env.published)
+			}
+			if len(alerter.alerts) != 0 {
+				t.Errorf("alerts = %+v, want none", alerter.alerts)
+			}
+		})
+	}
+}
+
+func TestDeviationSink_ASeededSetFiresNothing(t *testing.T) {
+	env, alerter := newAlertingSinkEnv(t, seeded("web"))
+
+	env.poll(changedSnapshot("web"))
+	env.poll(changedSnapshot("web"))
+
+	if len(env.check.tracker.Current()["web"].Items) != 1 || len(alerter.alerts) != 0 {
+		t.Errorf("current = %v, alerts = %+v; want the seed kept and silent", env.check.tracker.Current(), alerter.alerts)
+	}
+}
+
+func TestBuildDeviationAlerter_OnlyWhenATargetIsToBeTold(t *testing.T) {
+	off := false
+	target := []config.NotificationTarget{{Format: config.NotifyFormatGeneric, URL: "http://localhost:1"}}
+	for name, tc := range map[string]struct {
+		targets []config.NotificationTarget
+		notify  *bool
+		want    bool
+	}{
+		"one target":    {targets: target, want: true},
+		"no target":     {},
+		"notify: false": {targets: target, notify: &off},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &config.Config{Notifications: tc.targets}
+			cfg.DeviationCheck.Notify = tc.notify
+
+			alerter, err := buildDeviationAlerter(cfg)
+
+			if err != nil || (alerter != nil) != tc.want {
+				t.Errorf("alerter = %v, %v; want one: %v", alerter, err, tc.want)
+			}
+		})
+	}
+}
+
+func stoppedSnapshot(name string, containers ...health.Container) health.Snapshot {
+	return health.Snapshot{Stacks: map[string]health.StackHealth{name: {Status: health.Stopped, Containers: containers}}}
+}
+
+func TestDeviationSink_AStoppedStackIsNotReportedAsDeployedAgain(t *testing.T) {
+	for name, snap := range map[string]health.Snapshot{
+		"stopped":    stoppedSnapshot("web", health.Container{Service: "app", Name: "web-app-1", Image: "nginx:2", State: "exited"}),
+		"taken down": stoppedSnapshot("web"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, alerter := newAlertingSinkEnv(t, seeded("web"))
+
+			env.poll(snap)
+			env.poll(snap)
+
+			if len(env.check.tracker.Current()["web"].Items) != 1 || env.published != 0 || len(alerter.alerts) != 0 {
+				t.Fatalf("current = %v, published = %d, alerts = %+v; want the deviation kept and silent",
+					env.check.tracker.Current(), env.published, alerter.alerts)
+			}
+
+			env.poll(runningImage("web", "nginx:1", "aaaa"))
+			env.poll(runningImage("web", "nginx:1", "aaaa"))
+
+			if len(alerter.alerts) != 1 || !alerter.alerts[0].Cleared {
+				t.Errorf("alerts = %+v, want one all clear once it runs again", alerter.alerts)
+			}
+		})
+	}
+}
+
+func TestDeviationSink_AnApplyClearsAStoppedStack(t *testing.T) {
+	env, alerter := newAlertingSinkEnv(t, seeded("web"))
+	baseline := env.source.baselines["web"]
+	baseline.RecordedAt = deviationNow
+	env.source.baselines["web"] = baseline
+
+	env.poll(stoppedSnapshot("web"))
+
+	if len(env.check.tracker.Current()) != 0 || env.published != 1 || len(alerter.alerts) != 0 {
+		t.Errorf("current = %v, published = %d, alerts = %+v; want cleared once and silent",
+			env.check.tracker.Current(), env.published, alerter.alerts)
 	}
 }

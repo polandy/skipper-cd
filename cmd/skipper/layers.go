@@ -279,6 +279,20 @@ type deviationCheck struct {
 	statePath string
 	republish func() // nil without a UI
 	now       func() time.Time
+	alerter   deviationAlerter // nil when nobody is to be told
+}
+
+// deviationAlerter tells the notification targets about a change.
+type deviationAlerter interface {
+	Fire(notify.DeviationAlert)
+}
+
+// buildDeviationAlerter returns nil when nobody is to be told about deviations.
+func buildDeviationAlerter(cfg *config.Config) (*notify.DeviationAlerter, error) {
+	if !deviationNotified(cfg) {
+		return nil, nil
+	}
+	return notify.NewDeviationAlerter(cfg.Notifications, nil, 0, cfg.UIURL)
 }
 
 // deviationSink compares each poll with the baselines (ADR-0079); it runs on the poller goroutine only.
@@ -312,7 +326,12 @@ func deviationSink(d *deviationCheck) func(context.Context, health.Snapshot) {
 			present[stack.Name], known[stack.Name] = true, true
 			polled, ok := s.Stacks[stack.Name]
 			skip := busy || !ok || polled.Status == health.Unknown
-			items := deviation.Compare(deviationBaseline(baseline), deviationContainers(polled.Containers), stack.OnDemandContainers)
+			containers := deviationContainers(polled.Containers)
+			if !skip && !deviation.AnyRunning(containers) {
+				keep(d.tracker.ObserveStopped(stack.Name, baseline.RecordedAt))
+				continue
+			}
+			items := deviation.Compare(deviationBaseline(baseline), containers, stack.OnDemandContainers)
 			keep(d.tracker.Observe(stack.Name, baseline.RecordedAt, items, skip, d.now()))
 		}
 		for name := range known {
@@ -339,6 +358,10 @@ func (d *deviationCheck) report(changes, forgotten []deviation.Change) {
 		if c.Deviation == nil {
 			slog.Info("stack runs as deployed again", "stack", c.Stack, "by_apply", c.ByApply)
 			metrics.StackDeviation.DeleteLabelValues(c.Stack)
+			// After an apply the deploy's own message is the news.
+			if !c.ByApply {
+				d.tell(notify.DeviationAlert{Stack: c.Stack, Cleared: true})
+			}
 			continue
 		}
 		sentences := make([]string, len(c.Deviation.Items))
@@ -347,12 +370,19 @@ func (d *deviationCheck) report(changes, forgotten []deviation.Change) {
 		}
 		slog.Warn("stack changed on the host", "stack", c.Stack, "differences", strings.Join(sentences, " "))
 		metrics.StackDeviation.WithLabelValues(c.Stack).Set(1)
+		d.tell(notify.DeviationAlert{Stack: c.Stack, Items: c.Deviation.Items})
 	}
 	if err := deviation.Save(d.statePath, d.tracker.Current()); err != nil {
 		slog.Error("could not save the deviation state", "path", d.statePath, "err", err)
 	}
 	if d.republish != nil {
 		d.republish()
+	}
+}
+
+func (d *deviationCheck) tell(a notify.DeviationAlert) {
+	if d.alerter != nil {
+		d.alerter.Fire(a)
 	}
 }
 
