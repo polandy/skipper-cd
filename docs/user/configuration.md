@@ -695,7 +695,7 @@ ui_url: https://skipper.example.org   # a path works too: https://host.example.o
 
 - A `signal` or `ntfy` message about one stack links to `<ui_url>/#stacks/<stack>`: `signal` as the last line, `ntfy` as an **Open in skipper** view button.
 - Empty by default: messages carry no such link.
-- Linked: the deploy outcome of a stack (also a run digest with a single success), a health alert and a [deviation](#deviation-check) message. Not linked: a removed stack, run digests of several stacks, git sync outages, update messages, run-level failures (such as `_nixos`) and `generic` payloads.
+- Linked: the deploy outcome of a stack (also a run digest with a single success), a health alert and a [deviation](#deviation-check) message. An [update message](#update-messages) has its own link. Not linked: a removed stack, run digests of several stacks, git sync outages, run-level failures (such as `_nixos`) and `generic` payloads of these messages.
 
 ### Git sync outage
 
@@ -990,6 +990,21 @@ update_check:
   interval_seconds: 21600   # default: every 6h; 0 disables the check
   notify: false             # default: UI only; true = one message per newly appearing update
 ```
+
+### Update messages
+
+A message names the stack, the service and the new version or the rebuilt tag. Below that it says how big the step is (`patch.`, `minor.`, `major.`, or `unclassifiable.` when the two tags cannot be compared) and, when a built-in rule knows the image, what that rule says:
+
+```
+⬆️ image update: db/postgres 17 available (running 16)
+major. A database major: the data of 16 does not start under 17. It needs a dump and a restore.
+https://skipper.example.org/#updates/db/postgres/needs
+```
+
+- A rebuilt tag has no step: its second line is `Same version, new image. A rebuild has no release notes.`
+- Text from a release note or a language model is never part of a message.
+- With [`ui_url`](#links-into-the-web-ui) set, a message carries the link `<ui_url>/#updates/<stack>/<service>/needs`: `signal` and `generic` as the last line, `ntfy` as a **Steps** view button. This version of the web UI has no page for that address yet, so it opens on its usual view.
+- `generic` carries the whole text, without the `prefix`, in `message`, beside `type`, `stack`, `service`, `running`, `latest` and `rebuilt`.
 
 A stack can ignore single tags per compose service, for a release that is broken for your setup or was published by mistake, and cap a service below a version, for a database that must stay on its major:
 

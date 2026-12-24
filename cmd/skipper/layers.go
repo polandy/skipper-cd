@@ -21,6 +21,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/git"
 	"github.com/polandy/skipper-cd/internal/health"
 	"github.com/polandy/skipper-cd/internal/healthwatch"
+	"github.com/polandy/skipper-cd/internal/imageref"
 	"github.com/polandy/skipper-cd/internal/metrics"
 	"github.com/polandy/skipper-cd/internal/notify"
 	"github.com/polandy/skipper-cd/internal/orphans"
@@ -30,6 +31,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/safego"
 	"github.com/polandy/skipper-cd/internal/selfheal"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
+	"github.com/polandy/skipper-cd/internal/updatenotes"
 )
 
 // uiLayer bundles the UI-only subsystems; the zero value (UI disabled) leaves every field nil.
@@ -160,6 +162,20 @@ func buildHealthWatch(ctx context.Context, cfg *config.Config, stateDir string, 
 	return watcher, nil
 }
 
+// buildUpdateAlerter wires the update message to the rules only, never to a record or a model.
+func buildUpdateAlerter(cfg *config.Config, doer notify.Doer) (*notify.UpdateAlerter, error) {
+	return notify.NewUpdateAlerter(cfg.Notifications, doer, 0, cfg.UIURL, adviseByRule)
+}
+
+// adviseByRule says what the built-in rules know about an update; image is the running reference.
+func adviseByRule(stack, service, image, running, target string) (level, line string) {
+	repository, _, _ := imageref.Split(image)
+	advice := updatenotes.ByRule(updatenotes.Update{
+		Stack: stack, Service: service, Image: repository, Running: running, Target: target,
+	})
+	return advice.Level, advice.Line
+}
+
 // buildUpdateCheck constructs the read-only registry update checker (ADR-0054); nil when its interval is 0.
 func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef, onChange func(), notes *updateNotes) (*updatecheck.Checker, error) {
 	interval := cfg.UpdateCheckInterval()
@@ -169,7 +185,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 
 	var notifyFn func(updatecheck.Alert)
 	if cfg.UpdateCheckNotify() && len(cfg.Notifications) > 0 {
-		alerter, err := notify.NewUpdateAlerter(cfg.Notifications, nil, 0)
+		alerter, err := buildUpdateAlerter(cfg, nil)
 		if err != nil {
 			return nil, fmt.Errorf("build update alerter: %w", err)
 		}

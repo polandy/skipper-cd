@@ -128,6 +128,7 @@ func (u ServiceUpdate) major() string {
 type Alert struct {
 	Stack   string
 	Service string
+	Image   string // the running reference
 	Running string
 	Latest  string
 	Rebuilt bool
@@ -300,7 +301,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 				c.notified[f.key] = f.advertised
 				changed = true
 				if c.cfg.Notify != nil {
-					c.cfg.Notify(Alert{Stack: stack, Service: service, Running: upd.Running, Latest: f.latest, Rebuilt: f.latest == ""})
+					c.cfg.Notify(Alert{Stack: stack, Service: service, Image: ref, Running: upd.Running, Latest: f.latest, Rebuilt: f.latest == ""})
 				}
 			}
 		}
