@@ -665,9 +665,10 @@ func TestDeployAllStacks_ShutdownDuringUpRecordsUnrestored(t *testing.T) {
 	}
 }
 
-// Removing push B's unhealthy canary restores nothing: push A's canary keeps running.
+// With rollback disabled push A's canary outlives push B's, so push B is not rolled back and the mark stays.
 func TestDeployStack_RemovedCanaryKeepsUnrestored(t *testing.T) {
 	d, runner, run := rolloutSetup(t, rolloutCompose)
+	run.stack.Rollback = rollbackPolicy(config.RollbackNever)
 	state := newEmptyState()
 	state.Stacks["app"] = stackFileHashes{"old": "oldhash"}
 	baseDir := filepath.Dir(filepath.Dir(run.composePath))
@@ -700,8 +701,8 @@ func TestDeployStack_RemovedCanaryKeepsUnrestored(t *testing.T) {
 	}
 
 	err := push("nginx:1.27", []containerLine{old, canaryA}, []containerLine{old, canaryA, cl("newB", "web", "unhealthy")})
-	if !errors.Is(err, errCanaryUnhealthy) || !errors.Is(err, ErrRolledBack) {
-		t.Fatalf("setup: push B err = %v, want its canary removed as rolled back", err)
+	if !errors.Is(err, errCanaryUnhealthy) || !errors.Is(err, errRestoreSkipped) || errors.Is(err, ErrRolledBack) {
+		t.Fatalf("push B err = %v, want its canary removed and the restore skipped", err)
 	}
 	if !dockerArgvMentions(runner.calls, "newB") || dockerArgvMentions(runner.calls, "newA") {
 		t.Fatalf("setup: only push B's canary may be removed; docker calls=%v", dockerArgv(runner.calls))

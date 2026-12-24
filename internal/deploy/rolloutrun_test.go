@@ -67,12 +67,12 @@ func TestRollout_ClearsRolloutRunOnCanaryFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner.outputFn = func(call int, _ []string) ([]byte, error) {
+	runner.outputFn = withStackListing(func(call int, _ []string) ([]byte, error) {
 		if call == 0 {
 			return psArray(cl("old1", "web", "healthy")), nil
 		}
 		return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "starting")), nil
-	}
+	}, cl("old1", "web", "healthy"))
 
 	if err := d.rollout(context.Background(), run, compose, newEmptyState()); err == nil {
 		t.Fatal("expected error when the canary never becomes healthy")

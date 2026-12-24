@@ -120,6 +120,11 @@ func (s *persistedState) mayRunFailedVersion(stack string) bool {
 	return uncertain || s.Unrestored[stack]
 }
 
+// failedVersionMayBeLeft is mayRunFailedVersion without a stack a restore brought back to its base commit.
+func (s *persistedState) failedVersionMayBeLeft(stack string) bool {
+	return s.Unrestored[stack] || s.mayRunAnotherVersion(stack, s.baseCommitFor(stack))
+}
+
 // baselinesView returns a copy of every baseline, partial from the running images where none is recorded and they still hold; never nil.
 func (s *persistedState) baselinesView() map[string]Baseline {
 	out := make(map[string]Baseline, len(s.Baselines))

@@ -26,6 +26,8 @@ type CommitReader interface {
 	DiffSinceCommit(ctx context.Context, fromSHA, filePath string) (string, error)
 	CommitsSinceCommit(ctx context.Context, fromSHA string, filePaths []string) ([]events.CommitInfo, error)
 	FileAtCommit(ctx context.Context, commitSHA, filePath string) ([]byte, error)
+	// FilesAtCommit returns those of the paths that exist at the commit, so "absent" is not mistaken for a git failure.
+	FilesAtCommit(ctx context.Context, commitSHA string, filePaths []string) ([]string, error)
 }
 
 // RepoSyncer syncs the clone so sync and deploy run under one lock.
@@ -268,8 +270,11 @@ type stackRun struct {
 	commit      string   // commit the applied version is from; "" when unknown
 	varsFile    string   // vars_file baseEnv was built from; rollback restores it (ADR-0077)
 
-	// extraComposeFiles are further -f files; only the apply sets one, to pin build contexts.
+	// extraComposeFiles are further -f files: the build contexts an apply pins, or the override a restore brings back.
 	extraComposeFiles []string
+
+	// untouched are the rolled services whose old containers still serve; a rollback leaves them alone.
+	untouched map[string]bool
 
 	// recreateContainers makes every up of the run replace the containers, since one of the stack's networks changed (ADR-0078).
 	recreateContainers bool

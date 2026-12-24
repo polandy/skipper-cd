@@ -55,6 +55,15 @@ func (s *persistedState) setPossiblyRunning(stack string, commits []string) {
 	s.PossiblyRunning[stack] = commits
 }
 
+// upUndone puts back the entry from before an up that left every container as it was.
+func (s *persistedState) upUndone(stack string, before []string) {
+	if len(before) == 0 {
+		s.runsRecordedVersion(stack)
+		return
+	}
+	s.setPossiblyRunning(stack, before)
+}
+
 // runsRecordedVersion ends the entry: the containers run the recorded version, which the base commit names.
 func (s *persistedState) runsRecordedVersion(stack string) {
 	delete(s.PossiblyRunning, stack)

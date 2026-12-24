@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,6 +188,34 @@ func (r *RepoReader) FileAtCommit(ctx context.Context, commitSHA, filePath strin
 		return nil, fmt.Errorf("git show %s:%s: %w", commitSHA, relPath, err)
 	}
 	return output, nil
+}
+
+// FilesAtCommit returns those of filePaths that exist at the commit, in the given order; an unknown commit is an error.
+func (r *RepoReader) FilesAtCommit(ctx context.Context, commitSHA string, filePaths []string) ([]string, error) {
+	if len(filePaths) == 0 {
+		return nil, nil
+	}
+	args := []string{"-C", r.repoDir, "ls-tree", "-z", "--name-only", commitSHA, "--"}
+	relPaths := make([]string, len(filePaths))
+	for i, filePath := range filePaths {
+		relPath, err := filepath.Rel(r.repoDir, filePath)
+		if err != nil {
+			return nil, fmt.Errorf("make relative path: %w", err)
+		}
+		relPaths[i] = relPath
+	}
+	output, err := r.runner.Output(ctx, "", "git", append(args, relPaths...)...)
+	if err != nil {
+		return nil, fmt.Errorf("git ls-tree %s: %w", commitSHA, err)
+	}
+	listed := strings.Split(string(output), "\x00")
+	var existing []string
+	for i, filePath := range filePaths {
+		if slices.Contains(listed, relPaths[i]) {
+			existing = append(existing, filePath)
+		}
+	}
+	return existing, nil
 }
 
 // maxCommitsPerEvent keeps the on-demand payload small across a long history.

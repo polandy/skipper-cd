@@ -331,6 +331,24 @@ func TestFileAtCommit_ShowsPathRelativeToRepo(t *testing.T) {
 	assertArgPresent(t, call.args, "abc123:mystack/docker-compose.yml")
 }
 
+func TestFilesAtCommit_PropagatesRunnerError(t *testing.T) {
+	r := newRepoReaderWithRunner(&fakeOutputRunner{err: context.DeadlineExceeded}, "/repo")
+
+	if _, err := r.FilesAtCommit(context.Background(), "abc123", []string{"/repo/a.yml"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+}
+
+func TestFilesAtCommit_NoPathsAsksGitNothing(t *testing.T) {
+	runner := &fakeOutputRunner{output: []byte("other.yml\x00")}
+	r := newRepoReaderWithRunner(runner, "/repo")
+
+	got, err := r.FilesAtCommit(context.Background(), "abc123", nil)
+	if err != nil || got != nil || len(runner.calls) != 0 {
+		t.Fatalf("got %q, %v after %d git calls, want none", got, err, len(runner.calls))
+	}
+}
+
 func TestDiffSinceCommit_ReturnsEmptyWithoutFromSHA(t *testing.T) {
 	runner := &fakeOutputRunner{}
 	r := newRepoReaderWithRunner(runner, "/repo")

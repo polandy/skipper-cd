@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P51 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P53 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -181,7 +181,8 @@ binary):
     captured child-process output reaches the log ring (drives the `cmd-prefix`).
   - `STUB_DOCKER_ROLLOUT_FILE=<path>` → a rollout service's container table,
     answered to `compose ps --format json`: the first plain `up` starts `old`, a
-    `--scale` up adds a `canary` (healthy, or `STUB_DOCKER_CANARY_HEALTH`), `rm -- <id>` drops one (P24, P25, P36).
+    `--scale` up adds a `canary` (healthy, or `STUB_DOCKER_CANARY_HEALTH`), `rm -- <id>` drops one (P24, P25, P36). An
+    `up` of `worker` alone gives it a new container (P52).
   - `STUB_DOCKER_READINESS_FILE=<path>` → once the file exists, answers the
     readiness wait's `compose ps --all` with its JSON lines; absent, the read is
     empty and counts as ready (P26).
@@ -512,6 +513,15 @@ UI suite reuses.
   watch keeping the poll running, a second container added by hand sets
   `skipper_stack_deviation` for `web`, and removing it deletes the series. A
   notification target receives the difference message and then the all clear.
+
+- **P52 — A failed canary restores the other services** (ADR-0040): P25's
+  stack with a `worker` beside the rolled `app`; a pushed bump ups `worker`,
+  removes the unhealthy canary and ups `worker` alone from the restored compose
+  file. It reports `rolled_back`, and the `old` container of `app` still runs.
+- **P53 — A rollback passes the override file** (ADR-0004,
+  `STUB_DOCKER_FAIL_NTH_UP=2`): a push deletes `docker-compose.override.yml` and
+  bumps the image; the failing deploy passes no `-f`, the rollback passes the
+  restored compose file and the restored override.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
@@ -3052,6 +3062,8 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P49** | `TestP49_HealthPollReportsAContainerAddedOnTheHost` | `deviation_test.go` |
 | **P50** | `TestE2E_UpdateCheckIgnoresTag` | `updatecheck_test.go` |
 | **P51** | `TestE2E_NotificationsLinkToTheStack` | `notificationlinks_test.go` |
+| **P52** | `TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices` | `pipeline_test.go` |
+| **P53** | `TestE2E_RollbackPassesTheOverrideFile` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 
