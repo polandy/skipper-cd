@@ -28,14 +28,18 @@ type Source struct {
 }
 
 const (
-	hostGitHub = "github.com"
-	ghcrPrefix = "ghcr.io/"
+	hostGitHub  = "github.com"
+	hostGitLab  = "gitlab.com"
+	ghcrPrefix  = "ghcr.io/"
+	giteaPrefix = "gitea+"
+	// versionPlaceholder stands for the version in a page address.
+	versionPlaceholder = "{version}"
 )
 
 // kindByHost names the forges a label may point to.
 var kindByHost = map[string]Kind{
 	hostGitHub:     KindGitHub,
-	"gitlab.com":   KindGitLab,
+	hostGitLab:     KindGitLab,
 	"codeberg.org": KindGitea,
 }
 
@@ -55,6 +59,34 @@ func ParseSource(label string) (Source, bool) {
 		return Source{}, false
 	}
 	return newSource(kind, host, strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git"))
+}
+
+// ParseConfigSource turns a release_notes value from the config into a Source.
+func ParseConfigSource(value string) (Source, bool) {
+	if src, ok := ParseSource(value); ok {
+		return src, true
+	}
+	if address, ok := strings.CutPrefix(value, giteaPrefix); ok {
+		return parseGiteaSource(address)
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" || !strings.Contains(value, versionPlaceholder) {
+		return Source{}, false
+	}
+	return Source{Kind: KindPage, Host: u.Host, Page: value}, true
+}
+
+// parseGiteaSource reads "https://host/owner/repo" of a Gitea or Forgejo of any host.
+func parseGiteaSource(address string) (Source, bool) {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.User != nil || strings.ContainsAny(address, "?#") {
+		return Source{}, false
+	}
+	path, rooted := strings.CutPrefix(u.EscapedPath(), "/")
+	if !rooted || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") {
+		return Source{}, false
+	}
+	return newSource(KindGitea, strings.ToLower(u.Host), path)
 }
 
 // FromImage returns the GitHub source of a ghcr.io/owner/repo image.

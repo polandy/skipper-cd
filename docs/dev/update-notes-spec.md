@@ -2,10 +2,10 @@
 
 skipper reports what an available update asks of the operator
 ([ADR-0081](adr/0081-release-notes-read-by-rule-and-model.md)). Built so far:
-the rules for known images (`internal/updatenotes`), the release list of a
-GitHub repository (`internal/relnotes`) and the client that talks to a language
-model (`internal/llm`). Nothing calls them yet; only the release-notes link of a
-notification uses the strict rule below.
+the rules for known images (`internal/updatenotes`), the releases of a project
+on GitHub, GitLab, Gitea, Forgejo or a page per version (`internal/relnotes`) and
+the client that talks to a language model (`internal/llm`). Nothing calls them
+yet; only the release-notes link of a notification uses the strict rule below.
 
 ## The record
 
@@ -118,8 +118,20 @@ In this order, the first that applies:
 4. The list of known images.
 5. None: there are no notes.
 
-`internal/relnotes` provides steps 2 and 3; choosing between the steps comes with
-their caller. It reads GitHub only; a source of another kind is an error.
+`internal/relnotes` reads the value of step 1 (`ParseConfigSource`) and provides
+steps 2 and 3; choosing between the steps comes with their caller. `Client.Releases`
+reads the GitHub, GitLab and Gitea lists; a `page` source, or a forge source
+without its host, is an error.
+
+A `release_notes` value is one of:
+
+| Value | Source |
+|---|---|
+| what the strict rule accepts | GitHub, GitLab or Gitea (`codeberg.org`) |
+| `gitea+https://<host>/<owner>/<repo>` | Gitea or Forgejo on that host, which may have a port; no user info, query or fragment |
+| any other `https` address with `{version}` | a page per version; no user info |
+
+A single changelog file for all versions is not supported.
 
 ### The strict rule
 
@@ -165,6 +177,41 @@ lost.
 A note is **link only** when it holds an address and fewer than 40 letters
 beside its addresses.
 
+### The GitLab list
+
+`GET https://gitlab.com/api/v4/projects/<owner%2Frepo>/releases?per_page=100`,
+following `Link: rel="next"` for up to three pages; a next link to another host is
+an error. Read: `tag_name`, `released_at`, `description` and `upcoming_release`;
+an upcoming release is skipped. A release's page is
+`https://gitlab.com/<owner>/<repo>/-/releases/<tag>`.
+
+### The Gitea and Forgejo list
+
+`GET https://<host>/api/v1/repos/<owner>/<repo>/releases?limit=50&page=<n>` for
+`n` from 1 to 6, stopping at a page with fewer than 50 releases. Read:
+`tag_name`, `published_at`, `body`, `draft` and `prerelease`. A release's page is
+`https://<host>/<owner>/<repo>/releases/tag/<tag>`.
+
+### A page per version
+
+`Client.Page` replaces `{version}` with the path-escaped version and fetches that
+address; an empty version, `.` and `..` are refused. The answer is one release:
+its tag is the version, its address is the fetched one and it has no publish time.
+The text is reduced like the text of a note; of a whole HTML document, the `head`
+element and the tags of `html`, `body`, `main`, `article`, `section`, `nav`,
+`header`, `footer` and `aside` are dropped first. The package follows no redirect
+itself: that is up to the HTTP client the caller passes.
+
+GitLab, Gitea and page requests carry `User-Agent: skipper-cd`; the lists also
+`Accept: application/json`. They keep no `ETag`.
+
+| Answer of GitLab, Gitea or a page | Error |
+|---|---|
+| 404 | `ErrNotFound` |
+| 429, or any refusal with `Retry-After` | `RateLimitedError`: from `Retry-After` if present, else `RateLimit-Reset`; no time when neither is readable |
+| a body over 32 MB | `ErrTooLarge` |
+| any other status | names the host and the status |
+
 ### The span
 
 The releases after the running version up to the new one, oldest version first. A
@@ -187,9 +234,9 @@ differ, give an empty span.
 | What | Limit |
 |---|---|
 | Time per request | 15 s, set by the caller's context |
-| Body of one page | 32 MB |
+| Body of one list page or version page | 32 MB |
 | Text of one note | 256 KB, cut at a line break and marked |
-| Pages per repository | 3 |
+| List pages per repository | 3 (GitHub, GitLab), 6 (Gitea) |
 
 The page limit is far above the text limit because every release of the answer
 lists its assets: 100 releases of a large repository are up to 15 MB.
