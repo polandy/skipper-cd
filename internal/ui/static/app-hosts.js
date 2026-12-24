@@ -123,14 +123,12 @@ App.hosts = (function () {
       const cell = row.querySelector('.cell-stack');
       if (cell) setLeadingHost(cell, S.selfHost ? hostChip(S.selfHost) : '');
     });
-    document
-      .getElementById('roster-list')
-      .querySelectorAll('.roster-row[data-stack]:not(.peer-row)')
-      .forEach(function (row) {
-        row.dataset.host = S.selfHost;
-        const cell = row.querySelector('.roster-host');
-        if (cell) cell.innerHTML = S.selfHost ? hostTag(S.selfHost) : '';
-      });
+    App.roster.allRows().forEach(function (row) {
+      if (row.classList.contains('peer-row')) return;
+      row.dataset.host = S.selfHost;
+      const cell = row.querySelector('.roster-host');
+      if (cell) cell.innerHTML = S.selfHost ? hostTag(S.selfHost) : '';
+    });
   }
 
   function renderHosts() {

@@ -1,6 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
+test.use({ seedParkedOpen: true });
+
 // Maske AJ: the roster's change-detection panel. See docs/dev/e2e-tests.md §4.37.
 // The Triggers tab answers "why did nothing happen": which inputs are watched and the commit nothing changed since.
 // Behaviour-only; lead-line phrasing is covered by the app-helpers unit layer (`watchedSummary`).

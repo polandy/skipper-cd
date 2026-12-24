@@ -2990,9 +2990,10 @@ test('rosterGroupHeadHTML holds the title in the eyebrow and the toned count out
   });
   assert.equal(
     html,
-    '<div class="roster-group-head" data-testid="roster-group-head" data-group="need">' +
+    '<button type="button" class="roster-group-head" data-testid="roster-group-head" data-group="need" aria-expanded="true">' +
+      require('./app-helpers.js').iconHTML('action-chevron', 'roster-group-chevron') +
       '<span class="eyebrow">Needs you</span> ' +
-      '<span class="roster-group-count" data-tone="bad">2</span></div>',
+      '<span class="roster-group-count" data-tone="bad">2</span></button>',
   );
 });
 
@@ -3006,10 +3007,21 @@ test('rosterGroupHeadHTML of a host shows its dot and note and escapes the name'
   });
   assert.equal(
     html,
-    '<div class="roster-group-head" data-testid="roster-group-head" data-group="h&lt;&quot;">' +
+    '<button type="button" class="roster-group-head" data-testid="roster-group-head" data-group="h&lt;&quot;" aria-expanded="true">' +
+      require('./app-helpers.js').iconHTML('action-chevron', 'roster-group-chevron') +
       '<span class="host-dot stale" aria-hidden="true"></span>' +
       '<span class="eyebrow">h&lt;b&gt;</span> ' +
       '<span class="roster-group-count">0</span> ' +
-      '<span class="roster-group-note">all &lt;fine&gt;</span></div>',
+      '<span class="roster-group-note">all &lt;fine&gt;</span></button>',
+  );
+});
+
+test('rosterGroupHeadHTML says folded with aria-expanded and locks while the list is narrowed', () => {
+  const group = { key: 'idle', title: 'Idle', note: '', tone: '', rows: [1] };
+  assert.match(r.rosterGroupHeadHTML(group, true), / aria-expanded="false">/);
+  assert.match(r.rosterGroupHeadHTML(group, false), / aria-expanded="true">/);
+  assert.match(
+    r.rosterGroupHeadHTML(group, false, true),
+    / aria-expanded="true" aria-disabled="true">/,
   );
 });

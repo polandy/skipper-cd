@@ -4,6 +4,8 @@ import { visualSnapshot } from '../fixtures/snapshot';
 import type { Page } from '@playwright/test';
 import { openStackDetail } from '../fixtures/stack-detail';
 
+test.use({ seedParkedOpen: true });
+
 // Maske BI: colour contrast per theme, the 820 px version chip and the type scale. See docs/dev/e2e-tests.md §4.62.
 // One axe run per theme (UBI1) and a tablet chip with a long tag (UBI2). A pixel baseline backs UBI2 in CI only.
 
@@ -133,6 +135,7 @@ const OTHER_COMPONENTS = [
   '.clog-chip', '.clog-tail button', '.clog-btn', '.files-pill', '.commits-pill', // chips and pills (K4/K5)
   '.empty-action', '.stack-filter-clear', '.hosts-all-btn', '.orphans-head', '.clog-newpill', // empty state (K13), fields, lists
   '.beacon-item', '.attention-row', // attention menu (K15)
+  '.roster-group-head', // group fold (P5)
 ].join(', ');
 
 async function strayButtons(page: Page): Promise<{ checked: number; stray: string[] }> {

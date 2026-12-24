@@ -1,6 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
+test.use({ seedParkedOpen: true });
+
 // Maske BC: the Stacks detail panel (UBC1-UBC16). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 

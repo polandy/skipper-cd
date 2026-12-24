@@ -191,6 +191,9 @@ binary):
   the Playwright fixture seeds the stored filter "everything" (`logQuickFilters`,
   only when the key is missing) and every mask sees every line. The option
   `seedLogFilters: false` switches it off.
+- **Folded Stacks group.** `Parked or not deployed yet` starts folded, so a mask
+  that looks at parked rows sets `seedParkedOpen: true` (stores `rosterUnfolded`,
+  only when the key is missing).
 - **Failure attachments.** A failed test attaches the instance's stdout/stderr
   (`skipper-output`) *and* the UI's own diagnostics (`ui-notes`, read from
   `window.__uiNotes`). Both are collected **after** the test finishes, never
@@ -2883,7 +2886,10 @@ UBI11 runs on UBI2's seed.
 ### 4.63 UI — Maske BJ: grouping in the Stacks view
 
 Own host `host-a` with a healthy `api` and an unhealthy `web`, a peer `host-b`
-with a deployed stack and a peer `host-c` with a parked one.
+with a deployed stack and a peer `host-c` with a parked one. UBJ7, UBJ20 and
+UBJ25 run without peers, whose poll regroups on its own.
+
+A folded group's rows are not in the page.
 
 - **UBJ1 — By state.** The default is `State`; the headings read `Needs you 1`,
   `Healthy 2`, `Parked or not deployed yet 1`.
@@ -2903,6 +2909,32 @@ with a deployed stack and a peer `host-c` with a parked one.
 - **UBJ9 — Unselected host.** Its rows and heading go, and return.
 - **UBJ10 — Held under an own panel.** With an own stack's panel open and that
   stack turned unhealthy, a peers refresh leaves every row in its group.
+- **UBJ11 — Fold remembered.** A folded `Healthy` keeps focus on its heading,
+  stays folded after a reload and opens again.
+- **UBJ12 — Parked starts folded.** Opened by the reader, it stays open after a
+  reload.
+- **UBJ13 — Deep link.** It unfolds the target's group; without the link the
+  group is folded again after the next load.
+- **UBJ14 — Narrowed.** A chip or a search shows every group unfolded and the
+  headings do nothing; cleared, the folds are back.
+- **UBJ15 — Folded counts.** A folded group's heading and the chips still count
+  its rows.
+- **UBJ16 — Last known.** The chip is absent at 0; a lost peer's row shows it
+  and the chip leaves only that row.
+- **UBJ17 — Fold over the detail.** Folding the open detail's group closes it.
+- **UBJ18 — Jump.** `Show in Stacks` unfolds the target's group.
+- **UBJ19 — Heading focus.** A focused heading keeps it across a peers and a
+  `stacks` snapshot.
+- **UBJ20 — Row moved into a fold.** A snapshot moves the focused row into a
+  folded group; its heading gets the focus.
+- **UBJ21 — Row folded by Escape.** Clearing a chip folds the focused row away;
+  its heading gets the focus.
+- **UBJ22 — Badge.** The update badge counts a folded row.
+- **UBJ23 — Jump past the host filter.** The beacon's jump to a deselected host
+  lifts the filter and still unfolds the target's group.
+- **UBJ24 — Hook log.** Folding a group closes the hook log opened from its row.
+- **UBJ25 — Group gone.** A snapshot empties the focused heading's group; the
+  chosen chip gets the focus.
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -3427,6 +3459,21 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBJ8** | a peers refresh under an open panel keeps the groups | `ubj-stack-groups.spec.ts` |
 | **UBJ9** | an unselected host contributes no rows and no heading | `ubj-stack-groups.spec.ts` |
 | **UBJ10** | a peers refresh under an open own panel keeps the groups | `ubj-stack-groups.spec.ts` |
+| **UBJ11** | a folded group stays folded after a reload | `ubj-stack-groups.spec.ts` |
+| **UBJ12** | Parked or not deployed yet starts folded | `ubj-stack-groups.spec.ts` |
+| **UBJ13** | a deep link unfolds the group of its stack for the visit only | `ubj-stack-groups.spec.ts` |
+| **UBJ14** | a chip or a search shows every group unfolded | `ubj-stack-groups.spec.ts` |
+| **UBJ15** | a folded group still counts its rows | `ubj-stack-groups.spec.ts` |
+| **UBJ16** | Last known is hidden at count 0 | `ubj-stack-groups.spec.ts` |
+| **UBJ17** | folding the group of the open detail closes it | `ubj-stack-groups.spec.ts` |
+| **UBJ18** | Show in Stacks unfolds the group of its target | `ubj-stack-groups.spec.ts` |
+| **UBJ19** | a focused heading keeps the focus across peers and stacks snapshots | `ubj-stack-groups.spec.ts` |
+| **UBJ20** | a focused row that a snapshot moves into a folded group leaves the focus on its heading | `ubj-stack-groups.spec.ts` |
+| **UBJ21** | Escape that folds the focused row away leaves the focus on its heading | `ubj-stack-groups.spec.ts` |
+| **UBJ22** | the update badge counts a folded row | `ubj-stack-groups.spec.ts` |
+| **UBJ23** | a jump that lifts the host filter unfolds the group of its target | `ubj-stack-groups.spec.ts` |
+| **UBJ24** | folding a group closes the hook log opened from its row | `ubj-stack-groups.spec.ts` |
+| **UBJ25** | a focused heading whose group empties hands the focus to the chosen chip | `ubj-stack-groups.spec.ts` |
 
 ### 6.3 Known gaps
 

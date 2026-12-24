@@ -9,6 +9,7 @@ export const test = base.extend<{
   startOptions: StartOptions;
   seedTourSeen: boolean;
   seedLogFilters: boolean;
+  seedParkedOpen: boolean;
 }>({
   // A Chromium per test, not per worker: a browser crash (headless-shell SEGV after ~60 contexts, CI run 46882819751) then fails only the running test, never the worker's next ones.
   // The browser is not the `browser` fixture: that one is worker-scoped; contexts made on this one still get the config's `use` options and tracing.
@@ -29,7 +30,17 @@ export const test = base.extend<{
   // Seed the stored log filter "everything" so masks see every line; only when missing, as the script reruns on reload.
   seedLogFilters: [true, { option: true }],
 
-  page: async ({ page, seedTourSeen, seedLogFilters }, use) => {
+  // Open the default-folded Stacks group, for specs that look at parked rows.
+  seedParkedOpen: [false, { option: true }],
+
+  page: async ({ page, seedTourSeen, seedLogFilters, seedParkedOpen }, use) => {
+    if (seedParkedOpen) {
+      await page.addInitScript(() => {
+        if (localStorage.getItem('rosterUnfolded') === null) {
+          localStorage.setItem('rosterUnfolded', '["state:idle"]');
+        }
+      });
+    }
     if (seedLogFilters) {
       await page.addInitScript(() => {
         if (localStorage.getItem('logQuickFilters') === null) {

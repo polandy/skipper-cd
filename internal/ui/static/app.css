@@ -1140,6 +1140,7 @@
     .clog-head .clog-live { justify-content: center; }
     .clog-chip[data-chip] { min-height: 44px; }
     #roster-list .roster-row { min-height: 56px; }
+    #roster-list .roster-group-head { min-height: 44px; }
     /* By id, to win over the Stacks bar rules further down. */
     #roster-bar .stack-filter, #roster-bar select, #roster-bar .stack-filter-clear { min-height: 44px; }
     #roster-bar .stack-filter-clear { min-width: 44px; right: 0; }
@@ -2462,10 +2463,13 @@
   .roster-list .filtered-out { display: none !important; }
   /* The Deploys day separator, holding a title, a count and a note. Every line is whole pixels, so the rows below stay on the pixel grid. */
   .roster-group-head {
-    min-height: 27px;
+    min-height: 27px; width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3);
     padding: var(--sp-2) var(--sp-7); background: color-mix(in srgb, var(--overlay2) 5%, transparent);
   }
+  .roster-group-head[aria-disabled="true"] { cursor: default; }
+  .roster-group-chevron { width: 10px; height: 10px; flex: none; color: var(--text-muted); transition: transform var(--dur-fast) var(--ease-out); }
+  .roster-group-head[aria-expanded="true"] .roster-group-chevron { transform: rotate(90deg); }
   .two-line .roster-group-head { padding-inline: var(--sp-5); }
   .roster-group-count {
     min-width: 2ch; font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; line-height: 1;

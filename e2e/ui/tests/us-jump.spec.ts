@@ -1,6 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Page, Locator } from '@playwright/test';
 
+test.use({ seedParkedOpen: true });
+
 // Maske S: cross-view stack jump. See docs/dev/e2e-tests.md §4.20.
 // The jump-btn in a detail panel's head switches Deploys <-> Stacks: Deploys -> Stacks lands on the one roster row and opens its detail; Stacks -> Deploys lands on the newest deploy row. Behaviour-only (no snapshot).
 

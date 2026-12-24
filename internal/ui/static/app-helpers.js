@@ -542,12 +542,13 @@ const ROSTER_CHIPS = Object.freeze([
   ['ok', 'Healthy'],
   ['update', 'Has update'],
   ['idle', 'Not deployed'],
+  ['stale', 'Last known'],
 ]);
 
 // item is one row: its state category and whether an update is waiting on it; look counts as ok.
 function rosterChipMatches(chip, item) {
   if (chip === 'all') return true;
-  if (item.cat === 'stale') return false;
+  if (chip === 'stale' || item.cat === 'stale') return chip === item.cat;
   if (chip === 'update') return item.update;
   return (item.cat === 'look' ? 'ok' : item.cat) === chip;
 }
@@ -1840,6 +1841,43 @@ function rosterGroups(rows, groupBy, sort, hostsMeta) {
   });
 }
 
+// The one group that starts folded (UI_SPEC.md "Grouping").
+const ROSTER_DEFAULT_FOLDED = 'state:idle';
+
+// A stored list of `<groupBy>:<key>` ids; a broken value is an empty one.
+function storedFoldIds(raw) {
+  try {
+    const ids = JSON.parse(raw);
+    return Array.isArray(ids)
+      ? ids.filter(function (id) {
+          return typeof id === 'string';
+        })
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+// forcedOpen: a target or a narrowing filter opens the group whatever is stored.
+function rosterGroupFolded(groupBy, key, rosterFolded, rosterUnfolded, forcedOpen) {
+  if (forcedOpen) return false;
+  const id = groupBy + ':' + key;
+  return id === ROSTER_DEFAULT_FOLDED
+    ? storedFoldIds(rosterUnfolded).indexOf(id) === -1
+    : storedFoldIds(rosterFolded).indexOf(id) !== -1;
+}
+
+// The store key and value that record the reader's fold or unfold: only departures from the default are kept.
+function rosterFoldChoice(groupBy, key, fold, rosterFolded, rosterUnfolded) {
+  const id = groupBy + ':' + key;
+  const byDefault = id === ROSTER_DEFAULT_FOLDED;
+  const ids = storedFoldIds(byDefault ? rosterUnfolded : rosterFolded).filter(function (other) {
+    return other !== id;
+  });
+  if (fold !== byDefault) ids.push(id);
+  return { storeKey: byDefault ? 'rosterUnfolded' : 'rosterFolded', value: JSON.stringify(ids) };
+}
+
 function levelClass(level) {
   return ['DEBUG', 'INFO', 'WARN', 'ERROR'].indexOf(level) >= 0 ? level : 'INFO';
 }
@@ -3112,6 +3150,8 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterMatchesQuery,
     rosterSorted,
     rosterGroups,
+    rosterGroupFolded,
+    rosterFoldChoice,
     resolvePeerView,
     resolveHealthMap,
     resolveHealthwatchMap,
