@@ -212,7 +212,10 @@ func main() {
 	// The checker and publisher reference each other, so the accessor closes over a variable set below.
 	var updChecker *updatecheck.Checker
 	icons := newIconResolver(cfg, views.effective)
+	// Set in the literal: publishStacks is bound as a method value, which copies the publisher.
+	notes := buildUpdateNotes(cfg, stateDir, timeout, views, ref)
 	asPublisher := autosyncPublisher{
+		notes:      notes,
 		deviations: deviations,
 		noIcon:     icons.noIcon,
 		ctrl:       autosyncCtrl,
@@ -254,7 +257,7 @@ func main() {
 		}
 	}
 	hl := buildHealthLayer(runCtx, cfg, views, uiw.stateB, selfHealEngine, healthWatcher, check)
-	updChecker, err = buildUpdateCheck(signalCtx, cfg, stateDir, timeout, views, ref, asPublisher.publishStacks)
+	updChecker, err = buildUpdateCheck(signalCtx, cfg, stateDir, timeout, views, ref, asPublisher.publishStacks, notes)
 	if err != nil {
 		slog.Error("failed to build update checker", "err", err)
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
@@ -378,6 +381,7 @@ func main() {
 		build:           build,
 		repo:            repo,
 		updates:         asPublisher.updates,
+		notes:           notes,
 		deviations:      deviations,
 	}), serverFail)
 

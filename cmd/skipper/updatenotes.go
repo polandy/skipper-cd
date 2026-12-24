@@ -1,0 +1,239 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/polandy/skipper-cd/internal/command"
+	"github.com/polandy/skipper-cd/internal/compose"
+	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/imageref"
+	"github.com/polandy/skipper-cd/internal/notify"
+	"github.com/polandy/skipper-cd/internal/regularfile"
+	"github.com/polandy/skipper-cd/internal/relnotes"
+	"github.com/polandy/skipper-cd/internal/updatecheck"
+	"github.com/polandy/skipper-cd/internal/updatenotes"
+)
+
+const (
+	updateNotesStateFile = "update-notes.yaml"
+	releaseNotesTimeout  = 15 * time.Second
+	maxRedirects         = 10      // net/http's own limit, which CheckRedirect replaces
+	maxEnvKeyFileBytes   = 1 << 20 // as much of an env file as a deploy reads
+)
+
+type noteBuilder interface {
+	Build(ctx context.Context, targets []updatenotes.Target) error
+}
+
+// updateNotes keeps the update records in line with the update check; a nil one is the feature switched off.
+type updateNotes struct {
+	cfg     *config.Config
+	stacks  func() []config.Stack
+	pending func() bool // the stack set is not discovered yet
+	running func() map[string]map[string]string
+	label   notify.ImageSource
+	store   *updatenotes.Store
+	builder noteBuilder
+	blind   atomic.Bool
+}
+
+func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef) *updateNotes {
+	if cfg.UpdateCheckInterval() <= 0 {
+		return nil
+	}
+	store := updatenotes.OpenStore(filepath.Join(stateDir, updateNotesStateFile))
+	client := relnotes.New(&http.Client{Timeout: releaseNotesTimeout, CheckRedirect: refuseOtherHost})
+	return &updateNotes{
+		cfg:     cfg,
+		stacks:  views.effective,
+		pending: views.discoveryPending,
+		running: func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
+		label:   notify.DockerImageSource(command.NewShellRunner(timeout)),
+		store:   store,
+		builder: updatenotes.NewBuilder(client, store, cfg.UpdateNotesSources(), time.Now),
+	}
+}
+
+// afterCheck publishes the check's result, rebuilds the records and publishes again.
+func (n *updateNotes) afterCheck(ctx context.Context, snap *updatecheck.Snapshot, publish func()) {
+	publish()
+	if n == nil {
+		return
+	}
+	// A cut-off or blind check misses updates, and Build would drop their records and ticks.
+	if blind := n.blind.Swap(false); blind || n.pending() || ctx.Err() != nil || snap == nil {
+		return
+	}
+	stacks := n.stacks()
+	running := n.running()
+	targets := updateTargets(n.withFailed(snap, running), stacks, n.cfg, n.composeOf, func(stack, service string) (string, string) {
+		return n.labelOf(ctx, running[stack][service])
+	})
+	if err := n.builder.Build(ctx, targets); err != nil {
+		slog.Error("update notes build failed", "err", err)
+	}
+	publish()
+}
+
+// noteBlind marks the running check as blind when it asks about a stack before discovery.
+func (n *updateNotes) noteBlind() {
+	if n != nil && n.pending() {
+		n.blind.Store(true)
+	}
+}
+
+// withFailed adds back the recorded update of each service whose check failed and still runs the same tag.
+func (n *updateNotes) withFailed(snap *updatecheck.Snapshot, running map[string]map[string]string) *updatecheck.Snapshot {
+	out := map[string]map[string]updatecheck.ServiceUpdate{}
+	for stack, services := range snap.Stacks {
+		out[stack] = maps.Clone(services)
+	}
+	for stack, services := range snap.Failed {
+		for service := range services {
+			record, ok := n.store.Get(stack, service)
+			_, tag, _ := imageref.Split(running[stack][service])
+			if _, found := out[stack][service]; found || !ok || tag != record.Running {
+				continue
+			}
+			upd := updatecheck.ServiceUpdate{Running: record.Running, Latest: record.Target}
+			if record.Target == record.Running {
+				upd = updatecheck.ServiceUpdate{Running: record.Running, Rebuilt: true}
+			}
+			if out[stack] == nil {
+				out[stack] = map[string]updatecheck.ServiceUpdate{}
+			}
+			out[stack][service] = upd
+		}
+	}
+	return &updatecheck.Snapshot{Stacks: out}
+}
+
+func (n *updateNotes) composeOf(stack string) (*compose.File, error) {
+	return compose.Parse(filepath.Join(n.cfg.StacksBaseDir, stack, compose.FileName))
+}
+
+// labelOf returns the running image's repository and its source label, both "" without a running image.
+func (n *updateNotes) labelOf(ctx context.Context, ref string) (image, label string) {
+	if ref == "" {
+		return "", ""
+	}
+	image, _, _ = imageref.Split(ref)
+	label, err := n.label(ctx, ref)
+	if err != nil {
+		slog.Debug("read image source label", "image", ref, "err", err)
+		return image, ""
+	}
+	return image, label
+}
+
+// summary is what rides the stacks state.
+func (n *updateNotes) summary() *updatenotes.Summary {
+	if n == nil {
+		return nil
+	}
+	_, model, _ := n.cfg.UpdateNotesModel()
+	return updatenotes.Summarize(n.store.All(), model)
+}
+
+func registerUpdateNotesRoute(mux *http.ServeMux, n *updateNotes) {
+	if n != nil {
+		mux.Handle("GET /api/v1/update-notes/{stack}/{service}", updatenotes.Handler(n.store))
+	}
+}
+
+// refuseOtherHost keeps a release list request on the host it was made to.
+func refuseOtherHost(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("stopped after %d redirects", maxRedirects)
+	}
+	if from := via[0].URL.Host; req.URL.Host != from {
+		return fmt.Errorf("redirect from %s to another host %s refused", from, req.URL.Host)
+	}
+	return nil
+}
+
+// updateTargets turns the check's result into one target per update, ordered by stack and service.
+func updateTargets(snapshot *updatecheck.Snapshot, stacks []config.Stack, cfg *config.Config,
+	composeOf func(stack string) (*compose.File, error), labelOf func(stack, service string) (image, label string),
+) []updatenotes.Target {
+	var targets []updatenotes.Target
+	for _, stack := range slices.Sorted(maps.Keys(snapshot.Stacks)) {
+		file, err := composeOf(stack)
+		if err != nil {
+			slog.Debug("update notes without compose facts", "stack", stack, "err", err)
+		}
+		var envKeys []string
+		if i := slices.IndexFunc(stacks, func(s config.Stack) bool { return s.Name == stack }); i >= 0 {
+			envKeys = envFileKeys(stacks[i].EnvFiles)
+		}
+		for _, service := range slices.Sorted(maps.Keys(snapshot.Stacks[stack])) {
+			image, label := labelOf(stack, service)
+			if image == "" {
+				continue
+			}
+			upd := snapshot.Stacks[stack][service]
+			t := updatenotes.Target{
+				Update: updatenotes.Update{
+					Stack: stack, Service: service, Image: image, Running: upd.Running, Target: targetTag(upd),
+				},
+				ConfigSource: cfg.ReleaseNotesFor(stacks, stack, service),
+				SourceLabel:  label,
+			}
+			if file != nil {
+				t.Siblings = siblingImages(file, service)
+				t.Facts = updatenotes.FactsOf(file, service, envKeys)
+			}
+			targets = append(targets, t)
+		}
+	}
+	return targets
+}
+
+// targetTag prefers a major version to the applicable update; a rebuilt tag is its own target.
+func targetTag(u updatecheck.ServiceUpdate) string {
+	switch {
+	case u.Latest != "" && u.Latest != u.InMajor:
+		return u.Latest
+	case u.InMajor != "":
+		return u.InMajor
+	}
+	return u.Running
+}
+
+func siblingImages(file *compose.File, service string) []string {
+	var images []string
+	for _, name := range slices.Sorted(maps.Keys(file.Services)) {
+		if image := file.Services[name].Image; name != service && image != "" {
+			images = append(images, image)
+		}
+	}
+	return images
+}
+
+// envFileKeys reads the keys of the env files; a value never leaves this function.
+func envFileKeys(paths []string) []string {
+	var keys []string
+	for _, path := range paths {
+		data, err := regularfile.ReadFile(path, maxEnvKeyFileBytes, regularfile.FollowLinks)
+		if err != nil {
+			slog.Debug("update notes without env file keys", "path", path, "err", err)
+			continue
+		}
+		for line := range strings.Lines(string(data)) {
+			key, _, found := strings.Cut(strings.TrimSpace(line), "=")
+			if found && !strings.HasPrefix(key, "#") {
+				keys = append(keys, key)
+			}
+		}
+	}
+	return keys
+}

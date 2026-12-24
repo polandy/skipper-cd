@@ -42,6 +42,11 @@ diff, since it rides every `stacks` event; the full record is
 `GET /api/v1/stacks/{stack}/pending`
 ([http-api-spec.md](http-api-spec.md)). The Stacks view renders nothing for it.
 
+Beside the roster the state carries **`update_notes`**, one line per available
+update, from the update-note records; absent with the update check off. Shape:
+[update-notes-spec.md](update-notes-spec.md#the-summary). The Stacks view renders
+nothing for it.
+
 A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
 containers are not the ones skipper last applied. `State.WithDeviations` marks
 those entries with the tracker's published set; a parked stack never gets one.
