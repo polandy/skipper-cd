@@ -608,13 +608,17 @@ This section is the source of its wording.
 - **Failed checks**, a second notice (warn): "1 image could not be checked. It is
   listed as “not known” below, not as up to date." / "`<n>` images could not be
   checked. They are listed as “not known” below, not as up to date."
+- **Unchecked hosts**, a further notice (warn) when one reachable host has an
+  update snapshot and another with stacks has none: "No update check has run on
+  `<host>`, so its images are not listed here." Several hosts are listed with
+  commas, with "their" for "its".
 - **Empty**, the first that holds:
 
 | When | Text | Second line |
 |---|---|---|
 | no stack on any reachable host (in the roster or the update snapshot) | No stack, no updates | – |
 | no reachable host has an update snapshot | No update check has run | The update check is off or has not finished its first run. |
-| all four groups are empty | Everything is up to date | No newer image for any running service. |
+| all four groups are empty and every reachable host with stacks has a snapshot | Everything is up to date | No newer image for any running service. |
 
 ### Groups
 
@@ -652,6 +656,10 @@ does not know them.
 Actions: **Release notes** (new tab; only for an http(s) address, and only on the
 entry of the tag offered first: the small one when a major stands beside it,
 never a rebuild), **Copy new tag** (not for a rebuild), **Open stack**.
+
+**Open stack** is not the **Show in Stacks** jump: that one moves an already open
+detail to its other view, **Open stack** goes from a list entry to a stack of
+which nothing is open yet.
 
 ## Patterns
 

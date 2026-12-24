@@ -1861,13 +1861,12 @@ function gitRunningFactHTML(fact, opts) {
   );
 }
 
-// Dual-use export: skipped in the browser, used by `node --test`.
 // The head of the Updates view: counts, the standing notices and the empty state; model is updatesModel's.
 function updateHeadHTML(model) {
   const head = model.head
     ? `<p class="up-head" data-testid="updates-head">${escapeHtml(model.head)}</p>`
     : '';
-  // The first notice is the standing one; any further one reports a failed check.
+  // The first notice is the standing one; any further one reports a gap in the check.
   const notices = model.notices.map((text, i) => noticeHTML(text, { tone: i ? 'warn' : 'info' }));
   const empty = model.empty ? emptyHTML('none', model.empty.text, model.empty.sub) : '';
   return head + notices.join('') + empty;
@@ -1942,6 +1941,7 @@ function updateEntryHTML(entry, opts) {
   );
 }
 
+// Dual-use export: skipped in the browser, used by `node --test`.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     escapeHtml,

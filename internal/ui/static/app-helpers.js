@@ -3144,16 +3144,33 @@ function updatesHead(rows, hosts, fmt, nowMs) {
   return parts.join(' · ');
 }
 
-function updatesNotices(failed) {
-  if (!failed) return [UPDATES_NOTICE];
-  const what =
-    failed === 1
-      ? '1 image could not be checked. It is'
-      : failed + ' images could not be checked. They are';
-  return [UPDATES_NOTICE, what + ' listed as “not known” below, not as up to date.'];
+// Hosts with stacks but no snapshot, beside at least one host that has one.
+function uncheckedHosts(hosts, rosterByHost) {
+  if (!hosts.some((h) => h.updates)) return [];
+  return hosts
+    .filter((h) => !h.updates && (rosterByHost[h.host] || []).length)
+    .map((h) => h.host);
 }
 
-function updatesEmpty(groups, hosts, rosterByHost) {
+function updatesNotices(failed, unchecked) {
+  const notices = [UPDATES_NOTICE];
+  if (failed) {
+    const what =
+      failed === 1
+        ? '1 image could not be checked. It is'
+        : failed + ' images could not be checked. They are';
+    notices.push(what + ' listed as “not known” below, not as up to date.');
+  }
+  if (unchecked.length) {
+    const whose = unchecked.length === 1 ? 'its' : 'their';
+    notices.push(
+      `No update check has run on ${unchecked.join(', ')}, so ${whose} images are not listed here.`,
+    );
+  }
+  return notices;
+}
+
+function updatesEmpty(groups, hosts, rosterByHost, unchecked) {
   const anyStack =
     groups.length > 0 ||
     hosts.some(function (h) {
@@ -3166,7 +3183,7 @@ function updatesEmpty(groups, hosts, rosterByHost) {
       sub: 'The update check is off or has not finished its first run.',
     };
   }
-  if (groups.length) return null;
+  if (groups.length || unchecked.length) return null;
   return { text: 'Everything is up to date', sub: 'No newer image for any running service.' };
 }
 
@@ -3182,11 +3199,12 @@ function updatesModel(perHost, rosterByHost, nowMs, fmt) {
   const groups = UPDATE_GROUPS.filter((g) => rows[g.key].length).map((g) =>
     Object.assign({}, g, { entries: rows[g.key] }),
   );
+  const unchecked = uncheckedHosts(hosts, rosterByHost);
   return {
     head: updatesHead(rows, hosts, fmt, nowMs),
-    notices: updatesNotices(rows.unknown.length),
+    notices: updatesNotices(rows.unknown.length, unchecked),
     groups: groups,
-    empty: updatesEmpty(groups, hosts, rosterByHost),
+    empty: updatesEmpty(groups, hosts, rosterByHost, unchecked),
   };
 }
 
