@@ -36,9 +36,13 @@ func FactsOf(f *compose.File, service string, envFileKeys []string) Facts {
 			images = append(images, repo)
 		}
 	}
+	volumes := services[service].VolumeTargets()
+	for i := range volumes {
+		volumes[i] = strings.TrimRight(volumes[i], "/")
+	}
 	return Facts{
 		EnvNames: unique(slices.DeleteFunc(env, func(n string) bool { return !envName.MatchString(n) })),
-		Volumes:  slices.DeleteFunc(services[service].VolumeTargets(), func(v string) bool { return !isVolumePath(v) }),
+		Volumes:  slices.DeleteFunc(unique(volumes), func(v string) bool { return !isVolumePath(v) }),
 		Images:   unique(images),
 	}
 }

@@ -134,8 +134,8 @@ The names are taken for one service of a stack and never hold a value:
 
 - Environment names: the keys of the service's `environment` (map or list) and
   of its env files that match `^[A-Za-z_][A-Za-z0-9_]{0,63}$`.
-- Volume paths: the container paths of the service's `volumes` that start with
-  `/`, have at most 128 characters and no space.
+- Volume paths: the container paths of the service's `volumes`, without a
+  trailing `/`, that start with `/`, have at most 128 characters and no space.
 - Images: the repositories of the stack's other services, without tag and
   digest. A note is searched for the last part of the repository
   (`ghcr.io/immich-app/postgres` → `postgres`). An interpolated registry is left
@@ -143,7 +143,8 @@ The names are taken for one service of a stack and never hold a value:
 
 A name counts when it occurs, in the same case, as a whole token: no letter,
 digit or underscore directly before or after. Environment names shorter than 4
-characters and volume paths shorter than 5 are not searched. Found names are
+characters and volume paths shorter than 5 are not searched; an image name has
+no minimum, also when an environment name equals it. Found names are
 listed once: environment names, then volume paths, then images, each sorted.
 
 ### Parts of a long note

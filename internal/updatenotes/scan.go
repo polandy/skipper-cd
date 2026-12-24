@@ -40,8 +40,10 @@ func Scan(text string, facts Facts) (words, names []string) {
 			words = append(words, w.name)
 		}
 	}
+	images := facts.imageNames()
 	for _, name := range facts.Names() {
-		tooShort := slices.Contains(facts.EnvNames, name) && len(name) < minEnvSearched ||
+		isShortEnv := slices.Contains(facts.EnvNames, name) && len(name) < minEnvSearched
+		tooShort := isShortEnv && !slices.Contains(images, name) ||
 			slices.Contains(facts.Volumes, name) && utf8.RuneCountInString(name) < minVolumeSearched
 		if !tooShort && containsToken(text, name) {
 			names = append(names, name)
