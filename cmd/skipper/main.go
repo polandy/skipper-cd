@@ -243,6 +243,15 @@ func main() {
 		if uiw.enabled() {
 			check.republish = asPublisher.publishStacks
 		}
+		alerter, err := buildDeviationAlerter(cfg)
+		if err != nil {
+			slog.Error("failed to build deviation alerter", "err", err)
+			os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
+		}
+		if alerter != nil {
+			check.alerter = alerter
+			loops.Go("deviation-alerter", func() { alerter.Run(signalCtx) })
+		}
 	}
 	hl := buildHealthLayer(runCtx, cfg, views, uiw.stateB, selfHealEngine, healthWatcher, check)
 	updChecker, err = buildUpdateCheck(signalCtx, cfg, stateDir, timeout, views, ref, asPublisher.publishStacks)

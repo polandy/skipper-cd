@@ -118,6 +118,8 @@ ADR-0014: the deploy goroutine is never blocked by a slow notifier.
   the wait for it is abandoned like the rebuild wait (ADR-0014), never blocking
   the stop.
 
+Deviation messages (ADR-0079) use the same fire-and-forget transport.
+
 ### Config shape
 
 A top-level `notifications:` list, each entry a target:

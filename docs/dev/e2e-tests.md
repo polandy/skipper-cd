@@ -507,7 +507,8 @@ UI suite reuses.
   `web` as `applied`.
 - **P49 — The health poll reports a host change** (ADR-0079): with the health
   watch keeping the poll running, a second container added by hand sets
-  `skipper_stack_deviation` for `web`, and removing it deletes the series.
+  `skipper_stack_deviation` for `web`, and removing it deletes the series. A
+  notification target receives the difference message and then the all clear.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 

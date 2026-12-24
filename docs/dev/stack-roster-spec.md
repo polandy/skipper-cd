@@ -68,6 +68,11 @@ The comparison runs after every health poll (`deviationSink`,
   wiring to the poll.
 - A change is logged, sets `skipper_stack_deviation`, is saved to
   `deviation.yaml` in the state directory and republishes the `stacks` state.
+  With `notify` on, every notification target is told when a stack starts to
+  differ, its differences change, or it matches again. A clear by an apply and
+  a stack that is no longer compared send nothing.
+- A poll with no running container (stopped or taken down) keeps a published
+  deviation and sends nothing; only an apply clears it then.
 - The poll is two docker calls, with or without the check. Alone, with a
   notification target and `notify` on, it runs every 5 minutes.
 
