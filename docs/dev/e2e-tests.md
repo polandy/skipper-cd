@@ -1257,6 +1257,9 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
   over the next snapshot.
 - **UQ12 — This host's selection.** With a peer configured, deselecting this host
   in the Hosts drawer hides the group and selecting it brings the group back.
+- **UQ13 — Not detected yet.** A list sent before the first detection is not the
+  starting set, on load and after a restart: the projects in the next one leave a
+  folded group folded, and a later new orphan unfolds it.
 
 ### 4.19 UI — Maske R: Stacks roster view (stack-roster-spec)
 
@@ -3200,6 +3203,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UQ10** | an unmanaged project shows no command | `uq-orphans.spec.ts` |
 | **UQ11** | a new orphaned project unfolds the folded group | `uq-orphans.spec.ts` |
 | **UQ12** | the group follows this host's selection | `uq-orphans.spec.ts` |
+| **UQ13** | a not yet detected list leaves a folded group folded | `uq-orphans.spec.ts` |
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |

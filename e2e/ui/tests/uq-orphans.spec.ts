@@ -268,6 +268,60 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
   }
 });
 
+// UQ13 — the list sent before the first detection is not the starting set. Real orphan events are dropped, so the test alone delivers them.
+test("UQ13: a not yet detected list leaves a folded group folded", async ({
+  page,
+  skipper,
+}) => {
+  skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await head(page).click();
+  await expect(head(page)).toHaveAttribute("aria-expanded", "false");
+
+  await page.addInitScript(() => {
+    const Native = window.EventSource;
+    window.EventSource = class extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        (window as unknown as { stream: EventSource }).stream = this;
+      }
+      addEventListener(type: string, listener: EventListener) {
+        super.addEventListener(type, (e: Event) => {
+          if (type !== "orphans" || !e.isTrusted) listener(e);
+        });
+      }
+    };
+  });
+  await page.reload();
+  await stacksBtn(page).click();
+  await expect(page.getByTestId("roster-row").first()).toBeVisible();
+
+  const send = (orphans: unknown[] | null) =>
+    page.evaluate((data) => {
+      const stream = (window as unknown as { stream: EventSource }).stream;
+      stream.dispatchEvent(new MessageEvent("orphans", { data }));
+    }, JSON.stringify({ orphans }));
+  const orphaned = (project: string) => ({
+    project,
+    class: "orphaned",
+    containers: [],
+  });
+  await send(null);
+  await send([orphaned("old")]);
+  await expect(count(page)).toHaveText("1");
+  await expect(head(page)).toHaveAttribute("aria-expanded", "false");
+
+  // A restarted skipper sends it again to the open page.
+  await send(null);
+  await send([orphaned("old")]);
+  await expect(count(page)).toHaveText("1");
+  await expect(head(page)).toHaveAttribute("aria-expanded", "false");
+
+  await send([orphaned("old"), orphaned("newer")]);
+  await expect(head(page)).toHaveAttribute("aria-expanded", "true");
+});
+
 // UQ6 — the empty state follows the orphan snapshot itself. It is delivered by hand and read in the same task, so no health snapshot can refresh the note in between.
 test("UQ6: the empty note follows orphan hits that go and come", async ({
   page,
