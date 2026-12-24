@@ -1061,6 +1061,83 @@ func TestE2E_RolloutUnhealthyCanaryKeepsOldContainer(t *testing.T) {
 	}
 }
 
+// TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices (P52): the worker beside the rolled app was
+// upped to the new version before the canary failed, so it alone is restored from the base commit (ADR-0040).
+func TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices(t *testing.T) {
+	compose := func(tag string) string {
+		return traefikCompose(tag) + "  worker:\n    image: worker:" + tag + "\n"
+	}
+	s := newSkipper(t, nil, "", []string{"web"})
+	table := filepath.Join(s.base, "containers.jsonl")
+	s.stubEnv = map[string]string{"STUB_DOCKER_ROLLOUT_FILE": table, "STUB_DOCKER_CANARY_HEALTH": "unhealthy"}
+	s.stackCfg = map[string]string{"web": "    rollout:\n      services: [app]\n"}
+	s.seedFiles = map[string]string{"web/docker-compose.yml": compose("1.25")}
+	s.bootstrap(t)
+
+	es := s.openEvents()
+	es.awaitStreamReady("web")
+	startupCalls := len(s.dockerLogLines())
+
+	writeFile(t, filepath.Join(s.origin, "web", "docker-compose.yml"), compose("1.26"))
+	git(t, s.origin, "commit", "-am", "bump web to 1.26")
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	es.waitEvent("web", "rolled_back")
+
+	var ups []string
+	for _, line := range s.dockerLogLines()[startupCalls:] {
+		if before, up, ok := strings.Cut(line, " up "); ok {
+			restored := strings.Contains(before, "skipper-restored-")
+			ups = append(ups, fmt.Sprintf("%s restored=%v", up, restored))
+		}
+	}
+	want := []string{
+		"-d --remove-orphans -- worker restored=false",
+		"-d --no-deps --no-recreate --scale app=2 -- app restored=false",
+		"-d --remove-orphans --no-deps -- worker restored=true",
+	}
+	if !slices.Equal(ups, want) {
+		t.Errorf("ups =\n  %q\nwant\n  %q", ups, want)
+	}
+	if b, err := os.ReadFile(table); err != nil || !strings.Contains(string(b), `"ID":"old"`) || strings.Contains(string(b), `"ID":"canary"`) {
+		t.Errorf("container table = %q (err=%v), want the old app container and no canary", b, err)
+	}
+}
+
+// TestE2E_RollbackPassesTheOverrideFile (P53): a rollback passes the override file compose had
+// auto-loaded, read from the base commit, so --remove-orphans keeps its services (ADR-0004).
+func TestE2E_RollbackPassesTheOverrideFile(t *testing.T) {
+	s := newSkipper(t, nil, "", []string{"web"})
+	s.stubEnv = map[string]string{"STUB_DOCKER_FAIL_NTH_UP": "2"}
+	s.seedFiles = map[string]string{"web/docker-compose.override.yml": "services:\n  sidecar:\n    image: sidecar:1\n"}
+	s.bootstrap(t)
+
+	es := s.openEvents()
+	es.awaitStreamReady("web")
+	startupCalls := len(s.dockerLogLines())
+
+	git(t, s.origin, "rm", "-q", "web/docker-compose.override.yml")
+	s.setStackImage("web", "1.26")
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	es.waitEvent("web", "rolled_back")
+
+	var files []int
+	for _, line := range s.dockerLogLines()[startupCalls:] {
+		if before, _, ok := strings.Cut(line, " up "); ok {
+			files = append(files, strings.Count(before, " -f "))
+			if len(files) == 2 && !strings.Contains(before, "skipper-restored-override-") {
+				t.Errorf("rollback argv = %q, want the restored override", line)
+			}
+		}
+	}
+	if want := []int{0, 2}; !slices.Equal(files, want) {
+		t.Errorf("-f files per up = %v, want %v (the deploy, then the rollback)", files, want)
+	}
+}
+
 // TestE2E_RolloutStillStartingCanaryIsKeptAndHeld (P36): a canary still starting at
 // health_timeout_seconds is kept, the old one keeps serving, and the deploy is `failed` and held (ADR-0072).
 func TestE2E_RolloutStillStartingCanaryIsKeptAndHeld(t *testing.T) {

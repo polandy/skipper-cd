@@ -509,7 +509,7 @@ func TestRollout_CanaryStillStartingHoldsWithoutRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner.outputFn = startingCanary
+	runner.outputFn = withStackListing(startingCanary, cl("old1", "web", "healthy"))
 
 	err = d.rollout(context.Background(), run, compose, newEmptyState())
 
@@ -544,12 +544,12 @@ func TestRollout_UpsNonRolledBeforeCuttingOverRolled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner.outputFn = func(call int, _ []string) ([]byte, error) {
+	runner.outputFn = withStackListing(func(call int, _ []string) ([]byte, error) {
 		if call == 0 {
 			return psArray(cl("old1", "web", "healthy")), nil
 		}
 		return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "healthy")), nil
-	}
+	}, cl("old1", "web", "healthy"))
 
 	if err := d.rollout(context.Background(), run, compose, newEmptyState()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -576,12 +576,12 @@ func TestRollout_CanaryFailureWrapsErrRolledBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner.outputFn = func(call int, _ []string) ([]byte, error) {
+	runner.outputFn = withStackListing(func(call int, _ []string) ([]byte, error) {
 		if call == 0 {
 			return psArray(cl("old1", "web", "healthy")), nil
 		}
 		return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "unhealthy")), nil
-	}
+	}, cl("old1", "web", "healthy"))
 
 	err = d.rollout(context.Background(), run, compose, newEmptyState())
 	if err == nil {
@@ -615,7 +615,7 @@ func TestDeployStack_RolloutTakesCutoverPathAndSucceeds(t *testing.T) {
 
 	runner := &recordingRunner{}
 	canaryReads := 0
-	runner.outputFn = func(_ int, args []string) ([]byte, error) {
+	runner.outputFn = withStackListing(func(_ int, args []string) ([]byte, error) {
 		if isHealthcheckInspect(args) {
 			return []byte("null\n"), nil // db has no healthcheck
 		}
@@ -627,7 +627,7 @@ func TestDeployStack_RolloutTakesCutoverPathAndSucceeds(t *testing.T) {
 			return psArray(cl("old1", "web", "healthy")), nil
 		}
 		return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "healthy")), nil
-	}
+	}, cl("old1", "web", "healthy"))
 	var got events.DeployEvent
 	d := New(Config{
 		Runner:                 runner,
@@ -746,87 +746,42 @@ const rolloutTwoServicesCompose = `services:
       test: ["CMD", "true"]
 `
 
+// secondCanaryFails switches web and fails the canary of api.
+func secondCanaryFails(t *testing.T) *failedRolloutEnv {
+	t.Helper()
+	env := newFailedRolloutEnv(t, rolloutTwoServicesCompose, rolloutTwoServicesCompose, map[string]string{"web": "old-web", "api": "old-api"})
+	env.run.stack.Rollout = &config.Rollout{Services: []string{"web", "api"}}
+	env.docker.unhealthy = map[string]bool{"api": true}
+	env.docker.recreates = map[string]bool{"web": true, "api": true}
+	return env
+}
+
 // A later canary failure leaves earlier services already switched, so it must restore the base version instead of claiming a clean rolled_back.
 func TestRollout_SecondCanaryFailureRestoresAlreadySwitchedServices(t *testing.T) {
-	cr := &fakeCommitReader{files: map[string][]byte{}}
-	d, runner, run := rolloutSetup(t, rolloutTwoServicesCompose, func(c *Config) { c.CommitReader = cr })
-	run.stack.Rollout = &config.Rollout{Services: []string{"web", "api"}}
-	cr.files["base-sha:"+run.composePath] = []byte(rolloutTwoServicesCompose)
-	compose, err := parseComposeFile(run.composePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	polls := map[string]int{}
-	runner.outputFn = func(_ int, args []string) ([]byte, error) {
-		service := args[len(args)-1]
-		polls[service]++
-		old := cl("old-"+service, service, "healthy")
-		if polls[service] == 1 {
-			return psArray(old), nil
-		}
-		health := "healthy"
-		if service == "api" {
-			health = "unhealthy"
-		}
-		return psArray(old, cl("new-"+service, service, health)), nil
-	}
-	state := newEmptyState()
-	state.LastDeployedCommit = "base-sha"
+	env := secondCanaryFails(t)
 
-	err = d.rollout(context.Background(), run, compose, state)
-	if err == nil {
-		t.Fatal("expected an error when the second canary turns unhealthy")
-	}
-	if !errors.Is(err, ErrRolledBack) {
+	if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
 		t.Fatalf("the base version is restored, expected ErrRolledBack; got %v", err)
 	}
-	if !dockerArgvMentions(runner.calls, "old-web") {
-		t.Fatalf("web was already switched; docker calls=%v", dockerArgv(runner.calls))
-	}
-	// The restore is a compose up of the base file, the proof the rollback leg ran.
-	var restoreUps int
-	for _, c := range runner.calls {
-		if slices.Contains(c.args, "up") && !slices.Contains(c.args, "--no-deps") {
-			restoreUps++
-		}
-	}
-	if restoreUps != 1 {
-		t.Errorf("expected exactly one restoring up, got %d: %v", restoreUps, dockerArgv(runner.calls))
-	}
+	// api never left the old version, so only web is restored.
+	assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans --no-deps -- web")
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "restored-web", "api": "old-api"})
 }
 
 // Without a base to restore, the failure must say which services were already switched and must not read as a clean rollback.
 func TestRollout_SecondCanaryFailureWithoutBaseNamesSwitchedServices(t *testing.T) {
-	d, runner, run := rolloutSetup(t, rolloutTwoServicesCompose)
-	run.stack.Rollout = &config.Rollout{Services: []string{"web", "api"}}
-	compose, err := parseComposeFile(run.composePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	polls := map[string]int{}
-	runner.outputFn = func(_ int, args []string) ([]byte, error) {
-		service := args[len(args)-1]
-		polls[service]++
-		old := cl("old-"+service, service, "healthy")
-		if polls[service] == 1 {
-			return psArray(old), nil
-		}
-		health := "healthy"
-		if service == "api" {
-			health = "unhealthy"
-		}
-		return psArray(old, cl("new-"+service, service, health)), nil
-	}
+	env := secondCanaryFails(t)
+	env.state.LastDeployedCommit = ""
 
-	err = d.rollout(context.Background(), run, compose, newEmptyState())
+	err := env.rollout(t)
 	if err == nil || errors.Is(err, ErrRolledBack) {
 		t.Fatalf("expected a non-rolled-back failure; got %v", err)
 	}
 	if !errors.Is(err, ErrNewVersionFailed) {
 		t.Errorf("the failure must hold the change: %v", err)
 	}
-	if !strings.Contains(err.Error(), "already switched to the new version") || !strings.Contains(err.Error(), "web") {
-		t.Errorf("error must name the switched services; got %v", err)
+	if !strings.HasSuffix(err.Error(), "services left on the new version: web") {
+		t.Errorf("error must name the switched service and only it; got %v", err)
 	}
 }
 

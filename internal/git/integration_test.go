@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -148,6 +149,43 @@ func TestIntegration_RepoReaderReadsCommits(t *testing.T) {
 	}
 	if !strings.Contains(diff, "+    image: nginx:1.26") {
 		t.Errorf("expected diff with new image line, got %q", diff)
+	}
+}
+
+func TestIntegration_FilesAtCommitTellsAbsentFromBroken(t *testing.T) {
+	requireGit(t)
+	origin := makeOriginRepo(t)
+	firstSHA := runGit(t, origin, "rev-parse", "HEAD")
+	if err := os.Mkdir(filepath.Join(origin, "büro stack"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	added := filepath.Join(origin, "büro stack", "docker-compose.override.yml")
+	writeFile(t, added, "services: {}\n")
+	runGit(t, origin, "add", ".")
+	runGit(t, origin, "commit", "-m", "add an override")
+	untracked := filepath.Join(origin, "compose.override.yml")
+	writeFile(t, untracked, "services: {}\n")
+	composePath := filepath.Join(origin, "docker-compose.yml")
+
+	r := NewRepoReader(origin, time.Minute, nil)
+	for _, tc := range []struct {
+		commit string
+		want   []string
+	}{
+		{commit: firstSHA, want: []string{composePath}},
+		{commit: "HEAD", want: []string{composePath, added}},
+	} {
+		got, err := r.FilesAtCommit(context.Background(), tc.commit, []string{composePath, untracked, added})
+		if err != nil {
+			t.Fatalf("FilesAtCommit(%s): %v", tc.commit, err)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("FilesAtCommit(%s) = %q, want %q", tc.commit, got, tc.want)
+		}
+	}
+
+	if _, err := r.FilesAtCommit(context.Background(), strings.Repeat("0", 40), []string{composePath}); err == nil || !strings.Contains(err.Error(), "git ls-tree") {
+		t.Errorf("err = %v, want git's failure on an unknown commit, not an empty list", err)
 	}
 }
 

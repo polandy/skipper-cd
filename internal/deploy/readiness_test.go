@@ -80,6 +80,23 @@ func isReadinessRead(args []string) bool {
 	return i >= 0 && i+1 < len(args) && args[i+1] == "--all"
 }
 
+// isStackListing reports the listing of all containers of the stack, which a rollout compares before and after.
+func isStackListing(args []string) bool {
+	return slices.Contains(args, "ps") && args[len(args)-1] == "--all"
+}
+
+// withStackListing answers every stack listing with lines and any other read with next, whose call index skips the listings.
+func withStackListing(next func(int, []string) ([]byte, error), lines ...containerLine) func(int, []string) ([]byte, error) {
+	reads := 0
+	return func(_ int, args []string) ([]byte, error) {
+		if isStackListing(args) {
+			return psArray(lines...), nil
+		}
+		reads++
+		return next(reads-1, args)
+	}
+}
+
 // readinessReads returns the reads the readiness wait made.
 func readinessReads(calls []runCall) []runCall {
 	var reads []runCall

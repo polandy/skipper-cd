@@ -57,7 +57,8 @@ if [ -n "$STUB_DOCKER_READINESS_FILE" ] && [ -f "$STUB_DOCKER_READINESS_FILE" ];
 fi
 
 # Zero-downtime rollout (ADR-0040): STUB_DOCKER_ROLLOUT_FILE is the container table (`compose ps` JSON per
-# line). First plain `up` starts "old", `--scale` adds a "canary" (STUB_DOCKER_CANARY_HEALTH), `rm -- <id>` drops one.
+# line). First plain `up` starts "old", `--scale` adds a "canary" (STUB_DOCKER_CANARY_HEALTH), `rm -- <id>` drops one,
+# an `up` of `worker` alone replaces its container under a new ID.
 if [ -n "$STUB_DOCKER_ROLLOUT_FILE" ]; then
   table=$STUB_DOCKER_ROLLOUT_FILE
   case " $* " in
@@ -68,8 +69,13 @@ if [ -n "$STUB_DOCKER_ROLLOUT_FILE" ]; then
     *" --scale "*)
       printf '{"ID":"canary","Service":"app","State":"running","Health":"%s"}\n' "${STUB_DOCKER_CANARY_HEALTH:-healthy}" >> "$table"
       ;;
+    *" up "*" -- worker ")
+      grep -v '"Service":"worker"' "$table" > "$table.tmp" 2>/dev/null
+      mv "$table.tmp" "$table"
+      printf '{"ID":"worker-%s","Service":"worker","State":"running"}\n' "$(wc -l < "$DOCKER_LOG" | tr -d ' ')" >> "$table"
+      ;;
     *" up "*)
-      [ -s "$table" ] || printf '{"ID":"old","Service":"app","State":"running","Health":"healthy"}\n' > "$table"
+      grep -q '"ID":"old"' "$table" 2>/dev/null || printf '{"ID":"old","Service":"app","State":"running","Health":"healthy"}\n' >> "$table"
       ;;
     " rm -- "*)
       grep -v "\"ID\":\"$3\"" "$table" > "$table.tmp"
