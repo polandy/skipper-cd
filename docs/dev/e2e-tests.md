@@ -1347,6 +1347,10 @@ e2e — and reads as a state word like the disabled row.
   with `data-level`, and the version chip carries no marker.
 - **UR42 — Beside an open detail.** At 1440 px an open row turns the list into
   two lines without a header; closing brings the table back.
+- **UR43 — Full Last deploy.** At 1000 px a `rolled back` row with the absolute
+  time shows badge, time and commit uncut; at 999 px the header is gone.
+- **UR44 — Running hook uncut.** At 1000 px the running hook's phase stays
+  inside the Last deploy cell.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -1757,7 +1761,7 @@ menu and its IDs are not reused.
 UAE1–UAE6 covered the roster row's inline action cluster (jump, app link,
 logs, hooks). The row no longer carries controls — they are the head of the
 stack's detail panel, Maske BC (§4.56) — so those cases are retired with it
-and their IDs are not reused. What remains is the row's identity on a tablet.
+and their IDs are not reused. What remains is the row's identity on a narrow phone.
 Behaviour-only.
 
 - **UAE7 — An over-long name clips instead of moving.** At 320 px a
@@ -3145,6 +3149,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR40** | nothing scrolls sideways at 320 px with long names | `ur-roster.spec.ts` |
 | **UR41** | an update shows its size in a word | `ur-roster.spec.ts` |
 | **UR42** | the list beside an open detail has two lines and no header | `ur-roster.spec.ts` |
+| **UR43** | badge, absolute time and commit are uncut at 1000 px | `ur-roster.spec.ts` |
+| **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |

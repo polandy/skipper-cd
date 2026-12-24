@@ -2465,7 +2465,7 @@
     color: var(--text-primary); letter-spacing: -0.01em;
   }
   .roster-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Host chip + icon + name are one never-wrapping group: as separate flex items a long name took its own line, putting the version above the name it describes. min-width: 0 lets it shrink; the full name stays in the title. */
+  /* Icon + name never wrap apart; min-width: 0 lets the name ellipsize, the full one is in its title. */
   .roster-ident { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
   /* min-height sets the 40px one-line row; a min-height on the row would count its hairline. */
   .roster-state { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 24px; }
@@ -2496,19 +2496,17 @@
   .roster-sentence { font-size: var(--fs-sm); color: var(--text-secondary); min-width: 0; overflow-wrap: anywhere; }
   .roster-note .held-chip:not([data-tag="held"], [data-tag="retry"]) { color: var(--text-secondary); background: var(--bg-sunken); }
   .roster-row .badge:is([data-status="success"], [data-status="healed"]) .badge-ico { color: var(--text-muted); }
-  /* gap, not margins, so a wrapped line keeps the row's spacing. */
-  .roster-last { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
-  .roster-last .roster-status { display: inline-flex; flex: none; align-items: center; gap: var(--sp-3); }
+  /* Wraps rather than cuts; gap, not margins, so a wrapped line keeps the row's spacing. */
+  .roster-last { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); min-width: 0; }
+  .roster-last .roster-status { display: inline-flex; align-items: center; gap: var(--sp-3); min-width: 0; }
   .roster-when {
     font-family: var(--font-display); font-size: var(--fs-md);
     font-variant-numeric: tabular-nums;
     color: var(--text-secondary); white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis;
   }
   .roster-sha {
     font-family: var(--font-mono); font-size: var(--fs-sm);
     color: var(--text-secondary); white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis;
   }
   /* A held change (ADR-0062): queued tint, since it is a standing wait. */
   .held-chip {
@@ -2521,7 +2519,7 @@
   .held-chip svg { width: 12px; height: 12px; }
   /* Below 1000px and beside an open detail: two lines per stack; app-roster.js sets the class. */
   .roster-list-header:has(+ .roster-list.two-line) { display: none; }
-  .two-line .roster-row { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); padding: var(--sp-4) var(--sp-5); }
+  .two-line .roster-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-4) var(--sp-5); }
   .two-line .roster-stack { flex: 1 1 0; }
   .two-line .roster-state { order: 1; flex: none; }
   /* The line break between line one and line two. */
@@ -2529,10 +2527,11 @@
   .two-line .roster-row > :is(.roster-host, .roster-health, .col-version, .roster-update) { order: 3; min-width: 0; }
   .two-line .roster-row > :is(.roster-host, .roster-health, .col-version, .roster-update):empty { display: none; }
   .two-line .roster-health { flex: none; }
-  .host-column .two-line .roster-host:not(:empty) ~ :is(.roster-health, .col-version, .roster-update):not(:empty)::before,
-  .two-line .roster-health:not(:empty) ~ :is(.col-version, .roster-update):not(:empty)::before,
-  .two-line .col-version:not(:empty) ~ .roster-update:not(:empty)::before {
-    content: '\00b7'; margin-right: var(--sp-3); color: var(--text-muted);
+  /* The middot trails its item, so a wrapped line never starts with one. */
+  .host-column .two-line .roster-host:not(:empty):has(~ :is(.roster-health, .col-version, .roster-update):not(:empty))::after,
+  .two-line .roster-health:not(:empty):has(~ :is(.col-version, .roster-update):not(:empty))::after,
+  .two-line .col-version:not(:empty):has(~ .roster-update:not(:empty))::after {
+    content: '\00b7'; margin-left: var(--sp-3); color: var(--text-muted);
   }
   .two-line .roster-last { order: 4; margin-left: auto; }
   .two-line .roster-when { font-size: var(--fs-xs); }
@@ -3104,6 +3103,7 @@
   }
   .hook-phase .hk-dot, .rollout-phase .hk-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent);
     animation: breathe 1.4s ease-in-out infinite; }
+  .roster-last .rollout-phase { white-space: normal; overflow-wrap: anywhere; }
   .hook-phase .clog-btn { width: 17px; height: 15px; }
   .hook-phase .clog-btn svg { width: 10px; height: 10px; }
 

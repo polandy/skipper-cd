@@ -590,7 +590,7 @@ function hostColorAttr(slot) {
 
 // The drawer form of the host chip: the full name, not a button.
 function hostTagHTML(hostName, slot) {
-  return `<span class="host-chip" data-size="tag"${hostColorAttr(slot)}><span class="host-name">${escapeHtml(hostName)}</span></span>`;
+  return `<span class="host-chip" data-size="tag"${hostColorAttr(slot)}${titleAttr(hostName)}><span class="host-name">${escapeHtml(hostName)}</span></span>`;
 }
 
 // Colour-tinted host monogram (a labelled chip: a dot already means deploy status); empty on a single-host instance, CSS shows it only with more than one host in view.

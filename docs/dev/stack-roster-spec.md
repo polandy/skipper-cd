@@ -186,11 +186,12 @@ Only what is specific to the roster is listed here.
   gains the `stacks` value (persisted in `localStorage`). The roster container
   shows for the stacks view and hides the deploy table + logs pane (and back).
 - **Aligned table**, same fixed-grid + header treatment as the deploy table
-  (`.roster-list-header`): columns `Stack · Version · Status · Last deploy ·
-  Commit`. The
+  (`.roster-list-header`): columns `Stack · Host · State · Health · Version ·
+  Update · Last deploy`. The
   Stack cell is icon (`/api/icons/<name>`) + name, like the deploy table's Stack
   cell. Rows are the deploy table's frame **without** the status left bar
-  (status is the badge). Mobile collapses to the same 2×2 shape.
+  (status is the badge). Below 1000 px and beside an open detail a stack is a
+  two-line entry without a header.
 - **Status** reuses `badgeHTML` for the last terminal outcome; a parked or
   never deployed stack leaves it empty, since its state word says so (see
   [Stacks view](../../internal/ui/UI_SPEC.md#stacks-view)). Time and commit

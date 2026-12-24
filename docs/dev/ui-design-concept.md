@@ -29,7 +29,7 @@ history, logs, containers).
 | A | Why did my push deploy nothing? | `skipped` / `queued` / `blocked` / `held` as a word; gutter only for queued/held | Verdict sentence with the reason and the way out; Autosync drawer with the queue order |
 | B | What is broken, and what do I do now? | `failed` / `rolled back` tinted, the two worst solid | Verdict with the machine error line and the app's one action, Retry; Logs, Diff tabs |
 | C | Is it running healthy? | Health dot + word (Stacks); attention counter in the header | Containers tab with phases |
-| D | Which version runs, is there an update? | Version chip (old → new, `⇡` for a registry update) | Facts "Running" / "Last deploy"; no drawer — updates are not a trigger (ADR-0054) |
+| D | Which version runs, is there an update? | Version chip (old → new); registry update: the Stacks row's Update cell in a word, `⇡` on the panel's chips | Facts "Running" / "Last deploy"; no drawer — updates are not a trigger (ADR-0054) |
 | E | On which host? (multi-host) | Host chip | Hosts drawer with filter; stale-peer banner |
 
 **Consequence for the hierarchy.** A row carries only what answers one of the

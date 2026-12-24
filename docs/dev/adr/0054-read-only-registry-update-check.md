@@ -148,13 +148,15 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.
-- **UI** (mockup approved, variant A): the existing version chip
+- **UI** (mockup approved, variant A): the Stacks row names one update in its
+  own Update cell, in a word and the new version (`patch 1.4.3`, `rebuilt`), and
+  the containers panel's version chip
   (`.tag-delta`) gains an amber `⇡ <new>` / `⇡ rebuilt` token and a faint
   queued tint — queued amber because the app already uses it for "waiting to
   be applied", which an applicable update is. A newer major version is a
   second token, `⇡major <new>`, in secondary text; a chip with only a major
-  has no tint. No new badge, pill, or panel: the roster row's chip and the
-  containers panel's per-service chips carry the marker, and the containers
+  has no tint. No new badge, pill, or panel: the containers panel's per-service
+  chips carry the marker, and the containers
   panel head gains a muted `⇡ N updates · checked 12m ago` in its existing
   meta slot. When the last check of a service failed, the head says
   `check failed, last result from …` or `check failed, no result yet`
@@ -241,7 +243,7 @@ the channel that also carries `failed`, `rolled_back` and `heal_exhausted`,
 which *do* demand attention now.
 
 `UpdateCheckNotify()` therefore defaults to **false**: the check reports in
-the Stacks view (the version chip's `⇡` marker) and nowhere else. Setting
+the Stacks view (the Update cell and the panel's `⇡` marker) and nowhere else. Setting
 `update_check.notify: true` opts back in; everything about the message, the
 dedup identity and its persistence in `update-check.yaml` is unchanged — only
 the default flips. The dedup file is still written whenever notifications are

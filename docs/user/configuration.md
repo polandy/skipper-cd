@@ -953,16 +953,16 @@ Self-heal rides the health-poll cadence and, like periodic reconcile, runs **hea
 
 ## Update check
 
-skipper periodically asks each registry what it offers for the images your stacks actually run, and shows the answer — it never acts on it. In the Stacks view, a service with an available update carries a `⇡` marker on its version chip, amber for an update you can apply:
+skipper periodically asks each registry what it offers for the images your stacks actually run, and shows the answer — it never acts on it. In the Stacks view, the **Update** column names one update of each stack in a word and the new version, amber for an update you can apply; several services' updates are listed in its tooltip:
 
-- `1.22.3 ⇡ 1.22.6` — a newer tag of the same shape exists. Only same-shaped tags are compared: same `v`-or-no prefix, same number of version components, same suffix (`6.2-alpine` is only ever compared against other `-alpine` tags), so the marker never suggests `latest` or a different variant. A date or build-number tag (`20240807`, `2021.12.1`) is only compared with tags of the same kind.
-- `v3.1 ⇡ rebuilt` — the tag you run was republished upstream (its digest moved). This is the only check for non-version tags like `latest`.
+- `patch 1.22.6` or `minor 1.23.0` — a newer tag of the same shape exists. Only same-shaped tags are compared: same `v`-or-no prefix, same number of version components, same suffix (`6.2-alpine` is only ever compared against other `-alpine` tags), so it never suggests `latest` or a different variant. A date or build-number tag (`20240807`, `2021.12.1`) is only compared with tags of the same kind.
+- `rebuilt` — the tag you run was republished upstream (its digest moved). This is the only check for non-version tags like `latest`.
 
 A newer major version is a separate fact: with `16.4` running and `16.6` and
 `17.2` upstream, skipper finds both. The UI leads with the update one can apply
-(`16.6`, or `rebuilt`); the major is shown dimmed, as `⇡ major 17.2`, and a chip with only a major has no amber tint. A Stacks
-row shows the major only when it is the sole update; the containers panel shows
-both. With `notify: true` each is sent once.
+(`16.6`, or `rebuilt`). A Stacks row shows the major, dimmed, as `major 17.2`
+only when no service of the stack has an update you can apply; the containers
+panel shows both, as `⇡` markers on each service's version chip. With `notify: true` each is sent once.
 
 The expanded containers panel marks each affected service and shows when the registry was last asked. A counter in the header says how many stacks have an update; clicking it filters the Stacks view down to exactly those, and clicking it again clears the filter. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
 
