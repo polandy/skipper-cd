@@ -1,8 +1,8 @@
 # Local mirror of the CI pipeline; run inside `nix develop`. Each target maps 1:1 to a CI job.
-.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check check-doc-links check-ci-ui
+.PHONY: ci build lint-workflows vet fmt test vendor-check ui-unit ui-fmt ui-lint e2e e2e-ui lint govulncheck docs docker-build ui-preview ui-preview-smoke docs-screenshots check-host-colors check-playwright-pin check-baselines check-no-sleeps check-action-pins check-backup-hook check-e2e-trace check-pr e2e-ui-lint ui-icons ui-tokens check-ci-reuse check-test-first check check-doc-links check-ci-ui
 
 # Everything CI runs that needs no docker daemon.
-ci: test vendor-check check-action-pins lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-ci-ui check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
+ci: test vendor-check check-action-pins check-backup-hook lint-workflows ui-fmt ui-lint ui-unit check-host-colors check-playwright-pin check-ci-ui check-no-sleeps check-e2e-trace check-ci-reuse ui-tokens check-pr e2e-ui-lint lint govulncheck e2e docs e2e-ui ui-preview-smoke
 
 ## --- check (not a CI job) --------------------------------------------------
 # Every fast check, one ok/FAIL line each. See docs/dev/local-ci.md.
@@ -141,6 +141,11 @@ check-baselines:
 # Actions by commit SHA, Dockerfile base images by digest (a tag can be moved).
 check-action-pins:
 	@scripts/check-action-pins.sh
+
+## --- check-backup-hook (part of the test job) ----------------------------
+# The documented backup hook must fail on a bad dump.
+check-backup-hook:
+	@scripts/check-backup-hook.sh
 
 ## --- lint-workflows (own CI job) ------------------------------------------
 # actionlint for syntax and shell, zizmor for workflow security (medium and up).

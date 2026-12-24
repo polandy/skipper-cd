@@ -73,6 +73,8 @@ jobs:
           git diff --exit-code -- go.mod go.sum vendor/
       # Actions by commit SHA, base images by digest: a tag can be moved.
       - run: make check-action-pins
+      # The backup hook in the user docs must fail on a bad dump.
+      - run: make check-backup-hook
       - run: make check-doc-links
 
   # Node's built-in runner, no npm deps for the shipped app (ADR-0035); Prettier/ESLint are dev-only.
