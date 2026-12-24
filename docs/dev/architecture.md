@@ -68,6 +68,7 @@ event first. No refactor is done ahead of that feature.
 - `internal/autosync` — effective autosync state per stack (config defaults + non-persistent UI overrides) and the paused-change queue (docs/dev/autosync-spec.md)
 - `internal/reconcile` — periodic sync + deploy so a lost webhook cannot leave the host drifted (ADR-0028); drives an injected `Reconciler`
 - `internal/health` — read-only runtime-health poller of skipper's own stacks, publishing per-stack snapshots (ADR-0027)
+- `internal/deviation` — whether a stack's containers are the ones skipper last applied (ADR-0079): the comparison (`Compare`, compare.go), the two-poll debounce (`Tracker`, tracker.go) and the persisted published set (`Load`/`Save`, store.go). Imports neither `deploy` nor `health` and runs no command; never a deploy input
 - `internal/selfheal` — corrective redeploy of opted-in stacks that stay degraded, fed by the health snapshots (debounce, cooldown, max attempts; ADR-0029)
 - `internal/healthwatch` — per-service health transitions, bounded phase history and failed/recovered alerts from the same snapshot feed (ADR-0031)
 - `internal/orphans` — classifies running compose projects the discovered stack set no longer accounts for (ADR-0036)

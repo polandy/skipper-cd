@@ -138,6 +138,11 @@ test('fails on an MCP tool mcp.md still lists after its removal', (t) => {
   assertBreaches(run, ['docs/user/mcp.md names skipper_gone, which internal/mcpserver does not offer']);
 });
 
+test('takes a metric named in mcp.md as known', (t) => {
+  const run = check(t, append('docs/user/mcp.md', '`skipper_deploys_total`'));
+  assert.deepEqual(run.breaches, []);
+});
+
 test('fails on a package missing from both package lists', (t) => {
   const run = check(t, { 'internal/new/new.go': 'package new\n' });
   assertBreaches(run, [
