@@ -74,6 +74,17 @@ func New(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duratio
 	}, nil
 }
 
+// UseImageSource lets formats that link release notes read them from the image's own label; call it before Run.
+func (n *Notifier) UseImageSource(source ImageSource) {
+	for i, t := range n.targets {
+		if f, ok := t.formatter.(interface {
+			withImageSource(ImageSource) Formatter
+		}); ok {
+			n.targets[i].formatter = f.withImageSource(source)
+		}
+	}
+}
+
 // Enabled reports whether any target is configured.
 func (n *Notifier) Enabled() bool { return n != nil && len(n.targets) > 0 }
 

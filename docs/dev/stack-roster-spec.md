@@ -32,7 +32,7 @@ A third, optional fact rides along: whether the stack's change is **held**
 (ADR-0062), from `Deployer.HeldStacks()`, which the deployer publishes after
 every run and seeds from `state.yaml` at startup. `State.WithHeld` marks those
 entries (`held: {since, status, commit}`), and the Stacks view renders them as a
-chip with a retry button.
+tag on the row, with the retry button in the stack's detail.
 
 A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
 containers are not the ones skipper last applied. `State.WithDeviations` marks
@@ -186,21 +186,19 @@ Only what is specific to the roster is listed here.
   gains the `stacks` value (persisted in `localStorage`). The roster container
   shows for the stacks view and hides the deploy table + logs pane (and back).
 - **Aligned table**, same fixed-grid + header treatment as the deploy table
-  (`.roster-list-header`): columns `Stack · Version · Status · Last deploy ·
-  Commit`. The
+  (`.roster-list-header`): columns `Stack · Host · State · Health · Version ·
+  Update · Last deploy`. The
   Stack cell is icon (`/api/icons/<name>`) + name, like the deploy table's Stack
   cell. Rows are the deploy table's frame **without** the status left bar
-  (status is the badge). Mobile collapses to the same 2×2 shape.
-- **Status** reuses `badgeHTML` for the last terminal outcome, plus two
-  synthetic `.roster-flag`s: **never deployed** (no `last_status`) and
-  **disabled** (`disabled: true`, muted row, no badge). Time/commit are shown
-  only for a real past deploy (suppressed while deploying, parked, or never
-  deployed) and reuse `formatTime` / `fullTime` / `shortSHA`. The commit cell is
-  a link to that commit on the forge (`repo_web_url` from the same snapshot,
-  a peer row through its own host's) — see
-  [Commit links](../../internal/ui/UI_SPEC.md#commit-links); plain text when the
-  host knows no forge.
-- **Version** shows the running version of the stack's lead service plus a `+N`
+  (status is the badge). Below 1000 px and beside an open detail a stack is a
+  two-line entry without a header.
+- **Status** reuses `badgeHTML` for the last terminal outcome; a parked or
+  never deployed stack leaves it empty, since its state word says so (see
+  [Stacks view](../../internal/ui/UI_SPEC.md#stacks-view)). Time and commit
+  reuse `formatTime` / `fullTime` / `shortSHA`; the commit is text in the row and
+  a forge link in the detail ([Commit links](../../internal/ui/UI_SPEC.md#commit-links)).
+- **Version** shows the running version of the stack's lead service, or of the
+  service the Update cell names, plus a `+N`
   for the rest — the glance; the containers panel below carries every service's
   version. It reads the image each container actually runs
   (`health.ServiceHealth.Image`, from the container listing the health poller
@@ -208,24 +206,26 @@ Only what is specific to the roster is listed here.
   the same version chip as the Deploys view's per-service image delta, in its
   current-value mode. Details (lead-service rule, degradation, mobile) in
   `internal/ui/UI_SPEC.md`.
+- **Update** names the nearest registry update of the stack in a word; the row's
+  columns and its two-line form are in `internal/ui/UI_SPEC.md` § Stacks view.
 - **No title line.** The roster starts straight at the column header — no count
   or mode hint, matching the deploy table (which has none either).
+- **Row model and groups.** The view takes one list of all rows of all selected
+  hosts, `{host, self, entry, state}` (`state` from `stackState`), and the pure
+  `rosterGroups(rows, groupBy, sort, hostsMeta)` returns the groups in display
+  order, each `{key, title, note, tone, rows}`, sorted inside by the chosen
+  sort. The headings and rows are siblings in one flat list; a filter or a host
+  choice moves the existing row nodes, so an open detail survives. Rows of an
+  unselected host stay in the DOM, hidden, so a jump or deep link still finds
+  them. Behaviour: `internal/ui/UI_SPEC.md` § Grouping.
 - Re-renders on each `stacks` snapshot. A live `deploying` event refreshes only
   the affected row (an open panel survives); the next snapshot settles it.
 
 ### Row interactions (parity with the deploys view)
 
-- **Inline secondary actions.** An enabled row's secondary actions sit inline in
-  the stack cell, beside the cross-view **jump** and the **app-link**: the
-  **container-logs** icon (ADR-0037) always, the **deploy-hooks** badge
-  (ADR-0038) only when the stack declares hooks. Each keeps its own handler — the
-  logs icon opens the log panel, the hooks badge the bound hooks panel. Earlier
-  these folded behind a `⋯` overflow menu (as the deploy row still does), but on
-  the roster the row-body click already opens the health + history panel, so the
-  menu usually wrapped a single action (logs) — an extra click for no density
-  gain. No **Deploy history** item — the row-body click (below) owns it. Disabled
-  rows have no secondary actions; peer rows are read-only (logs reachable only via
-  the expanded containers panel). The running-hook pulse rides the inline badge.
+- **No inline actions.** A row is one tap target; logs, app link, hooks and the
+  cross-view jump are in the stack's detail. The one exception is the logs button
+  of a running hook's phase, the way to the live hook output.
 - **Click a row → containers + deploy history.** Expanding a stack stacks two
   bound panels below the row as one accent card: the **containers** panel first
   (the stack's live health/services, `createHealthPanel`, from the `health`
@@ -275,7 +275,7 @@ the `upcoming` list arrives.
 - `internal/roster`: table tests — merge/sort, never-deployed (no record),
   disabled ordering + parking, empty set.
 - The Version column has its own coverage: `internal/health` (the image reaches
-  the snapshot), the `app-helpers` unit layer (`rosterVersion` picks the lead) and
+  the snapshot), the `app-helpers` unit layer (`rosterVersion` picks the service) and
   Playwright Maske AK (`uak-service-versions.spec.ts`).
 - Frontend: Playwright Maske R (`ur-roster.spec.ts`) — view switch + deployed/
   disabled rows + aligned column header (UR1), click-a-row → containers +
@@ -283,8 +283,7 @@ the `upcoming` list arrives.
   time-mode toggle (UR5), and the state chips (UR8–UR13, UR24). Behaviour-only; the "never deployed" state is covered
   by the roster unit test (in
   discovery mode the first sync deploys every stack, so it isn't
-  deterministically seedable in e2e) and shares its `.roster-flag` rendering
-  with the disabled row.
+  deterministically seedable in e2e).
 - The header switcher gained a third control, so the full-page `ud-chrome`
   baselines (`theme-dark`, `theme-light`, `mobile-layout`) were regenerated for
   it; the roster's own view is not snapshotted (behaviour-only) and the

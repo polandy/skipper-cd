@@ -54,8 +54,8 @@ for (const scheme of ['dark', 'light'] as const) {
   });
 }
 
-// UBI2 — at 820 px a long version tag ellipsizes inside its chip; the "+n" counter keeps its width and stays on the row.
-test('UBI2: the version chip shrinks, the +n counter does not, at 820 px', async ({ page, skipper }) => {
+// UBI2 — at 820 px a long version tag stays readable on line two; the "+n" counter keeps its width and nothing overlaps.
+test('UBI2: the long version stays readable on line two at 820 px', async ({ page, skipper }) => {
   await page.setViewportSize({ width: 820, height: 900 });
   await openStacks(page, skipper.baseURL);
 
@@ -75,12 +75,13 @@ test('UBI2: the version chip shrinks, the +n counter does not, at 820 px', async
         chipClearsCount: chip.right <= countBox.left,
         countInsideCell: countBox.right <= cellBox.right + 0.5,
         countKeepsWidth: count.clientWidth > 0 && count.scrollWidth <= count.clientWidth,
-        tagEllipsized: cur.scrollWidth > cur.clientWidth,
+        tagReadable: cur.scrollWidth <= cur.clientWidth,
+        clearOfTime: cellBox.right <= c.parentElement!.querySelector('.roster-when')!.getBoundingClientRect().left,
       };
     });
   await expect
     .poll(layout)
-    .toEqual({ chipClearsCount: true, countInsideCell: true, countKeepsWidth: true, tagEllipsized: true });
+    .toEqual({ chipClearsCount: true, countInsideCell: true, countKeepsWidth: true, tagReadable: true, clearOfTime: true });
 
   await visualSnapshot(page.locator('[data-testid="roster-row"][data-stack="immich"]'), 'tablet-version-chip.png');
 });
@@ -379,4 +380,35 @@ test.describe('design-system notices', () => {
       expect(await noticeState(page)).toEqual({ active: 'none', visible: [] });
     });
   });
+});
+
+// UBI11 — a fractional heading would move every row below it off the pixel grid.
+test('UBI11: a Stacks group heading is 27 px tall, and whole pixels when its note wraps', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  const note = page.locator('[data-testid="roster-group-head"][data-group="host-b"] .roster-group-note');
+  // Headings are found and measured in one in-page step: a peers snapshot rebuilds them, and a detached one measures 0.
+  const heights = () =>
+    page.evaluate(() => [...document.querySelectorAll('.roster-group-head')].map((e) => e.getBoundingClientRect().height));
+  for (const width of [390, 820, 1194]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const by of ['state', 'host']) {
+      await page.getByTestId('roster-group').selectOption(by);
+      await expect(note).toHaveCount(by === 'host' ? 1 : 0);
+      expect(await heights(), `${by} ${width}px`).toEqual([27, 27]);
+    }
+  }
+
+  // A note too long for the line wraps.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { oneLine, wrapped, noteLine } = await page.evaluate(() => {
+    const el = document.querySelector('.roster-group-head[data-group="host-b"] .roster-group-note')!;
+    const height = () => el.parentElement!.getBoundingClientRect().height;
+    const before = height();
+    el.textContent = 'last seen a long time ago, '.repeat(4);
+    return { oneLine: before, wrapped: height(), noteLine: getComputedStyle(el).lineHeight };
+  });
+  expect(wrapped).toBeGreaterThan(oneLine + 20);
+  expect(wrapped).toBe(Math.round(wrapped));
+  // Two lines of 16.5 px would add up to a whole number too.
+  expect(noteLine).toBe('18px');
 });

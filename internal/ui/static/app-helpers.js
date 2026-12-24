@@ -248,7 +248,7 @@ function rosterVersion(stack, services, updates) {
   ) {
     return null;
   }
-  const pick = updatedService(stack, all, updates) || leadService(stack, all);
+  const pick = updatedService(all, updates) || leadService(stack, all);
   return {
     service: pick ? pick.name : '',
     image: pick ? pick.image : '',
@@ -256,23 +256,78 @@ function rosterVersion(stack, services, updates) {
   };
 }
 
-// An applicable update or rebuild outranks a major-only one; then the lead, else the shortest name (as in leadService).
-function updatedService(stack, services, updates) {
-  if (!updates) return null;
-  const marked = services.filter(function (s) {
-    return s.image && updates[s.name];
+// updateFacts splits an update into the applicable tag and the major beyond it; an older peer sends latest without a level.
+function updateFacts(upd) {
+  const u = upd || {};
+  if (!u.level) return { near: u.latest || '', level: '', major: '', rebuilt: !!u.rebuilt };
+  return {
+    near: u.in_major || '',
+    level: u.in_major ? u.level : '',
+    major: u.latest === u.in_major ? '' : u.latest,
+    rebuilt: !!u.rebuilt,
+  };
+}
+
+// The Stacks Update cell's order: patch, minor, a level-less near update, rebuild, major.
+const UPDATE_RANK = Object.freeze({ patch: 0, minor: 1, near: 2, rebuilt: 3, major: 4 });
+
+// One service's update in words; null when nothing is on offer.
+function serviceUpdate(upd) {
+  const { near, level, major, rebuilt } = updateFacts(upd);
+  const found = [];
+  if (near) {
+    const rank = level ? UPDATE_RANK[level] : UPDATE_RANK.near;
+    found.push({ rank: rank, level: level, text: level ? level + ' ' + near : near });
+  } else if (rebuilt) {
+    found.push({ rank: UPDATE_RANK.rebuilt, level: 'rebuilt', text: 'rebuilt' });
+  }
+  if (major) found.push({ rank: UPDATE_RANK.major, level: 'major', text: 'major ' + major });
+  if (!found.length) return null;
+  const all = found.map(function (f) {
+    return f.text;
   });
-  if (!marked.length) return null;
-  const applicable = marked.filter(function (s) {
-    const u = updates[s.name];
-    return !u.level || !!u.in_major || !!u.rebuilt;
+  return Object.assign({}, found[0], { all: all.join(', ') });
+}
+
+// Services with an update: nearest first, then by name.
+function rankedUpdates(updates) {
+  return Object.keys(updates || {})
+    .map(function (name) {
+      const u = serviceUpdate(updates[name]);
+      return u && Object.assign({ service: name }, u);
+    })
+    .filter(Boolean)
+    .sort(function (a, b) {
+      return a.rank - b.rank || a.service.localeCompare(b.service);
+    });
+}
+
+// The update a stack's row names; title lists every service with its update. null without one.
+function stackUpdate(updates) {
+  const ranked = rankedUpdates(updates);
+  if (!ranked.length) return null;
+  const title = ranked
+    .slice()
+    .sort(function (a, b) {
+      return a.service.localeCompare(b.service);
+    })
+    .map(function (u) {
+      return u.service + ': ' + u.all;
+    });
+  const top = ranked[0];
+  return { service: top.service, level: top.level, text: top.text, title: title.join('\n') };
+}
+
+// The service the Update cell names, so the Version cell beside it speaks of the same one; null when none runs an image.
+function updatedService(services, updates) {
+  let found = null;
+  rankedUpdates(updates).some(function (u) {
+    found = services.find(function (s) {
+      return s.name === u.service && s.image;
+    });
+    return !!found;
   });
-  const best = applicable.length ? applicable : marked;
-  const lead = leadService(stack, services);
-  if (lead && best.indexOf(lead) !== -1) return lead;
-  return best.slice().sort(function (a, b) {
-    return a.name.length - b.name.length || a.name.localeCompare(b.name);
-  })[0];
+  return found || null;
 }
 
 function leadService(stack, services) {
@@ -532,6 +587,8 @@ function filterEmptyText(query, chips) {
 
 // The phone breakpoint; keep in step with the 700px media queries in app.css.
 const PHONE_QUERY = '(max-width: 700px)';
+// Below the Stacks table's width; 1000px itself belongs to the table.
+const NARROW_QUERY = '(max-width: 999.98px)';
 
 // The icon registry (K18): inner SVG content on a 24×24 grid, named <group>-<meaning>; the two worst terminal states share the warning triangle by design (T3.14).
 const ICONS = Object.freeze({
@@ -1638,7 +1695,7 @@ function rosterAttentionRank(entry, stateOf) {
   return stateOf(entry).rank;
 }
 
-// Own rows: ranked at a full render and on first current health only; peer rows also on each peers refresh, unless a peer panel is open.
+// The order of 'trouble first'; when it is applied is layoutRows' business.
 function rosterOrdered(rosterSnap, stateOf) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return (
@@ -1675,6 +1732,111 @@ function rosterSorted(entries, stateOf, sort) {
       (sort === 'deployed' ? lastDeployMs(b) - lastDeployMs(a) : 0) ||
       compareStackNames(a, b)
     );
+  });
+}
+
+const ROSTER_STATE_GROUPS = Object.freeze([
+  { key: 'need', title: 'Needs you', tone: 'bad', cats: ['need'] },
+  { key: 'wait', title: 'Waiting', tone: 'warn', cats: ['wait'] },
+  { key: 'healthy', title: 'Healthy', tone: 'ok', cats: ['ok', 'look'] },
+  { key: 'idle', title: 'Parked or not deployed yet', tone: 'off', cats: ['idle'] },
+  { key: 'stale', title: 'Last known', tone: 'muted', cats: ['stale'] },
+]);
+
+// The own host's name is empty on a single-host instance, so it is told by `self`.
+function sameRosterHost(host, row) {
+  return host.self ? row.self : !row.self && host.name === row.host;
+}
+
+// Rows of a host not in hostsMeta are left out; equal rows keep the order this host, then the peers as configured.
+function sortedRosterRows(rows, sort, hostsMeta) {
+  const place = function (row) {
+    return hostsMeta.findIndex(function (h) {
+      return sameRosterHost(h, row);
+    });
+  };
+  const byEntry = new Map(
+    rows
+      .filter(function (row) {
+        return place(row) !== -1;
+      })
+      .sort(function (a, b) {
+        return place(a) - place(b);
+      })
+      .map(function (row) {
+        return [row.entry, row];
+      }),
+  );
+  const stateOf = function (entry) {
+    return byEntry.get(entry).state;
+  };
+  return rosterSorted(Array.from(byEntry.keys()), stateOf, sort).map(function (entry) {
+    return byEntry.get(entry);
+  });
+}
+
+function hostGroupNote(host, lost, rows) {
+  if (lost) {
+    return 'not reachable' + (host.last_seen ? ', last known ' + formatTime(host.last_seen) : '');
+  }
+  const count = function (cat) {
+    return rows.filter(function (r) {
+      return r.state.cat === cat;
+    }).length;
+  };
+  const need = count('need');
+  const wait = count('wait');
+  const parts = [];
+  if (need) parts.push(need === 1 ? '1 needs you' : need + ' need you');
+  if (wait) parts.push(wait + ' waiting');
+  if (parts.length) return parts.join(', ');
+  const watched = rows.filter(function (r) {
+    return r.state.cat !== 'idle';
+  });
+  const healthy = watched.every(function (r) {
+    return r.state.word === 'healthy';
+  });
+  return watched.length && healthy ? 'all healthy' : '';
+}
+
+function rosterHostGroups(rows, hostsMeta) {
+  const groups = [];
+  hostsMeta.forEach(function (h) {
+    const own = rows.filter(function (r) {
+      return sameRosterHost(h, r);
+    });
+    const lost = !h.self && (!h.reachable || h.stale);
+    if (!own.length && !lost) return;
+    groups.push({
+      key: h.name,
+      title: h.name || 'This host',
+      note: hostGroupNote(h, lost, own),
+      tone: hostReachability(h).dot,
+      rows: own,
+    });
+  });
+  return groups;
+}
+
+// rows: {host, self, entry, state}; the groups come in display order, an untitled one for 'none'.
+function rosterGroups(rows, groupBy, sort, hostsMeta) {
+  const sorted = sortedRosterRows(rows, sort, hostsMeta);
+  if (groupBy === 'host') return rosterHostGroups(sorted, hostsMeta);
+  if (groupBy === 'none') {
+    return sorted.length ? [{ key: 'all', title: '', note: '', tone: '', rows: sorted }] : [];
+  }
+  return ROSTER_STATE_GROUPS.map(function (g) {
+    return {
+      key: g.key,
+      title: g.title,
+      note: '',
+      tone: g.tone,
+      rows: sorted.filter(function (r) {
+        return g.cats.indexOf(r.state.cat) !== -1;
+      }),
+    };
+  }).filter(function (g) {
+    return g.rows.length;
   });
 }
 
@@ -2735,6 +2897,108 @@ function activeNotice(due) {
   );
 }
 
+const DEVIATION_WORDS = Object.freeze({
+  image: 'other image',
+  build: 'same tag, other build',
+  settings: 'other settings',
+  limits: 'limits changed',
+  networks: 'networks changed',
+  missing: 'missing',
+  extra: 'not in the deploy',
+  count: 'other number',
+});
+
+const COMPARE_TONES = Object.freeze({
+  same: 'ok',
+  waiting: 'warn',
+  different: 'accent',
+  'last known': 'muted',
+});
+
+// Words that explain themselves better than the compare word does.
+const COMPARE_HINTS = Object.freeze({
+  deploying: 'Being deployed right now, not compared meanwhile.',
+  'never deployed': 'The next run deploys it.',
+  parked: 'Nothing is asked for, nothing runs.',
+  stopped: 'Nothing runs, so nothing is compared.',
+  'last known': 'This is what its host reported last.',
+});
+
+// A lost or parked stack has nothing pending to speak of, whatever it still differs in.
+function compareHint(state, canDiff) {
+  if (canDiff && state.compare === 'different') return 'Changed on the host.';
+  if (canDiff && state.compare === 'waiting') return 'Not applied yet.';
+  if (COMPARE_HINTS[state.word]) return COMPARE_HINTS[state.word];
+  if (state.compare === 'waiting') return 'The last deploy did not bring it live.';
+  return 'Nothing differs.';
+}
+
+const BUILD_SEPARATOR = ', build ';
+
+// An empty `new` is a removed service: Git asks for no version of it.
+function askedVersion(entry, service, running) {
+  const bySvc = function (i) {
+    return i.service === service;
+  };
+  const change = ((entry.pending_change && entry.pending_change.image_changes) || []).find(bySvc);
+  if (change) return shortImageTag(change.new);
+  const moved = ((entry.deviation && entry.deviation.items) || []).find(function (i) {
+    return bySvc(i) && (i.kind === 'image' || i.kind === 'build');
+  });
+  // A `build` item reads "<image>, build <id>" (internal/deviation).
+  return moved ? shortImageTag(moved.deployed.split(BUILD_SEPARATOR)[0]) : running;
+}
+
+// A changed service that is not running (`missing`) still counts into the total.
+function changedNote(entry, services) {
+  const names = new Set(
+    services.concat(entry.deviation.items).map(function (s) {
+      return s.name || s.service;
+    }),
+  );
+  return deviationServices(entry) + ' of ' + names.size + ' changed on the host';
+}
+
+function runningSide(entry, health) {
+  const services = (health && health.services) || [];
+  const n = services.length;
+  if (!n || stateHealth(health) === HEALTH.STOPPED)
+    return { version: '', more: 0, note: 'nothing' };
+  let note = n === 1 ? '1 container' : n + ' containers';
+  if (hasDeviation(entry)) note = changedNote(entry, services);
+  return { version: shortImageTag(services[0].image), more: n - 1, note: note };
+}
+
+function askedSide(entry, word, services) {
+  const lead = services[0] || { name: '', image: '' };
+  const commit =
+    (entry.held && entry.held.commit) ||
+    (entry.pending_change && entry.pending_change.commit) ||
+    entry.last_commit;
+  const version = askedVersion(entry, lead.name, shortImageTag(lead.image));
+  let note = '';
+  if (word === 'parked') note = 'nothing: parked in Git';
+  else if (word === 'never deployed') note = 'this stack, not deployed yet';
+  else if (!commit && !version) note = 'nothing yet';
+  const more = Math.max(services.length - 1, 0);
+  return { version: version, more: more, sha: shortSHA(commit), note: note };
+}
+
+// Git against what runs; c is stackState's input, state its result.
+function gitRunningFact(c, state) {
+  const entry = c.entry;
+  const services = (c.health && c.health.services) || [];
+  const canDiff = hasDeviation(entry) || !!entry.pending_change;
+  return {
+    word: state.compare,
+    tone: COMPARE_TONES[state.compare],
+    git: askedSide(entry, state.word, services),
+    runs: runningSide(entry, c.health),
+    hint: compareHint(state, canDiff),
+    canDiff: canDiff,
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
@@ -2753,6 +3017,8 @@ if (typeof module !== 'undefined' && module.exports) {
     fullTime,
     timeLabelPair,
     rosterLastDeploy,
+    updateFacts,
+    stackUpdate,
     STATUS,
     DETAIL_VIEW,
     DETAIL_TAB,
@@ -2806,6 +3072,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterNoMatch,
     statusIcon,
     PHONE_QUERY,
+    NARROW_QUERY,
     ICONS,
     iconHTML,
     auditStatusLabel,
@@ -2838,10 +3105,13 @@ if (typeof module !== 'undefined' && module.exports) {
     stackState,
     stackStory,
     deviationServices,
+    DEVIATION_WORDS,
+    gitRunningFact,
     rosterAttentionRank,
     rosterOrdered,
     rosterMatchesQuery,
     rosterSorted,
+    rosterGroups,
     resolvePeerView,
     resolveHealthMap,
     resolveHealthwatchMap,

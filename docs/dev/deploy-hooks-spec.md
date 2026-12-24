@@ -28,11 +28,17 @@ stacks:
   - name: paperless
     hooks:
       pre_deploy:
-        - "docker exec paperless-db pg_dump -U paperless | zstd > /backup/paperless-$(date +%F-%H%M).sql.zst"
+        - "sh /etc/skipper/pre-deploy-backup.sh postgres paperless-db paperless paperless /backup"
       post_deploy:
         - "curl -fsS http://localhost:8000/api/health/"
-      timeout_seconds: 120   # optional; per-hook, capped by command_timeout_seconds
+      timeout_seconds: 270   # optional; per-hook, capped by command_timeout_seconds
 ```
+
+The user docs ship that script (`docs/user/assets/pre-deploy-backup.sh`,
+checked by `make check-backup-hook`). Its postgres form takes the database as an
+argument and never guesses it. It skips a container or volume it cannot find only
+while the stack has no container at all (matched by the compose `working_dir`
+label), so a wrong name fails the hook and a first deploy still passes.
 
 - Each entry is a shell command line run via `sh -c` **through
   `command.Runner`** — so hooks get the log pipeline (ADR-0013), the timeout

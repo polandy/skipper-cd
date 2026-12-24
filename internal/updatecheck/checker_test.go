@@ -920,6 +920,24 @@ func TestCheck_ReportsTagHiddenByRule(t *testing.T) {
 	}
 }
 
+func TestCheck_ReportsTagHiddenByCap(t *testing.T) {
+	const ref = "postgres:16.4"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"16.4", "16.6", "17.2"}}}
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Candidates = dropTag("17.2")
+	cfg.HiddenBy = func(_, _, _ string) (rule, limit string) { return "max", "<17" }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got, want := c.Snapshot().Hidden["db"]["postgres"], (HiddenUpdate{Tag: "17.2", Rule: "max", Limit: "<17"}); got != want {
+		t.Errorf("hidden = %+v, want %+v", got, want)
+	}
+	if got := c.Snapshot().Stacks["db"]["postgres"].InMajor; got != "16.6" {
+		t.Errorf("in_major = %q, want 16.6", got)
+	}
+}
+
 func TestCheck_HiddenTagIsReportedWithoutAnUpdate(t *testing.T) {
 	cfg := hiddenConfig("0.9.0", "1.0.0")
 	cfg.Candidates = dropTag("1.0.0")
@@ -1048,5 +1066,99 @@ func TestCheck_NoHiddenWithoutHook(t *testing.T) {
 	}
 	if s := string(b); !strings.Contains(s, "0.11.2") || strings.Contains(s, "hidden") {
 		t.Errorf("snapshot = %s, want the update and no hidden key", s)
+	}
+}
+
+func TestCheck_UpdateCarriesReleaseNotes(t *testing.T) {
+	cfg := hiddenConfig("0.9.0", "0.11.2", "1.0.0")
+	var calls []string
+	cfg.ReleaseNotes = func(_ context.Context, ref, tag string) string {
+		calls = append(calls, ref+" "+tag)
+		return "https://example.com/" + tag
+	}
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got := c.Snapshot().Stacks["web"]["app"].ReleaseNotes; got != "https://example.com/0.11.2" {
+		t.Errorf("release notes = %q, want the link of 0.11.2", got)
+	}
+	if !slices.Equal(calls, []string{"app:0.9.0 0.11.2"}) {
+		t.Errorf("hook calls = %v, want exactly one for 0.11.2", calls)
+	}
+}
+
+func TestCheck_NoReleaseNotesHook(t *testing.T) {
+	c := New(hiddenConfig("0.9.0", "0.11.2"))
+
+	c.RunOnce(context.Background())
+
+	b, err := json.Marshal(c.Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); !strings.Contains(s, "0.11.2") || strings.Contains(s, "release_notes") {
+		t.Errorf("snapshot = %s, want the update and no release_notes key", s)
+	}
+}
+
+func TestCheck_RebuildGetsNoReleaseNotes(t *testing.T) {
+	const ref = "app:latest@40c2d6f1d8f0"
+	reg := &fakeRegistry{digests: map[string]string{ref: "sha256:new"}}
+	inspect := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `["app@sha256:old"]`}}
+	cfg := testConfig(map[string]map[string]string{"web": {"app": ref}}, reg, inspect)
+	calls := 0
+	cfg.ReleaseNotes = func(context.Context, string, string) string { calls++; return "https://example.com" }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got := c.Snapshot().Stacks["web"]["app"]; !got.Rebuilt || got.ReleaseNotes != "" {
+		t.Errorf("update = %+v, want a rebuild without a link", got)
+	}
+	if calls != 0 {
+		t.Errorf("hook calls = %d, want none", calls)
+	}
+}
+
+func TestCheck_ReleaseNotesStayWithTheLastGoodCheckAndAlertNothing(t *testing.T) {
+	const ref = "app:0.9.0"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"0.9.0", "0.11.2"}}}
+	cfg := testConfig(map[string]map[string]string{"web": {"app": ref}}, reg, &fakeInspector{})
+	cfg.Outputter = nil
+	link, calls, alerts := "https://example.com/first", 0, 0
+	cfg.ReleaseNotes = func(context.Context, string, string) string { calls++; return link }
+	cfg.Notify = func(Alert) { alerts++ }
+	c := New(cfg)
+	c.RunOnce(context.Background())
+
+	link = "https://example.com/second"
+	c.RunOnce(context.Background())
+	reg.err = errors.New("registry down")
+	c.RunOnce(context.Background())
+
+	if got := c.Snapshot().Stacks["web"]["app"].ReleaseNotes; got != "https://example.com/second" {
+		t.Errorf("release notes = %q, want the last good check's link", got)
+	}
+	if calls != 2 || alerts != 1 {
+		t.Errorf("hook calls = %d, alerts = %d; want 2 and 1", calls, alerts)
+	}
+}
+
+func TestCheck_FreshTagsBesideAFailedDigestCarryReleaseNotes(t *testing.T) {
+	const ref = "app:1.0.0@sha256:local"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"1.0.0", "2.0.0"}}} // no digest: that question fails
+	cfg := testConfig(map[string]map[string]string{"web": {"app": ref}}, reg, &fakeInspector{})
+	cfg.ReleaseNotes = func(_ context.Context, _, tag string) string { return "https://example.com/" + tag }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	snap := c.Snapshot()
+	if _, failed := snap.Failed["web"]["app"]; !failed {
+		t.Fatalf("failed = %v, want the digest question recorded", snap.Failed)
+	}
+	if got := snap.Stacks["web"]["app"].ReleaseNotes; got != "https://example.com/2.0.0" {
+		t.Errorf("release notes = %q, want the link of 2.0.0", got)
 	}
 }

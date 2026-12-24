@@ -1454,14 +1454,14 @@ test('rosterVersion — the lead keeps the cell when the lead itself has the upd
   );
 });
 
-test('rosterVersion — shortest name wins among several updated non-lead services', () => {
+test('rosterVersion — among updates of the same size the first service by name wins', () => {
   const services = [
     { name: 'broker', image: 'nats:2.10' },
     { name: 'db', image: 'postgres:17' },
   ];
   assert.deepEqual(
     h.rosterVersion('platform', services, { broker: { latest: '2.11' }, db: { latest: '18' } }),
-    { service: 'db', image: 'postgres:17', more: 1 },
+    { service: 'broker', image: 'nats:2.10', more: 1 },
   );
 });
 
@@ -1476,7 +1476,7 @@ test('rosterVersion — an applicable update or a rebuild outranks a major-only 
   assert.equal(shown({ latest: '17.2', level: 'major', rebuilt: true }), 'db');
   // An older peer sends no level: its update counts as applicable.
   assert.equal(shown({ latest: '16.6' }), 'db');
-  assert.equal(shown({ latest: '17.2', level: 'major' }), 'gitea');
+  assert.equal(shown({ latest: '17.2', level: 'major' }), 'db');
 });
 
 test('rosterVersion — an update for a service the stack no longer runs falls back to the lead', () => {
@@ -1486,6 +1486,19 @@ test('rosterVersion — an update for a service the stack no longer runs falls b
     image: 'gitea/gitea:1.23.5',
     more: 0,
   });
+});
+
+test('stackUpdate picks the nearest update of a stack, and is null without one', () => {
+  const patch = { latest: '1.4.3', in_major: '1.4.3', level: 'patch' };
+  assert.deepEqual(h.stackUpdate({ b: patch, a: { rebuilt: true } }), {
+    service: 'b',
+    level: 'patch',
+    text: 'patch 1.4.3',
+    title: 'a: rebuilt\nb: patch 1.4.3',
+  });
+  assert.equal(h.stackUpdate({}), null);
+  assert.equal(h.stackUpdate(undefined), null);
+  assert.equal(h.stackUpdate({ web: {} }), null);
 });
 
 test('stackHasUpdate is true only for a non-empty update map', () => {
@@ -4285,4 +4298,406 @@ describe('stackStory', () => {
     assert.equal(h.deviationServices({ deviation: deviates('db', 'db') }), 1);
     assert.equal(h.deviationServices({ deviation: deviates(...ten) }), 10);
   });
+});
+
+describe('gitRunningFact', () => {
+  const sha = (c) => c.repeat(40);
+  const app = { name: 'app', image: 'ghcr.io/x/app:1.22.3' };
+  const three = [app, { name: 'db', image: 'postgres:16' }, { name: 'redis', image: 'redis:7' }];
+  const base = { name: 'web', last_status: 'success', last_commit: sha('a') };
+  const fact = (entry, c) => {
+    const input = {
+      entry,
+      health: { status: 'healthy', services: [app] },
+      autosyncOn: true,
+      nowMs: NOW,
+      ...c,
+    };
+    return h.gitRunningFact(input, h.stackState(input, testFmt));
+  };
+  const git = (extra) => ({ version: '1.22.3', more: 0, sha: 'aaaaaaa', note: '', ...extra });
+  const runs = (extra) => ({ version: '1.22.3', more: 0, note: '1 container', ...extra });
+  const want = (word, tone, hint, extra) => ({
+    word,
+    tone,
+    git: git(),
+    runs: runs(),
+    hint,
+    canDiff: false,
+    ...extra,
+  });
+  const item = (service, kind = 'image') => ({
+    service,
+    kind,
+    deployed: 'ghcr.io/x/app:1.22.2',
+    running: 'ghcr.io/x/app:1.22.3',
+  });
+  const pending = (changes) => ({ kind: 'paused', commit: sha('b'), image_changes: changes });
+  const bump = [{ service: 'app', old: 'ghcr.io/x/app:1.22.3', new: 'ghcr.io/x/app:1.23.0' }];
+
+  test('healthy and same', () => {
+    assert.deepStrictEqual(fact(base), want('same', 'ok', 'Nothing differs.'));
+  });
+
+  test('paused with a pending change: what the change asks for', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, pending_change: pending(bump) }, { autosyncOn: false }),
+      want('waiting', 'warn', 'Not applied yet.', {
+        git: git({ version: '1.23.0', sha: 'bbbbbbb' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('a removed lead service asks for no version', () => {
+    const gone = [{ service: 'app', old: 'ghcr.io/x/app:1.22.3', new: '' }];
+    assert.deepStrictEqual(
+      fact({ ...base, pending_change: pending(gone) }).git,
+      git({ version: '', sha: 'bbbbbbb' }),
+    );
+  });
+
+  test('held: the commit of the held change', () => {
+    const held = { status: 'failed', since: ago(1), commit: sha('c') };
+    assert.deepStrictEqual(
+      fact({ ...base, last_status: 'failed', held, pending_change: pending([]) }),
+      want('waiting', 'warn', 'Not applied yet.', {
+        git: git({ sha: 'ccccccc' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('held without a commit falls back to the pending one', () => {
+    const held = { status: 'failed', since: ago(1) };
+    assert.equal(fact({ ...base, held, pending_change: pending([]) }).git.sha, 'bbbbbbb');
+  });
+
+  for (const kind of ['image', 'build']) {
+    test(`a deviation of kind ${kind} on the lead: Git asks for the deployed version`, () => {
+      assert.deepStrictEqual(
+        fact({ ...base, deviation: { items: [item('app', kind)] } }),
+        want('different', 'accent', 'Changed on the host.', {
+          git: git({ version: '1.22.2' }),
+          runs: runs({ note: '1 of 1 changed on the host' }),
+          canDiff: true,
+        }),
+      );
+    });
+  }
+
+  test('a deviation on another service only keeps the lead version', () => {
+    assert.deepStrictEqual(
+      fact(
+        { ...base, deviation: { items: [item('db')] } },
+        { health: { status: 'healthy', services: three } },
+      ),
+      want('different', 'accent', 'Changed on the host.', {
+        git: git({ more: 2 }),
+        runs: runs({ more: 2, note: '1 of 3 changed on the host' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('a changed service that is not running counts into the total', () => {
+    const items = [item('db', 'missing'), item('redis', 'missing')];
+    assert.equal(fact({ ...base, deviation: { items } }).runs.note, '2 of 3 changed on the host');
+  });
+
+  test('deviation and pending change together are different', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, deviation: { items: [item('app')] }, pending_change: pending(bump) }),
+      want('different', 'accent', 'Changed on the host.', {
+        git: git({ version: '1.23.0', sha: 'bbbbbbb' }),
+        runs: runs({ note: '1 of 1 changed on the host' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('deploying', () => {
+    assert.deepStrictEqual(
+      fact(base, { deploying: true }),
+      want('waiting', 'warn', 'Being deployed right now, not compared meanwhile.'),
+    );
+  });
+
+  test('never deployed', () => {
+    assert.deepStrictEqual(
+      fact({ name: 'web' }, { health: null }),
+      want('waiting', 'warn', 'The next run deploys it.', {
+        git: { version: '', more: 0, sha: '', note: 'this stack, not deployed yet' },
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('parked', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, disabled: true }, { health: null }),
+      want('same', 'ok', 'Nothing is asked for, nothing runs.', {
+        git: git({ version: '', note: 'nothing: parked in Git' }),
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('stopped: no version and no count is claimed as running', () => {
+    assert.deepStrictEqual(
+      fact(base, { health: { status: 'stopped', services: [app] } }),
+      want('same', 'ok', 'Nothing runs, so nothing is compared.', {
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('a resting on-demand stack counts as running', () => {
+    const health = { status: 'stopped', services: [{ ...app, on_demand: true }] };
+    assert.deepStrictEqual(fact(base, { health }).runs, runs());
+  });
+
+  for (const [name, ref, shown] of [
+    ['tagged', 'ghcr.io/x/app:1.22.2', '1.22.2'],
+    ['untagged', 'ghcr.io/x/app', 'ghcr.io/x/app'],
+  ]) {
+    test(`a build deviation on a ${name} image: Git asks for no image ID`, () => {
+      const deviation = {
+        items: [{ ...item('app', 'build'), deployed: `${ref}, build 0123456789ab` }],
+      };
+      assert.equal(fact({ ...base, deviation }).git.version, shown);
+    });
+  }
+
+  test('a lost host with a deviation says what the host reported', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, deviation: { items: [item('app')] } }, { hostLost: true }),
+      want('last known', 'muted', 'This is what its host reported last.', {
+        git: git({ version: '1.22.2' }),
+        runs: runs({ note: '1 of 1 changed on the host' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('a parked stack with a deviation has nothing to apply', () => {
+    const entry = { ...base, disabled: true, deviation: { items: [item('app')] } };
+    assert.equal(fact(entry).hint, 'Nothing is asked for, nothing runs.');
+  });
+
+  test('last known', () => {
+    assert.deepStrictEqual(
+      fact(base, { hostLost: true }),
+      want('last known', 'muted', 'This is what its host reported last.'),
+    );
+  });
+
+  test('last deploy failed without a hold', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, last_status: 'failed' }),
+      want('waiting', 'warn', 'The last deploy did not bring it live.'),
+    );
+  });
+
+  test('no health', () => {
+    assert.deepStrictEqual(
+      fact(base, { health: null }),
+      want('same', 'ok', 'Nothing differs.', {
+        git: git({ version: '' }),
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+  });
+
+  test('neither a commit nor a version: nothing yet', () => {
+    assert.equal(
+      fact({ name: 'web', last_status: 'success' }, { health: null }).git.note,
+      'nothing yet',
+    );
+  });
+
+  test('several containers without a deviation', () => {
+    const c = { health: { status: 'healthy', services: three } };
+    assert.equal(fact(base, c).runs.note, '3 containers');
+  });
+
+  test('empty new fields read like an entry without them', () => {
+    assert.deepStrictEqual(fact({ ...base, deviation: { items: [] } }), fact(base));
+  });
+});
+
+test('DEVIATION_WORDS has exactly the eight kinds', () => {
+  assert.ok(Object.isFrozen(h.DEVIATION_WORDS));
+  assert.deepStrictEqual(h.DEVIATION_WORDS, {
+    image: 'other image',
+    build: 'same tag, other build',
+    settings: 'other settings',
+    limits: 'limits changed',
+    networks: 'networks changed',
+    missing: 'missing',
+    extra: 'not in the deploy',
+    count: 'other number',
+  });
+});
+
+const groupRow = (name, cat, host = 'host-a', extra = {}) => ({
+  host,
+  self: host === 'host-a',
+  entry: { name, ...extra },
+  state: {
+    cat,
+    word: cat === 'ok' || cat === 'look' ? 'healthy' : cat,
+    rank: ['need', 'wait', 'look', 'ok', 'idle', 'stale'].indexOf(cat),
+  },
+});
+const groupHost = (name, extra = {}) => ({
+  name,
+  self: name === 'host-a',
+  reachable: true,
+  stale: false,
+  ...extra,
+});
+const groupView = (groups) =>
+  groups.map((g) => [
+    g.key,
+    g.title,
+    g.note,
+    g.tone,
+    g.rows.map((r) => r.host + '/' + r.entry.name),
+  ]);
+const TWO_HOSTS = [groupHost('host-a'), groupHost('host-b')];
+
+test('rosterGroups by state orders the groups, drops empty ones and keeps look inside Healthy', () => {
+  const rows = [
+    groupRow('parked', 'idle'),
+    groupRow('fine', 'ok'),
+    groupRow('odd', 'look'),
+    groupRow('later', 'wait'),
+    groupRow('broken', 'need'),
+    groupRow('gone', 'stale', 'host-b'),
+  ];
+  assert.deepEqual(groupView(h.rosterGroups(rows, 'state', 'trouble', TWO_HOSTS)), [
+    ['need', 'Needs you', '', 'bad', ['host-a/broken']],
+    ['wait', 'Waiting', '', 'warn', ['host-a/later']],
+    ['healthy', 'Healthy', '', 'ok', ['host-a/odd', 'host-a/fine']],
+    ['idle', 'Parked or not deployed yet', '', 'off', ['host-a/parked']],
+    ['stale', 'Last known', '', 'muted', ['host-b/gone']],
+  ]);
+  assert.deepEqual(
+    h.rosterGroups([groupRow('fine', 'ok')], 'state', 'trouble', TWO_HOSTS).map((g) => g.key),
+    ['healthy'],
+  );
+});
+
+test('rosterGroups sorts inside a group across hosts, ties in host order', () => {
+  const rows = [
+    groupRow('b', 'ok', 'host-b'),
+    groupRow('a', 'ok', 'host-c'),
+    groupRow('a', 'ok', 'host-b'),
+    groupRow('c', 'ok'),
+    groupRow('a', 'ok'),
+  ];
+  const hosts = [...TWO_HOSTS, groupHost('host-c')];
+  assert.deepEqual(groupView(h.rosterGroups(rows, 'state', 'name', hosts))[0][4], [
+    'host-a/a',
+    'host-b/a',
+    'host-c/a',
+    'host-b/b',
+    'host-a/c',
+  ]);
+  assert.deepEqual(groupView(h.rosterGroups(rows, 'none', 'trouble', hosts))[0][4], [
+    'host-a/c',
+    'host-a/a',
+    'host-b/b',
+    'host-b/a',
+    'host-c/a',
+  ]);
+});
+
+test('rosterGroups leaves out rows of a host that is not selected', () => {
+  const rows = [groupRow('x', 'need', 'host-b'), groupRow('y', 'ok')];
+  for (const by of ['state', 'host', 'none']) {
+    assert.deepEqual(
+      h
+        .rosterGroups(rows, by, 'name', [groupHost('host-a')])
+        .flatMap((g) => g.rows.map((r) => r.entry.name)),
+      ['y'],
+      by,
+    );
+  }
+});
+
+test('rosterGroups falls back to state for an unknown choice', () => {
+  const rows = [groupRow('x', 'need')];
+  assert.deepEqual(
+    h.rosterGroups(rows, 'bogus', 'name', TWO_HOSTS).map((g) => g.key),
+    ['need'],
+  );
+});
+
+test('rosterGroups none is one untitled list, and nothing without rows', () => {
+  assert.deepEqual(groupView(h.rosterGroups([groupRow('x', 'ok')], 'none', 'name', TWO_HOSTS)), [
+    ['all', '', '', '', ['host-a/x']],
+  ]);
+  assert.deepEqual(h.rosterGroups([], 'none', 'name', TWO_HOSTS), []);
+  assert.deepEqual(h.rosterGroups([], 'state', 'name', TWO_HOSTS), []);
+});
+
+test('rosterGroups by host puts self first and says what each host needs', () => {
+  const rows = [
+    groupRow('p', 'ok', 'host-b'),
+    groupRow('x', 'need'),
+    groupRow('y', 'need'),
+    groupRow('z', 'wait'),
+    groupRow('i', 'idle', 'host-c'),
+    groupRow('w', 'wait', 'host-d'),
+    groupRow('n', 'need', 'host-e'),
+  ];
+  const hosts = [...TWO_HOSTS, groupHost('host-c'), groupHost('host-d'), groupHost('host-e')];
+  assert.deepEqual(
+    h.rosterGroups(rows, 'host', 'name', hosts).map((g) => [g.key, g.title, g.note, g.tone]),
+    [
+      ['host-a', 'host-a', '2 need you, 1 waiting', 'up'],
+      ['host-b', 'host-b', 'all healthy', 'up'],
+      ['host-c', 'host-c', '', 'up'],
+      ['host-d', 'host-d', '1 waiting', 'up'],
+      ['host-e', 'host-e', '1 needs you', 'up'],
+    ],
+  );
+});
+
+test('rosterGroups by host says all healthy only when every stack that is not idle is healthy', () => {
+  const unknown = { ...groupRow('u', 'ok'), state: { cat: 'ok', word: 'deployed', rank: 3 } };
+  const note = (rows) => h.rosterGroups(rows, 'host', 'name', [groupHost('host-a')])[0].note;
+  assert.equal(
+    note([groupRow('a', 'ok'), groupRow('b', 'look'), groupRow('p', 'idle')]),
+    'all healthy',
+  );
+  assert.equal(note([groupRow('a', 'ok'), unknown]), '');
+  assert.equal(note([unknown]), '');
+  assert.equal(note([groupRow('p', 'idle')]), '');
+});
+
+test('rosterGroups by host keeps a lost peer with its last-seen time, with or without rows', () => {
+  const seen = new Date(Date.now() - 2 * 86400000 - 1000).toISOString();
+  const hosts = [
+    groupHost('host-a'),
+    groupHost('host-b', { reachable: false, stale: true, last_seen: seen }),
+    groupHost('host-c', { reachable: false }),
+    groupHost('host-d'),
+  ];
+  const groups = h.rosterGroups([groupRow('x', 'stale', 'host-b')], 'host', 'name', hosts);
+  assert.deepEqual(groupView(groups), [
+    ['host-b', 'host-b', 'not reachable, last known 2d ago', 'stale', ['host-b/x']],
+    ['host-c', 'host-c', 'not reachable', 'down', []],
+  ]);
+});
+
+test('rosterGroups by host names a single host that has no name', () => {
+  const rows = [{ ...groupRow('x', 'ok'), host: '' }];
+  const groups = h.rosterGroups(rows, 'host', 'name', [{ name: '', self: true, reachable: true }]);
+  assert.deepEqual(
+    groups.map((g) => [g.title, g.rows.length]),
+    [['This host', 1]],
+  );
 });

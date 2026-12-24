@@ -2,6 +2,7 @@
 package updatecheck
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -29,6 +30,8 @@ type ServiceUpdate struct {
 	Level string `json:"level,omitempty"`
 	// Rebuilt reports the running tag points at a different digest upstream.
 	Rebuilt bool `json:"rebuilt,omitempty"`
+	// ReleaseNotes is the release page of the offered tag, when the running image names a known forge.
+	ReleaseNotes string `json:"release_notes,omitempty"`
 }
 
 // Snapshot is one completed run: per stack, only the services with an update (ADR-0054).
@@ -146,6 +149,8 @@ type Config struct {
 	Candidates func(stack, service string, tags []string) []string
 	// HiddenBy names the rule that removed tag for a service and the rule's value, if it has one; nil or an empty rule reports nothing.
 	HiddenBy func(stack, service, tag string) (rule, limit string)
+	// ReleaseNotes returns the release page of newTag for the image a service runs, "" when none can be built; nil switches it off. It must not pull.
+	ReleaseNotes func(ctx context.Context, runningRef, newTag string) string
 	// Notify receives each update's first appearance; nil disables. The Checker dedups.
 	Notify func(Alert)
 	// OnChange runs after every completed check; nil disables.
@@ -244,9 +249,13 @@ func (c *Checker) RunOnce(ctx context.Context) {
 					prev = lastCheck{ref: ref}
 				}
 				prev.upd = prev.despite(tags)
+				if tags != nil { // a fresh listing has no link yet
+					c.linkReleaseNotes(ctx, ref, prev.upd)
+				}
 				last[key] = prev
 				snap.addFailed(stack, service, prev.goodAt)
 			} else {
+				c.linkReleaseNotes(ctx, ref, upd)
 				last[key] = lastCheck{ref: ref, goodAt: &snap.CheckedAt, upd: upd}
 				if hidden != nil {
 					snap.addHidden(stack, service, *hidden)
@@ -396,6 +405,16 @@ func (c *Checker) hiddenUpdate(stack, service, running string, all, kept []strin
 		}
 	}
 	return nil
+}
+
+// linkReleaseNotes sets the release page of the tag upd offers first; a rebuild alone has none.
+func (c *Checker) linkReleaseNotes(ctx context.Context, ref string, upd *ServiceUpdate) {
+	if c.cfg.ReleaseNotes == nil || upd == nil {
+		return
+	}
+	if tag := cmp.Or(upd.InMajor, upd.Latest); tag != "" {
+		upd.ReleaseNotes = c.cfg.ReleaseNotes(ctx, ref, tag)
+	}
 }
 
 // localDigests returns the reference's own digest, else RepoDigests via inspect; ok=false when none exists.

@@ -107,8 +107,13 @@ update_check:
 
 Per-stack opt-out: `update_check: false` in the stack's overrides (for a stack
 whose floating tag is *meant* to lag, or whose registry is unreachable).
-A mapping, `update_check: {ignore: {<service>: [<tag>]}}`, leaves the check on
-and names exact tags that never count as an update for that service.
+The same key takes a mapping that narrows the check per service: `ignore` lists
+exact tags, `max` holds an exclusive upper bound (`<17`). Both remove tags before
+the comparison, so the next best tag is reported and nothing is sent for the
+others. A service the compose file does not define is a configuration error,
+because a misspelled name would otherwise have no effect and no symptom. A
+compose file with `include:` is not checked: its services are spread over files
+that may be remote or interpolated.
 Like `self_heal`/`autosync`/`rollback`, the setting is runtime policy and is
 **not** part of `ConfigHash`: changing it must not redeploy.
 
@@ -128,24 +133,30 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   the digest question failed, the fresh tags, even if they offer nothing newer,
   stand beside the last rebuild answer, and the next failed check keeps that
   published result. A kept result sends no notification, and it lives in memory only.
-- **Ignored tags**: a stack's `update_check.ignore` removes tags, per service,
-  before the comparison, so they neither show nor notify. So that a rule never
-  silently withholds an offer, the snapshot names per service (`hidden`) the
-  newer tag the check would offer without the rules and does not offer with
-  them, and the rule: first the newest, else the newest in the running major. A
-  removed tag that is the highest newer one neither overall nor within the
-  running major is not named, nor is any tag of a service whose check errored in
-  that run.
+  An update carries a release-notes link when the running image's source label,
+  read by the image's short id (ADR-0053) rather than its tag,
+  names a known forge, or else the image is on `ghcr.io`; the check still never
+  pulls. Fresh tags published beside a failed digest question carry it too.
+- **Removed tags**: a stack's `update_check.ignore` and `max` remove tags, per
+  service, before the comparison, so they neither show nor notify. So that a
+  rule never silently withholds an offer, the snapshot names per service
+  (`hidden`) the newer tag the check would offer without the rules and does not
+  offer with them, and the rule, `ignore` or `max` with its cap: first the
+  newest, else the newest in the running major. A removed tag that is the highest
+  newer one neither overall nor within the running major is not named, nor is any
+  tag of a service whose check errored in that run.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.
-- **UI** (mockup approved, variant A): the existing version chip
+- **UI** (mockup approved, variant A): the Stacks row names one update in its
+  own Update cell, in a word and the new version (`patch 1.4.3`, `rebuilt`), and
+  the containers panel's version chip
   (`.tag-delta`) gains an amber `⇡ <new>` / `⇡ rebuilt` token and a faint
   queued tint — queued amber because the app already uses it for "waiting to
   be applied", which an applicable update is. A newer major version is a
   second token, `⇡major <new>`, in secondary text; a chip with only a major
-  has no tint. No new badge, pill, or panel: the roster row's chip and the
-  containers panel's per-service chips carry the marker, and the containers
+  has no tint. No new badge, pill, or panel: the containers panel's per-service
+  chips carry the marker, and the containers
   panel head gains a muted `⇡ N updates · checked 12m ago` in its existing
   meta slot. When the last check of a service failed, the head says
   `check failed, last result from …` or `check failed, no result yet`
@@ -193,10 +204,8 @@ the *doing*; shape B stays rejected.
   without a recorded running image are skipped — there is nothing truthful to
   compare.
 - The state dir gains one small report-only file (the notification dedup map).
-- The UI change is a chip state, not a new element — the
-  [ui-design-concept](../ui-design-concept.md) budget questions are answered
-  with "the version chip carries it" and "nothing comes off, nothing was
-  added".
+- In a Stacks row the update has its own Update cell; in the containers panel
+  it is a state of the version chip.
 
 ## Alternatives considered
 
@@ -232,7 +241,7 @@ the channel that also carries `failed`, `rolled_back` and `heal_exhausted`,
 which *do* demand attention now.
 
 `UpdateCheckNotify()` therefore defaults to **false**: the check reports in
-the Stacks view (the version chip's `⇡` marker) and nowhere else. Setting
+the Stacks view (the Update cell and the panel's `⇡` marker) and nowhere else. Setting
 `update_check.notify: true` opts back in; everything about the message, the
 dedup identity and its persistence in `update-check.yaml` is unchanged — only
 the default flips. The dedup file is still written whenever notifications are
@@ -266,11 +275,11 @@ But then a role-named stack (`monitoring` over prometheus/grafana/loki, with
 be counted off the list it points at: 4 claimed, 3 visible. Rather than weaken
 the badge to a services count (which answers a question nobody asked) or mark
 the `+N` (rejected above, still wrong), **a service with an available update
-now outranks the lead** in `rosterVersion()`. A service with an applicable
-update or a rebuild outranks one with only a newer major. Among equals the lead
-wins when it is one of them, else the shortest name — the same stable tie-break
-`leadService` uses. The cell's job is to say *which*
-service moved, so it has to be free to step off the lead to do it.
+outranks the lead** in `rosterVersion()`: the Version cell shows the service the
+Update cell names, in the order of
+[UI_SPEC, Update markers](../../../internal/ui/UI_SPEC.md#update-markers), and
+the lead has no precedence among updating services. The cell's job is to say
+*which* service moved, so it has to be free to step off the lead to do it.
 
 The badge remains a filter. Applying an update is still a git commit; nothing
 in this section triggers a deploy.

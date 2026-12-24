@@ -174,6 +174,7 @@ test('UX5: the beacon and the band list a peer stack with its host', async ({ pa
 test('UX6: an unhealthy peer stack leads its host group', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await stacksBtn(page).click();
+  await page.getByLabel('Group by').selectOption('host');
   await expect(rosterRow(page, 'host-b', 'postgres')).toBeVisible();
   const order = await page
     .locator('[data-testid="roster-row"]')
@@ -198,12 +199,13 @@ test('UX6: an unhealthy peer stack leads its host group', async ({ page, skipper
 test('UX7: an open peer panel keeps the peer rows where they are', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await stacksBtn(page).click();
+  await page.getByLabel('Group by').selectOption('host');
   await rosterRow(page, 'host-b', 'gitea').click();
   await expect(page.locator('[data-testid="detail-panel"][data-stack="gitea"]')).toBeVisible();
   const order = await page.evaluate(() => {
     type Peer = {
       name: string;
-      state: { stacks: { roster: { name: string; disabled: boolean }[] }; health: { stacks: Record<string, { status: string }> } };
+      state: { stacks: { roster: { name: string; disabled: boolean }[] }; health: { stacks: Record<string, { status: string; services?: { status: string }[] }> } };
     };
     const { App } = window as unknown as {
       App: { state: { peersSnap: { peers: Peer[] } }; roster: { refreshPeerRosterRows(): void } };
@@ -213,7 +215,7 @@ test('UX7: an open peer panel keeps the peer rows where they are', async ({ page
     peer.state.health.stacks.gitea.status = 'unhealthy';
     // New, unhealthy and first in the snapshot: only the kept order can put it last.
     peer.state.stacks.roster.unshift({ name: 'redis', disabled: false });
-    peer.state.health.stacks.redis = { status: 'unhealthy' };
+    peer.state.health.stacks.redis = { status: 'unhealthy', services: [{ status: 'unhealthy' }] };
     App.roster.refreshPeerRosterRows();
     return Array.from(document.querySelectorAll<HTMLElement>('.roster-row.peer-row'), (e) => {
       const pill = e.querySelector<HTMLElement>('[data-testid="health-pill"]');

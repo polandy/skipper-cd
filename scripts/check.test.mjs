@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 const STUBS = {
@@ -15,17 +15,42 @@ case $1 in diff) printf '%s' "$GIT_DIFF" ;; status) printf '%s' "$GIT_STATUS" ;;
 };
 
 const STEPS = [
-  'gofmt', 'build', 'vet', 'no-sleeps', 'e2e-trace', 'action-pins',
-  'host-colors', 'playwright-pin', 'ci-ui', 'ci-reuse', 'ui-tokens', 'doc-links', 'test-first', 'test',
+  'gofmt', 'build', 'vet', 'no-sleeps', 'e2e-trace', 'action-pins', 'backup-hook',
+  'host-colors', 'playwright-pin', 'ci-ui', 'ci-reuse', 'check-gate', 'ui-tokens', 'doc-links', 'test-first', 'test',
 ];
 const UI_STEPS = ['ui-fmt', 'ui-lint', 'ui-unit', 'e2e-ui-lint'];
 const SKIP = 'skip ui (no UI file changed)';
 const CI_ONLY = 'CI only: golangci-lint, govulncheck, go test -race, vendor-check, lint-workflows, ' +
   'nix flake check, e2e, e2e-ui, pixel compare, check-baselines, ui-preview-smoke, docker-build, docs, check-pr';
 
+// No user or system config, so rename detection is git's default.
+const GIT_ENV = {
+  GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+  GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid',
+  GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid',
+};
+
+// renamed(from, to) builds a repository whose one commit since origin/main renames from to to.
+const renamed = (from, to) => (root) => {
+  const git = (...args) => {
+    const run = spawnSync('git', args, { cwd: root, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } });
+    assert.equal(run.status, 0, `git ${args.join(' ')}: ${run.stderr}`);
+  };
+  git('init', '-q');
+  mkdirSync(dirname(join(root, from)), { recursive: true });
+  writeFileSync(join(root, from), 'body\n');
+  git('add', from);
+  git('commit', '-q', '-m', 'base');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  mkdirSync(dirname(join(root, to)), { recursive: true });
+  git('mv', from, to);
+  git('commit', '-q', '-m', 'rename');
+};
+
 const lines = (names) => names.map((name) => `ok   ${name}`);
 
-function check(t, env = {}, args = []) {
+// repo(root) replaces the git stub with real git on a throwaway repository.
+function check(t, env = {}, args = [], repo) {
   const root = mkdtempSync(join(tmpdir(), 'check-sh-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'scripts'));
@@ -35,7 +60,9 @@ function check(t, env = {}, args = []) {
   chmodSync(script, 0o755);
   const calls = join(root, 'calls');
   writeFileSync(calls, '');
+  repo?.(root);
   for (const [name, body] of Object.entries(STUBS)) {
+    if (name === 'git' && repo) continue;
     const stub = `#!/bin/sh
 echo "${name} $*" >>"$CALLS"
 if [ "${name} $*" = "$FAIL_CALL" ]; then echo boom; echo oops >&2; exit 3; fi
@@ -49,6 +76,7 @@ ${body}
       ...process.env,
       PATH: join(root, 'bin') + delimiter + process.env.PATH,
       CALLS: calls,
+      ...(repo && GIT_ENV),
       GO_LIST: 'ex/cmd ex/internal/a',
       ...env,
     },
@@ -118,9 +146,25 @@ for (const [name, env] of [
   test(`the UI steps run for ${name}`, (t) => {
     const run = check(t, env);
     assert.deepEqual(run.out, [...lines([...STEPS, ...UI_STEPS]), CI_ONLY]);
-    assert.ok(run.calls.includes('git diff --name-only origin/main...HEAD'));
+    assert.ok(run.calls.includes('git diff --name-only --no-renames origin/main...HEAD'));
   });
 }
+
+for (const [name, from, to] of [
+  ['out of internal/ui/static', 'internal/ui/static/app.js', 'docs/app.js'],
+  ['out of e2e/ui', 'e2e/ui/a.spec.ts', 'e2e/a.spec.ts'],
+  ['into a UI directory', 'docs/app.js', 'internal/ui/static/app.js'],
+]) {
+  test(`the UI steps run for a committed rename ${name}`, (t) => {
+    const run = check(t, {}, [], renamed(from, to));
+    assert.deepEqual(run.out, [...lines([...STEPS, ...UI_STEPS]), CI_ONLY]);
+  });
+}
+
+test('the UI steps are skipped for a committed rename outside the UI directories', (t) => {
+  const run = check(t, {}, [], renamed('docs/a.md', 'docs/b.md'));
+  assert.deepEqual(run.out, [...lines(STEPS), SKIP, CI_ONLY]);
+});
 
 test('the UI steps are skipped for paths that only resemble UI paths', (t) => {
   const run = check(t, {

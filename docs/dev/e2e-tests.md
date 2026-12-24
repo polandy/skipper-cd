@@ -1081,8 +1081,8 @@ snapshots badge colouring, and the two new badges are covered there in spirit).
   Output tab, emitted once (not per poll), and
   no `healed` row — the redeploy that did not restore it is no heal.
 - **UK3 — Keeps healing.** A stack is degraded and restored twice. After the
-  first heal its Stacks row has the `healed` badge and no `heal-count` note;
-  after the second it reads `healed ×2 in 7 days`. The page is reloaded for the
+  first heal its Stacks row has the `healed` badge and no `heal-count` tag;
+  after the second it reads `healed 2× in 7 d`. The page is reloaded for the
   view, because a heal republishes no `stacks` snapshot.
 
 ### 4.13 UI — Maske L: one open detail per deploy table
@@ -1244,12 +1244,12 @@ containers panel is populated. Behaviour-only (no new snapshot; the default
 deploy view is unchanged, so the full-page `ud-chrome` baselines still hold).
 The `never deployed` state is unit-tested (`internal/roster`) — in discovery mode
 the first sync deploys every stack, so it is not deterministically seedable in
-e2e — and shares its `.roster-flag` rendering with the disabled row.
+e2e — and reads as a state word like the disabled row.
 
 - **UR1 — Aligned inventory table.** The stacks view shows an aligned column
-  header (`Stack · Health · Version · Last deploy`, no count/title line) and one
+  header (`Stack · State · Health · Version · Update · Last deploy` on one host, no count/title line) and one
   row per declared stack (api, web deployed → success badge; wip parked →
-  `.disabled` row with the `disabled` flag and no badge), enabled sorted before
+  `.disabled` row with the word `parked` and no badge), enabled sorted before
   disabled; the deploy table is hidden and restored on switching back.
 - **UR2 — Click a row for its detail panel.** Clicking a row opens its
   `detail-panel` on the Containers tab (`health-panel` with a `health-service`,
@@ -1293,16 +1293,16 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
 - **UR14 — The field is there.** Without any action the search field is visible
   with its placeholder.
 - **UR15 — Image tag.** Typing a running image's tag leaves its stack only.
-- **UR16 — Sort by Name.** With the unhealthy stack leading by default,
-  `Name` orders the rows, keeps the open detail and survives a reload.
+- **UR16 — Sort by Name.** With the unhealthy stack leading by default and
+  `Group by` on `Nothing`, `Name` orders the rows, keeps the open detail and survives a reload.
 - **UR17 — Bar fit.** At 320x640, 360x800, 390x844 and 1194x834 nothing in the
-  view reaches past the viewport; up to 700 px field and select are at least
-  40px high.
-- **UR18 — Sort per host.** With a peer, `Name` orders the rows inside each
-  host's block and keeps the hosts in place.
+  view reaches past the viewport; up to 700 px field and both selects are at
+  least 40px high. At 744x1133 the field has its own line above the selects.
+- **UR18 — Sort per host.** With a peer and `Group by` on `Host`, `Name` orders
+  the rows inside each host's block and keeps the hosts in place.
 - **UR19 — Empty roster.** No stacks: the empty state shows, no search bar.
 - **UR20 — Touch size.** On a touch screen at 360x800, 390x844, 744x1133 and
-  1194x834 the field, its clear button and the sort select are at least 44px
+  1194x834 the field, its clear button and both selects are at least 44px
   high and nothing scrolls sideways.
 - **UR21 — Peer search.** A peer's image tag, known from the peer's health,
   leaves its row only.
@@ -1313,6 +1313,44 @@ e2e — and shares its `.roster-flag` rendering with the disabled row.
   under `Waiting`; after it ends, under `Healthy` again.
 - **UR25 — Focus across a rebuild.** A run rebuilds the roster rows; keyboard
   focus stays on the same stack's row.
+- **UR26 — One word and a count.** A healthy row reads `healthy` and `1 of 1`
+  and has no sentence; the parked row reads `parked` without a count.
+- **UR27 — Trouble in one sentence.** With one container unhealthy the word is
+  `not healthy`, the sentence names it and the count is `0 of 1`.
+- **UR28 — Live word.** The word follows the health to `not healthy` and back.
+- **UR29 — One tap target.** A row holds no link or button; a click on its
+  commit id opens the detail and the page stays.
+- **UR30 — Autosync.** Pausing a stack turns its word to `paused` with a
+  sentence.
+- **UR31 — Lost peer.** A peer's row reads `last known`, without a mark, once
+  the peer is unreachable.
+- **UR32 — Mark without height.** A row that differs from Git carries `≠ Git`,
+  no second line, and is as tall as the same row without it.
+- **UR33 — Long sentence.** At 320, 360, 390 and 1194 px a long sentence wraps;
+  nothing scrolls sideways or leaves the viewport.
+- **UR34 — Touch height.** On a touch screen every row is at least 56 px high.
+- **UR35 — Running deploy words.** A held run reads `deploying` on the running
+  stack and `waiting` on the one queued behind it, then both settle.
+- **UR36 — Seven columns.** At 1440 px with two peers the header names Stack,
+  Host, State, Health, Version, Update and Last deploy, and each cell starts
+  where its header does.
+- **UR37 — One selected host.** Deselecting the peers in the Hosts drawer takes
+  the Host column and its header away.
+- **UR38 — One line.** At 1440 px on one host a healthy row is 38–44 px high and
+  there is no Host column.
+- **UR39 — Phone list.** At 390 px there is no header; the state word stands
+  right of the name on line one, health and time on line two, no badge and no
+  commit.
+- **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
+  long image tag leave nothing scrolling sideways or past the viewport.
+- **UR41 — Update in a word.** The registry stub's newer tag reads `minor 1.5.0`
+  with `data-level`, and the version chip carries no marker.
+- **UR42 — Beside an open detail.** At 1440 px an open row turns the list into
+  two lines without a header; closing brings the table back.
+- **UR43 — Full Last deploy.** At 1000 px a `rolled back` row with the absolute
+  time shows badge, time and commit uncut; at 999 px the header is gone.
+- **UR44 — Running hook uncut.** At 1000 px the running hook's phase stays
+  inside the Last deploy cell.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -1481,8 +1519,9 @@ unit-tested (`app-helpers.test.js`).
   dot reads `up` with no label, a
   peer carries an "open its own UI" `host-link` and `self` does not.
 - **UV5 — Merged roster.** The Stacks view lists local and peer stacks together,
-  host-tagged; a peer `roster-row` shows its status badge and host chip but no
-  `jump-btn` / `clog-btn`, and the same chip-filter isolates the roster to one host.
+  host-tagged; a peer `roster-row` shows its status badge and host tag but no
+  `jump-btn` / `clog-btn`, and deselecting a host in the Hosts drawer hides its
+  rows.
 
 - **UV6 — Peer row never dead-ends.** A peer row is a read-only mirror, but
   clicking it opens the same deploy detail as a local row (`data-host` = the
@@ -1504,6 +1543,8 @@ unit-tested (`app-helpers.test.js`).
   rows, but they leave the state chips, `Has update` and the header update badge.
 - **UV10 — Focus survives a peers refresh.** A focused peer row keeps keyboard
   focus when the peers snapshot rebuilds it.
+- **UV11 — Own rows keep their host tag.** After each peers snapshot an own
+  Stacks row has exactly one host tag and no host button.
 
 ### 4.24 UI — Maske W: `_nixos` rebuild row (ADR-0025)
 
@@ -1560,10 +1601,11 @@ snapshot shifts).
 - **UX10 — The flash survives a peers refresh.** A jump to a `host-b` row,
   followed by the refresh that rebuilds the peer rows, leaves the new row
   flashing, in Deploys and in Stacks.
-- **UX6 — Unhealthy first per host.** In the Stacks view the own rows stay on
-  top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
+- **UX6 — Unhealthy first per host.** In the Stacks view, grouped by host, the
+  own rows stay on top, and the unhealthy `host-b` `postgres` row leads its host's group ahead of
   `gitea`. Nothing scrolls sideways at 360x800, 390x844 or 1194x834.
-- **UX7 — Order holds under an open panel.** With the peer `gitea` panel open, a
+- **UX7 — Order holds under an open panel.** Grouped by host, with the peer
+  `gitea` panel open, a
   peers refresh that swaps the two healths leaves the rows where they are, and
   an unhealthy stack new in that refresh lands at the end of the group.
 
@@ -1720,14 +1762,12 @@ menu and its IDs are not reused.
 UAE1–UAE6 covered the roster row's inline action cluster (jump, app link,
 logs, hooks). The row no longer carries controls — they are the head of the
 stack's detail panel, Maske BC (§4.56) — so those cases are retired with it
-and their IDs are not reused. What remains is the row's identity on a tablet.
+and their IDs are not reused. What remains is the row's identity on a narrow phone.
 Behaviour-only.
 
-- **UAE7 — An over-long name clips instead of moving.** At the same width a
-  29-character stack name stays on the host chip's line, ellipsised, with the
-  version beside it and the full name in the element's `title`. Ungrouped, the
-  name took a line of its own below the chip and the version — aligned to the
-  row's first line — ended up above it.
+- **UAE7 — An over-long name clips instead of moving.** At 320 px a
+  29-character stack name stays on the icon's line, ellipsised, beside the state
+  word, with the full name in the element's `title`.
 
 ### 4.33 UI — Maske AF: Status-badge icons + solid worst states (T3.14)
 
@@ -1896,10 +1936,8 @@ versions render from a real snapshot.
 - **UAK5 — Patched in place.** A later poll carrying a new image updates the cell
   (`v1.120.0`, count gone) while the row's open panel survives — the versions
   arrive with health, not with the roster snapshot.
-- **UAK6 — Tablet.** On an 820 px viewport the Last deploy cell gives up its
-  SHA, so Version keeps the row's first line beside the name (asserted by
-  bounding box, read in one measurement pass); the header keeps its Version
-  label. The stack name is asserted present and non-zero.
+- **UAK6 — Tablet.** On an 820 px viewport there is no header and no SHA, and
+  the version stands on the line below the name.
 
 Behaviour-only (no snapshot): the cell is structural, and the lead-service and
 token logic are covered by the `app-helpers` unit layer (`rosterVersion` /
@@ -1953,25 +1991,22 @@ explicitly (`FORGE_URL`); the degradation case opts back out with
 `repoWebURL: null`.
 
 The roster cases run at the default desktop viewport on purpose: below the
-tablet breakpoint the row's SHA is dropped (Maske AK, UAK6), so there is no
+table breakpoint the row's SHA is dropped (Maske AK, UAK6), so there is no
 cell to link there.
 
-- **UAL1 — The roster Commit cell links.** The cell is an `<a>` whose `href` is
-  `<forge>/commit/<full sha>` — the **full** 40-char SHA, though the cell prints
-  the 7-char form (a short SHA is a display convention some forges will not
+- **UAL1 — The roster detail links.** The last-deploy fact's `<a>` points at
+  `<forge>/commit/<full sha>` — the **full** 40-char SHA, though it prints the
+  7-char form (a short SHA is a display convention some forges will not
   resolve). It opens in a new tab (`target="_blank"`, `rel` carrying `noopener`),
   since the UI is a live SSE stream that navigating away would cost.
-- **UAL2 — The link does one thing.** The SHA sits in a row whose body toggles
-  the detail panel; clicking the link must not also open it. The navigation is
-  cancelled in the capture phase, so what is asserted is purely the row
-  handler's guard — and the row still opens its panel when clicked anywhere
-  else.
+- **UAL2 — The row's SHA is text.** It is a `<span>`, and clicking it opens the
+  row's detail like any other click on the row.
 - **UAL3 — Panels, prose and the diff header too.** The deploy-history rows
   (`.ar-sha`, History tab), the diff panel's commit header (`commit-sha`) and the
   change-detection lead's (Triggers tab) `Unchanged since <sha>` link the same way: one helper
   renders every SHA, so they either all link or none do. The lead is prose, so
   the assertion also pins the sentence around the link.
-- **UAL4 — A peer links to its own forge.** A peer's roster row uses the
+- **UAL4 — A peer links to its own forge.** A peer stack's detail uses the
   `repo_web_url` from *that peer's* fanned-in snapshot, not the primary's —
   each host tracks its own deploy repo, so the primary's forge never had those
   commits.
@@ -2042,19 +2077,20 @@ harness config disables the check for **every other mask**
 (`interval_seconds: 0`), so no test phones a real registry for its fake images
 or renders unexpected markers; this mask opts in via `updateCheck`.
 
-- **UAO1 — Newer tag.** The row chip reads `1.22.3 ⇡ 1.22.6` (amber `.td-upd`),
-  the tooltip names the available version.
+- **UAO1 — Newer tag.** The row's Update cell reads `patch 1.22.6`, its `title`
+  names the service; the version chip carries no marker.
 - **UAO2 — Panel.** The containers panel marks the affected service's chip and
   its head shows `⇡ 1 update · checked … ago`.
 - **UAO3 — Rebuilt.** Nothing newer in the tag list, but the upstream digest
-  differs from the local RepoDigests: the chip reads `v3.1 ⇡ rebuilt`.
+  differs from the local RepoDigests: the Update cell reads `rebuilt`.
 - **UAO4 — Unmarked control.** A stack whose tag list has nothing newer and
   whose digest matches shows no marker and no head summary. Asserted only after
   UAO1's marker is visible — the check publishes one snapshot for all stacks,
   so the marked stack is the positive signal that the absence is a result, not
   a not-yet-checked false green.
-- **UAO5 — Minor and major.** A row leads with the minor update and leaves the
-  major to the panel, which shows both; a row whose only update is a major shows it.
+- **UAO5 — Minor and major.** A row's Update cell names the minor update and
+  keeps the major in its `title`; the panel shows both. A row whose only update
+  is a major names it.
 - **UAO6 — Failed check.** A stack whose registry check fails says `check failed,
   no result yet` in the panel head, without sideways scroll at phone and tablet widths.
 
@@ -2202,15 +2238,15 @@ drives a real rollback-then-retry — the sequence that leaves a papered-over
 incident behind — at Pixel-9-Pro width and asserts the row's geometry
 ([UI_SPEC](../../internal/ui/UI_SPEC.md#responsive--700-px)). The incident line
 has since moved into the detail panel (§4.56), so the row is two lines — name
-and health pill, then version and last deploy — and UAS1/UAS2 assert that shape:
+and state word, then health, version and the time of the last deploy — and
+UAS1/UAS2 assert that shape:
 
-- **UAS1 — One right edge.** The health pill (first line) and the Last deploy
-  cell — badge and time — (second line) end at the same x (±1 px). Left-aligned
-  they only agreed when one happened to be as wide as the other.
+- **UAS1 — One right edge.** The state word (first line) and the last deploy's
+  time (second line) end at the same x (±1 px).
 - **UAS2 — The version keeps its width.** The version cell sits on the second
-  line beside the last deploy (the badge's centre falls inside it, the cell
-  ends before the badge), inside the row's box, with a real width — it was 0
-  when the incident line sized the status column. The row's SHA is hidden.
+  line beside the time (the time's centre falls inside it, the cell ends before
+  it), inside the row's box, with a real width — it was 0 when the incident line
+  sized the status column. The row's badge and SHA are hidden.
 - **UAS3 — A long chip keeps its change whole.** In the Deploys Change column
   (the narrow one) a long service name plus long tags at the same width: the
   label is really clipped (`scrollWidth > clientWidth` — a positive signal, so
@@ -2304,7 +2340,7 @@ Behaviour-only (no snapshot).
 - **UAV3 — The way out is the way in.** A second activation chooses `All`, keeps
   the search field and brings every row back.
 - **UAV4 — The count is countable off the list.** Every row the filter leaves
-  standing carries a visible `.td-upd`. `gitea` keeps its lead service (`server`,
+  standing names its update in the Update cell. `gitea` keeps its lead service (`server`,
   the one updating); `monitoring` steps off the lead to `grafana` with a `+1`
   pointer. Run against the pre-fix build this fails on the `monitoring`
   cell, which reads `2 services` — the regression guard for the 3-against-2 the
@@ -2483,13 +2519,13 @@ Dockerfile, so the first three builds fail the way BuildKit reports a failed
 `RUN` step. Each confirmed retry is one attempt, which keeps the test off the
 clock. Behaviour-only (no snapshot).
 
-- **UBA1 — The chip reads `backoff`, then `held`.** After the first failure the
-  Stacks row's `held-chip` reads `backoff`; its `title` says the change failed
-  before it started (`1 attempt so far`), when the next attempt is due, and that
-  it is held if it keeps failing. A retry click (in the row's detail panel) is
-  the second failure (`2 attempts so
-  far`, still `backoff`); a second click is the third, and the chip reads
-  `held` with a `title` counting the 3 failures and the usual release text.
+- **UBA1 — The tag reads `next try`, then `held`.** After the first failure the
+  Stacks row's `held-chip` reads `next try HH:MM`; its `title` says the change
+  failed before it started (`1 attempt so far`), when the next attempt is due,
+  and that it is held if it keeps failing. A retry click (in the row's detail
+  panel) is the second failure (`2 attempts so far`); a second click is the
+  third, and the tag reads `held` with a `title` counting the 3 failures and the
+  usual release text.
 
 ### 4.55 UI — Maske BB: the app runs under its strict CSP (ADR-0067)
 
@@ -2705,7 +2741,7 @@ before the assertion reads it. Behaviour-only (no snapshot).
 - **UBF2 — Deploys, narrower.** At 1100 px the detail is the row's next sibling
   and the side column is empty.
 - **UBF3 — Stacks, wide.** The roster detail opens in the Stacks side column;
-  the row keeps its last-deploy badge and hides its time and Version cell.
+  the list turns into two lines without a header: time shown, badge hidden.
 - **UBF4 — Resize.** An open detail moves from the side column to inline and
   back as the viewport crosses 1200 px, staying open on its row.
 - **UBF5 — Controls from the side.** Escape inside the side panel closes it and
@@ -2775,10 +2811,10 @@ roster's `+n` counter out of its cell.
   light scheme, an axe `color-contrast` run on the Deploys view and on the
   Stacks view (with a disabled stack and an unreachable peer, so the disabled
   chip and host badge are in the page) reports nothing.
-- **UBI2 — The chip shrinks, the counter does not, at 820 px.** A service with a
-  very long tag: the chip ends before the `+n` counter, the counter sits whole
-  inside the cell, the current tag ellipsizes, and the row matches the
-  `tablet-version-chip.png` baseline.
+- **UBI2 — The long version stays readable at 820 px.** A service with a very
+  long tag: the tag is not cut on line two, the chip ends before the `+n`
+  counter, the counter sits whole inside the cell, the cell ends before the
+  time, and the row matches the `tablet-version-chip.png` baseline.
 - **UBI3 — Every visible text is on the type scale.** With a deploy detail open
   and then on the Stacks view, every visible element carrying its own text
   computes a font size from the `--fs-*` scale (10, 11, 12, 13, 15, 18px) and a
@@ -2832,6 +2868,37 @@ UBI9–UBI10 run on the multi-host seed.
   of the same colour slot compute the same text and background colour (one
   mix for both sizes). Every visible `svg.badge-ico` is on `0 0 24 24` with
   `stroke-width="2"` and `aria-hidden="true"`; the list is non-empty.
+
+UBI11 runs on UBI2's seed.
+
+- **UBI11 — Group headings are whole pixels tall.** At 390, 820 and 1194 px, by
+  state and by host, every Stacks group heading is 27 px tall. With a note that
+  wraps its height is still a whole number, from 18 px note lines, so the rows
+  below stay on the pixel grid.
+
+### 4.63 UI — Maske BJ: grouping in the Stacks view
+
+Own host `host-a` with a healthy `api` and an unhealthy `web`, a peer `host-b`
+with a deployed stack and a peer `host-c` with a parked one.
+
+- **UBJ1 — By state.** The default is `State`; the headings read `Needs you 1`,
+  `Healthy 2`, `Parked or not deployed yet 1`.
+- **UBJ2 — By host.** One heading per host, `1 needs you` on `host-a` and no
+  note on the two peers without known health; no Host column.
+- **UBJ3 — Filtered.** The `Needs you` chip leaves only that heading; `All`
+  brings the others back.
+- **UBJ4 — Nothing.** No headings, one list in the sort, `web` first.
+- **UBJ5 — Remembered.** The choice survives a reload.
+- **UBJ6 — Fit.** At 320, 360, 390, 744 and 1194 px, by state and by host,
+  nothing reaches past the viewport; on a phone the two selects share a line at
+  equal width.
+- **UBJ7 — A health poll moves nothing.** The row's word changes, its group does
+  not; the next sort choice regroups.
+- **UBJ8 — Held under an open panel.** A peers refresh with a failed peer stack
+  and its panel open leaves every row in its group.
+- **UBJ9 — Unselected host.** Its rows and heading go, and return.
+- **UBJ10 — Held under an own panel.** With an own stack's panel open and that
+  stack turned unhealthy, a peers refresh leaves every row in its group.
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -3091,12 +3158,31 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR17** | at 320 px the bar does not widen the page | `ur-roster.spec.ts` |
 | **UR18** | sorting stays inside each host block | `ur-roster.spec.ts` |
 | **UR19** | an empty roster shows the empty state and no search bar | `ur-roster.spec.ts` |
-| **UR20** | the search field, clear button and sort select are 44px high | `ur-roster.spec.ts` |
+| **UR20** | the search field, clear button and selects are 44px high | `ur-roster.spec.ts` |
 | **UR21** | the search finds a peer stack by its image tag | `ur-roster.spec.ts` |
 | **UR22** | an unknown stored sort value falls back to Trouble first | `ur-roster.spec.ts` |
 | **UR23** | typing changes neither the field width nor the select position | `ur-roster.spec.ts` |
 | **UR24** | a running deploy moves its stack to Waiting and back | `ur-roster.spec.ts` |
 | **UR25** | keyboard focus stays on its row when the roster is rebuilt | `ur-roster.spec.ts` |
+| **UR26** | a healthy row shows one word and a count | `ur-roster.spec.ts` |
+| **UR27** | an unhealthy row shows a sentence | `ur-roster.spec.ts` |
+| **UR28** | the word follows the health live | `ur-roster.spec.ts` |
+| **UR29** | a tap on the commit id opens the detail and leaves the page | `ur-roster.spec.ts` |
+| **UR30** | pausing a stack turns its word to paused | `ur-roster.spec.ts` |
+| **UR31** | a peer that is not reachable reads last known | `ur-roster.spec.ts` |
+| **UR32** | a row that differs from Git carries a mark and keeps its height | `ur-roster.spec.ts` |
+| **UR33** | a long sentence wraps and nothing scrolls sideways | `ur-roster.spec.ts` |
+| **UR34** | a row is at least 56px high on a touch screen | `ur-roster.spec.ts` |
+| **UR35** | the state words follow a running deploy | `ur-roster.spec.ts` |
+| **UR36** | seven named columns at 1440 px | `ur-roster.spec.ts` |
+| **UR37** | the Host column goes when one host is selected | `ur-roster.spec.ts` |
+| **UR38** | a healthy row is one line of 40 px, without a Host column | `ur-roster.spec.ts` |
+| **UR39** | two lines and no header at 390 px | `ur-roster.spec.ts` |
+| **UR40** | nothing scrolls sideways at 320 px with long names | `ur-roster.spec.ts` |
+| **UR41** | an update shows its size in a word | `ur-roster.spec.ts` |
+| **UR42** | the list beside an open detail has two lines and no header | `ur-roster.spec.ts` |
+| **UR43** | badge, absolute time and commit are uncut at 1000 px | `ur-roster.spec.ts` |
+| **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3129,6 +3215,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV8** | a Hosts drawer choice updates the Stacks chips and count line | `uv-multi-host.spec.ts` |
 | **UV9** | a lost host leaves the state chips and the update badge | `uv-multi-host.spec.ts` |
 | **UV10** | keyboard focus stays on a peer row when the peers snapshot rebuilds it | `uv-multi-host.spec.ts` |
+| **UV11** | an own Stacks row keeps one host tag and no host button across peers snapshots | `uv-multi-host.spec.ts` |
 | **UW1** | the _nixos detail has no jump or container-logs action | `uw-nixos.spec.ts` |
 | **UW2** | clicking the _nixos row opens a panel, never nothing | `uw-nixos.spec.ts` |
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |
@@ -3170,7 +3257,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAC3** | the options button's aria-expanded follows the popover | `uac-view-caret.spec.ts` |
 | **UAC4** | switching views leaves no button stuck aria-expanded | `uac-view-caret.spec.ts` |
 | **UAC5** | the hidden view title follows the active view | `uac-view-caret.spec.ts` |
-| **UAE7** | tablet — an over-long name ellipsises instead of taking a line | `uae-roster-identity.spec.ts` |
+| **UAE7** | phone — an over-long name ellipsises instead of taking a line | `uae-roster-identity.spec.ts` |
 | **UAF1** | success badge carries an icon | `uaf-status-icons.spec.ts` |
 | **UAF2** | healed badge carries an icon | `uaf-status-icons.spec.ts` |
 | **UAF3** | heal_exhausted is a two-line chip with a warning icon | `uaf-status-icons.spec.ts` |
@@ -3204,18 +3291,18 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAK3** | the containers panel shows every service version | `uak-service-versions.spec.ts` |
 | **UAK4** | a snapshot carrying no images shows no version at all | `uak-service-versions.spec.ts` |
 | **UAK5** | a new image on the next poll updates the cell without dropping a panel | `uak-service-versions.spec.ts` |
-| **UAK6** | the SHA gives up its place so Version keeps the first line | `uak-service-versions.spec.ts` |
-| **UAL1** | the roster Commit cell links to the commit on the forge | `ual-commit-links.spec.ts` |
-| **UAL2** | following the commit link does not also expand the row | `ual-commit-links.spec.ts` |
+| **UAK6** | the version takes line two under the name | `uak-service-versions.spec.ts` |
+| **UAL1** | the roster detail links to the commit on the forge | `ual-commit-links.spec.ts` |
+| **UAL2** | the commit in a roster row is text and opens the detail | `ual-commit-links.spec.ts` |
 | **UAL3** | deploy-history and deploy-detail SHAs link to the same forge | `ual-commit-links.spec.ts` |
-| **UAL4** | a peer row links its commit to the peer own forge | `ual-commit-links.spec.ts` |
+| **UAL4** | a peer stack links its commit to the peer own forge | `ual-commit-links.spec.ts` |
 | **UAL5** | without a forge the SHA stays plain text | `ual-commit-links.spec.ts` |
 | **UAM1** | a refusing server is announced, switch keeps server state | `uam-autosync-write-failure.spec.ts` |
 | **UAM2** | a request that never arrives is announced | `uam-autosync-write-failure.spec.ts` |
 | **UAN1** | font-swap layout stability | `uan-font-fallback.spec.ts` |
-| **UAO1** | a roster row chip carries the amber marker for a newer tag | `uao-update-check.spec.ts` |
+| **UAO1** | a roster row names a newer tag in its Update cell | `uao-update-check.spec.ts` |
 | **UAO2** | the containers panel carries per-service markers and the head summary | `uao-update-check.spec.ts` |
-| **UAO3** | a republished tag reads as ⇡ rebuilt | `uao-update-check.spec.ts` |
+| **UAO3** | a republished tag reads as rebuilt | `uao-update-check.spec.ts` |
 | **UAO4** | an up-to-date stack shows no marker and no head summary | `uao-update-check.spec.ts` |
 | **UAO5** | a minor update leads and the major version is a second, dimmed fact | `uao-update-check.spec.ts` |
 | **UAO6** | a failed check is named in the panel head | `uao-update-check.spec.ts` |
@@ -3234,7 +3321,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAR3** | one chrome row | `uar-logs-fit.spec.ts` |
 | **UAR4** | fullscreen covers the header | `uar-logs-fit.spec.ts` |
 | **UAR5** | the header never scrolls sideways | `uar-logs-fit.spec.ts` |
-| **UAS1** | health pill and last deploy share the row right edge | `uas-roster-phone-align.spec.ts` |
+| **UAS1** | state word and last deploy share the row right edge | `uas-roster-phone-align.spec.ts` |
 | **UAS2** | the version cell keeps its width beside the last deploy | `uas-roster-phone-align.spec.ts` |
 | **UAS3** | the label gives way and the change tokens stay on one line | `uas-roster-phone-align.spec.ts` |
 | **UAS4** | the deploy row status cell shares the same right edge | `uas-roster-phone-align.spec.ts` |
@@ -3315,7 +3402,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
 | **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 | **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
-| **UBI2** | the version chip shrinks, the counter does not, at 820 px | `ubi-contrast-tablet.spec.ts` |
+| **UBI2** | the long version stays readable on line two at 820 px | `ubi-contrast-tablet.spec.ts` |
 | **UBI3** | every visible text uses a type-scale size and weight | `ubi-contrast-tablet.spec.ts` |
 | **UBI4** | every visible button is a .btn or a named other component | `ubi-contrast-tablet.spec.ts` |
 | **UBI5** | free-standing buttons are 44px and dense ones keep a 24px hit area on touch | `ubi-contrast-tablet.spec.ts` |
@@ -3324,6 +3411,17 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI8** | one notice at a time, the next after a dismiss | `ubi-contrast-tablet.spec.ts` |
 | **UBI9** | every visible eyebrow has the one computed style | `ubi-contrast-tablet.spec.ts` |
 | **UBI10** | one host chip mix in both sizes, and registry icons | `ubi-contrast-tablet.spec.ts` |
+| **UBI11** | a Stacks group heading is 27 px tall, and whole pixels when its note wraps | `ubi-contrast-tablet.spec.ts` |
+| **UBJ1** | groups by state by default, trouble first | `ubj-stack-groups.spec.ts` |
+| **UBJ2** | group by host shows one heading per host and no Host column | `ubj-stack-groups.spec.ts` |
+| **UBJ3** | a chip filter removes empty groups | `ubj-stack-groups.spec.ts` |
+| **UBJ4** | Nothing gives one flat list | `ubj-stack-groups.spec.ts` |
+| **UBJ5** | the choice survives a reload | `ubj-stack-groups.spec.ts` |
+| **UBJ6** | at 320 px headings and selects fit | `ubj-stack-groups.spec.ts` |
+| **UBJ7** | a health poll changes the word but not the group | `ubj-stack-groups.spec.ts` |
+| **UBJ8** | a peers refresh under an open panel keeps the groups | `ubj-stack-groups.spec.ts` |
+| **UBJ9** | an unselected host contributes no rows and no heading | `ubj-stack-groups.spec.ts` |
+| **UBJ10** | a peers refresh under an open own panel keeps the groups | `ubj-stack-groups.spec.ts` |
 
 ### 6.3 Known gaps
 

@@ -39,7 +39,7 @@ test('UR1: lists the full set as an aligned table and replaces the deploy table'
 
   const header = page.locator('.roster-list-header');
   await expect(header).toBeVisible();
-  await expect(header.locator('> span')).toHaveText(['Stack', 'Health', 'Version', 'Last deploy']);
+  await expect(header.locator('> span').filter({ visible: true })).toHaveText(['Stack', 'State', 'Health', 'Version', 'Update', 'Last deploy']);
 
   // Order: enabled stacks alphabetically, then the parked one (api, web, wip).
   await expect(rows(page)).toHaveCount(3);
@@ -49,7 +49,8 @@ test('UR1: lists the full set as an aligned table and replaces the deploy table'
 
   await expect(row(page, 'api').locator('[data-testid="status-badge"]')).toHaveText('success');
   await expect(row(page, 'wip')).toHaveClass(/disabled/);
-  await expect(row(page, 'wip').locator('.roster-flag')).toHaveText('disabled');
+  await expect(row(page, 'wip').getByTestId('stack-state')).toHaveText('parked');
+  await expect(row(page, 'wip').locator('.roster-status')).toBeEmpty();
   await expect(row(page, 'wip').locator('[data-testid="status-badge"]')).toHaveCount(0);
 
   await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
@@ -455,6 +456,8 @@ test.describe('sort choice', () => {
     const sort = page.getByLabel('Sort by');
     await expect(sort).toHaveValue('trouble');
 
+    // One flat list, so the sort alone orders the rows.
+    await page.getByLabel('Group by').selectOption('none');
     await row(page, 'b').click();
     await sort.selectOption({ label: 'Name' });
     expect(await names(page)).toEqual(['a', 'b', 'c']);
@@ -476,6 +479,7 @@ test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }
     { width: 320, height: 640 },
     { width: 360, height: 800 },
     { width: 390, height: 844 },
+    { width: 744, height: 1133 },
     { width: 1194, height: 834 },
   ]) {
     await page.setViewportSize(size);
@@ -485,11 +489,14 @@ test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }
       const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
         .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
         .map((e) => e.className || e.tagName);
-      const heights = ['roster-filter', 'roster-sort'].map(
+      const heights = ['roster-filter', 'roster-sort', 'roster-group'].map(
         (id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight,
       );
-      return { overflow: root.scrollWidth - root.clientWidth, past, heights };
+      const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+      const fieldAbove = ['roster-sort', 'roster-group'].every((id) => box('roster-filter').bottom <= box(id).top);
+      return { overflow: root.scrollWidth - root.clientWidth, past, heights, fieldAbove };
     });
+    if (size.width === 744) expect(fit.fieldAbove, `${size.width}px`).toBe(true);
     expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
     expect(fit.past, `${size.width}px`).toEqual([]);
     if (size.width <= 700) for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(40);
@@ -510,6 +517,7 @@ test.describe('sort with a peer', () => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
     await expect(rows(page)).toHaveCount(4);
+    await page.getByLabel('Group by').selectOption('host');
     await page.getByTestId('roster-sort').selectOption('name');
     await expect
       .poll(() => rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack)))
@@ -575,6 +583,27 @@ test.describe('a running deploy without health polls', () => {
     await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
     await expect(chip(page, 'wait')).toHaveCount(0);
   });
+
+  // UR35 — the words follow a run: the running stack, the one queued behind it, then both at rest.
+  test('UR35: the state words follow a running deploy', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const state = (stack: string) => row(page, stack).getByTestId('stack-state');
+    await expect(state('web')).toHaveText('deployed');
+
+    skipper.hold();
+    skipper.setStackImage('api', '1.26');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(state('api')).toHaveText('deploying');
+    await expect(state('web')).toHaveText('waiting');
+    await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveText('Next in the deploy that is running now.');
+
+    skipper.release();
+    await expect(state('api')).toHaveText('deployed');
+    await expect(state('web')).toHaveText('deployed');
+    await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveCount(0);
+  });
 });
 
 // UR25 — a run republishes the roster and rebuilds the rows under the keyboard user.
@@ -622,7 +651,7 @@ test.describe('search bar on touch screens', () => {
   test.use({ hasTouch: true });
 
   // UR20 — free-standing controls are 44px for a finger at every width.
-  test('UR20: the search field, clear button and sort select are 44px high', async ({ page, skipper }) => {
+  test('UR20: the search field, clear button and selects are 44px high', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
     await expect(rows(page)).toHaveCount(3);
@@ -637,7 +666,7 @@ test.describe('search bar on touch screens', () => {
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
         const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
-        const heights = ['roster-filter', 'roster-filter-clear', 'roster-sort'].map((id) => el(id).offsetHeight);
+        const heights = ['roster-filter', 'roster-filter-clear', 'roster-sort', 'roster-group'].map((id) => el(id).offsetHeight);
         return { heights, clearWidth: el('roster-filter-clear').offsetWidth, overflow: root.scrollWidth - root.clientWidth };
       });
       for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);
@@ -659,5 +688,428 @@ test.describe('empty roster', () => {
     await expect(page.getByTestId('roster-empty')).toBeVisible();
     await expect(input(page)).toBeHidden();
     await expect(page.getByTestId('roster-sort')).toBeHidden();
+  });
+});
+
+const word = (page: Page, stack: string) => row(page, stack).getByTestId('stack-state');
+const openStacks = async (page: Page, base: string) => {
+  await page.goto(`${base}/`);
+  await stacksBtn(page).click();
+};
+const unhealthyWeb = [{ Service: 'web', State: 'running', Health: 'unhealthy' }];
+
+// UR26 — a healthy row is one word and a count, without a second line.
+test('UR26: a healthy row shows one word and a count', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'api')).toHaveText('healthy');
+  await expect(row(page, 'api').getByTestId('health-pill')).toHaveText('1 of 1');
+  await expect(row(page, 'api').getByTestId('health-pill')).toHaveAttribute('title', 'api: healthy');
+  await expect(row(page, 'api').getByTestId('stack-sentence')).toHaveCount(0);
+  await expect(word(page, 'wip')).toHaveText('parked');
+  await expect(row(page, 'wip').getByTestId('health-pill')).toHaveCount(0);
+});
+
+// UR27 — trouble adds one sentence.
+test('UR27: an unhealthy row shows a sentence', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'web')).toHaveText('healthy');
+  skipper.setStackHealth('web', unhealthyWeb);
+  await expect(word(page, 'web')).toHaveText('not healthy');
+  await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveText('1 of 1 containers are not healthy: web.');
+  await expect(row(page, 'web').getByTestId('health-pill')).toHaveText('0 of 1');
+  await expect(row(page, 'web')).toHaveAttribute('data-health', 'unhealthy');
+});
+
+// UR28 — the word follows health snapshots in place.
+test('UR28: the word follows the health live', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'web')).toHaveAttribute('data-state', 'healthy');
+  skipper.setStackHealth('web', unhealthyWeb);
+  await expect(word(page, 'web')).toHaveAttribute('data-state', 'not healthy');
+  skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'healthy' }]);
+  await expect(word(page, 'web')).toHaveAttribute('data-state', 'healthy');
+  await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveCount(0);
+});
+
+// UR29 — nothing inside a row is a control: a tap on the commit id is a tap on the row.
+test('UR29: a tap on the commit id opens the detail and leaves the page', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  // The startup run records no commit; a pushed change gives the row one.
+  const deploys = page.locator('[data-testid="deploy-row"][data-stack="api"][data-status="success"]');
+  await expect(deploys).toHaveCount(1);
+  skipper.setStackImage('api', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(deploys).toHaveCount(2);
+  await expect(row(page, 'api').locator('.roster-sha')).toHaveText(/^[0-9a-f]{7}$/);
+  await expect(row(page, 'api').locator('a, button')).toHaveCount(0);
+  await row(page, 'api').locator('.roster-sha').click();
+  await expect(page.getByTestId('detail-panel')).toHaveAttribute('data-stack', 'api');
+  expect(page.url().startsWith(skipper.baseURL)).toBe(true);
+});
+
+// UR30 — the word follows the autosync override.
+test('UR30: pausing a stack turns its word to paused', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'api')).toHaveText('healthy');
+  expect(await skipper.postAutosync('api', false)).toBe(200);
+  await expect(word(page, 'api')).toHaveText('paused');
+  await expect(row(page, 'api').getByTestId('stack-sentence')).toHaveText('Paused. No change is waiting.');
+});
+
+const peerHealthy = { status: 'healthy', services: [{ name: 'app', state: 'running', status: 'healthy' }] };
+
+test.describe('rows of a peer', () => {
+  test.use({
+    startOptions: {
+      stacks: ['a'],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: {
+              roster: [
+                { name: 'aa', last_status: 'success', deviation: { items: [{ service: 'app' }] } },
+                { name: 'bb', last_status: 'success' },
+                {
+                  name: 'a-stack-with-a-rather-long-name',
+                  last_status: 'failed',
+                  held: { status: 'failed', commit: 'abeb8e2b11', attempts: 3 },
+                },
+              ],
+            },
+            health: {
+              stacks: { aa: peerHealthy, bb: peerHealthy, 'a-stack-with-a-rather-long-name': peerHealthy },
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  // UR31 — a peer that cannot be asked any more reads last known.
+  test('UR31: a peer that is not reachable reads last known', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(word(page, 'aa')).toHaveText('healthy');
+    // One evaluate: the next peers snapshot replaces the state.
+    const seen = await page.evaluate(() => {
+      type Peer = { reachable: boolean; stale: boolean };
+      type Shell = { state: { peersSnap: { peers: Peer[] } }; roster: { refreshPeerRosterRows(): void } };
+      const app = (window as unknown as { App: Shell }).App;
+      app.state.peersSnap.peers[0].reachable = false;
+      app.state.peersSnap.peers[0].stale = true;
+      app.roster.refreshPeerRosterRows();
+      const rowEl = document.querySelector('[data-testid="roster-row"][data-stack="aa"]')!;
+      return {
+        state: rowEl.querySelector('[data-testid="stack-state"]')!.getAttribute('data-state'),
+        marks: rowEl.querySelectorAll('[data-testid="stack-mark"]').length,
+      };
+    });
+    expect(seen).toEqual({ state: 'last known', marks: 0 });
+  });
+
+  // UR32 — a difference from Git costs a mark, never height.
+  test('UR32: a row that differs from Git carries a mark and keeps its height', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(row(page, 'aa').getByTestId('stack-mark')).toHaveText('≠ Git');
+    await expect(row(page, 'bb').getByTestId('stack-mark')).toHaveCount(0);
+    await expect(row(page, 'aa').getByTestId('stack-sentence')).toHaveCount(0);
+    const height = (stack: string) => row(page, stack).evaluate((el: HTMLElement) => el.clientHeight);
+    for (const size of [{ width: 1280, height: 900 }, { width: 744, height: 1133 }, { width: 360, height: 800 }]) {
+      await page.setViewportSize(size);
+      await expectLayout(page, size.width);
+      expect(await height('aa'), `${size.width}px`).toBe(await height('bb'));
+    }
+  });
+
+  // UR33 — a long sentence wraps; nothing scrolls sideways or leaves the viewport.
+  test('UR33: a long sentence wraps and nothing scrolls sideways', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    const long = row(page, 'a-stack-with-a-rather-long-name');
+    await expect(long.getByTestId('stack-sentence')).toHaveText(
+      'The update could not start after 3 tries. Nothing was changed; the old version keeps running.',
+    );
+    await expect(long.getByTestId('held-chip')).toHaveText('held');
+    const sizes = [
+      { width: 320, height: 640 },
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+    ];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      await expectLayout(page, size.width);
+      const fit = await page.evaluate(() => {
+        const root = document.documentElement;
+        const sentence = document.querySelector<HTMLElement>(
+          '[data-stack="a-stack-with-a-rather-long-name"] [data-testid="stack-sentence"]',
+        )!;
+        return {
+          overflow: root.scrollWidth - root.clientWidth,
+          outside: [...document.querySelectorAll('#stacks-view *')]
+            .filter((el) => el.getBoundingClientRect().right > root.clientWidth + 0.5)
+            .map((el) => el.className),
+          clipped: sentence.scrollWidth - sentence.clientWidth,
+        };
+      });
+      expect(fit, `${size.width}px`).toEqual({ overflow: 0, outside: [], clipped: 0 });
+    }
+  });
+});
+
+test.describe('rows on touch screens', () => {
+  test.use({ hasTouch: true, viewport: { width: 1194, height: 834 } });
+
+  // UR34 — the whole row is the tap target.
+  test('UR34: a row is at least 56px high on a touch screen', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(word(page, 'api')).toHaveText('healthy');
+    for (const stack of ['api', 'web', 'wip']) {
+      expect(await row(page, stack).evaluate((el: HTMLElement) => el.offsetHeight), stack).toBeGreaterThanOrEqual(56);
+    }
+  });
+});
+
+const box = async (target: import('@playwright/test').Locator) => (await target.boundingBox())!;
+const headerCells = (page: Page) => page.locator('.roster-list-header > span').filter({ visible: true });
+const CELLS = ['.roster-stack', '.roster-host', '.roster-state', '.roster-health', '.col-version', '.roster-update', '.roster-last'];
+const HEADERS = ['Stack', 'Host', 'State', 'Health', 'Version', 'Update', 'Last deploy'];
+// The layout class follows a resize by one event: wait for it before measuring.
+const expectLayout = (page: Page, width: number) =>
+  expect(page.getByTestId('roster-list')).toHaveClass(width < 1000 ? /two-line/ : /^(?!.*two-line)/);
+
+test.describe('seven columns', () => {
+  const peer = (name: string) => ({
+    name,
+    snapshot: {
+      stacks: { roster: [{ name: `${name}-app`, last_status: 'success' }] },
+      health: { stacks: { [`${name}-app`]: peerHealthy } },
+    },
+  });
+  test.use({
+    viewport: { width: 1440, height: 900 },
+    startOptions: {
+      stacks: ['a'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      initialHealth: { a: [{ Service: 'a', State: 'running', Health: 'healthy' }] },
+      peers: [peer('host-b'), peer('host-c')],
+    },
+  });
+
+  // UR36 — the header and every row share one grid.
+  test('UR36: seven named columns at 1440 px', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(rows(page)).toHaveCount(3);
+    await expect(headerCells(page)).toHaveText(HEADERS);
+    // One in-page read: a peers refresh replaces the peer rows between separate reads.
+    const off = await page.evaluate((cells) => {
+      const x = (el: Element) => el.getBoundingClientRect().x;
+      const heads = [...document.querySelectorAll('.roster-list-header > span')];
+      return ['a', 'host-c-app'].flatMap((stack) =>
+        cells.map((cell, i) => Math.abs(x(document.querySelector(`[data-testid="roster-row"][data-stack="${stack}"] ${cell}`)!) - x(heads[i]))),
+      );
+    }, CELLS);
+    expect(off).toHaveLength(14);
+    expect(Math.max(...off)).toBeLessThanOrEqual(1);
+  });
+
+  // UR37 — one selected host needs no Host column.
+  test('UR37: the Host column goes when one host is selected', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(row(page, 'a').locator('.roster-host')).toBeVisible();
+    await page.getByTestId('hosts-btn').click();
+    for (const host of ['host-b', 'host-c']) {
+      await page.locator(`[data-testid="host-row"][data-host="${host}"]`).click();
+    }
+    await expect(rows(page).filter({ visible: true })).toHaveCount(1);
+    await expect(headerCells(page)).toHaveText(HEADERS.filter((h) => h !== 'Host'));
+    await expect(row(page, 'a').locator('.roster-host')).toBeHidden();
+  });
+
+  // UR42 — beside an open detail the list is the narrow layout.
+  test('UR42: the list beside an open detail has two lines and no header', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(headerCells(page)).toHaveCount(7);
+    await row(page, 'a').click();
+    await expect(page.getByTestId('detail-panel')).toBeVisible();
+    await expect(page.locator('.roster-list-header')).toBeHidden();
+    await expect(row(page, 'a').getByTestId('status-badge')).toBeHidden();
+    const name = await box(row(page, 'a').locator('.roster-name'));
+    const health = await box(row(page, 'a').getByTestId('health-pill'));
+    expect(health.y).toBeGreaterThanOrEqual(name.y + name.height);
+    await page.getByTestId('detail-close').click();
+    await expect(headerCells(page)).toHaveCount(7);
+  });
+});
+
+test.describe('the desktop row', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  // UR38 — one host, one line.
+  test('UR38: a healthy row is one line of 40 px at 1440 px, without a Host column', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(word(page, 'api')).toHaveText('healthy');
+    await expect(row(page, 'api').getByTestId('health-pill')).toHaveText('1 of 1');
+    await expect(headerCells(page)).toHaveText(HEADERS.filter((h) => h !== 'Host'));
+    await expect(row(page, 'api').locator('.roster-host')).toBeHidden();
+    const { height } = await box(row(page, 'api'));
+    expect(height).toBeGreaterThanOrEqual(38);
+    expect(height).toBeLessThanOrEqual(44);
+  });
+});
+
+test.describe('the phone list', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  // UR39 — name and state share line one.
+  test('UR39: two lines and no header at 390 px', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(word(page, 'api')).toHaveText('healthy');
+    await expect(page.locator('.roster-list-header')).toBeHidden();
+    const name = await box(row(page, 'api').locator('.roster-name'));
+    const state = await box(word(page, 'api'));
+    expect(state.x).toBeGreaterThanOrEqual(name.x + name.width);
+    expect(state.y).toBeLessThan(name.y + name.height);
+    expect(state.y + state.height).toBeGreaterThan(name.y);
+    const health = await box(row(page, 'api').getByTestId('health-pill'));
+    expect(health.y).toBeGreaterThanOrEqual(name.y + name.height);
+    const when = await box(row(page, 'api').locator('.roster-when'));
+    expect(when.x).toBeGreaterThan(health.x + health.width);
+    await expect(row(page, 'api').getByTestId('status-badge')).toBeHidden();
+    await expect(row(page, 'api').locator('.roster-sha')).toBeHidden();
+  });
+});
+
+const LONG_STACK = 'a-stack-name-that-is-forty-characters-ab';
+const LONG_TAG = '2026.12.24-rc1-with-a-very-long-build-suffix-0123456789abcdef';
+
+test.describe('the narrowest phone', () => {
+  test.use({
+    viewport: { width: 320, height: 640 },
+    startOptions: {
+      stacks: [LONG_STACK],
+      healthPoll: 1,
+      initialHealth: {
+        [LONG_STACK]: [
+          { Service: 'app', Image: `registry.example.test/org/app:${LONG_TAG}`, State: 'running', Health: 'healthy' },
+        ],
+      },
+    },
+  });
+
+  // UR40 — long machine text gives way inside its cell.
+  test('UR40: nothing scrolls sideways at 320 px with a long stack name and image tag', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(row(page, LONG_STACK).getByTestId('roster-version')).toContainText('2026.12.24');
+    for (const width of [320, 412]) {
+      await page.setViewportSize({ width, height: 915 });
+      await expectLayout(page, width);
+      const fit = await page.evaluate(() => {
+        const root = document.documentElement;
+        return {
+          overflow: root.scrollWidth - root.clientWidth,
+          outside: [...document.querySelectorAll('#stacks-view *')]
+            .filter((el) => el.getBoundingClientRect().right > root.clientWidth + 0.5)
+            .map((el) => el.className),
+        };
+      });
+      expect(fit, `${width}px`).toEqual({ overflow: 0, outside: [] });
+    }
+  });
+});
+
+test.describe('an update on a row', () => {
+  test.use({
+    viewport: { width: 1440, height: 900 },
+    startOptions: {
+      stacks: ['db'],
+      healthPoll: 1,
+      initialCompose: { db: 'services:\n  postgres:\n    image: {{registry}}/postgres:1.4.0\n' },
+      initialHealth: {
+        db: [{ Service: 'postgres', Image: '{{registry}}/postgres:1.4.0', State: 'running', Health: 'healthy' }],
+      },
+      updateCheck: { tags: { postgres: ['1.4.0', '1.5.0'] } },
+    },
+  });
+
+  // UR41 — the size of an update is a word in its own cell.
+  test('UR41: an update shows its size in a word', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    const update = row(page, 'db').getByTestId('stack-update');
+    await expect(update).toHaveText('minor 1.5.0');
+    await expect(update).toHaveAttribute('data-level', 'minor');
+    await expect(update).toHaveAttribute('title', 'postgres: minor 1.5.0');
+    await expect(row(page, 'db').getByTestId('roster-version').locator('.td-cur')).toHaveText('1.4.0');
+    await expect(row(page, 'db').getByTestId('roster-version').locator('.td-upd')).toHaveCount(0);
+  });
+});
+
+// How far each part of the Last deploy cell is cut off, by its own box or by the cell's.
+const cutOff = (cell: import('@playwright/test').Locator, parts: string[]) =>
+  cell.evaluate((last, selectors) => {
+    const edge = last.getBoundingClientRect().right;
+    return selectors.map((selector) => {
+      const el = last.querySelector(selector)!;
+      return Math.max(el.scrollWidth - el.clientWidth, Math.floor(el.getBoundingClientRect().right - edge));
+    });
+  }, parts);
+
+test.describe('a rolled back row in the narrowest table', () => {
+  test.use({
+    viewport: { width: 1000, height: 800 },
+    startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } },
+  });
+
+  // UR43 — the Last deploy cell wraps rather than cuts.
+  test('UR43: badge, absolute time and commit are fully readable at 1000 px', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const badge = row(page, 'web').getByTestId('status-badge');
+    await expect(badge).toHaveText('success');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(badge).toHaveText('rolled back');
+    await optionsBtn(page).click();
+    await page.getByTestId('roster-time-mode').click();
+    await expect(row(page, 'web').locator('.roster-when')).toContainText(':');
+    await expect(page.locator('.roster-list-header')).toBeVisible();
+    const parts = ['[data-testid="status-badge"]', '.roster-when', '.roster-sha'];
+    expect(await cutOff(row(page, 'web').locator('.roster-last'), parts)).toEqual([0, 0, 0]);
+
+    await page.setViewportSize({ width: 999, height: 800 });
+    await expectLayout(page, 999);
+    await expect(page.locator('.roster-list-header')).toBeHidden();
+  });
+});
+
+test.describe('a running hook in the narrowest table', () => {
+  test.use({
+    viewport: { width: 1000, height: 800 },
+    startOptions: {
+      stacks: ['web'],
+      discovery: {
+        repoConfig: `stacks:
+  web:
+    hooks:
+      pre_deploy:
+        - 'while [ ! -f "$SKIPPER_E2E_HOOK_HOLD" ]; do sleep 0.05; done'
+`,
+      },
+      readiness: 'listening',
+    },
+  });
+
+  // UR44 — the phase of a running hook stays in its cell.
+  test('UR44: the running hook phase stays inside its cell at 1000 px', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const last = row(page, 'web').locator('.roster-last');
+    await expect(last.getByTestId('hook-phase')).toContainText('pre_deploy hook');
+    expect(await cutOff(last, ['[data-testid="status-badge"]'])).toEqual([0]);
+    // By its box alone: the log button's tap target widens scrollWidth without cutting anything.
+    const [cell, phase] = [await box(last), await box(last.getByTestId('hook-phase'))];
+    expect(phase.x + phase.width).toBeLessThanOrEqual(cell.x + cell.width);
+    skipper.releaseHook();
   });
 });

@@ -1,5 +1,6 @@
 // Unit layer for app-render.js: `node --test` (`make ui-unit`). Not embedded or served.
 const test = require('node:test');
+const { describe } = test;
 const assert = require('node:assert/strict');
 const r = require('./app-render.js');
 const {
@@ -8,6 +9,8 @@ const {
   filterEmptyText,
   statusText,
   auditStatusLabel,
+  stackState,
+  stackStory,
 } = require('./app-helpers.js');
 
 test('escapeHtml escapes the three markup characters and nothing else', () => {
@@ -579,7 +582,7 @@ test('hostTagHTML renders the drawer form of the same chip: full name, no button
   const html = r.hostTagHTML('nuc', 2);
   assert.equal(
     html,
-    '<span class="host-chip" data-size="tag" data-host-color="2"><span class="host-name">nuc</span></span>',
+    '<span class="host-chip" data-size="tag" data-host-color="2" title="nuc"><span class="host-name">nuc</span></span>',
   );
   assert.doesNotMatch(r.hostTagHTML('<b>', undefined), /data-host-color|<b>/);
 });
@@ -629,91 +632,255 @@ test('rosterVersionCellHTML always emits the cell, empty for a disabled stack', 
   assert.match(r.rosterVersionCellHTML('web', health, false), /td-cur">1\.27</);
 });
 
+const updateCell = (updates) => r.rosterUpdateCellHTML(updates);
+const updateWord = (updates) => (updateCell(updates).match(/>([^<>]+)<\/span><\/span>$/) || [])[1];
+
+test('rosterUpdateCellHTML says the size of an update in a word', () => {
+  const up = (o) => updateWord({ web: o });
+  assert.equal(up({ latest: '1.4.3', in_major: '1.4.3', level: 'patch' }), 'patch 1.4.3');
+  assert.equal(up({ latest: '1.5.0', in_major: '1.5.0', level: 'minor' }), 'minor 1.5.0');
+  assert.equal(up({ latest: '2.0.0', level: 'major' }), 'major 2.0.0');
+  assert.equal(up({ latest: '2.0.0', in_major: '1.4.3', level: 'patch' }), 'patch 1.4.3');
+  assert.equal(up({ rebuilt: true }), 'rebuilt');
+  assert.equal(up({ latest: '2.0.0', level: 'major', rebuilt: true }), 'rebuilt');
+});
+
+test('rosterUpdateCellHTML carries the testid, the level and a title naming every service', () => {
+  const html = updateCell({
+    web: { latest: '2.0.0', in_major: '1.5.0', level: 'minor' },
+    db: { rebuilt: true },
+  });
+  assert.equal(
+    html,
+    '<span class="roster-update"><span data-testid="stack-update" data-level="minor" ' +
+      'title="db: rebuilt\nweb: minor 1.5.0, major 2.0.0">minor 1.5.0</span></span>',
+  );
+});
+
+test('rosterUpdateCellHTML takes patch before minor, then the first service by name', () => {
+  const minor = { latest: '1.5.0', in_major: '1.5.0', level: 'minor' };
+  const patch = { latest: '1.4.3', in_major: '1.4.3', level: 'patch' };
+  assert.equal(updateWord({ a: minor, z: patch }), 'patch 1.4.3');
+  const other = { latest: '3.1.0', in_major: '3.1.0', level: 'minor' };
+  assert.equal(updateWord({ b: other, a: minor }), 'minor 1.5.0');
+});
+
+test('rosterUpdateCellHTML shows an older peer version without a word or a level', () => {
+  const html = updateCell({ web: { latest: '1.22.6' } });
+  assert.match(html, />1\.22\.6<\/span><\/span>$/);
+  assert.doesNotMatch(html, /data-level/);
+});
+
+test('rosterUpdateCellHTML is an empty cell without an update', () => {
+  for (const updates of [undefined, null, {}, { web: { running: '1.0' } }]) {
+    assert.equal(updateCell(updates), '<span class="roster-update"></span>');
+  }
+});
+
+test('rosterUpdateCellHTML escapes what the registry and the repo sent', () => {
+  const html = updateCell({ '<svc>': { latest: '"1"' } });
+  assert.doesNotMatch(html, /<svc>|title="[^"]*"1"/);
+  assert.match(html, /&lt;svc&gt;/);
+});
+
+test('rosterVersionCellHTML leaves the update token to the Update cell, for the same service', () => {
+  const health = {
+    services: [
+      { name: 'web', image: 'nginx:1.27' },
+      { name: 'db', image: 'postgres:16.4' },
+    ],
+  };
+  const updates = { db: { latest: '16.4.1', in_major: '16.4.1', level: 'patch' } };
+  const html = r.rosterVersionCellHTML('web', health, false, updates);
+  assert.match(html, /td-svc">db</);
+  assert.match(html, /td-cur">16\.4</);
+  assert.doesNotMatch(html, /td-upd|16\.4\.1/);
+});
+
 test('rosterStatusHTML lets a live deploy win over every stored state', () => {
   const html = r.rosterStatusHTML({ name: 'web', disabled: true, last_status: 'success' }, true);
   assert.match(html, /data-status="deploying"/);
   assert.match(html, /spinner/);
 });
 
-test('rosterStatusHTML falls through deploy → disabled → never deployed → last badge', () => {
-  assert.equal(
-    r.rosterStatusHTML({ disabled: true }, false),
-    '<span class="roster-flag">disabled</span>',
-  );
-  assert.equal(
-    r.rosterStatusHTML({ disabled: false }, false),
-    '<span class="roster-flag">never deployed</span>',
-  );
+test('rosterStatusHTML falls through deploy → disabled or never deployed (empty) → last badge', () => {
+  assert.equal(r.rosterStatusHTML({ disabled: true, last_status: 'success' }, false), '');
+  assert.equal(r.rosterStatusHTML({ disabled: false }, false), '');
   assert.match(
     r.rosterStatusHTML({ last_status: 'success' }, false),
-    /class="badge" data-status="success"/,
+    /^<span class="badge" data-status="success"/,
   );
 });
 
-test('rosterStatusHTML appends the held chip after the last badge — never a retry button', () => {
+test('rosterStatusHTML carries no hold and no heal count: they are tags of the second line', () => {
   const held = { since: '2026-09-29T00:05:00Z', status: 'rolled_back', commit: 'd430ece9aa' };
-  const html = r.rosterStatusHTML({ name: 'signal', last_status: 'rolled_back', held }, false);
-  assert.match(html, /class="badge" data-status="rolled_back"[\s\S]*data-testid="held-chip"/);
-  assert.doesNotMatch(html, /retry-btn/, 'retry lives in the detail verdict');
-
-  const deploying = r.rosterStatusHTML({ name: 'signal', last_status: 'rolled_back', held }, true);
-  assert.doesNotMatch(deploying, /held-chip/, 'a live deploy replaces the standing hold');
-
-  assert.doesNotMatch(r.rosterStatusHTML({ name: 'web', last_status: 'success' }, false), /held/);
+  const html = r.rosterStatusHTML(
+    { name: 'signal', last_status: 'rolled_back', held, healed_7d: 3 },
+    false,
+  );
+  assert.match(html, /data-status="rolled_back"/);
+  assert.doesNotMatch(html, /held|heal/);
 });
 
-test('heldChipHTML says how and at which commit the change failed, and escapes the stack', () => {
-  const html = r.heldChipHTML('a"b', {
-    since: '2026-09-29T00:05:00Z',
-    status: 'rolled_back_unhealthy',
+const ROW_NOW = Date.parse('2026-10-07T02:30:00Z');
+const ROW_FMT = { clock: () => '02:45', ago: () => '2m ago' };
+const svc = (name, status, over) => ({ name, state: 'running', status, ...over });
+
+function rosterRow(entry, health, over) {
+  const c = { entry, health, autosyncOn: true, nowMs: ROW_NOW, ...over };
+  const summary = stackState(c, ROW_FMT);
+  return r.tableRowHTML(r.ROW_KIND.roster, {
+    host: '',
+    stack: entry.name,
+    entry,
+    health,
+    summary,
+    sentence: stackStory(c, summary, ROW_FMT).sentence,
+    version: '',
+    update: '',
+    status: r.rosterStatusHTML(entry, false),
+    lastAt: '',
+    absolute: false,
     commit: 'd430ece9aa',
   });
-  assert.match(html, /title="The change at d430ece rolled back · unhealthy /);
-  assert.match(html, /not retried until a new commit changes a&quot;b\./);
-  assert.equal(r.heldChipHTML('web', undefined), '');
+}
+
+const okEntry = { name: 'web', last_status: 'success' };
+const threeHealthy = {
+  status: 'healthy',
+  services: [svc('a', 'healthy'), svc('b', 'healthy'), svc('c', 'stopped', { on_demand: true })],
+};
+
+test('a healthy roster row says one word and a count, and has no second line', () => {
+  const html = rosterRow(okEntry, {
+    status: 'healthy',
+    services: [svc('a', 'healthy'), svc('b', 'healthy'), svc('c', 'stopped')],
+  });
+  assert.ok(
+    html.includes(
+      '<span class="badge" data-testid="stack-state" data-state="healthy" data-tone="ok">healthy</span>',
+    ),
+  );
+  assert.match(html, /data-testid="health-pill" data-health="healthy"[^>]*>2 of 3<\/span>/);
+  assert.ok(html.endsWith('<span class="roster-note"></span>'));
+  assert.doesNotMatch(html, /stack-mark|stack-sentence|stack-tag/);
 });
 
-test('heldChipHTML reads backoff while a change that failed before it started retries on its own', () => {
-  const html = r.heldChipHTML('nextcloud', {
+test('the count takes a stopped on-demand container as healthy and lists every service', () => {
+  const html = rosterRow(okEntry, threeHealthy);
+  assert.match(html, /title="a: healthy\nb: healthy\nc: stopped">3 of 3<\/span>/);
+});
+
+test('a service without a health status is listed with its container state', () => {
+  const html = rosterRow(okEntry, {
+    status: 'healthy',
+    services: [{ name: 'proxy', state: 'running' }],
+  });
+  assert.match(html, /title="proxy: running">0 of 1<\/span>/);
+});
+
+test('a held unhealthy row has the word, the sentence and the held tag', () => {
+  const held = { since: '2026-10-07T02:00:00Z', status: 'failed', commit: 'abeb8e2b11' };
+  const entry = { name: 'web', last_status: 'failed', held };
+  const html = rosterRow(entry, {
+    status: 'unhealthy',
+    services: [svc('web', 'unhealthy')],
+  });
+  assert.match(html, /data-state="update failed" data-tone="bad">update failed</);
+  assert.match(
+    html,
+    /<span class="roster-sentence" data-testid="stack-sentence">Update failed\. The new version was left running and is not healthy\.<\/span>/,
+  );
+  assert.match(
+    html,
+    /<span class="held-chip" data-testid="held-chip" data-tag="held" title="The change at abeb8e2 failed [^"]*not retried until a new commit changes web\."><svg.*?<\/svg>held<\/span>/s,
+  );
+});
+
+test('a retrying row has the next try tag with the backoff tooltip', () => {
+  const held = {
     since: '2026-10-07T02:06:16Z',
     status: 'failed',
     commit: 'abeb8e2b11',
-    attempts: 2,
-    retry_at: '2026-10-07T02:21:00Z',
-  });
-  assert.match(html, /<\/svg>backoff<\/span>/);
+    attempts: 1,
+    retry_at: '2026-10-07T02:45:00Z',
+  };
+  const html = rosterRow({ name: 'web', last_status: 'failed', held }, undefined);
+  assert.match(html, /data-state="retrying"/);
   assert.match(
     html,
-    /title="The change at abeb8e2 failed before it started \(2 attempts so far\), /,
+    /data-testid="held-chip" data-tag="retry" title="The change at abeb8e2 failed before it started \(1 attempt so far\), [^"]*if it keeps failing, it is held\."><svg.*?<\/svg>next try 02:45<\/span>/s,
+  );
+});
+
+test('a change held after failing before it started counts the attempts', () => {
+  const held = { status: 'failed', attempts: 3 };
+  const html = rosterRow({ name: 'web', last_status: 'failed', held }, undefined);
+  assert.match(html, /title="The change failed 3 times before it started, last\./);
+});
+
+test('a flapping row carries the heal-count tag with its tooltip, an incident a stack-tag', () => {
+  const entry = {
+    ...okEntry,
+    healed_7d: 2,
+    last_incident: { status: 'failed', at: '2026-10-06T02:00:00Z' },
+  };
+  const html = rosterRow(entry, threeHealthy);
+  assert.match(
+    html,
+    /data-testid="heal-count" data-tag="healed" title="Self-heal restored this stack 2 times in the last 7 days">healed 2× in 7 d</,
+  );
+  assert.match(html, /data-testid="stack-tag" data-tag="incident">failed 2m ago</);
+});
+
+test('a parked row reads parked, with no count and an empty status', () => {
+  const html = rosterRow({ name: 'wip', disabled: true, last_status: 'success' }, undefined);
+  assert.match(html, /data-state="parked" data-tone="muted">parked</);
+  assert.doesNotMatch(html, /health-pill|status-badge|stack-sentence/);
+  assert.match(html, /<span class="roster-status"><\/span>/);
+});
+
+test('a row without health data shows only the word', () => {
+  for (const health of [
+    undefined,
+    {},
+    { status: 'stopped' },
+    { status: 'healthy', services: [] },
+  ]) {
+    const html = rosterRow(okEntry, health);
+    assert.doesNotMatch(html, /health-pill/, JSON.stringify(health));
+    assert.match(html, /data-testid="stack-state"/);
+  }
+});
+
+test('a row that differs from Git carries the mark after the word, a lost host none', () => {
+  const entry = { ...okEntry, deviation: { items: [{ service: 'a' }] } };
+  assert.match(
+    rosterRow(entry, threeHealthy),
+    />healthy<\/span><span class="state-mark" data-testid="stack-mark" title="Runs differently from Git">≠ Git<\/span><span class="sr-only">: runs differently from Git<\/span>/,
   );
   assert.ok(
-    html.includes('Next attempt ' + new Date('2026-10-07T02:21:00Z').toLocaleString() + ';'),
-    'the tooltip names when the next attempt is due',
+    rosterRow(entry, threeHealthy).endsWith('<span class="roster-note"></span>'),
+    'a difference alone costs no line',
   );
+  const lost = rosterRow(entry, threeHealthy, { hostLost: true });
+  assert.match(lost, /data-state="last known"/);
+  assert.doesNotMatch(lost, /stack-mark/);
 });
 
-test('heldChipHTML counts the attempts of a change held after failing before it started', () => {
-  const html = r.heldChipHTML('nextcloud', {
-    since: '2026-10-07T02:21:00Z',
-    status: 'failed',
-    commit: 'abeb8e2b11',
-    attempts: 3,
-  });
-  assert.match(html, /<\/svg>held<\/span>/);
-  assert.match(html, /title="The change at abeb8e2 failed 3 times before it started, last /);
-  assert.match(html, /not retried until a new commit changes nextcloud\./);
+test('a row escapes a hostile stack name and service name', () => {
+  const html = rosterRow(
+    { name: XSS, last_status: 'success', deviation: { items: [{ service: XSS }] } },
+    { status: 'unhealthy', services: [svc(XSS, 'unhealthy')] },
+  );
+  assert.ok(!html.includes(XSS));
+  assert.ok(html.includes(r.escapeHtml(XSS)));
 });
 
-test("rosterHealthHTML is the row's health word: a dot and the status, not a control", () => {
-  assert.equal(r.rosterHealthHTML(undefined), '');
-  assert.equal(r.rosterHealthHTML({}), '');
-  const html = r.rosterHealthHTML({ status: 'unhealthy' });
-  assert.match(
-    html,
-    /^<span class="health-pill" data-testid="health-pill" data-health="unhealthy">/,
-  );
-  assert.match(html, /<span class="hlabel">unhealthy<\/span>/);
-  assert.doesNotMatch(html, /<button/);
+test('the row shows the commit as text, never a link', () => {
+  const html = rosterRow(okEntry, threeHealthy);
+  assert.match(html, /<span class="roster-sha"[^>]*>d430ece<\/span>/);
+  assert.doesNotMatch(html, /<a[ >]/);
 });
 
 // Fixed clock: the renderers take it as a parameter, so wait text is asserted exactly.
@@ -1523,18 +1690,6 @@ test('a step line renders its ↳ marker — the only thing tying it to the line
   assert.match(html, />flake\.nix</);
 });
 
-test('rosterStatusHTML counts the heals of the last 7 days from the second one on', () => {
-  const html = (n, over) =>
-    r.rosterStatusHTML({ name: 'web', last_status: 'success', healed_7d: n, ...over }, false);
-  for (const n of [undefined, 0, 1]) assert.ok(!html(n).includes('heal-count'), String(n));
-  assert.match(html(2), /data-testid="heal-count"[^>]*>healed ×2 in 7 days<\/span>$/);
-  assert.match(html(12), /title="Self-heal restored this stack 12 times in the last 7 days"/);
-  assert.ok(html(2).startsWith(r.badgeHTML('success')), 'the badge still leads');
-  assert.ok(!html(2, { disabled: true }).includes('heal-count'));
-  assert.ok(!html(2, { last_status: undefined }).includes('heal-count'), 'never deployed');
-  assert.ok(!r.rosterStatusHTML({ name: 'web', healed_7d: 2 }, true).includes('heal-count'));
-});
-
 test('outcomeStripHTML renders one dot per record, oldest → newest', () => {
   const now = Date.parse('2026-08-05T12:00:00Z');
   const recent = [
@@ -1838,50 +1993,94 @@ test('tableRowHTML deploy rows carry no controls and no health pill', () => {
   assert.doesNotMatch(html, /<button|health-pill|jump-btn|more-btn|paused-tag|files-pill/);
 });
 
-test('tableRowHTML renders a roster row: identity, health, version, last deploy with its commit', () => {
+const PLAIN_ENTRY = { name: 'web' };
+const PLAIN_SUMMARY = { word: 'deployed', tone: 'muted', cat: 'ok', tags: [], compare: 'same' };
+const PLAIN_WORD =
+  '<span class="badge" data-testid="stack-state" data-state="deployed" data-tone="muted">deployed</span>';
+
+test('tableRowHTML renders a roster row as seven cells in order: stack, host, state, health, version, update, last deploy', () => {
   const ts = '2020-01-02T03:04:05Z';
   const html = r.tableRowHTML(r.ROW_KIND.roster, {
     host: '<HOST>',
     stack: 'web',
-    health: '<HEALTH>',
+    entry: PLAIN_ENTRY,
+    summary: PLAIN_SUMMARY,
     version: '<VERCELL>',
-    state: '<STATE>',
+    update: '<UPDCELL>',
+    status: '<STATE>',
     lastAt: ts,
     absolute: true,
     commit: 'abc1234def',
-    repoBase: '',
   });
   assert.equal(
     html,
-    '<span class="roster-stack"><span class="roster-ident"><HOST><span class="stack-icon" data-testid="stack-icon"></span><span class="roster-name row-toggle" title="web" role="button" tabindex="0" aria-expanded="false">web</span></span></span>' +
-      '<span class="roster-health" data-testid="roster-health"><HEALTH></span>' +
-      '<VERCELL>' +
+    '<span class="roster-stack"><span class="roster-ident"><span class="stack-icon" data-testid="stack-icon"></span><span class="roster-name row-toggle" title="web" role="button" tabindex="0" aria-expanded="false">web</span></span></span>' +
+      '<span class="roster-host"><HOST></span>' +
+      `<span class="roster-state" data-testid="roster-state">${PLAIN_WORD}</span>` +
+      '<span class="roster-health" data-testid="roster-health"></span>' +
+      '<VERCELL><UPDCELL>' +
       '<span class="roster-last"><span class="roster-status"><STATE></span>' +
       `<span class="roster-when" title="${globalThis.formatTime(ts)}">${globalThis.fullTime(ts)}</span>` +
-      r.commitLinkHTML('abc1234def', { cls: 'roster-sha', base: '', title: 'abc1234def' }) +
-      '</span>',
+      '<span class="roster-sha" title="abc1234def">abc1234</span>' +
+      '</span><span class="roster-note"></span>',
   );
+});
+
+test('tableRowHTML puts the host tag of an own or a peer row in the Host cell, and leaves it empty on one host', () => {
+  const cellOf = (host) =>
+    r
+      .tableRowHTML(r.ROW_KIND.roster, {
+        host,
+        stack: 'web',
+        entry: PLAIN_ENTRY,
+        summary: PLAIN_SUMMARY,
+        version: '',
+        update: '',
+        status: '',
+        lastAt: '',
+        absolute: false,
+        commit: '',
+      })
+      .match(/<span class="roster-host">(.*?)<span class="roster-state"/)[1];
+  assert.equal(cellOf(''), '</span>');
+  for (const [name, slot] of [
+    ['nuc', 0],
+    ['peer-b', 1],
+  ]) {
+    assert.equal(cellOf(r.hostTagHTML(name, slot)), r.hostTagHTML(name, slot) + '</span>');
+  }
 });
 
 test('tableRowHTML leaves a roster row with no past deploy untitled and its cells empty', () => {
   const html = r.tableRowHTML(r.ROW_KIND.roster, {
     host: '',
     stack: 'web',
-    health: '',
+    entry: PLAIN_ENTRY,
+    summary: PLAIN_SUMMARY,
     version: '',
-    state: '',
+    update: '',
+    status: '',
     lastAt: '',
     absolute: false,
     commit: '',
-    repoBase: '',
   });
   assert.match(html, /<span class="roster-when"><\/span>/);
-  assert.match(html, /<span class="roster-health" data-testid="roster-health"><\/span>/);
+  assert.match(html, /<span class="roster-status"><\/span>/);
 });
 
 test('tableRowHTML makes the stack name the one keyboard toggle of either row kind', () => {
   for (const kind of [r.ROW_KIND.deploy, r.ROW_KIND.roster]) {
-    const html = r.tableRowHTML(kind, { host: '', stack: 'web', ts: '', lastAt: '', commit: '' });
+    const html = r.tableRowHTML(kind, {
+      host: '',
+      stack: 'web',
+      ts: '',
+      lastAt: '',
+      commit: '',
+      entry: PLAIN_ENTRY,
+      summary: PLAIN_SUMMARY,
+      version: '',
+      update: '',
+    });
     const toggles = [...html.matchAll(/class="[^"]*\brow-toggle\b[^"]*"[^>]*>([^<]*)</g)];
     assert.equal(toggles.length, 1, kind);
     assert.equal(toggles[0][1], 'web', kind);
@@ -2687,4 +2886,130 @@ test('rosterStatusHTML marks the last success of an unhealthy stack', () => {
   assert.equal(r.rosterStatusHTML(entry, false, 'starting'), r.badgeHTML('success'));
   assert.equal(r.rosterStatusHTML(entry, false), r.badgeHTML('success'));
   assert.equal(r.rosterStatusHTML(entry, true, 'unhealthy'), r.badgeHTML('deploying'));
+});
+
+describe('gitRunningFactHTML', () => {
+  const fact = (extra) => ({
+    word: 'same',
+    tone: 'ok',
+    git: { version: '1.22.3', more: 0, sha: 'aaaaaaa', note: '' },
+    runs: { version: '1.22.3', more: 0, note: '1 container' },
+    hint: 'Nothing differs.',
+    canDiff: false,
+    ...extra,
+  });
+  const chip = (verb, version) =>
+    `<span class="tag-delta" role="img" aria-label="server ${verb} ${version}" title="server ${version}">` +
+    `<span class="td-svc">server</span><span class="td-val"><span class="td-cur">${version}</span></span></span>`;
+  const row = (label, body) =>
+    `<div class="gr-row"><span class="gr-label">${label}</span><span class="gr-value">${body}</span></div>`;
+
+  test('same: word, both rows and the hint, no button', () => {
+    assert.equal(
+      r.gitRunningFactHTML(fact(), { diff: true, service: 'server' }),
+      '<div class="dp-fact git-running" data-testid="git-running" data-compare="same">' +
+        '<div class="gr-head"><span class="eyebrow">Git and running</span>' +
+        '<span class="gr-word"><span class="badge" data-tone="ok" data-testid="git-running-word">same</span></span></div>' +
+        row('Git asks for', chip('asked for', '1.22.3') + '<span class="gr-sha">aaaaaaa</span>') +
+        row(
+          'Runs',
+          chip('running', '1.22.3') +
+            '<span class="gr-note" data-taptip title="1 container">1 container</span>',
+        ) +
+        '<div class="gr-next" data-testid="git-running-next"><span class="gr-hint">Nothing differs.</span></div>' +
+        '</div>',
+    );
+  });
+
+  test('canDiff with opts.diff is a button, without it the hint', () => {
+    const f = fact({ canDiff: true, hint: 'Not applied yet.' });
+    const withButton = r.gitRunningFactHTML(f, { diff: true });
+    assert.match(
+      withButton,
+      /data-testid="git-running-next"><button type="button" class="btn" data-variant="secondary" data-size="sm" data-testid="git-running-diff"><span class="btn-lbl">See the difference<\/span><\/button>/,
+    );
+    assert.doesNotMatch(withButton, /Not applied yet/);
+    const without = r.gitRunningFactHTML(f);
+    assert.match(without, /class="gr-hint">Not applied yet\.</);
+    assert.doesNotMatch(without, /<button/);
+  });
+
+  test('a note replaces the Git row; no version draws no chip', () => {
+    const html = r.gitRunningFactHTML(
+      fact({
+        git: { version: '', more: 0, sha: 'aaaaaaa', note: 'nothing: parked in Git' },
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
+    );
+    assert.match(
+      html,
+      /Git asks for<\/span><span class="gr-value"><span class="gr-note" data-taptip title="nothing: parked in Git">/,
+    );
+    assert.match(
+      html,
+      /Runs<\/span><span class="gr-value"><span class="gr-note" data-taptip title="nothing">/,
+    );
+    assert.doesNotMatch(html, /tag-delta|aaaaaaa/);
+  });
+
+  test('a version without a commit draws no empty commit', () => {
+    const html = r.gitRunningFactHTML(
+      fact({ git: { version: '1.0', more: 0, sha: '', note: '' } }),
+    );
+    assert.doesNotMatch(html, /gr-sha/);
+    assert.match(html, /aria-label="asked for 1\.0"/);
+  });
+
+  test('10 further services read +10', () => {
+    const f = fact({
+      git: { version: '1', more: 10, sha: 'aaaaaaa', note: '' },
+      runs: { version: '1', more: 10, note: '11 containers' },
+    });
+    assert.equal(r.gitRunningFactHTML(f).match(/<span class="ver-count">\+10<\/span>/g).length, 2);
+  });
+
+  test('a service name and a version are escaped', () => {
+    const f = fact({
+      git: { version: '<v>', more: 0, sha: '', note: '' },
+      runs: { version: '<v>', more: 0, note: '1 container' },
+    });
+    const html = r.gitRunningFactHTML(f, { service: '<s>' });
+    assert.doesNotMatch(html, /<v>|<s>[^<]/);
+    assert.match(html, /<span class="td-svc">&lt;s&gt;<\/span>/);
+    assert.match(html, /<span class="td-cur">&lt;v&gt;<\/span>/);
+  });
+});
+
+test('rosterGroupHeadHTML holds the title in the eyebrow and the toned count outside it', () => {
+  const html = r.rosterGroupHeadHTML({
+    key: 'need',
+    title: 'Needs you',
+    note: '',
+    tone: 'bad',
+    rows: [1, 2],
+  });
+  assert.equal(
+    html,
+    '<div class="roster-group-head" data-testid="roster-group-head" data-group="need">' +
+      '<span class="eyebrow">Needs you</span> ' +
+      '<span class="roster-group-count" data-tone="bad">2</span></div>',
+  );
+});
+
+test('rosterGroupHeadHTML of a host shows its dot and note and escapes the name', () => {
+  const html = r.rosterGroupHeadHTML({
+    key: 'h<"',
+    title: 'h<b>',
+    note: 'all <fine>',
+    tone: 'stale',
+    rows: [],
+  });
+  assert.equal(
+    html,
+    '<div class="roster-group-head" data-testid="roster-group-head" data-group="h&lt;&quot;">' +
+      '<span class="host-dot stale" aria-hidden="true"></span>' +
+      '<span class="eyebrow">h&lt;b&gt;</span> ' +
+      '<span class="roster-group-count">0</span> ' +
+      '<span class="roster-group-note">all &lt;fine&gt;</span></div>',
+  );
 });

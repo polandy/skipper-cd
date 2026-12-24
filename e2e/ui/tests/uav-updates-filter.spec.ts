@@ -161,17 +161,15 @@ test("UAV4: every row the filter leaves standing carries a visible update marker
   await openWithBadge(page, skipper.baseURL);
   await badge(page).click();
   await expect(rows(page)).toHaveCount(2);
-  await expect(
-    rows(page).locator('[data-testid="roster-version"] .td-upd'),
-  ).toHaveCount(2);
+  await expect(rows(page).locator('[data-testid="stack-update"]')).toHaveCount(2);
   // The lead service keeps the cell when the lead is the one updating…
   const gitea = row(page, "gitea").locator('[data-testid="roster-version"]');
   await expect(gitea.locator(".td-svc")).toHaveText("server");
-  await expect(gitea.locator(".td-upd")).toHaveText("⇡1.22.6");
+  await expect(row(page, "gitea").getByTestId("stack-update")).toHaveText("patch 1.22.6");
   // …and off the lead when the update sits elsewhere (else the cell reads "2 services").
   const mon = row(page, "monitoring").locator('[data-testid="roster-version"]');
   await expect(mon.locator(".td-svc")).toHaveText("grafana");
-  await expect(mon.locator(".td-upd")).toHaveText("⇡11.7.1");
+  await expect(row(page, "monitoring").getByTestId("stack-update")).toHaveText("minor 11.7.1");
   await expect(mon.locator(".ver-count")).toHaveText("+1");
 });
 

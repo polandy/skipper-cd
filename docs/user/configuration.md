@@ -120,6 +120,7 @@ nixos_rebuild:
 | `reconcile_interval_seconds` | int | no | `300` | How often skipper re-runs its git sync + deploy on a timer — the convergence baseline that keeps each host caught up to the repo with or without a webhook (see [Periodic reconcile](#periodic-reconcile)). `0` disables it, leaving the webhook + startup as the only triggers (valid only when `webhook_secret` is set). Runs headless — not tied to the UI. |
 | `self_heal` | bool | no | `false` | Global default for whether a stack the health poller finds degraded is automatically restored to its running state by a corrective redeploy (see [Self-heal](#self-heal)). A per-stack `self_heal` overrides it. Requires `runtime_health_poll_interval_seconds` > 0. |
 | `update_check` | section | no | on, every 6h | Read-only registry [update check](#update-check): shows an "update available" marker in the Stacks view, and optionally sends one notification per new update. `interval_seconds` (default `21600`, `0` disables) and `notify` (default `false`). It never deploys anything. |
+| `update_notes` | section | no | release lists on, no model | Settings for the [update notes](#update-notes): where release notes are read from, and an optional language model. It never deploys anything. |
 | `self_heal_min_unhealthy_polls` | int | no | `3` | Consecutive degraded health polls a stack must show before self-heal acts (debounce), and consecutive healthy polls that end an outage. Must be ≥ 1. |
 | `self_heal_max_attempts` | int | no | `3` | Corrective redeploys per outage before self-heal gives up and reports `heal_exhausted`. Must be ≥ 1. |
 | `self_heal_cooldown_seconds` | int | no | `60` | Minimum gap between corrective redeploys of the same stack. Must be ≥ 0; an explicit `0` disables the cooldown. |
@@ -197,7 +198,8 @@ Each entry under `stacks` configures one Docker Compose stack.
 | `self_heal` | bool | no | *inherit* | Overrides the global `self_heal` for this stack (in both directions). When unset, the stack follows the global setting. See [Self-heal](#self-heal). |
 | `deviation_check` | bool | no | *inherit* | Set `false` to leave this stack out of the [deviation check](#deviation-check). Never hash-tracked. |
 | `rollback` | bool or `patch_only` | no | *inherit* | Overrides the global `rollback` for this stack (in every direction). When unset, the stack follows the global setting (on). Set `false` for a stateful stack that must not be reverted over forward-migrated data, or `patch_only` to still roll back patch-level image updates. See [Disabling rollback](#disabling-rollback). |
-| `update_check` | bool or section | no | `true` | Set `false` to exclude this stack from the registry [update check](#update-check), for example when its registry is unreachable. A section narrows the check instead: `ignore` lists, per service, tags never offered as an update. Never hash-tracked. |
+| `update_check` | bool or section | no | `true` | Set `false` to exclude this stack from the registry [update check](#update-check), for example when its registry is unreachable. A section narrows the check instead: `ignore` lists, per service, tags never offered as an update. `max` caps a service below a version (`"<17"`). Never hash-tracked. |
+| `release_notes` | map of service to string | no | — | Where the release notes of a service are found when its image does not say so. See [Update notes](#update-notes). Never hash-tracked. |
 | `depends_on` | list of strings | no | — | Names of other stacks that must deploy before this one. Entries must name defined stacks and the graph must be acyclic. See [Deploy ordering](#deploy-ordering). |
 | `hooks` | section | no | — | Shell commands run before (`pre_deploy`) and after (`post_deploy`) this stack's deploy — e.g. a database backup before it updates. Never hash-tracked. See [Deploy hooks](#deploy-hooks). |
 | `rollout` | section | no | — | Deploy the named services with a zero-downtime cutover (new container alongside the old, then drain) instead of an in-place recreate. Needs a reverse proxy in front of the service (only Traefik tested). Never hash-tracked. See [Zero-downtime rollout](#zero-downtime-rollout). |
@@ -432,7 +434,7 @@ A failure **before** any container was touched — a `pre_deploy` hook, `pull`, 
 
 - After the first failure the change waits 5 minutes, after the second 10 minutes. Other stacks deploy as usual meanwhile.
 - The third consecutive failure of the same inputs holds the change like any other hold. A deterministic failure — a broken `RUN` step, an apt pin the mirror no longer ships — therefore costs three attempts, not one per tick.
-- While it waits, the Stacks view's chip reads `backoff` and says when the next attempt is due; its **retry** button attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
+- While it waits, the stack's Stacks row carries a `next try HH:MM` tag; the **retry** button in the stack's detail attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
 - Each attempt is reported like any failed deploy. A deploy interrupted by skipper shutting down is not counted.
 
 A deploy that a shutdown cut short is not held; the next run attempts it again. If the change was reverted in Git by then, skipper brings the containers back to the last deployed version the same way as when a revert releases a hold.
@@ -448,10 +450,10 @@ stacks:
   - name: paperless
     hooks:
       pre_deploy:
-        - "docker exec paperless-db pg_dump -U paperless | zstd > /backup/paperless-$(date +%F-%H%M).sql.zst"
+        - "sh /etc/skipper/pre-deploy-backup.sh postgres paperless-db paperless paperless /backup"
       post_deploy:
         - "curl -fsS http://localhost:8000/api/health/"
-      timeout_seconds: 120   # optional; per-hook, capped by command_timeout_seconds
+      timeout_seconds: 270   # optional; per-hook, capped by command_timeout_seconds
 ```
 
 - Each entry is one `sh -c` command line, run in order. Env = the stack's deploy environment plus the variables below; working directory = the stack's project directory.
@@ -497,6 +499,25 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
 - `SKIPPER_IMAGE_CHANGES` holds newlines and can hold shell characters from the compose file: quote it (`"$SKIPPER_IMAGE_CHANGES"`) and never `eval` it.
 
 In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Deploys and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
+
+### Backup before an update
+
+[pre-deploy-backup.sh](assets/pre-deploy-backup.sh) is an example backup hook. Copy it to the host (or mount it into the skipper container) and call it from `pre_deploy`. It has two forms:
+
+- `postgres <container> <db-user> <database> <backup-dir>` dumps that one database
+- `volume <volume> <backup-dir>`
+
+Give full names as `docker ps -a` and `docker volume ls` show them. Unless the compose file sets `container_name:` or a volume `name:`, Compose names them `<project>-<service>-1` and `<project>_<volume>`; `<project>` is `COMPOSE_PROJECT_NAME` if set, else the compose file's `name:`, else the project directory's name.
+
+The hook fails, and the update does not start, when the dump fails, runs out of time or is smaller than `BACKUP_MIN_BYTES` (default 1024).
+
+- It skips a deploy that changes no image.
+- A missing container or volume is skipped only while the stack has no container at all, as on a first deploy. Otherwise the hook fails. A deploy that adds the database to a running stack therefore fails too: add the hook after that deploy.
+- `BACKUP_TIMEOUT` (seconds, default 240) must stay below the hook's own limit, `timeout_seconds` or `command_timeout_seconds`.
+- It needs `docker` and `gzip` on skipper's PATH and a backup directory skipper may write to. With the NixOS module, add `pkgs.gzip` to `systemd.services.skipper-cd.path` and the directory to `systemd.services.skipper-cd.serviceConfig.ReadWritePaths`.
+- The volume form copies files while the service runs. For a database use its own dump.
+- Do not write a dump as `pg_dump … | gzip > file`: the hook would then pass although the dump failed.
+- Old archives are not deleted.
 
 ## Zero-downtime rollout
 
@@ -692,7 +713,7 @@ apc-monitor, authelia, changedetection, crowdsec, duckdns, gitea, homepage, immi
 - On shutdown, the successes of the run still in progress are sent as a partial digest.
 - `digest: off` sends every success as its own message, the moment it happens — the choice for a `generic` target that feeds a log or dashboard.
 
-The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success and on `removed`, `high` on any failure), not emoji in the text. On a success whose new image comes from `ghcr.io/<owner>/<name>`, an `Actions` header adds a **Release notes** view button linking `https://github.com/<owner>/<name>/releases/tag/<new tag>` (assumes the package is named like its repository); other registries add none. No `Click` header is set, so tapping the notification opens the ntfy app. `headers` are applied last, so they can override any of these.
+The `ntfy` format publishes the title as the `Title` header and the body as plain text. The status is the `Tags` header (`white_check_mark` / `x`) and the `Priority` header (`low` on success and on `removed`, `high` on any failure), not emoji in the text. On a success with one version change, an `Actions` header adds a **Release notes** view button linking the release page of the new tag (without a suffix such as `-alpine` that the old and new tag share). The repository comes from the image's `org.opencontainers.image.source` label when it is `https://<host>/<owner>/<repo>` on `github.com`, `codeberg.org` or `gitlab.com`; without such a label an image from `ghcr.io/<owner>/<name>` links `https://github.com/<owner>/<name>/releases/tag/<new tag>`; every other image has no button. An image that inherits the label from its base image links the base image's repository. No `Click` header is set, so tapping the notification opens the ntfy app. `headers` are applied last, so they can override any of these.
 
 ### Target Fields
 
@@ -802,7 +823,7 @@ peers:
 - **Only the primary needs `peers`.** A peer needs no extra config — just `ui_enabled: true` (it already serves the read API) and to be reachable from the primary.
 - `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN (`http(s)://host:port`; a URL with credentials is rejected).
 - `host_name` is the primary's own label (defaults to the OS hostname); set it to match how the hosts name each other.
-- **What you get:** the Deploys and Stacks views merge every host's rows, each tagged with a colour **host dot**. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a host dot to isolate the view to that host; click again to clear. The filter is remembered per browser.
+- **What you get:** the Deploys and Stacks views merge every host's rows, each tagged with its host's colour: a Deploys row with a short monogram, a Stacks row with the host name. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a monogram (on a Deploys row or in a stack's detail) to isolate the view to that host; click again to clear. The filter is remembered per browser.
 - **Read-only peers.** Peer rows mirror state only — clicking one shows that deploy's commit, its **containers/health**, its **container logs**, its app link and diff (all loaded from the peer), but no local actions. To watch a peer deploy live or see its full history, open its own UI from the Hosts control.
 - **Reachability.** The merged view refreshes on the [health-poll](#stack-health) cadence, so it can lag a few seconds behind a peer's live deploy. An unreachable peer's last-known rows stay, dimmed, with a banner — never silently dropped.
 - **No redirects.** Set each `url` to the address the peer itself answers on: a redirect (e.g. `http` to `https` by a reverse proxy) is not followed, and the peer shows as unreachable.
@@ -934,16 +955,16 @@ Self-heal rides the health-poll cadence and, like periodic reconcile, runs **hea
 
 ## Update check
 
-skipper periodically asks each registry what it offers for the images your stacks actually run, and shows the answer — it never acts on it. In the Stacks view, a service with an available update carries a `⇡` marker on its version chip, amber for an update you can apply:
+skipper periodically asks each registry what it offers for the images your stacks actually run, and shows the answer — it never acts on it. In the Stacks view, the **Update** column names one update of each stack in a word and the new version, amber for an update you can apply; several services' updates are listed in its tooltip:
 
-- `1.22.3 ⇡ 1.22.6` — a newer tag of the same shape exists. Only same-shaped tags are compared: same `v`-or-no prefix, same number of version components, same suffix (`6.2-alpine` is only ever compared against other `-alpine` tags), so the marker never suggests `latest` or a different variant. A date or build-number tag (`20240807`, `2021.12.1`) is only compared with tags of the same kind.
-- `v3.1 ⇡ rebuilt` — the tag you run was republished upstream (its digest moved). This is the only check for non-version tags like `latest`.
+- `patch 1.22.6` or `minor 1.23.0` — a newer tag of the same shape exists. Only same-shaped tags are compared: same `v`-or-no prefix, same number of version components, same suffix (`6.2-alpine` is only ever compared against other `-alpine` tags), so it never suggests `latest` or a different variant. A date or build-number tag (`20240807`, `2021.12.1`) is only compared with tags of the same kind.
+- `rebuilt` — the tag you run was republished upstream (its digest moved). This is the only check for non-version tags like `latest`.
 
 A newer major version is a separate fact: with `16.4` running and `16.6` and
 `17.2` upstream, skipper finds both. The UI leads with the update one can apply
-(`16.6`, or `rebuilt`); the major is shown dimmed, as `⇡ major 17.2`, and a chip with only a major has no amber tint. A Stacks
-row shows the major only when it is the sole update; the containers panel shows
-both. With `notify: true` each is sent once.
+(`16.6`, or `rebuilt`). A Stacks row shows the major, dimmed, as `major 17.2`
+only when no service of the stack has an update you can apply; the containers
+panel shows both, as `⇡` markers on each service's version chip. With `notify: true` each is sent once.
 
 The expanded containers panel marks each affected service and shows when the registry was last asked. A counter in the header says how many stacks have an update; clicking it filters the Stacks view down to exactly those, and clicking it again clears the filter. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
 
@@ -953,7 +974,7 @@ update_check:
   notify: false             # default: UI only; true = one message per newly appearing update
 ```
 
-A stack can ignore single tags per compose service, for a release that is broken for your setup or was published by mistake:
+A stack can ignore single tags per compose service, for a release that is broken for your setup or was published by mistake, and cap a service below a version, for a database that must stay on its major:
 
 ```yaml
 stacks:
@@ -961,6 +982,8 @@ stacks:
     update_check:
       ignore:
         app: ["1.0.0"]     # exact tags, per compose service
+      max:
+        db: "<17"          # offers only tags below 17
 ```
 
 - On by default; the section is only needed to change the cadence or to opt into the messages. `interval_seconds: 0` turns the feature off entirely — skipper then makes no registry requests outside a deploy.
@@ -970,8 +993,37 @@ stacks:
 - When a check fails, skipper keeps that service's last result until the next good check or the next image change, and logs the reason; the containers panel then says `check failed, last result from …` (or `check failed, no result yet`).
 - Locally-built images (`build:`) and stacks with nothing running are skipped. A per-stack `update_check: false` opts a stack out.
 - An ignored tag neither shows nor notifies; the next best tag is reported instead. Tags match exactly, as the registry spells them (`v1.0.0` is not `1.0.0`). A rebuild of the running tag is still reported.
+- `max` takes `<` and a version; tags at or above it neither show nor notify.
+- A service named under `ignore` or `max` that the compose file does not define is a configuration error of that stack; it is not checked with `stack_discovery: false`, or when the compose file uses `include:`.
 - The API names, with the rule, a hidden tag that the check would otherwise offer: the newest newer one, else the newest newer one within the running major version. A removed tag that is the highest newer one neither overall nor within the running major version is not named, and neither is any tag of a service whose check just failed.
 - The check is read-only: applying an update is still a git commit — a tag bump by hand, or a [Renovate](#keeping-images-up-to-date) PR.
+
+## Update notes
+
+These settings say where the release notes of an update are found and, optionally, which language model reads them. skipper validates them at startup; nothing reads them yet.
+
+```yaml
+update_notes:
+  sources: true                       # default
+  url: http://model-host:11434        # optional: an Ollama-compatible server
+  model: gemma4:26b-mlx               # required with url
+  read_ahead: major                   # default; or "off"
+  timeout_seconds: 120                # default
+
+stacks:
+  - name: web
+    release_notes:
+      app: https://github.com/owner/repo
+      db: https://example.com/releases/{version}
+```
+
+- `sources` (default `true`): fetch release lists for images that have an update. Always off with `update_check.interval_seconds: 0`.
+- `url` (default empty, no model): an absolute `http(s)` address without credentials, query or fragment. A trailing `/` is ignored. A refused value that may hold a password is reported as containing credentials and is not repeated in the error.
+- `model` (default empty): the model name sent to `url`. `url` and `model` are set together or not at all.
+- `read_ahead` (default `major`): `major` or `off`; whether major updates are read ahead.
+- `timeout_seconds` (default `120`, `10` to `600`): the limit of one request to the model.
+- `release_notes` (per stack, default none): per compose service one of `https://github.com/owner/repo`, `https://gitlab.com/owner/repo`, `https://codeberg.org/owner/repo`, `gitea+https://host/owner/repo` or an `https` page address that contains `{version}`, without user info. Owner and repository consist of letters, digits, `.`, `_` and `-`. An invalid address rejects the whole configuration. A refused address containing `@` may hold a password and is not repeated in the error.
+- Planned, not implemented yet: the model part will be experimental, skipper will send the model the image name, the two versions and names of settings, never a value, and nothing will be applied because of a result.
 
 ## Keeping images up to date
 

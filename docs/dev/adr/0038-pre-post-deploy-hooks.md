@@ -38,10 +38,10 @@ stacks:
   - name: paperless
     hooks:
       pre_deploy:
-        - "docker exec paperless-db pg_dump -U paperless | zstd > /backup/paperless-$(date +%F-%H%M).sql.zst"
+        - "sh /etc/skipper/pre-deploy-backup.sh postgres paperless-db paperless paperless /backup"
       post_deploy:
         - "curl -fsS http://localhost:8000/api/health/"
-      timeout_seconds: 120   # optional; per-hook, capped by command_timeout_seconds
+      timeout_seconds: 270   # optional; per-hook, capped by command_timeout_seconds
 ```
 
 - **`pre_deploy` runs before any container is touched.** For an image bump the
@@ -90,8 +90,9 @@ rollback all run zero hooks.
 
 ## Consequences
 
-- Backup-before-update works with one shell line and no new backup machinery;
-  the user owns rotation/retention/destination in the command itself.
+- Backup-before-update works with one hook line and no new backup machinery; the
+  user docs ship a checked example script, since a pipeline's status hides a
+  failed dump; the user owns rotation/retention/destination in the command itself.
 - **No automatic restore-on-rollback.** An `on_rollback` hook that e.g.
   `psql < backup.sql` was considered and deliberately dropped, not just
   deferred: auto-restoring a database right after a failed deploy clobbers live

@@ -115,6 +115,6 @@ test.describe('UK3: a stack that keeps healing says so', () => {
     await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
     await healOnce(2);
     await openStacks();
-    await expect(row.locator('[data-testid="heal-count"]')).toHaveText('healed ×2 in 7 days');
+    await expect(row.locator('[data-testid="heal-count"]')).toHaveText('healed 2× in 7 d');
   });
 });

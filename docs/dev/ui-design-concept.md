@@ -29,7 +29,7 @@ history, logs, containers).
 | A | Why did my push deploy nothing? | `skipped` / `queued` / `blocked` / `held` as a word; gutter only for queued/held | Verdict sentence with the reason and the way out; Autosync drawer with the queue order |
 | B | What is broken, and what do I do now? | `failed` / `rolled back` tinted, the two worst solid | Verdict with the machine error line and the app's one action, Retry; Logs, Diff tabs |
 | C | Is it running healthy? | Health dot + word (Stacks); attention counter in the header | Containers tab with phases |
-| D | Which version runs, is there an update? | Version chip (old → new, `⇡` for a registry update) | Facts "Running" / "Last deploy"; no drawer — updates are not a trigger (ADR-0054) |
+| D | Which version runs, is there an update? | Version chip (old → new); registry update: the Stacks row's Update cell in a word, `⇡` on the panel's chips | Facts "Running" / "Last deploy"; no drawer — updates are not a trigger (ADR-0054) |
 | E | On which host? (multi-host) | Host chip | Hosts drawer with filter; stale-peer banner |
 
 **Consequence for the hierarchy.** A row carries only what answers one of the
@@ -124,7 +124,12 @@ practical the *same CSS rules* are shared rather than duplicated.
   **error strip** under a failed row, which is the part that needs the alarm, and
   the row of a deploy running right now.
 - **Padding** `12px 20px` desktop, `10px 14px` mobile (*target*:
-  `--sp-5 --sp-7` / `--sp-4 --sp-5`).
+  `--sp-5 --sp-7` / `--sp-4 --sp-5`). A Stacks table row is one line and pads
+  `--sp-4 --sp-7`.
+- **A Stacks row is one tap target**: nothing inside it is interactive, and on a
+  coarse pointer it is at least 56 px high. Its state word is the only colour of
+  a healthy row. The one exception is the logs button of a running hook's phase,
+  the way to the live hook output.
 - **One open class**: an open row is `.side-open` (*target*: the three
   `.expanded` uses fold into it, see K2).
 
@@ -137,22 +142,23 @@ practical the *same CSS rules* are shared rather than duplicated.
   labels in the display face on a faintly sunken ground.
   - Deploys: `Stack · Result · Change · When` (one change chip plus `+N`;
     time, duration and SHA as one group).
-  - Stacks: `Stack · Health · Version · Last deploy` (status, time and SHA as
-    one wrapping group).
+  - Stacks: `Stack · Host · State · Health · Version · Update · Last deploy`
+    (status, time and SHA as one group; no Host column with one host in view).
+    A healthy row is one line.
 - **One version chip everywhere** (`.tag-delta`): both views render versions with
   the same component — a deploy's `old → new` change in Deploys, a stack's running
   version in Stacks, each line of the containers panel. Never a second chip built
   per surface.
 - **Tablet (≤ 1000 px)**: drop content, don't squeeze every column. Deploys
-  drops When's duration and keeps all four columns; Stacks drops the SHA from
-  its Last deploy group. A cell that no longer fits its track shrinks and
+  drops When's duration and keeps all four columns; Stacks switches below
+  1000 px to the two-line list. A cell that no longer fits its track shrinks and
   ellipsises **inside** it — a row never prints one column over the next — and
   the stack name keeps a floor. The version chip ellipsises in the row and is
   complete in the panel (G11).
 - **Mobile (≤ 700 px)**: the header hides and each row is **two lines** with no
   horizontal scroll — in Deploys name + time on the first, change + result on
-  the second; in Stacks identity + health pill on the first, version + last
-  deploy on the second. What a narrower width drops stays reachable in the
+  the second; in Stacks identity + state word on the first, host, health count,
+  version, update and the time of the last deploy on the second. What a narrower width drops stays reachable in the
   row's detail panel.
 - Grid columns (`--row-cols`) stay in px: they are layout, not rhythm, and are
   not part of the spacing scale.
@@ -197,7 +203,8 @@ blocks (verdict · facts · tabs) are the three reading levels of the
 
 On a wide screen the open detail leaves the sheet and sits in a **side column**
 to the right of its list, with the same panel and content. The list narrows to
-a 470 px column of identity + status (what the panel repeats comes off the row),
+a 470 px column of identity + status (what the panel repeats comes off a deploy
+row; a Stacks list switches to its two-line form),
 and the side column draws the sheet's border and radius on the sunken ground,
 so it reads as the same surface split in two rather than a card floating over
 it. It is sticky under the header and scrolls on its own. Nothing is drawn
@@ -412,7 +419,7 @@ classes that fold into the component (target state, by slice).
 |---|---|---|---|---|---|
 | K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks, orphans section; empty shows K13 | `app.css`, `index.html` | – |
 | K2 | Row `.event-row` / `.roster-row` | one row, four tracks (`--row-cols`) | deploy, roster, peer row; hover, open, new, filtered-out, host-hidden, peer-stale, gutter via `[data-status]` | `app-render.js` `rowHTML` | `.expanded` → `.side-open` |
-| K3 | Status badge `.badge[data-status]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held) | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
+| K3 | Status badge `.badge[data-status]`, `.badge[data-tone]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held), a toned word that is no deploy state (ok, warn, accent, muted: "Git and running") | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
 | K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
 | K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`; a newer major is a second, dimmed one in `--text-secondary`, untinted when alone), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
 | K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |
@@ -425,7 +432,7 @@ classes that fold into the component (target state, by slice).
 | K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter and offers "Clear filters"; Stacks: "No stack matches." + "Show all stacks"; the Logs pane: "No line matches." + "Show everything"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
 | K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (`.view-options`, `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
-| K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
+| K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key, Stacks group title | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
 | K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
 | K19 | Confirm dialog `.confirm` (`<dialog>`) | asks before an action that changes something: title, what will happen, Cancel and the primary confirm button | centred; bottom sheet ≤ 700 | `app-chrome.js` `confirm()`, `index.html` | – |
@@ -499,6 +506,10 @@ the resting on-demand case above).
   `rolled_back` or `rolled_back_unhealthy`; else `same`. A missing
   `deviation` or `pending_change` counts as not set. A deviation never changes
   the word, the tone or the tags.
+- **In a Stacks row** the word always shows, with a `≠ Git` mark when `compare`
+  is `different`. `need`, `wait` and `look` add a second line with the sentence
+  and the tags; a `look` with no tag (a difference alone) adds none, so the mark
+  never changes a row's height.
 
 A peer fans in no queue, autosync state or running deploy, so rows 3, 4, 13
 and 14 never match its stacks.
@@ -540,6 +551,47 @@ Without a commit, “ (commit \<sha7>)” is left out. `resume` offers the switc
 of this one stack; when only the global switch is off, resuming the stack turns
 it on by itself while the rest stays paused. A stack that also differs keeps
 the texts of its state unless the word is `healthy`.
+
+### Git and running
+
+One fact that compares version with version: what Git asks for and what runs,
+each as a version plus commit. `gitRunningFact` (`app-helpers.js`) computes it
+and `gitRunningFactHTML` (`app-render.js`) draws it. No view shows it yet.
+
+Its word is the `compare` word above:
+
+| Word | When | Tone |
+|---|---|---|
+| `same` | nothing differs, or the stack is parked | ok |
+| `waiting` | a change in Git is not live yet | warn |
+| `different` | the running containers are not the deployed ones | accent |
+| `last known` | the stack's peer is unreachable or stale | muted |
+
+Health is a separate fact: an unhealthy stack can read `same`, and the word
+never says anything about health.
+
+The **lead** is the first service of the health report. **Runs** shows its
+version (the tag, else the short digest, as the Stacks row shows an image), `+N`
+for the other services and a note: `<n> containers` (`1 container`), or `<k> of
+<n> changed on the host`, where `n` also counts a changed service that is not
+running. Without health services, or with health `stopped` (a resting
+on-demand stack excepted), it shows no version and reads `nothing`.
+
+**Git asks for** shows, first match, the lead's new image of a pending change,
+the deployed image of a lead deviation of kind `image` or `build` (a `build`
+item's image ID is left out), else the version of the lead's image, then the commit (held, else pending, else last deployed; the
+first that is set). A change that removes the lead shows the commit alone. The
+notes `nothing: parked in Git`, `this stack, not deployed yet` and `nothing
+yet` (neither commit nor version) replace the row.
+
+The last line offers **See the difference** where a view can open it and there
+is a deviation or a pending change. Otherwise it is one sentence, first match:
+`Changed on the host.` (`different`) or `Not applied yet.` (`waiting`) for a
+deviation or a pending change; `Being deployed right now, not compared meanwhile.`; `The next
+run deploys it.`; `Nothing is asked for, nothing runs.` (parked); `Nothing runs,
+so nothing is compared.` (stopped); `This is what its host reported last.`; `The
+last deploy did not bring it live.` (any other `waiting`); else `Nothing
+differs.`
 
 ## Patterns
 
@@ -625,6 +677,9 @@ exists or tempts.
   content and ellipsises the version chip; phone goes two-line — never
   horizontal scroll, never growing rows. What was cut is complete in the panel.
   Opening is one class (`.side-open`), one panel place per width (ADR-0073).
+  Stacks rows stand under group headings: the eyebrow title, a count and, per
+  host, a note, on the day separator's tint
+  ([Grouping](../../internal/ui/UI_SPEC.md#grouping)).
 - **Don't**: a second row template for a new section. A state colour as row
   background. A value as long in the panel as in the row.
 

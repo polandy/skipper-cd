@@ -168,6 +168,7 @@ func main() {
 	}
 	var notifierSink func(events.DeployEvent)
 	if notifier.Enabled() {
+		notifier.UseImageSource(notify.DockerImageSource(command.NewShellRunner(timeout)))
 		loops.Go("notifier", func() { notifier.Run(signalCtx) })
 		notifierSink = notifier.Notify
 		slog.Info("notifications enabled", "targets", len(cfg.Notifications))

@@ -41,7 +41,7 @@ go_pkgs() {
 
 ui_changed() {
 	local paths
-	paths=$(git diff --name-only origin/main...HEAD && git status --porcelain) || {
+	paths=$(git diff --name-only --no-renames origin/main...HEAD && git status --porcelain) || {
 		echo "$0: cannot list changed files; run git fetch origin" >&2
 		exit 1
 	}
@@ -56,10 +56,12 @@ run_checks() {
 	step no-sleeps make -s check-no-sleeps
 	step e2e-trace make -s check-e2e-trace
 	step action-pins make -s check-action-pins
+	step backup-hook make -s check-backup-hook
 	step host-colors make -s check-host-colors
 	step playwright-pin make -s check-playwright-pin
 	step ci-ui make -s check-ci-ui
 	step ci-reuse make -s check-ci-reuse
+	step check-gate make -s check-gate
 	step ui-tokens make -s ui-tokens
 	step doc-links make -s check-doc-links
 	step test-first make -s check-test-first

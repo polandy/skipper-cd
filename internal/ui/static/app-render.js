@@ -286,18 +286,6 @@ function serviceVersionHTML(service, image, labelled, upd) {
   return versionChipHTML(labelled === false ? '' : service, body, aria, title);
 }
 
-// updateFacts splits an update into the applicable tag and the major beyond it; an older peer sends latest without a level.
-function updateFacts(upd) {
-  const u = upd || {};
-  if (!u.level) return { near: u.latest || '', level: '', major: '', rebuilt: !!u.rebuilt };
-  return {
-    near: u.in_major || '',
-    level: u.in_major ? u.level : '',
-    major: u.latest === u.in_major ? '' : u.latest,
-    rebuilt: !!u.rebuilt,
-  };
-}
-
 function updateTokenHTML(level, text) {
   const attr = level ? ` data-level="${escapeAttr(level)}"` : '';
   return `<span class="td-upd"${attr}><span aria-hidden="true">⇡</span>${escapeHtml(text)}</span>`;
@@ -487,7 +475,7 @@ function rolloutCount(rollout) {
 const ROW_KIND = Object.freeze({ deploy: 'deploy', roster: 'roster' });
 
 // deploy model: host, stack, cause, ts, absolute, version, state, durationMs, commit, repoBase.
-// roster model: host, stack, health, version (whole cell), state, lastAt, absolute, commit, repoBase.
+// roster model: host, stack, entry, health, summary, sentence, version and update (whole cells), status, lastAt, absolute, commit.
 // Neither row carries controls: a click opens the detail panel.
 function tableRowHTML(kind, m) {
   return kind === ROW_KIND.roster ? rosterRowCellsHTML(m) : deployRowCellsHTML(m);
@@ -528,16 +516,87 @@ function deployWhenHTML(m) {
   );
 }
 
+// summary is stackState's result, sentence stackStory's; the commit is text, since nothing in a row is a control.
+// The seven cells in column order, then the second line of a row in trouble; app.css places them.
 function rosterRowCellsHTML(m) {
   const t = timeLabelPair(m.lastAt, m.absolute);
   return (
-    `<span class="roster-stack"><span class="roster-ident">${m.host}${stackIconHTML()}<span class="roster-name row-toggle"${titleAttr(m.stack)}${ROW_TOGGLE_ATTRS}>${escapeHtml(m.stack)}</span></span></span>` +
-    `<span class="roster-health" data-testid="roster-health">${m.health}</span>` +
+    `<span class="roster-stack"><span class="roster-ident">${stackIconHTML()}<span class="roster-name row-toggle"${titleAttr(m.stack)}${ROW_TOGGLE_ATTRS}>${escapeHtml(m.stack)}</span></span></span>` +
+    `<span class="roster-host">${m.host}</span>` +
+    `<span class="roster-state" data-testid="roster-state">${rosterStateCellHTML(m.summary)}</span>` +
+    `<span class="roster-health" data-testid="roster-health">${rosterHealthHTML(m.health)}</span>` +
     m.version +
-    `<span class="roster-last"><span class="roster-status">${m.state}</span>` +
+    m.update +
+    `<span class="roster-last"><span class="roster-status">${m.status}</span>` +
     `<span class="roster-when"${titleAttr(t.title)}>${escapeHtml(t.text)}</span>` +
-    commitLinkHTML(m.commit, { cls: 'roster-sha', base: m.repoBase, title: m.commit }) +
-    '</span>'
+    commitLinkHTML(m.commit, { cls: 'roster-sha', title: m.commit }) +
+    '</span>' +
+    `<span class="roster-note">${rosterNoteHTML(m.entry, m.summary, m.sentence)}</span>`
+  );
+}
+
+const HOST_DOTS = Object.freeze(['up', 'stale', 'down']);
+
+// One heading of the grouped Stacks list; a host group's tone is its reachability dot.
+function rosterGroupHeadHTML(group) {
+  const dot = HOST_DOTS.indexOf(group.tone) !== -1;
+  const tone = !dot && group.tone ? ` data-tone="${group.tone}"` : '';
+  return (
+    `<div class="roster-group-head" data-testid="roster-group-head" data-group="${escapeAttr(group.key)}">` +
+    (dot ? `<span class="host-dot ${group.tone}" aria-hidden="true"></span>` : '') +
+    `<span class="eyebrow">${escapeHtml(group.title)}</span> ` +
+    `<span class="roster-group-count"${tone}>${group.rows.length}</span>` +
+    (group.note ? ` <span class="roster-group-note">${escapeHtml(group.note)}</span>` : '') +
+    '</div>'
+  );
+}
+
+const DIFFERS_LABEL = 'Runs differently from Git';
+
+// The state word and the mark of a difference from Git.
+function rosterStateCellHTML(summary) {
+  const word = escapeHtml(summary.word);
+  const mark =
+    summary.compare === 'different'
+      ? `<span class="state-mark" data-testid="stack-mark"${titleAttr(DIFFERS_LABEL)}>≠ Git</span><span class="sr-only">: runs differently from Git</span>`
+      : '';
+  return (
+    `<span class="badge" data-testid="stack-state" data-state="${word}" data-tone="${summary.tone}">${word}</span>` +
+    mark
+  );
+}
+
+const NOTE_CATS = Object.freeze(['need', 'wait', 'look']);
+
+// The second line of a row; a difference from Git alone is said by the mark, not by a line (no tag).
+function rosterNoteHTML(entry, summary, sentence) {
+  if (NOTE_CATS.indexOf(summary.cat) === -1) return '';
+  if (summary.cat === 'look' && !summary.tags.length) return '';
+  return (
+    `<span class="roster-sentence" data-testid="stack-sentence">${escapeHtml(sentence)}</span>` +
+    summary.tags
+      .map(function (tag) {
+        return stateTagHTML(entry, tag);
+      })
+      .join('')
+  );
+}
+
+function stateTagHTML(entry, tag) {
+  const isHold = tag.kind === STATUS.HELD || tag.kind === 'retry';
+  let testid = 'stack-tag';
+  let title = '';
+  if (isHold) {
+    testid = 'held-chip';
+    title = heldTitle(entry.name, entry.held);
+  } else if (tag.kind === STATUS.HEALED) {
+    testid = 'heal-count';
+    title = `Self-heal restored this stack ${entry.healed_7d} times in the last 7 days`;
+  }
+  return (
+    `<span class="held-chip" data-testid="${testid}" data-tag="${tag.kind}"${titleAttr(title)}>` +
+    (isHold ? statusIcon(STATUS.HELD) : '') +
+    `${escapeHtml(tag.text)}</span>`
   );
 }
 
@@ -547,7 +606,7 @@ function hostColorAttr(slot) {
 
 // The drawer form of the host chip: the full name, not a button.
 function hostTagHTML(hostName, slot) {
-  return `<span class="host-chip" data-size="tag"${hostColorAttr(slot)}><span class="host-name">${escapeHtml(hostName)}</span></span>`;
+  return `<span class="host-chip" data-size="tag"${hostColorAttr(slot)}${titleAttr(hostName)}><span class="host-name">${escapeHtml(hostName)}</span></span>`;
 }
 
 // Colour-tinted host monogram (a labelled chip: a dot already means deploy status); empty on a single-host instance, CSS shows it only with more than one host in view.
@@ -571,7 +630,8 @@ const LINK_ICON = iconHTML('action-link');
 
 // Stacks-row Version cell: the running version of the service the stack is named after, plus a muted "+N"; the full list lives in the containers panel.
 // health is empty while none exists (parked, stopped, first poll pending). A service with an available update (ADR-0054) outranks the lead, so the header badge count matches the list (see rosterVersion).
-function rosterVersionInnerHTML(stack, health, updates) {
+// unmarked: the row's chip leaves the update to the Update cell; the panel's keeps the token.
+function rosterVersionInnerHTML(stack, health, updates, unmarked) {
   const v = rosterVersion(stack, health && health.services, updates);
   if (!v) return '';
   // No lead service: naming one of several equals would be arbitrary.
@@ -583,46 +643,38 @@ function rosterVersionInnerHTML(stack, health, updates) {
     v.more > 0
       ? `<span class="ver-count"${titleAttr(v.more + ' more service' + (v.more === 1 ? '' : 's') + ' — open the row for every version')}>+${v.more}</span>`
       : '';
-  return serviceVersionHTML(v.service, v.image, true, updates && updates[v.service]) + more;
+  const upd = !unmarked && updates ? updates[v.service] : undefined;
+  return serviceVersionHTML(v.service, v.image, true, upd) + more;
+}
+
+// Stacks-row Update cell: the nearest update of the stack in a word; empty without one.
+function rosterUpdateCellHTML(updates) {
+  const u = stackUpdate(updates);
+  if (!u) return '<span class="roster-update"></span>';
+  const level = u.level ? ` data-level="${escapeAttr(u.level)}"` : '';
+  return `<span class="roster-update"><span data-testid="stack-update"${level}${titleAttr(u.title)}>${escapeHtml(u.text)}</span></span>`;
 }
 
 // A parked stack's cell stays empty (never polled) so the grid lines up.
 function rosterVersionCellHTML(stack, health, disabled, updates) {
-  const inner = disabled ? '' : rosterVersionInnerHTML(stack, health, updates);
+  const inner = disabled ? '' : rosterVersionInnerHTML(stack, health, updates, true);
   return `<span class="col-version" data-testid="roster-version">${inner}</span>`;
 }
 
-// A live in-flight deploy wins (a peer row always passes false), then parked/never-deployed flags, else the last terminal badge plus the held chip and the heal count. Retry lives in the detail verdict.
+// A live in-flight deploy wins (a peer row always passes false); a parked or never deployed stack says so in its state word only.
 function rosterStatusHTML(entry, deploying, healthStatus) {
   if (deploying) return badgeHTML(STATUS.DEPLOYING);
-  if (entry.disabled) return `<span class="roster-flag">disabled</span>`;
-  if (!entry.last_status) return `<span class="roster-flag">never deployed</span>`;
-  return (
-    badgeHTML(entry.last_status, deployBadgeHealth(entry.last_status, true, healthStatus)) +
-    heldChipHTML(entry.name, entry.held) +
-    healCountHTML(entry.healed_7d)
-  );
+  if (entry.disabled || !entry.last_status) return '';
+  return badgeHTML(entry.last_status, deployBadgeHealth(entry.last_status, true, healthStatus));
 }
 
-// One heal is routine; from the second on the stack is flapping, whatever its last outcome says.
-function healCountHTML(n) {
-  if (!(n >= 2)) return '';
-  return (
-    `<span class="repeat-note" data-testid="heal-count"${tapTipAttr(`Self-heal restored this stack ${n} times in the last 7 days`)}>` +
-    `healed ×${n} in 7 days</span>`
-  );
-}
-
-// Held (ADR-0062): the new version failed after it started; a pre-start failure still retried carries retry_at and reads "backoff" (ADR-0064). Empty when nothing is held.
-function heldChipHTML(stack, held) {
-  if (!held) return '';
-  const backoff = !!held.retry_at;
+// Held (ADR-0062): the new version failed after it started; a pre-start failure still retried carries retry_at (ADR-0064).
+function heldTitle(stack, held) {
   const when = held.since ? ' ' + formatTime(held.since) + ' (' + fullTime(held.since) + ')' : '';
   const commit = held.commit ? ' at ' + held.commit.slice(0, 7) : '';
-  let title;
-  if (backoff) {
+  if (held.retry_at) {
     const tries = held.attempts === 1 ? '1 attempt' : held.attempts + ' attempts';
-    title =
+    return (
       'The change' +
       commit +
       ' failed before it started (' +
@@ -631,29 +683,37 @@ function heldChipHTML(stack, held) {
       when +
       '. Next attempt ' +
       fullTime(held.retry_at) +
-      '; if it keeps failing, it is held.';
-  } else {
-    const how = held.attempts
-      ? 'failed ' + held.attempts + ' times before it started, last'
-      : outcomeLabel(held.status);
-    title =
-      'The change' +
-      commit +
-      ' ' +
-      how +
-      when +
-      '. It is not retried until a new commit changes ' +
-      stack +
-      '.';
+      '; if it keeps failing, it is held.'
+    );
   }
-  const label = backoff ? 'backoff' : 'held';
-  return `<span class="held-line"><span class="held-chip" data-testid="held-chip"${titleAttr(title)}>${statusIcon(STATUS.HELD)}${label}</span></span>`;
+  const how = held.attempts
+    ? 'failed ' + held.attempts + ' times before it started, last'
+    : outcomeLabel(held.status);
+  return (
+    'The change' +
+    commit +
+    ' ' +
+    how +
+    when +
+    '. It is not retried until a new commit changes ' +
+    stack +
+    '.'
+  );
 }
 
-// Live health as a dot and a word; not a control. Empty while the host reports none.
+// Healthy of all containers, a stopped on-demand one included; empty without any. Not a control.
 function rosterHealthHTML(health) {
-  if (!health || !health.status) return '';
-  return `<span class="health-pill" data-testid="health-pill" data-health="${escapeAttr(health.status)}"><span class="hdot"></span><span class="hlabel">${escapeHtml(health.status)}</span></span>`;
+  const services = (health && health.services) || [];
+  if (!health || !health.status || !services.length) return '';
+  const ok = services.filter(function (s) {
+    return s.status === HEALTH.HEALTHY || (s.on_demand && s.status === HEALTH.STOPPED);
+  }).length;
+  const title = services
+    .map(function (s) {
+      return s.name + ': ' + (s.status || s.state);
+    })
+    .join('\n');
+  return `<span class="health-pill" data-testid="health-pill" data-health="${escapeAttr(health.status)}"${titleAttr(title)}>${ok} of ${services.length}</span>`;
 }
 
 function outcomeLabel(status) {
@@ -1755,6 +1815,50 @@ function deployPaneHTML(tab, evt, d) {
   }
 }
 
+function gitRunningVersionHTML(service, verb, side) {
+  if (!side.version) return '';
+  const name = service ? service + ' ' : '';
+  const chip = versionChipHTML(
+    service,
+    `<span class="td-cur">${escapeHtml(side.version)}</span>`,
+    `${name}${verb} ${side.version}`,
+    name + side.version,
+  );
+  return chip + (side.more > 0 ? `<span class="ver-count">+${side.more}</span>` : '');
+}
+
+function gitRunningNoteHTML(note) {
+  return note ? `<span class="gr-note"${tapTipAttr(note)}>${escapeHtml(note)}</span>` : '';
+}
+
+function gitRunningRowHTML(label, body) {
+  return `<div class="gr-row"><span class="gr-label">${label}</span><span class="gr-value">${body}</span></div>`;
+}
+
+// The fact of gitRunningFact as one block of fixed shape; opts: service (the lead's name), diff (offer the button).
+function gitRunningFactHTML(fact, opts) {
+  const o = opts || {};
+  const git = fact.git;
+  const sha = git.sha ? `<span class="gr-sha">${escapeHtml(git.sha)}</span>` : '';
+  const asked =
+    gitRunningNoteHTML(git.note) || gitRunningVersionHTML(o.service, 'asked for', git) + sha;
+  const runs =
+    gitRunningVersionHTML(o.service, 'running', fact.runs) + gitRunningNoteHTML(fact.runs.note);
+  const next =
+    o.diff && fact.canDiff
+      ? btnHTML('See the difference', { size: 'sm', attrs: ' data-testid="git-running-diff"' })
+      : `<span class="gr-hint">${escapeHtml(fact.hint)}</span>`;
+  return (
+    `<div class="dp-fact git-running" data-testid="git-running" data-compare="${escapeAttr(fact.word)}">` +
+    '<div class="gr-head"><span class="eyebrow">Git and running</span>' +
+    `<span class="gr-word"><span class="badge" data-tone="${escapeAttr(fact.tone)}" data-testid="git-running-word">${escapeHtml(fact.word)}</span></span></div>` +
+    gitRunningRowHTML('Git asks for', asked) +
+    gitRunningRowHTML('Runs', runs) +
+    `<div class="gr-next" data-testid="git-running-next">${next}</div>` +
+    '</div>'
+  );
+}
+
 // Dual-use export: skipped in the browser, used by `node --test`.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -1775,6 +1879,7 @@ if (typeof module !== 'undefined' && module.exports) {
     escapeAttr,
     commitLinkHTML,
     versionChipHTML,
+    gitRunningFactHTML,
     imageDeltaChipsHTML,
     changeChipsHTML,
     changeCellHTML,
@@ -1794,7 +1899,9 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterVersionCellHTML,
     rosterChipsHTML,
     rosterStatusHTML,
-    heldChipHTML,
+    rosterStateCellHTML,
+    rosterUpdateCellHTML,
+    rosterNoteHTML,
     rosterHealthHTML,
     outcomeLabel,
     outcomeStripHTML,
@@ -1836,5 +1943,6 @@ if (typeof module !== 'undefined' && module.exports) {
     tabsHTML,
     tabPaneHTML,
     stackFactsHTML,
+    rosterGroupHeadHTML,
   };
 }
