@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -21,12 +23,16 @@ type fakeNotes struct {
 	releases []relnotes.Release
 	err      error
 	deadline bool // every call had a deadline within 15 s
+	onCall   func()
 }
 
 func (f *fakeNotes) record(ctx context.Context, call string) {
 	until, ok := ctx.Deadline()
 	f.deadline = ok && time.Until(until) <= 15*time.Second
 	f.calls = append(f.calls, call)
+	if f.onCall != nil {
+		f.onCall()
+	}
 }
 
 func (f *fakeNotes) Releases(ctx context.Context, src relnotes.Source) ([]relnotes.Release, error) {
@@ -177,6 +183,23 @@ func TestBuild_FetchErrorsSayWhy(t *testing.T) {
 		}
 	}
 
+	// Rule steps stay in the record; only a list that is not there leaves the state to them.
+	for _, c := range cases {
+		r := newRig(t, true)
+		r.notes.err = c.err
+		tg := target("db", "postgres", "16.4", "17.0")
+		tg.ConfigSource = "https://github.com/o/r"
+		r.build(t, tg)
+		state := StateNoNotes
+		if !c.owed {
+			state = StateTodo
+		}
+		got := r.record(t, "db")
+		if got.State != state || got.FetchOwed != c.owed || (got.Why == "") == c.owed || len(got.Steps) == 0 {
+			t.Errorf("%s with rule steps: record = %+v, want %s, owed %v", c.name, got, state, c.owed)
+		}
+	}
+
 	// A cancelled run stores nothing about the fetch it cut off.
 	r := newRig(t, true)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -259,7 +282,9 @@ func TestBuild_UnchangedUpdateIsNotFetchedAgain(t *testing.T) {
 	first := r.record(t, "web")
 	r.notes.calls = nil
 	r.now = buildTime.Add(24*time.Hour - time.Second)
-	r.build(t, app("1.0.0", "1.1.0"))
+	moved := app("1.0.0", "1.1.0")
+	moved.ConfigSource = "https://github.com/other/repo"
+	r.build(t, moved)
 	if got := r.record(t, "web"); !reflect.DeepEqual(got, first) {
 		t.Errorf("record = %+v, want it kept as %+v", got, first)
 	}
@@ -305,6 +330,46 @@ func TestBuild_NewTargetKeepsOnlyTicksThatStillExist(t *testing.T) {
 	got := r.record(t, "web")
 	if got.Target != "17.1" || !slices.Equal(got.Done, []string{old.Steps[0].ID}) {
 		t.Errorf("done = %v of target %s, want only %s", got.Done, got.Target, old.Steps[0].ID)
+	}
+}
+
+func TestBuild_NewRunningVersionDropsTicks(t *testing.T) {
+	r := newRig(t, true)
+	r.build(t, target("web", "postgres", "16.4", "17.0"))
+	old := r.record(t, "web")
+	old.Done = []string{old.Steps[0].ID}
+	if err := r.store.Put(old); err != nil {
+		t.Fatal(err)
+	}
+	r.build(t, target("web", "postgres", "17.0", "18.0"))
+	got := r.record(t, "web")
+	if got.Running != "17.0" || got.Steps[0].ID != old.Steps[0].ID || len(got.Done) != 0 {
+		t.Errorf("record = %+v, want the same step unticked", got)
+	}
+}
+
+func TestBuild_ReturnsFailedWritesAlsoWhenCancelled(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes := &fakeNotes{}
+	store := OpenStore(filepath.Join(file, "update-notes.yaml"))
+	b := NewBuilder(notes, store, true, func() time.Time { return buildTime })
+	rebuilt := target("first", "nginx", "1.0.0", "1.0.0")
+
+	err := b.Build(context.Background(), []Target{rebuilt})
+	if !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("Build = %v, want ENOTDIR", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	notes.onCall = cancel
+	rebuilt.Running, rebuilt.Target = "2.0.0", "2.0.0"
+	err = b.Build(ctx, []Target{rebuilt, app("1.0.0", "1.1.0")})
+	if !errors.Is(err, syscall.ENOTDIR) || !errors.Is(err, context.Canceled) {
+		t.Errorf("Build = %v, want ENOTDIR and context.Canceled", err)
 	}
 }
 
