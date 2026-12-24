@@ -192,7 +192,7 @@ test.describe('with a peer', () => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(rows(page)).toHaveCount(2);
 
-      await input(page).fill(PEER_SHA.slice(0, 7));
+    await input(page).fill(PEER_SHA.slice(0, 7));
     await expect(visibleRows(page)).toHaveCount(1);
     await expect(visibleRows(page)).toHaveAttribute('data-host', 'host-b');
   });

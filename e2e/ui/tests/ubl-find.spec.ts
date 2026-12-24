@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
-import type { Skipper } from '../fixtures/harness';
+import type { PeerSpec, Skipper } from '../fixtures/harness';
 
 // Maske BL: the header's Find dialog. See docs/dev/e2e-tests.md §4.65.
 
@@ -158,4 +158,160 @@ test.describe('UBL7: narrow and touch widths', () => {
       expect(await overflow(page)).toEqual({ page: 0, past: [] });
     });
   }
+});
+
+test('UBL12: a click on the backdrop closes it and returns focus', async ({ page, skipper }) => {
+  await open(page, skipper);
+  await page.mouse.click(5, 5); // outside the 560 px dialog
+  await expect(dialog(page)).toBeHidden();
+  await expect(findBtn(page)).toBeFocused();
+});
+
+test('UBL13: Enter in the field opens the first result', async ({ page, skipper }) => {
+  await open(page, skipper);
+  await input(page).fill('b'); // db and web: db is first
+  await expect(stackHits(page)).toHaveCount(2);
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.locator('[data-testid="detail-panel"][data-stack="db"]')).toBeVisible();
+});
+
+test('UBL14: an open dialog lists a deploy when its event arrives', async ({ page, skipper }) => {
+  // Once muted only `deploy` events reach the app, so no snapshot can refresh the dialog.
+  await page.addInitScript(() => {
+    const w = window as unknown as { muteSnapshots?: boolean };
+    const add = EventSource.prototype.addEventListener;
+    EventSource.prototype.addEventListener = function (
+      this: EventSource,
+      type: string,
+      listener: (e: Event) => void,
+    ) {
+      add.call(this, type, (e: Event) => {
+        if (!w.muteSnapshots || type === 'deploy') listener.call(this, e);
+      });
+    } as typeof add;
+  });
+  await open(page, skipper);
+  skipper.setStackImage('web', '1.26');
+  await input(page).fill(skipper.originHead().slice(0, 7));
+  await expect(deployHits(page)).toHaveCount(0);
+
+  await page.evaluate(() => {
+    (window as unknown as { muteSnapshots?: boolean }).muteSnapshots = true;
+  });
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(deployRow(page, 'web')).toHaveCount(2); // the event has been handled
+  await expect(deployHits(page)).toHaveCount(1);
+});
+
+const PEER_SHA = 'c0ffee1234567890c0ffee1234567890c0ffee12';
+// Nine stacks: one more than Find lists, so "All matches" shows.
+const PEER_STACKS = ['web', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
+const peerDeploy = (stack: string, status: string, id: number, sha: string) => ({
+  stack,
+  status,
+  timestamp: new Date().toISOString(),
+  duration_ms: 1400,
+  changed_files: 1,
+  commit_sha: sha,
+  id,
+});
+const hostB: PeerSpec = {
+  name: 'host-b',
+  snapshot: {
+    stacks: {
+      roster: PEER_STACKS.map((name) => ({
+        name,
+        last_status: name === 's1' ? 'failed' : 'success',
+      })),
+    },
+  },
+  audit: [
+    peerDeploy('s2', 'success', 41, PEER_SHA),
+    peerDeploy('s1', 'failed', 42, 'deadbeef1234567890deadbeef1234567890dead'),
+  ],
+};
+
+test.describe('with a peer', () => {
+  test.use({ startOptions: { stacks: ['web'], hostName: 'host-a', peers: [hostB] } });
+
+  const rosterRows = (page: Page, host: string) =>
+    page.locator(`[data-testid="roster-row"][data-host="${host}"]:visible`);
+  const hideHostB = async (page: Page) => {
+    await page.locator('[data-testid="hosts-btn"]').click();
+    await page.locator('[data-testid="host-row"][data-host="host-b"]').click();
+    await expect(page.locator('#hosts-count')).toHaveText('1/2');
+    await page.locator('[data-testid="hosts-btn"]').click();
+  };
+  const load = async (page: Page, skipper: Skipper) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(3); // both histories
+    await viewBtn(page, 'stacks').click();
+    await expect(rosterRows(page, 'host-b')).toHaveCount(PEER_STACKS.length);
+  };
+
+  test("UBL8: a peer's stack result opens the stack of that host", async ({ page, skipper }) => {
+    await load(page, skipper);
+    await findBtn(page).click();
+    await input(page).fill('web');
+    await expect(stackHits(page)).toHaveCount(2);
+    await stackHits(page).nth(1).click(); // this host is listed first
+
+    await expect(dialog(page)).toBeHidden();
+    await expect(page).toHaveURL(/#.*host-b/);
+    await expect(page.getByTestId('detail-panel')).toContainText('host-b');
+  });
+
+  test('UBL9: All matches shows every one in Stacks, hidden hosts included', async ({
+    page,
+    skipper,
+  }) => {
+    await load(page, skipper);
+    await page.locator('#roster-chips [data-chip="need"]').click();
+    await hideHostB(page);
+    await expect(rosterRows(page, 'host-b')).toHaveCount(0);
+
+    await viewBtn(page, 'deploys').click();
+    await findBtn(page).click();
+    await input(page).fill('host-b');
+    await dialog(page)
+      .getByRole('button', { name: `All ${PEER_STACKS.length} matches in Stacks` })
+      .click();
+
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByTestId('roster-filter')).toHaveValue('host-b');
+    await expect(page.locator('#roster-chips [data-chip="all"]')).toHaveClass(/\bactive\b/);
+    await expect(rosterRows(page, 'host-b')).toHaveCount(PEER_STACKS.length);
+    await expect(rosterRows(page, 'host-a')).toHaveCount(0);
+  });
+
+  test('UBL10: the Stacks search matches a host name', async ({ page, skipper }) => {
+    await load(page, skipper);
+    await expect(rosterRows(page, 'host-a')).toHaveCount(1);
+    await page.getByTestId('roster-filter').fill('host-b');
+    await expect(rosterRows(page, 'host-a')).toHaveCount(0);
+    await expect(rosterRows(page, 'host-b')).toHaveCount(PEER_STACKS.length);
+  });
+
+  test('UBL11: a deploy result drops the status chips and the host filter hiding it', async ({
+    page,
+    skipper,
+  }) => {
+    await load(page, skipper);
+    await viewBtn(page, 'deploys').click();
+    const target = page.locator('[data-testid="deploy-row"][data-host="host-b"][data-stack="s2"]');
+    await page.locator('.status-chip[data-status="failed"]').click();
+    await expect(target).toBeHidden();
+    await hideHostB(page);
+
+    await findBtn(page).click();
+    await input(page).fill(PEER_SHA.slice(0, 7));
+    await deployHits(page).click();
+
+    await expect(target).toBeVisible();
+    await expect(page.locator('.status-chip.active')).toHaveCount(0);
+    await expect(page.locator('#hosts-count')).not.toHaveText('1/2');
+  });
 });

@@ -988,8 +988,8 @@ nothing is faked. Behaviour-only (no snapshot), like Maske E.
 
 A client-side type-to-search filter over the deploy rows by stack name or commit id. Three
 stacks (`web`, `api`, `db`) deploy on startup, giving three success rows to
-filter; nothing is faked. Behaviour-only (no snapshot). The reveal state is read
-from `deploy-filter-wrap` (collapsed to zero height until revealed).
+filter; nothing is faked. Behaviour-only (no snapshot). The bar is always shown;
+its query state is read from `deploy-filter-wrap`.
 
 - **UG1 — Desktop type-to-search.** The field is shown and not focused. Typing
   `api` focuses `deploy-filter` with the seeded query and leaves only the `api`
@@ -2715,11 +2715,22 @@ One header control opens a dialog that finds a stack or a commit and leads there
 - **UBL2 — A stack name.** Typing lists the stack; a tap opens it in Stacks.
 - **UBL3 — A commit id.** Typing lists the deploy; a tap shows Activity filtered to it.
 - **UBL4 — No match.** The hint names the typed text.
-- **UBL5 — Escape.** The dialog closes and Find has focus.
+- **UBL5 — Escape and close button.** Either closes the dialog and Find has focus.
 - **UBL6 — Keys.** Arrow down and `Enter` open the first result.
 - **UBL7 — 320 px.** The dialog fills the screen; at 320, 360x800, 390x844 and
   1194x834 nothing scrolls sideways and no element passes the viewport. The result
   area scrolls vertically only.
+- **UBL8 — A peer's stack.** Its result opens the stack of that host, not of this one.
+- **UBL9 — All matches.** More than 8 matches offer "All n matches in Stacks"; it
+  shows all n, resetting a chosen chip and a host filter that hides them.
+- **UBL10 — Host names in the Stacks search.** With a peer, a host name leaves only
+  that host's rows.
+- **UBL11 — A hidden deploy.** Its result drops the status chips and the host
+  filter that hide it.
+- **UBL12 — Backdrop.** A click beside the dialog closes it and Find has focus.
+- **UBL13 — `Enter` in the field.** Opens the first result.
+- **UBL14 — A new deploy.** The open dialog lists it on its `deploy` event, with no
+  snapshot in between.
 
 ## 5. Visual snapshot strategy
 
@@ -3616,9 +3627,16 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBL2** | typing a name lists the stack and a tap opens it | `ubl-find.spec.ts` |
 | **UBL3** | typing a commit id lists the deploy and a tap shows Activity filtered to it | `ubl-find.spec.ts` |
 | **UBL4** | no match shows the hint with the typed text | `ubl-find.spec.ts` |
-| **UBL5** | Escape closes and returns focus | `ubl-find.spec.ts` |
+| **UBL5** | Escape and the close button close it and return focus | `ubl-find.spec.ts` |
 | **UBL6** | arrow down and Enter open the first result | `ubl-find.spec.ts` |
 | **UBL7** | at 320 px the dialog fills the screen and nothing scrolls sideways | `ubl-find.spec.ts` |
+| **UBL8** | a peer's stack result opens the stack of that host | `ubl-find.spec.ts` |
+| **UBL9** | All matches shows every one in Stacks, hidden hosts included | `ubl-find.spec.ts` |
+| **UBL10** | the Stacks search matches a host name | `ubl-find.spec.ts` |
+| **UBL11** | a deploy result drops the status chips and the host filter hiding it | `ubl-find.spec.ts` |
+| **UBL12** | a click on the backdrop closes it and returns focus | `ubl-find.spec.ts` |
+| **UBL13** | Enter in the field opens the first result | `ubl-find.spec.ts` |
+| **UBL14** | an open dialog lists a deploy when its event arrives | `ubl-find.spec.ts` |
 
 ### 6.3 Known gaps
 
