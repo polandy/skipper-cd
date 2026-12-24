@@ -432,7 +432,7 @@ A failure **before** any container was touched — a `pre_deploy` hook, `pull`, 
 
 - After the first failure the change waits 5 minutes, after the second 10 minutes. Other stacks deploy as usual meanwhile.
 - The third consecutive failure of the same inputs holds the change like any other hold. A deterministic failure — a broken `RUN` step, an apt pin the mirror no longer ships — therefore costs three attempts, not one per tick.
-- While it waits, the stack's Stacks row carries a `next try HH:MM` tag; its **retry** button attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
+- While it waits, the stack's Stacks row carries a `next try HH:MM` tag; the **retry** button in the stack's detail attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
 - Each attempt is reported like any failed deploy. A deploy interrupted by skipper shutting down is not counted.
 
 A deploy that a shutdown cut short is not held; the next run attempts it again. If the change was reverted in Git by then, skipper brings the containers back to the last deployed version the same way as when a revert releases a hold.
@@ -821,7 +821,7 @@ peers:
 - **Only the primary needs `peers`.** A peer needs no extra config — just `ui_enabled: true` (it already serves the read API) and to be reachable from the primary.
 - `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN (`http(s)://host:port`; a URL with credentials is rejected).
 - `host_name` is the primary's own label (defaults to the OS hostname); set it to match how the hosts name each other.
-- **What you get:** the Deploys and Stacks views merge every host's rows, each tagged with a colour **host dot**. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a host dot to isolate the view to that host; click again to clear. The filter is remembered per browser.
+- **What you get:** the Deploys and Stacks views merge every host's rows, each tagged with its host's colour: a Deploys row with a short monogram, a Stacks row with the host name. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a monogram (on a Deploys row or in a stack's detail) to isolate the view to that host; click again to clear. The filter is remembered per browser.
 - **Read-only peers.** Peer rows mirror state only — clicking one shows that deploy's commit, its **containers/health**, its **container logs**, its app link and diff (all loaded from the peer), but no local actions. To watch a peer deploy live or see its full history, open its own UI from the Hosts control.
 - **Reachability.** The merged view refreshes on the [health-poll](#stack-health) cadence, so it can lag a few seconds behind a peer's live deploy. An unreachable peer's last-known rows stay, dimmed, with a banner — never silently dropped.
 - **No redirects.** Set each `url` to the address the peer itself answers on: a redirect (e.g. `http` to `https` by a reverse proxy) is not followed, and the peer shows as unreachable.

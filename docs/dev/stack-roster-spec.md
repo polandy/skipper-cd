@@ -32,7 +32,7 @@ A third, optional fact rides along: whether the stack's change is **held**
 (ADR-0062), from `Deployer.HeldStacks()`, which the deployer publishes after
 every run and seeds from `state.yaml` at startup. `State.WithHeld` marks those
 entries (`held: {since, status, commit}`), and the Stacks view renders them as a
-chip with a retry button.
+tag on the row, with the retry button in the stack's detail.
 
 A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
 containers are not the ones skipper last applied. `State.WithDeviations` marks
@@ -211,17 +211,9 @@ Only what is specific to the roster is listed here.
 
 ### Row interactions (parity with the deploys view)
 
-- **Inline secondary actions.** An enabled row's secondary actions sit inline in
-  the stack cell, beside the cross-view **jump** and the **app-link**: the
-  **container-logs** icon (ADR-0037) always, the **deploy-hooks** badge
-  (ADR-0038) only when the stack declares hooks. Each keeps its own handler — the
-  logs icon opens the log panel, the hooks badge the bound hooks panel. Earlier
-  these folded behind a `⋯` overflow menu (as the deploy row still does), but on
-  the roster the row-body click already opens the health + history panel, so the
-  menu usually wrapped a single action (logs) — an extra click for no density
-  gain. No **Deploy history** item — the row-body click (below) owns it. Disabled
-  rows have no secondary actions; peer rows are read-only (logs reachable only via
-  the expanded containers panel). The running-hook pulse rides the inline badge.
+- **No inline actions.** A row is one tap target; logs, app link, hooks and the
+  cross-view jump are in the stack's detail. The one exception is the logs button
+  of a running hook's phase, the way to the live hook output.
 - **Click a row → containers + deploy history.** Expanding a stack stacks two
   bound panels below the row as one accent card: the **containers** panel first
   (the stack's live health/services, `createHealthPanel`, from the `health`

@@ -127,7 +127,8 @@ practical the *same CSS rules* are shared rather than duplicated.
   `--sp-5 --sp-7` / `--sp-4 --sp-5`).
 - **A Stacks row is one tap target**: nothing inside it is interactive, and on a
   coarse pointer it is at least 56 px high. Its state word is the only colour of
-  a healthy row.
+  a healthy row. The one exception is the logs button of a running hook's phase,
+  the way to the live hook output.
 - **One open class**: an open row is `.side-open` (*target*: the three
   `.expanded` uses fold into it, see K2).
 

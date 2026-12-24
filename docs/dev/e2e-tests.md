@@ -1244,7 +1244,7 @@ containers panel is populated. Behaviour-only (no new snapshot; the default
 deploy view is unchanged, so the full-page `ud-chrome` baselines still hold).
 The `never deployed` state is unit-tested (`internal/roster`) — in discovery mode
 the first sync deploys every stack, so it is not deterministically seedable in
-e2e — and shares its `.roster-flag` rendering with the disabled row.
+e2e — and reads as a state word like the disabled row.
 
 - **UR1 — Aligned inventory table.** The stacks view shows an aligned column
   header (`Stack · Health · Version · Last deploy`, no count/title line) and one
