@@ -865,8 +865,8 @@ func TestE2E_PausedStackQueued(t *testing.T) {
 	head = s.pushImages("1.27", "web", "api")
 	es.waitEvent("web", "queued")
 	es.waitEvent("api", "queued")
-	first := es.last("web", "queued")
-	assertSameRun(t, first, es.last("api", "queued"), head)
+	first := map[string]deployEvt{"web": es.last("web", "queued"), "api": es.last("api", "queued")}
+	assertSameRun(t, first["web"], first["api"], head)
 
 	if got := s.dockerUps("web"); got != 2 {
 		t.Fatalf("paused stack must not deploy; ups = %d, want 2", got)
@@ -882,13 +882,15 @@ func TestE2E_PausedStackQueued(t *testing.T) {
 	es.waitEventCount("web", "queued", 2)
 	es.waitEventCount("api", "queued", 2)
 
-	var queued []deployEvt
-	s.getJSON("/api/v1/deploys?status=queued&stack=web", &queued)
-	if len(queued) != 1 {
-		t.Fatalf("queued events of web = %+v, want one", queued)
-	}
-	if got := queued[0]; got.SupersedesID != first.ID || got.Run != first.Run || got.Head != first.Head {
-		t.Errorf("repeated queued = %+v, want it to supersede %d and keep run %d, head %s", got, first.ID, first.Run, first.Head)
+	for stack, before := range first {
+		var queued []deployEvt
+		s.getJSON("/api/v1/deploys?status=queued&stack="+stack, &queued)
+		if len(queued) != 1 {
+			t.Fatalf("queued events of %s = %+v, want one", stack, queued)
+		}
+		if got := queued[0]; got.SupersedesID != before.ID || got.Run != before.Run || got.Head != before.Head {
+			t.Errorf("repeated queued of %s = %+v, want it to supersede %d and keep run %d, head %s", stack, got, before.ID, before.Run, before.Head)
+		}
 	}
 }
 
