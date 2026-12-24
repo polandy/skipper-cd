@@ -67,6 +67,22 @@ func TestFactsOf_KeepsOnlyNamesThatFitTheRule(t *testing.T) {
 	}
 }
 
+func TestFactsOf_VolumePathsLoseTheTrailingSlash(t *testing.T) {
+	f := composeFile(t, `services:
+  web:
+    volumes: ["./a:/data/", "./b:/data", "./c:/config//", "./d:/"]
+`)
+
+	got := FactsOf(f, "web", nil)
+
+	if want := []string{"/config", "/data"}; !slices.Equal(got.Volumes, want) {
+		t.Errorf("Volumes = %q, want %q", got.Volumes, want)
+	}
+	if _, names := Scan("Check the /data folder.", got); !slices.Equal(names, []string{"/data"}) {
+		t.Errorf("names = %q, want [/data]", names)
+	}
+}
+
 func TestFactsOf_ImagesAreTheOtherServicesRepositories(t *testing.T) {
 	f := composeFile(t, `services:
   web:

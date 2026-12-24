@@ -78,6 +78,16 @@ func TestScan_ShortNamesAreNotSearched(t *testing.T) {
 	}
 }
 
+func TestScan_ShortEnvNameThatIsAlsoAnImageIsSearched(t *testing.T) {
+	facts := Facts{EnvNames: []string{"UID", "app"}, Images: []string{"x/app"}}
+
+	_, names := Scan("UID: needs app 2", facts)
+
+	if want := []string{"app"}; !slices.Equal(names, want) {
+		t.Errorf("names = %q, want %q", names, want)
+	}
+}
+
 func TestScan_ImageCountsByItsRepositoryName(t *testing.T) {
 	facts := Facts{Images: []string{"ghcr.io/immich-app/postgres", "redis", "valkey/valkey"}}
 
