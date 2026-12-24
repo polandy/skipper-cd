@@ -120,8 +120,8 @@ In this order, the first that applies:
 
 `internal/relnotes` reads the value of step 1 (`ParseConfigSource`) and provides
 steps 2 and 3; choosing between the steps comes with their caller. `Client.Releases`
-reads the GitHub, GitLab and Gitea lists; a `page` source, or a forge source
-without its host, is an error.
+reads the GitHub, GitLab and Gitea lists; a `page` source, or a GitLab or Gitea
+source without its host, is an error.
 
 A `release_notes` value is one of:
 
@@ -199,8 +199,13 @@ address; an empty version, `.` and `..` are refused. The answer is one release:
 its tag is the version, its address is the fetched one and it has no publish time.
 The text is reduced like the text of a note; of a whole HTML document, the `head`
 element and the tags of `html`, `body`, `main`, `article`, `section`, `nav`,
-`header`, `footer` and `aside` are dropped first. The package follows no redirect
-itself: that is up to the HTTP client the caller passes.
+`header`, `footer` and `aside` are dropped first. A leading byte order mark is
+ignored.
+
+The package follows no redirect itself: that is up to the HTTP client the caller
+passes. An answer that such a client got from another host or scheme than asked is
+an error, for every request of this package; the redirected request has by then
+been sent.
 
 GitLab, Gitea and page requests carry `User-Agent: skipper-cd`; the lists also
 `Accept: application/json`. They keep no `ETag`.

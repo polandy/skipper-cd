@@ -27,6 +27,7 @@ type Release struct {
 }
 
 // Doer sends an HTTP request. *http.Client satisfies it; tests inject a fake.
+// A response's Request, when set, is the one that was answered after any redirect.
 type Doer interface {
 	Do(*http.Request) (*http.Response, error)
 }
@@ -198,6 +199,11 @@ func (c *Client) send(ctx context.Context, address, accept, ifNoneMatch string) 
 	resp, err := c.doer.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("relnotes: request to %s: %w", req.URL.Host, err)
+	}
+	// A client that follows redirects may have left the host or https.
+	if last := resp.Request; last != nil && (last.URL.Scheme != req.URL.Scheme || last.URL.Host != req.URL.Host) {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("relnotes: %s redirected to %s, which is not read", req.URL.Host, last.URL.Redacted())
 	}
 	resp.Request = req
 	return resp, nil

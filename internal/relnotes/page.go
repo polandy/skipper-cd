@@ -41,7 +41,7 @@ func (c *Client) Page(ctx context.Context, src Source, version string) (Release,
 	if err != nil {
 		return Release{}, err
 	}
-	body := string(data)
+	body := strings.TrimPrefix(string(data), "\ufeff")
 	if documentRe.MatchString(body) {
 		body = frameRe.ReplaceAllString(headRe.ReplaceAllString(body, ""), "\n")
 	}
