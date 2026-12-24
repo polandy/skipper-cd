@@ -162,7 +162,7 @@ App.detail = (function () {
   }
 
   // Elements a click or an open log may hold; the icon fills in on its own.
-  const UNPATCHED = '.clog-panel, .stack-icon';
+  const UNPATCHED = '.clog-panel, .stack-icon, [data-fold-toggle]';
 
   // Copies fresh's text, titles and data attributes onto live, replacing children only where their shape differs.
   function patchInPlace(live, fresh) {
