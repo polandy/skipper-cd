@@ -33,10 +33,10 @@ Sticky frosted-glass header (56 px) + centred main (max 1040 px). The header is 
 
 **Header — left:** skipper-cd container-ship logo (inline SVG, 32 px — a hull with wave carrying three container boxes: one in `--accent`, one in `--success`, one outlined; hull, outline and wave follow `--text-primary` via `currentColor`, so the logo tracks the theme toggle) and, stacked beside it, a text column: the `skipper-cd` wordmark (accent `-cd`) over a small muted **version label** showing the deployed build identity (`v<semver> · <commit>`, or the branch name for feature builds; local builds without ldflags show `dev`). The label is fetched once on load from `GET /api/version`, left empty until it resolves, and carries a `title` tooltip with the full string. It is a shrinkable flex item (`min-width: 0`) that shows in full whenever the header has room and only clips with an ellipsis when space genuinely runs out — no fixed character cap. **Below 1000 px the whole brand text (wordmark + version) is hidden** and the ship carries the brand alone: the control cluster wants that width, and what is left squeezes both lines down to a character and an ellipsis, which reads as breakage rather than identity. The full `v<semver> · <commit>` string moves onto the logo's own `title`, so a hover or a [tap-tip](#layout) reaches it at every width. The favicon is a **small-size variant** of the ship as an SVG data URI — no wave, a thicker hull and bigger boxes pushed outward, box edges on whole pixels, so it still reads at 16 px where the header mark blurs — its colours drawn from the configured theme, with a `prefers-color-scheme` media query switching between its light and dark variant (favicons cannot follow the in-page toggle).
 
-**Header — right.** The controls are **icon/glyph-only** on every viewport (no text labels or switch tracks in the header row) — with the one exception of the [view switch](#layout), which names its three views above 1000 px because it is the header's only navigation, not a read-out. A hairline (`.hdr-sep`) separates the controls that report what the instance is doing from the two that are only this browser's preference (theme, light/dark). Each glyph follows the theme via `currentColor`, is muted by default, and only takes on colour to signal a real state. Pointer users get the native `title` tooltip on hover; since touch never shows `title` tooltips, any glyph-only control marked `data-taptip` (the [load-bearing](#tooltips) titles) (or nested under one — the whole header opts in as a group) flashes its label in a small **tap-reveal bubble** on tap (the control's action still fires). It's a deliberate opt-in, not every titled element — see [`docs/dev/ui-design-concept.md`](../../docs/dev/ui-design-concept.md). A one-time [first-run tour](#first-run-header-tour) also labels the controls on a fresh browser. In order:
+**Header — right.** The controls are **icon/glyph-only** on every viewport (no text labels or switch tracks in the header row) — with the one exception of the [view switch](#layout), which names its four views above 1000 px because it is the header's only navigation, not a read-out. A hairline (`.hdr-sep`) separates the controls that report what the instance is doing from the two that are only this browser's preference (theme, light/dark). Each glyph follows the theme via `currentColor`, is muted by default, and only takes on colour to signal a real state. Pointer users get the native `title` tooltip on hover; since touch never shows `title` tooltips, any glyph-only control marked `data-taptip` (the [load-bearing](#tooltips) titles) (or nested under one — the whole header opts in as a group) flashes its label in a small **tap-reveal bubble** on tap (the control's action still fires). It's a deliberate opt-in, not every titled element — see [`docs/dev/ui-design-concept.md`](../../docs/dev/ui-design-concept.md). A one-time [first-run tour](#first-run-header-tour) also labels the controls on a fresh browser. In order:
 
 - **Deploy indicator** — an **anchor** glyph (muted) at rest, swapping to a **ship** (accent, pulsing) while deploying. The glyph leads; to its right comes the active stack name(s) and then a dimmed **look-ahead trail** — `→ a · b · +N` — naming the stacks that will deploy *next in the same run*, capped at three names plus a `+N` overflow. The trail's source is the [`upcoming`](#event-lifecycle-sse) SSE event (distinct from the autosync pending queue: this is the *active run's* remaining work). `idle` / `deploying <stacks> · next <stacks>` is mirrored into `title` + `aria-label`. While a run is active the indicator is a **button** (`role="button"`, `Enter`/`Space`): it toggles the [Run panel](#run-panel). Visible in all views.
-- **View toggle** — segmented control of three icons, each with its name beside it (`.vt-lbl`, hidden ≤ 1000 px where the row needs the width — the glyph and the button's `aria-label` carry it from there): a rows/table glyph (`deploys`), a layers glyph (`stacks`, the [Stacks view](#stacks-view)) and a pulse/waveform glyph (`logs`, the [Log view](#log-view) — a live tail, not a generic terminal). Default: `deploys`. State persisted in `localStorage` key `activeView`. The **active** button always carries a top bar marking it as the current view (every view, Logs included). The tabs are pure navigation: clicking one switches views (and does nothing on the active one). The [View-options popover](#view-options-popover) opens from its own **options button** (`view-options-btn`, sliders glyph, `aria-label="View options"`, `aria-expanded` following the popover) next to the toggle; on Logs the button is hidden (its controls live inline in its panel header) unless the theme switcher is on, where it carries the palette. Each view has a visually hidden `<h1 data-testid="view-title">` (Deploys/Stacks/Logs).
+- **View toggle** — segmented control of four icons, each with its name beside it (`.vt-lbl`, hidden ≤ 1000 px where the row needs the width — the glyph and the button's `aria-label` carry it from there): a target glyph (`now`, the [Now view](#now-view)), a rows/table glyph (`deploys`), a layers glyph (`stacks`, the [Stacks view](#stacks-view)) and a pulse/waveform glyph (`logs`, the [Log view](#log-view) — a live tail, not a generic terminal). Default: `now`. State persisted in `localStorage` key `activeView`; a stored value that is no view id counts as none, and a stack [deep link](#cross-view-stack-jump) opens Stacks over either. The **active** button always carries a top bar marking it as the current view (every view, Logs included). The tabs are pure navigation: clicking one switches views (and does nothing on the active one). The [View-options popover](#view-options-popover) opens from its own **options button** (`view-options-btn`, sliders glyph, `aria-label="View options"`, `aria-expanded` following the popover) next to the toggle; on Logs and Now the button is hidden unless the theme switcher is on, where it carries the palette; on Now it also shows ≤ 700 px, for the Light theme row. Each view has a visually hidden `<h1 data-testid="view-title">` (Now/Deploys/Stacks/Logs).
 - **Autosync control** — a single sync-arrows glyph showing global autosync state; **muted by default**, turning `--queued` (amber) when paused and `--accent` while its drawer is open. When deploys are queued it also shows an amber **pending count** pill (hidden at zero). Not a `localStorage` preference — it reflects server state from the `autosync`/`queue` SSE events. Click (or `Enter`/`Space`) toggles the [Autosync drawer](#autosync). Visible in all views.
 - **Palette menu** — six `menuitemradio` buttons (`theme-option-<id>`, group `theme-menu`) at the end of the view-options popover (see [Theme override](#theme-override)); a dot marks the active palette. **Opt-in**: present only when `ui_theme_switcher: true` (see [`docs/user/configuration.md`](../../docs/user/configuration.md#web-ui-theme)); off by default, so the deployed theme is fixed.
 - **Theme toggle** — a moon (dark) / sun (light) glyph switching between the configured theme's dark and light variant. Until the browser saves a choice it follows the OS light/dark preference (dark when the OS states none), including a change while the page is open; a click saves the choice in `localStorage` key `colorScheme` (`dark` / `light`), which then wins over the OS. Visible in all views; on mobile it moves into the [view-options popover](#view-options-popover) (see [Responsive](#responsive--700-px)).
@@ -68,11 +68,11 @@ The state is a single `localStorage` key `headerTourSeen` (`'1'` once dismissed)
 
 ### View-options popover
 
-The view-specific toggles live in a small popover anchored under the view toggle (styled like the [Autosync drawer](#autosync)), **not** in the header row — so switching views never makes a header control appear or disappear. Only Deploys and Stacks carry one (Logs' controls live inline in its own panel header instead — see [Log view](#log-view)). It is opened by clicking the already-active view button (the `▾` hint), and joins the [shared surface exclusivity](#header-pop-outs). Inside, each option is a full row (glyph + label + switch track). Contents by active view:
+The view-specific toggles live in a small popover anchored under the view toggle (styled like the [Autosync drawer](#autosync)), **not** in the header row — so switching views never makes a header control appear or disappear. Only Deploys and Stacks carry options of their own (Logs' controls live inline in its own panel header — see [Log view](#log-view); Now has none). It is opened by clicking the already-active view button (the `▾` hint), and joins the [shared surface exclusivity](#header-pop-outs). Inside, each option is a full row (glyph + label + switch track). Contents by active view:
 
 - **Deploys** → **Time mode** — switches the Time column between relative (`Xs ago`) and absolute (`toLocaleString()`). Default: inactive (relative). `localStorage` key `timeMode`. Plus **Changes column** (`data-testid="image-delta-toggle"`) — shows/hides the [Changes column](#image-delta) (versions and [change attribution](#change-attribution) together). The `localStorage` key keeps its original `imageDelta` name so an existing per-browser choice survives the rename. Default: **active** (shown); a per-browser choice, so only the *off* state is stored (`localStorage` key `imageDelta` = `off`; absent means on). Flipping it collapses or restores the whole column (its header included) on every rendered row live, no reload; the row hairlines stay either way — they belong to the sheet, not the column. On **mobile only**, the group is preceded by a **"Search stacks"** action row that reveals and focuses the [Deploys filter](#deploys-filter) (the touch entry point for type-to-search).
 - **Stacks** → **Time mode** — the same shared toggle as Deploys (one `timeMode`; flipping it re-renders both views). Plus, on **mobile only**, a **"Search stacks"** action row that focuses the [Stacks search field](#stacks-view).
-- **Both, mobile only** → **Light theme** — the header [theme toggle](#layout)'s stand-in below 700 px, where the header drops it; one state with it (`deploy-theme-toggle` / `roster-theme-toggle`).
+- **Deploys, Stacks and Now, mobile only** → **Light theme** — the header [theme toggle](#layout)'s stand-in below 700 px, where the header drops it; one state with it (`deploy-theme-toggle` / `roster-theme-toggle`).
 
 ### Theme override
 
@@ -523,19 +523,50 @@ The [detail panel](#stack-detail-panel)'s **Triggers** tab (`data-testid="watche
 
 ## Now view
 
-Not on screen yet; the view is specified with the change that adds it. Its
-content is `nowModel` (`app-helpers.js`) and its pieces are `nowHeadHTML`,
-`nowGroupHTML`, `nowHostsCardHTML`, `nowEmptyHTML` and `nowLoadingHTML`
-(`app-render.js`). Wording and rules:
+The start page (`#now-view`, `data-testid="now-view"`, `app-now.js`), one column
+of at most 720 px, centred; on a phone the full width with the page inset. Its
+content is `nowModel` (`app-helpers.js`), drawn by `nowHeadHTML`, `nowGroupHTML`,
+`nowHostsCardHTML`, `nowEmptyHTML` and `nowLoadingHTML` (`app-render.js`).
+Wording and rules:
 [`docs/dev/ui-design-concept.md`](../../docs/dev/ui-design-concept.md#now).
-A row handed to `nowModel` is `{host, self, entry, state, input}`: the Stacks
-view's row plus `input`, the `stackState` input the sentence needs. An entry of
-a group also carries `compare`, `roster` (the roster entry) and `slot` (the host
-colour), so badge, tags and host tag are the Stacks row's own renderers. A host
-that is not reachable has the amber `stale` reachability dot, never the red one.
-The entry's height and wrapping are styled with the view. Test hooks:
-`now-headline` (`data-tone`), `now-sub`, `now-group` (`data-group`),
-`now-entry` (`data-stack`, `data-host`, `data-kind`), `now-open-stacks`.
+
+**Content**, top to bottom: headline and sub line; the groups `Needs you`,
+`Waiting`, `Worth a look`; the card “All stacks” (its title counts stacks and
+hosts). The page shows every host: the Hosts drawer's selection does not filter
+it. A row handed to `nowModel` is `{host, self, entry, state, input}`: the Stacks
+view's row plus `input`, the `stackState` input the sentence needs. An entry also
+carries `compare`, `roster` (the roster entry) and `slot` (the host colour), so
+badge, tags and host tag are the Stacks row's own renderers. A host that is not
+reachable has the amber `stale` reachability dot, never the red one. An entry is a
+full-width button on the sheet surface, at least 56 px high; from 900 px it puts
+name, host and state word on one line with the sentence beside or below as room
+allows, below that it stacks them.
+
+**Updates.** It re-renders on every event of the stream (roster, health, queue,
+autosync, orphans, peers, deploy), on a connection change and on the 30 s tick;
+an unchanged page is left alone. A focused control keeps the focus across a
+re-render (found by `data-testid`, `data-kind`, `data-host`, `data-stack`).
+While another view is up only the model is computed; switching to Now renders it.
+`connected` is the open event stream (`App.stream.isOpen()`), `as of <HH:MM>` is
+`App.state.lastStreamAt`, the time of the stream's last message.
+
+**States.** Before the first `stacks` snapshot the page says
+“Loading the state of your stacks…”. When the first connection fails, the
+[load error](#empty-and-loading-states) replaces that line. With no stack on any
+reachable host it shows the empty state, and below it the hosts card only if a
+peer exists. A lost connection keeps the last page; the sub line says
+`as of <HH:MM>`. All healthy: headline, sub line and hosts card, no group.
+
+**Taps.** A stack entry switches to Stacks and opens its detail, as a
+[deep link](#cross-view-stack-jump) does; a peer's entry opens that host's stack,
+and a row the Hosts drawer hides lifts the host filter first. An orphan entry
+switches to Stacks, clears the filter, unfolds “Running, but not in Git” and
+scrolls to it. **Open the full list** switches to Stacks. A host line is not
+interactive.
+
+Test hooks: `now-view`, `now-headline` (`data-tone`), `now-sub`, `now-group`
+(`data-group`), `now-entry` (`data-stack`, `data-host`, `data-kind`),
+`now-open-stacks`.
 
 ---
 
@@ -1122,6 +1153,11 @@ assert on.
 | `stack-switch` | Per-stack switch in "All stacks" | `data-stack`; only in the all-stacks list |
 | `queue-item` | A row in the queued list | `data-stack` |
 | `wait-cell` | Wait-time text on a queue item | Masked in snapshots (dynamic) |
+| `now-view` | The [Now view](#now-view) | |
+| `now-headline`, `now-sub` | Headline and sub line | `data-tone` on the headline |
+| `now-group` | A group | `data-group` = `need` / `wait` / `look` |
+| `now-entry` | An entry button | `data-stack`, `data-host`, `data-kind` = `stack` / `orphan` |
+| `now-open-stacks` | The hosts card's **Open the full list** | |
 | `stack-filter` | Stack filter input | |
 | `stack-filter-clear` | Filter clear button | |
 | `update-banner` | PWA "new version available" banner | Hidden until a newer service worker is waiting (UE1–UE3) |
@@ -1162,13 +1198,13 @@ A tablet keeps the four deploy columns and narrows them (`minmax(0,1.15fr) 112px
 
 **Header — compact single row.** The header is already glyph-only on every viewport (see [Header — right](#layout)), so little changes ≤ 700 px beyond tightening the row to 48 px, which **must never scroll horizontally**. With every control lit (deploy indicator, beacon, view switch, hosts, autosync, theme, connection) the desktop spacing needs ~456 px, which no phone has, so three things give: the gap tightens to 6 px and the padding to 8 px, the **light/dark toggle is dropped**, and the **Hosts control compacts to its glyph** (plus its unreachable-peer dot). The toggle is the one control whose job is done once — a per-browser palette preference, set and then left alone, unlike the beacon, the update badge or the view switch, which report state that changes under the viewer; on the phone it moves into the view-options popover as a **"Light theme"** switch row (`deploy-theme-toggle` / `roster-theme-toggle`, mobile-only like the "Search stacks" rows, in sync with the header toggle). The Hosts count and chevron are a read-out its drawer repeats the moment it opens, the same trade the beacon already makes. That fits the header at 360 px, except while the update badge, a pending count and a running deploy with stacks still to come are all lit, which is wider than the screen up to about 405 px.
 
-**Below 360 px** the header keeps every control that leads to a surface (view switch, options, Hosts, Autosync, attention beacon) and gives up, so that it fits 320 px with every control lit: the logo (and with it the version tooltip), the update badge's icon (the count stays) and the `+N` chip; the header padding and `.status-area` gap go down one spacing token, and the controls' own side padding and gaps tighten. The brand is the ship logo alone (the wordmark and the version label go at 1000 px already — see [Layout](#layout); the identity is on the logo's tooltip). Control-specific changes:
+**Below 360 px** the header keeps every control that leads to a surface (view switch, options, Hosts, Autosync, attention beacon) and gives up, so that it fits 320 px with every control lit: the logo (and with it the version tooltip), the update badge's icon (the count stays) and the `+N` chip; the header padding and `.status-area` gap go down one spacing token, and the controls' own side padding and gaps tighten (the view switch's four buttons are already narrower ≤ 700 px). The brand is the ship logo alone (the wordmark and the version label go at 1000 px already — see [Layout](#layout); the identity is on the logo's tooltip). Control-specific changes:
 
 - **Deploy indicator** — the deploying stack name and the look-ahead trail are dropped (both kept in `title`/`aria-label`); the anchor/ship glyph shows, and the trail collapses to a compact peach **`+N` count chip** (`deploy-count`) when stacks are still to come this run. Tapping the glyph still opens the run panel (which lists the names).
 - **Autosync control** — unchanged (already icon-only); keeps its glyph and pending-count pill.
 - **Attention beacon** — compacts to the pulsing dot plus its count (the "Attention" word shows only from 1200 px), so the worst case, something unhealthy *and* a fresh incident, still fits the row without horizontal scroll.
 - **View toggle / connection** — unchanged; already glyph-only. The **theme toggle** is dropped here (above).
-- **View-options popover** — still opened from the active view button; the Deploys and Stacks groups gain the mobile-only **"Light theme"** row (above).
+- **View-options popover** — still opened from the active view button; the Deploys and Stacks groups gain the mobile-only **"Light theme"** row (above); on Now the popover holds only that row.
 - **Theme picker** — hidden entirely; overriding the palette is rarely needed on a phone. The configured theme (and any override already saved from a previous desktop visit) still applies.
 
 On touch there are no hover tooltips, so each control's label is reachable via the **tap-reveal bubble** (a tap flashes the `title`; the action still fires). The `.status-area` gap tightens to 8 px and the header padding to 12 px so the row fits a 360 px viewport without overflow (same exception as above).
