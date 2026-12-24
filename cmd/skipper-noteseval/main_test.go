@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -52,6 +53,57 @@ func TestMain_AFailedBarExitsOne(t *testing.T) {
 	}
 	wantOutput(t, out, "Run 3 of 3", "| C03 | nothing | no | yes | 0/1 |",
 		"Same verdict in all 3 runs: 1 of 1 model cases.", "\nFAIL: run 1: false all-clear: C03")
+}
+
+// forgetfulModel reads a part the first time it sees it and answers it unreadably after that,
+// so a second run turns "nothing" into "unclear".
+func forgetfulModel(t *testing.T) string {
+	t.Helper()
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read the request: %v", err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		content := `{\"items\":[]}`
+		if seen[string(body)] {
+			content = "unreadable"
+		}
+		seen[string(body)] = true
+		_, _ = io.WriteString(w, `{"message":{"role":"assistant","content":"`+content+`"}}`)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+func TestMain_UnstableVerdictsExitOne(t *testing.T) {
+	// C01 wrong in one run and C08 are both within the other bars.
+	status, out, _ := runTool("-url", forgetfulModel(t), "-model", "m1", "-case", "C01", "-case", "C08", "-runs", "2")
+
+	if status != 1 {
+		t.Errorf("exit status %d, want 1", status)
+	}
+	wantOutput(t, out, "Same verdict in all 2 runs: 0 of 2 model cases.",
+		"\nFAIL: 2 model cases changed their verdict between runs, at most 1 may\n")
+}
+
+func TestMain_ARequestOverTheTimeoutFailsItsCase(t *testing.T) {
+	// The server never answers: without the time limit this test does not end.
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // only then does the server see the client leave
+		<-r.Context().Done()
+	}))
+	t.Cleanup(server.Close)
+
+	status, out, _ := runTool("-url", server.URL, "-model", "m1", "-case", "C07", "-timeout", "20ms")
+
+	if status != 1 {
+		t.Errorf("exit status %d, want 1", status)
+	}
+	wantOutput(t, out, "| C07 | error |", "FAIL: C07: llm: no answer within the time limit")
 }
 
 func TestMain_WrongUsageExitsTwo(t *testing.T) {

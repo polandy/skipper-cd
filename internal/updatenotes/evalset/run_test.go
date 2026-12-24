@@ -144,6 +144,33 @@ func TestRun_CountsInventedAndForbiddenStatements(t *testing.T) {
 	}
 }
 
+// garbledModel answers nothing that can be read.
+type garbledModel struct{}
+
+func (garbledModel) Chat(context.Context, string, string, json.RawMessage) (string, error) {
+	return "not the asked form", nil
+}
+
+func TestRun_AnUnreadableReleaseIsNoDroppedStatement(t *testing.T) {
+	report := Run(context.Background(), garbledModel{}, pick(t, "C07"))
+
+	// "unclear" shows that the release was not read.
+	if r := report.Results[0]; r.Err != nil || r.Verdict != "unclear" || r.Dropped != 0 {
+		t.Errorf("C07: %+v", r)
+	}
+}
+
+func TestRun_ARuleCaseNeedsItsStop(t *testing.T) {
+	cases := pick(t, "C15")
+	cases[0].Expect.Stop = "7.2"
+
+	r := Run(context.Background(), &scriptedModel{}, cases).Results[0]
+
+	if r.Verdict != "todo" || r.Right || r.RuleRight {
+		t.Errorf("C15: %+v", r)
+	}
+}
+
 func TestRun_AnUnreachableModelFailsTheRun(t *testing.T) {
 	report := Run(context.Background(), &scriptedModel{err: llm.ErrOffline}, pick(t, "C03"))
 
