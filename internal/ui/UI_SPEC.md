@@ -468,6 +468,21 @@ is on screen. Grouping and wording: `docs/dev/ui-design-concept.md`, "Updates".
   carries `data-action="open-stack"` and Copy new tag `data-copy`; nothing
   handles either yet.
 
+### Update needs pieces
+
+Pure functions for what an update needs; nothing calls them yet, so nothing of
+this is on screen. States, wording and copy text:
+`docs/dev/ui-design-concept.md`, "What it needs".
+
+- `app-helpers.js`: `needsView(line, hasModel)` turns a line of
+  `update_notes.stacks[stack][service]` into `{state, word, by, sentence,
+  action: {open, run}}`; `null` without a line or for an unknown state.
+- `app-render.js`: `needsWordHTML(view)` (`.badge[data-needs]`),
+  `needsPartHTML(view, key)` (no live region; `data-needs-sentence`, `data-needs-key`, `data-needs-open`,
+  `data-needs-run` = `read`, `stop` or `retry`), `needsStepsHTML(record, {hasModel, nowMs})` (checkboxes
+  `data-step`), `needsPathHTML(record)` and `needsText(record)`. Nothing handles
+  the attributes yet.
+
 ### Activity: pushes
 
 Pure functions for an Activity view that lists pushes; nothing calls them yet, so
