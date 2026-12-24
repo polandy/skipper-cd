@@ -1237,7 +1237,8 @@ hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
 - **UQ5 — An orphaned project names its removal command.** Expanding the orphaned
   entry shows `docker compose -p legacy-cache down` as text, without a button or
   link; the expanded unmanaged project shows its container and no command.
-  Nothing in the Stacks view scrolls sideways at 360x800, 390x844 or 1194x834.
+  Nothing in the Stacks view scrolls sideways at 320x640, 360x800, 390x844 or
+  1194x834, and no orphan directory is cut off.
 - **UQ6 — The empty note follows orphan hits.** While a text finds only an
   orphan, removing that orphan brings `No stack matches.`, and its return takes
   the note away.

@@ -233,6 +233,7 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
 
   // Nothing in the Stacks view may scroll sideways, so there is no allowlist.
   for (const size of [
+    { width: 320, height: 640 },
     { width: 360, height: 800 },
     { width: 390, height: 844 },
     { width: 1194, height: 834 },
@@ -249,11 +250,16 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
       return {
         page: root.scrollWidth - root.clientWidth,
         past: past.map((el) => el.className),
+        // A directory cut by an ellipsis is one the reader cannot read.
+        cut: Array.from(document.querySelectorAll<HTMLElement>(".orphan-dir"))
+          .filter((el) => el.scrollWidth > el.clientWidth)
+          .map((el) => el.textContent),
       };
     });
     expect(overflow, `${size.width}x${size.height}`).toEqual({
       page: 0,
       past: [],
+      cut: [],
     });
   }
 });
