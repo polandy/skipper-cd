@@ -103,8 +103,13 @@ func (g *depGate) decide(deps []string) gateDecision {
 func (d *Deployer) deployStackGated(ctx context.Context, stack config.Stack, baseDir, varsFile string, baseEnv []string, state *persistedState, gate gateDecision) depOutcome {
 	if gate.outcome != depReady {
 		// An unchanged stack is at its desired state, so it does not block its dependents.
-		if changed, att, pending := d.pendingChanges(ctx, stack, baseDir, varsFile, state); pending {
-			return d.deferForDependency(ctx, stack, changed, att, state, gate)
+		if changed, att, fingerprint := d.inspectChanges(ctx, stack, baseDir, varsFile, state); len(changed) > 0 {
+			var current serviceImageByName
+			if att.compose != nil {
+				current = att.compose.images()
+			}
+			images := pendingImageChanges(current, state.imagesFor(stack.Name))
+			return d.deferForDependency(ctx, stack, changed, att, state, gate, fingerprint, images)
 		}
 	}
 	err := d.deployStackIfChanged(ctx, stack, baseDir, varsFile, baseEnv, state)
@@ -112,12 +117,13 @@ func (d *Deployer) deployStackGated(ctx context.Context, stack config.Stack, bas
 }
 
 // deferForDependency emits blocked or queued for a held-back change and marks it pending, which pins the diff/rollback base; hashes stay unrecorded so it retries.
-func (d *Deployer) deferForDependency(ctx context.Context, stack config.Stack, changed []string, att attribution, state *persistedState, gate gateDecision) depOutcome {
+func (d *Deployer) deferForDependency(ctx context.Context, stack config.Stack, changed []string, att attribution, state *persistedState, gate gateDecision, fingerprint string, images []events.ServiceImageChange) depOutcome {
 	base := state.baseCommitFor(stack.Name)
 	cs := d.collectChange(ctx, changed, base, att.envFiles())
 	cs.fileChanges = d.attributeChanges(ctx, att, changed, base)
 
 	if gate.outcome == depBlocked {
+		d.notePending(stack.Name, PendingBlocked, fingerprint, base, cs, images)
 		d.markPending(stack.Name, changed, pendingBlockedPrefix+gate.depName)
 		metrics.DeploysBlocked.WithLabelValues(stack.Name).Inc()
 		d.emit(events.StatusBlocked, stack.Name, 0, blockedError(gate.depName), cs)
@@ -125,6 +131,7 @@ func (d *Deployer) deferForDependency(ctx context.Context, stack config.Stack, c
 		return depBlocked
 	}
 
+	d.notePending(stack.Name, PendingWaiting, fingerprint, base, cs, images)
 	level := d.markPending(stack.Name, changed, "waiting for dependency "+gate.depName)
 	metrics.DeploysQueued.WithLabelValues(stack.Name).Inc()
 	d.emit(events.StatusQueued, stack.Name, 0, "", cs)
@@ -154,6 +161,12 @@ func (d *Deployer) markPending(stack string, changed []string, reason string) sl
 
 // pendingChanges returns the stack's changed files, as deployStackIfChanged detects them; a hash error yields none, the deploy surfaces it.
 func (d *Deployer) pendingChanges(ctx context.Context, stack config.Stack, baseDir, varsFile string, state *persistedState) ([]string, attribution, bool) {
+	changed, att, _ := d.inspectChanges(ctx, stack, baseDir, varsFile, state)
+	return changed, att, len(changed) > 0
+}
+
+// inspectChanges is pendingChanges with the input fingerprint.
+func (d *Deployer) inspectChanges(ctx context.Context, stack config.Stack, baseDir, varsFile string, state *persistedState) ([]string, attribution, string) {
 	repoDir := filepath.Join(baseDir, stack.Name)
 	composePath := filepath.Join(repoDir, compose.FileName)
 
@@ -171,10 +184,10 @@ func (d *Deployer) pendingChanges(ctx context.Context, stack config.Stack, baseD
 
 	currentHashes, _, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
 	if err != nil {
-		return nil, att, false
+		return nil, att, ""
 	}
 	changed := changedFiles(currentHashes, state.hashesFor(stack.Name))
-	return changed, att, len(changed) > 0
+	return changed, att, currentHashes.fingerprint()
 }
 
 // The blocked event's error is blockedPrefix, the dependency, blockedSuffix.

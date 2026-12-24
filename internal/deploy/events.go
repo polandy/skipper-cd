@@ -24,15 +24,15 @@ type changeSet struct {
 	fileChanges []events.FileChange
 	// healthGated marks a deploy run under an effective deploy_health_check, so a success says verified healthy.
 	healthGated bool
+	// readFailed marks diffs or commits that git could not deliver.
+	readFailed bool
 }
 
 // collectChange gathers diffs and commits since lastDeployedCommit; env-file diffs carry keys only.
 func (d *Deployer) collectChange(ctx context.Context, changedFiles []string, lastDeployedCommit string, envFiles map[string]bool) changeSet {
-	return changeSet{
-		files:   changedFiles,
-		diffs:   d.collectDiffs(ctx, changedFiles, lastDeployedCommit, envFiles),
-		commits: d.collectCommits(ctx, changedFiles, lastDeployedCommit),
-	}
+	diffs, diffsFailed := d.collectDiffs(ctx, changedFiles, lastDeployedCommit, envFiles)
+	commits, commitsFailed := d.collectCommits(ctx, changedFiles, lastDeployedCommit)
+	return changeSet{files: changedFiles, diffs: diffs, commits: commits, readFailed: diffsFailed || commitsFailed}
 }
 
 // emit sends a deploy event to the sink and returns its ID, 0 without a sink.
@@ -180,10 +180,10 @@ const (
 	maxDiffTotal   = 50 * 1024 // 50 KB total per event
 )
 
-// collectDiffs returns file→diff for changed files inside the repo, secrets masked, large diffs truncated; nil without a commit reader or base.
-func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, lastDeployedCommit string, envFiles map[string]bool) map[string]string {
+// collectDiffs returns file→diff for changed files inside the repo, secrets masked, large diffs truncated, and whether a read failed; nil without a commit reader or base.
+func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, lastDeployedCommit string, envFiles map[string]bool) (diffs map[string]string, failed bool) {
 	if d.commitReader == nil || lastDeployedCommit == "" {
-		return nil
+		return nil, false
 	}
 	result := make(map[string]string)
 	totalSize := 0
@@ -194,6 +194,7 @@ func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, 
 		diff, err := d.commitReader.DiffSinceCommit(ctx, lastDeployedCommit, filePath)
 		if err != nil {
 			slog.Warn("could not compute diff", "file", filePath, "err", err)
+			failed = true
 			continue
 		}
 		if diff == "" {
@@ -218,9 +219,9 @@ func (d *Deployer) collectDiffs(ctx context.Context, changedFilePaths []string, 
 		totalSize += len(diff)
 	}
 	if len(result) == 0 {
-		return nil
+		return nil, failed
 	}
-	return result
+	return result, failed
 }
 
 // sourceAt returns a diffed file's content at commit; nil when unreadable, as for an added or deleted file.
@@ -233,10 +234,10 @@ func (d *Deployer) sourceAt(ctx context.Context, commit, filePath string) []byte
 	return content
 }
 
-// collectCommits returns the commits since lastDeployedCommit that touched the changed files; nil under the same conditions as collectDiffs.
-func (d *Deployer) collectCommits(ctx context.Context, changedFilePaths []string, lastDeployedCommit string) []events.CommitInfo {
+// collectCommits returns the commits since lastDeployedCommit that touched the changed files, and whether the read failed; nil under the same conditions as collectDiffs.
+func (d *Deployer) collectCommits(ctx context.Context, changedFilePaths []string, lastDeployedCommit string) ([]events.CommitInfo, bool) {
 	if d.commitReader == nil || lastDeployedCommit == "" {
-		return nil
+		return nil, false
 	}
 	repoFiles := make([]string, 0, len(changedFilePaths))
 	for _, filePath := range changedFilePaths {
@@ -246,12 +247,12 @@ func (d *Deployer) collectCommits(ctx context.Context, changedFilePaths []string
 		repoFiles = append(repoFiles, filePath)
 	}
 	if len(repoFiles) == 0 {
-		return nil
+		return nil, false
 	}
 	commits, err := d.commitReader.CommitsSinceCommit(ctx, lastDeployedCommit, repoFiles)
 	if err != nil {
 		slog.Warn("could not read commit metadata", "err", err)
-		return nil
+		return nil, true
 	}
-	return commits
+	return commits, false
 }

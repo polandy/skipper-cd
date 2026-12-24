@@ -134,7 +134,9 @@ stacks deploy as usual.
 An in-memory registry mirrors the deferral decisions so the UI can show a count
 and an ordered list without re-hashing on demand:
 
-- One entry per pending stack: `{ changed_files, since, reason }`.
+- One entry per pending stack: `{ changed_files, since, reason }`. The queue item
+  has file names only; the full change (commit, image changes, diff) is in the
+  pending-change record ([ADR-0080](adr/0080-pending-change-record.md)).
 - Maintained at the same decision points every run already reaches: a deferral
   **marks** the stack; a successful deploy or an unchanged skip **clears** it. So
   after each run the registry reflects exactly `(changed && !effective)`.
