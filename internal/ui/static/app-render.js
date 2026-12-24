@@ -535,6 +535,22 @@ function rosterRowCellsHTML(m) {
   );
 }
 
+const HOST_DOTS = Object.freeze(['up', 'stale', 'down']);
+
+// One heading of the grouped Stacks list; a host group's tone is its reachability dot.
+function rosterGroupHeadHTML(group) {
+  const dot = HOST_DOTS.indexOf(group.tone) !== -1;
+  const tone = !dot && group.tone ? ` data-tone="${group.tone}"` : '';
+  return (
+    `<div class="roster-group-head" data-testid="roster-group-head" data-group="${escapeAttr(group.key)}">` +
+    (dot ? `<span class="host-dot ${group.tone}" aria-hidden="true"></span>` : '') +
+    `<span class="eyebrow">${escapeHtml(group.title)}</span> ` +
+    `<span class="roster-group-count"${tone}>${group.rows.length}</span>` +
+    (group.note ? ` <span class="roster-group-note">${escapeHtml(group.note)}</span>` : '') +
+    '</div>'
+  );
+}
+
 const DIFFERS_LABEL = 'Runs differently from Git';
 
 // The state word and the mark of a difference from Git.
@@ -1927,5 +1943,6 @@ if (typeof module !== 'undefined' && module.exports) {
     tabsHTML,
     tabPaneHTML,
     stackFactsHTML,
+    rosterGroupHeadHTML,
   };
 }

@@ -2122,15 +2122,16 @@
   .roster-bar .roster-count { flex-basis: 100%; }
   @media (max-width: 700px) {
     .roster-bar .stack-filter, .roster-sort select { min-height: 40px; }
-    /* The chips flow on beside the sort select instead of stacking in the room left of it. */
-    .roster-bar #roster-chips:not(:empty) { display: contents; }
+    /* The two selects share a line, half each, labels above. */
+    .roster-sort { flex: 1 1 0; flex-direction: column; align-items: stretch; gap: var(--sp-1); min-width: 0; }
+    .roster-bar #roster-chips { flex-basis: 100%; }
   }
   @media (max-width: 400px) {
     #roster-filter::placeholder { font-size: var(--fs-xs); }
     #roster-filter:placeholder-shown { padding-right: var(--sp-5); }
   }
   /* The count keeps its width while empty, so typing never resizes the field. */
-  @media (min-width: 701px) {
+  @media (min-width: 1000px) {
     .roster-bar .stack-filter-wrap { flex: 1 1 0; }
     .roster-bar .roster-count, .roster-bar .roster-count:empty { display: block; flex: 0 0 25ch; }
     .roster-bar #roster-chips { order: 1; flex-basis: 100%; }
@@ -2459,6 +2460,19 @@
     width: 3px; background: color-mix(in srgb, var(--h-stopped) 70%, transparent);
   }
   .roster-list .filtered-out { display: none !important; }
+  /* The Deploys day separator, holding a title, a count and a note. */
+  .roster-group-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3);
+    padding: var(--sp-2) var(--sp-7); background: color-mix(in srgb, var(--overlay2) 5%, transparent);
+  }
+  .two-line .roster-group-head { padding-inline: var(--sp-5); }
+  .roster-group-count {
+    min-width: 2ch; font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600;
+    font-variant-numeric: tabular-nums; color: var(--text-secondary);
+  }
+  .roster-group-count[data-tone="bad"] { color: var(--danger-text); }
+  .roster-group-count[data-tone="warn"] { color: var(--queued-text); }
+  .roster-group-note { font-size: var(--fs-xs); color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
   .roster-stack {
     display: flex; align-items: center; gap: var(--sp-4); min-width: 0;
     font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 500;

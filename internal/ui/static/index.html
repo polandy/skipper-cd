@@ -328,6 +328,14 @@
           <option value="deployed">Last deploy</option>
         </select>
       </label>
+      <label class="roster-sort">
+        <span>Group by</span>
+        <select id="roster-group" data-testid="roster-group">
+          <option value="state">State</option>
+          <option value="host">Host</option>
+          <option value="none">Nothing</option>
+        </select>
+      </label>
       <div class="status-filter" id="roster-chips" data-testid="roster-chips" role="radiogroup" aria-label="Filter stacks by state"></div>
       <div class="roster-count" id="roster-filter-count" data-testid="roster-filter-count"></div>
     </div>

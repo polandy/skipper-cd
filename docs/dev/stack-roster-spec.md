@@ -210,6 +210,14 @@ Only what is specific to the roster is listed here.
   columns and its two-line form are in `internal/ui/UI_SPEC.md` § Stacks view.
 - **No title line.** The roster starts straight at the column header — no count
   or mode hint, matching the deploy table (which has none either).
+- **Row model and groups.** The view takes one list of all rows of all selected
+  hosts, `{host, self, entry, state}` (`state` from `stackState`), and the pure
+  `rosterGroups(rows, groupBy, sort, hostsMeta)` returns the groups in display
+  order, each `{key, title, note, tone, rows}`, sorted inside by the chosen
+  sort. The headings and rows are siblings in one flat list; a filter or a host
+  choice moves the existing row nodes, so an open detail survives. Rows of an
+  unselected host stay in the DOM, hidden, so a jump or deep link still finds
+  them. Behaviour: `internal/ui/UI_SPEC.md` § Grouping.
 - Re-renders on each `stacks` snapshot. A live `deploying` event refreshes only
   the affected row (an open panel survives); the next snapshot settles it.
 
