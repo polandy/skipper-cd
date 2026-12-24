@@ -377,3 +377,27 @@ func TestAutosyncPublisher_StacksCarryPolicies(t *testing.T) {
 		t.Fatal("expected a stacks state event buffered")
 	}
 }
+
+func TestAutosyncPublisher_StacksCarryPendingChange(t *testing.T) {
+	stateB := events.NewStateBroadcaster()
+	ref := &deployerRef{}
+	ref.set(pausedDeployer(t))
+	cfg := uiConfig(true)
+	cfg.Stacks = []config.Stack{{Name: "web"}}
+	p := newAutosyncPublisher(t, cfg, stateB, ref)
+	ch, cancel := stateB.Subscribe()
+	defer cancel()
+
+	p.publishStacks()
+
+	select {
+	case e := <-ch:
+		state, ok := e.Data.(roster.State)
+		if !ok {
+			t.Fatalf("stacks data = %+v, want a roster state", e.Data)
+		}
+		assertPausedRef(t, state)
+	default:
+		t.Fatal("expected a stacks state event buffered")
+	}
+}

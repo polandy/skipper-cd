@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -868,6 +870,63 @@ func TestE2E_PausedStackQueued(t *testing.T) {
 	if q := s.queueBody(); !strings.Contains(q, "web") {
 		t.Fatalf("queue does not list web: %s", q)
 	}
+	assertPausedPending(t, s, "web", "nginx:1.25", "nginx:1.26")
+}
+
+// assertPausedPending checks that the endpoint and the snapshot name the image bump a paused stack waits for.
+func assertPausedPending(t *testing.T, s *skipper, stack, oldImage, newImage string) {
+	t.Helper()
+	type pendingRef struct {
+		Kind         string              `json:"kind"`
+		Commit       string              `json:"commit"`
+		ImageChanges []map[string]string `json:"image_changes"`
+		Diffs        map[string]string   `json:"diffs"`
+	}
+	getJSON := func(path string, into any) {
+		t.Helper()
+		resp, err := http.Get(s.baseURL + path)
+		if err != nil {
+			t.Fatalf("get %s: %v", path, err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", path, resp.StatusCode)
+		}
+		if err := json.NewDecoder(resp.Body).Decode(into); err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+	}
+
+	var record pendingRef
+	getJSON("/api/v1/stacks/"+stack+"/pending", &record)
+	wantImages := []map[string]string{{"service": "app", "old": oldImage, "new": newImage}}
+	if record.Kind != "paused" || record.Commit == "" || !reflect.DeepEqual(record.ImageChanges, wantImages) {
+		t.Errorf("pending record = %+v, want paused with %v", record, wantImages)
+	}
+	if diff := record.Diffs[stack+"/docker-compose.yml"]; !strings.Contains(diff, "+    image: "+newImage) {
+		t.Errorf("pending diffs = %v, want the bump to %s", record.Diffs, newImage)
+	}
+
+	var snapshot struct {
+		Stacks struct {
+			Roster []struct {
+				Name          string      `json:"name"`
+				PendingChange *pendingRef `json:"pending_change"`
+			} `json:"roster"`
+		} `json:"stacks"`
+	}
+	getJSON("/api/v1/snapshot", &snapshot)
+	want := pendingRef{Kind: record.Kind, Commit: record.Commit, ImageChanges: record.ImageChanges}
+	for _, entry := range snapshot.Stacks.Roster {
+		if entry.Name != stack {
+			continue
+		}
+		if entry.PendingChange == nil || !reflect.DeepEqual(*entry.PendingChange, want) {
+			t.Errorf("pending_change = %+v, want %+v without diffs", entry.PendingChange, want)
+		}
+		return
+	}
+	t.Errorf("snapshot roster has no %s: %+v", stack, snapshot.Stacks.Roster)
 }
 
 // TestE2E_RolloutCutoverDrainsOldAfterCanary (P24): a rollout stack starts the canary beside the old
