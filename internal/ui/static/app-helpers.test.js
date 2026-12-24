@@ -1454,14 +1454,14 @@ test('rosterVersion — the lead keeps the cell when the lead itself has the upd
   );
 });
 
-test('rosterVersion — shortest name wins among several updated non-lead services', () => {
+test('rosterVersion — among updates of the same size the first service by name wins', () => {
   const services = [
     { name: 'broker', image: 'nats:2.10' },
     { name: 'db', image: 'postgres:17' },
   ];
   assert.deepEqual(
     h.rosterVersion('platform', services, { broker: { latest: '2.11' }, db: { latest: '18' } }),
-    { service: 'db', image: 'postgres:17', more: 1 },
+    { service: 'broker', image: 'nats:2.10', more: 1 },
   );
 });
 
@@ -1476,7 +1476,7 @@ test('rosterVersion — an applicable update or a rebuild outranks a major-only 
   assert.equal(shown({ latest: '17.2', level: 'major', rebuilt: true }), 'db');
   // An older peer sends no level: its update counts as applicable.
   assert.equal(shown({ latest: '16.6' }), 'db');
-  assert.equal(shown({ latest: '17.2', level: 'major' }), 'gitea');
+  assert.equal(shown({ latest: '17.2', level: 'major' }), 'db');
 });
 
 test('rosterVersion — an update for a service the stack no longer runs falls back to the lead', () => {
@@ -1486,6 +1486,19 @@ test('rosterVersion — an update for a service the stack no longer runs falls b
     image: 'gitea/gitea:1.23.5',
     more: 0,
   });
+});
+
+test('stackUpdate picks the nearest update of a stack, and is null without one', () => {
+  const patch = { latest: '1.4.3', in_major: '1.4.3', level: 'patch' };
+  assert.deepEqual(h.stackUpdate({ b: patch, a: { rebuilt: true } }), {
+    service: 'b',
+    level: 'patch',
+    text: 'patch 1.4.3',
+    title: 'a: rebuilt\nb: patch 1.4.3',
+  });
+  assert.equal(h.stackUpdate({}), null);
+  assert.equal(h.stackUpdate(undefined), null);
+  assert.equal(h.stackUpdate({ web: {} }), null);
 });
 
 test('stackHasUpdate is true only for a non-empty update map', () => {
