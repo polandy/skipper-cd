@@ -42,7 +42,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 - `internal/relnotes`: read-only client for release lists of forges, the span between two versions; never follows a link inside a note
 - `internal/registry`: read-only registry client; must never pull or push
 - `internal/updatecheck`: registry update check (ADR-0054); never a deploy input
-- `internal/updatenotes`: what an update needs: rules for known images, the record per update and its state file; starts no goroutine
+- `internal/updatenotes`: what an update needs: rules for known images, the record per update and its state file, the steps a model finds in the notes and the notes prove; starts no goroutine
 - `internal/peers`: multi-host read-data fan-in (ADR-0048); read-only
 - `internal/notify`: outbound notifications; never blocks the deploy path (ADR-0020)
 - `internal/autosync`: effective autosync state and the paused-change queue
