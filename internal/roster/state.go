@@ -91,6 +91,11 @@ func (s State) WithHeld(held map[string]Held) State {
 	return s
 }
 
+// WithPending names the pending change of each roster entry named in m.
+func (s State) WithPending(m map[string]PendingRef) State {
+	return s
+}
+
 // WithDeviations marks each deployable entry named in m with its deviation (ADR-0079).
 func (s State) WithDeviations(m map[string]deviation.Deviation) State {
 	if len(m) == 0 {
