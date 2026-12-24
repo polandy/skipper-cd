@@ -3,6 +3,7 @@ package relnotes
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -17,10 +18,19 @@ const (
 
 const attributes = `(?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*\s*/?>`
 
+const (
+	// A fence, or code between backticks.
+	codePattern = "(?ms:^[ \t]*```.*?(?:^[ \t]*```[ \t]*$|\\z))|(?ms:^[ \t]*~~~.*?(?:^[ \t]*~~~[ \t]*$|\\z))|`[^`\n]+`"
+	// An HTML comment, a script or a style element.
+	droppedPattern = `(?is:<!--.*?(?:-->|\z)|<script\b[^>]*>.*?(?:</script\s*>|\z)|<style\b[^>]*>.*?(?:</style\s*>|\z))`
+)
+
 var (
-	codeRe    = regexp.MustCompile("(?ms)^[ \t]*```.*?(?:^[ \t]*```[ \t]*$|\\z)|^[ \t]*~~~.*?(?:^[ \t]*~~~[ \t]*$|\\z)|`[^`\n]+`")
-	blockRe   = regexp.MustCompile(`(?i)</?(?:h[1-6]|p|div|ul|ol|li|br|hr|table|tr|details|summary|pre|blockquote|script|style)\b`)
-	droppedRe = regexp.MustCompile(`(?is)<!--.*?(?:-->|\z)|<script\b[^>]*>.*?(?:</script\s*>|\z)|<style\b[^>]*>.*?(?:</style\s*>|\z)`)
+	// One pattern for both, so whichever starts first holds the other.
+	tokenRe = regexp.MustCompile(codePattern + "|" + droppedPattern)
+	blockRe = regexp.MustCompile(`(?i)</?(?:h[1-6]|p|div|ul|ol|li|br|hr|table|tr|details|summary|pre|blockquote|script|style)\b`)
+
+	placeholderRe = regexp.MustCompile("\x00([0-9]+)\x00")
 
 	indentRe  = regexp.MustCompile(`(?m)^[ \t]+<`)
 	anchorRe  = regexp.MustCompile(`(?is)<a\s[^>]*?href\s*=\s*["'](https?://[^"']*)["'][^>]*>(.*?)</a\s*>`)
@@ -39,33 +49,40 @@ var (
 
 // noteText turns a release body into the kept text.
 func noteText(body string) (text string, cut, linkOnly bool) {
-	text = strings.ReplaceAll(body, "\r\n", "\n")
-	isHTML := blockRe.MatchString(codeRe.ReplaceAllString(text, ""))
-	text = outsideCode(text, func(s string) string {
-		s = droppedRe.ReplaceAllString(s, "")
-		if isHTML {
-			s = reduceHTML(s)
-		}
-		return s
-	})
-	text = strings.TrimSpace(text)
+	// NUL marks the placeholders, so the body must hold none.
+	text = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\x00", "")
+	text, code := maskCode(text)
+	if blockRe.MatchString(text) {
+		text = reduceHTML(text)
+	}
+	text = strings.TrimSpace(unmaskCode(text, code))
 	if len(text) > maxTextBytes {
 		text, cut = cutText(text), true
 	}
 	return text, cut, isLinkOnly(text)
 }
 
-// outsideCode applies f to the parts of s that are no Markdown code.
-func outsideCode(s string, f func(string) string) string {
-	var b strings.Builder
-	done := 0
-	for _, code := range codeRe.FindAllStringIndex(s, -1) {
-		b.WriteString(f(s[done:code[0]]))
-		b.WriteString(s[code[0]:code[1]])
-		done = code[1]
-	}
-	b.WriteString(f(s[done:]))
-	return b.String()
+// maskCode drops comments, scripts and styles, and puts a placeholder where Markdown code stands.
+func maskCode(s string) (masked string, code []string) {
+	masked = tokenRe.ReplaceAllStringFunc(s, func(token string) string {
+		if strings.HasPrefix(token, "<") {
+			return ""
+		}
+		code = append(code, token)
+		return "\x00" + strconv.Itoa(len(code)-1) + "\x00"
+	})
+	return masked, code
+}
+
+// unmaskCode puts the code back.
+func unmaskCode(s string, code []string) string {
+	return placeholderRe.ReplaceAllStringFunc(s, func(p string) string {
+		i, err := strconv.Atoi(strings.Trim(p, "\x00"))
+		if err != nil || i >= len(code) {
+			return p
+		}
+		return code[i]
+	})
 }
 
 func reduceHTML(s string) string {

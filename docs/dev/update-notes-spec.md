@@ -150,7 +150,7 @@ address in the answer is not used.
 |---|---|
 | 404 | `ErrNotFound` |
 | 403 or 429 with `X-RateLimit-Remaining: 0` or `Retry-After` | `RateLimitedError`: the host and when to try again, from `Retry-After` if present, else `X-RateLimit-Reset`; no time when neither is readable |
-| a page over 512 KB | `ErrTooLarge` |
+| a page over 32 MB | `ErrTooLarge` |
 | any other status | names the host and the status |
 
 ### The text of a note
@@ -187,9 +187,12 @@ differ, give an empty span.
 | What | Limit |
 |---|---|
 | Time per request | 15 s, set by the caller's context |
-| Body of one page | 512 KB |
+| Body of one page | 32 MB |
 | Text of one note | 256 KB, cut at a line break and marked |
 | Pages per repository | 3 |
+
+The page limit is far above the text limit because every release of the answer
+lists its assets: 100 releases of a large repository are up to 15 MB.
 
 ## Reading with a model
 

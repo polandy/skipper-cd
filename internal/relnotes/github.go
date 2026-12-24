@@ -32,10 +32,11 @@ type Doer interface {
 }
 
 const (
-	githubAPI     = "https://api.github.com"
-	userAgent     = "skipper-cd"
-	maxPages      = 3
-	maxPageBytes  = 512 << 10
+	githubAPI = "https://api.github.com"
+	userAgent = "skipper-cd"
+	maxPages  = 3
+	// Every release lists its assets: 100 releases of a large repository are 15 MB.
+	maxPageBytes  = 32 << 20
 	maxDrainBytes = 4 << 10
 )
 
