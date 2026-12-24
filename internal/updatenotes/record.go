@@ -74,7 +74,7 @@ type ReleaseRef struct {
 	Read     bool     `json:"read,omitempty" yaml:"read,omitempty"` // set by the model stage
 }
 
-// Dropped is a statement of the model that was not kept.
+// Dropped is a statement of the model that was not kept, or a release that could not be read (Text is its tag).
 type Dropped struct {
 	Text   string `json:"text" yaml:"text"`
 	Reason string `json:"reason" yaml:"reason"`
