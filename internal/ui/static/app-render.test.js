@@ -3746,22 +3746,21 @@ describe('findResultsHTML', () => {
     assert.match(r.findResultsHTML(found(), opts({ q: '<i>' })), /&lt;i&gt;/);
   });
 
-  const text = (html) => html.replace(/<[^>]*>/g, '');
   const HINT = 'Type a stack name or at least 4 characters of a commit id.';
 
   test('no query shows the hint, no result names the query', () => {
-    assert.equal(text(r.findResultsHTML(found(), opts({ q: '' }))), HINT);
+    assert.equal(r.findResultsHTML(found(), opts({ q: '' })), r.emptyHTML('none', HINT));
     assert.equal(
-      text(r.findResultsHTML(found(), opts({ q: 'zzz' }))),
-      `Nothing found for “zzz”. ${HINT}`,
+      r.findResultsHTML(found(), opts({ q: 'zzz' })),
+      r.emptyHTML('none', `Nothing found for “zzz”. ${HINT}`),
     );
   });
 
   test('before the first snapshot the hint says so, but results still show', () => {
     for (const q of ['', 'zzz']) {
       assert.equal(
-        text(r.findResultsHTML(found(), opts({ q, loading: true }))),
-        'Loading the state of your stacks…',
+        r.findResultsHTML(found(), opts({ q, loading: true })),
+        r.emptyHTML('loading', 'Loading the state of your stacks…'),
       );
     }
     const html = r.findResultsHTML(found({ deploys: [deploy] }), opts({ loading: true }));
