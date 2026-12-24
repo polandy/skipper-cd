@@ -593,6 +593,74 @@ so nothing is compared.` (stopped); `This is what its host reported last.`; `The
 last deploy did not bring it live.` (any other `waiting`); else `Nothing
 differs.`
 
+## Now
+
+The start page answers one question first: does anything need me? This section
+is the single source for its wording. `nowModel` (`app-helpers.js`) builds it
+from the stacks of every host; the `nowHeadHTML`, `nowGroupHTML`,
+`nowHostsCardHTML`, `nowEmptyHTML` and `nowLoadingHTML` renderers
+(`app-render.js`) draw it. No view shows it yet.
+
+A row of category `stale` is counted and listed nowhere. In the categories `ok`
+and `look`, `healthy` counts the word `healthy` and `health not known` the word
+`deployed`; `changed` counts `compare` `different` in any category.
+
+A stack of word `retrying`, or `waiting` in the running deploy after an earlier
+deploy, whose health is `unhealthy` or `stopped`, counts and is listed as
+`need`: nothing may claim it is not down. A `deploying` stack stays `wait`.
+
+The headline is the first row that matches:
+
+| When | Headline | Tone |
+|---|---|---|
+| a stack needs you | 1 stack needs you · \<n> stacks need you | bad |
+| a deploy is running | Nothing is broken, a deploy is running | accent |
+| a stack waits | Nothing is broken, 1 stack waits · Nothing is broken, \<n> stacks wait | warn |
+| a stack's health is not known | Nothing needs you | muted |
+| a stack is healthy | Your stack is healthy · All \<n> stacks are healthy | ok |
+| every stack is parked or never deployed | No stack is deployed | muted |
+
+With no row on a reachable host the page is empty, whatever else holds: no
+headline, sub line or group, not even an orphan.
+
+**Sub line**, the non-empty parts joined by ` · `:
+
+1. `<n> waiting, <n> healthy` under the first three headlines; `<n> healthy`
+   (when not zero) under `Nothing needs you`; `They run what Git asks for`
+   (`It runs what Git asks for` for one) under the healthy headline when
+   nothing is changed and every healthy stack has `compare` `same`
+2. `<n> health not known`
+3. `<n> changed on the host`
+4. `<n> parked or not deployed`
+5. with more than one host, `<x> of <y> hosts reachable`
+6. `updated just now` while connected, else `as of <HH:MM>` of the stream's last
+   message (left out when there was none)
+
+**Groups**, in this order, an empty one left out. Inside a group this host
+first, then host name, then stack name.
+
+| Group | Note | What is in it |
+|---|---|---|
+| Needs you | – | category `need` |
+| Waiting | nothing is down | category `wait` |
+| Worth a look | no hurry | category `look`, then each orphaned project of this host: “Runs on this host, but is not in Git.”, word `not in Git`, muted |
+
+An entry is one button: icon, name, host tag with several hosts, the state word
+as in a Stacks row, the sentence of [`stackStory`](#sentence-cost-and-next-step)
+(it wraps) and the tags; at least 56 px high.
+
+**Hosts card**: the title `<n> stacks on <m> hosts`, with one host `<n> stacks`
+(`1 stack`), then one line per host, this host first (`This host` when it has no
+name), then **Open the full list**. A line joins the non-zero parts
+`<n> need you` (`1 needs you`), `<n> waiting`, `<n> healthy`,
+`<n> health not known`, `<n> not deployed`, `<n> changed on host`. An unreachable or stale host says
+only `last known <HH:MM>`, or `not reachable` when it was never seen, without an
+alarm colour.
+
+**Empty**: “skipper runs, but it has no stack yet” / “It is connected and found
+no stack in the deploy repo. A stack is a folder with a docker-compose.yml in
+it.” **Loading**: “Loading the state of your stacks…”.
+
 ## Updates
 
 The content of the Updates view: what each available update asks of the reader.

@@ -521,6 +521,24 @@ The [detail panel](#stack-detail-panel)'s **Triggers** tab (`data-testid="watche
 
 ---
 
+## Now view
+
+Not on screen yet; the view is specified with the change that adds it. Its
+content is `nowModel` (`app-helpers.js`) and its pieces are `nowHeadHTML`,
+`nowGroupHTML`, `nowHostsCardHTML`, `nowEmptyHTML` and `nowLoadingHTML`
+(`app-render.js`). Wording and rules:
+[`docs/dev/ui-design-concept.md`](../../docs/dev/ui-design-concept.md#now).
+A row handed to `nowModel` is `{host, self, entry, state, input}`: the Stacks
+view's row plus `input`, the `stackState` input the sentence needs. An entry of
+a group also carries `compare`, `roster` (the roster entry) and `slot` (the host
+colour), so badge, tags and host tag are the Stacks row's own renderers. A host
+that is not reachable has the amber `stale` reachability dot, never the red one.
+The entry's height and wrapping are styled with the view. Test hooks:
+`now-headline` (`data-tone`), `now-sub`, `now-group` (`data-group`),
+`now-entry` (`data-stack`, `data-host`, `data-kind`), `now-open-stacks`.
+
+---
+
 ## Multi-host (federated UI)
 
 When the config lists `peers:` ([ADR-0048](../../docs/dev/adr/0048-multi-host-federated-ui.md), [`docs/dev/multi-host-spec.md`](../../docs/dev/multi-host-spec.md)), the primary fans in each peer's read data and renders **one merged UI** — every host is a dimension on each row, never a page you navigate to. On a single-host instance (no `peers:`) none of the below appears and the UI is unchanged.
