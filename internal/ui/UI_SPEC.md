@@ -470,11 +470,13 @@ lines, the ellipsis) has no style rule yet; it comes with the view.
 
 - `app-helpers.js`: `pushesFrom(events, host, waiting)` returns entries
   `{id, host, run, head, at, items, kind}`, newest first. `id` is
-  `<host>:<head>`, else `<host>:r<run>`, else `<host>:e<event id>`; `items` is one
-  event per stack, pseudo stacks first.
+  `<host>:<head>`, else `<host>:r<run>`, else `<host>:e<event id>`; removal and
+  heal entries are always `<host>:e<event id>`. `items` is one event per stack,
+  pseudo stacks first. Equal times are ordered by event id, newest first.
   - The head names the push: retried, resumed and periodic runs of one head are
-    one entry, and a waiting or failed stack stays with it when the same change is
-    tried under a later head.
+    one entry, and a waiting or failed stack stays with it when the same commit is
+    tried under a later head. A `deploying` event names no commit, so under a later
+    head it is an entry of its own until the outcome is known.
   - `removed`, `healed` and `heal_exhausted` are entries of their own. `held`
     never appears.
   - `skipped` makes a "nothing to deploy" entry only for a head that brought

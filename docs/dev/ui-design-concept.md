@@ -885,7 +885,7 @@ exists or tempts.
 | held | change held back after a failed start (ADR-0062) | paused, locked |
 | queued · blocked | waits for autosync · waits for a dependency | pending, waiting |
 | rolled back · rolled back · unhealthy | the old version runs · the old version does not run either | reverted |
-| self-heal · healed · self-heal failed | correction running · succeeded · exhausted — one form in `statusText` and `auditStatusLabel` | heal exhausted (code name), "self-heal · failed" |
+| self-heal · healed · self-heal failed | correction running · succeeded · exhausted — one form in `statusText` and `auditStatusLabel`; an Activity entry reads "gave up healing" ([Pushes and answers](#pushes-and-answers)) | heal exhausted (code name), "self-heal · failed" |
 | autosync | applying detected changes automatically | auto-deploy |
 | host · peer | this instance · another instance in multi-host | node, server |
 | orphan | a running project without a stack in the repo | unmanaged |

@@ -3314,7 +3314,11 @@ function pushesFrom(events, host, waiting) {
       x.items.sort((a, b) => itemRank(a) - itemRank(b) || a.stack.localeCompare(b.stack));
       return x;
     })
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? 1 : -1));
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || newestEventId(b) - newestEventId(a));
+}
+
+function newestEventId(entry) {
+  return Math.max(...entry.items.map((i) => i.id));
 }
 
 // Pseudo stacks lead, in the order of PSEUDO_STACKS.
@@ -3323,17 +3327,10 @@ function itemRank(e) {
   return i === -1 ? PSEUDO_STACKS.length : i;
 }
 
-// A stack that waited or failed stays with its push when the same change is tried again under a later head.
+// A stack that waited or failed stays with its push when the same commit is tried again under a later head.
 function continues(prev, e) {
   const open = WAITING_STATUSES.includes(prev.status) || AUDIT_BAD_STATUSES.includes(prev.status);
-  if (!open) return false;
-  if (e.status === STATUS.DEPLOYING) return sameFiles(prev, e);
-  return !!e.commit && e.commit === prev.commit;
-}
-
-function sameFiles(a, b) {
-  const names = (e) => (e.changed_files || []).join('\n');
-  return names(a) !== '' && names(a) === names(b);
+  return open && !!e.commit && e.commit === prev.commit;
 }
 
 // ADR-0033's record in the shape pushesFrom reads: the commit has another name, the files are only a count.
