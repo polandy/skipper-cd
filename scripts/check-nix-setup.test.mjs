@@ -51,6 +51,37 @@ for (const [name, steps, want] of [
   });
 }
 
+const GOOD = `${SETUP}      - run: nix build\n`;
+const BAD_STEPS = "    steps:\n      - run: nix build\n";
+
+for (const [name, steps, want] of [
+  ["after a comment in column 0", `${GOOD}# why\n  bad:\n${BAD_STEPS}`, /job bad runs Nix before/],
+  ["whose key carries a comment", `${GOOD}  bad: # why\n${BAD_STEPS}`, /job bad runs Nix before/],
+  ["that puts an option ahead of nix shell", `${SETUP}      - run: nix --accept-flake-config shell nixpkgs#hello\n`, /fetches tools without --max-jobs 0/],
+  ["that fetches tools with nix-shell", `${SETUP}      - run: nix-shell -p hello --run hello\n`, /fetches tools without --max-jobs 0/],
+]) {
+  test(`a job ${name} is checked`, (t) => {
+    const r = check(t, steps);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, want);
+  });
+}
+
+test("jobs indented by four spaces are checked", (t) => {
+  const dir = repo(t, {
+    ".github/workflows/a.yml": workflow(GOOD),
+    ".github/workflows/b.yml": "jobs:\n    bad:\n        steps:\n            - run: nix build\n",
+  });
+  const r = spawnSync("node", [join(here, "check-nix-setup.mjs"), dir], { encoding: "utf8" });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /b\.yml:4: job bad runs Nix before/);
+});
+
+test("the word run behind another subcommand is not a tool fetch", (t) => {
+  const r = check(t, `${SETUP}      - run: nix develop -c make run\n`);
+  assert.equal(r.status, 0, r.out);
+});
+
 test("tools fetched with --max-jobs 0 pass", (t) => {
   const r = check(t, `${SETUP}      - run: nix shell --max-jobs 0 nixpkgs#actionlint -c actionlint\n`);
   assert.equal(r.status, 0, r.out);
