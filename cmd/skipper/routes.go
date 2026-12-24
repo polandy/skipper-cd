@@ -178,6 +178,10 @@ func registerEventRoutes(mux *http.ServeMux, broadcaster *events.Broadcaster[eve
 	mux.Handle("GET /api/events/{id}/diffs", ui.DiffHandler(history))
 	mux.Handle("GET /api/v1/deploys", ui.DeploysHandler(history))
 	mux.Handle("GET /api/v1/deploys/{id}", ui.DeployHandler(history))
+	mux.Handle("GET /api/v1/stacks/{stack}/pending", ui.PendingHandler(func(stack string) (any, bool) {
+		p, ok := snap.deployer.CurrentPending()[stack]
+		return p, ok
+	}))
 	// The /v1 alias is the versioned contract the multi-host fan-in polls (ADR-0039).
 	auditH := ui.AuditHandler(auditLog)
 	mux.Handle("GET /api/audit", auditH)
@@ -340,7 +344,7 @@ func (s stateSnapshot) collect() []events.StateEvent {
 		{Name: events.StateUpcoming, Data: s.deployer.CurrentRunPlan()},
 		{Name: events.StateHookRun, Data: s.deployer.CurrentHookRun()},
 		{Name: events.StateRolloutRun, Data: s.deployer.CurrentRolloutRun()},
-		{Name: events.StateStacks, Data: roster.BuildState(stacks, s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithIcons(s.noIcon).WithPolicies(rosterPolicies(s.cfg, stacks)).WithDeviationCheck(deviationChecked(s.cfg, stacks)).WithDeviations(currentDeviations(s.deviations))},
+		{Name: events.StateStacks, Data: roster.BuildState(stacks, s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithPending(rosterPending(s.deployer.CurrentPending())).WithIcons(s.noIcon).WithPolicies(rosterPolicies(s.cfg, stacks)).WithDeviationCheck(deviationChecked(s.cfg, stacks)).WithDeviations(currentDeviations(s.deviations))},
 	}
 	if s.healthPoller != nil {
 		state = append(state, s.healthEvent())

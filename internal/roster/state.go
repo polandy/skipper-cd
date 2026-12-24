@@ -93,6 +93,17 @@ func (s State) WithHeld(held map[string]Held) State {
 
 // WithPending names the pending change of each roster entry named in m.
 func (s State) WithPending(m map[string]PendingRef) State {
+	if len(m) == 0 {
+		return s
+	}
+	roster := make([]Entry, len(s.Roster))
+	copy(roster, s.Roster)
+	for i := range roster {
+		if p, ok := m[roster[i].Name]; ok {
+			roster[i].PendingChange = &p
+		}
+	}
+	s.Roster = roster
 	return s
 }
 

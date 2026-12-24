@@ -513,7 +513,7 @@ func (p autosyncPublisher) publishStacks() {
 		updates = p.updates()
 	}
 	stacks := p.views.effective()
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
 }
 
 // rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.
@@ -527,6 +527,15 @@ func rosterHeld(held map[string]deploy.HeldStack) map[string]roster.Held {
 	out := make(map[string]roster.Held, len(held))
 	for stack, h := range held {
 		out[stack] = roster.Held{Since: h.Since, Status: h.Status, Commit: h.Commit, Attempts: h.Attempts, RetryAt: h.RetryAt}
+	}
+	return out
+}
+
+// rosterPending drops the diff and file lists, which would ride every stacks event.
+func rosterPending(pending map[string]deploy.PendingChange) map[string]roster.PendingRef {
+	out := make(map[string]roster.PendingRef, len(pending))
+	for stack, p := range pending {
+		out[stack] = roster.PendingRef{Kind: p.Kind, Commit: p.Commit, Since: p.Since, ImageChanges: p.ImageChanges}
 	}
 	return out
 }
