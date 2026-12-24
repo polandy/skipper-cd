@@ -422,7 +422,10 @@
       <h2 id="find-title">Find a stack or a commit</h2>
       <button type="button" class="btn dismiss" id="find-close" aria-label="Close">&times;</button>
     </div>
-    <input class="stack-filter" id="find-input" data-testid="find-input" type="text" placeholder="Stack name or commit id" autocomplete="off" spellcheck="false" aria-label="Stack name or commit id">
+    <div class="stack-filter-wrap">
+      <svg class="fi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input class="stack-filter" id="find-input" data-testid="find-input" type="text" placeholder="Stack name or commit id" autocomplete="off" spellcheck="false" aria-label="Stack name or commit id">
+    </div>
     <div class="find-results" id="find-results"></div>
   </div>
 </dialog>

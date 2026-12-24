@@ -2661,14 +2661,15 @@
   .find-box { display: flex; flex-direction: column; gap: var(--sp-5); height: 100%; padding: var(--sp-6); }
   .find-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
   .find h2 { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-tight); }
-  .find .stack-filter { width: 100%; flex: none; }
+  .find .stack-filter-wrap { margin: 0; flex: none; }
+  .find .stack-filter { width: 100%; }
   .find-results { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
   .find-results section { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-5); }
   .find-results .btn[data-find] {
     display: flex; flex-wrap: wrap; flex: none; align-items: center; justify-content: flex-start;
     gap: var(--sp-4); width: 100%; min-height: 44px; text-align: left; white-space: normal;
   }
-  .find-name { flex: 1; min-width: 0; }
+  .find-name { flex: 1 1 auto; min-width: 0; }
   .find-time, .find-sha { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
   @media (max-width: 700px) {
     .find { margin: 0; width: 100%; height: 100%; max-width: 100%; max-height: 100%; border: 0; border-radius: 0; }
