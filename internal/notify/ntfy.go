@@ -15,6 +15,7 @@ const (
 	ntfyTagOK       = "white_check_mark"
 	ntfyTagFailed   = "x"
 	ntfyTagUpdate   = "arrow_up"
+	ntfyTagWarning  = "warning"
 	ntfyPrioLow     = "low"
 	ntfyPrioHigh    = "high"
 	ntfyHdrTitle    = "Title"

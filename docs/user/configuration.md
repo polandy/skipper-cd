@@ -693,7 +693,7 @@ ui_url: https://skipper.example.org   # a path works too: https://host.example.o
 
 - A `signal` or `ntfy` message about one stack links to `<ui_url>/#stacks/<stack>`: `signal` as the last line, `ntfy` as an **Open in skipper** view button.
 - Empty by default: messages carry no such link.
-- Linked: the deploy outcome of a stack (also a run digest with a single success) and a health alert. Not linked: a removed stack, run digests of several stacks, git sync outages, update messages, run-level failures (such as `_nixos`) and `generic` payloads.
+- Linked: the deploy outcome of a stack (also a run digest with a single success), a health alert and a [deviation](#deviation-check) message. Not linked: a removed stack, run digests of several stacks, git sync outages, update messages, run-level failures (such as `_nixos`) and `generic` payloads.
 
 ### Git sync outage
 
@@ -874,7 +874,10 @@ deviation_check:
 - A stack left on a failed version is not compared until skipper has applied a version successfully again.
 - It shows in the log, in `skipper_stack_deviation` ([metrics](metrics.md)) and in the `stacks` data of the web UI's API, which the UI does not display.
 - Both keys default to `true`; `enabled: false` switches the check off.
-- No notification message is sent yet. `notify` only decides whether the check runs without an open web UI.
+- With `notify: true` every notification target gets one message when a stack starts to differ, a new one when the differences change, and one when it matches again without a deploy. There are no reminders, and a restart of skipper repeats nothing.
+- The message goes to every target, whatever its `on:` says. It names up to five differences and says that nothing was corrected. A deploy that ends a difference, or a stack that is no longer compared, sends none.
+- The differences count as changed when a service or a kind of difference is added or gone, not when only a value moves.
+- `ntfy` tags a difference `warning` with high priority and the all clear `white_check_mark` with low priority. `generic` posts `{"type": "deviation", "stack": "…", "cleared": false, "message": "…"}`.
 - Per stack, `deviation_check: false` under `stacks:` leaves one out. Switch it off for a stack whose containers another tool replaces on purpose, for example an image auto-updater.
 - Without an open web UI the check runs every 5 minutes when a notification target is configured. With self-heal or health watch it runs on their polls instead.
 - It rides the [stack health](#stack-health) poll, so `runtime_health_poll_interval_seconds: 0` switches it off too.

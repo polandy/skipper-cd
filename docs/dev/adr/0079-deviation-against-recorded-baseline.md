@@ -37,7 +37,12 @@ used for display and notification only; it never triggers or blocks a deploy.
 Every health poll runs the comparison; `deviation_check` switches it, globally
 or per stack. Without a UI client, self-heal or health watch, the poll runs
 every five minutes, and only when a notification target exists and `notify` is
-on. No notification is sent yet.
+on.
+
+A published change is notified once: a stack starts to differ, its set of pairs
+changes, or it matches again without an apply. An apply or a stack that is no
+longer compared sends nothing. There is no file of sent messages: the published
+set is persisted, so a restart sees no change.
 
 ## Alternatives rejected
 

@@ -288,8 +288,11 @@ type deviationAlerter interface {
 }
 
 // buildDeviationAlerter returns nil when nobody is to be told about deviations.
-func buildDeviationAlerter(*config.Config) (*notify.DeviationAlerter, error) {
-	return nil, nil
+func buildDeviationAlerter(cfg *config.Config) (*notify.DeviationAlerter, error) {
+	if !deviationNotified(cfg) {
+		return nil, nil
+	}
+	return notify.NewDeviationAlerter(cfg.Notifications, nil, 0, cfg.UIURL)
 }
 
 // deviationSink compares each poll with the baselines (ADR-0079); it runs on the poller goroutine only.
@@ -350,6 +353,10 @@ func (d *deviationCheck) report(changes, forgotten []deviation.Change) {
 		if c.Deviation == nil {
 			slog.Info("stack runs as deployed again", "stack", c.Stack, "by_apply", c.ByApply)
 			metrics.StackDeviation.DeleteLabelValues(c.Stack)
+			// After an apply the deploy's own message is the news.
+			if !c.ByApply {
+				d.tell(notify.DeviationAlert{Stack: c.Stack, Cleared: true})
+			}
 			continue
 		}
 		sentences := make([]string, len(c.Deviation.Items))
@@ -358,12 +365,19 @@ func (d *deviationCheck) report(changes, forgotten []deviation.Change) {
 		}
 		slog.Warn("stack changed on the host", "stack", c.Stack, "differences", strings.Join(sentences, " "))
 		metrics.StackDeviation.WithLabelValues(c.Stack).Set(1)
+		d.tell(notify.DeviationAlert{Stack: c.Stack, Items: c.Deviation.Items})
 	}
 	if err := deviation.Save(d.statePath, d.tracker.Current()); err != nil {
 		slog.Error("could not save the deviation state", "path", d.statePath, "err", err)
 	}
 	if d.republish != nil {
 		d.republish()
+	}
+}
+
+func (d *deviationCheck) tell(a notify.DeviationAlert) {
+	if d.alerter != nil {
+		d.alerter.Fire(a)
 	}
 }
 
