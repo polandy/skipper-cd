@@ -319,6 +319,7 @@ type stateSnapshot struct {
 	// updates returns the latest update check (ADR-0054); nil means none ran or it is disabled.
 	updates    func() *updatecheck.Snapshot
 	deviations *deviation.Tracker
+	notes      *updateNotes // nil with the update check off
 }
 
 // currentUpdates tolerates a missing accessor and a checker with no completed run.
@@ -344,7 +345,7 @@ func (s stateSnapshot) collect() []events.StateEvent {
 		{Name: events.StateUpcoming, Data: s.deployer.CurrentRunPlan()},
 		{Name: events.StateHookRun, Data: s.deployer.CurrentHookRun()},
 		{Name: events.StateRolloutRun, Data: s.deployer.CurrentRolloutRun()},
-		{Name: events.StateStacks, Data: roster.BuildState(stacks, s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithPending(rosterPending(s.deployer.CurrentPending())).WithIcons(s.noIcon).WithPolicies(rosterPolicies(s.cfg, stacks)).WithDeviationCheck(deviationChecked(s.cfg, stacks)).WithDeviations(currentDeviations(s.deviations))},
+		{Name: events.StateStacks, Data: roster.BuildState(stacks, s.deployer.CurrentDisabledStacks(), s.auditLog, s.deployer.CurrentTrackedFiles(), s.repo, s.currentUpdates(), s.notes.summary()).WithHeld(rosterHeld(s.deployer.HeldStacks())).WithPending(rosterPending(s.deployer.CurrentPending())).WithIcons(s.noIcon).WithPolicies(rosterPolicies(s.cfg, stacks)).WithDeviationCheck(deviationChecked(s.cfg, stacks)).WithDeviations(currentDeviations(s.deviations))},
 	}
 	if s.healthPoller != nil {
 		state = append(state, s.healthEvent())

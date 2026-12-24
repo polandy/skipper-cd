@@ -514,6 +514,7 @@ type autosyncPublisher struct {
 	repo     roster.RepoRef
 	noIcon   func(name string) bool       // stacks known to have no icon; nil flags none
 	updates  func() *updatecheck.Snapshot // latest update check; nil-safe (disabled)
+	notes    *updateNotes                 // nil with the update check off
 
 	deviations *deviation.Tracker // nil while the check is off
 }
@@ -543,7 +544,7 @@ func (p autosyncPublisher) publishStacks() {
 		updates = p.updates()
 	}
 	stacks := p.views.effective()
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates, p.notes.summary()).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
 }
 
 // rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.
