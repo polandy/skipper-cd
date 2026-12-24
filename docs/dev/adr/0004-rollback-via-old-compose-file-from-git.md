@@ -21,6 +21,25 @@ then point at the original compose directory, because the temp file lives in
 /tmp and project identity/.env loading must not change. `--remove-orphans`
 removes the services only the failed version declared.
 
+**The rollback applies the compose files a deploy of that version would.**
+Without `project_directory` a deploy passes no `-f`, so compose auto-loads an
+override file beside the compose file. A rollback has to pass `-f`, which turns
+that off, so skipper looks up the override itself and passes it as a second `-f`:
+
+- It takes the first of `compose.override.yml`, `compose.override.yaml`,
+  `docker-compose.override.yml` and `docker-compose.override.yaml` that exists,
+  like compose, and restores its content from the base commit into a temp file.
+- An override that Git does not hold (outside the clone, or untracked in it) is
+  used as it is: a deploy of the old version loaded it too.
+- An override added since the base commit is not passed.
+- `CommitReader.FilesAtCommit` tells "absent" from a Git error. An error fails
+  the rollback, because going on without the override would let
+  `--remove-orphans` remove its services.
+- With `project_directory` a deploy passes `-f` and loads no override, so the
+  rollback passes none either.
+
+Self-heal (ADR-0029) restores the recorded version through the same code.
+
 The stack's `env_files` and the `vars_file` inside the clone are restored from
 the same commit; files outside it are used as they are (ADR-0077).
 

@@ -14,10 +14,11 @@ stack actually ran the old compose file with the new env.
 
 ## Decision
 
-`rollbackStack` restores, besides the compose file, every `env_files` entry and
+`rollbackStack` restores, besides the compose files (ADR-0004), every `env_files` entry and
 the `vars_file` that lies **inside the clone** (`repo_dir`) from the same base
 commit (`state.baseCommitFor`). A rollback that returns `ErrRolledBack` has
-applied exactly the base commit's compose and env inputs.
+applied exactly the base commit's compose and env inputs, except to rolled
+services that never left the old version (ADR-0040).
 
 - **From where.** `CommitReader.FileAtCommit`, like the compose file. The
   content goes to a private temp directory (`0700`, files `0600`) removed when
@@ -39,8 +40,8 @@ applied exactly the base commit's compose and env inputs.
   drop secrets on a transient error.
 - **Roll-forward** (ADR-0072) and self-heal (ADR-0029) are unchanged: the
   roll-forward reapplies the new version with the clone's files, and self-heal
-  only ever restores the compose file because it defers whenever any other
-  input differs from the recorded hashes.
+  only ever restores the compose files because it defers whenever any other
+  hashed input differs from the recorded hashes.
 
 ## Secrets
 

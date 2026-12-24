@@ -56,7 +56,7 @@ Optionally lock the container down further:
     read_only: true
     cap_drop: [ALL]
     tmpfs:
-      - /tmp    # rollback writes the restored compose file here
+      - /tmp    # rollback writes the restored compose files here
 ```
 
 ### Verifying the image

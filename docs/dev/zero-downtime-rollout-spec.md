@@ -30,9 +30,9 @@ Non-goals:
   (discover healthy containers, load-balance across them, deregister on the
   container `die` event). Any proxy with that behaviour works; Traefik is what we
   document, test against, and name.
-- **All-or-nothing consistency across multiple rolled services.** Rolled
-  services roll sequentially; a failure leaves earlier successes on the new
-  version (see Decisions #3). Cross-service atomic cutover is ArgoCD sync-wave
+- **Atomic cutover across multiple rolled services.** Rolled services roll
+  sequentially; a failure restores the earlier ones in place, with a short gap
+  (see Decisions #3). Cross-service atomic cutover is ArgoCD sync-wave
   territory, out of scope.
 - **Multi-replica scale management.** Rollout assumes the steady state is one
   container per rolled service (the homelab norm) and cuts over 1→canary→1. It
@@ -129,17 +129,31 @@ container.
 If the canary turns unhealthy or exits non-zero (step 3, decided at once), or
 no canary appears within the timeout, skipper **removes the canary** (`docker stop`/`rm` the new container IDs, i.e. every
 container *not* in *old*) and leaves the old container untouched — it never
-stopped serving. The stack stays on its previous version with **no downtime even
-on failure**, which is strictly better than the recreate path's git-restore
-rollback (that one briefly drops the service).
+stopped serving. The rolled service has **no downtime even on failure**, which is
+strictly better than the recreate path's git-restore rollback (that one briefly
+drops the service).
 
-This maps onto the existing terminal semantics with **no new event status**: a
-failed rollout reuses `ErrRolledBack` → `rolled_back` event (the stack never left
-the old version; the "rollback" here is canary cleanup, not a git restore, and
-needs no `--wait` restore leg). A failure of the docker/compose commands
-themselves mid-cutover (not a health timeout) that could leave the service in an
-unknown state falls through to the existing git-restore `rollBackFailedDeploy`
-path for that stack, so there is always a defined recovery.
+The rest of the stack may already run the new version. skipper compares the
+stack's container IDs from before the rollout with those after the failure:
+
+- **No other container changed:** nothing is restored. The deploy is
+  `rolled_back`, also with rollback disabled.
+- **Others changed** (services outside the rollout, or rolled services already
+  switched): they are restored from the base commit with
+  `up -d --remove-orphans --no-deps -- <services>`, which also removes services
+  the failed version added. Rolled services whose old container still runs are left
+  out, so it is not restarted. The deploy is `rolled_back`.
+- **They cannot be restored, or rollback is disabled:** the deploy is `failed`,
+  and the error ends with `services left on the new version: …` and, if any,
+  `services the new version removed: …`.
+
+There is no roll-forward after an unhealthy canary. The full rules, including an
+unreadable container list, are in
+[ADR-0040](adr/0040-zero-downtime-rollout-traefik.md#restoring-a-failed-rollout).
+
+This maps onto the existing terminal semantics with **no new event status**. A
+failure of the docker/compose commands themselves mid-cutover (not a health
+verdict) takes the same restore, so there is always a defined recovery.
 
 A canary still `starting` when the timeout runs out is undecided (ADR-0072): it is **kept** beside the old container, and the deploy
 is `failed` and held, never `rolled_back`. A retry rolls again: the kept canary
@@ -197,6 +211,8 @@ list gains `rollout`.
   "up non-rolled → rollService per rolled", and `rollService(ctx, run, service,
   timeout)` implementing the four-step cutover, plus `serviceContainers` (ps read)
   and `removeContainers` (stop+rm).
+- `internal/deploy/rolloutrestore.go`: the container snapshots before and after,
+  the restore limited to what changed, and the services an error names.
 - **Output-capable runner.** The current `deploy.Runner` (alias of
   `command.Runner`) only has `Run` (fire-and-forget); reading container IDs needs
   `Output`. `command.ShellRunner` already has an `Output` method
@@ -221,6 +237,9 @@ Table tests with the recording Runner + a fake `Output` returning canned
 - **Canary unhealthy** (ps returns `unhealthy`): the canary id is `stop`+`rm`'d, the old id is **never** touched, the
   event is `rolled_back` via `ErrRolledBack`, no state save. (Safety-critical
   failure path — required per the repo's coverage principle.)
+- **Canary unhealthy after other services changed**: the restoring `up` runs from
+  the base commit, names only the changed services and removes the added one; with
+  rollback disabled the status is `failed` and the message names the services.
 - **Non-rolled + rolled mix**: non-rolled services get the plain
   `up -d --remove-orphans <names>` first; the rolled service cuts over after;
   `--no-deps` prevents re-touching the DB.
@@ -273,20 +292,18 @@ and the service list) and the roster snapshot, so they need no mask.
    docker provider; no Traefik-specific code enters skipper. Documented
    prerequisite, not an integration.
 
-3. **Sequential rolled services; failure leaves earlier successes on new.**
-   Rolling `[web, api]` and having `api` fail leaves `web` on the new version
-   and `api` on the old. Atomic multi-service cutover would require holding all
-   canaries up simultaneously and a two-phase commit — real complexity for a
-   case the homelab rarely hits (rolled lists are usually one app service). We
-   accept partial-new state on multi-service failure, report `rolled_back`
-   (canary of the failed service cleaned up), and document that the typical
-   `rollout.services` is a single frontend service.
+3. **Sequential rolled services; a failure restores the earlier ones.**
+   Rolling `[web, api]` and having `api` fail restores `web` from the base commit
+   in place, while `api` keeps its old container. Atomic multi-service cutover
+   would require holding all canaries up simultaneously and a two-phase commit —
+   real complexity for a case the homelab rarely hits (rolled lists are usually
+   one app service). We accept the short gap of that restore.
 
-4. **Reuse `rolled_back`, no new event status.** A failed rollout leaves the
-   stack on the old version — identical *outcome* to a git-restore rollback, so
-   it reuses `ErrRolledBack` and the `rolled_back` event/alert. The only
-   difference is the mechanism (canary cleanup vs. git restore), which is a log
-   detail, not a user-facing status. Keeps the event model and the existing
+4. **Reuse `rolled_back`, no new event status.** A failed rollout that is undone
+   leaves the whole stack on the old version — identical *outcome* to any other
+   rollback, so it reuses `ErrRolledBack` and the `rolled_back` event/alert.
+   Whether canary cleanup was enough or a git restore ran is a log detail, not a
+   user-facing status. Keeps the event model and the existing
    alert (ADR-0020/0031) unchanged.
 
 ## Open questions

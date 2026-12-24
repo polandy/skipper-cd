@@ -86,10 +86,10 @@ Key decisions:
   timeout is kept beside the old container and the change is held (ADR-0072). Removing
   a canary reuses `ErrRolledBack` →
   the `rolled_back` event/alert (identical *outcome*: stack on the old version),
-  with **no new status**. The "rollback" is canary cleanup, not a git restore,
-  so nothing is restored. Non-health docker errors mid-cutover fall
-  through to the existing git-restore `rollBackFailedDeploy` for a defined
-  recovery.
+  with **no new status**. If the deploy changed no other container, canary
+  cleanup is the whole rollback. Otherwise the changed services are restored from
+  Git, see [Restoring a failed rollout](#restoring-a-failed-rollout). Non-health
+  docker errors mid-cutover take the same restore.
 - **First deploy of a service** (no running container) skips the canary dance —
   a plain `up -d --no-deps <svc>`, since nothing is serving to keep alive.
 - **`rollout` is excluded from change detection** (Invariant 2): not a hashed
@@ -97,11 +97,10 @@ Key decisions:
   `icon`/`self_heal`/`depends_on`/`hooks`. Switching a service to/from rollout
   shapes *how* a deploy applies, not *what* deploys, so it must not by itself
   redeploy an unchanged stack. Invariant 2's never-hash list gains `rollout`.
-- **Sequential across rolled services; partial-new on multi-service failure.**
-  Rolled services cut over one at a time; if a later one fails, earlier
-  successes stay on the new version. Atomic multi-service cutover is out of scope
-  (ArgoCD sync-wave territory); the typical `rollout.services` is a single
-  frontend service.
+- **Sequential across rolled services.** Rolled services cut over one at a time;
+  if a later one fails, the earlier ones are restored in place, with the usual
+  short gap. Atomic multi-service cutover is out of scope (ArgoCD sync-wave
+  territory); the typical `rollout.services` is a single frontend service.
 
 Reading container IDs needs command output, which the deploy `Runner` interface
 lacks (`Run` is fire-and-forget). `command.ShellRunner` already has an `Output`
@@ -114,8 +113,8 @@ in tests.
 
 - Zero-downtime for the services that need it, with one config block, no
   orchestrator, and no change to how deploys are triggered (still git-driven).
-  Failure never drops the service — a genuine improvement over the recreate
-  path's git-restore rollback, which briefly does.
+  A failed canary never drops its service — a genuine improvement over the
+  recreate path's git-restore rollback, which briefly does.
 - **Verified on real Traefik (v3.7.7, host-b, 2026-07-19).** A real cutover
   confirmed the mechanics end-to-end, and surfaced a drain-edge race: "canary
   healthy" (docker healthcheck) precedes "proxy is routing to the new container".
@@ -153,6 +152,37 @@ in tests.
   ADR-0034 (stack discovery / `ConfigHash`), ADR-0038 (hooks — the
   excluded-from-hashing precedent).
 
-## A later canary failure with services already switched
+## Restoring a failed rollout
 
-The "old one keeps serving" guarantee only holds for the first rolled service. When a later service's canary fails after earlier services were cut over, their old containers are already removed, so a clean `rolled_back` would be false. The failure now goes through the regular git-restore rollback (ADR-0050 applies: with rollback disabled the deploy is `failed` and the error names the services already switched). A canary still starting is unchanged (`failed`, held), and its error also names the switched services.
+`rolled_back` promises that every service of the stack runs the previous version.
+Canary cleanup alone keeps that promise only for the rolled service: the services
+outside the rollout were already upped to the new version, and earlier rolled
+services were already switched.
+
+skipper therefore lists the stack's containers (`compose ps --format json --all`)
+before the rollout and again when it fails, and compares the container IDs per
+service:
+
+- **Nothing changed:** `rolled_back` without a restore, also with rollback
+  disabled. The baseline stays, since the recorded containers still run.
+- **Something changed:** the regular git-restore rollback (ADR-0004), limited to
+  the services that need it: `up -d --remove-orphans --no-deps -- <services>` from
+  the base commit. It leaves out each rolled service whose old containers all still
+  run. An up of the whole stack could replace them for no reason, for example
+  with a freshly built image or a moved tag, and that image just failed. Services
+  only the failed version declared are removed as orphans. If no other service is
+  left to name, the up runs with `--no-recreate` and only removes orphans.
+- **No restore** (rollback disabled, beyond `patch_only`, no base commit, or the
+  restore fails without a gate): the deploy is `failed` and the error names the
+  services left on the new version and those it removed.
+- **A listing fails:** which containers changed is unknown, so the whole stack is
+  restored, and an error names every service the deploy upped or switched.
+  The whole stack is also restored when its compose files use `include:`, since
+  skipper does not know the included services.
+
+If the restored services are unhealthy after a failed canary, skipper does not
+roll forward (ADR-0072): that would replace the container that still serves with
+a version already seen unhealthy. The deploy is `rolled_back_unhealthy`.
+
+A canary still starting is not a decided failure: `failed`, held, nothing
+restored, and the error names the services already switched.
