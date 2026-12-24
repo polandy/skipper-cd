@@ -103,9 +103,21 @@ To repair a red run, reorder the branch so the failing test is a commit of its o
 
 `make lint-workflows` (the `lint-workflows` CI job) runs `actionlint` and `zizmor` (medium severity and up) over `.github/`. Both ship in the dev shell; actions stay pinned by commit SHA (`make check-action-pins`). A finding that is intended is silenced inline with `# zizmor: ignore[<rule>] <reason>`.
 
+## Nix in CI
+
+The `lint-workflows`, `nix-flake-check` and `update-flake-lock` jobs get Nix from one composite action, `.github/actions/setup-nix`. It first waits for the binary cache (`scripts/wait-nix-cache.sh`), then installs Nix with `connect-timeout = 30` and `download-attempts = 5`.
+
+The wait exists because Nix disables a cache for 60 seconds after one failed read of `nix-cache-info` and then builds from source. `download-attempts` repeats a download after a refused connection or a server error, but not after a timeout; against slow answers there are only the longer `connect-timeout` and the wait.
+
+A red step saying `the Nix binary cache https://cache.nixos.org does not answer` means eight tries (at most 15 s each, 10 s apart, about 3 minutes) all failed and Nix was not started. It is an outage between the runner and the cache, not a fault of the change.
+
+Jobs that only fetch tools run `nix shell --max-jobs 0`, which forbids local builds: a tool the cache does not deliver fails the step with `local builds are disabled (max-jobs = 0)` instead of compiling stdenv. The setting is on the command, not in the action, because `nix flake check` has to build this repository's package.
+
+`make check-action-pins` (`scripts/check-nix-setup.mjs`, tests included) fails when a job runs Nix or a `DeterminateSystems/` action before the shared step, installs Nix with an installer action, or has a line that runs `nix shell`, `nix run` (also with options before the subcommand) or `nix-shell` without `--max-jobs 0` on that line. It reads every line under `jobs:` in `.github/workflows/` except comments and `name:` lines, so an `env:` value containing `nix ` counts too. Nix called from inside a script or make target is not seen.
+
 ## Dependency updates
 
-Dependabot (`.github/dependabot.yml`) watches Go modules, Actions, the Dockerfile and the three npm/pip trees weekly, with a 7-day cooldown. Patch and minor updates arrive as one grouped PR per ecosystem and auto-merge on green CI; a major update is its own PR and stays open for review. `@playwright/test` is excluded because it is pinned together with the browser image (`make check-playwright-pin`).
+Dependabot (`.github/dependabot.yml`) watches Go modules, Actions (in workflows and in the composite actions under `.github/actions/`), the Dockerfile and the three npm/pip trees weekly, with a 7-day cooldown. Patch and minor updates arrive as one grouped PR per ecosystem and auto-merge on green CI; a major update is its own PR and stays open for review. `@playwright/test` is excluded because it is pinned together with the browser image (`make check-playwright-pin`).
 
 ## How the dev shell matches CI
 
