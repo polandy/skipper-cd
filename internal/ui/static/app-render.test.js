@@ -2644,7 +2644,7 @@ test('the static empty slots in index.html carry exactly the emptyHTML markup', 
     'utf8',
   );
   for (const [id, name] of [
-    ['roster-empty', 'stacksNone'],
+    ['roster-empty', 'stacksLoading'],
     ['log-empty', 'logLoading'],
   ]) {
     const m = html.match(new RegExp(`id="${id}"[^>]*>(.*)</div>\\n`));
@@ -2995,6 +2995,24 @@ test('rosterGroupHeadHTML holds the title in the eyebrow and the toned count out
       '<span class="eyebrow">Needs you</span> ' +
       '<span class="roster-group-count" data-tone="bad">2</span></button>',
   );
+});
+
+test('rosterGroupHeadHTML takes a group’s own test ids', () => {
+  const html = r.rosterGroupHeadHTML({
+    key: 'orphans',
+    title: 'T',
+    note: '',
+    tone: 'orphaned',
+    rows: [1],
+    testid: 'orphans-head',
+    countTestid: 'orphans-count',
+  });
+  assert.match(html, /^<button [^>]*data-testid="orphans-head" data-group="orphans"/);
+  assert.match(
+    html,
+    /<span class="roster-group-count" data-testid="orphans-count" data-tone="orphaned">1</,
+  );
+  assert.doesNotMatch(html, /roster-group-head"[^>]*roster-group-head/);
 });
 
 test('rosterGroupHeadHTML of a host shows its dot and note and escapes the name', () => {
