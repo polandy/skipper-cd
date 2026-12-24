@@ -82,7 +82,7 @@ func Classify(projects []Project, m Managed) Snapshot {
 	for _, p := range projects {
 		running[p.WorkingDir] = true
 		if m.ActiveDirs[p.WorkingDir] || m.DisabledDirs[p.WorkingDir] {
-			continue // managed — active row or disabled line
+			continue // managed — active or parked row
 		}
 		formerly := underDir(p.WorkingDir, m.BaseDir) || matchesStateDir(p.WorkingDir, m.StateDirs)
 		o := Orphan{

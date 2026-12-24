@@ -1018,7 +1018,7 @@ assert on.
 | `roster-version` | A stack's Version cell in the roster row | Holds the running-version chip of the lead service (with an update, of the service the Update cell names) + a `+N` count, or a bare service count when no lead resolves; empty when no health data carries images |
 | `outcome-strip` | Mini-history of the last ≤ 10 terminal outcomes in the detail panel's Last deploy fact | One `outcome-dot` (`data-status`) per record, oldest→newest; `aria-hidden`; hidden with < 2 records and on disabled/never-deployed rows |
 | `last-incident` | "Last incident" line after the outcome strip | Only when the newest bad record is not the last outcome; `--rollback`-tinted; full timestamp in `title` |
-| `roster-empty` | "No stacks yet." empty state | Shown when the set is empty |
+| `roster-empty` | Loading state, then the "The list is empty" state | Loading before the first `stacks` snapshot, then shown when the set is empty |
 | `roster-filter-wrap` / `roster-filter` | Stacks search field | Always visible while the roster has a row |
 | `roster-group` | The `Group by` select of the [Stacks view](#stacks-view) | Values `state`, `host`, `none` |
 | `roster-group-head` | One [group](#grouping) heading, a fold button | `data-group` = `need`/`wait`/`healthy`/`idle`/`stale`, or the host name; `aria-expanded`; `aria-disabled` while the list is narrowed |
