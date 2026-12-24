@@ -71,7 +71,22 @@ The model part stays experimental until a full run passes.
 
 | Date | Model | Prompt version | Result |
 |---|---|---|---|
-| — | — | — | not run |
+| — | `gemma4:26b-mlx` (target) | — | not run: the owner named no model server for this task, so the bar is neither passed nor failed |
 
 The prompt version is the last commit that changed
 `internal/updatenotes/extract.go`.
+
+## Choices
+
+- The required share counts the items a model reading can find: `must` of every
+  case, and `stop` of a case the model reads. The stop of a `rules` case counts
+  as part of being right.
+- The bars are written as what may be wrong or missing, so they also apply to a
+  run with `-case`.
+- The cases differ from the set they were taken from in form: the source line in
+  each note, the version `17.0` in C13 so that it compares with `16.6`, the
+  target `2.13.0` in C18 (the same version is a rebuild), record states instead
+  of words such as `no-notes`, `stop` for a required intermediate version, and
+  no rule names: a `rules` case is judged by its state and stop.
+- The user documentation stays as it is: it already calls the model part planned
+  and experimental.
