@@ -228,6 +228,21 @@ func TestRoutes_PendingIsBehindTheHostCheck(t *testing.T) {
 	}
 }
 
+func TestRoutes_PendingRefusesAWriteAsJSON(t *testing.T) {
+	h := mainHandler(http.NewServeMux(), eventMux(t, pausedSnapshot(t)), []string{"skipper.lan"})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/stacks/web/pending", nil)
+	req.Host = "skipper.lan"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
+		t.Errorf("status = %d Allow = %q, want 405 with GET, HEAD", rec.Code, rec.Header().Get("Allow"))
+	}
+	if got, want := rec.Body.String(), `{"error":"method not allowed"}`+"\n"; got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+}
+
 func TestSnapshot_CarriesPendingChange(t *testing.T) {
 	rec := httptest.NewRecorder()
 	eventMux(t, pausedSnapshot(t)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/snapshot", nil))
