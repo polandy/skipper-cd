@@ -5953,18 +5953,18 @@ describe('needsView', () => {
     });
   });
 
-  test('warns about upgrade words in notes nobody read', () => {
+  test('warns about flagged notes nobody read', () => {
     assert.equal(
       view({ flagged: 2 }).sentence,
-      '3 releases lie between the two versions. 2 of their notes contain upgrade words. Read them before you update.',
+      '3 releases lie between the two versions. 2 of their notes contain upgrade words or name something of this stack. Read them before you update.',
     );
     assert.equal(
       view({ flagged: 1 }).sentence,
-      '3 releases lie between the two versions. 1 of their notes contains upgrade words. Read it before you update.',
+      '3 releases lie between the two versions. 1 of their notes contains upgrade words or names something of this stack. Read it before you update.',
     );
     assert.equal(
       view({ notes: 1, flagged: 1 }).sentence,
-      '1 release lies between the two versions. Its note contains upgrade words. Read it before you update.',
+      '1 release lies between the two versions. Its note contains upgrade words or names something of this stack. Read it before you update.',
     );
   });
 

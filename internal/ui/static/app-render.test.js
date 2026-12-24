@@ -3475,7 +3475,9 @@ describe('what an update needs', () => {
         assert.doesNotMatch(html, /role="status"/);
         assert.match(html, /<div class="up-actions">.*>Details<\/span>/);
         assert.match(html, /data-needs-open="wiki\/app" aria-haspopup="dialog"/);
-        assert.ok(html.includes(`data-needs-run`), state);
+        const run = { not_read: 'read', reading: 'stop', offline: 'retry' }[state];
+        assert.ok(html.includes(`data-needs-run="${run}"`), state);
+        assert.ok(html.startsWith('<div data-needs-key="wiki/app">'), state);
         assert.ok(html.includes(`>${label}</span>`), state);
       },
     );
@@ -3555,6 +3557,17 @@ describe('what an update needs', () => {
     const patch = record({ rule: 'database patch', line: 'Nothing is needed.', state: 'nothing' });
     assert.ok(!steps(patch, true).includes('No rule for this image.'));
     assert.match(steps(patch, true), /no model<\/h3><p>Nothing is needed\.<\/p>/);
+  });
+
+  test('a release flagged by a name alone claims no upgrade word', () => {
+    const rec = record({
+      state: 'not_read',
+      releases: [{ tag: '2.0.0', url: 'https://e/1', names: ['postgres'] }],
+    });
+    const sentence =
+      '1 release lies between the two versions. Its note contains upgrade words or names something of this stack. Read it before you update.';
+    assert.ok(steps(rec, true).startsWith(`<p>${sentence}</p>`));
+    assert.ok(r.needsText(rec).split('\n').includes(sentence));
   });
 
   test('the folds list the releases and what was left out', () => {
