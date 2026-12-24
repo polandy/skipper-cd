@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -51,7 +52,7 @@ func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration
 		return nil
 	}
 	store := updatenotes.OpenStore(filepath.Join(stateDir, updateNotesStateFile))
-	client := relnotes.New(&http.Client{Timeout: releaseNotesTimeout, CheckRedirect: refuseOtherHost})
+	client := relnotes.New(newReleaseNotesHTTPClient())
 	return &updateNotes{
 		cfg:     cfg,
 		stacks:  views.effective,
@@ -61,6 +62,10 @@ func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration
 		store:   store,
 		builder: updatenotes.NewBuilder(client, store, cfg.UpdateNotesSources(), time.Now),
 	}
+}
+
+func newReleaseNotesHTTPClient() *http.Client {
+	return &http.Client{Timeout: releaseNotesTimeout, CheckRedirect: refuseOtherHost}
 }
 
 // afterCheck publishes the check's result, rebuilds the records and publishes again.
@@ -101,7 +106,7 @@ func (n *updateNotes) withFailed(snap *updatecheck.Snapshot, running map[string]
 		for service := range services {
 			record, ok := n.store.Get(stack, service)
 			_, tag, _ := imageref.Split(running[stack][service])
-			if _, found := out[stack][service]; found || !ok || tag != record.Running {
+			if _, found := out[stack][service]; found || !ok || cmp.Or(tag, imageref.DefaultTag) != record.Running {
 				continue
 			}
 			upd := updatecheck.ServiceUpdate{Running: record.Running, Latest: record.Target}
