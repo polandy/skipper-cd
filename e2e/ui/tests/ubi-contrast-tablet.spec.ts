@@ -133,6 +133,7 @@ const OTHER_COMPONENTS = [
   '.clog-chip', '.clog-tail button', '.clog-btn', '.files-pill', '.commits-pill', // chips and pills (K4/K5)
   '.empty-action', '.stack-filter-clear', '.hosts-all-btn', '.orphans-head', '.clog-newpill', // empty state (K13), fields, lists
   '.beacon-item', '.attention-row', // attention menu (K15)
+  '.roster-group-head', // group fold (K13)
 ].join(', ');
 
 async function strayButtons(page: Page): Promise<{ checked: number; stray: string[] }> {

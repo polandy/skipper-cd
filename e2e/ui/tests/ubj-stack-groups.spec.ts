@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske BJ: grouping in the Stacks view (UBJ1-UBJ10). See docs/dev/e2e-tests.md §4.63.
+// Maske BJ: grouping in the Stacks view (UBJ1-UBJ18). See docs/dev/e2e-tests.md §4.63.
 
 const done = (name: string) => ({ name, last_status: 'success' });
 
@@ -30,7 +30,7 @@ const groupSelect = (page: Page) => page.getByLabel('Group by');
 async function openStacks(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/`);
   await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
-  await expect(rows(page)).toHaveCount(4);
+  await expect(rows(page)).toHaveCount(3);
   await expect(page.locator('[data-testid="roster-row"][data-stack="web"]')).toHaveAttribute('data-health', 'unhealthy');
 }
 
@@ -125,7 +125,7 @@ const placed = (page: Page) =>
 
 test('UBJ7: a health poll changes the word but not the group, the next choice regroups', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
-  const before = ['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]', 'old'];
+  const before = ['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]'];
   expect(await placed(page)).toEqual(before);
 
   skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy' }]);
@@ -133,7 +133,7 @@ test('UBJ7: a health poll changes the word but not the group, the next choice re
   expect(await placed(page)).toEqual(before);
 
   await page.getByTestId('roster-sort').selectOption('name');
-  expect(await placed(page)).toEqual(['[need]', 'api', 'web', '[healthy]', 'gitea', '[idle]', 'old']);
+  expect(await placed(page)).toEqual(['[need]', 'api', 'web', '[healthy]', 'gitea', '[idle]']);
 });
 
 test('UBJ8: a peers refresh under an open panel keeps every row in its group', async ({ page, skipper }) => {
@@ -153,7 +153,7 @@ test('UBJ8: a peers refresh under an open panel keeps every row in its group', a
     App.roster.refreshPeerRosterRows();
   });
   await expect(row(page, 'gitea').getByTestId('stack-state')).toHaveText('update failed');
-  expect(await placed(page)).toEqual(['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]', 'old']);
+  expect(await placed(page)).toEqual(['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]']);
 });
 
 test('UBJ9: an unselected host contributes no rows and no heading', async ({ page, skipper }) => {
@@ -171,11 +171,108 @@ test('UBJ9: an unselected host contributes no rows and no heading', async ({ pag
 
 test('UBJ10: a peers refresh under an open own panel keeps every row in its group', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
-  const before = ['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]', 'old'];
+  const before = ['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]'];
   await row(page, 'api').click();
   await expect(page.locator('[data-testid="detail-panel"][data-stack="api"]')).toBeVisible();
   skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy' }]);
   await expect(row(page, 'api').getByTestId('stack-state')).toHaveText('not healthy');
   await page.evaluate(() => (window as unknown as { App: { roster: { refreshPeerRosterRows(): void } } }).App.roster.refreshPeerRosterRows());
   expect(await placed(page)).toEqual(before);
+});
+
+const head = (page: Page, key: string) => page.locator(`[data-testid="roster-group-head"][data-group="${key}"]`);
+const chip = (page: Page, id: string) => page.locator(`[data-testid="roster-chips"] [data-chip="${id}"]`);
+
+test('UBJ11: a folded group stays folded after a reload', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'healthy').click();
+  await expect(head(page, 'healthy')).toHaveAttribute('aria-expanded', 'false');
+  await expect(head(page, 'healthy')).toBeFocused();
+  await expect(row(page, 'api')).toHaveCount(0);
+  await page.reload();
+  await expect(head(page, 'healthy')).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(page, 'web')).toBeVisible();
+  await expect(row(page, 'api')).toHaveCount(0);
+  await head(page, 'healthy').click();
+  await expect(row(page, 'api')).toBeVisible();
+});
+
+test('UBJ12: Parked or not deployed yet starts folded, and stays open once opened', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(head(page, 'idle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(page, 'old')).toHaveCount(0);
+  await head(page, 'idle').click();
+  await expect(row(page, 'old')).toBeVisible();
+  await page.reload();
+  await expect(head(page, 'idle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(page, 'old')).toBeVisible();
+});
+
+test('UBJ13: a deep link unfolds the group of its stack for the visit only', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'healthy').click();
+  await expect(row(page, 'api')).toHaveCount(0);
+  await page.goto('about:blank');
+  await page.goto(`${skipper.baseURL}/#stacks/api`);
+  await expect(page.locator('[data-testid="detail-panel"][data-stack="api"]')).toBeVisible();
+  await expect(row(page, 'api')).toBeVisible();
+  await page.goto('about:blank');
+  await openStacks(page, skipper.baseURL);
+  await expect(head(page, 'healthy')).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(page, 'api')).toHaveCount(0);
+});
+
+test('UBJ14: a chip or a search shows every group unfolded', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'healthy').click();
+  await chip(page, 'ok').click();
+  await expect(row(page, 'api')).toBeVisible();
+  await expect(head(page, 'healthy')).toHaveAttribute('aria-expanded', 'true');
+  await expect(head(page, 'healthy')).toHaveAttribute('aria-disabled', 'true');
+  await head(page, 'healthy').click({ force: true });
+  await expect(row(page, 'api')).toBeVisible();
+  await chip(page, 'all').click();
+  await expect(row(page, 'api')).toHaveCount(0);
+  await page.getByTestId('roster-filter-wrap').locator('input').fill('old');
+  await expect(row(page, 'old')).toBeVisible();
+  await page.getByTestId('roster-filter-wrap').locator('input').fill('');
+  await expect(row(page, 'old')).toHaveCount(0);
+});
+
+test('UBJ15: a folded group still counts its rows', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'healthy').click();
+  await expect(head(page, 'healthy')).toHaveText('Healthy 2');
+  await expect(head(page, 'idle')).toHaveText('Parked or not deployed yet 1');
+  await expect(chip(page, 'all')).toHaveAttribute('aria-label', 'All, 4 stacks');
+});
+
+test('UBJ16: Last known is hidden at count 0 and counts the rows of a lost host', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(chip(page, 'all')).toBeVisible();
+  await expect(chip(page, 'stale')).toHaveCount(0);
+  skipper.dropPeer('host-b');
+  await expect(chip(page, 'stale')).toHaveAttribute('aria-label', 'Last known, 1 stack');
+  await chip(page, 'stale').click();
+  await expect(rows(page).filter({ visible: true })).toHaveCount(1);
+  await expect(row(page, 'gitea')).toBeVisible();
+});
+
+test('UBJ17: folding the group of the open detail closes it', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await row(page, 'api').click();
+  await expect(page.locator('[data-testid="detail-panel"][data-stack="api"]')).toBeVisible();
+  await head(page, 'healthy').click();
+  await expect(page.getByTestId('detail-panel')).toHaveCount(0);
+  await expect(row(page, 'api')).toHaveCount(0);
+});
+
+test('UBJ18: Show in Stacks unfolds the group of its target', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await head(page, 'healthy').click();
+  await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
+  await page.locator('[data-testid="deploy-row"][data-stack="api"]').click();
+  await page.locator('[data-testid="detail-panel"] [data-action="jump"]').click();
+  await expect(row(page, 'api')).toBeVisible();
+  await expect(row(page, 'api')).toHaveClass(/\bjump-target\b/);
 });
