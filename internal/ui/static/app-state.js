@@ -21,7 +21,6 @@ window.App = {
     healthwatchSnap: {},
 
     // Names parked with disabled: true (ADR-0034); empty in host-list mode.
-    disabledSnap: [],
 
     // Inventory of every declared stack, not an event log (docs/dev/stack-roster-spec.md).
     rosterSnap: [],

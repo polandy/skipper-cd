@@ -391,7 +391,7 @@ test('UBI11: a Stacks group heading is 27 px tall, and whole pixels when its not
   const note = page.locator('[data-testid="roster-group-head"][data-group="host-b"] .roster-group-note');
   // Headings are found and measured in one in-page step: a peers snapshot rebuilds them, and a detached one measures 0.
   const heights = () =>
-    page.evaluate(() => [...document.querySelectorAll('.roster-group-head')].map((e) => e.getBoundingClientRect().height));
+    page.evaluate(() => [...document.querySelectorAll('[data-testid="roster-group-head"]')].map((e) => e.getBoundingClientRect().height));
   for (const width of [390, 820, 1194]) {
     await page.setViewportSize({ width, height: 844 });
     for (const by of ['state', 'host']) {

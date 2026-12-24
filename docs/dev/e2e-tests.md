@@ -1169,14 +1169,12 @@ turned healthy again — the healed row appears only on that recovery (ADR-0029)
 The harness boots in discovery mode (`discovery` start option): the origin's
 stack dirs are the stack set (`stack_discovery: true`), and the per-stack
 overrides go into the host config's `stacks:` list (ADR-0043; the option's
-`repoConfig` map shape is folded into it). Behaviour-only (no snapshot) — the
-disabled line is hidden when empty, so the existing visual baselines are
-untouched.
+`repoConfig` map shape is folded into it). Behaviour-only (no snapshot).
 
-- **UO1 — Disabled line.** With `wip` parked via `disabled: true`, the deploys
-  view shows no `wip` row and no `disabled-stacks` line; the Stacks view shows
-  the line with one `wip` chip; it is hidden in the logs view and stays hidden
-  on return to the deploys view.
+- **UO1 — Parked stack.** With `wip` parked via `disabled: true`, the deploys
+  view shows no `wip` row; in the Stacks view the group `Parked or not deployed
+  yet` is folded, unfolding it shows the `wip` row with the word `parked`, and no
+  `disabled-stacks` element exists.
 - **UO2 — Leftover repo config.** Pushing a leftover in-repo `skipper.yaml`
   (`setRepoConfig`) — no longer read as of ADR-0043 — produces a `failed` row
   for the reserved `_config` stack whose deploy detail explains the file is no
@@ -1204,7 +1202,7 @@ fails the dependency's redeploy after the two startup deploys. Behaviour-only
 
 ### 4.18 UI — Maske Q: orphan detection (ADR-0036)
 
-The UI coverage of the Orphans section. The instance boots in discovery mode
+The UI coverage of the orphans group. The instance boots in discovery mode
 (`web` + `api` are the stack set) with the health poll on, since detection rides
 that cadence and is UI-gated (`HasSubscribers`). The stub's `docker ps -a` /
 `docker volume ls` listing is scripted with the new `setOrphans`/`setVolumes`
@@ -1213,34 +1211,48 @@ classification is deterministic: the two active stacks (managed), a removed
 stack still running under `stacks_base_dir` (orphaned, two containers), and a
 hand-started project outside it (unmanaged). Behaviour-only (no snapshot).
 
-- **UQ1 — Detection lists orphaned + unmanaged, expandable.** The section
-  appears with a count of 2 — the managed `web`/`api` are matched by working_dir
-  and excluded. It opens itself (an `orphaned` project is present) with the count
-  pill tinted, and the header still toggles it shut and open by hand; the two
-  items carry the right `data-class`;
-  expanding the orphaned row reveals its two containers and the data-safety facts
-  (compose path, named volumes tagged `never removed`).
+- **UQ1 — Detection lists orphaned + unmanaged, expandable.** The group appears
+  with a count of 2 — the managed `web`/`api` are matched by working_dir and
+  excluded. It is unfolded with the count toned (an `orphaned` project is
+  present), and the heading folds and unfolds it; the two entries carry the right
+  `data-class`; expanding the orphaned one reveals its two containers and the
+  data-safety facts (compose path, named volumes tagged `never removed`).
 - **UQ2 — The stack search scans orphans.** A term only an orphan *container*
-  carries (the redis image) auto-opens the section, auto-expands the matching
-  orphan with the hit, and hides the non-matching one; the count badge shows `1`,
-  the line counts stack rows only (`Showing 0 of 2 stacks`) and no empty state
-  shows. Switching the query to the unmanaged project's name flips the match;
-  a term nothing matches drops the badge to `0` and shows the empty state.
+  carries (the redis image) unfolds a folded group, auto-expands the matching
+  orphan and hides the non-matching one; the count shows `1`, the line counts
+  stack rows only (`Showing 0 of 2 stacks`) and no empty state shows. Switching
+  the query to the unmanaged project's name flips the match; a term nothing
+  matches hides the group and shows the empty state.
 - **UQ3 — Expansion survives a refresh.** A manually expanded orphan is not
-  re-collapsed when fresh orphan data lands: the section re-renders every poll,
+  re-collapsed when fresh orphan data lands: the group re-renders every poll,
   but the expansion is tracked client-side (`orphansOpen`), so a scripted status
-  change re-renders the row and it stays open.
-- **UQ4 — Orphans are Stacks-view inventory.** The section is hidden in the
+  change re-renders the entry and it stays open.
+- **UQ4 — Orphans are Stacks-view inventory.** The group is hidden in the
   Deploys view and shown in the Stacks view (UQ1–UQ3 run there). An orphan under
   the repo clone shows its path relative to it (`legacy-cache`); one outside it
   keeps its absolute path (`/opt/portainer`).
 - **UQ5 — An orphaned project names its removal command.** Expanding the orphaned
-  row shows `docker compose -p legacy-cache down` as text, without a button or
+  entry shows `docker compose -p legacy-cache down` as text, without a button or
   link; the expanded unmanaged project shows its container and no command.
   Nothing in the Stacks view scrolls sideways at 360x800, 390x844 or 1194x834.
 - **UQ6 — The empty note follows orphan hits.** While a text finds only an
   orphan, removing that orphan brings `No stack matches.`, and its return takes
   the note away.
+- **UQ7 — Orphans are the last group.** In the grouping modes state, host and
+  nothing, the heading `Running, but not in Git` with its note and count stands
+  below the last stack row.
+- **UQ8 — The fold is stored.** The group folds, stays folded after a reload and
+  under another grouping.
+- **UQ9 — An orphaned project explains the removal.** The opened entry says that
+  skipper never removes it, names this host (a peer is configured, which is how
+  the UI learns the name) and shows the command.
+- **UQ10 — An unmanaged project shows no command.** Its sentence says it is only
+  shown; without a host name the orphaned one says `the host`.
+- **UQ11 — A new orphan unfolds the group.** A project turning orphaned while the
+  group is folded unfolds it, the stored fold stays, and folding it again holds
+  over the next snapshot.
+- **UQ12 — This host's selection.** With a peer configured, deselecting this host
+  in the Hosts drawer hides the group and selecting it brings the group back.
 
 ### 4.19 UI — Maske R: Stacks roster view (stack-roster-spec)
 
@@ -2288,11 +2300,10 @@ deletes the stack's directory in the origin repo and commits it; the containers
 it leaves behind are scripted with `setOrphans`. Behaviour-only (no snapshot).
 
 - **UAT1 — The removal is its own row, and what it left behind is not hidden.**
-  Before the push nothing is orphaned, so the section is not even shown. After
+  Before the push nothing is orphaned, so the group is not shown. After
   deleting `blog` and pushing, a `data-status="removed"` row for `blog` carries
-  the `removed` badge, and the still-running project surfaces as `orphaned` with
-  the section **opened by itself** — the surviving `web` stays managed and out of
-  it.
+  the `removed` badge, and the still-running project surfaces as `orphaned` in
+  the unfolded group — the surviving `web` stays managed and out of it.
 - **UAT2 — Announced once, not per sync.** Every later sync re-reads a repo that
   still lacks the stack, so a naive comparison would post a row per reconcile
   tick. A second push that bumps `web` gives the positive signal that the run
@@ -3169,7 +3180,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UM6** | a short history keeps every row and offers no toggle | `um-audit.spec.ts` |
 | **UM7** | a repeated failure is one counted record, split by cause | `um-audit.spec.ts` |
 | **UN1** | a healed row opens the drift detail | `un-heal-detail.spec.ts` |
-| **UO1** | disabled-stacks line | `uo-discovery.spec.ts` |
+| **UO1** | parked stacks are rows of the folded group | `uo-discovery.spec.ts` |
 | **UO2** | leftover repo config | `uo-discovery.spec.ts` |
 | **UP1** | blocked row renders the dependency reason as text | `up-blocked.spec.ts` |
 | **UP2** | the cause line sits under the stack name | `up-blocked.spec.ts` |
@@ -3179,6 +3190,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UQ4** | orphans live in the Stacks view only, the path relative to the repo | `uq-orphans.spec.ts` |
 | **UQ5** | an orphaned project shows the command that removes it, an unmanaged one none | `uq-orphans.spec.ts` |
 | **UQ6** | the empty note follows orphan hits that go and come | `uq-orphans.spec.ts` |
+| **UQ7** | orphans are the last group with the heading and note | `uq-orphans.spec.ts` |
+| **UQ8** | the group folds and stays folded after a reload | `uq-orphans.spec.ts` |
+| **UQ9** | an orphaned project explains the removal and names the host | `uq-orphans.spec.ts` |
+| **UQ10** | an unmanaged project shows no command | `uq-orphans.spec.ts` |
+| **UQ11** | a new orphaned project unfolds the folded group | `uq-orphans.spec.ts` |
+| **UQ12** | the group follows this host's selection | `uq-orphans.spec.ts` |
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |
@@ -3366,7 +3383,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAS3** | the label gives way and the change tokens stay on one line | `uas-roster-phone-align.spec.ts` |
 | **UAS4** | the deploy row status cell shares the same right edge | `uas-roster-phone-align.spec.ts` |
 | **UAS5** | returning to the Deploys view does not replay a row's entrance | `uas-roster-phone-align.spec.ts` |
-| **UAT1** | a removed stack lands in the deploy history and opens the Stacks Orphans section | `uat-removed-stack.spec.ts` |
+| **UAT1** | a removed stack lands in the deploy history and shows in the Stacks orphans group | `uat-removed-stack.spec.ts` |
 | **UAT2** | the removal is recorded once, not on every later sync | `uat-removed-stack.spec.ts` |
 | **UAU1** | a repeated failure collapses into one row that counts it | `uau-repeated-failure.spec.ts` |
 | **UAU2** | the collapsed count survives a reload | `uau-repeated-failure.spec.ts` |

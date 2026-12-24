@@ -518,9 +518,10 @@ const EMPTY_STATES = Object.freeze({
   deploysNone: { kind: 'none', text: 'No deploys yet.', sub: 'Deploys land here as you push.' },
   stacksNone: {
     kind: 'none',
-    text: 'No stacks yet.',
-    sub: 'Stacks appear once the deploy repo has been synced.',
+    text: 'The list is empty',
+    sub: 'Every stack skipper finds in your deploy repo appears here, on every host, healthy or not.',
   },
+  stacksLoading: { kind: 'loading', text: 'Loading the state of your stacks…' },
   queueNone: { kind: 'none', text: 'Nothing queued.', sub: 'Resumed deploys apply immediately.' },
   runNone: { kind: 'none', text: 'Nothing deploying.' },
   historyNone: {
@@ -1921,6 +1922,16 @@ function orphanDownCommand(o) {
   return COMPOSE_PROJECT_NAME.test(o.project) ? 'docker compose -p ' + o.project + ' down' : '';
 }
 
+// The sentence of an opened project that skipper does not manage.
+function orphanExplanation(o, host) {
+  if (o.class !== 'orphaned') {
+    return 'Shown so you know it runs. skipper did not start it and does not touch it.';
+  }
+  const why = 'skipper never removes a project by itself, because data hangs on it.';
+  if (!orphanDownCommand(o)) return why;
+  return why + ' To remove it, run this on ' + (host || 'the host') + '. Volumes stay.';
+}
+
 function orphanMeta(o) {
   if (o.state_only) return 'state only';
   const n = (o.containers || []).length;
@@ -3168,6 +3179,7 @@ if (typeof module !== 'undefined' && module.exports) {
     snapshotIsFresh,
     orphanMeta,
     orphanDownCommand,
+    orphanExplanation,
     orphanStateClass,
     containerMatchesQuery,
     orphanMatchesQuery,

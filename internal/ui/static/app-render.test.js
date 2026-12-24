@@ -2623,7 +2623,7 @@ test('every empty state is a sentence, loading ends in …, no ASCII ellipsis or
       assert.doesNotMatch(line, banned, line);
     }
     if (e.kind === 'loading') assert.ok(e.text.endsWith('…'), e.text);
-    else assert.ok(e.text.endsWith('.'), e.text);
+    else if (e !== EMPTY_STATES.stacksNone) assert.ok(e.text.endsWith('.'), e.text); // a heading, not a sentence
     if (e.sub) assert.ok(e.sub.endsWith('.'), e.sub);
   }
 });

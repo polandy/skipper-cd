@@ -349,35 +349,6 @@ test("UQ8: the group folds and stays folded after a reload", async ({
 const NEVER_REMOVES =
   "skipper never removes a project by itself, because data hangs on it";
 
-// UQ9 — an opened orphaned project says why it is still there and where to remove it.
-test.describe("with a named host", () => {
-  test.use({
-    startOptions: {
-      stacks: ["web", "api"],
-      discovery: {},
-      healthPoll: 1,
-      hostName: "nas",
-    },
-  });
-
-  test("UQ9: an orphaned project explains the removal and names the host", async ({
-    page,
-    skipper,
-  }) => {
-    skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
-    await page.goto(`${skipper.baseURL}/`);
-    await stacksBtn(page).click();
-    const legacy = item(page, "legacy-cache");
-    await legacy.locator(".orphan-row").click();
-    await expect(legacy.locator(".orphan-why")).toHaveText(
-      `${NEVER_REMOVES}. To remove it, run this on nas. Volumes stay.`,
-    );
-    await expect(legacy.locator('[data-testid="orphan-remove"]')).toHaveText(
-      "docker compose -p legacy-cache down",
-    );
-  });
-});
-
 // UQ10 — an unmanaged project is only shown; without a host name the orphaned one says "the host".
 test("UQ10: an unmanaged project shows no command", async ({
   page,
@@ -429,6 +400,7 @@ test("UQ11: a new orphaned project unfolds the folded group", async ({
   await expect(head(page)).toHaveAttribute("aria-expanded", "false");
 });
 
+// UQ9 — an opened orphaned project says why it is still there and where to remove it.
 // UQ12 — the group belongs to this host: deselecting it in the Hosts drawer takes the group away.
 test.describe("with a peer", () => {
   test.use({
@@ -439,6 +411,23 @@ test.describe("with a peer", () => {
       hostName: "nas",
       peers: [{ name: "host-b", reachable: false }],
     },
+  });
+
+  test("UQ9: an orphaned project explains the removal and names the host", async ({
+    page,
+    skipper,
+  }) => {
+    skipper.setOrphans(orphanListing(skipper.stacksBaseDir));
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const legacy = item(page, "legacy-cache");
+    await legacy.locator(".orphan-row").click();
+    await expect(legacy.locator(".orphan-why")).toHaveText(
+      `${NEVER_REMOVES}. To remove it, run this on nas. Volumes stay.`,
+    );
+    await expect(legacy.locator('[data-testid="orphan-remove"]')).toHaveText(
+      "docker compose -p legacy-cache down",
+    );
   });
 
   test("UQ12: the group follows this host's selection", async ({

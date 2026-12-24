@@ -8,13 +8,7 @@ App.stream = (function () {
   const autosync = App.autosync;
   const logs = App.logs;
   const roster = App.roster;
-  const {
-    renderDisabledStacks,
-    renderRoster,
-    updateAppLinks,
-    updateRosterHealth,
-    refreshRosterRow,
-  } = roster;
+  const { renderRoster, updateAppLinks, updateRosterHealth, refreshRosterRow } = roster;
   const deploys = App.deploys;
   const {
     isDeploying,
@@ -108,6 +102,7 @@ App.stream = (function () {
     S.peersSnap = d || null;
     S.selfHost = (S.peersSnap && S.peersSnap.self) || '';
     hosts.applyPeers();
+    roster.renderOrphans(); // the explanation names this host
   }
 
   // Snapshots are full replacements, so applying one is idempotent; 'deploy' is not here — deploy events are the append-style history.
@@ -155,7 +150,6 @@ App.stream = (function () {
         S.healthwatchSnap = (d && d.stacks) || {};
         break;
       case 'stacks':
-        S.disabledSnap = (d && d.disabled) || [];
         S.rosterSnap = (d && d.roster) || [];
         S.rosterKnown = true;
         App.panels.flushPendingIcons();
@@ -163,7 +157,6 @@ App.stream = (function () {
         deploys.relinkRowCommits();
         S.updatesSnap = (d && d.updates) || null;
         S.incidentsSnap = (d && d.incidents_24h) || [];
-        renderDisabledStacks();
         renderRoster();
         renderAttentionBadge();
         refreshDetail();
