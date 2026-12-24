@@ -288,3 +288,11 @@ func assertClosed[T any](t *testing.T, ch <-chan T) {
 		t.Fatal("lagging subscriber's channel is still open, want closed")
 	}
 }
+
+func TestSSEPayload_KeepsRunAndHead(t *testing.T) {
+	payload := DeployEvent{ID: 4, Stack: "mealie", Status: StatusSuccess, Run: 1234, Head: "abc123"}.SSEPayload()
+
+	if payload.Run != 1234 || payload.Head != "abc123" {
+		t.Fatalf("run = %d, head = %q, want 1234, \"abc123\"", payload.Run, payload.Head)
+	}
+}

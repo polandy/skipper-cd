@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -515,5 +516,82 @@ func TestHistory_TerminalEventPersistsWithoutInFlight(t *testing.T) {
 	got := NewHistory(filepath.Dir(h.filePath)).Events()
 	if len(got) != 1 || got[0].ID != 2 {
 		t.Errorf("reloaded %+v, want only the terminal event 2", got)
+	}
+}
+
+// runEvent is an event of one run about the change whose newest commit is commit.
+func runEvent(id int64, status Status, commit string, run int64, head string) DeployEvent {
+	return DeployEvent{
+		ID: id, Stack: "web", Status: status, Run: run, Head: head,
+		ChangedFiles: []string{"web/docker-compose.yml"},
+		Commits:      []CommitInfo{{SHA: commit}},
+	}
+}
+
+func TestHistory_ARepeatedDeferralReplacesTheEarlierOneAndKeepsItsRun(t *testing.T) {
+	for _, status := range []Status{StatusQueued, StatusBlocked} {
+		t.Run(string(status), func(t *testing.T) {
+			h := NewHistory("")
+			h.Add(runEvent(1, status, "c1", 100, "head1"))
+
+			stored := h.Add(runEvent(2, status, "c1", 200, "head2"))
+
+			got := h.Events()
+			if len(got) != 1 {
+				t.Fatalf("expected the repeat to replace the earlier event, got %+v", got)
+			}
+			e := got[0]
+			if e.ID != 2 || e.Run != 100 || e.Head != "head1" || e.SupersedesID != 1 || e.RepeatCount != 0 {
+				t.Errorf("got id %d run %d head %q supersedes %d count %d, want 2 100 head1 1 0", e.ID, e.Run, e.Head, e.SupersedesID, e.RepeatCount)
+			}
+			if stored.SupersedesID != 1 || stored.Run != 100 {
+				t.Errorf("the returned event is not the stored one: %+v", stored)
+			}
+
+			h.Add(runEvent(3, status, "c2", 300, "head3"))
+
+			got = h.Events()
+			if len(got) != 2 {
+				t.Fatalf("expected a newer commit to be an event of its own, got %+v", got)
+			}
+			if got[1].Run != 300 || got[1].Head != "head3" || got[1].SupersedesID != 0 {
+				t.Errorf("newer commit: run %d head %q supersedes %d, want 300 head3 0", got[1].Run, got[1].Head, got[1].SupersedesID)
+			}
+		})
+	}
+}
+
+func TestHistory_ARepeatedFailureOfTheSameChangeKeepsRunAndHead(t *testing.T) {
+	h := NewHistory("")
+	h.Add(runEvent(1, StatusFailed, "c1", 100, "head1"))
+
+	same := h.Add(runEvent(2, StatusFailed, "c1", 200, "head2"))
+
+	if same.Run != 100 || same.Head != "head1" || same.RepeatCount != 2 {
+		t.Errorf("same change: run %d head %q count %d, want 100 head1 2", same.Run, same.Head, same.RepeatCount)
+	}
+
+	newer := h.Add(runEvent(3, StatusFailed, "c2", 300, "head3"))
+
+	if newer.Run != 300 || newer.Head != "head3" || newer.RepeatCount != 3 {
+		t.Errorf("newer commit: run %d head %q count %d, want 300 head3 3", newer.Run, newer.Head, newer.RepeatCount)
+	}
+}
+
+func TestHistory_LoadsAFileWrittenWithoutRunAndHead(t *testing.T) {
+	dir := t.TempDir()
+	old := "- id: 7\n  timestamp: 2026-08-18T02:00:00Z\n  stack: web\n  status: success\n  changed_files:\n    - web/docker-compose.yml\n"
+	if err := os.WriteFile(filepath.Join(dir, historyFileName), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got := NewHistory(dir).Events()
+
+	want := []DeployEvent{{
+		ID: 7, Timestamp: time.Date(2026, 8, 18, 2, 0, 0, 0, time.UTC), Stack: "web", Status: StatusSuccess,
+		ChangedFiles: []string{"web/docker-compose.yml"},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

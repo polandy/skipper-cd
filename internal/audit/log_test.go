@@ -389,3 +389,62 @@ func TestRecord_OmitsAnUnsetFirstSeen(t *testing.T) {
 		t.Errorf("a collapsed record must carry first_seen: %s", body)
 	}
 }
+
+func TestRecord_CarriesRunAndHeadThroughTheFile(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"stack":"web","timestamp":"2026-07-18T00:00:00Z","status":"success","commit_sha":"c0"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, auditFileName), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := terminalEvent("web", events.StatusSuccess, at(1))
+	e.Run, e.Head = 1234, "abc123"
+	NewLog(dir).Record(e)
+
+	got := NewLog(dir).Stack("web", 0)
+
+	if len(got) != 2 {
+		t.Fatalf("expected the old and the new record, got %+v", got)
+	}
+	if got[0].Run != 1234 || got[0].Head != "abc123" {
+		t.Errorf("new record: run %d head %q, want 1234 abc123", got[0].Run, got[0].Head)
+	}
+	want := Record{Stack: "web", Timestamp: time.Date(2026, 7, 18, 0, 0, 0, 0, time.UTC), Status: events.StatusSuccess, CommitSHA: "c0"}
+	if got[1] != want {
+		t.Errorf("old record = %+v, want %+v", got[1], want)
+	}
+}
+
+// A repeat of the same change stays with its first run; another commit or file count takes the new one.
+func TestLog_ARepeatedFailureKeepsTheFirstRunAndHead(t *testing.T) {
+	failure := func(minute int, commit string, files []string, run int64, head string) events.DeployEvent {
+		e := failEvent("web", "boom", minute)
+		e.Commits, e.ChangedFiles = []events.CommitInfo{{SHA: commit}}, files
+		e.Run, e.Head = run, head
+		return e
+	}
+	tests := []struct {
+		name     string
+		second   events.DeployEvent
+		wantRun  int64
+		wantHead string
+	}{
+		{"same change", failure(1, "c1", []string{"a"}, 200, "head2"), 100, "head1"},
+		{"newer commit", failure(1, "c2", []string{"a"}, 200, "head2"), 200, "head2"},
+		{"other files", failure(1, "c1", []string{"a", "b"}, 200, "head2"), 200, "head2"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			l := NewLog("")
+			l.Record(failure(0, "c1", []string{"a"}, 100, "head1"))
+			l.Record(tc.second)
+
+			got := l.Stack("web", 0)
+			if len(got) != 1 || got[0].RepeatCount != 2 {
+				t.Fatalf("expected one collapsed record, got %+v", got)
+			}
+			if got[0].Run != tc.wantRun || got[0].Head != tc.wantHead {
+				t.Errorf("run %d head %q, want %d %q", got[0].Run, got[0].Head, tc.wantRun, tc.wantHead)
+			}
+		})
+	}
+}
