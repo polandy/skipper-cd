@@ -68,7 +68,8 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 		state.dropBaseline(run.stack.Name)
 		if errors.Is(rbErr, ErrRollbackUnhealthy) {
 			slog.Error("rollback ran but the restored version is still unhealthy", "stack", run.stack.Name, "err", rbErr)
-			if errors.Is(rbErr, errStillStarting) {
+			// Rolling forward would replace the old container that still serves with a version seen unhealthy.
+			if errors.Is(rbErr, errStillStarting) || errors.Is(cause, errCanaryUnhealthy) {
 				return fmt.Errorf("%s: %w (%w)%w", stage, cause, rbErr, errNewVersionMark)
 			}
 			fwdErr := d.rollForward(ctx, run, state)
@@ -109,7 +110,7 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 	rbRun.recreateContainers = run.recreateContainers || d.networksDifferBetween(ctx, run, base, state.possiblyRunningCommits(run.stack.Name))
 
 	slog.Info("rolling back with previous compose and env files", "stack", run.stack.Name, "commit", base)
-	if err := d.upStack(ctx, rbRun, state, "--remove-orphans"); err != nil {
+	if err := d.upStack(ctx, rbRun, state, rbRun.restoreFlags()...); err != nil {
 		if run.stack.DeployHealthCheck != nil {
 			return fmt.Errorf("restored version did not come up healthy: %w (%w)", err, ErrRollbackUnhealthy)
 		}
@@ -137,17 +138,42 @@ func (d *Deployer) rollForward(ctx context.Context, run stackRun, state *persist
 	return nil
 }
 
-// runAtCommit applies the compose file as of commit via a temp file, keeping --project-directory (Invariant 3) and dropping the build override (ADR-0057).
+// runAtCommit applies the compose file as of commit via a temp file, with the override a deploy of it auto-loads, keeping --project-directory (Invariant 3) and dropping the build override (ADR-0057).
 // Relative include:/extends: files do not resolve from the temp copy, so such a stack's restore fails and is reported as a failed rollback.
 func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string) (stackRun, func(), error) {
 	content, err := d.commitReader.FileAtCommit(ctx, commit, run.composePath)
 	if err != nil {
 		return stackRun{}, nil, fmt.Errorf("retrieve old compose file: %w", err)
 	}
-
-	tmpFile, err := os.CreateTemp("", "skipper-restored-*.yml")
+	composePath, cleanup, err := writeRestoredCompose("skipper-restored-*.yml", content)
 	if err != nil {
-		return stackRun{}, nil, fmt.Errorf("create temp file: %w", err)
+		return stackRun{}, nil, err
+	}
+
+	restored := run
+	restored.commit = commit
+	restored.composePath = composePath
+	restored.extraComposeFiles = nil
+	if run.projectDir != "" {
+		return restored, cleanup, nil // a deploy passes -f, so compose loads no override
+	}
+	restored.projectDir = filepath.Dir(run.composePath)
+	override, overrideCleanup, err := d.overrideAtCommit(ctx, run, commit)
+	if err != nil {
+		cleanup()
+		return stackRun{}, nil, err
+	}
+	if override != "" {
+		restored.extraComposeFiles = []string{override}
+	}
+	return restored, func() { cleanup(); overrideCleanup() }, nil
+}
+
+// writeRestoredCompose writes a restored compose file to a private temp file and returns its path and removal.
+func writeRestoredCompose(pattern string, content []byte) (string, func(), error) {
+	tmpFile, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return "", nil, fmt.Errorf("create temp file: %w", err)
 	}
 	cleanup := func() {
 		if err := os.Remove(tmpFile.Name()); err != nil {
@@ -157,21 +183,13 @@ func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string)
 	if _, err := tmpFile.Write(content); err != nil {
 		tmpFile.Close()
 		cleanup()
-		return stackRun{}, nil, fmt.Errorf("write temp file: %w", err)
+		return "", nil, fmt.Errorf("write temp file: %w", err)
 	}
 	if err := tmpFile.Close(); err != nil {
 		cleanup()
-		return stackRun{}, nil, fmt.Errorf("write temp file: %w", err)
+		return "", nil, fmt.Errorf("write temp file: %w", err)
 	}
-
-	restored := run
-	restored.commit = commit
-	restored.composePath = tmpFile.Name()
-	if restored.projectDir == "" {
-		restored.projectDir = filepath.Dir(run.composePath)
-	}
-	restored.extraComposeFiles = nil
-	return restored, cleanup, nil
+	return tmpFile.Name(), cleanup, nil
 }
 
 // envAtCommit points the run's env_files and vars_file inside the clone at private copies of their content at commit (ADR-0077); files outside the clone are used as is.

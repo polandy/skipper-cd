@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
-// errCanaryUnhealthy: the old container is untouched, so it reports rolled_back without a git-restore.
+// errCanaryUnhealthy marks a canary that was removed while the old container kept serving.
 var errCanaryUnhealthy = errors.New("canary did not become healthy")
 
 // canaryCleanupTimeout bounds the canary removal that outlives a cancelled run.
@@ -39,21 +40,39 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		rolled[s] = true
 	}
 
+	// Read before upStarting adds this commit.
+	uncertain := state.failedVersionMayBeLeft(run.stack.Name)
+	ranBefore := state.PossiblyRunning[run.stack.Name]
+	before := d.snapshotContainers(ctx, run)
 	state.upStarting(run.stack.Name, run.commit)
 
 	// Non-rolled services first, so a canary's dependencies are up.
 	nonRolled := cf.servicesExcept(rolled)
+	fail := func(switched []string, stage string, cause error) error {
+		f := rolloutFailure{before: before, after: d.snapshotAfterFailure(ctx, run), upped: slices.Concat(nonRolled, switched), uncertain: uncertain}
+		known := before != nil && f.after != nil
+		intact := f.after.unchangedSince(before) || !known && len(f.upped) == 0
+		if errors.Is(cause, errCanaryUnhealthy) && intact && !uncertain {
+			// The old version never stopped serving and nothing else changed, so there is nothing to restore.
+			if known {
+				state.upUndone(run.stack.Name, ranBefore)
+			}
+			metrics.DeployRollbacks.WithLabelValues(run.stack.Name).Inc()
+			return fmt.Errorf("%s: %w (%w)%w", stage, cause, ErrRolledBack, errNewVersionMark)
+		}
+		return d.restoreFailedRollout(ctx, run, cf, state, f, stage, cause)
+	}
 	if len(nonRolled) > 0 {
 		upArgs := append([]string{"up", "-d", "--remove-orphans", "--"}, nonRolled...)
 		if err := d.runDockerCompose(ctx, run, upArgs...); err != nil {
-			return d.rollBackFailedDeploy(ctx, run, cf, state, "docker compose up", err)
+			return fail(nil, "docker compose up", err)
 		}
 		if err := d.awaitReady(ctx, run, nonRolled...); err != nil {
 			if errors.Is(err, errStillStarting) {
 				state.dropBaseline(run.stack.Name) // the new version is left running
 				return stillStartingError(run, err, healthCheckShortfall(run.stack, cf))
 			}
-			return d.rollBackFailedDeploy(ctx, run, cf, state, "health check", err)
+			return fail(nil, "health check", err)
 		}
 	}
 
@@ -65,20 +84,7 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		state.dropBaseline(run.stack.Name) // the canary is left running
 		return stillStartingError(run, fmt.Errorf("rollout %q: %w; the canary keeps running beside the old version%s", service, err, switchedNote(switched)), rolloutShortfall(run.stack, cf))
 	}
-	if errors.Is(err, errCanaryUnhealthy) && len(switched) > 0 {
-		// Earlier services already run the new version, so the old one is not intact: restore the base.
-		return d.rollBackFailedDeploy(ctx, run, cf, state, "rollout "+service, fmt.Errorf("%w%s", err, switchedNote(switched)))
-	}
-	if errors.Is(err, errCanaryUnhealthy) {
-		// Old version never stopped serving → rolled_back, no git-restore.
-		if len(nonRolled) > 0 {
-			state.dropBaseline(run.stack.Name) // the non-rolled services stay on the new version
-		}
-		metrics.DeployRollbacks.WithLabelValues(run.stack.Name).Inc()
-		return fmt.Errorf("rollout %q: %w (%w)%w", service, err, ErrRolledBack, errNewVersionMark)
-	}
-	// Unknown state mid-cutover → git-restore rollback for a defined one.
-	return d.rollBackFailedDeploy(ctx, run, cf, state, "rollout "+service, err)
+	return fail(switched, fmt.Sprintf("rollout %q", service), err)
 }
 
 // switchedNote names the services already cut over to the new version, "" for none.

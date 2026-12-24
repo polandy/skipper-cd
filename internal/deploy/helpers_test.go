@@ -113,6 +113,7 @@ type fakeCommitReader struct {
 	commitErr error                          // error to return from CommitsSinceCommit
 	files     map[string][]byte              // commitSHA:filePath -> content
 	fileErr   error                          // error to return from FileAtCommit
+	listErr   error                          // error to return from FilesAtCommit
 }
 
 func (f *fakeCommitReader) HeadCommitSHA(_ context.Context) (string, error) {
@@ -157,6 +158,17 @@ func (f *fakeCommitReader) FileAtCommit(_ context.Context, commitSHA, filePath s
 		return content, nil
 	}
 	return nil, fmt.Errorf("file not found at %s:%s", commitSHA, filePath)
+}
+
+// FilesAtCommit lists the paths that have canned content at the commit.
+func (f *fakeCommitReader) FilesAtCommit(_ context.Context, commitSHA string, filePaths []string) ([]string, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	return slices.DeleteFunc(slices.Clone(filePaths), func(p string) bool {
+		_, ok := f.files[commitSHA+":"+p]
+		return !ok
+	}), nil
 }
 
 // --- helpers ---

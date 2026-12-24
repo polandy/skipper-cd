@@ -58,7 +58,8 @@ change. skipper then applies the new version again with the full gate
   names both failures.
 
 There is no roll-forward when the restored version was itself undecided
-(still starting), and none with `rollback: false`: such a stack is never
+(still starting), none after an unhealthy rollout canary (the old container still
+serves and would be replaced by the version that failed, ADR-0040), and none with `rollback: false`: such a stack is never
 restored, so it is held and notified as before.
 
 **ConfigHash stays stable.** `Load` no longer defaults `timeout_seconds` to

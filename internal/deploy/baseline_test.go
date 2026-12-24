@@ -339,7 +339,7 @@ func TestRollout_StillStartingNonRolledDropsBaseline(t *testing.T) {
 
 func TestRollout_StillStartingCanaryDropsBaseline(t *testing.T) {
 	d, runner, run := rolloutSetup(t, slowHealthcheckCompose, func(c *Config) { c.Now = steppingClock(10 * time.Second) })
-	runner.outputFn = startingCanary
+	runner.outputFn = withStackListing(startingCanary, cl("old1", "web", "healthy"))
 
 	state, err := runRollout(t, d, run)
 
@@ -351,36 +351,22 @@ func TestRollout_StillStartingCanaryDropsBaseline(t *testing.T) {
 	}
 }
 
-func TestRollout_UnhealthyCanaryBaseline(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		compose string
-		kept    bool
-	}{
-		{name: "upgraded non-rolled services drop it", compose: rolloutCompose},
-		{name: "untouched old version keeps it", compose: slowHealthcheckCompose, kept: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			d, runner, run := rolloutSetup(t, tc.compose)
-			runner.outputFn = func(call int, _ []string) ([]byte, error) {
-				if call == 0 {
-					return psArray(cl("old1", "web", "healthy")), nil
-				}
-				return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "unhealthy")), nil
-			}
+func TestRollout_UnhealthyCanaryBesideAnUntouchedStackKeepsBaseline(t *testing.T) {
+	d, runner, run := rolloutSetup(t, slowHealthcheckCompose)
+	runner.outputFn = withStackListing(func(call int, _ []string) ([]byte, error) {
+		if call == 0 {
+			return psArray(cl("old1", "web", "healthy")), nil
+		}
+		return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "unhealthy")), nil
+	}, cl("old1", "web", "healthy"))
 
-			state, err := runRollout(t, d, run)
+	state, err := runRollout(t, d, run)
 
-			if !errors.Is(err, ErrRolledBack) {
-				t.Fatalf("err = %v, want ErrRolledBack", err)
-			}
-			if _, ok := state.Baselines["app"]; ok != tc.kept {
-				t.Errorf("baseline kept = %v, want %v", ok, tc.kept)
-			}
-			if b, ok := state.baselinesView()["app"]; ok != tc.kept || b.Partial {
-				t.Errorf("published baseline = %+v (%v), want the recorded one: %v", b, ok, tc.kept)
-			}
-		})
+	if !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("err = %v, want ErrRolledBack", err)
+	}
+	if b, ok := state.baselinesView()["app"]; !ok || b.Partial {
+		t.Errorf("published baseline = %+v (%v), want the recorded one", b, ok)
 	}
 }
 
