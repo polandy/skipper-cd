@@ -2,8 +2,10 @@
 
 skipper reports what an available update asks of the operator
 ([ADR-0081](adr/0081-release-notes-read-by-rule-and-model.md)). Built so far:
-the rules for known images (`internal/updatenotes`) and the client that talks
-to a language model (`internal/llm`); nothing calls either yet.
+the rules for known images (`internal/updatenotes`), the release list of a
+GitHub repository (`internal/relnotes`) and the client that talks to a language
+model (`internal/llm`). Nothing calls them yet; only the release-notes link of a
+notification uses the strict rule below.
 
 ## The record
 
@@ -105,7 +107,89 @@ The publisher pages the rules rest on:
 
 ## Sources
 
-Added by a later change.
+### Where the notes of an image come from
+
+In this order, the first that applies:
+
+1. A setting in Git (`release_notes:` in the stack's entry).
+2. The label `org.opencontainers.image.source` of the running image, by the
+   strict rule.
+3. For an image `ghcr.io/<owner>/<repo>`: `github.com/<owner>/<repo>`.
+4. The list of known images.
+5. None: there are no notes.
+
+`internal/relnotes` provides steps 2 and 3; choosing between the steps comes with
+their caller. It reads GitHub only; a source of another kind is an error.
+
+### The strict rule
+
+A label is untrusted text. It names a source only if all of this holds:
+
+- the scheme is `https`;
+- the host is `github.com`, `gitlab.com` or `codeberg.org` (Gitea), in any letter
+  case, without a port;
+- the path is `/<owner>/<repo>`, optionally followed by `.git`, a `/` or both;
+- both parts are made of `A-Z a-z 0-9 . _ -`, and neither is `.` or `..`;
+- there is no user info, query or fragment, not even an empty `?` or `#`.
+
+The release-notes link of a notification uses the same rule, and additionally
+wants both parts to start with a letter or a digit.
+
+### The GitHub list
+
+`GET https://api.github.com/repos/<owner>/<repo>/releases?per_page=100` with
+`Accept: application/vnd.github+json` and `User-Agent: skipper-cd`, following
+`Link: rel="next"` for up to three pages. A next link to another host is an
+error. The `ETag` of the first page is kept in memory per source and sent as
+`If-None-Match`; on 304 the kept list is the answer.
+
+The page of a release is built from owner, repository and escaped tag; the
+address in the answer is not used.
+
+| Answer | Error |
+|---|---|
+| 404 | `ErrNotFound` |
+| 403 or 429 with `X-RateLimit-Remaining: 0` or `Retry-After` | `RateLimitedError`: the host and when to try again, from `Retry-After` if present, else `X-RateLimit-Reset`; no time when neither is readable |
+| a page over 512 KB | `ErrTooLarge` |
+| any other status | names the host and the status |
+
+### The text of a note
+
+`\r\n` becomes `\n` and HTML comments are dropped. A note with block HTML is
+reduced to text: headings become `## `, list items `- `, `script` and `style` are
+dropped, entities are decoded, blank runs collapsed, and a link keeps its address
+as `[text](address)`. Only known tag names are removed, and Markdown code (fenced
+or in backticks) stays as written, so a placeholder such as `<hostname>` is not
+lost.
+
+A note is **link only** when it holds an address and fewer than 40 letters
+beside its addresses.
+
+### The span
+
+The releases after the running version up to the new one, oldest version first. A
+release counts when
+
+- it is neither a draft nor a pre-release;
+- its tag has the same shape as the image tag (`imageref.ParseShape`), once a
+  leading `v` is dropped on both sides and the image tag's variant, the part from
+  the first `-` (`-alpine`), is ignored; a release tag may repeat that variant;
+- it is newer than running and not newer than the new version;
+- it was not published after the new version's release. A later patch of an old
+  line is not passed through.
+
+When no release matches the new version, the span holds what matched below it and
+says that the target is missing. Tags that are no versions, or whose shapes
+differ, give an empty span.
+
+### Limits
+
+| What | Limit |
+|---|---|
+| Time per request | 15 s, set by the caller's context |
+| Body of one page | 512 KB |
+| Text of one note | 256 KB, cut at a line break and marked |
+| Pages per repository | 3 |
 
 ## Reading with a model
 
