@@ -57,6 +57,7 @@ func validateConfig(cfg *Config) error {
 		func() error { return validateListen(cfg.ListenAddress, cfg.AllowedHosts) },
 		cfg.validateHealthWatch,
 		cfg.validateUpdateCheck,
+		cfg.UpdateNotes.validate,
 	} {
 		if err := check(); err != nil {
 			return err
