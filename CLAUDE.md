@@ -48,6 +48,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 - `internal/autosync`: effective autosync state and the paused-change queue
 - `internal/reconcile`: periodic sync + deploy (ADR-0028)
 - `internal/health`: read-only runtime-health poller (ADR-0027)
+- `internal/deviation`: whether a stack's containers are the ones skipper last applied; display and notification only (ADR-0079)
 - `internal/selfheal`: corrective redeploy of degraded opted-in stacks (ADR-0029)
 - `internal/healthwatch`: health transitions, phase history, alerts (ADR-0031)
 - `internal/orphans`: running compose projects outside the stack set (ADR-0036)

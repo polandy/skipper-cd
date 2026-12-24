@@ -76,6 +76,7 @@ jobs:
       # The backup hook in the user docs must fail on a bad dump.
       - run: make check-backup-hook
       - run: make check-doc-links
+      - run: make check-docs-sync
       # The self-test and tests of the local gate, scripts/check.sh.
       - run: make check-gate
 
