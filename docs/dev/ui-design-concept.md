@@ -593,6 +593,66 @@ so nothing is compared.` (stopped); `This is what its host reported last.`; `The
 last deploy did not bring it live.` (any other `waiting`); else `Nothing
 differs.`
 
+## Updates
+
+The content of the Updates view: what each available update asks of the reader.
+This section is the source of its wording.
+
+### Head, notices, empty states
+
+- **Head**: `<a> small updates · <b> major to read first · checked <relative time>`
+  (`1 small update`). A zero part is left out, and so is `checked` when no
+  reachable host has a check time; the time is the oldest among reachable hosts.
+- **Standing notice**: "skipper only reports updates. An update is a change in
+  Git: once the new tag is merged, it deploys like any push."
+- **Failed checks**, a second notice (warn): "1 image could not be checked. It is
+  listed as “not known” below, not as up to date." / "`<n>` images could not be
+  checked. They are listed as “not known” below, not as up to date."
+- **Empty**, the first that holds:
+
+| When | Text | Second line |
+|---|---|---|
+| no stack on any reachable host (in the roster or the update snapshot) | No stack, no updates | – |
+| no reachable host has an update snapshot | No update check has run | The update check is off or has not finished its first run. |
+| all four groups are empty | Everything is up to date | No newer image for any running service. |
+
+### Groups
+
+In this order; an empty group is left out. Inside a group: this host first, then
+host, stack and service by name (numbers compared as numbers). An unreachable
+host contributes nothing.
+
+| Group | Note | What is in it |
+|---|---|---|
+| Small updates | – | a patch or minor update within the running major, or a rebuild without one; an older peer sends no level: the word is `update` |
+| Major: read first | may need a manual step | a newer major, also beside a small update of the same service |
+| Not known | the check failed | "Last good check `<relative time>`" or "No good check yet" |
+| Hidden by your rules | set in Git | "`<tag>` is hidden by update_check.ignore" · "`<tag>` is hidden by update_check.max (`<limit>`)" |
+
+### Entry
+
+An entry of the first two groups is one button line (`aria-expanded`): stack,
+service, host tag with several hosts, `<running> → <target>` and the word
+(`patch`, `minor`, `rebuilt`, `major`, `update`) as the `⇡` token with
+`data-level`. An entry of the last two groups is a plain line with **Open stack**
+only.
+
+Opened, a part with nothing to say has no heading:
+
+| Heading | Text |
+|---|---|
+| How to apply | "Change the tag of `<service>` to `<target>` in the stack’s compose file in Git and push. skipper deploys it like any push." For `rebuilt`: "The tag did not change, only the image behind it. skipper pulls only when the image reference changes in Git: pin the new digest or change the tag, then push." |
+| Before it deploys | the hook sentence of the retry dialog |
+| If the new version fails | the rollback sentence of the retry dialog without "again" |
+| Good to know | major only: "A major version can need a manual step. Read the release notes first." Without release notes the second sentence is left out. |
+
+A stack without a roster entry says nothing about hooks or rollback: skipper
+does not know them.
+
+Actions: **Release notes** (new tab; only for an http(s) address, and only on the
+entry of the tag offered first: the small one when a major stands beside it,
+never a rebuild), **Copy new tag** (not for a rebuild), **Open stack**.
+
 ## Patterns
 
 One way per recurring job. *Do* is the target; *Don't* names the deviation that
@@ -796,6 +856,7 @@ exists or tempts.
 | Reload | primary | update notice (the one primary button) | – |
 | Open app | secondary | panel actions | – |
 | Logs · Hooks · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
+| Release notes · Copy new tag · Open stack | secondary | an opened update entry; a plain update line has Open stack only | – |
 | Show in Stacks · Show in Deploys | ghost | panel actions | – |
 | Close | ghost, small | panel action bar (ADR-0073) | – |
 | `×` (Dismiss / Close) | dismiss | notice (`aria-label="Dismiss"`) · drawer (`aria-label="Close"`) | – |

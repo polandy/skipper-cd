@@ -1862,10 +1862,93 @@ function gitRunningFactHTML(fact, opts) {
 }
 
 // Dual-use export: skipped in the browser, used by `node --test`.
+// The head of the Updates view: counts, the standing notices and the empty state; model is updatesModel's.
+function updateHeadHTML(model) {
+  const head = model.head
+    ? `<p class="up-head" data-testid="updates-head">${escapeHtml(model.head)}</p>`
+    : '';
+  // The first notice is the standing one; any further one reports a failed check.
+  const notices = model.notices.map((text, i) => noticeHTML(text, { tone: i ? 'warn' : 'info' }));
+  const empty = model.empty ? emptyHTML('none', model.empty.text, model.empty.sub) : '';
+  return head + notices.join('') + empty;
+}
+
+// opts: {multiHost, isOpen(entry), hostSlot(host)}, all optional.
+function updateGroupHTML(group, opts) {
+  const note = group.note ? `<span class="up-group-note">${escapeHtml(group.note)}</span>` : '';
+  return (
+    `<section class="up-group" data-group="${escapeAttr(group.key)}">` +
+    `<h2 class="eyebrow">${escapeHtml(group.title)}</h2>${note}` +
+    group.entries.map((e) => updateEntryHTML(e, opts)).join('') +
+    '</section>'
+  );
+}
+
+const UPDATE_ADVICE_HEADINGS = Object.freeze([
+  ['apply', 'How to apply'],
+  ['before', 'Before it deploys'],
+  ['fails', 'If the new version fails'],
+  ['know', 'Good to know'],
+]);
+
+function updateOpenStackHTML(entry) {
+  const attrs = ` data-action="open-stack" data-stack="${escapeAttr(entry.stack)}" data-host="${escapeAttr(entry.host)}"`;
+  return btnHTML('Open stack', { attrs });
+}
+
+function updateBodyHTML(entry) {
+  const advice = updateAdvice(entry);
+  const parts = UPDATE_ADVICE_HEADINGS.filter(([key]) => advice[key]).map(
+    ([key, title]) => `<div class="eyebrow">${title}</div><p>${escapeHtml(advice[key])}</p>`,
+  );
+  const notes = httpURL(entry.releaseNotes);
+  const actions = [
+    notes
+      ? btnHTML('Release notes', {
+          href: notes,
+          attrs: ' target="_blank" rel="noopener noreferrer"',
+        })
+      : '',
+    entry.word === 'rebuilt'
+      ? ''
+      : btnHTML('Copy new tag', { attrs: ` data-copy="${escapeAttr(entry.target)}"` }),
+    updateOpenStackHTML(entry),
+  ];
+  return `<div class="up-body">${parts.join('')}<div class="up-actions">${actions.join('')}</div></div>`;
+}
+
+// One entry of the Updates view: a plain line when it has a text, else a button line that opens the advice.
+function updateEntryHTML(entry, opts) {
+  const o = opts || {};
+  const slot = o.hostSlot && o.hostSlot(entry.host);
+  const name =
+    `<span class="up-stack">${escapeHtml(entry.stack)}</span>` +
+    `<span class="up-service">${escapeHtml(entry.service)}</span>` +
+    (o.multiHost ? hostTagHTML(entry.host, slot) : '');
+  const data = `class="up-entry" data-host="${escapeAttr(entry.host)}" data-stack="${escapeAttr(entry.stack)}" data-service="${escapeAttr(entry.service)}"`;
+  if (entry.text) {
+    return `<div ${data}>${name}<span class="up-text">${escapeHtml(entry.text)}</span>${updateOpenStackHTML(entry)}</div>`;
+  }
+  const open = !!(o.isOpen && o.isOpen(entry));
+  return (
+    `<div ${data}>` +
+    `<button type="button" class="up-line" data-testid="update-entry" aria-expanded="${open}">` +
+    name +
+    `<span class="up-versions">${escapeHtml(entry.running)} → ${escapeHtml(entry.target)}</span>` +
+    updateTokenHTML(entry.word, entry.word) +
+    '</button>' +
+    (open ? updateBodyHTML(entry) : '') +
+    '</div>'
+  );
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     escapeHtml,
     noticeHTML,
+    updateHeadHTML,
+    updateGroupHTML,
+    updateEntryHTML,
     titleAttr,
     tapTipAttr,
     deployFactsHTML,
