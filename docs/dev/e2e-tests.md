@@ -324,6 +324,8 @@ UI suite reuses.
   `up -d` against the previous compose; SSE event `rolled_back`.
 - **P9 — Autosync-paused → queued**: SSE `queued`, no `up -d`, `state.yaml`
   unchanged for the stack, `/api/queue` lists it.
+  `GET /api/v1/stacks/{stack}/pending` answers the record with its diff, and the
+  snapshot's roster entry carries `pending_change` without one.
 - **P13 — Held change waits for a retry** (ADR-0062, `STUB_DOCKER_FAIL_NTH_UP=2`):
   after a `rolled_back`, a webhook for the same commit reports SSE `held` with
   no new `up -d` and `skipper_stack_held{stack}` = 1; `POST

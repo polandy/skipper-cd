@@ -313,6 +313,35 @@ func TestState_WithHeldMarksHeldEntries(t *testing.T) {
 	}
 }
 
+// The entry names the pending change in short; a diff body would ride every state event.
+func TestWithPending(t *testing.T) {
+	since := time.Date(2026, 12, 24, 9, 30, 0, 0, time.UTC)
+	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+
+	got := base.WithPending(map[string]PendingRef{
+		"web":  {Kind: "paused", Commit: "4f2a9c1", Since: since, ImageChanges: []events.ServiceImageChange{{Service: "app", New: "app:1.1"}}},
+		"gone": {Kind: "held", Since: since},
+	})
+
+	if len(got.Roster) != 2 || got.Roster[0].PendingChange != nil {
+		t.Fatalf("roster = %+v, want signal without a pending change", got.Roster)
+	}
+	data, err := json.Marshal(got.Roster[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `"pending_change":{"kind":"paused","commit":"4f2a9c1","since":"2026-12-24T09:30:00Z","image_changes":[{"service":"app","new":"app:1.1"}]}`
+	if !strings.Contains(string(data), want) || strings.Contains(string(data), "diffs") {
+		t.Errorf("entry JSON = %s, want %s and no diffs", data, want)
+	}
+	if base.Roster[1].PendingChange != nil {
+		t.Errorf("WithPending must not mutate the input roster, got %+v", base.Roster[1].PendingChange)
+	}
+	if same := base.WithPending(nil); &same.Roster[0] != &base.Roster[0] {
+		t.Error("an empty map must return the state unchanged")
+	}
+}
+
 func TestWithDeviations(t *testing.T) {
 	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, []string{"parked"}, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
 	dev := deviation.Deviation{
