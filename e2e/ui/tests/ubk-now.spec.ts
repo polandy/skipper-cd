@@ -422,7 +422,7 @@ test.describe('every header control lit', () => {
     await expect(page.getByTestId('update-badge')).toBeVisible();
     await expect(page.getByTestId('hosts-btn')).toBeVisible();
 
-    for (const width of [320, 359, 360, 375, 390, 412, 440, 500, 701, 744, 834, 1001, 1100, 1194]) {
+    for (const width of [320, 359, 360, 375, 389, 390, 412, 440, 499, 500, 700, 701, 744, 767, 768, 834, 1001, 1100, 1101, 1194]) {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(() => headerFit(page), `at ${width}`).toEqual({ page: 0, covered: false });
     }

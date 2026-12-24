@@ -2900,10 +2900,17 @@
     .event-row .cell-duration { display: none; }
   }
 
-  @media (max-width: 1000px) {
-    /* View labels go first; glyphs and aria-labels carry the switch. */
+  /* View labels go first; glyphs and aria-labels carry the switch. */
+  @media (max-width: 1100px) {
     .vt-lbl { display: none; }
     .view-toggle button { padding: var(--sp-2) var(--sp-4); }
+  }
+  @media (min-width: 701px) and (max-width: 767px) {
+    .status-area { gap: var(--sp-3); }
+    .view-toggle button { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+  }
+
+  @media (max-width: 1000px) {
     /* The brand text goes: squeezed, it shrinks to a sliver that reads as breakage. The ship carries the brand; `v<semver> · <commit>` moves to the tooltip / tap-tip. */
     .brand-text { display: none; }
     .cell-stack .stack-name { flex-shrink: 1; }
@@ -3007,20 +3014,24 @@
     [data-notice="tour"] { display: none; }
   }
 
-  /* Below 360px (UI_SPEC §Responsive). */
-  @media (max-width: 359px) {
+  /* The four view buttons leave no room for the full-size controls, and below 390px none for the logo. */
+  @media (max-width: 499px) {
     header { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .status-area { gap: var(--sp-2); margin-left: auto; }
     .update-badge .ub-icon { display: none; }
-    .deploy-status.active .ds-count:not(:empty) { display: none; }
-    /* With every control lit the row has no room for the logo and needs tighter controls. */
-    .brand { display: none; }
     .view-toggle button { padding-left: var(--sp-1); padding-right: var(--sp-1); }
     .view-options-btn { margin-left: 0; padding: 0 var(--sp-2); }
     .health-beacon, .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .hosts-btn, .autosync-btn { gap: var(--sp-2); }
     .pending-count { gap: var(--sp-1); padding-left: var(--sp-2); padding-right: var(--sp-2); }
+  }
+  @media (max-width: 389px) {
+    .brand { display: none; }
+    .deploy-status.active .ds-count:not(:empty) { display: none; }
+  }
 
+  /* Below 360px (UI_SPEC §Responsive). */
+  @media (max-width: 359px) {
     .detail-side .dp-head .btn[data-action="close"] { position: absolute; top: calc(var(--sp-5) + var(--safe-top)); right: var(--sp-5); }
     /* 44px close button (sp-8 + sp-6) plus one step. */
     .detail-side .dp-title { flex-basis: 100%; padding-right: calc(var(--sp-8) + var(--sp-6) + var(--sp-4)); }

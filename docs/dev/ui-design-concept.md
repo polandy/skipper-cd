@@ -886,7 +886,7 @@ exists or tempts.
 ### P8 · Navigation
 
 - **Do**: four views (Now · Deploys · Stacks · Logs) in the view toggle, fixed order,
-  icon + label, the label drops at ≤ 1000px. Fixed header order: brand · deploy
+  icon + label, the label drops at ≤ 1100px. Fixed header order: brand · deploy
   status · attention · update · search · views · options · hosts · autosync ·
   theme · connection. Deep links only in Stacks (`#stacks/[host/]stack[?tab=]`)
   — stacks are stable names, deploy IDs age out of the history.
