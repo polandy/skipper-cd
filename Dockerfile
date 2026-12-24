@@ -25,7 +25,7 @@ RUN VERSION=$(sed -n 's/.*"\.":[[:space:]]*"\([^"]*\)".*/\1/p' .release-please-m
 # mistakes fakes can't). Distroless has no package manager to add those back,
 # and hand-copying them in would hit a musl/glibc ABI mismatch against
 # distroless/base plus git's runtime helper files under /usr/share/git-core.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # UID/GID 1000: fixed so a volume from a previous (root-only) image version can
 # be re-chowned to a known target during upgrade (see docs/user/docker.md). The
