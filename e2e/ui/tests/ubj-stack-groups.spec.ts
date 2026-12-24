@@ -29,9 +29,20 @@ const groups = (page: Page) =>
 const groupSelect = (page: Page) => page.getByLabel('Group by');
 
 async function openStacks(page: Page, baseURL: string) {
+  const errs: string[] = [];
+  page.on('pageerror', (e) => errs.push(String(e.stack)));
+  page.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
   await page.goto(`${baseURL}/`);
   await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
-  await expect(rows(page)).toHaveCount(3);
+  try {
+    await expect(rows(page)).toHaveCount(3);
+  } catch (e) {
+    console.log('DIAG', JSON.stringify(await page.evaluate(() => {
+      const { App } = window as any;
+      return { roster: App.state.rosterSnap.length, peers: (App.state.peersSnap?.peers || []).length, conn: document.querySelector('#conn-dot')?.parentElement?.textContent?.trim(), view: localStorage.getItem('activeView'), list: document.getElementById('roster-list')!.innerHTML.slice(0, 200), folded: [localStorage.getItem('rosterFolded'), localStorage.getItem('rosterUnfolded')], vis: document.visibilityState };
+    })), JSON.stringify(errs));
+    throw e;
+  }
   await expect(page.locator('[data-testid="roster-row"][data-stack="web"]')).toHaveAttribute('data-health', 'unhealthy');
 }
 
@@ -205,10 +216,12 @@ test('UBJ14: a chip or a search shows every group unfolded', async ({ page, skip
   await chip(page, 'ok').click();
   await expect(row(page, 'api')).toBeVisible();
   await expect(head(page, 'healthy')).toHaveAttribute('aria-expanded', 'true');
-  await expect(head(page, 'healthy')).toHaveAttribute('aria-disabled', 'true');
-  await head(page, 'healthy').click({ force: true });
-  await expect(row(page, 'api')).toBeVisible();
+  await chip(page, 'need').click();
+  await expect(head(page, 'need')).toHaveAttribute('aria-disabled', 'true');
+  // One in-page step: a forced click fails when a peers poll replaces the heading under it.
+  await page.evaluate(() => document.querySelector<HTMLElement>('[data-testid="roster-group-head"][data-group="need"]')!.click());
   await chip(page, 'all').click();
+  await expect(row(page, 'web')).toBeVisible(); // the narrowed click stored no fold
   await expect(row(page, 'api')).toHaveCount(0);
   await page.getByTestId('roster-filter-wrap').locator('input').fill('old');
   await expect(row(page, 'old')).toBeVisible();

@@ -532,8 +532,8 @@ App.roster = (function () {
     const rows = Array.from(blocks.keys(), function (row) {
       const d = rowData.get(row);
       const key = rowKey(row);
-      const held = keep && rosterGroup.value === 'state' && placed.get(key);
-      const state = held || stateFor(d.entry, d.host);
+      const keptState = keep && rosterGroup.value === 'state' && placed.get(key);
+      const state = keptState || stateFor(d.entry, d.host);
       placed.set(key, state);
       return { host: d.host || S.selfHost, self: !d.host, entry: d.entry, state, row, key };
     });
@@ -582,7 +582,9 @@ App.roster = (function () {
     const head = Array.from(rosterList.querySelectorAll('.roster-group-head')).find(
       (el) => el.dataset.group === key,
     );
+    // A group that lost its last row has no heading left.
     if (head) head.focus({ preventScroll: true });
+    else focusChosenChip();
   }
 
   function focusHeadOf(row) {
