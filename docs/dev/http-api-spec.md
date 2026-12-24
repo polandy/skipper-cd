@@ -118,6 +118,16 @@ each changed file to the services it reached (`services` absent with
 `"wide": true` means it reaches every service; absent without it means no
 service definition changed).
 
+`run` identifies the sync-and-deploy run that produced the event (its start in
+Unix milliseconds) and `head` is the deploy repo's commit that run worked on, so
+the events of one push share both. A self-heal event (`healed`,
+`heal_exhausted`) has neither, and `head` alone is absent when the commit could
+not be read. A repeat of the same change (same changed files and newest commit,
+or the files alone when there is no commit:
+a collapsed failure, or a `queued`/`blocked` that still waits) keeps the pair of
+its first occurrence
+([ADR-0056](adr/0056-repeated-outcomes-collapse-in-the-history.md)).
+
 ```json
 [
   {
@@ -130,7 +140,9 @@ service definition changed).
     "file_changes": [
       { "file": "traefik/docker-compose.yml", "kind": "compose", "services": ["traefik-restic"] }
     ],
-    "has_diffs": true
+    "has_diffs": true,
+    "run": 1784452364000,
+    "head": "4dd6b75c1f0a9e2b8d3c5a7f9012345678abcdef"
   }
 ]
 ```
@@ -247,7 +259,10 @@ not listed.
 
 Durable deploy audit records (append-only NDJSON, ADR-0033)
 as a JSON array, newest first. `?stack={name}` filters to one stack's history
-(omit for recent records across all stacks); `?limit={n}` caps the count. An
+(omit for recent records across all stacks); `?limit={n}` caps the count. Each
+record carries `run` and `head` with the meaning and omissions of the deploy
+event's; a collapsed failure keeps the first pair while its commit and changed-file
+count stay the same. An
 empty history returns `[]`. Same handler as the pre-existing `/api/audit`
 (which stays for the UI), so the two cannot diverge; the multi-host fan-in
 (ADR-0048) polls this versioned route only; a peer without it shows no deploy rows.

@@ -847,30 +847,90 @@ func TestE2E_DependencyOrdering(t *testing.T) {
 	}
 }
 
-// TestE2E_PausedStackQueued (P9): with autosync paused a change emits `queued`, runs no `up`, and lists in /api/queue.
+// TestE2E_PausedStackQueued (P9): the events of a push share `run` and `head`; paused, a change emits `queued`, runs no `up`, lists in /api/queue and keeps one history place.
 func TestE2E_PausedStackQueued(t *testing.T) {
-	s := startSkipper(t, "web")
+	s := startSkipper(t, "web", "api")
+	es := s.openEvents()
+	es.awaitStreamReady("web")
+	es.awaitStreamReady("api")
+
+	head := s.pushImages("1.26", "web", "api")
+	es.waitEventCount("web", "success", 2)
+	es.waitEventCount("api", "success", 2)
+	assertSameRun(t, es.last("web", "success"), es.last("api", "success"), head)
 
 	if code := s.postAutosync("", false); code != http.StatusOK {
 		t.Fatalf("pause autosync status = %d, want 200", code)
 	}
-
-	es := s.openEvents()
-	es.awaitStreamReady("web")
-
-	s.setStackImage("web", "1.26")
-	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
-		t.Fatalf("webhook status = %d, want 202", code)
-	}
+	head = s.pushImages("1.27", "web", "api")
 	es.waitEvent("web", "queued")
+	es.waitEvent("api", "queued")
+	first := map[string]deployEvt{"web": es.last("web", "queued"), "api": es.last("api", "queued")}
+	assertSameRun(t, first["web"], first["api"], head)
 
-	if got := s.dockerUps("web"); got != 1 {
-		t.Fatalf("paused stack must not deploy; ups = %d, want 1", got)
+	if got := s.dockerUps("web"); got != 2 {
+		t.Fatalf("paused stack must not deploy; ups = %d, want 2", got)
 	}
 	if q := s.queueBody(); !strings.Contains(q, "web") {
 		t.Fatalf("queue does not list web: %s", q)
 	}
-	assertPausedPending(t, s, "web", "nginx:1.25", "nginx:1.26")
+	assertPausedPending(t, s, "web", "nginx:1.26", "nginx:1.27")
+
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		t.Fatalf("webhook status = %d, want 202", code)
+	}
+	es.waitEventCount("web", "queued", 2)
+	es.waitEventCount("api", "queued", 2)
+
+	for stack, before := range first {
+		var queued []deployEvt
+		s.getJSON("/api/v1/deploys?status=queued&stack="+stack, &queued)
+		if len(queued) != 1 {
+			t.Fatalf("queued events of %s = %+v, want one", stack, queued)
+		}
+		if got := queued[0]; got.SupersedesID != before.ID || got.Run != before.Run || got.Head != before.Head {
+			t.Errorf("repeated queued of %s = %+v, want it to supersede %d and keep run %d, head %s", stack, got, before.ID, before.Run, before.Head)
+		}
+	}
+}
+
+// pushImages commits the nginx tag to every stack at once, sends the webhook and returns the pushed commit.
+func (s *skipper) pushImages(tag string, stacks ...string) string {
+	s.t.Helper()
+	for _, stack := range stacks {
+		writeFile(s.t, filepath.Join(s.origin, stack, "docker-compose.yml"), fmt.Sprintf("services:\n  app:\n    image: nginx:%s\n", tag))
+	}
+	git(s.t, s.origin, "commit", "-am", "bump to "+tag)
+	out, err := exec.CommandContext(context.Background(), "git", "-C", s.origin, "rev-parse", "HEAD").Output()
+	if err != nil {
+		s.t.Fatalf("rev-parse HEAD: %v", err)
+	}
+	if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+		s.t.Fatalf("webhook status = %d, want 202", code)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func assertSameRun(t *testing.T, a, b deployEvt, head string) {
+	t.Helper()
+	if a.Run == 0 || a.Run != b.Run || a.Head != head || b.Head != head {
+		t.Errorf("events of one push: %+v and %+v, want one run and head %s", a, b, head)
+	}
+}
+
+func (s *skipper) getJSON(path string, into any) {
+	s.t.Helper()
+	resp, err := http.Get(s.baseURL + path)
+	if err != nil {
+		s.t.Fatalf("get %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		s.t.Fatalf("GET %s status = %d, want 200", path, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(into); err != nil {
+		s.t.Fatalf("decode %s: %v", path, err)
+	}
 }
 
 // assertPausedPending checks that the endpoint and the snapshot name the image bump a paused stack waits for.
@@ -882,23 +942,8 @@ func assertPausedPending(t *testing.T, s *skipper, stack, oldImage, newImage str
 		ImageChanges []map[string]string `json:"image_changes"`
 		Diffs        map[string]string   `json:"diffs"`
 	}
-	getJSON := func(path string, into any) {
-		t.Helper()
-		resp, err := http.Get(s.baseURL + path)
-		if err != nil {
-			t.Fatalf("get %s: %v", path, err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET %s status = %d, want 200", path, resp.StatusCode)
-		}
-		if err := json.NewDecoder(resp.Body).Decode(into); err != nil {
-			t.Fatalf("decode %s: %v", path, err)
-		}
-	}
-
 	var record pendingRef
-	getJSON("/api/v1/stacks/"+stack+"/pending", &record)
+	s.getJSON("/api/v1/stacks/"+stack+"/pending", &record)
 	wantImages := []map[string]string{{"service": "app", "old": oldImage, "new": newImage}}
 	if record.Kind != "paused" || record.Commit == "" || !reflect.DeepEqual(record.ImageChanges, wantImages) {
 		t.Errorf("pending record = %+v, want paused with %v", record, wantImages)
@@ -915,7 +960,7 @@ func assertPausedPending(t *testing.T, s *skipper, stack, oldImage, newImage str
 			} `json:"roster"`
 		} `json:"stacks"`
 	}
-	getJSON("/api/v1/snapshot", &snapshot)
+	s.getJSON("/api/v1/snapshot", &snapshot)
 	want := pendingRef{Kind: record.Kind, Commit: record.Commit, ImageChanges: record.ImageChanges}
 	for _, entry := range snapshot.Stacks.Roster {
 		if entry.Name != stack {

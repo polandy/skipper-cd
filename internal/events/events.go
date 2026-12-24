@@ -2,6 +2,7 @@
 package events
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -104,6 +105,10 @@ type DeployEvent struct {
 	FirstSeen time.Time `json:"first_seen,omitzero" yaml:"first_seen,omitempty"`
 	// SupersedesID names the event this one replaced in the history, so a UI can drop it.
 	SupersedesID int64 `json:"supersedes_id,omitempty" yaml:"supersedes_id,omitempty"`
+	// Run identifies the sync-and-deploy run that produced the event: its start in Unix milliseconds; 0 outside a run (a self-heal).
+	Run int64 `json:"run,omitempty" yaml:"run,omitempty"`
+	// Head is the deploy repo's commit the run worked on; empty outside a run.
+	Head string `json:"head,omitempty" yaml:"head,omitempty"`
 }
 
 // Progress statuses are excluded: two successes are two deploys, not one seen twice (ADR-0056).
@@ -137,12 +142,39 @@ func (e DeployEvent) RepeatsOf(prev DeployEvent) bool {
 		e.Error == prev.Error
 }
 
-// absorb returns e carrying prev's run plus the SupersedesID of prev.
+// absorb returns e carrying prev's repeat bookkeeping and replacing prev.
 func (e DeployEvent) absorb(prev DeployEvent) DeployEvent {
 	s := e.span().AbsorbInto(prev.span())
 	e.RepeatCount, e.FirstSeen, e.Timestamp = s.Count, s.FirstSeen, s.Latest
+	return e.replaces(prev)
+}
+
+// replaces returns e standing in for prev; for the same change it keeps prev's run and head, so a retry stays with the push that brought the change.
+func (e DeployEvent) replaces(prev DeployEvent) DeployEvent {
 	e.SupersedesID = prev.ID
+	if e.sameChange(prev) {
+		e.Run, e.Head = prev.Run, prev.Head
+	}
 	return e
+}
+
+// sameChange reports whether both events are about the same files at the same newest commit.
+func (e DeployEvent) sameChange(prev DeployEvent) bool {
+	return e.newestCommit() == prev.newestCommit() && slices.Equal(slices.Sorted(slices.Values(e.ChangedFiles)), slices.Sorted(slices.Values(prev.ChangedFiles)))
+}
+
+// newestCommit is the SHA of the change's newest commit, "" without one.
+func (e DeployEvent) newestCommit() string {
+	if len(e.Commits) == 0 {
+		return ""
+	}
+	return e.Commits[0].SHA
+}
+
+// defersAgain reports whether e only repeats that prev's change still waits: queued and blocked recur on every run.
+func (e DeployEvent) defersAgain(prev DeployEvent) bool {
+	return (e.Status == StatusQueued || e.Status == StatusBlocked) &&
+		e.Stack == prev.Stack && e.Status == prev.Status && e.Error == prev.Error && e.sameChange(prev)
 }
 
 // span reads the event's collapsed-run bookkeeping.
