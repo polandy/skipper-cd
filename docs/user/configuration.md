@@ -120,6 +120,7 @@ nixos_rebuild:
 | `reconcile_interval_seconds` | int | no | `300` | How often skipper re-runs its git sync + deploy on a timer — the convergence baseline that keeps each host caught up to the repo with or without a webhook (see [Periodic reconcile](#periodic-reconcile)). `0` disables it, leaving the webhook + startup as the only triggers (valid only when `webhook_secret` is set). Runs headless — not tied to the UI. |
 | `self_heal` | bool | no | `false` | Global default for whether a stack the health poller finds degraded is automatically restored to its running state by a corrective redeploy (see [Self-heal](#self-heal)). A per-stack `self_heal` overrides it. Requires `runtime_health_poll_interval_seconds` > 0. |
 | `update_check` | section | no | on, every 6h | Read-only registry [update check](#update-check): shows an "update available" marker in the Stacks view, and optionally sends one notification per new update. `interval_seconds` (default `21600`, `0` disables) and `notify` (default `false`). It never deploys anything. |
+| `update_notes` | section | no | release lists on, no model | Settings for the [update notes](#update-notes): where release notes are read from, and an optional language model. It never deploys anything. |
 | `self_heal_min_unhealthy_polls` | int | no | `3` | Consecutive degraded health polls a stack must show before self-heal acts (debounce), and consecutive healthy polls that end an outage. Must be ≥ 1. |
 | `self_heal_max_attempts` | int | no | `3` | Corrective redeploys per outage before self-heal gives up and reports `heal_exhausted`. Must be ≥ 1. |
 | `self_heal_cooldown_seconds` | int | no | `60` | Minimum gap between corrective redeploys of the same stack. Must be ≥ 0; an explicit `0` disables the cooldown. |
@@ -198,6 +199,7 @@ Each entry under `stacks` configures one Docker Compose stack.
 | `deviation_check` | bool | no | *inherit* | Set `false` to leave this stack out of the [deviation check](#deviation-check). Never hash-tracked. |
 | `rollback` | bool or `patch_only` | no | *inherit* | Overrides the global `rollback` for this stack (in every direction). When unset, the stack follows the global setting (on). Set `false` for a stateful stack that must not be reverted over forward-migrated data, or `patch_only` to still roll back patch-level image updates. See [Disabling rollback](#disabling-rollback). |
 | `update_check` | bool or section | no | `true` | Set `false` to exclude this stack from the registry [update check](#update-check), for example when its registry is unreachable. A section narrows the check instead: `ignore` lists, per service, tags never offered as an update. `max` caps a service below a version (`"<17"`). Never hash-tracked. |
+| `release_notes` | map of service to string | no | — | Where the release notes of a service are found when its image does not say so. See [Update notes](#update-notes). Never hash-tracked. |
 | `depends_on` | list of strings | no | — | Names of other stacks that must deploy before this one. Entries must name defined stacks and the graph must be acyclic. See [Deploy ordering](#deploy-ordering). |
 | `hooks` | section | no | — | Shell commands run before (`pre_deploy`) and after (`post_deploy`) this stack's deploy — e.g. a database backup before it updates. Never hash-tracked. See [Deploy hooks](#deploy-hooks). |
 | `rollout` | section | no | — | Deploy the named services with a zero-downtime cutover (new container alongside the old, then drain) instead of an in-place recreate. Needs a reverse proxy in front of the service (only Traefik tested). Never hash-tracked. See [Zero-downtime rollout](#zero-downtime-rollout). |
@@ -995,6 +997,35 @@ stacks:
 - A service named under `ignore` or `max` that the compose file does not define is a configuration error of that stack; it is not checked with `stack_discovery: false`, or when the compose file uses `include:`.
 - The API names, with the rule, a hidden tag that the check would otherwise offer: the newest newer one, else the newest newer one within the running major version. A removed tag that is the highest newer one neither overall nor within the running major version is not named, and neither is any tag of a service whose check just failed.
 - The check is read-only: applying an update is still a git commit — a tag bump by hand, or a [Renovate](#keeping-images-up-to-date) PR.
+
+## Update notes
+
+These settings say where the release notes of an update are found and, optionally, which language model reads them. skipper validates them at startup; nothing reads them yet.
+
+```yaml
+update_notes:
+  sources: true                       # default
+  url: http://model-host:11434        # optional: an Ollama-compatible server
+  model: gemma4:26b-mlx               # required with url
+  read_ahead: major                   # default; or "off"
+  timeout_seconds: 120                # default
+
+stacks:
+  - name: web
+    release_notes:
+      app: https://github.com/owner/repo
+      db: https://example.com/releases/{version}
+```
+
+- `sources` (default `true`): fetch release lists for images that have an update. Always off with `update_check.interval_seconds: 0`.
+- `url` (default empty, no model): an absolute `http(s)` address without credentials, query or fragment. A trailing `/` is ignored. A refused value that may hold a password is reported as containing credentials and is not repeated in the error.
+- `model` (default empty): the model name sent to `url`. `url` and `model` are set together or not at all.
+- `read_ahead` (default `major`): `major` or `off`; whether major updates are read ahead.
+- `timeout_seconds` (default `120`, `10` to `600`): the limit of one request to the model.
+- `release_notes` (per stack, default none): per compose service one of `https://github.com/owner/repo`, `https://gitlab.com/owner/repo`, `https://codeberg.org/owner/repo`, `gitea+https://host/owner/repo` or an `https` page address that contains `{version}`, without user info. Owner and repository consist of letters, digits, `.`, `_` and `-`. An invalid address rejects the whole configuration.
+- The model part is experimental.
+- skipper sends the model the image name, the two versions and names of settings, never a value.
+- Nothing is applied because of a result.
 
 ## Keeping images up to date
 

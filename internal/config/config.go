@@ -82,6 +82,9 @@ type Config struct {
 	// UpdateCheck configures the registry update check (ADR-0054); omitted runs it at the defaults.
 	UpdateCheck *UpdateCheck `yaml:"update_check"`
 
+	// UpdateNotes configures release notes and the optional model; omitted fetches release lists only.
+	UpdateNotes *UpdateNotes `yaml:"update_notes"`
+
 	// NixOSRebuild configures nixos-rebuild on nix changes; omitted disables it.
 	NixOSRebuild *NixOSRebuild `yaml:"nixos_rebuild"`
 
@@ -182,6 +185,7 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	cfg.resolveStacksBaseDir()
+	cfg.UpdateNotes.trimURL()
 	cfg.Warnings = collectWarnings(cfg)
 	return cfg, nil
 }

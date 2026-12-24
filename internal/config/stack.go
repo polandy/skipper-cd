@@ -43,6 +43,9 @@ type Stack struct {
 	// UpdateCheck opts the stack out of the registry update check or narrows it per service (ADR-0054). Never hashed.
 	UpdateCheck *StackUpdateCheck `yaml:"update_check"`
 
+	// ReleaseNotes names where a service's release notes are found. Never hashed.
+	ReleaseNotes map[string]string `yaml:"release_notes,omitempty"`
+
 	// DeviationCheck false opts the stack out of the deviation check; nil inherits (ADR-0079). Never hashed.
 	DeviationCheck *bool `yaml:"deviation_check"`
 
@@ -220,6 +223,9 @@ func (s Stack) validate(discovery bool) error {
 	}
 	if err := s.Rollout.validate(); err != nil {
 		return fmt.Errorf("stack %q: rollout: %w", s.Name, err)
+	}
+	if err := validateReleaseNotes(s.ReleaseNotes); err != nil {
+		return fmt.Errorf("stack %q: %w", s.Name, err)
 	}
 	return nil
 }
