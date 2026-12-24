@@ -42,7 +42,7 @@ function listingAfterRemoval(base: string): OrphanContainer[] {
 }
 
 // UAT1 — the removal is its own row and its leftover containers surface without a click.
-test("UAT1: a removed stack lands in the deploy history and opens the Stacks Orphans section", async ({
+test("UAT1: a removed stack lands in the deploy history and shows in the Stacks orphans group", async ({
   page,
   skipper,
 }) => {
@@ -60,12 +60,14 @@ test("UAT1: a removed stack lands in the deploy history and opens the Stacks Orp
   );
   await expect(row.locator(".stack-name")).toHaveText("blog");
 
-  // The orphan surfaces in the Stacks view and the section opens itself.
+  // The orphan surfaces in the Stacks view and the group is unfolded.
   await page
     .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
     .click();
   await expect(section(page)).toHaveClass(/\bshown\b/);
-  await expect(section(page)).toHaveClass(/\bopen\b/);
+  await expect(
+    page.locator('[data-testid="orphans-head"]'),
+  ).toHaveAttribute("aria-expanded", "true");
   await expect(orphan(page, "blog")).toHaveAttribute("data-class", "orphaned");
   await expect(orphan(page, "web")).toHaveCount(0); // still managed
 });

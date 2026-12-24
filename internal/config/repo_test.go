@@ -231,7 +231,7 @@ func TestLoadRepoStacks_DisabledStackExcluded(t *testing.T) {
 	if got := stackNames(repo.Stacks); strings.Join(got, ",") != "web" {
 		t.Errorf("stacks = %v, want [web]", got)
 	}
-	// The parked name is carried for the UI's disabled line.
+	// The parked name is carried for the snapshot's `disabled` list.
 	if strings.Join(repo.Disabled, ",") != "wip" {
 		t.Errorf("Disabled = %v, want [wip]", repo.Disabled)
 	}

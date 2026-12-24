@@ -133,7 +133,7 @@ const OTHER_COMPONENTS = [
   '.dp-tab', '.dp-more-btn', // tabs (K17)
   '.filter-toggle', '.vo-theme-opt', // toggle (K14), options menu (K15)
   '.clog-chip', '.clog-tail button', '.clog-btn', '.files-pill', '.commits-pill', // chips and pills (K4/K5)
-  '.empty-action', '.stack-filter-clear', '.hosts-all-btn', '.orphans-head', '.clog-newpill', // empty state (K13), fields, lists
+  '.empty-action', '.stack-filter-clear', '.hosts-all-btn', '.orphan-row', '.clog-newpill', // empty state (K13), fields, lists
   '.beacon-item', '.attention-row', // attention menu (K15)
   '.roster-group-head', // group fold (P5)
 ].join(', ');
@@ -391,7 +391,7 @@ test('UBI11: a Stacks group heading is 27 px tall, and whole pixels when its not
   const note = page.locator('[data-testid="roster-group-head"][data-group="host-b"] .roster-group-note');
   // Headings are found and measured in one in-page step: a peers snapshot rebuilds them, and a detached one measures 0.
   const heights = () =>
-    page.evaluate(() => [...document.querySelectorAll('.roster-group-head')].map((e) => e.getBoundingClientRect().height));
+    page.evaluate(() => [...document.querySelectorAll('[data-testid="roster-group-head"]')].map((e) => e.getBoundingClientRect().height));
   for (const width of [390, 820, 1194]) {
     await page.setViewportSize({ width, height: 844 });
     for (const by of ['state', 'host']) {

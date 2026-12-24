@@ -417,7 +417,7 @@ classes that fold into the component (target state, by slice).
 
 | # | Component | Purpose | Variants / states | Owner | Merge |
 |---|---|---|---|---|---|
-| K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks, orphans section; empty shows K13 | `app.css`, `index.html` | – |
+| K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks (its orphans group included); empty shows K13 | `app.css`, `index.html` | – |
 | K2 | Row `.event-row` / `.roster-row` | one row, four tracks (`--row-cols`) | deploy, roster, peer row; hover, open, new, filtered-out, host-hidden, peer-stale, gutter via `[data-status]` | `app-render.js` `rowHTML` | `.expanded` → `.side-open` |
 | K3 | Status badge `.badge[data-status]`, `.badge[data-tone]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held), a toned word that is no deploy state (ok, warn, accent, muted: "Git and running") | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
 | K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
