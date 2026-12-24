@@ -20,7 +20,7 @@ const STEPS = [
 ];
 const UI_STEPS = ['ui-fmt', 'ui-lint', 'ui-unit', 'e2e-ui-lint'];
 const SKIP = 'skip ui (no UI file changed)';
-const CI_ONLY = 'CI only: golangci-lint, govulncheck, go test -race, vendor-check, lint-workflows, ' +
+const CI_ONLY = 'CI only: golangci-lint, govulncheck, CodeQL (Analyze), go test -race, vendor-check, lint-workflows, ' +
   'nix flake check, e2e, e2e-ui, pixel compare, check-baselines, ui-preview-smoke, docker-build, docs, check-pr';
 
 // No user or system config, so rename detection is git's default.
