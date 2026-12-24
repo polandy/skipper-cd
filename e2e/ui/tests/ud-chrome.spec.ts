@@ -249,6 +249,19 @@ test.describe('Maske D: named tabs', () => {
     await expect.poll(() => home(page)).toEqual({ parent: 'header', beforeScripts: false });
     await expect(nav(page)).toHaveCount(1);
     await expect(tab(page, 'stacks')).toBeFocused();
+
+    // The layout must not depend on when the move runs: put the narrow page's tabs back into the header.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect.poll(() => home(page)).toEqual({ parent: 'body', beforeScripts: true });
+    const early = await page.evaluate(() => {
+      document.getElementById('tab-slot')!.appendChild(document.getElementById('view-toggle')!);
+      const root = document.documentElement;
+      return {
+        page: root.scrollWidth - root.clientWidth,
+        past: [...document.querySelectorAll('header *')].filter((el) => el.getBoundingClientRect().right > root.clientWidth + 0.5).length,
+      };
+    });
+    expect(early).toEqual({ page: 0, past: 0 });
   });
 
   test('UD20: a bottom bar at 390 px', async ({ page, skipper }) => {
