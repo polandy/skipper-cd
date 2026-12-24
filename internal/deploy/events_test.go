@@ -3,6 +3,7 @@ package deploy
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -1015,6 +1016,30 @@ func TestHealEvents_HaveNoRun(t *testing.T) {
 	for _, e := range *emitted {
 		if e.Run != 0 || e.Head != "" {
 			t.Errorf("%s: run = %d, head = %q, want neither", e.Status, e.Run, e.Head)
+		}
+	}
+}
+
+// headlessCommitReader cannot read HEAD.
+type headlessCommitReader struct{ fakeCommitReader }
+
+func (*headlessCommitReader) HeadCommitSHA(context.Context) (string, error) {
+	return "", errors.New("not a git repository")
+}
+
+func TestEmit_AnUnreadableHeadKeepsTheRun(t *testing.T) {
+	clock := newTestClock()
+	d, cfg, emitted := newRunFixture(t, clock)
+	d.commitReader = &headlessCommitReader{}
+
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if len(*emitted) != 4 {
+		t.Fatalf("expected deploying and success for two stacks, got %+v", *emitted)
+	}
+	for _, e := range *emitted {
+		if e.Run != clock.Now().UnixMilli() || e.Head != "" {
+			t.Errorf("%s %s: run = %d, head = %q, want %d and no head", e.Stack, e.Status, e.Run, e.Head, clock.Now().UnixMilli())
 		}
 	}
 }

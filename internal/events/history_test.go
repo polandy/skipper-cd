@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -593,5 +594,48 @@ func TestHistory_LoadsAFileWrittenWithoutRunAndHead(t *testing.T) {
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// The deployer lists changed files from a map, so their order differs between runs.
+func TestHistory_ARepeatIsTheSameChangeInAnyFileOrder(t *testing.T) {
+	for _, status := range []Status{StatusQueued, StatusBlocked, StatusFailed} {
+		t.Run(string(status), func(t *testing.T) {
+			h := NewHistory("")
+			first := runEvent(1, status, "c1", 100, "head1")
+			first.ChangedFiles = []string{"web/docker-compose.yml", "web/app.env", "web/conf"}
+			second := runEvent(2, status, "c1", 200, "head2")
+			second.ChangedFiles = []string{"web/conf", "web/docker-compose.yml", "web/app.env"}
+			h.Add(first)
+
+			stored := h.Add(second)
+
+			if got := h.Events(); len(got) != 1 {
+				t.Fatalf("expected one event, got %+v", got)
+			}
+			if stored.Run != 100 || stored.Head != "head1" {
+				t.Errorf("run %d head %q, want 100 head1", stored.Run, stored.Head)
+			}
+			if want := []string{"web/conf", "web/docker-compose.yml", "web/app.env"}; !slices.Equal(stored.ChangedFiles, want) {
+				t.Errorf("comparing must not reorder the event's files: %v", stored.ChangedFiles)
+			}
+		})
+	}
+}
+
+// The limit ADR-0056 states: without a newest commit the file names alone decide.
+func TestHistory_WithoutACommitTheSameFilesAreTheSameChange(t *testing.T) {
+	h := NewHistory("")
+	event := func(id, run int64, head string) DeployEvent {
+		e := runEvent(id, StatusQueued, "", run, head)
+		e.Commits = nil
+		return e
+	}
+	h.Add(event(1, 100, "head1"))
+
+	stored := h.Add(event(2, 200, "head2"))
+
+	if stored.Run != 100 || stored.Head != "head1" || stored.SupersedesID != 1 {
+		t.Errorf("run %d head %q supersedes %d, want 100 head1 1", stored.Run, stored.Head, stored.SupersedesID)
 	}
 }
