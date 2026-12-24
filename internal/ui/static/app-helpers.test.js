@@ -1365,7 +1365,7 @@ test('resolveRepoWebURL links each host through its own forge', () => {
 
 test('buildHostList puts self first and coerces peer flags to booleans', () => {
   assert.deepEqual(h.buildHostList(null, 'primary'), [
-    { name: 'primary', url: '', self: true, reachable: true, stale: false },
+    { name: 'primary', url: '', self: true, reachable: true, stale: false, lastSeen: '' },
   ]);
   const peers = peersFixture();
   peers.peers.push({ name: 'fresh', url: 'https://fresh:8001' }); // older shape: no flags
@@ -1382,6 +1382,7 @@ test('buildHostList puts self first and coerces peer flags to booleans', () => {
     self: false,
     reachable: true,
     stale: false,
+    lastSeen: '',
   });
   assert.deepEqual(list[2], {
     name: 'old-peer',
@@ -1389,6 +1390,7 @@ test('buildHostList puts self first and coerces peer flags to booleans', () => {
     self: false,
     reachable: false,
     stale: true,
+    lastSeen: '',
   });
   // Flags coerce to booleans; renderers branch on them.
   assert.deepEqual(list[3], {
@@ -1397,6 +1399,7 @@ test('buildHostList puts self first and coerces peer flags to booleans', () => {
     self: false,
     reachable: false,
     stale: false,
+    lastSeen: '',
   });
   assert.deepEqual(h.buildHostList({ self: 'primary' }, 'primary').length, 1);
 });
@@ -5468,4 +5471,297 @@ describe('pushAnswer', () => {
     assert.equal(h.pushEventFromRecord({ id: 2 }).commit, '');
     assert.equal(rec.changed_files, 3);
   });
+});
+
+describe('nowModel', () => {
+  const fmt = {
+    clock: (ms) => new Date(ms).toISOString().slice(11, 16),
+    ago: () => '1h ago',
+  };
+  const NOW = Date.parse('2026-12-24T12:00:00Z');
+  const HOME = { name: 'nuc', url: '', self: true, reachable: true, stale: false, lastSeen: '' };
+  const peer = (name, over) => ({
+    name,
+    url: 'https://' + name,
+    self: false,
+    reachable: true,
+    stale: false,
+    lastSeen: '',
+    ...over,
+  });
+  const LIVE = { connected: true, asOfMs: NOW, deploying: false };
+
+  // A row as the view builds it: the state comes from stackState, never written by hand.
+  function row(name, kind, over = {}) {
+    const inputs = {
+      need: { entry: { last_status: 'success' }, health: { status: 'unhealthy' } },
+      wait: { entry: { last_status: 'success' }, health: { status: 'starting' } },
+      ok: { entry: { last_status: 'success' }, health: { status: 'healthy' } },
+      look: { entry: { last_status: 'success', healed_7d: 3 }, health: { status: 'healthy' } },
+      changed: {
+        entry: { last_status: 'success', deviation: { items: [{ service: 'web' }] } },
+        health: { status: 'healthy' },
+      },
+      idle: { entry: { disabled: true }, health: undefined },
+      stale: { entry: { last_status: 'failed' }, health: { status: 'unhealthy' }, hostLost: true },
+    };
+    const i = inputs[kind];
+    const input = {
+      entry: { name, ...i.entry },
+      health: i.health,
+      autosyncOn: true,
+      deploying: false,
+      upcoming: false,
+      hostLost: !!i.hostLost,
+      nowMs: NOW,
+    };
+    const host = over.host || 'nuc';
+    return {
+      host,
+      self: host === 'nuc',
+      entry: input.entry,
+      state: h.stackState(input, fmt),
+      input,
+    };
+  }
+  const model = (rows, o = {}) =>
+    h.nowModel(rows, o.orphans || [], o.hosts || [HOME], { ...LIVE, ...o.live }, fmt);
+
+  test('headline: need, singular and plural, outranks a running deploy', () => {
+    const one = model([row('a', 'need'), row('b', 'wait')], { live: { deploying: true } });
+    assert.equal(one.headline, '1 stack needs you');
+    assert.equal(one.tone, 'bad');
+    assert.equal(model([row('a', 'need'), row('b', 'need')]).headline, '2 stacks need you');
+  });
+
+  test('headline: a running deploy outranks waiting stacks', () => {
+    const m = model([row('a', 'wait')], { live: { deploying: true } });
+    assert.equal(m.headline, 'Nothing is broken, a deploy is running');
+    assert.equal(m.tone, 'accent');
+  });
+
+  test('headline: waiting, singular and plural', () => {
+    const one = model([row('a', 'wait'), row('b', 'ok')]);
+    assert.equal(one.headline, 'Nothing is broken, 1 stack waits');
+    assert.equal(one.tone, 'warn');
+    assert.equal(
+      model([row('a', 'wait'), row('b', 'wait')]).headline,
+      'Nothing is broken, 2 stacks wait',
+    );
+  });
+
+  test('headline: healthy, singular and plural, look counts as healthy', () => {
+    const one = model([row('a', 'ok')]);
+    assert.equal(one.headline, 'Your stack is healthy');
+    assert.equal(one.tone, 'ok');
+    assert.equal(one.sub, 'It runs what Git asks for · updated just now');
+    const two = model([row('a', 'ok'), row('b', 'look')]);
+    assert.equal(two.headline, 'All 2 stacks are healthy');
+    assert.equal(two.sub, 'They run what Git asks for · updated just now');
+    assert.equal(two.empty, false);
+  });
+
+  test('headline: only parked stacks', () => {
+    const m = model([row('a', 'idle'), row('b', 'idle')]);
+    assert.equal(m.headline, 'No stack is deployed');
+    assert.equal(m.tone, 'muted');
+    assert.equal(m.sub, '2 parked or not deployed · updated just now');
+    assert.equal(m.empty, false);
+  });
+
+  test('empty: no row on a reachable host, even with a deploy, an orphan or stale rows', () => {
+    for (const rows of [[], [row('a', 'stale', { host: 'nas' })]]) {
+      const m = model(rows, {
+        orphans: [{ project: 'old', class: 'orphaned' }],
+        hosts: [HOME, peer('nas', { reachable: false })],
+        live: { deploying: true },
+      });
+      assert.equal(m.empty, true);
+      assert.equal(m.headline, '');
+      assert.equal(m.sub, '');
+      assert.deepEqual(m.groups, []);
+      assert.equal(m.hostsCard.title, '0 stacks on 2 hosts');
+    }
+  });
+
+  test('sub line: counts, changed, idle, hosts and time, in that order', () => {
+    const rows = [
+      row('a', 'need'),
+      row('b', 'wait'),
+      row('c', 'ok'),
+      row('d', 'changed'),
+      row('e', 'idle'),
+      row('f', 'stale', { host: 'nas' }),
+    ];
+    const m = model(rows, {
+      hosts: [HOME, peer('nas', { reachable: false }), peer('pi')],
+    });
+    assert.equal(
+      m.sub,
+      '1 waiting, 2 healthy · 1 changed on the host · 1 parked or not deployed · ' +
+        '2 of 3 hosts reachable · updated just now',
+    );
+  });
+
+  test('sub line: healthy but changed drops the “run” sentence', () => {
+    const m = model([row('a', 'changed'), row('b', 'ok')]);
+    assert.equal(m.sub, '1 changed on the host · updated just now');
+  });
+
+  test('sub line: not connected shows the time of the last message, or nothing', () => {
+    const off = model([row('a', 'wait')], { live: { connected: false } });
+    assert.equal(off.sub, '1 waiting, 0 healthy · as of 12:00');
+    const never = model([row('a', 'wait')], { live: { connected: false, asOfMs: 0 } });
+    assert.equal(never.sub, '1 waiting, 0 healthy');
+  });
+
+  test('a stale row is counted nowhere and listed nowhere', () => {
+    const m = model([row('a', 'ok'), row('b', 'stale', { host: 'nas' })], {
+      hosts: [HOME, peer('nas', { stale: true })],
+    });
+    assert.equal(m.headline, 'Your stack is healthy');
+    assert.equal(m.sub, 'It runs what Git asks for · 1 of 2 hosts reachable · updated just now');
+    assert.deepEqual(m.groups, []);
+    assert.equal(m.hostsCard.title, '1 stack on 2 hosts');
+  });
+
+  test('groups: order, membership, notes and empty ones left out', () => {
+    const m = model([
+      row('d', 'look'),
+      row('c', 'ok'),
+      row('b', 'wait'),
+      row('a', 'need'),
+      row('e', 'idle'),
+    ]);
+    assert.deepEqual(
+      m.groups.map((g) => [g.key, g.title, g.note, g.entries.map((e) => e.name)]),
+      [
+        ['need', 'Needs you', '', ['a']],
+        ['wait', 'Waiting', 'nothing is down', ['b']],
+        ['look', 'Worth a look', 'no hurry', ['d']],
+      ],
+    );
+    assert.deepEqual(
+      model([row('a', 'wait')]).groups.map((g) => g.key),
+      ['wait'],
+    );
+  });
+
+  test('entry: word, tone, sentence and tags come from the state and its story', () => {
+    const r = row('a', 'look');
+    const [e] = model([r]).groups[0].entries;
+    assert.equal(e.kind, 'stack');
+    assert.equal(e.host, 'nuc');
+    assert.equal(e.word, 'healthy');
+    assert.equal(e.tone, 'ok');
+    assert.equal(e.compare, 'same');
+    assert.equal(e.sentence, 'Healthy now, but skipper had to heal it 3 times in 7 days.');
+    assert.deepEqual(e.tags, [{ kind: 'healed', text: 'healed 3× in 7 d' }]);
+    assert.equal(e.roster, r.entry);
+  });
+
+  test('orphans: only class orphaned is listed, after the look rows, sorted by name', () => {
+    const orphans = [
+      { project: 'zz', class: 'orphaned' },
+      { project: 'other', class: 'unmanaged' },
+      { project: 'aa', class: 'orphaned' },
+    ];
+    const m = model([row('mm', 'look')], { orphans });
+    assert.deepEqual(
+      m.groups[0].entries.map((e) => e.name),
+      ['mm', 'aa', 'zz'],
+    );
+    assert.deepEqual(m.groups[0].entries[1], {
+      kind: 'orphan',
+      host: 'nuc',
+      name: 'aa',
+      word: 'not in Git',
+      tone: 'muted',
+      sentence: 'Runs on this host, but is not in Git.',
+      tags: [],
+      compare: '',
+      roster: null,
+      slot: m.groups[0].entries[1].slot,
+    });
+    assert.equal(h.nowModel([row('a', 'ok')], null, [HOME], LIVE, fmt).groups.length, 0);
+  });
+
+  test('inside a group: this host first, then host name, then stack name', () => {
+    const hosts = [HOME, peer('zeta'), peer('alpha')];
+    const m = model(
+      [
+        row('b', 'need', { host: 'zeta' }),
+        row('z', 'need', { host: 'alpha' }),
+        row('c', 'need'),
+        row('a', 'need', { host: 'zeta' }),
+        row('B', 'need'),
+      ],
+      { hosts },
+    );
+    assert.deepEqual(
+      m.groups[0].entries.map((e) => e.host + '/' + e.name),
+      ['nuc/B', 'nuc/c', 'alpha/z', 'zeta/a', 'zeta/b'],
+    );
+    const slots = h.assignHostColors(hosts.map((x) => x.name));
+    assert.equal(m.groups[0].entries[2].slot, slots.alpha);
+  });
+
+  test('hosts card title: one stack, one host, several hosts', () => {
+    assert.equal(model([row('a', 'ok')]).hostsCard.title, '1 stack');
+    assert.equal(model([row('a', 'ok'), row('b', 'idle')]).hostsCard.title, '2 stacks');
+    const hosts = [HOME, peer('nas'), peer('pi')];
+    assert.equal(model([row('a', 'ok')], { hosts }).hostsCard.title, '1 stack on 3 hosts');
+  });
+
+  test('hosts card line: all non-zero parts, one part, and none', () => {
+    const m = model(
+      [
+        row('a', 'need'),
+        row('b', 'wait'),
+        row('c', 'look'),
+        row('d', 'changed'),
+        row('e', 'idle'),
+        row('f', 'ok', { host: 'nas' }),
+      ],
+      { hosts: [HOME, peer('nas'), peer('pi')] },
+    );
+    assert.deepEqual(m.hostsCard.lines, [
+      {
+        host: 'nuc',
+        reachable: true,
+        text: '1 needs you · 1 waiting · 2 healthy · 1 not deployed · 1 changed on host',
+      },
+      { host: 'nas', reachable: true, text: '1 healthy' },
+      { host: 'pi', reachable: true, text: '' },
+    ]);
+    assert.equal(model([row('a', 'need'), row('b', 'need')]).hostsCard.lines[0].text, '2 need you');
+  });
+
+  test('hosts card: an unreachable or stale host says only when it was last known', () => {
+    const lastSeen = '2026-12-24T08:30:00Z';
+    const m = model([row('a', 'stale', { host: 'nas' }), row('b', 'ok')], {
+      hosts: [HOME, peer('nas', { reachable: false, lastSeen }), peer('pi', { stale: true })],
+    });
+    assert.deepEqual(m.hostsCard.lines.slice(1), [
+      { host: 'nas', reachable: false, text: 'last known 08:30' },
+      { host: 'pi', reachable: false, text: 'not reachable' },
+    ]);
+  });
+
+  test('a single host without a name is called “This host” on the card', () => {
+    const own = { ...row('a', 'ok'), host: '', self: true };
+    const m = model([own], { hosts: [{ ...HOME, name: '' }] });
+    assert.equal(m.hostsCard.lines[0].host, 'This host');
+  });
+});
+
+test('buildHostList carries a peer’s last_seen, and none for this host', () => {
+  const list = h.buildHostList(
+    { peers: [{ name: 'nas', last_seen: '2026-12-24T08:30:00Z' }, { name: 'pi' }] },
+    'nuc',
+  );
+  assert.deepEqual(
+    list.map((x) => x.lastSeen),
+    ['', '2026-12-24T08:30:00Z', ''],
+  );
 });

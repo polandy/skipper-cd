@@ -2624,7 +2624,8 @@ test('every empty state is a sentence, loading ends in …, no ASCII ellipsis or
       assert.doesNotMatch(line, banned, line);
     }
     if (e.kind === 'loading') assert.ok(e.text.endsWith('…'), e.text);
-    else if (e !== EMPTY_STATES.stacksNone) assert.ok(e.text.endsWith('.'), e.text); // a heading, not a sentence
+    else if (e !== EMPTY_STATES.stacksNone && e !== EMPTY_STATES.nowEmpty)
+      assert.ok(e.text.endsWith('.'), e.text); // a heading, not a sentence
     if (e.sub) assert.ok(e.sub.endsWith('.'), e.sub);
   }
 });
@@ -3286,5 +3287,125 @@ describe('push pieces', () => {
     assert.match(html, /data-chip="live" role="radio" aria-checked="true" tabindex="0"/);
     assert.match(html, /aria-label="Live, 1 entry"/);
     assert.match(r.answerChipsHTML({ all: 2 }, 'all'), /aria-label="All, 2 entries"/);
+  });
+});
+
+describe('the Now page renderers', () => {
+  const HOSTILE = '<img src=x onerror="a()">';
+  const ESCAPED = '&lt;img src=x onerror="a()"&gt;';
+  const entry = (over) => ({
+    kind: 'stack',
+    host: 'nas',
+    name: 'web',
+    word: 'healthy',
+    tone: 'ok',
+    sentence: 'Fine.',
+    tags: [],
+    compare: 'same',
+    roster: { name: 'web' },
+    slot: 2,
+    ...over,
+  });
+  const group = (entries, over) => ({
+    key: 'need',
+    title: 'Needs you',
+    note: '',
+    entries,
+    ...over,
+  });
+
+  test('nowHeadHTML: headline with tone and sub line, escaped; nothing for an empty model', () => {
+    const html = r.nowHeadHTML({ headline: HOSTILE, tone: 'bad', sub: HOSTILE });
+    assert.match(html, /<h2 [^>]*data-testid="now-headline" data-tone="bad">/);
+    assert.match(html, /data-testid="now-sub"/);
+    assert.equal(html.split(ESCAPED).length, 3);
+    assert.doesNotMatch(html, /<img/);
+    assert.equal(r.nowHeadHTML({ headline: '', tone: '', sub: '' }), '');
+  });
+
+  test('nowGroupHTML: eyebrow heading with title, count and note', () => {
+    const html = r.nowGroupHTML(group([entry(), entry()], { note: 'nothing is down' }), false);
+    assert.match(html, /data-testid="now-group" data-group="need"/);
+    assert.match(html, /<span class="eyebrow">Needs you<\/span>/);
+    assert.match(html, />2<\/span>/);
+    assert.match(html, />nothing is down<\/span>/);
+    assert.doesNotMatch(r.nowGroupHTML(group([entry()]), false), /now-group-note/);
+  });
+
+  test('nowGroupHTML: one button per stack with icon, name, badge and sentence', () => {
+    const html = r.nowGroupHTML(group([entry({ compare: 'different' })]), false);
+    assert.match(
+      html,
+      /<button type="button" class="now-entry" data-testid="now-entry" data-stack="web" data-host="nas" data-kind="stack">/,
+    );
+    assert.match(html, /data-testid="stack-icon"/);
+    assert.ok(
+      html.includes(r.rosterStateCellHTML({ word: 'healthy', tone: 'ok', compare: 'different' })),
+    );
+    assert.match(html, />Fine\.<\/span>/);
+    assert.doesNotMatch(html, /data-testid="stack-tag"|data-testid="held-chip"/);
+  });
+
+  test('nowGroupHTML: host tag only with several hosts', () => {
+    assert.doesNotMatch(r.nowGroupHTML(group([entry()]), false), /host-chip/);
+    assert.ok(r.nowGroupHTML(group([entry()]), true).includes(r.hostTagHTML('nas', 2)));
+  });
+
+  test('nowGroupHTML: tags are the Stacks row’s tag markup', () => {
+    const tags = [{ kind: 'healed', text: 'healed 2× in 7 d' }];
+    const roster = { name: 'web', healed_7d: 2 };
+    const html = r.nowGroupHTML(group([entry({ tags, roster })]), false);
+    assert.match(html, /data-testid="heal-count"/);
+    assert.match(html, /healed 2× in 7 d/);
+  });
+
+  test('nowGroupHTML: an orphan entry without tags or roster entry', () => {
+    const html = r.nowGroupHTML(
+      group([
+        entry({ kind: 'orphan', word: 'not in Git', tone: 'muted', roster: null, compare: '' }),
+      ]),
+      false,
+    );
+    assert.match(html, /data-kind="orphan"/);
+    assert.match(html, />not in Git<\/span>/);
+    assert.doesNotMatch(html, /state-mark/);
+  });
+
+  test('nowGroupHTML escapes a hostile stack, host and sentence', () => {
+    const html = r.nowGroupHTML(
+      group([entry({ name: HOSTILE, host: HOSTILE, sentence: HOSTILE })]),
+      true,
+    );
+    assert.doesNotMatch(html, /<img/);
+    assert.match(html, /data-stack="&lt;img src=x onerror=&quot;a\(\)&quot;&gt;"/);
+    assert.match(html, /data-host="&lt;img src=x onerror=&quot;a\(\)&quot;&gt;"/);
+  });
+
+  test('nowHostsCardHTML: title, one line per host, and the button', () => {
+    const html = r.nowHostsCardHTML({
+      title: '2 stacks on 2 hosts',
+      lines: [
+        { host: 'nuc', reachable: true, text: '2 healthy' },
+        { host: HOSTILE, reachable: false, text: HOSTILE },
+      ],
+    });
+    assert.match(html, />2 stacks on 2 hosts</);
+    assert.match(html, /host-dot up[\s\S]*nuc[\s\S]*2 healthy[\s\S]*host-dot stale/);
+    assert.doesNotMatch(html, /host-dot down|<img/);
+    assert.match(html, /<button type="button" class="btn"[^>]*data-testid="now-open-stacks">/);
+    assert.match(html, />Open the full list</);
+  });
+
+  test('nowEmptyHTML and nowLoadingHTML say their words', () => {
+    const empty = r.nowEmptyHTML();
+    assert.match(empty, /data-kind="none"/);
+    assert.match(empty, />skipper runs, but it has no stack yet</);
+    assert.match(
+      empty,
+      />It is connected and found no stack in the deploy repo\. A stack is a folder with a docker-compose\.yml in it\.</,
+    );
+    const loading = r.nowLoadingHTML();
+    assert.match(loading, /data-kind="loading"/);
+    assert.match(loading, />Loading the state of your stacks…</);
   });
 });
