@@ -1376,6 +1376,77 @@ function rolloutPanelHTML(stack, rollout) {
   );
 }
 
+// The Now page's pieces; the model is nowModel's.
+function nowHeadHTML(model) {
+  if (!model.headline) return '';
+  return (
+    `<h2 class="now-headline" data-testid="now-headline" data-tone="${model.tone}">${escapeHtml(model.headline)}</h2>` +
+    `<p class="now-sub" data-testid="now-sub">${escapeHtml(model.sub)}</p>`
+  );
+}
+
+function nowEntryHTML(e, multiHost) {
+  const tags = e.tags
+    .map(function (tag) {
+      return stateTagHTML(e.roster, tag);
+    })
+    .join('');
+  return (
+    `<button type="button" class="now-entry" data-testid="now-entry" data-stack="${escapeAttr(e.name)}" data-host="${escapeAttr(e.host)}" data-kind="${e.kind}">` +
+    stackIconHTML() +
+    `<span class="now-name">${escapeHtml(e.name)}</span>` +
+    (multiHost ? hostTagHTML(e.host, e.slot) : '') +
+    rosterStateCellHTML(e) +
+    `<span class="now-sentence">${escapeHtml(e.sentence)}</span>` +
+    tags +
+    '</button>'
+  );
+}
+
+function nowGroupHTML(group, multiHost) {
+  const note = group.note ? ` <span class="now-group-note">${escapeHtml(group.note)}</span>` : '';
+  const entries = group.entries
+    .map(function (e) {
+      return nowEntryHTML(e, multiHost);
+    })
+    .join('');
+  return (
+    `<section class="now-group" data-testid="now-group" data-group="${group.key}">` +
+    `<h3 class="now-group-head"><span class="eyebrow">${escapeHtml(group.title)}</span> <span class="now-group-count">${group.entries.length}</span>${note}</h3>` +
+    entries +
+    '</section>'
+  );
+}
+
+function nowHostsCardHTML(card) {
+  const lines = card.lines
+    .map(function (l) {
+      return (
+        '<div class="now-host">' +
+        `<span class="host-dot ${l.reachable ? 'up' : 'stale'}" aria-hidden="true"></span>` +
+        `<span class="now-host-name">${escapeHtml(l.host)}</span> ` +
+        `<span class="now-host-text">${escapeHtml(l.text)}</span>` +
+        '</div>'
+      );
+    })
+    .join('');
+  return (
+    '<section class="now-hosts">' +
+    `<h3 class="eyebrow">${escapeHtml(card.title)}</h3>` +
+    lines +
+    btnHTML('Open the full list', { attrs: ' data-testid="now-open-stacks"' }) +
+    '</section>'
+  );
+}
+
+function nowEmptyHTML() {
+  return emptyStateHTML('nowEmpty');
+}
+
+function nowLoadingHTML() {
+  return emptyStateHTML('nowLoading');
+}
+
 // The one button (K9): variant secondary (default), primary or ghost; tone warn; size sm marks a dense cluster.
 // o.attrs is a raw attribute string, already escaped by the caller; o.extra is trailing HTML; o.href renders a link.
 function btnHTML(label, opts) {
@@ -2081,5 +2152,10 @@ if (typeof module !== 'undefined' && module.exports) {
     tabPaneHTML,
     stackFactsHTML,
     rosterGroupHeadHTML,
+    nowHeadHTML,
+    nowGroupHTML,
+    nowHostsCardHTML,
+    nowEmptyHTML,
+    nowLoadingHTML,
   };
 }

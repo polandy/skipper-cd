@@ -532,6 +532,12 @@ const EMPTY_STATES = Object.freeze({
     sub: 'Every stack skipper finds in your deploy repo appears here, on every host, healthy or not.',
   },
   stacksLoading: { kind: 'loading', text: 'Loading the state of your stacks…' },
+  nowEmpty: {
+    kind: 'none',
+    text: 'skipper runs, but it has no stack yet',
+    sub: 'It is connected and found no stack in the deploy repo. A stack is a folder with a docker-compose.yml in it.',
+  },
+  nowLoading: { kind: 'loading', text: 'Loading the state of your stacks…' },
   queueNone: { kind: 'none', text: 'Nothing queued.', sub: 'Resumed deploys apply immediately.' },
   runNone: { kind: 'none', text: 'Nothing deploying.' },
   historyNone: {
@@ -2095,7 +2101,9 @@ function resolveRepoWebURL(peersSnap, selfHost, host, selfRepoWebURL) {
 }
 
 function buildHostList(peersSnap, selfHost) {
-  const out = [{ name: selfHost, url: '', self: true, reachable: true, stale: false }];
+  const out = [
+    { name: selfHost, url: '', self: true, reachable: true, stale: false, lastSeen: '' },
+  ];
   if (peersSnap) {
     (peersSnap.peers || []).forEach(function (p) {
       out.push({
@@ -2104,10 +2112,203 @@ function buildHostList(peersSnap, selfHost) {
         self: false,
         reachable: !!p.reachable,
         stale: !!p.stale,
+        lastSeen: p.last_seen || '',
       });
     });
   }
   return out;
+}
+
+// docs/dev/ui-design-concept.md "Now"; the key is the state category.
+const NOW_GROUPS = Object.freeze([
+  { key: 'need', title: 'Needs you', note: '' },
+  { key: 'wait', title: 'Waiting', note: 'nothing is down' },
+  { key: 'look', title: 'Worth a look', note: 'no hurry' },
+]);
+
+function nowCounts(rows) {
+  const of = function (cats) {
+    return rows.filter(function (r) {
+      return cats.indexOf(r.state.cat) !== -1;
+    }).length;
+  };
+  return {
+    need: of(['need']),
+    wait: of(['wait']),
+    ok: of(['ok', 'look']),
+    idle: of(['idle']),
+    changed: rows.filter(function (r) {
+      return r.state.compare === 'different';
+    }).length,
+  };
+}
+
+// [headline, tone], or null when there is nothing to say; the first match wins.
+function nowHeadline(n, deploying) {
+  if (n.need) return [n.need === 1 ? '1 stack needs you' : n.need + ' stacks need you', 'bad'];
+  if (deploying) return ['Nothing is broken, a deploy is running', 'accent'];
+  if (n.wait) {
+    const waits = n.wait === 1 ? '1 stack waits' : n.wait + ' stacks wait';
+    return ['Nothing is broken, ' + waits, 'warn'];
+  }
+  if (n.ok) {
+    return [n.ok === 1 ? 'Your stack is healthy' : 'All ' + n.ok + ' stacks are healthy', 'ok'];
+  }
+  if (n.idle) return ['No stack is deployed', 'muted'];
+  return null;
+}
+
+function nowHostLost(host) {
+  return !host.self && (!host.reachable || host.stale);
+}
+
+function nowSubLine(n, tone, hosts, live, fmt) {
+  const parts = [];
+  if (tone === 'ok') {
+    if (!n.changed) {
+      parts.push(n.ok === 1 ? 'It runs what Git asks for' : 'They run what Git asks for');
+    }
+  } else if (tone !== 'muted') {
+    parts.push(n.wait + ' waiting, ' + n.ok + ' healthy');
+  }
+  if (n.changed) parts.push(n.changed + ' changed on the host');
+  if (n.idle) parts.push(n.idle + ' parked or not deployed');
+  if (hosts.length > 1) {
+    const reachable = hosts.filter(function (h) {
+      return !nowHostLost(h);
+    }).length;
+    parts.push(reachable + ' of ' + hosts.length + ' hosts reachable');
+  }
+  if (live.connected) parts.push('updated just now');
+  else if (live.asOfMs) parts.push('as of ' + fmt.clock(live.asOfMs));
+  return parts.join(' · ');
+}
+
+// This host first, then by host name, then by stack name.
+function compareNowRows(a, b) {
+  return (
+    Number(b.self) - Number(a.self) ||
+    a.host.localeCompare(b.host) ||
+    compareStackNames(a.entry, b.entry)
+  );
+}
+
+function nowStackEntry(row, slots, fmt) {
+  return {
+    kind: 'stack',
+    host: row.host,
+    name: row.entry.name,
+    word: row.state.word,
+    tone: row.state.tone,
+    sentence: stackStory(row.input, row.state, fmt).sentence,
+    tags: row.state.tags,
+    compare: row.state.compare,
+    roster: row.entry,
+    slot: slots[row.host],
+  };
+}
+
+function nowOrphanEntries(orphans, self, slots) {
+  return (orphans || [])
+    .filter(function (o) {
+      return o.class === 'orphaned';
+    })
+    .map(function (o) {
+      return {
+        kind: 'orphan',
+        host: self,
+        name: o.project,
+        word: 'not in Git',
+        tone: 'muted',
+        sentence: 'Runs on this host, but is not in Git.',
+        tags: [],
+        compare: '',
+        roster: null,
+        slot: slots[self],
+      };
+    })
+    .sort(compareStackNames);
+}
+
+function nowGroups(rows, orphans, hosts, fmt) {
+  const slots = assignHostColors(
+    hosts.map(function (h) {
+      return h.name;
+    }),
+  );
+  return NOW_GROUPS.map(function (g) {
+    let entries = rows
+      .filter(function (r) {
+        return r.state.cat === g.key;
+      })
+      .sort(compareNowRows)
+      .map(function (r) {
+        return nowStackEntry(r, slots, fmt);
+      });
+    if (g.key === 'look') {
+      entries = entries.concat(nowOrphanEntries(orphans, hosts[0].name, slots));
+    }
+    return { key: g.key, title: g.title, note: g.note, entries: entries };
+  }).filter(function (g) {
+    return g.entries.length;
+  });
+}
+
+function nowHostLine(host, rows, fmt) {
+  const line = { host: host.name || 'This host', reachable: !nowHostLost(host), text: '' };
+  if (!line.reachable) {
+    line.text = host.lastSeen
+      ? 'last known ' + fmt.clock(Date.parse(host.lastSeen))
+      : 'not reachable';
+    return line;
+  }
+  const n = nowCounts(
+    rows.filter(function (r) {
+      return sameRosterHost(host, r);
+    }),
+  );
+  line.text = [
+    [n.need, n.need === 1 ? 'needs you' : 'need you'],
+    [n.wait, 'waiting'],
+    [n.ok, 'healthy'],
+    [n.idle, 'not deployed'],
+    [n.changed, 'changed on host'],
+  ]
+    .filter(function (p) {
+      return p[0];
+    })
+    .map(function (p) {
+      return p[0] + ' ' + p[1];
+    })
+    .join(' · ');
+  return line;
+}
+
+function nowHostsCard(rows, hosts, fmt) {
+  const stacks = rows.length === 1 ? '1 stack' : rows.length + ' stacks';
+  return {
+    title: hosts.length > 1 ? stacks + ' on ' + hosts.length + ' hosts' : stacks,
+    lines: hosts.map(function (h) {
+      return nowHostLine(h, rows, fmt);
+    }),
+  };
+}
+
+// rows: {host, self, entry, state, input}, input being stackState's; live: {connected, asOfMs, deploying}.
+function nowModel(rows, orphans, hosts, live, fmt) {
+  const known = rows.filter(function (r) {
+    return r.state.cat !== 'stale';
+  });
+  const counts = nowCounts(known);
+  const head = known.length ? nowHeadline(counts, live.deploying) : null;
+  return {
+    headline: head ? head[0] : '',
+    tone: head ? head[1] : '',
+    sub: head ? nowSubLine(counts, head[1], hosts, live, fmt) : '',
+    groups: head ? nowGroups(known, orphans, hosts, fmt) : [],
+    hostsCard: nowHostsCard(known, hosts, fmt),
+    empty: !known.length,
+  };
 }
 
 // What two log lines must share to be one folded line; time and id are left out.
@@ -3529,6 +3730,7 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveRepoWebURL,
     resolveUpdates,
     buildHostList,
+    nowModel,
     levelClass,
     logLineLevel,
     rowClass,
