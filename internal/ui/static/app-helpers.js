@@ -1347,6 +1347,12 @@ function clockTime(ms) {
   return two(d.getHours()) + ':' + two(d.getMinutes());
 }
 
+// The clock of a past moment, dated when it was not today.
+function seenTime(ms, nowMs) {
+  if (deployDayKey(ms) === deployDayKey(nowMs)) return clockTime(ms);
+  return dayMonth(new Date(ms), new Date(nowMs)) + ' ' + clockTime(ms);
+}
+
 // Resting on-demand containers report stopped; that is how the stack is meant to be.
 function stateHealth(health) {
   const status = health && health.status;
@@ -2217,7 +2223,7 @@ function nowSubLine(n, tone, hosts, live, fmt) {
     parts.push(reachable + ' of ' + hosts.length + ' hosts reachable');
   }
   if (live.connected) parts.push('updated just now');
-  else if (live.asOfMs) parts.push('as of ' + fmt.clock(live.asOfMs));
+  else if (live.asOfMs) parts.push('as of ' + fmt.seen(live.asOfMs));
   return parts.join(' · ');
 }
 
@@ -2295,7 +2301,7 @@ function nowHostLine(host, rows, fmt) {
   const line = { host: host.name || 'This host', reachable: !nowHostLost(host), text: '' };
   if (!line.reachable) {
     line.text = host.lastSeen
-      ? 'last known ' + fmt.clock(Date.parse(host.lastSeen))
+      ? 'last known ' + fmt.seen(Date.parse(host.lastSeen))
       : 'not reachable';
     return line;
   }
@@ -2638,6 +2644,11 @@ function deployDayLabel(ts, nowMs) {
   if (deployDayKey(ts) === deployDayKey(now.getTime())) return 'Today';
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if (deployDayKey(ts) === deployDayKey(yesterday.getTime())) return 'Yesterday';
+  return dayMonth(d, now);
+}
+
+// `17 Nov`, plus the year when it is not the current one.
+function dayMonth(d, now) {
   const base = d.getDate() + ' ' + DAY_MONTHS[d.getMonth()];
   return d.getFullYear() === now.getFullYear() ? base : base + ' ' + d.getFullYear();
 }
@@ -3757,6 +3768,7 @@ if (typeof module !== 'undefined' && module.exports) {
     STATE_CATS,
     COMPARE_WORDS,
     clockTime,
+    seenTime,
     stackState,
     stackStory,
     deviationServices,

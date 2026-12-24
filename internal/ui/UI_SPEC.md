@@ -552,15 +552,18 @@ autosync, orphans, peers, deploy), on a connection change and on the 30 s tick;
 an unchanged page is left alone. A focused control keeps the focus across a
 re-render (found by `data-testid`, `data-kind`, `data-host`, `data-stack`).
 While another view is up nothing is computed; switching to Now renders it.
-`connected` is the open event stream (`App.stream.isOpen()`), `as of <HH:MM>` is
-`App.state.lastStreamAt`, the time of the stream's last message.
+`connected` is the open event stream (`App.stream.isOpen()`), `as of <time>` is
+`App.state.lastStreamAt`, the time of the stream's last message. That time and a
+lost host's `last known <time>` read `HH:MM` for today and carry the date
+otherwise (`seenTime`; the [design concept](../../docs/dev/ui-design-concept.md)
+has the format).
 
 **States.** Before the first `stacks` snapshot the page says
 “Loading the state of your stacks…”. When the first connection fails, the
 [load error](#empty-and-loading-states) replaces that line. With no stack on any
 reachable host it shows the empty state, and below it the hosts card only if a
 peer exists. A lost connection keeps the last page; the sub line says
-`as of <HH:MM>`. All healthy: headline, sub line and hosts card, no group.
+`as of <time>`. All healthy: headline, sub line and hosts card, no group.
 
 **Taps.** A stack entry switches to Stacks and opens its detail, as a
 [deep link](#cross-view-stack-jump) does; a peer's entry opens that host's stack,

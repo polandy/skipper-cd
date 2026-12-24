@@ -2717,13 +2717,14 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK17 — A tap on a peer's entry opens that host's stack.** The hash names host and stack and the detail is open.
 - **UBK18 — The Hosts drawer does not filter the page.** With a peer deselected its entry and all host lines stay.
 - **UBK19 — No stack: the empty state.** `skipper runs, but it has no stack yet`, no headline, no hosts card.
-- **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport.
+- **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport, also once the sub line carries a date.
 - **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
 - **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle, and no search row.
 - **UBK23 — The lit header fits.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
 - **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
 - **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
-- **UBK26 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is not clipped at 1101 and 1200 px.
+- **UBK26 — A time from another day carries its date.** After skipper stops and a day passes the sub line ends `as of 23 Dec <HH:MM>`.
+- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is not clipped at 1101 and 1200 px.
 
 ## 5. Visual snapshot strategy
 
@@ -3618,7 +3619,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK23** | the lit header fits at every width | `ubk-now.spec.ts` |
 | **UBK24** | the desktop options popover on Now holds only the palette | `ubk-now.spec.ts` |
 | **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
-| **UBK26** | the first-run captions clip no wordmark | `ubk-now.spec.ts` |
+| **UBK26** | a time from another day carries its date | `ubk-now.spec.ts` |
+| **UBK27** | the first-run captions clip no wordmark | `ubk-now.spec.ts` |
 
 ### 6.3 Known gaps
 

@@ -3845,6 +3845,20 @@ describe('stackState', () => {
   });
 });
 
+test('seenTime is the clock alone for today', () => {
+  const now = new Date(2026, 11, 24, 23, 59).getTime();
+  assert.equal(h.seenTime(new Date(2026, 11, 24, 0, 0).getTime(), now), '00:00');
+  assert.equal(h.seenTime(new Date(2026, 11, 24, 8, 5).getTime(), now), '08:05');
+});
+
+test('seenTime adds the date for another day, and the year for another year', () => {
+  const now = new Date(2026, 11, 24, 0, 5).getTime();
+  assert.equal(h.seenTime(new Date(2026, 11, 23, 23, 59).getTime(), now), '23 Dec 23:59');
+  assert.equal(h.seenTime(new Date(2026, 11, 2, 8, 30).getTime(), now), '2 Dec 08:30');
+  assert.equal(h.seenTime(new Date(2026, 10, 24, 0, 5).getTime(), now), '24 Nov 00:05');
+  assert.equal(h.seenTime(new Date(2025, 11, 24, 8, 30).getTime(), now), '24 Dec 2025 08:30');
+});
+
 test('clockTime is two-digit hours and minutes in local time', () => {
   assert.equal(h.clockTime(new Date(2026, 0, 2, 3, 5).getTime()), '03:05');
   assert.equal(h.clockTime(new Date(2026, 0, 2, 23, 59).getTime()), '23:59');
@@ -5489,6 +5503,7 @@ describe('tabNeed', () => {
 describe('nowModel', () => {
   const fmt = {
     clock: (ms) => new Date(ms).toISOString().slice(11, 16),
+    seen: (ms) => `seen(${new Date(ms).toISOString().slice(0, 16)})`,
     ago: () => '1h ago',
   };
   const NOW = Date.parse('2026-12-24T12:00:00Z');
@@ -5702,7 +5717,7 @@ describe('nowModel', () => {
 
   test('sub line: not connected shows the time of the last message, or nothing', () => {
     const off = model([row('a', 'wait')], { live: { connected: false } });
-    assert.equal(off.sub, '1 waiting, 0 healthy · as of 12:00');
+    assert.equal(off.sub, '1 waiting, 0 healthy · as of seen(2026-12-24T12:00)');
     const never = model([row('a', 'wait')], { live: { connected: false, asOfMs: 0 } });
     assert.equal(never.sub, '1 waiting, 0 healthy');
   });
@@ -5835,7 +5850,7 @@ describe('nowModel', () => {
       hosts: [HOME, peer('nas', { reachable: false, lastSeen }), peer('pi', { stale: true })],
     });
     assert.deepEqual(m.hostsCard.lines.slice(1), [
-      { host: 'nas', reachable: false, text: 'last known 08:30' },
+      { host: 'nas', reachable: false, text: 'last known seen(2026-12-24T08:30)' },
       { host: 'pi', reachable: false, text: 'not reachable' },
     ]);
   });

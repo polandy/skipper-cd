@@ -97,6 +97,7 @@ test.describe('one healthy stack', () => {
   });
 
   test('UBK6: a lost connection keeps the page and says from when it is', async ({ page, skipper }) => {
+    await page.clock.install({ time: new Date(2026, 11, 23, 14, 5) });
     await page.goto(`${skipper.baseURL}/`);
     await expect(sub(page)).toHaveText(/updated just now$/);
 
@@ -104,6 +105,18 @@ test.describe('one healthy stack', () => {
 
     await expect(sub(page)).toHaveText(/ · as of \d\d:\d\d$/);
     await expect(headline(page)).toHaveText('Your stack is healthy');
+  });
+
+  test('UBK26: a page that lost its connection on another day adds the date', async ({ page, skipper }) => {
+    await page.clock.install({ time: new Date(2026, 11, 23, 14, 5) });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(sub(page)).toHaveText(/updated just now$/);
+    await skipper.stop();
+    await expect(sub(page)).toHaveText(/ · as of 14:\d\d$/);
+
+    await page.clock.fastForward('24:00:00');
+
+    await expect(sub(page)).toHaveText(/ · as of 23 Dec 14:\d\d$/);
   });
 
   test('UBK7: while another view is up the DOM is left alone, and switching back renders', async ({ page, skipper }) => {
@@ -371,8 +384,16 @@ test.describe('a long stack name', () => {
   ]) {
     test(`UBK20: nothing scrolls sideways at ${width}x${height} with a 40 character stack name`, async ({ page, skipper }) => {
       await page.setViewportSize({ width, height });
+      await page.clock.install({ time: new Date(2026, 11, 23, 14, 5) });
       await page.goto(`${skipper.baseURL}/`);
       await expect(entry(page, LONG_NAME)).toBeVisible();
+
+      expect(await overflow(page)).toEqual({ page: 0, past: [] });
+
+      await skipper.stop();
+      await expect(sub(page)).toHaveText(/ · as of 14:\d\d$/);
+      await page.clock.fastForward('24:00:00');
+      await expect(sub(page)).toHaveText(/ · as of 23 Dec 14:\d\d$/);
 
       expect(await overflow(page)).toEqual({ page: 0, past: [] });
     });
@@ -468,7 +489,7 @@ test.describe('every header control lit', () => {
   test.describe('on the first run', () => {
     test.use({ seedTourSeen: false });
 
-    test('UBK26: the wordmark is not clipped beside the tour captions', async ({ page, skipper }) => {
+    test('UBK27: the wordmark is not clipped beside the tour captions', async ({ page, skipper }) => {
       await lightHeader(page, skipper);
       await expect(page.getByTestId('header-tour')).toBeVisible();
       for (const width of [1101, 1200]) {

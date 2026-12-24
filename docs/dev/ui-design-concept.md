@@ -634,7 +634,7 @@ headline, sub line or group, not even an orphan.
 3. `<n> changed on the host`
 4. `<n> parked or not deployed`
 5. with more than one host, `<x> of <y> hosts reachable`
-6. `updated just now` while connected, else `as of <HH:MM>` of the stream's last
+6. `updated just now` while connected, else `as of <time>` of the stream's last
    message (left out when there was none)
 
 **Groups**, in this order, an empty one left out. Inside a group this host
@@ -655,8 +655,12 @@ as in a Stacks row, the sentence of [`stackStory`](#sentence-cost-and-next-step)
 name), then **Open the full list**. A line joins the non-zero parts
 `<n> need you` (`1 needs you`), `<n> waiting`, `<n> healthy`,
 `<n> health not known`, `<n> not deployed`, `<n> changed on host`. An unreachable or stale host says
-only `last known <HH:MM>`, or `not reachable` when it was never seen, without an
+only `last known <time>`, or `not reachable` when it was never seen, without an
 alarm colour.
+
+**Time** (both lines above): `<HH:MM>` when it was today, else with the date before
+it, `23 Dec 08:30`, and the year when it is not the current one,
+`31 Dec 2025 08:30`.
 
 **Empty**: “skipper runs, but it has no stack yet” / “It is connected and found
 no stack in the deploy repo. A stack is a folder with a docker-compose.yml in

@@ -16,6 +16,7 @@ module.exports = [
         PSEUDO_STACKS: 'readonly',
         buildHostList: 'readonly',
         clockTime: 'readonly',
+        seenTime: 'readonly',
         formatTime: 'readonly',
         nowModel: 'readonly',
         nowHeadHTML: 'readonly',
