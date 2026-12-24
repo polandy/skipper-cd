@@ -43,9 +43,15 @@ For every running project, matched by working_dir:
 | working_dir matches …                                   | class     |
 |---------------------------------------------------------|-----------|
 | an active discovered stack's project dir                | managed (normal row) |
-| a `disabled: true` stack's project dir                  | managed (hands-off) |
+| a dir of a disabled or entry-errored stack (below)      | managed (hands-off) |
 | under `stacks_base_dir`, or a dir recorded in state, with no matching stack | **orphaned** |
 | anything else                                           | unmanaged |
+
+A stack that is disabled or fails its entry checks is matched by every dir its
+containers may run in: `stacks_base_dir/<name>`, its configured
+`project_directory` (or `project_directory_base/<name>`) and the dir recorded in
+state, which covers an override changed or dropped since the last deploy. An
+active stack's recorded dir does not count: containers left there are orphaned.
 
 A stale state entry (recorded stack, no matching stack, nothing running) is a
 state-only orphan so the stale entry is visible. The reserved `_nixos`/`_config`
@@ -84,10 +90,6 @@ Detection answers *what is orphaned now*, not *when a stack left and which commi
 - New `internal/orphans` package: pure `Classify` + a `Detector` behind
   `command.Runner`. State grows a `project_dirs` map; the deployer exposes
   `CurrentProjectDirs()` alongside `CurrentStacks()`/`CurrentDisabledStacks()`.
-- A disabled stack with a `working_dir` override outside `stacks_base_dir` is
-  matched only via `stacks_base_dir/<name>` (the override is not exposed to the
-  disabled set); such a project could misclassify as orphaned. Acceptable v1
-  limitation — disabled stacks are hands-off.
 - Host-list mode (an explicit `stacks:` list) works too, but with `stacks_base_dir` often
   empty its `under-base` heuristic is inert; matching then rests on active dirs
   and recorded state. Orphan detection is most meaningful in discovery mode.
