@@ -169,6 +169,7 @@ type Deployer struct {
 	configErrors   *configErrorLog // entry-level config errors already reported, so an unchanged one stays quiet (ADR-0055)
 	// projectDirErrors is its own log: configErrors is cleared against a stack-error set this phase runs before.
 	projectDirErrors *configErrorLog
+	pendingDirty     bool // the pending records changed since they were last saved
 
 	// Read/written from any goroutine without holding mu.
 	nextEventID       atomic.Int64
@@ -185,6 +186,7 @@ type Deployer struct {
 	baselinesNow      atomic.Pointer[map[string]Baseline]          // recorded stack→applied services
 	lastRun           atomic.Pointer[RunResult]                    // nil until a run ended
 	heldNow           atomic.Pointer[map[string]HeldStack]         // stacks whose change is held (ADR-0062), for the roster and the retry endpoint
+	pendingNow        atomic.Pointer[map[string]PendingChange]     // changes in Git and not applied (ADR-0080)
 
 	retryMu       sync.Mutex
 	retryRequests map[string]bool // held stacks an operator asked to retry, consumed by the next run
@@ -240,6 +242,7 @@ func New(cfg Config) *Deployer {
 		projectDirErrors:       newConfigErrorLog(),
 	}
 	d.nextEventID.Store(cfg.StartEventID)
+	d.loadPending()
 
 	// Seed the tracked-file view from state so the roster is right before the first run completes, even if the sync fails.
 	if state, err := loadPersistedDeployState(stateDir, cfg.RepoDir); err != nil {
@@ -668,6 +671,7 @@ func (d *Deployer) finishRun(state *persistedState, head string) {
 	d.publishBaselines(state)
 
 	d.publishHeld(state)
+	d.savePending()
 
 	// Queue depth may have changed this run.
 	if d.postRunHook != nil {

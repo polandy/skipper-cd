@@ -50,6 +50,10 @@ NixOS rebuild state (when [configured](nixos.md#nixos-rebuild)) is tracked under
 
 A transient top-level key `nixos_rebuild_in_flight` may appear while a rebuild is running: it lists the changed nix files (or only `@system-drv` when the system changed without a nix-file change) and is written just before a rebuild whose `switch-to-configuration` may restart skipper-cd. If the switch restarts skipper mid-rebuild, the marker survives and the next startup reconciles it into a `_nixos` success (the rebuild finished in its transient unit). It is cleared as soon as the rebuild's outcome is recorded, so it is normally absent.
 
+## Pending changes
+
+`pending.yaml` in the same directory (written atomically, readable by skipper's user only) holds one record per stack whose change is in Git and not applied: why it waits (`paused`, `blocked`, `waiting`, `held` or `retrying`), its newest commit, the deployed commit it compares with, since when, the image changes, the changed files, the commits and the diff, with secrets masked. It is rewritten at the end of a run that changed it. A missing or corrupt file is harmless: skipper logs a warning and the next runs record the waiting changes again.
+
 ## Health-watch state
 
 When the [health watch](configuration.md#health-watch) is enabled, it keeps its own file `healthwatch.yaml` in the same directory (also written atomically): per stack, the last successful deploy (`commit`, `at`) and, per service, the last 10 accepted status phases — each with the status, when it began (`since`, second-granular UTC), and the newest commit that had touched the stack at that time. This is what lets a restart resume transition detection without re-alerting known failures. A missing or corrupt `healthwatch.yaml` is a clean slate: the next poll re-baselines silently, no alerts fire.

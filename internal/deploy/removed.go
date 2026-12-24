@@ -26,6 +26,7 @@ func (d *Deployer) announceRemovedStacks(ctx context.Context, cfg *config.Config
 		}
 		return
 	}
+	d.prunePending(cfg.Stacks)
 
 	for _, name := range tracked {
 		if known[name] {

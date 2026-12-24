@@ -298,7 +298,7 @@ func TestCollectDiffs_ReturnsDiffs(t *testing.T) {
 	}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
 
-	diffs := d.collectDiffs(context.Background(), []string{"/repo/docker-compose.yml"}, "old-sha", nil)
+	diffs, _ := d.collectDiffs(context.Background(), []string{"/repo/docker-compose.yml"}, "old-sha", nil)
 
 	if diffs == nil {
 		t.Fatal("expected diffs to be returned")
@@ -337,7 +337,7 @@ func TestCollectDiffs_LoggedDiffMatchesTheStoredOne(t *testing.T) {
 
 	var stored map[string]string
 	out := captureLogAt(t, slog.LevelInfo, func(t *testing.T) {
-		stored = d.collectDiffs(context.Background(), []string{"/repo/big.yml"}, "old-sha", nil)
+		stored, _ = d.collectDiffs(context.Background(), []string{"/repo/big.yml"}, "old-sha", nil)
 	})
 
 	// Both end at the cap, so a huge file cannot flood the journal.
@@ -359,7 +359,7 @@ func TestCollectDiffs_MasksEnvFileValues(t *testing.T) {
 
 	var diffs map[string]string
 	out := captureLogAt(t, slog.LevelInfo, func(t *testing.T) {
-		diffs = d.collectDiffs(context.Background(), []string{"/repo/app.env", "/repo/docker-compose.yml"}, "old-sha",
+		diffs, _ = d.collectDiffs(context.Background(), []string{"/repo/app.env", "/repo/docker-compose.yml"}, "old-sha",
 			map[string]bool{"/repo/app.env": true})
 	})
 
@@ -382,7 +382,7 @@ func TestCollectDiffs_MasksInlineComposeSecrets(t *testing.T) {
 
 	var diffs map[string]string
 	out := captureLogAt(t, slog.LevelInfo, func(t *testing.T) {
-		diffs = d.collectDiffs(context.Background(), []string{"/repo/docker-compose.yml"}, "old-sha", nil)
+		diffs, _ = d.collectDiffs(context.Background(), []string{"/repo/docker-compose.yml"}, "old-sha", nil)
 	})
 
 	want := "-      - DB_PASSWORD=***\n+      - DB_PASSWORD=***\n     image: app:1\n"
@@ -403,7 +403,7 @@ func TestCollectDiffs_MasksAHunkDeepInsideASecret(t *testing.T) {
 	}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
 
-	diffs := d.collectDiffs(context.Background(), []string{path}, "old-sha", nil)
+	diffs, _ := d.collectDiffs(context.Background(), []string{path}, "old-sha", nil)
 
 	if got, want := diffs[path], "@@ -4,2 +4,2 @@\n-    ***\n+    ***\n   image: app:1\n"; got != want {
 		t.Errorf("stored diff = %q, want %q", got, want)
@@ -412,7 +412,7 @@ func TestCollectDiffs_MasksAHunkDeepInsideASecret(t *testing.T) {
 
 func TestCollectDiffs_NilWithoutCommitReader(t *testing.T) {
 	d := New(Config{Runner: &recordingRunner{}, StateDir: t.TempDir()})
-	diffs := d.collectDiffs(context.Background(), []string{"file.yml"}, "old-sha", nil)
+	diffs, _ := d.collectDiffs(context.Background(), []string{"file.yml"}, "old-sha", nil)
 	if diffs != nil {
 		t.Error("expected nil diffs without commit reader")
 	}
@@ -421,7 +421,7 @@ func TestCollectDiffs_NilWithoutCommitReader(t *testing.T) {
 func TestCollectDiffs_NilWithEmptyCommit(t *testing.T) {
 	cr := &fakeCommitReader{diffs: map[string]string{}}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, StateDir: t.TempDir()})
-	diffs := d.collectDiffs(context.Background(), []string{"file.yml"}, "", nil)
+	diffs, _ := d.collectDiffs(context.Background(), []string{"file.yml"}, "", nil)
 	if diffs != nil {
 		t.Error("expected nil diffs with empty last deployed commit")
 	}
@@ -434,7 +434,7 @@ func TestCollectDiffs_TruncatesLargeDiff(t *testing.T) {
 	}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
 
-	diffs := d.collectDiffs(context.Background(), []string{"/repo/big.yml"}, "old-sha", nil)
+	diffs, _ := d.collectDiffs(context.Background(), []string{"/repo/big.yml"}, "old-sha", nil)
 
 	if diffs == nil {
 		t.Fatal("expected diffs")
@@ -453,7 +453,7 @@ func TestCollectDiffs_SkipsFilesOutsideRepo(t *testing.T) {
 	}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
 
-	diffs := d.collectDiffs(context.Background(), []string{"/other/file.yml"}, "old-sha", nil)
+	diffs, _ := d.collectDiffs(context.Background(), []string{"/other/file.yml"}, "old-sha", nil)
 	if diffs != nil {
 		t.Error("expected nil for files outside repo")
 	}
@@ -469,7 +469,7 @@ func TestCollectCommits_ReturnsCommits(t *testing.T) {
 	}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
 
-	commits := d.collectCommits(context.Background(), []string{"/repo/docker-compose.yml"}, "old-sha")
+	commits, _ := d.collectCommits(context.Background(), []string{"/repo/docker-compose.yml"}, "old-sha")
 
 	if len(commits) != 1 || commits[0].SHA != "def456" {
 		t.Fatalf("expected the def456 commit, got %+v", commits)
@@ -478,7 +478,7 @@ func TestCollectCommits_ReturnsCommits(t *testing.T) {
 
 func TestCollectCommits_NilWithoutCommitReader(t *testing.T) {
 	d := New(Config{Runner: &recordingRunner{}, StateDir: t.TempDir()})
-	if commits := d.collectCommits(context.Background(), []string{"file.yml"}, "old-sha"); commits != nil {
+	if commits, _ := d.collectCommits(context.Background(), []string{"file.yml"}, "old-sha"); commits != nil {
 		t.Error("expected nil commits without commit reader")
 	}
 }
@@ -486,7 +486,7 @@ func TestCollectCommits_NilWithoutCommitReader(t *testing.T) {
 func TestCollectCommits_NilWithEmptyCommit(t *testing.T) {
 	cr := &fakeCommitReader{commits: map[string][]events.CommitInfo{}}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, StateDir: t.TempDir()})
-	if commits := d.collectCommits(context.Background(), []string{"file.yml"}, ""); commits != nil {
+	if commits, _ := d.collectCommits(context.Background(), []string{"file.yml"}, ""); commits != nil {
 		t.Error("expected nil commits with empty last deployed commit")
 	}
 }
@@ -498,7 +498,7 @@ func TestCollectCommits_SkipsFilesOutsideRepo(t *testing.T) {
 		},
 	}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
-	if commits := d.collectCommits(context.Background(), []string{"/other/file.yml"}, "old-sha"); commits != nil {
+	if commits, _ := d.collectCommits(context.Background(), []string{"/other/file.yml"}, "old-sha"); commits != nil {
 		t.Error("expected nil for files outside repo")
 	}
 }
@@ -506,7 +506,7 @@ func TestCollectCommits_SkipsFilesOutsideRepo(t *testing.T) {
 func TestCollectCommits_NilOnReaderError(t *testing.T) {
 	cr := &fakeCommitReader{commitErr: context.DeadlineExceeded}
 	d := New(Config{Runner: &recordingRunner{}, CommitReader: cr, RepoDir: "/repo", StateDir: t.TempDir()})
-	if commits := d.collectCommits(context.Background(), []string{"/repo/file.yml"}, "old-sha"); commits != nil {
+	if commits, _ := d.collectCommits(context.Background(), []string{"/repo/file.yml"}, "old-sha"); commits != nil {
 		t.Error("expected nil commits when the reader errors (deploy must not fail over metadata)")
 	}
 }
