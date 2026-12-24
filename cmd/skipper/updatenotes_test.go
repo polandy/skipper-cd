@@ -173,6 +173,23 @@ func TestRefuseOtherHost_RefusesRedirectsElsewhereAndLoops(t *testing.T) {
 	}
 }
 
+func TestReleaseNotesHTTPClient_TimesOutAndRefusesOtherHosts(t *testing.T) {
+	client := newReleaseNotesHTTPClient()
+
+	if client.Timeout != 15*time.Second {
+		t.Errorf("timeout = %s, want 15s", client.Timeout)
+	}
+	first := httptest.NewRequest(http.MethodGet, "https://api.github.com/a", nil)
+	other := httptest.NewRequest(http.MethodGet, "https://evil.example/b", nil)
+	if client.CheckRedirect == nil {
+		t.Fatal("no redirect check")
+	}
+	err := client.CheckRedirect(other, []*http.Request{first})
+	if err == nil || err.Error() != "redirect from api.github.com to another host evil.example refused" {
+		t.Errorf("redirect: err = %v", err)
+	}
+}
+
 func TestBuildUpdateNotes_NilWithTheCheckOff(t *testing.T) {
 	off := 0
 	cfg := &config.Config{UpdateCheck: &config.UpdateCheck{IntervalSeconds: &off}}
