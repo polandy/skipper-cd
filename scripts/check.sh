@@ -73,7 +73,7 @@ run_checks() {
 	else
 		echo 'skip ui (no UI file changed)'
 	fi
-	echo 'CI only: golangci-lint, govulncheck, go test -race, vendor-check, lint-workflows, nix flake check, e2e, e2e-ui, pixel compare, check-baselines, ui-preview-smoke, docker-build, docs, check-pr'
+	echo 'CI only: golangci-lint, govulncheck, CodeQL (Analyze), go test -race, vendor-check, lint-workflows, nix flake check, e2e, e2e-ui, pixel compare, check-baselines, ui-preview-smoke, docker-build, docs, check-pr'
 	return "$failed"
 }
 
