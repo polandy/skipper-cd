@@ -2127,20 +2127,43 @@ const NOW_GROUPS = Object.freeze([
 ]);
 
 function nowCounts(rows) {
-  const of = function (cats) {
+  const count = function (test) {
     return rows.filter(function (r) {
-      return cats.indexOf(r.state.cat) !== -1;
+      return test(r.state);
     }).length;
   };
-  return {
-    need: of(['need']),
-    wait: of(['wait']),
-    ok: of(['ok', 'look']),
-    idle: of(['idle']),
-    changed: rows.filter(function (r) {
-      return r.state.compare === 'different';
-    }).length,
+  const inCats = function (cats) {
+    return function (state) {
+      return cats.indexOf(state.cat) !== -1;
+    };
   };
+  const isOk = inCats(['ok', 'look']);
+  return {
+    need: count(inCats(['need'])),
+    wait: count(inCats(['wait'])),
+    ok: count(function (s) {
+      return isOk(s) && s.word === 'healthy';
+    }),
+    unknown: count(function (s) {
+      return isOk(s) && s.word === 'deployed';
+    }),
+    unapplied: count(function (s) {
+      return isOk(s) && s.compare !== 'same';
+    }),
+    idle: count(inCats(['idle'])),
+    changed: count(function (s) {
+      return s.compare === 'different';
+    }),
+  };
+}
+
+// A retry or the running deploy's queue does not make a stack without a healthy container wait.
+function nowRow(row) {
+  const word = row.state.word;
+  const waits = word === 'retrying' || (word === 'waiting' && !!row.entry.last_status);
+  const health = waits && stateHealth(row.input.health);
+  if (health !== HEALTH.STOPPED && health !== HEALTH.UNHEALTHY) return row;
+  return { ...row, state: { ...row.state, cat: 'need' } };
 }
 
 // [headline, tone], or null when there is nothing to say; the first match wins.
@@ -2151,6 +2174,7 @@ function nowHeadline(n, deploying) {
     const waits = n.wait === 1 ? '1 stack waits' : n.wait + ' stacks wait';
     return ['Nothing is broken, ' + waits, 'warn'];
   }
+  if (n.unknown) return ['Nothing needs you', 'muted'];
   if (n.ok) {
     return [n.ok === 1 ? 'Your stack is healthy' : 'All ' + n.ok + ' stacks are healthy', 'ok'];
   }
@@ -2165,12 +2189,15 @@ function nowHostLost(host) {
 function nowSubLine(n, tone, hosts, live, fmt) {
   const parts = [];
   if (tone === 'ok') {
-    if (!n.changed) {
+    if (!n.changed && !n.unapplied) {
       parts.push(n.ok === 1 ? 'It runs what Git asks for' : 'They run what Git asks for');
     }
   } else if (tone !== 'muted') {
     parts.push(n.wait + ' waiting, ' + n.ok + ' healthy');
+  } else if (n.ok) {
+    parts.push(n.ok + ' healthy');
   }
+  if (n.unknown) parts.push(n.unknown + ' health not known');
   if (n.changed) parts.push(n.changed + ' changed on the host');
   if (n.idle) parts.push(n.idle + ' parked or not deployed');
   if (hosts.length > 1) {
@@ -2271,6 +2298,7 @@ function nowHostLine(host, rows, fmt) {
     [n.need, n.need === 1 ? 'needs you' : 'need you'],
     [n.wait, 'waiting'],
     [n.ok, 'healthy'],
+    [n.unknown, 'health not known'],
     [n.idle, 'not deployed'],
     [n.changed, 'changed on host'],
   ]
@@ -2296,9 +2324,11 @@ function nowHostsCard(rows, hosts, fmt) {
 
 // rows: {host, self, entry, state, input}, input being stackState's; live: {connected, asOfMs, deploying}.
 function nowModel(rows, orphans, hosts, live, fmt) {
-  const known = rows.filter(function (r) {
-    return r.state.cat !== 'stale';
-  });
+  const known = rows
+    .filter(function (r) {
+      return r.state.cat !== 'stale';
+    })
+    .map(nowRow);
   const counts = nowCounts(known);
   const head = known.length ? nowHeadline(counts, live.deploying) : null;
   return {
