@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.43.0](https://github.com/polandy/skipper-cd/compare/v0.42.0...v0.43.0) (2026-12-24)
+
+
+### Features
+
+* **api:** GET /api/v1/stacks/{stack}/pending returns the change a stack waits for ([#656](https://github.com/polandy/skipper-cd/issues/656)) ([aca4a41](https://github.com/polandy/skipper-cd/commit/aca4a418ba4b440f4e52b5f498ab3e915b548974))
+* **api:** serve what each update needs and carry its word in the stacks state ([#671](https://github.com/polandy/skipper-cd/issues/671)) ([21f9413](https://github.com/polandy/skipper-cd/commit/21f94138d37e76a6482b4f49953fa8fe9a882513))
+* **config:** cap the update check below a version per service ([#638](https://github.com/polandy/skipper-cd/issues/638)) ([9b09749](https://github.com/polandy/skipper-cd/commit/9b0974980ae730fb7a1aa606e2b81961a93cd2c4))
+* **config:** ignore single update tags per service ([#633](https://github.com/polandy/skipper-cd/issues/633)) ([2d32d1e](https://github.com/polandy/skipper-cd/commit/2d32d1e7618452e329e1a1c8a9cc978de132f9ba))
+* **config:** the update_notes section and a release_notes address per service ([#647](https://github.com/polandy/skipper-cd/issues/647)) ([81ecd22](https://github.com/polandy/skipper-cd/commit/81ecd22233471e4750b1b95e61b24bbf9b75c42f))
+* **deploy:** keep the change a stack is waiting for, with its diff ([#634](https://github.com/polandy/skipper-cd/issues/634)) ([ec0df6d](https://github.com/polandy/skipper-cd/commit/ec0df6d8d97716ca36a7822722aa6ca2517aa762))
+* **events:** a deploy event names its run and the pushed head ([#659](https://github.com/polandy/skipper-cd/issues/659)) ([928d3a2](https://github.com/polandy/skipper-cd/commit/928d3a217c5bcda831ad8ad757d8adfdca3476b5))
+* **notify:** a message links to the affected stack in the UI ([#654](https://github.com/polandy/skipper-cd/issues/654)) ([b587958](https://github.com/polandy/skipper-cd/commit/b587958615e9359825c60c49e12acca4b1fdb049))
+* **notify:** one message when a stack was changed on the host ([#657](https://github.com/polandy/skipper-cd/issues/657)) ([6879318](https://github.com/polandy/skipper-cd/commit/68793181ac97d9c3fa47f96c4df9be104da3861c))
+* **notify:** release-notes link from the image's source label ([#640](https://github.com/polandy/skipper-cd/issues/640)) ([a54c0bd](https://github.com/polandy/skipper-cd/commit/a54c0bd2ecb146bc21762da68283ad087b84477f))
+* **relnotes:** list the releases between two versions from a GitHub repository ([#660](https://github.com/polandy/skipper-cd/issues/660)) ([bc5bfc1](https://github.com/polandy/skipper-cd/commit/bc5bfc1c40d745e603e69f6f4d9ac1fd3517cce8))
+* **relnotes:** read releases from GitLab, Gitea and Forgejo, and from a page per version ([#664](https://github.com/polandy/skipper-cd/issues/664)) ([8a3640a](https://github.com/polandy/skipper-cd/commit/8a3640a285f72fd2e5406c7ce8c1b49ef142df39))
+* **ui:** a Stacks row says its state in one word and, in trouble, in one sentence ([#642](https://github.com/polandy/skipper-cd/issues/642)) ([013370a](https://github.com/polandy/skipper-cd/commit/013370a77e06a35485c975ec9db68ed6da9eea7d))
+* **ui:** every stack state has a sentence, a cost and a next step ([#635](https://github.com/polandy/skipper-cd/issues/635)) ([0d14225](https://github.com/polandy/skipper-cd/commit/0d142252b5ea8aa0ef12f3e8fc88060a495b912b))
+* **ui:** Now is the start page ([#672](https://github.com/polandy/skipper-cd/issues/672)) ([147b538](https://github.com/polandy/skipper-cd/commit/147b538bd980e1e2975e1e8688fffa3b7543ed55))
+* **ui:** projects that run outside Git and the empty states are part of the one Stacks list ([#662](https://github.com/polandy/skipper-cd/issues/662)) ([07cc93a](https://github.com/polandy/skipper-cd/commit/07cc93a13b0ceec5adeaaa315008d951726c07a4))
+* **ui:** Stacks groups by state, by host or not at all ([#646](https://github.com/polandy/skipper-cd/issues/646)) ([c09e418](https://github.com/polandy/skipper-cd/commit/c09e41895a6c1cb9c1d1f247b6eb1475ee618a7e))
+* **ui:** Stacks groups fold, and the chip Last known joins the filter ([#653](https://github.com/polandy/skipper-cd/issues/653)) ([c4ccd26](https://github.com/polandy/skipper-cd/commit/c4ccd265ceb5f77a758fe2ebfb2b6af78828d13e))
+* **ui:** Stacks is a seven-column table on a desktop and a two-line list on a phone ([#644](https://github.com/polandy/skipper-cd/issues/644)) ([cbe8aac](https://github.com/polandy/skipper-cd/commit/cbe8aac054f1ffc05dad4de49902610a7057e193))
+* **ui:** the model and the piece for "Git and running", version against version ([#641](https://github.com/polandy/skipper-cd/issues/641)) ([6acd5bb](https://github.com/polandy/skipper-cd/commit/6acd5bb88ceea4fa207178451d58967fb1a3cd94))
+* **ui:** the model and the pieces of the Now page ([#666](https://github.com/polandy/skipper-cd/issues/666)) ([7455493](https://github.com/polandy/skipper-cd/commit/7455493dde4835970d35a7ebaec09a52aa0f77db))
+* **ui:** the model and the pieces of the Updates view ([#658](https://github.com/polandy/skipper-cd/issues/658)) ([f8f20b5](https://github.com/polandy/skipper-cd/commit/f8f20b55e9887a6ef26351c9c9062332ed31a918))
+* **ui:** the model and the pieces that say what an update needs ([#678](https://github.com/polandy/skipper-cd/issues/678)) ([05aabbc](https://github.com/polandy/skipper-cd/commit/05aabbc76bd737db9f9287a39c810d5c526162e7))
+* **ui:** the model that turns deploy events into pushes with one answer each ([#661](https://github.com/polandy/skipper-cd/issues/661)) ([b3af8ec](https://github.com/polandy/skipper-cd/commit/b3af8ecc6aa1874874ee38cf5ef01245c90d9d3e))
+* **updatenotes:** build and keep one record per available update ([#667](https://github.com/polandy/skipper-cd/issues/667)) ([1b36d6f](https://github.com/polandy/skipper-cd/commit/1b36d6fc48d78bbc9a80704a157bdcdefbc761cd))
+* **updatenotes:** extract steps from release notes with a model and keep only what the notes prove ([#675](https://github.com/polandy/skipper-cd/issues/675)) ([296c365](https://github.com/polandy/skipper-cd/commit/296c3656062343a124d0815a5196818756e27624))
+* **updatenotes:** find upgrade words and the stack's own names in release notes ([#663](https://github.com/polandy/skipper-cd/issues/663)) ([a53c166](https://github.com/polandy/skipper-cd/commit/a53c16616be4c6bde7e46828fc6b53179401935e))
+* **updatenotes:** say what an update needs by skipper's own rules ([#655](https://github.com/polandy/skipper-cd/issues/655)) ([4dd6b75](https://github.com/polandy/skipper-cd/commit/4dd6b758497d91be56e710cd0cd8b227d5a8767b))
+
+
+### Bug Fixes
+
+* **ci:** run the UI steps of the local gate for a rename out of a UI directory ([#645](https://github.com/polandy/skipper-cd/issues/645)) ([e0d5769](https://github.com/polandy/skipper-cd/commit/e0d576914d8a0433c5e647a044c6421a83820998))
+* **deploy:** roll the whole stack back, override files included ([#670](https://github.com/polandy/skipper-cd/issues/670)) ([1c535dd](https://github.com/polandy/skipper-cd/commit/1c535dd7d27d90c9502e7f1a3ef769fb0e14a705))
+* **orphans:** count an inactive stack's project dirs as managed ([#676](https://github.com/polandy/skipper-cd/issues/676)) ([bae9805](https://github.com/polandy/skipper-cd/commit/bae980571eedf87789f9c7c8539a9f59c63f1986))
+* **ui:** date a last known or as of time from another day ([#677](https://github.com/polandy/skipper-cd/issues/677)) ([e7e5865](https://github.com/polandy/skipper-cd/commit/e7e586519bd8838853b3aec941d846ef309f1490))
+* **ui:** keep the peer rows when a peers poll changes nothing ([#669](https://github.com/polandy/skipper-cd/issues/669)) ([29582c7](https://github.com/polandy/skipper-cd/commit/29582c7bc3999a61e58cebec0aceca2236b24374))
+* **ui:** UBI2's tablet row matches its pixel baseline again ([#648](https://github.com/polandy/skipper-cd/issues/648)) ([a572900](https://github.com/polandy/skipper-cd/commit/a572900ab4baaa5cf6d4e8bb819a0245278acece))
+* **updatecheck:** check for a rebuild when the tag list is too long to read ([#668](https://github.com/polandy/skipper-cd/issues/668)) ([5b103be](https://github.com/polandy/skipper-cd/commit/5b103be6bf650fa0a18ca6fee9ad3ab79badc9b8))
+
 ## [0.42.0](https://github.com/polandy/skipper-cd/compare/v0.41.0...v0.42.0) (2026-12-23)
 
 
