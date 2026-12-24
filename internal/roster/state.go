@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
+	"github.com/polandy/skipper-cd/internal/updatenotes"
 )
 
 // State is the `stacks` SSE snapshot: the parked names (discovery mode) and the full roster.
@@ -20,6 +21,8 @@ type State struct {
 	RepoWebURL string `json:"repo_web_url,omitempty"`
 	// Updates is the latest update check (ADR-0054); nil until one has run.
 	Updates *updatecheck.Snapshot `json:"updates,omitempty"`
+	// UpdateNotes is one line per update; nil without the update check.
+	UpdateNotes *updatenotes.Summary `json:"update_notes,omitempty"`
 	// Incidents24h lists bad records of the last 24 h; the client re-filters on its own clock so the count ages out.
 	Incidents24h []OutcomeRef `json:"incidents_24h,omitempty"`
 }
@@ -37,9 +40,11 @@ const (
 	healWindow = 7 * 24 * time.Hour
 )
 
-// BuildState assembles the `stacks` snapshot; updates is nil while no check has run.
-func BuildState(stacks []config.Stack, disabled []string, auditLog *audit.Log, tracked map[string][]string, repo RepoRef, updates *updatecheck.Snapshot) State {
-	return buildState(stacks, disabled, auditLog, tracked, repo, updates, time.Now())
+// BuildState assembles the `stacks` snapshot; updates is nil while no check has run, notes without records or model.
+func BuildState(stacks []config.Stack, disabled []string, auditLog *audit.Log, tracked map[string][]string, repo RepoRef, updates *updatecheck.Snapshot, notes *updatenotes.Summary) State {
+	s := buildState(stacks, disabled, auditLog, tracked, repo, updates, time.Now())
+	s.UpdateNotes = notes
+	return s
 }
 
 // buildState is BuildState with an injected clock for the incident and heal windows.

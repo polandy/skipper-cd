@@ -161,7 +161,7 @@ func buildHealthWatch(ctx context.Context, cfg *config.Config, stateDir string, 
 }
 
 // buildUpdateCheck constructs the read-only registry update checker (ADR-0054); nil when its interval is 0.
-func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef, onChange func()) (*updatecheck.Checker, error) {
+func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef, onChange func(), notes *updateNotes) (*updatecheck.Checker, error) {
 	interval := cfg.UpdateCheckInterval()
 	if interval <= 0 {
 		return nil, nil
@@ -185,6 +185,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 		Outputter: command.NewShellRunner(timeout),
 		Running:   func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
 		Include: func(name string) bool {
+			notes.noteBlind()
 			stacks := views.effective()
 			for _, s := range stacks {
 				if s.Name == name {
@@ -212,7 +213,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 				}
 				metrics.UpdatesAvailable.Set(float64(n))
 			}
-			onChange()
+			notes.afterCheck(ctx, checker.Snapshot(), onChange)
 		},
 		StatePath: filepath.Join(stateDir, "update-check.yaml"),
 	})
@@ -514,6 +515,7 @@ type autosyncPublisher struct {
 	repo     roster.RepoRef
 	noIcon   func(name string) bool       // stacks known to have no icon; nil flags none
 	updates  func() *updatecheck.Snapshot // latest update check; nil-safe (disabled)
+	notes    *updateNotes                 // nil with the update check off
 
 	deviations *deviation.Tracker // nil while the check is off
 }
@@ -543,7 +545,7 @@ func (p autosyncPublisher) publishStacks() {
 		updates = p.updates()
 	}
 	stacks := p.views.effective()
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates, p.notes.summary()).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
 }
 
 // rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.

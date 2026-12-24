@@ -599,7 +599,8 @@ The start page answers one question first: does anything need me? This section
 is the single source for its wording. `nowModel` (`app-helpers.js`) builds it
 from the stacks of every host; the `nowHeadHTML`, `nowGroupHTML`,
 `nowHostsCardHTML`, `nowEmptyHTML` and `nowLoadingHTML` renderers
-(`app-render.js`) draw it. No view shows it yet.
+(`app-render.js`) draw it; the Now view, the start page, shows it
+([`UI_SPEC.md`](../../internal/ui/UI_SPEC.md#now-view)).
 
 A row of category `stale` is counted and listed nowhere. In the categories `ok`
 and `look`, `healthy` counts the word `healthy` and `health not known` the word
@@ -884,12 +885,12 @@ exists or tempts.
 
 ### P8 · Navigation
 
-- **Do**: three views (Deploys · Stacks · Logs) in the view toggle, fixed order,
-  icon + label, the label drops at ≤ 1000px. Fixed header order: brand · deploy
+- **Do**: four views (Now · Deploys · Stacks · Logs) in the view toggle, fixed order,
+  icon + label, the label drops at ≤ 1100px. Fixed header order: brand · deploy
   status · attention · update · search · views · options · hosts · autosync ·
   theme · connection. Deep links only in Stacks (`#stacks/[host/]stack[?tab=]`)
   — stacks are stable names, deploy IDs age out of the history.
-- **Don't**: a fourth view for a sub-view — that is a panel tab. A filter that
+- **Don't**: a further view for a sub-view — that is a panel tab. A filter that
   lives only in state and is shown nowhere.
 
 ### P9 · Mobile vs desktop
