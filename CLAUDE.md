@@ -10,6 +10,7 @@ Lightweight Docker Compose CD tool in Go. Receives Git push webhooks (Gitea/GitH
   `go build ./... && go vet ./... && go test ./... && test -z "$(gofmt -l cmd internal scripts)"`
   (the `test -z` wrapper is required — `gofmt -l` exits 0 even when files need formatting; the paths `cmd internal scripts` keep `vendor/` out)
 - Dead code: `make check-dead-code` (part of `make test`); delete what it names, or add an allow line with a reason (`docs/dev/local-ci.md`, "Dead-code check")
+- Update-notes model bar: `make notes-eval URL=… MODEL=…` asks a real model, never in CI (`docs/dev/update-notes-eval.md`)
 - Fast local gate: `make check` (one `ok`/`FAIL` line per step; what only CI runs is its last line)
 - Lint: `golangci-lint run ./...` (config in `.golangci.yml`; locally via `nix run nixpkgs#golangci-lint -- run ./...`). CI runs it plus `go test -race`.
 - Nix: `nix build` / `nix develop`. After dependency changes run `go mod tidy && go mod vendor` — the flake uses `vendorHash = null`, so `vendor/` must stay committed and in sync.
@@ -20,6 +21,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 
 - `cmd/skipper`: entrypoint, wiring, HTTP routes, shutdown
 - `cmd/skipper-mcp`: the MCP server binary (ADR-0075); flags only
+- `cmd/skipper-noteseval`: runs the update-notes evaluation set against a real model (`make notes-eval`); flags and table only
 - `internal/mcpserver`: its tools; read-only by default, two confirmed mutating tools behind `--allow-mutations`
 - `internal/config`: config load and validation, one file per section with its shape, defaults and rules; must stay free of `git`
 - `internal/compose`: the one `docker-compose.yml` parser
@@ -44,6 +46,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 - `internal/registry`: read-only registry client; must never pull or push
 - `internal/updatecheck`: registry update check (ADR-0054); never a deploy input
 - `internal/updatenotes`: what an update needs: rules for known images, the record per update and its state file, the steps a model finds in the notes and the notes prove; starts no goroutine
+- `internal/updatenotes/evalset`: the public update cases, their run through production code and the bar the model must pass
 - `internal/peers`: multi-host read-data fan-in (ADR-0048); read-only
 - `internal/notify`: outbound notifications; never blocks the deploy path (ADR-0020)
 - `internal/autosync`: effective autosync state and the paused-change queue
