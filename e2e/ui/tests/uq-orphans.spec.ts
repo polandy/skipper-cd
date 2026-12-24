@@ -240,6 +240,10 @@ test("UQ5: an orphaned project names its removal command, an unmanaged one none"
   ]) {
     await page.setViewportSize(size);
     await expect(remove).toBeVisible();
+    // The layout class follows the resize a frame later; measure only once it has.
+    await expect(page.getByTestId("orphans")).toHaveClass(
+      size.width < 1000 ? /two-line/ : /^(?!.*two-line)/,
+    );
     const overflow = await page.evaluate(() => {
       const root = document.documentElement;
       const past = Array.from(
