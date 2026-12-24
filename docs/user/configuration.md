@@ -152,7 +152,7 @@ Every response also carries a strict `Content-Security-Policy` (scripts, styles,
 
 ## Pretty console output
 
-With the default `log_format: pretty`, startup logs the effective stack set (name, hook counts, watch dirs), and every sync-and-deploy run is narrated with icons and color, mirroring the web UI's Deploys view:
+With the default `log_format: pretty`, startup logs the effective stack set (name, hook counts, watch dirs), and every sync-and-deploy run is narrated with icons and color, mirroring the web UI's Activity view:
 
 ```
 14:32:07  ▣ stacks  · 4 discovered
@@ -429,7 +429,7 @@ A change whose new version **failed after it started** — `up` failed, a [healt
 A hold is released by:
 
 - **A new push that changes the stack** — any tracked input (compose file, env files, vars file, watched dirs, Dockerfiles, `include:`/`extends:` files, the stack's deploy config). The new version deploys as usual.
-- **A retry** — the **retry** button in the stack's detail in the Stacks view (or in the detail of the failed deploy in the Deploys view), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
+- **A retry** — the **retry** button in the stack's detail in the Stacks view (or in the detail of the failed deploy in the Activity view), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
 - A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images, and `--force-recreate` when the failed version may still run on a [changed network](#changed-networks)). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again. All this also happens while [autosync](autosync.md) is paused for the stack, since it applies nothing new.
 
 A failure **before** any container was touched — a `pre_deploy` hook, `pull`, `build` — may be transient (a registry hiccup), so it is retried, but not on every tick:
@@ -441,7 +441,7 @@ A failure **before** any container was touched — a `pre_deploy` hook, `pull`, 
 
 A deploy that a shutdown cut short is not held; the next run attempts it again. If the change was reverted in Git by then, skipper brings the containers back to the last deployed version the same way as when a revert releases a hold.
 
-While a stack is held or waiting, its changed [dependents](#deploy-ordering) stay `blocked`. Holds and waits are kept in `state.yaml` (`held`), so they survive a restart, and the `skipper_stack_held` gauge carries the standing condition for alerting — only for a hold, since a wait ends on its own. The run summary counts held stacks; the Deploys view shows no row per tick, since the failure row already says what happened.
+While a stack is held or waiting, its changed [dependents](#deploy-ordering) stay `blocked`. Holds and waits are kept in `state.yaml` (`held`), so they survive a restart, and the `skipper_stack_held` gauge carries the standing condition for alerting — only for a hold, since a wait ends on its own. The run summary counts held stacks; the Activity view shows no row per tick, since the failure row already says what happened.
 
 ## Deploy hooks
 
@@ -500,7 +500,7 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
   - a changed source of a `type: image` volume.
 - `SKIPPER_IMAGE_CHANGES` holds newlines and can hold shell characters from the compose file: quote it (`"$SKIPPER_IMAGE_CHANGES"`) and never `eval` it.
 
-In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Deploys and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
+In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Activity and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
 
 ### Backup before an update
 
@@ -638,7 +638,7 @@ skipper-cd can POST a message to one or more targets whenever a deploy reaches a
 
 Only terminal statuses are ever delivered: `failed`, `success`, `rolled_back`, `rolled_back_unhealthy`, `heal_exhausted`, `removed` (the transient `deploying`, `skipped` and `queued` are never sent, and neither is the routine `healed`). Each target chooses which it wants via `on:`. `removed` (a stack left the repo, its containers keep running) is sent only to a target that lists it in `on:`. The five others stay the default.
 
-The message of a failed deploy names the cause, not only the exit status: when `build`, `pull`, `up` or a deploy hook fails, the error ends with the line the failing command printed to stderr that explains it — for a failed `RUN` step, the step's first error line plus BuildKit's verdict, e.g. `docker compose build: exit status 1: E: Unable to correct problems, you have held broken packages. — process "/bin/sh -c apt-get …" did not complete successfully: exit code: 100`. Colours, progress output and per-run timestamps are removed and the text is capped, so the same failure always reads the same. The same text appears in the Deploys view and the audit log.
+The message of a failed deploy names the cause, not only the exit status: when `build`, `pull`, `up` or a deploy hook fails, the error ends with the line the failing command printed to stderr that explains it — for a failed `RUN` step, the step's first error line plus BuildKit's verdict, e.g. `docker compose build: exit status 1: E: Unable to correct problems, you have held broken packages. — process "/bin/sh -c apt-get …" did not complete successfully: exit code: 100`. Colours, progress output and per-run timestamps are removed and the text is capped, so the same failure always reads the same. The same text appears in the Activity view and the audit log.
 
 By default a run's successes arrive as **one message per run** (see [Run digest](#run-digest)); every failure, rollback, `heal_exhausted` and `removed` is still sent on its own, the moment it happens.
 
@@ -836,7 +836,7 @@ peers:
 - **Only the primary needs `peers`.** A peer needs no extra config — just `ui_enabled: true` (it already serves the read API) and to be reachable from the primary.
 - `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN (`http(s)://host:port`; a URL with credentials is rejected).
 - `host_name` is the primary's own label (defaults to the OS hostname); set it to match how the hosts name each other.
-- **What you get:** the Deploys and Stacks views merge every host's rows, each tagged with its host's colour: a Deploys row with a short monogram, a Stacks row with the host name. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a monogram (on a Deploys row or in a stack's detail) to isolate the view to that host; click again to clear. The filter is remembered per browser.
+- **What you get:** the Activity and Stacks views merge every host's rows, each tagged with its host's colour: an Activity row with a short monogram, a Stacks row with the host name. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a monogram (on an Activity row or in a stack's detail) to isolate the view to that host; click again to clear. The filter is remembered per browser.
 - **Read-only peers.** Peer rows mirror state only — clicking one shows that deploy's commit, its **containers/health**, its **container logs**, its app link and diff (all loaded from the peer), but no local actions. To watch a peer deploy live or see its full history, open its own UI from the Hosts control.
 - **Reachability.** The merged view refreshes on the [health-poll](#stack-health) cadence, so it can lag a few seconds behind a peer's live deploy. An unreachable peer's last-known rows stay, dimmed, with a banner — never silently dropped.
 - **No redirects.** Set each `url` to the address the peer itself answers on: a redirect (e.g. `http` to `https` by a reverse proxy) is not followed, and the peer shows as unreachable.
