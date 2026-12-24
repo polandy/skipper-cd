@@ -858,16 +858,34 @@ UI suite reuses.
   layout.*
 - **UD16 — Nothing scrolls sideways at 320 px.** A phone (`isMobile`, touch) with
   two peers (one unreachable), the theme switcher and an unhealthy stack: with the
-  attention beacon shown, Deploys, Stacks and Logs have no sideways scroll and
-  nothing in the header or `main` past the right edge at 320×640, 360×800,
-  390×844 and 1194×834 (no allowlist). The case then lights every header control
+  attention beacon shown, Now, Activity, Stacks and Log have no sideways scroll
+  and nothing in the header, the tabs or `main` past the right edge at 320×640,
+  360×800, 390×844, 1000×800 and 1194×834 (no allowlist). The case then lights every header control
   (pending count, running deploy with one more stack queued, update badge) and
-  repeats the check at 320×640.
+  repeats the check at 1000×800 and 320×640.
 - **UD17 — The detail can be closed at 320 px.** A 40-character stack's sheet has
   its close button inside the screen and nothing past the edge, and its other
   head actions sit below the title, clear of the close button; a click closes it
   and the row is visible again. A stack with an update then opens with nothing
   past the edge and the same action placement.
+- **UD18 — Four named tabs at 1440 px.** `view-toggle` is the `nav` "Views"
+  inside the header, its buttons read "Now", "Stacks", "Activity", "Log" with
+  every word visible; the active one alone has `aria-current="page"`, and the
+  hidden view title says the same word.
+- **UD19 — The tabs move with the width.** At 999 px the one `nav` sits at the
+  end of `body` before the scripts, at 1000 px in the header; there is never a
+  second copy and a focused tab keeps focus across the move.
+- **UD20 — Bottom bar at 390 px.** The bar spans the width and touches the
+  bottom edge, with four equal items at least 60 px high, the icon above the
+  word; an open stack sheet lies over it.
+- **UD21 — The bar covers nothing.** With 12 stacks at 390×844 the last row
+  scrolled to the end, the log panel and a toast all end above the bar.
+- **UD22 — The Now tab counts.** With one unhealthy stack the `tab-need` pill
+  reads "1" and the tab is named "Now, 1 need you"; healthy again, the headline
+  changes, the pill is gone and no tab word has moved. It comes back while the
+  Stacks view is up.
+- **UD23 — Four items at 320 px.** No sideways scroll; every word is visible
+  inside its item and every item inside the screen.
 - **UD8 — View-options popover.** The view-specific toggle (`time-mode`, shared
   by deploys/stacks) lives in the `view-options` popover opened from the
   *active* view button, not the header row — so switching views never surfaces
@@ -3209,6 +3227,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD15** | header controls are named "Autosync" and "Light" | `ud-chrome.spec.ts` |
 | **UD16** | nothing scrolls sideways at 320 px | `ud-chrome.spec.ts` |
 | **UD17** | the detail can be closed at 320 px | `ud-chrome.spec.ts` |
+| **UD18** | four named tabs in the header at 1440 px | `ud-chrome.spec.ts` |
+| **UD19** | the tabs move to the bottom when the window narrows and back | `ud-chrome.spec.ts` |
+| **UD20** | a bottom bar at 390 px | `ud-chrome.spec.ts` |
+| **UD21** | the bar covers no last row, log line or toast | `ud-chrome.spec.ts` |
+| **UD22** | the Now tab counts stacks that need you | `ud-chrome.spec.ts` |
+| **UD23** | at 320 px the four items fit | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |
