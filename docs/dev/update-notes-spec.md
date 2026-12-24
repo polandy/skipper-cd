@@ -2,8 +2,9 @@
 
 skipper reports what an available update asks of the operator
 ([ADR-0081](adr/0081-release-notes-read-by-rule-and-model.md)). Built so far:
-the rules for known images (`internal/updatenotes`) and the client that talks
-to a language model (`internal/llm`); nothing calls either yet.
+the rules for known images and the search of a release note without a model
+(`internal/updatenotes`), and the client that talks to a language model
+(`internal/llm`); nothing calls any of them yet.
 
 ## The record
 
@@ -102,6 +103,54 @@ The publisher pages the rules rest on:
   <https://docs.linuxserver.io/images/docker-mariadb/>
 - MongoDB: <https://www.mongodb.com/docs/manual/release-notes/8.0-upgrade-standalone/>
 - Nextcloud: <https://docs.nextcloud.com/server/latest/admin_manual/maintenance/upgrade.html>
+
+## Without a model
+
+Two things are read from a release note by text search alone: the upgrade words
+it contains and the names of this stack it mentions.
+
+### Upgrade words
+
+Matched without regard to case, reported by these names in this order:
+
+| Name | Pattern |
+|---|---|
+| `breaking` | `\bbreaking\b` |
+| `migration` | `\bmigrat(e\|ion\|ing)\b` |
+| `backup` | `\bback ?up\b\|\bdump\b` |
+| `removed` | `\bremoved?\b\|\bno longer\b\|\bdrop(s\|ped)? support\b` |
+| `renamed` | `\brenamed?\b` |
+| `deprecated` | `\bdeprecat` |
+| `manual` | `\bmanual(ly)?\b` |
+| `required version` | `only supported from\|\b(upgrade\|update) to .{0,40}\bfirst\b` |
+| `before updating` | `\bbefore (you )?(upgrad\|updat)` |
+| `after updating` | `\bafter (you )?(upgrad\|updat)` |
+
+### Names of the stack
+
+The names are taken for one service of a stack and never hold a value:
+
+- Environment names: the keys of the service's `environment` (map or list) and
+  of its env files that match `^[A-Za-z_][A-Za-z0-9_]{0,63}$`.
+- Volume paths: the container paths of the service's `volumes` that start with
+  `/`, have at most 128 characters and no space.
+- Images: the repositories of the stack's other services, without tag and
+  digest. A note is searched for the last part of the repository
+  (`ghcr.io/immich-app/postgres` → `postgres`). An interpolated registry is left
+  out; a repository that stays interpolated is skipped.
+
+A name counts when it occurs, in the same case, as a whole token: no letter,
+digit or underscore directly before or after. Environment names shorter than 4
+characters and volume paths shorter than 5 are not searched. Found names are
+listed once: environment names, then volume paths, then images, each sorted.
+
+### Parts of a long note
+
+A note is cut before lines that start with one to four `#` and a space.
+Neighbouring sections are joined while the part stays within the limit, counted
+in characters. A longer section is cut after the last line break that fits, or
+at the limit when there is none in its second half. The parts joined give the
+note. A limit below 1 does not cut.
 
 ## Sources
 

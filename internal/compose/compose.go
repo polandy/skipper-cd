@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,8 @@ type Service struct {
 	Healthcheck   *Healthcheck `yaml:"healthcheck"`
 	ContainerName string       `yaml:"container_name"`
 	Extends       any          `yaml:"extends"`
+	Environment   any          `yaml:"environment"`
+	Volumes       []any        `yaml:"volumes"`
 }
 
 // Healthcheck keeps timings as written so an uninterpolated `${VAR}` falls back to Docker's default.
@@ -94,6 +97,72 @@ func (f *File) ReadinessBudget() time.Duration {
 
 // HasContainerName reports whether the service pins a container_name, which compose cannot scale.
 func (s Service) HasContainerName() bool { return s.ContainerName != "" }
+
+// EnvNames returns the names of the service's environment entries, never a value.
+func (s Service) EnvNames() []string {
+	var names []string
+	switch env := s.Environment.(type) {
+	case map[string]any:
+		for key := range env {
+			names = append(names, key)
+		}
+	case map[any]any: // yaml.v3's shape once any key is not a string
+		for key := range env {
+			names = append(names, fmt.Sprint(key))
+		}
+	case []any:
+		for _, entry := range stringsOf(env) {
+			name, _, _ := strings.Cut(entry, "=")
+			names = append(names, name)
+		}
+	}
+	return sortedNames(names)
+}
+
+// VolumeTargets returns the container paths of the service's volumes.
+func (s Service) VolumeTargets() []string {
+	var targets []string
+	for _, volume := range s.Volumes {
+		switch v := volume.(type) {
+		case string:
+			parts := splitShortVolume(v)
+			targets = append(targets, parts[min(1, len(parts)-1)])
+		case map[string]any:
+			if target, ok := v["target"].(string); ok {
+				targets = append(targets, target)
+			}
+		}
+	}
+	return sortedNames(targets)
+}
+
+// splitShortVolume cuts source:target[:mode] at its colons, but not at those inside ${...}.
+func splitShortVolume(v string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(v); i++ {
+		switch {
+		case v[i] == '{':
+			depth++
+		case v[i] == '}':
+			depth--
+		case v[i] == ':' && depth == 0:
+			parts = append(parts, v[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, v[start:])
+}
+
+// sortedNames sorts names, without duplicates and empty ones.
+func sortedNames(names []string) []string {
+	slices.Sort(names)
+	names = slices.DeleteFunc(slices.Compact(names), func(n string) bool { return n == "" })
+	if len(names) == 0 {
+		return nil
+	}
+	return names
+}
 
 // Parse reads and parses a docker-compose.yml.
 func Parse(path string) (*File, error) {
