@@ -115,6 +115,7 @@ App.stream = (function () {
     switch (name) {
       case 'autosync':
         autosync.applyAutosyncSnapshot(d);
+        roster.refreshRosterStates();
         roster.refreshFilter();
         break;
       case 'queue':
@@ -125,11 +126,14 @@ App.stream = (function () {
         });
         applyQueueSnapshot();
         autosync.renderAutosync();
+        roster.refreshRosterStates();
         roster.refreshFilter();
         break;
       case 'upcoming':
         S.upcomingSnap = (d && d.upcoming) || [];
         updateDeployingIndicator();
+        roster.refreshRosterStates();
+        roster.refreshFilter();
         break;
       case 'hookrun':
         S.hookRunSnap = d || {};

@@ -34,8 +34,8 @@ system-monitor. See the scope boundary in the Consequences.
 ## Decision
 
 Add a read-only, **UI-gated health poller** that reports the runtime health of
-skipper's own stacks as a new SSE `health` snapshot, rendered as a per-stack
-health pill in the UI.
+skipper's own stacks as a new SSE `health` snapshot, shown per stack
+in the UI.
 
 ### Reading health
 
@@ -91,9 +91,10 @@ project and carries no health.
 
 ### UI surface
 
-The health pill (dot + label) has its own Health column on the stack's one row in
-the Stacks view, in semantic colours of its own (`--h-*`), distinct from the accent
-and the deploy status colours. The per-service breakdown is the Containers tab of the
+The stack's one row in the Stacks view says its health in its state word and, in
+the same column, as a muted `<healthy> of <all>` service count. Health colours are
+a semantic tier of their own (`--h-*`), distinct from the accent and the deploy
+status colours. The per-service breakdown is the Containers tab of the
 stack's detail panel, tinted in the rolled-up status.
 
 **Deploy rows carry no pill.** The deploy table is an event log, while health is one

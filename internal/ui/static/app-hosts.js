@@ -109,10 +109,11 @@ App.hosts = (function () {
     App.clog.reattach();
   }
 
-  function setLeadingChip(cell, hostName) {
-    const existing = cell.querySelector('.host-chip[data-size="inline"]');
+  // A deploy row leads with the filter chip, a Stacks row with the host tag.
+  function setLeadingHost(cell, markup) {
+    const existing = cell.querySelector('.host-chip');
     if (existing) existing.remove();
-    if (hostName) cell.insertAdjacentHTML('afterbegin', hostChip(hostName));
+    cell.insertAdjacentHTML('afterbegin', markup);
   }
 
   // Local rows painted before the first peers snapshot lack the host dot/data-host; fill them in.
@@ -120,16 +121,16 @@ App.hosts = (function () {
     tbody.querySelectorAll('.event-row[data-stack]:not(.peer-row)').forEach(function (row) {
       row.dataset.host = S.selfHost;
       const cell = row.querySelector('.cell-stack');
-      if (cell) setLeadingChip(cell, S.selfHost);
+      if (cell) setLeadingHost(cell, S.selfHost ? hostChip(S.selfHost) : '');
     });
     document
       .getElementById('roster-list')
       .querySelectorAll('.roster-row[data-stack]:not(.peer-row)')
       .forEach(function (row) {
         row.dataset.host = S.selfHost;
-        // The chip leads the identity group, the cell's first child.
+        // The tag leads the identity group, the cell's first child.
         const cell = row.querySelector('.roster-ident');
-        if (cell) setLeadingChip(cell, S.selfHost);
+        if (cell) setLeadingHost(cell, S.selfHost ? hostTag(S.selfHost) : '');
       });
   }
 

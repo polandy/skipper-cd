@@ -49,7 +49,8 @@ test('UR1: lists the full set as an aligned table and replaces the deploy table'
 
   await expect(row(page, 'api').locator('[data-testid="status-badge"]')).toHaveText('success');
   await expect(row(page, 'wip')).toHaveClass(/disabled/);
-  await expect(row(page, 'wip').locator('.roster-flag')).toHaveText('disabled');
+  await expect(row(page, 'wip').getByTestId('stack-state')).toHaveText('parked');
+  await expect(row(page, 'wip').locator('.roster-status')).toBeEmpty();
   await expect(row(page, 'wip').locator('[data-testid="status-badge"]')).toHaveCount(0);
 
   await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
@@ -575,6 +576,27 @@ test.describe('a running deploy without health polls', () => {
     await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
     await expect(chip(page, 'wait')).toHaveCount(0);
   });
+
+  // UR35 — the words follow a run: the running stack, the one queued behind it, then both at rest.
+  test('UR35: the state words follow a running deploy', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const state = (stack: string) => row(page, stack).getByTestId('stack-state');
+    await expect(state('web')).toHaveText('deployed');
+
+    skipper.hold();
+    skipper.setStackImage('api', '1.26');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(state('api')).toHaveText('deploying');
+    await expect(state('web')).toHaveText('waiting');
+    await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveText('Next in the deploy that is running now.');
+
+    skipper.release();
+    await expect(state('api')).toHaveText('deployed');
+    await expect(state('web')).toHaveText('deployed');
+    await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveCount(0);
+  });
 });
 
 // UR25 — a run republishes the roster and rebuilds the rows under the keyboard user.
@@ -659,5 +681,182 @@ test.describe('empty roster', () => {
     await expect(page.getByTestId('roster-empty')).toBeVisible();
     await expect(input(page)).toBeHidden();
     await expect(page.getByTestId('roster-sort')).toBeHidden();
+  });
+});
+
+const word = (page: Page, stack: string) => row(page, stack).getByTestId('stack-state');
+const openStacks = async (page: Page, base: string) => {
+  await page.goto(`${base}/`);
+  await stacksBtn(page).click();
+};
+const unhealthyWeb = [{ Service: 'web', State: 'running', Health: 'unhealthy' }];
+
+// UR26 — a healthy row is one word and a count, without a second line.
+test('UR26: a healthy row shows one word and a count', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'api')).toHaveText('healthy');
+  await expect(row(page, 'api').getByTestId('health-pill')).toHaveText('1 of 1');
+  await expect(row(page, 'api').getByTestId('health-pill')).toHaveAttribute('title', 'api: healthy');
+  await expect(row(page, 'api').getByTestId('stack-sentence')).toHaveCount(0);
+  await expect(word(page, 'wip')).toHaveText('parked');
+  await expect(row(page, 'wip').getByTestId('health-pill')).toHaveCount(0);
+});
+
+// UR27 — trouble adds one sentence.
+test('UR27: an unhealthy row shows a sentence', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'web')).toHaveText('healthy');
+  skipper.setStackHealth('web', unhealthyWeb);
+  await expect(word(page, 'web')).toHaveText('not healthy');
+  await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveText('1 of 1 containers are not healthy: web.');
+  await expect(row(page, 'web').getByTestId('health-pill')).toHaveText('0 of 1');
+  await expect(row(page, 'web')).toHaveAttribute('data-health', 'unhealthy');
+});
+
+// UR28 — the word follows health snapshots in place.
+test('UR28: the word follows the health live', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'web')).toHaveAttribute('data-state', 'healthy');
+  skipper.setStackHealth('web', unhealthyWeb);
+  await expect(word(page, 'web')).toHaveAttribute('data-state', 'not healthy');
+  skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'healthy' }]);
+  await expect(word(page, 'web')).toHaveAttribute('data-state', 'healthy');
+  await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveCount(0);
+});
+
+// UR29 — nothing inside a row is a control: a tap on the commit id is a tap on the row.
+test('UR29: a tap on the commit id opens the detail and leaves the page', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  // The startup run records no commit; a pushed change gives the row one.
+  const deploys = page.locator('[data-testid="deploy-row"][data-stack="api"][data-status="success"]');
+  await expect(deploys).toHaveCount(1);
+  skipper.setStackImage('api', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(deploys).toHaveCount(2);
+  await expect(row(page, 'api').locator('.roster-sha')).toHaveText(/^[0-9a-f]{7}$/);
+  await expect(row(page, 'api').locator('a, button')).toHaveCount(0);
+  await row(page, 'api').locator('.roster-sha').click();
+  await expect(page.getByTestId('detail-panel')).toHaveAttribute('data-stack', 'api');
+  expect(page.url().startsWith(skipper.baseURL)).toBe(true);
+});
+
+// UR30 — the word follows the autosync override.
+test('UR30: pausing a stack turns its word to paused', async ({ page, skipper }) => {
+  await openStacks(page, skipper.baseURL);
+  await expect(word(page, 'api')).toHaveText('healthy');
+  expect(await skipper.postAutosync('api', false)).toBe(200);
+  await expect(word(page, 'api')).toHaveText('paused');
+  await expect(row(page, 'api').getByTestId('stack-sentence')).toHaveText('Paused. No change is waiting.');
+});
+
+const peerHealthy = { status: 'healthy', services: [{ name: 'app', state: 'running', status: 'healthy' }] };
+
+test.describe('rows of a peer', () => {
+  test.use({
+    startOptions: {
+      stacks: ['a'],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: {
+              roster: [
+                { name: 'aa', last_status: 'success', deviation: { items: [{ service: 'app' }] } },
+                { name: 'bb', last_status: 'success' },
+                {
+                  name: 'a-stack-with-a-rather-long-name',
+                  last_status: 'failed',
+                  held: { status: 'failed', commit: 'abeb8e2b11', attempts: 3 },
+                },
+              ],
+            },
+            health: {
+              stacks: { aa: peerHealthy, bb: peerHealthy, 'a-stack-with-a-rather-long-name': peerHealthy },
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  // UR31 — a peer that cannot be asked any more reads last known.
+  test('UR31: a peer that is not reachable reads last known', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(word(page, 'aa')).toHaveText('healthy');
+    // One evaluate: the next peers snapshot replaces the state.
+    const seen = await page.evaluate(() => {
+      type Peer = { reachable: boolean; stale: boolean };
+      type Shell = { state: { peersSnap: { peers: Peer[] } }; roster: { refreshPeerRosterRows(): void } };
+      const app = (window as unknown as { App: Shell }).App;
+      app.state.peersSnap.peers[0].reachable = false;
+      app.state.peersSnap.peers[0].stale = true;
+      app.roster.refreshPeerRosterRows();
+      const rowEl = document.querySelector('[data-testid="roster-row"][data-stack="aa"]')!;
+      return {
+        state: rowEl.querySelector('[data-testid="stack-state"]')!.getAttribute('data-state'),
+        marks: rowEl.querySelectorAll('[data-testid="stack-mark"]').length,
+      };
+    });
+    expect(seen).toEqual({ state: 'last known', marks: 0 });
+  });
+
+  // UR32 — a difference from Git costs a mark, never height.
+  test('UR32: a row that differs from Git carries a mark and keeps its height', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(row(page, 'aa').getByTestId('stack-mark')).toHaveText('≠ Git');
+    await expect(row(page, 'bb').getByTestId('stack-mark')).toHaveCount(0);
+    await expect(row(page, 'aa').getByTestId('stack-sentence')).toHaveCount(0);
+    const height = (stack: string) => row(page, stack).evaluate((el: HTMLElement) => el.clientHeight);
+    for (const size of [{ width: 1280, height: 900 }, { width: 744, height: 1133 }, { width: 360, height: 800 }]) {
+      await page.setViewportSize(size);
+      expect(await height('aa'), `${size.width}px`).toBe(await height('bb'));
+    }
+  });
+
+  // UR33 — a long sentence wraps; nothing scrolls sideways or leaves the viewport.
+  test('UR33: a long sentence wraps and nothing scrolls sideways', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    const long = row(page, 'a-stack-with-a-rather-long-name');
+    await expect(long.getByTestId('stack-sentence')).toHaveText(
+      'The update could not start after 3 tries. Nothing was changed; the old version keeps running.',
+    );
+    await expect(long.getByTestId('held-chip')).toHaveText('held');
+    const sizes = [
+      { width: 320, height: 640 },
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+    ];
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      const fit = await page.evaluate(() => {
+        const root = document.documentElement;
+        const sentence = document.querySelector<HTMLElement>(
+          '[data-stack="a-stack-with-a-rather-long-name"] [data-testid="stack-sentence"]',
+        )!;
+        return {
+          overflow: root.scrollWidth - root.clientWidth,
+          outside: [...document.querySelectorAll('#stacks-view *')]
+            .filter((el) => el.getBoundingClientRect().right > root.clientWidth + 0.5)
+            .map((el) => el.className),
+          clipped: sentence.scrollWidth - sentence.clientWidth,
+        };
+      });
+      expect(fit, `${size.width}px`).toEqual({ overflow: 0, outside: [], clipped: 0 });
+    }
+  });
+});
+
+test.describe('rows on touch screens', () => {
+  test.use({ hasTouch: true, viewport: { width: 1194, height: 834 } });
+
+  // UR34 — the whole row is the tap target.
+  test('UR34: a row is at least 56px high on a touch screen', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    await expect(word(page, 'api')).toHaveText('healthy');
+    for (const stack of ['api', 'web', 'wip']) {
+      expect(await row(page, stack).evaluate((el: HTMLElement) => el.offsetHeight), stack).toBeGreaterThanOrEqual(56);
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske V: multi-host federated UI (UV1-UV10; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
+// Maske V: multi-host federated UI (UV1-UV11; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
 // The harness stands up a reachable stub peer (host-b) and an unreachable one (host-c, a stub that drops every connection). Host-colour assignment is unit-tested (app-helpers.test.js).
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -152,14 +152,15 @@ test('UV5: the merged roster shows peer stacks, read-only', async ({ page, skipp
 
   const gitea = page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="gitea"]');
   await expect(gitea).toBeVisible();
-  await expect(gitea.locator('.host-chip[data-size="inline"]')).toBeVisible();
+  await expect(gitea.locator('.host-chip[data-size="tag"]')).toHaveText('host-b');
   await expect(gitea.locator('[data-testid="status-badge"]')).toHaveText('success');
   // Read-only mirror: no jump / logs affordances on a peer's stack.
   await expect(gitea.locator('[data-testid="jump-btn"]')).toHaveCount(0);
   await expect(gitea.locator('[data-testid="clog-btn"]')).toHaveCount(0);
 
-  // The host filter reaches the roster: isolate to host-b via its dot.
-  await gitea.locator('.host-chip[data-size="inline"]').click();
+  // The host filter reaches the roster: deselect host-a in the Hosts drawer.
+  await hostsBtn(page).click();
+  await page.locator('[data-testid="host-row"][data-host="host-a"]').click();
   await expect(rosterFor(page, 'host-a').first()).toBeHidden();
   await expect(gitea).toBeVisible();
 });
@@ -273,6 +274,24 @@ test.describe('a peer that drops after its first answer', () => {
     await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
     await expect(chip(page, 'update')).toHaveCount(0);
     await expect(page.locator('[data-testid="update-badge"]')).toBeHidden();
+  });
+
+  // UV11 — every peers snapshot re-tags the own rows: a host tag, never the clickable monogram.
+  test('UV11: an own Stacks row keeps one host tag and no host button across peers snapshots', async ({ page, skipper }) => {
+    const own = page.locator('[data-testid="roster-row"][data-host="host-a"][data-stack="api"]');
+    const expectOneTag = async () => {
+      await expect(own.locator('.host-chip')).toHaveCount(1);
+      await expect(own.locator('.host-chip[data-size="tag"]')).toHaveText('host-a');
+      await expect(own.locator('.host-chip[role="button"]')).toHaveCount(0);
+    };
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(gitea(page)).toBeVisible(); // the first peers snapshot is applied
+    await expectOneTag();
+
+    skipper.dropPeer('host-b');
+    await expect(gitea(page)).toHaveClass(/\bpeer-stale\b/); // a later one is applied
+    await expectOneTag();
   });
 
   // UV10 — a peers snapshot rebuilds the peer rows under the keyboard user.

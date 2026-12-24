@@ -66,8 +66,8 @@ Two cases are deliberately not counted:
 
 The `skipper_stack_held` gauge is raised only for a hold without `retry_at`. A
 backoff ends on its own, and every attempt is already counted in
-`skipper_deploy_errors_total`. In the UI the backoff wears the hold's chip,
-reading `backoff` with the next attempt in its tooltip.
+`skipper_deploy_errors_total`. In the UI the Stacks row
+tags a backoff `next try HH:MM`, with the attempts so far in its tooltip.
 
 The values are constants, not configuration. Three attempts over about fifteen
 minutes outlast a registry hiccup or a rate-limit window, and an operator who

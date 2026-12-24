@@ -70,8 +70,8 @@ The retry request lives in memory and is consumed by the next run. The endpoint
 triggers that run itself. It answers 409 for a stack with nothing held.
 
 The standing condition is the `skipper_stack_held` gauge together with a `held`
-chip on the roster entry. The chip carries a retry button on the primary's own
-rows only; peer rows are read-only. The failure event itself fires once, like a
+tag on the Stacks row. The retry button is in the stack's detail, on the primary's
+own stacks only; peers are read-only. The failure event itself fires once, like a
 standing config error (ADR-0055).
 
 ## Consequences

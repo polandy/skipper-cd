@@ -47,7 +47,7 @@ test.describe("Maske BA: backoff before a hold", () => {
     await expect(deployRow(page, "failed")).toHaveCount(1);
     await stacksBtn(page).click();
 
-    await expect(heldChip(page)).toHaveText("backoff");
+    await expect(heldChip(page)).toHaveText(/^next try \d{2}:\d{2}$/);
     await rosterRow(page).click(); // open the detail panel carrying the retry
     await expect(heldChip(page)).toHaveAttribute(
       "title",
@@ -61,7 +61,7 @@ test.describe("Maske BA: backoff before a hold", () => {
       "title",
       /\(2 attempts so far\)/,
     );
-    await expect(heldChip(page)).toHaveText("backoff");
+    await expect(heldChip(page)).toHaveText(/^next try \d{2}:\d{2}$/);
 
     await retryBtn(page).click();
     await page.locator('[data-testid="confirm-ok"]').click();

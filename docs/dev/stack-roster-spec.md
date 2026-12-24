@@ -32,7 +32,7 @@ A third, optional fact rides along: whether the stack's change is **held**
 (ADR-0062), from `Deployer.HeldStacks()`, which the deployer publishes after
 every run and seeds from `state.yaml` at startup. `State.WithHeld` marks those
 entries (`held: {since, status, commit}`), and the Stacks view renders them as a
-chip with a retry button.
+tag on the row, with the retry button in the stack's detail.
 
 A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
 containers are not the ones skipper last applied. `State.WithDeviations` marks
@@ -191,15 +191,11 @@ Only what is specific to the roster is listed here.
   Stack cell is icon (`/api/icons/<name>`) + name, like the deploy table's Stack
   cell. Rows are the deploy table's frame **without** the status left bar
   (status is the badge). Mobile collapses to the same 2×2 shape.
-- **Status** reuses `badgeHTML` for the last terminal outcome, plus two
-  synthetic `.roster-flag`s: **never deployed** (no `last_status`) and
-  **disabled** (`disabled: true`, muted row, no badge). Time/commit are shown
-  only for a real past deploy (suppressed while deploying, parked, or never
-  deployed) and reuse `formatTime` / `fullTime` / `shortSHA`. The commit cell is
-  a link to that commit on the forge (`repo_web_url` from the same snapshot,
-  a peer row through its own host's) — see
-  [Commit links](../../internal/ui/UI_SPEC.md#commit-links); plain text when the
-  host knows no forge.
+- **Status** reuses `badgeHTML` for the last terminal outcome; a parked or
+  never deployed stack leaves it empty, since its state word says so (see
+  [Stacks view](../../internal/ui/UI_SPEC.md#stacks-view)). Time and commit
+  reuse `formatTime` / `fullTime` / `shortSHA`; the commit is text in the row and
+  a forge link in the detail ([Commit links](../../internal/ui/UI_SPEC.md#commit-links)).
 - **Version** shows the running version of the stack's lead service plus a `+N`
   for the rest — the glance; the containers panel below carries every service's
   version. It reads the image each container actually runs
@@ -215,17 +211,9 @@ Only what is specific to the roster is listed here.
 
 ### Row interactions (parity with the deploys view)
 
-- **Inline secondary actions.** An enabled row's secondary actions sit inline in
-  the stack cell, beside the cross-view **jump** and the **app-link**: the
-  **container-logs** icon (ADR-0037) always, the **deploy-hooks** badge
-  (ADR-0038) only when the stack declares hooks. Each keeps its own handler — the
-  logs icon opens the log panel, the hooks badge the bound hooks panel. Earlier
-  these folded behind a `⋯` overflow menu (as the deploy row still does), but on
-  the roster the row-body click already opens the health + history panel, so the
-  menu usually wrapped a single action (logs) — an extra click for no density
-  gain. No **Deploy history** item — the row-body click (below) owns it. Disabled
-  rows have no secondary actions; peer rows are read-only (logs reachable only via
-  the expanded containers panel). The running-hook pulse rides the inline badge.
+- **No inline actions.** A row is one tap target; logs, app link, hooks and the
+  cross-view jump are in the stack's detail. The one exception is the logs button
+  of a running hook's phase, the way to the live hook output.
 - **Click a row → containers + deploy history.** Expanding a stack stacks two
   bound panels below the row as one accent card: the **containers** panel first
   (the stack's live health/services, `createHealthPanel`, from the `health`
@@ -283,8 +271,7 @@ the `upcoming` list arrives.
   time-mode toggle (UR5), and the state chips (UR8–UR13, UR24). Behaviour-only; the "never deployed" state is covered
   by the roster unit test (in
   discovery mode the first sync deploys every stack, so it isn't
-  deterministically seedable in e2e) and shares its `.roster-flag` rendering
-  with the disabled row.
+  deterministically seedable in e2e).
 - The header switcher gained a third control, so the full-page `ud-chrome`
   baselines (`theme-dark`, `theme-light`, `mobile-layout`) were regenerated for
   it; the roster's own view is not snapshotted (behaviour-only) and the

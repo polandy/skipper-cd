@@ -37,13 +37,16 @@ async function deployAndOpenStacks(page: Page, skipper: Skipper): Promise<void> 
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
 }
 
-// UAL1 — the roster Commit cell prints the short SHA but must link the FULL one; some forges will not resolve a prefix.
-test('UAL1: the roster Commit cell links to the commit on the forge', async ({ page, skipper }) => {
+const detailSha = (page: Page) => page.locator('[data-testid="detail-panel"] .dp-sha');
+
+// UAL1 — the detail's last-deploy fact prints the short SHA but must link the FULL one; some forges will not resolve a prefix.
+test('UAL1: the roster detail links to the commit on the forge', async ({ page, skipper }) => {
   await deployAndOpenStacks(page, skipper);
+  await expect(rosterSha(page, 'api')).toHaveText(/^[0-9a-f]{7}$/);
+  await row(page, 'api').click();
 
-  const sha = rosterSha(page, 'api');
+  const sha = detailSha(page);
   await expect(sha).toHaveText(/^[0-9a-f]{7}$/);
-
   const full = await sha.getAttribute('title');
   expect(full).toMatch(/^[0-9a-f]{40}$/);
   const href = await sha.getAttribute('href');
@@ -56,25 +59,14 @@ test('UAL1: the roster Commit cell links to the commit on the forge', async ({ p
   await expect(sha).toHaveAttribute('rel', /noopener/);
 });
 
-// UAL2 — clicking the SHA link must not also toggle the row's detail panel.
-test('UAL2: following the commit link does not also expand the row', async ({ page, skipper }) => {
+// UAL2 — the SHA in the row is text: a click on it is a click on the row.
+test('UAL2: the commit in a roster row is text and opens the detail', async ({ page, skipper }) => {
   await deployAndOpenStacks(page, skipper);
 
-  // Cancel navigation in the capture phase, before the app's delegated row handler, so only that handler's behaviour is asserted.
-  await page.evaluate(() => {
-    document.addEventListener(
-      'click',
-      (e) => {
-        if ((e.target as Element).closest('a[href]')) e.preventDefault();
-      },
-      true,
-    );
-  });
-
-  await rosterSha(page, 'api').click();
-  await expect(page.locator('[data-testid="detail-panel"]')).toHaveCount(0);
-
-  await row(page, 'api').locator('.roster-name').click();
+  const sha = rosterSha(page, 'api');
+  await expect(sha).toHaveText(/^[0-9a-f]{7}$/);
+  expect(await sha.evaluate((el) => el.tagName)).toBe('SPAN');
+  await sha.click();
   await expect(page.locator('[data-testid="detail-panel"]')).toHaveCount(1);
 });
 
@@ -129,11 +121,12 @@ test.describe('peer commits', () => {
     },
   });
 
-  test('UAL4: a peer row links its commit to the peer own forge', async ({ page, skipper }) => {
+  test('UAL4: a peer stack links its commit to the peer own forge', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
 
-    const peerSha = page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="cache"] .roster-sha');
+    await page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="cache"]').click();
+    const peerSha = detailSha(page);
     await expect(peerSha).toHaveAttribute('href', `${PEER_FORGE}/commit/${PEER_SHA}`);
   });
 });
@@ -148,6 +141,8 @@ test.describe('no forge configured', () => {
     const sha = rosterSha(page, 'api');
     await expect(sha).toHaveText(/^[0-9a-f]{7}$/);
     expect(await sha.evaluate((el) => el.tagName)).toBe('SPAN');
-    await expect(page.locator('.roster-sha[href]')).toHaveCount(0);
+    await row(page, 'api').click();
+    await expect(detailSha(page)).toHaveText(/^[0-9a-f]{7}$/);
+    await expect(page.locator('a.dp-sha')).toHaveCount(0);
   });
 });
