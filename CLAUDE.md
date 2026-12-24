@@ -41,6 +41,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 - `internal/llm`: minimal client for one Ollama-compatible chat request with a JSON schema; never sends `keep_alive`, model-loading options or tools
 - `internal/registry`: read-only registry client; must never pull or push
 - `internal/updatecheck`: registry update check (ADR-0054); never a deploy input
+- `internal/updatenotes`: what an update needs: rules for known images, the record per update; pure in this file set, no I/O
 - `internal/peers`: multi-host read-data fan-in (ADR-0048); read-only
 - `internal/notify`: outbound notifications; never blocks the deploy path (ADR-0020)
 - `internal/autosync`: effective autosync state and the paused-change queue
