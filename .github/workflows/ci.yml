@@ -76,6 +76,8 @@ jobs:
       # The backup hook in the user docs must fail on a bad dump.
       - run: make check-backup-hook
       - run: make check-doc-links
+      # The self-test and tests of the local gate, scripts/check.sh.
+      - run: make check-gate
 
   # Node's built-in runner, no npm deps for the shipped app (ADR-0035); Prettier/ESLint are dev-only.
   ui-unit:
