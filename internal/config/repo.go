@@ -112,6 +112,10 @@ func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase 
 	if rolloutErr == nil && composeErr == nil && stack.Rollout != nil {
 		rolloutErr = ValidateRolloutServices(stack.Rollout.Services, cf)
 	}
+	var updateErr error
+	if composeErr == nil {
+		updateErr = stack.UpdateCheck.validateServices(cf)
+	}
 	depErr := invalidDependency(stack, known)
 	switch {
 	case strings.HasPrefix(name, "_"):
@@ -128,6 +132,8 @@ func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase 
 		return Stack{}, composeErr
 	case rolloutErr != nil:
 		return Stack{}, fmt.Errorf("rollout: %w", rolloutErr)
+	case updateErr != nil:
+		return Stack{}, fmt.Errorf("update_check: %w", updateErr)
 	case depErr != nil:
 		return Stack{}, depErr
 	}

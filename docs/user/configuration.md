@@ -197,7 +197,7 @@ Each entry under `stacks` configures one Docker Compose stack.
 | `self_heal` | bool | no | *inherit* | Overrides the global `self_heal` for this stack (in both directions). When unset, the stack follows the global setting. See [Self-heal](#self-heal). |
 | `deviation_check` | bool | no | *inherit* | Set `false` to leave this stack out of the [deviation check](#deviation-check). Never hash-tracked. |
 | `rollback` | bool or `patch_only` | no | *inherit* | Overrides the global `rollback` for this stack (in every direction). When unset, the stack follows the global setting (on). Set `false` for a stateful stack that must not be reverted over forward-migrated data, or `patch_only` to still roll back patch-level image updates. See [Disabling rollback](#disabling-rollback). |
-| `update_check` | bool or section | no | `true` | Set `false` to exclude this stack from the registry [update check](#update-check), for example when its registry is unreachable. A section narrows the check instead: `ignore` lists, per service, tags never offered as an update. Never hash-tracked. |
+| `update_check` | bool or section | no | `true` | Set `false` to exclude this stack from the registry [update check](#update-check), for example when its registry is unreachable. A section narrows the check instead: `ignore` lists, per service, tags never offered as an update. `max` caps a service below a version (`"<17"`). Never hash-tracked. |
 | `depends_on` | list of strings | no | — | Names of other stacks that must deploy before this one. Entries must name defined stacks and the graph must be acyclic. See [Deploy ordering](#deploy-ordering). |
 | `hooks` | section | no | — | Shell commands run before (`pre_deploy`) and after (`post_deploy`) this stack's deploy — e.g. a database backup before it updates. Never hash-tracked. See [Deploy hooks](#deploy-hooks). |
 | `rollout` | section | no | — | Deploy the named services with a zero-downtime cutover (new container alongside the old, then drain) instead of an in-place recreate. Needs a reverse proxy in front of the service (only Traefik tested). Never hash-tracked. See [Zero-downtime rollout](#zero-downtime-rollout). |
@@ -972,7 +972,7 @@ update_check:
   notify: false             # default: UI only; true = one message per newly appearing update
 ```
 
-A stack can ignore single tags per compose service, for a release that is broken for your setup or was published by mistake:
+A stack can ignore single tags per compose service, for a release that is broken for your setup or was published by mistake, and cap a service below a version, for a database that must stay on its major:
 
 ```yaml
 stacks:
@@ -980,6 +980,8 @@ stacks:
     update_check:
       ignore:
         app: ["1.0.0"]     # exact tags, per compose service
+      max:
+        db: "<17"          # offers only tags below 17
 ```
 
 - On by default; the section is only needed to change the cadence or to opt into the messages. `interval_seconds: 0` turns the feature off entirely — skipper then makes no registry requests outside a deploy.
@@ -989,6 +991,8 @@ stacks:
 - When a check fails, skipper keeps that service's last result until the next good check or the next image change, and logs the reason; the containers panel then says `check failed, last result from …` (or `check failed, no result yet`).
 - Locally-built images (`build:`) and stacks with nothing running are skipped. A per-stack `update_check: false` opts a stack out.
 - An ignored tag neither shows nor notifies; the next best tag is reported instead. Tags match exactly, as the registry spells them (`v1.0.0` is not `1.0.0`). A rebuild of the running tag is still reported.
+- `max` takes `<` and a version; tags at or above it neither show nor notify.
+- A service named under `ignore` or `max` that the compose file does not define is a configuration error of that stack; it is not checked with `stack_discovery: false`, or when the compose file uses `include:`.
 - The API names, with the rule, a hidden tag that the check would otherwise offer: the newest newer one, else the newest newer one within the running major version. A removed tag that is the highest newer one neither overall nor within the running major version is not named, and neither is any tag of a service whose check just failed.
 - The check is read-only: applying an update is still a git commit — a tag bump by hand, or a [Renovate](#keeping-images-up-to-date) PR.
 
