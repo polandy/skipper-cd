@@ -40,17 +40,21 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		rolled[s] = true
 	}
 
+	uncertain := state.mayRunFailedVersion(run.stack.Name) // read before upStarting makes it true
 	before := d.snapshotContainers(ctx, run)
 	state.upStarting(run.stack.Name, run.commit)
 
 	// Non-rolled services first, so a canary's dependencies are up.
 	nonRolled := cf.servicesExcept(rolled)
 	fail := func(switched []string, stage string, cause error) error {
-		f := rolloutFailure{before: before, after: d.snapshotAfterFailure(ctx, run), upped: slices.Concat(nonRolled, switched)}
+		f := rolloutFailure{before: before, after: d.snapshotAfterFailure(ctx, run), upped: slices.Concat(nonRolled, switched), uncertain: uncertain}
 		known := before != nil && f.after != nil
 		intact := f.after.unchangedSince(before) || !known && len(f.upped) == 0
-		if errors.Is(cause, errCanaryUnhealthy) && intact {
+		if errors.Is(cause, errCanaryUnhealthy) && intact && !uncertain {
 			// The old version never stopped serving and nothing else changed, so there is nothing to restore.
+			if known {
+				state.runsRecordedVersion(run.stack.Name)
+			}
 			metrics.DeployRollbacks.WithLabelValues(run.stack.Name).Inc()
 			return fmt.Errorf("%s: %w (%w)%w", stage, cause, ErrRolledBack, errNewVersionMark)
 		}

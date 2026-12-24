@@ -164,7 +164,14 @@ before the rollout and again when it fails, and compares the container IDs per
 service:
 
 - **Nothing changed:** `rolled_back` without a restore, also with rollback
-  disabled. The baseline stays, since the recorded containers still run.
+  disabled. The baseline stays, since the recorded containers still run, and
+  `possibly_running` gets no entry.
+- **An earlier failed deploy may have left its version running** (`unrestored` or
+  `possibly_running`): the comparison proves nothing, since a kept canary is in
+  both lists. The whole stack is restored, also when nothing changed; compose
+  removes the kept canary first and leaves a container of the base version alone.
+  Without a restore the deploy is `failed`, and the error adds that more services
+  may run the earlier version.
 - **Something changed:** the regular git-restore rollback (ADR-0004), limited to
   the services that need it: `up -d --remove-orphans --no-deps -- <services>` from
   the base commit. It leaves out each rolled service whose old containers all still
@@ -174,7 +181,8 @@ service:
   left to name, the up runs with `--no-recreate` and only removes orphans.
 - **No restore** (rollback disabled, beyond `patch_only`, no base commit, or the
   restore fails without a gate): the deploy is `failed` and the error names the
-  services left on the new version and those it removed.
+  services left on the new version and those it removed. With a gate, a failing
+  restore is `rolled_back_unhealthy` and names no services.
 - **A listing fails:** which containers changed is unknown, so the whole stack is
   restored, and an error names every service the deploy upped or switched.
   The whole stack is also restored when its compose files use `include:`, since

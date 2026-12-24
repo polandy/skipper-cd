@@ -61,7 +61,8 @@ rollout *canary-unhealthy* path is unaffected as long as the deploy changed no
 other container of the stack: it does not git-restore — the old container simply
 keeps serving and the discarded canary is removed — so it stays `rolled_back`
 regardless of this flag (it carries no data risk). Once another service runs the
-new version, the opt-out applies: `failed`, naming those services (ADR-0040).
+new version, or an earlier failed deploy may have left its version running, the
+opt-out applies: `failed`, saying so (ADR-0040).
 
 The effective policy is resolved once in `DeployAllStacks`, where the global
 default is in scope, onto `stack.Rollback` before the deploy loop — the same

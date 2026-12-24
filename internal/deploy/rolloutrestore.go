@@ -70,11 +70,14 @@ func (s containerSnapshot) untouched(before containerSnapshot, services []string
 type rolloutFailure struct {
 	before, after containerSnapshot
 	upped         []string // services brought to the new version, for when a snapshot is missing
+	uncertain     bool     // an earlier failed deploy may have left its version running, a kept canary included
 }
 
 // restoreFailedRollout rolls back what the rollout changed; a failure that leaves the new version running names its services.
 func (d *Deployer) restoreFailedRollout(ctx context.Context, run stackRun, compose *composeFile, state *persistedState, f rolloutFailure, stage string, cause error) error {
-	run.untouched = f.after.untouched(f.before, run.stack.Rollout.Services)
+	if !f.uncertain {
+		run.untouched = f.after.untouched(f.before, run.stack.Rollout.Services)
+	}
 	err := d.rollBackFailedDeploy(ctx, run, compose, state, stage, cause)
 	if errors.Is(err, ErrRolledBack) || errors.Is(err, ErrRollbackUnhealthy) || errors.Is(err, errRolledForward) {
 		return err
@@ -105,6 +108,9 @@ func (f rolloutFailure) leftNote(now containerSnapshot) string {
 	}
 	if len(removed) > 0 {
 		note += "; services the new version removed: " + strings.Join(removed, ", ")
+	}
+	if f.uncertain {
+		note += "; an earlier failed deploy may have left more services on its version"
 	}
 	return note
 }

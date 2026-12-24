@@ -143,9 +143,19 @@ stack's container IDs from before the rollout with those after the failure:
   `up -d --remove-orphans --no-deps -- <services>`, which also removes services
   the failed version added. Rolled services whose old container still runs are left
   out, so it is not restarted. The deploy is `rolled_back`.
-- **They cannot be restored, or rollback is disabled:** the deploy is `failed`,
-  and the error ends with `services left on the new version: …` and, if any,
-  `services the new version removed: …`.
+- **An earlier failed deploy may have left its version running** (`unrestored` or
+  `possibly_running` in `state.yaml`, for example a canary kept while still
+  starting): the whole stack is restored with `up -d --remove-orphans`, even if
+  this deploy changed nothing else. It removes the kept canary.
+- **Rollback is disabled, or nothing can be restored** (no base commit, or the
+  old files cannot be read): the deploy is `failed`,
+  and the error adds `services left on the new version: …` and, if any,
+  `services the new version removed: …`, or that an earlier failed deploy may
+  have left more services on its version.
+- **The restoring `up` fails or the restored services are unhealthy:** with a
+  health gate, which the required `healthcheck:` normally implies, the deploy is
+  `rolled_back_unhealthy` and the error names no services. Without a gate a
+  failing `up` is `failed` and names them as above.
 
 There is no roll-forward after an unhealthy canary. The full rules, including an
 unreadable container list, are in
@@ -240,6 +250,9 @@ Table tests with the recording Runner + a fake `Output` returning canned
 - **Canary unhealthy after other services changed**: the restoring `up` runs from
   the base commit, names only the changed services and removes the added one; with
   rollback disabled the status is `failed` and the message names the services.
+- **Failure beside a canary kept by an earlier deploy**: the whole stack is
+  restored and the kept canary is gone; with rollback disabled the status is
+  `failed`, never `rolled_back`.
 - **Non-rolled + rolled mix**: non-rolled services get the plain
   `up -d --remove-orphans <names>` first; the rolled service cuts over after;
   `--no-deps` prevents re-touching the DB.
