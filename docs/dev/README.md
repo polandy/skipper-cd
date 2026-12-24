@@ -40,6 +40,8 @@ These files deliberately live outside `docs/user/` so they are **not** published
   projects skipper no longer manages.
 - [`update-notes-spec.md`](update-notes-spec.md) — what an update needs: the
   record, the rules for known images, the model client's request and errors.
+- [`update-notes-eval.md`](update-notes-eval.md) — the evaluation set of the
+  model part: how an answer is measured, the bar, how to run it, the last run.
 - [`service-icons-spec.md`](service-icons-spec.md) — feature spec for service icons.
 - [`notification-digest-spec.md`](notification-digest-spec.md) — feature spec:
   one digest per run for successes, alarms still individual.
