@@ -29,6 +29,7 @@ const (
 	ntfyActionView        = "view"
 	ntfyLabelReleaseNotes = "Release notes"
 	ntfyLabelOpenStack    = "Open in skipper"
+	ntfyLabelSteps        = "Steps"
 	ntfyActionNoClear     = "clear=false"
 )
 
@@ -56,7 +57,7 @@ func (f ntfyFormatter) Format(ctx context.Context, ev events.DeployEvent) (*http
 }
 
 type ntfyMessage struct {
-	title, body, tag, priority, releaseNotes, link string
+	title, body, tag, priority, releaseNotes, link, steps string
 }
 
 // actions renders the Actions header, "" without a link.
@@ -69,6 +70,7 @@ func (m ntfyMessage) actions() string {
 	}
 	add(ntfyLabelOpenStack, m.link)
 	add(ntfyLabelReleaseNotes, m.releaseNotes)
+	add(ntfyLabelSteps, m.steps)
 	return strings.Join(actions, "; ")
 }
 

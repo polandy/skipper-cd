@@ -584,6 +584,23 @@ talks the model into an empty list gives `nothing`. A step's `text` is the model
 own sentence and is not proven; what is proven is that its passage is in the note.
 Both are shown as text only, and `url` is always the release's own address.
 
+## Messages: level and rule only, never model text
+
+The update message ([ADR-0054](adr/0054-read-only-registry-update-check.md))
+says the step and what the rules say. Its alerter is built with a function that
+calls `ByRule`; it never receives a record, so no text of a model or of a release
+note can reach a message.
+
+- After the first line, a line `<level>.`, followed by the rule's line when a
+  rule fired. A rebuild (level `digest`) is the rule's line alone.
+- With `ui_url`, the link `<ui_url>/#updates/<stack>/<service>/needs`, both parts
+  path-escaped, with `,` and `;` as `%2C` and `%3B`. The web UI has no view at
+  that address yet.
+- `signal`: the link is the last line. `ntfy`: a view action `Steps`, the only
+  action of an update message.
+- `generic`: the field `message` holds the same text as `signal`, without the
+  prefix; the other fields are as before.
+
 ## API
 
 All of this exists only with the update check on; with
