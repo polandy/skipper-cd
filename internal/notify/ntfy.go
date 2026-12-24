@@ -35,6 +35,12 @@ type ntfyFormatter struct {
 	url     string
 	headers map[string]string
 	prefix  string
+	source  ImageSource // nil: only the ghcr.io rule links release notes
+}
+
+func (f ntfyFormatter) withImageSource(source ImageSource) Formatter {
+	f.source = source
+	return f
 }
 
 func (f ntfyFormatter) Format(ctx context.Context, ev events.DeployEvent) (*http.Request, error) {
@@ -43,7 +49,7 @@ func (f ntfyFormatter) Format(ctx context.Context, ev events.DeployEvent) (*http
 	if m.Success {
 		tag, prio = ntfyTagOK, ntfyPrioLow
 	}
-	return ntfyPost(ctx, f.url, f.headers, ntfyMessage{title: prefixed(f.prefix, m.Title), body: m.Body, tag: tag, priority: prio, releaseNotes: m.ReleaseNotes})
+	return ntfyPost(ctx, f.url, f.headers, ntfyMessage{title: prefixed(f.prefix, m.Title), body: m.Body, tag: tag, priority: prio, releaseNotes: f.releaseNotes(ctx, ev, m)})
 }
 
 type ntfyMessage struct {

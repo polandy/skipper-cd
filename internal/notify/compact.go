@@ -36,6 +36,7 @@ type compactMessage struct {
 	Title        string
 	Body         string
 	ReleaseNotes string // release notes URL of the new tag, "" when not derivable
+	releaseTag   string // the new tag of a single version change, "" otherwise
 	Success      bool
 }
 
@@ -90,6 +91,7 @@ func composeSuccess(stack string, changes []serviceChange) compactMessage {
 			Title:        stack + ": " + g.from + arrow + g.to,
 			Body:         joinNames(g.names),
 			ReleaseNotes: releaseURL(changes[0]),
+			releaseTag:   changes[0].newTag,
 		}
 	}
 	if allOfKind(changes, changeKindDigest) && changes[0].tag != "" && sameTag(changes) {
