@@ -12,7 +12,7 @@ import (
 
 func mustNewUpdateAlerter(t *testing.T, targets []config.NotificationTarget, doer Doer) *UpdateAlerter {
 	t.Helper()
-	a, err := NewUpdateAlerter(targets, doer, 0)
+	a, err := NewUpdateAlerter(targets, doer, 0, "", nil)
 	if err != nil {
 		t.Fatalf("NewUpdateAlerter: %v", err)
 	}
