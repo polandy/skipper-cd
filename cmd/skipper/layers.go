@@ -279,6 +279,17 @@ type deviationCheck struct {
 	statePath string
 	republish func() // nil without a UI
 	now       func() time.Time
+	alerter   deviationAlerter // nil when nobody is to be told
+}
+
+// deviationAlerter tells the notification targets about a change.
+type deviationAlerter interface {
+	Fire(notify.DeviationAlert)
+}
+
+// buildDeviationAlerter returns nil when nobody is to be told about deviations.
+func buildDeviationAlerter(*config.Config) (*notify.DeviationAlerter, error) {
+	return nil, nil
 }
 
 // deviationSink compares each poll with the baselines (ADR-0079); it runs on the poller goroutine only.
