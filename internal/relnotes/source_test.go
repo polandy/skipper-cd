@@ -51,3 +51,58 @@ func TestFromImage_GhcrFallsBackToGitHub(t *testing.T) {
 		}
 	}
 }
+
+func TestParseConfigSource_ReadsTheThreeHosts(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  Source
+	}{
+		{"https://github.com/o/r", Source{Kind: KindGitHub, Host: "github.com", Owner: "o", Repo: "r"}},
+		{"https://gitlab.com/o/r", Source{Kind: KindGitLab, Host: "gitlab.com", Owner: "o", Repo: "r"}},
+		{"https://codeberg.org/o/r", Source{Kind: KindGitea, Host: "codeberg.org", Owner: "o", Repo: "r"}},
+	} {
+		if got, ok := ParseConfigSource(tc.value); !ok || got != tc.want {
+			t.Errorf("ParseConfigSource(%q) = %+v, %v, want %+v", tc.value, got, ok, tc.want)
+		}
+	}
+}
+
+func TestParseConfigSource_GiteaPrefixNamesTheHost(t *testing.T) {
+	for _, tc := range []struct{ value, host string }{
+		{"gitea+https://git.example.com/o/r", "git.example.com"},
+		{"gitea+https://Git.Example.com:3000/o/r", "git.example.com:3000"},
+	} {
+		want := Source{Kind: KindGitea, Host: tc.host, Owner: "o", Repo: "r"}
+		if got, ok := ParseConfigSource(tc.value); !ok || got != want {
+			t.Errorf("ParseConfigSource(%q) = %+v, %v, want %+v", tc.value, got, ok, want)
+		}
+	}
+}
+
+func TestParseConfigSource_VersionAddressIsAPage(t *testing.T) {
+	for _, tc := range []struct{ value, host string }{
+		{"https://example.com/releases/{version}", "example.com"},
+		{"https://example.com/notes?v={version}", "example.com"},
+		{"https://github.com/o/r/blob/main/docs/{version}.md", "github.com"},
+	} {
+		want := Source{Kind: KindPage, Host: tc.host, Page: tc.value}
+		if got, ok := ParseConfigSource(tc.value); !ok || got != want {
+			t.Errorf("ParseConfigSource(%q) = %+v, %v, want %+v", tc.value, got, ok, want)
+		}
+	}
+}
+
+func TestParseConfigSource_RefusesEverythingElse(t *testing.T) {
+	for _, value := range []string{
+		"", "o/r", "https://example.com/CHANGELOG.md",
+		"http://example.com/{version}", "https://user@example.com/{version}",
+		"https:///{version}", "https://{version}.example.com/",
+		"gitea+http://host/o/r", "gitea+https://host/o", "gitea+https://host/o/r/s",
+		"gitea+https://user@host/o/r", "gitea+https://host/o/r?x", "gitea+https:///o/r",
+		"gitea+https://host:/o/r", "gitea+https://host/o/{version}",
+	} {
+		if got, ok := ParseConfigSource(value); ok {
+			t.Errorf("ParseConfigSource(%q) = %+v, want refused", value, got)
+		}
+	}
+}
