@@ -28,9 +28,9 @@ override or `stacks_base_dir/<name>`). For every running project:
 | working_dir label matches …                        | class    | shown as        |
 |----------------------------------------------------|----------|-----------------|
 | project dir of a discovered stack                  | managed  | (normal row)    |
-| project dir of a `disabled: true` stack            | managed  | disabled line   |
-| a dir under `stacks_base_dir`, or a `project_dir` recorded in state, with no discovered stack | **orphaned** | orphan section |
-| anything else                                      | unmanaged | orphan section, `unmanaged` tag |
+| project dir of a `disabled: true` stack            | managed  | parked row      |
+| a dir under `stacks_base_dir`, or a `project_dir` recorded in state, with no discovered stack | **orphaned** | orphan group |
+| anything else                                      | unmanaged | orphan group, `unmanaged` tag |
 
 The state entry's `project_dir` field (written on every successful deploy,
 `persistedState.ProjectDirs`) covers the one heuristic remainder: a removed
@@ -46,10 +46,11 @@ running) are also surfaced as orphans ("state only").
   timer. The detection sink is gated on `HasSubscribers`, so the headless
   `AlwaysPoll` ticks self-heal/healthwatch drive do not run it.
 - Results are the `orphans` SSE snapshot; detection emits **no** deploy events
-  (no event spam). A docker failure keeps the last snapshot (logged).
-- UI: a collapsed "Orphans" section under the deploy table; one row per orphan
-  with class tag, project name, working_dir, and container count (or "state
-  only"). Hidden when empty. See `internal/ui/UI_SPEC.md` §4.15.
+  (no event spam). A docker failure keeps the last snapshot (logged). The list is
+  `null` before the first detection and `[]` when nothing is found.
+- UI: the last group of the Stacks list, *Running, but not in Git*; one entry per
+  orphan with class tag, project name, working_dir, and container count (or
+  "state only"). Hidden when empty. See `internal/ui/UI_SPEC.md` "Orphans".
 
 ## Package layout
 

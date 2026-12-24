@@ -78,11 +78,11 @@ type Managed struct {
 func Classify(projects []Project, m Managed) Snapshot {
 	running := make(map[string]bool, len(projects))
 	managed := managedNames(m.ActiveDirs, m.DisabledDirs)
-	var orphans []Orphan
+	orphans := []Orphan{} // never nil: null on the wire means "not detected yet"
 	for _, p := range projects {
 		running[p.WorkingDir] = true
 		if m.ActiveDirs[p.WorkingDir] || m.DisabledDirs[p.WorkingDir] {
-			continue // managed — active row or disabled line
+			continue // managed — active or parked row
 		}
 		formerly := underDir(p.WorkingDir, m.BaseDir) || matchesStateDir(p.WorkingDir, m.StateDirs)
 		o := Orphan{

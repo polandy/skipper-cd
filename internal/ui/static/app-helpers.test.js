@@ -3503,6 +3503,41 @@ test('liveStackHealthStatus reads a live host and nothing from an unreachable or
   );
 });
 
+test('the Stacks view’s empty states say what to expect', () => {
+  assert.deepEqual(
+    { ...h.EMPTY_STATES.stacksNone },
+    {
+      kind: 'none',
+      text: 'The list is empty',
+      sub: 'Every stack skipper finds in your deploy repo appears here, on every host, healthy or not.',
+    },
+  );
+  assert.deepEqual(
+    { ...h.EMPTY_STATES.stacksLoading },
+    { kind: 'loading', text: 'Loading the state of your stacks…' },
+  );
+});
+
+test('orphanExplanation says what an opened project is and how to remove it', () => {
+  const o = (over) => ({ project: 'old', class: 'orphaned', containers: [{ name: 'a' }], ...over });
+  const first = 'skipper never removes a project by itself, because data hangs on it';
+  assert.equal(
+    h.orphanExplanation(o(), 'nas'),
+    first + '. To remove it, run this on nas. Volumes stay.',
+  );
+  assert.equal(
+    h.orphanExplanation(o(), ''),
+    first + '. To remove it, run this on the host. Volumes stay.',
+  );
+  assert.equal(h.orphanExplanation(o({ containers: [] }), 'nas'), first + '.');
+  assert.equal(h.orphanExplanation(o({ project: 'Bad Name' }), 'nas'), first + '.');
+  assert.equal(h.orphanExplanation(o({ name_shared: true }), 'nas'), first + '.');
+  assert.equal(
+    h.orphanExplanation(o({ class: 'unmanaged' }), 'nas'),
+    'Shown so you know it runs. skipper did not start it and does not touch it.',
+  );
+});
+
 test('orphanDownCommand names the one command for an orphaned project with containers', () => {
   const o = (over) => ({
     project: 'old-blog_2',

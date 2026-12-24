@@ -688,6 +688,7 @@ test.describe('empty roster', () => {
     // The empty state is also the page's first paint; the snapshot flag proves the roster arrived.
     await page.waitForFunction('App.state.rosterKnown === true');
     await expect(page.getByTestId('roster-empty')).toBeVisible();
+    await expect(page.getByTestId('roster-empty').locator('.empty-main')).toHaveText('The list is empty');
     await expect(input(page)).toBeHidden();
     await expect(page.getByTestId('roster-sort')).toBeHidden();
   });
