@@ -13,6 +13,12 @@ func TestText_HTMLBecomesPlainText(t *testing.T) {
 		{"comments are dropped", "<!-- generated -->\nhello", "hello"},
 		{"links keep their address", `<p>See <a href="https://x.example/c">the <b>log</b></a> and <a href='https://y.example'>https://y.example</a></p>`, "See [the log](https://x.example/c) and https://y.example"},
 		{"code fences are not reduced", "<details>x</details>\n\n```\n<p>&lt;</p>\n```", "x\n\n```\n<p>&lt;</p>\n```"},
+		{"spaces around inline code stay", "<p>Use `x` now</p>\n<p>`a` <b>bold</b> `b`</p>", "Use `x` now\n\n`a` bold `b`"},
+		{"comments holding code are dropped", "a\n<!-- see `config.yml` for details -->\n<!--\n```\nsecret\n```\n-->\nb", "a\n\nb"},
+		{"an unclosed comment with code is dropped", "a <!-- `x` tail", "a"},
+		{"comment marks inside code stay", "<p>`<!--` and</p>\n\n```\n<!-- kept -->\n```", "`<!--` and\n\n```\n<!-- kept -->\n```"},
+		{"a link with code in its label keeps its address", `<p><a href="https://x.example/f">fix ` + "`foo`" + `</a></p>`, "[fix `foo`](https://x.example/f)"},
+		{"a NUL byte is no code placeholder", "<p>a\x000\x00 `c`</p>", "a0 `c`"},
 		{"empty", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

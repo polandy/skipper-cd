@@ -191,10 +191,19 @@ func TestReleases_UnknownRepositoryIsNotFound(t *testing.T) {
 	}
 }
 
+// The 100 releases of go-gitea/gitea, assets included, were 15 MB when measured.
+func TestReleases_ReadsAPageAsLargeAsRealRepositoriesSend(t *testing.T) {
+	body := `[{"tag_name":"v1","assets":[{"name":"` + strings.Repeat("a", 16<<20) + `"}]}]`
+	got, err := New(newFake(t, reply{listURL, 200, nil, body})).Releases(context.Background(), src)
+	if err != nil || !slices.Equal(tags(got), []string{"v1"}) {
+		t.Errorf("releases = %v, %v, want v1", tags(got), err)
+	}
+}
+
 func TestReleases_OversizedAnswerIsRefused(t *testing.T) {
-	atLimit := "[]" + strings.Repeat(" ", 512<<10-2)
+	atLimit := "[]" + strings.Repeat(" ", 32<<20-2)
 	if _, err := New(newFake(t, reply{listURL, 200, nil, atLimit})).Releases(context.Background(), src); err != nil {
-		t.Errorf("a page of exactly 512 KB: %v", err)
+		t.Errorf("a page of exactly 32 MB: %v", err)
 	}
 	doer := newFake(t, reply{listURL, 200, next(page2), "[]"}, reply{page2, 200, nil, atLimit + " "})
 	if _, err := New(doer).Releases(context.Background(), src); !errors.Is(err, ErrTooLarge) {
