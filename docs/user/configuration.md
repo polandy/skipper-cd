@@ -876,6 +876,7 @@ deviation_check:
 - Both keys default to `true`; `enabled: false` switches the check off.
 - With `notify: true` every notification target gets one message when a stack starts to differ, a new one when the differences change, and one when it matches again without a deploy. There are no reminders, and a restart of skipper repeats nothing.
 - The message goes to every target, whatever its `on:` says. It names up to five differences and says that nothing was corrected. A deploy that ends a difference, or a stack that is no longer compared, sends none.
+- A stack with no running container (stopped or taken down) keeps its difference and sends no all clear; it is compared again once a container runs.
 - The differences count as changed when a service or a kind of difference is added or gone, not when only a value moves.
 - `ntfy` tags a difference `warning` with high priority and the all clear `white_check_mark` with low priority. `generic` posts `{"type": "deviation", "stack": "…", "cleared": false, "message": "…"}`.
 - Per stack, `deviation_check: false` under `stacks:` leaves one out. Switch it off for a stack whose containers another tool replaces on purpose, for example an image auto-updater.

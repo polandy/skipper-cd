@@ -326,7 +326,12 @@ func deviationSink(d *deviationCheck) func(context.Context, health.Snapshot) {
 			present[stack.Name], known[stack.Name] = true, true
 			polled, ok := s.Stacks[stack.Name]
 			skip := busy || !ok || polled.Status == health.Unknown
-			items := deviation.Compare(deviationBaseline(baseline), deviationContainers(polled.Containers), stack.OnDemandContainers)
+			containers := deviationContainers(polled.Containers)
+			if !skip && !deviation.AnyRunning(containers) {
+				keep(d.tracker.ObserveStopped(stack.Name, baseline.RecordedAt))
+				continue
+			}
+			items := deviation.Compare(deviationBaseline(baseline), containers, stack.OnDemandContainers)
 			keep(d.tracker.Observe(stack.Name, baseline.RecordedAt, items, skip, d.now()))
 		}
 		for name := range known {

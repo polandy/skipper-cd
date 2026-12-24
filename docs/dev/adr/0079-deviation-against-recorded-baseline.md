@@ -41,7 +41,10 @@ on.
 
 A published change is notified once: a stack starts to differ, its set of pairs
 changes, or it matches again without an apply. An apply or a stack that is no
-longer compared sends nothing. There is no file of sent messages: the published
+longer compared sends nothing.
+
+A poll with no running container is no proof either way: it keeps a published
+deviation and sends no all clear. Only an apply clears it then. There is no file of sent messages: the published
 set is persisted, so a restart sees no change.
 
 ## Alternatives rejected
