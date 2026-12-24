@@ -2,7 +2,11 @@
 App.now = (function () {
   const S = App.state;
   const view = document.getElementById('now-view');
-  const FMT = Object.freeze({ clock: clockTime, ago: formatTime });
+  const FMT = Object.freeze({
+    clock: clockTime,
+    seen: (ms) => seenTime(ms, Date.now()),
+    ago: formatTime,
+  });
   let shown = '';
 
   function currentModel() {
