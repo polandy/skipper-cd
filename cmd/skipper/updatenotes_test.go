@@ -121,6 +121,25 @@ func TestTargets_EnvValuesNeverReachATarget(t *testing.T) {
 	}
 }
 
+func TestEnvFileKeys_SkipsTheLinesOfAMultiLineValue(t *testing.T) {
+	env := filepath.Join(t.TempDir(), "db.env")
+	writeFile(t, env, "PEM=\"-----BEGIN\n"+
+		"AbCd==\n"+
+		"say \\\"x=1\n"+
+		"-----END\"\n"+
+		"JSON='{\n"+
+		"Zm9v=\n"+
+		"}'\n"+
+		"ONE=\"closed\"\n"+
+		"LAST=v\n")
+
+	got := envFileKeys([]string{env})
+
+	if want := []string{"PEM", "JSON", "ONE", "LAST"}; !slices.Equal(got, want) {
+		t.Errorf("keys = %q, want %q", got, want)
+	}
+}
+
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
