@@ -458,7 +458,8 @@ One per service with an update: the newer major version when there is one, else
 the applicable update, else (a rebuild) the running tag. `image` is the
 repository of the running image; a service without a recorded running image is
 left out. Siblings and names come from the stack's `docker-compose.yml` in the
-clone, env names from its `env_files` (keys only, not `vars_file`). A compose
+clone, env names from its `env_files` (keys only, not `vars_file`; the lines of a
+quoted value that runs over several lines are never read as keys). A compose
 file that cannot be read gives a target without siblings and names.
 
 Release lists are requested with a 15 s timeout; a redirect to another host is

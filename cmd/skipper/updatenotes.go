@@ -228,12 +228,38 @@ func envFileKeys(paths []string) []string {
 			slog.Debug("update notes without env file keys", "path", path, "err", err)
 			continue
 		}
+		var open byte // the quote of a value that goes on in the next line
 		for line := range strings.Lines(string(data)) {
-			key, _, found := strings.Cut(strings.TrimSpace(line), "=")
-			if found && !strings.HasPrefix(key, "#") {
-				keys = append(keys, key)
+			line = strings.TrimSpace(line)
+			if open != 0 {
+				if closesQuote(line, open) {
+					open = 0
+				}
+				continue
+			}
+			key, value, found := strings.Cut(line, "=")
+			if !found || strings.HasPrefix(key, "#") {
+				continue
+			}
+			keys = append(keys, key)
+			value = strings.TrimSpace(value)
+			if value != "" && (value[0] == '"' || value[0] == '\'') && !closesQuote(value[1:], value[0]) {
+				open = value[0]
 			}
 		}
 	}
 	return keys
+}
+
+// closesQuote reports whether s holds the quote, not counting a backslash-escaped one.
+func closesQuote(s string, quote byte) bool {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case quote:
+			return true
+		}
+	}
+	return false
 }
