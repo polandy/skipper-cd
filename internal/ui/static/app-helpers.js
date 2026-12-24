@@ -3147,9 +3147,7 @@ function updatesHead(rows, hosts, fmt, nowMs) {
 // Hosts with stacks but no snapshot, beside at least one host that has one.
 function uncheckedHosts(hosts, rosterByHost) {
   if (!hosts.some((h) => h.updates)) return [];
-  return hosts
-    .filter((h) => !h.updates && (rosterByHost[h.host] || []).length)
-    .map((h) => h.host);
+  return hosts.filter((h) => !h.updates && (rosterByHost[h.host] || []).length).map((h) => h.host);
 }
 
 function updatesNotices(failed, unchecked) {
