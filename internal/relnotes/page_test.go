@@ -3,6 +3,8 @@ package relnotes
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -13,9 +15,10 @@ const pageURL = "https://example.com/releases/1.2.0"
 
 func TestPage_ReducesTheAnswerToText(t *testing.T) {
 	document := "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Site</title></head>\n" +
-		"<body class=\"x\"><nav></nav><main><article>\n<h1>1.2.0</h1>\n<p>Set <code>&lt;hostname&gt;</code>.</p>\n</article></main></body></html>"
+		"<body class=\"x\"><header></header><nav></nav><main><article><section>\n<h1>1.2.0</h1>\n<p>Set <code>&lt;hostname&gt;</code>.</p>\n</section></article><aside></aside></main><footer></footer></body></html>"
 	for _, tc := range []struct{ name, body, want string }{
 		{"an HTML document", document, "## 1.2.0\n\nSet <hostname>."},
+		{"an HTML document with a byte order mark", "\ufeff" + document, "## 1.2.0\n\nSet <hostname>."},
 		{"Markdown keeps its placeholders", "# 1.2.0\r\nSet <main> to `<head>`.", "# 1.2.0\nSet <main> to `<head>`."},
 		{"an empty answer", "", ""},
 	} {
@@ -65,6 +68,29 @@ func TestPage_RedirectToAnotherHostIsRefused(t *testing.T) {
 	}
 	if len(doer.requests) != 1 {
 		t.Errorf("requests = %d, want 1", len(doer.requests))
+	}
+}
+
+// followingDoer answers as *http.Client does after a redirect: with the last request on the response.
+type followingDoer struct{ to string }
+
+func (d followingDoer) Do(*http.Request) (*http.Response, error) {
+	last, err := http.NewRequest(http.MethodGet, d.to, nil)
+	body := io.NopCloser(strings.NewReader("notes"))
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: body, Request: last}, err
+}
+
+func TestPage_AnswerOfAFollowedRedirect(t *testing.T) {
+	for _, to := range []string{"https://evil.example/x", "http://example.com/releases/1.2.0"} {
+		got, err := New(followingDoer{to}).Page(context.Background(), pageSrc, "1.2.0")
+		want := "relnotes: example.com redirected to " + to + ", which is not read"
+		if err == nil || err.Error() != want || got != (Release{}) {
+			t.Errorf("Page = %+v, %v, want %s", got, err, want)
+		}
+	}
+	got, err := New(followingDoer{"https://example.com/moved"}).Page(context.Background(), pageSrc, "1.2.0")
+	if err != nil || got.Text != "notes" || got.URL != pageURL {
+		t.Errorf("same host: Page = %+v, %v", got, err)
 	}
 }
 

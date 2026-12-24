@@ -180,7 +180,9 @@ func TestReleases_UnknownRepositoryIsNotFound(t *testing.T) {
 		{"304 with nothing kept", "relnotes: api.github.com answered 304", []reply{{listURL, 304, nil, ""}}, src},
 		{"bad JSON", "relnotes: decode answer of api.github.com: unexpected end of JSON input", []reply{{listURL, 200, nil, "["}}, src},
 		{"next page on another host", `relnotes: api.github.com links the next page to "https://evil.example/x"`, []reply{{listURL, 200, next("https://evil.example/x"), "[]"}}, src},
-		{"a kind not read yet", `relnotes: releases of a "gitlab" source are not read`, nil, Source{Kind: KindGitLab}},
+		{"a GitLab source without its host", `relnotes: releases of a "gitlab" source are not read`, nil, Source{Kind: KindGitLab}},
+		{"a Gitea source without its host", `relnotes: releases of a "gitea" source are not read`, nil, Source{Kind: KindGitea, Owner: "o", Repo: "r"}},
+		{"a page source", `relnotes: releases of a "page" source are not read`, nil, pageSrc},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := New(newFake(t, tc.replies...)).Releases(context.Background(), tc.src)
