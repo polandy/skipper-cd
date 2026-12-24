@@ -31,7 +31,7 @@ make docker-build    # NOT in `make ci` — see below
 
 `make check` (`scripts/check.sh`) runs every fast check before a push. Each step prints one `ok` or `FAIL` line, a failing step also its full output, and the run goes on to the next step. It exits 1 when any step failed.
 
-The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `backup-hook`, `host-colors`, `playwright-pin`, `ci-ui`, `ci-reuse`, `check-gate`, `ui-tokens`, `doc-links`, `test-first`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/` (a rename counts with its old and its new path); otherwise the run prints one `skip ui` line. The last line names what only CI runs.
+The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-pins`, `backup-hook`, `host-colors`, `playwright-pin`, `ci-ui`, `ci-reuse`, `check-gate`, `ui-tokens`, `doc-links`, `docs-sync`, `test-first`, `test`. `build`, `vet` and `test` leave out the Go files in npm's `node_modules`. A failing `gofmt` step lists the files to format. `ui-fmt`, `ui-lint`, `ui-unit` and `e2e-ui-lint` follow only when a commit since `origin/main` or an uncommitted change touches `internal/ui/static/` or `e2e/ui/` (a rename counts with its old and its new path); otherwise the run prints one `skip ui` line. The last line names what only CI runs.
 
 `make check-gate` runs the script's self-test (`scripts/check.sh --self-test`) and its tests (`scripts/check.test.mjs`). It is part of `make test` and of the `test` CI job; `scripts/ci-gate-guard.test.mjs` (`make check-ci-reuse`, in the `ui-unit` job) fails if the `test` job drops it.
 
@@ -42,6 +42,22 @@ The steps, in order: `gofmt`, `build`, `vet`, `no-sleeps`, `e2e-trace`, `action-
 - Checked: inline links, images, reference definitions, `href`/`src` attributes, and `https://github.com/polandy/skipper-cd/blob|tree/main/…` URLs. The target must be a file or directory in the repository.
 - A `#anchor` on a markdown target must match a heading or an `id`/`name` attribute: MkDocs slugs under `docs/user/` (no `{#id}`, `attr_list` is off), GitHub slugs elsewhere. A line anchor (`#L10`) passes where GitHub renders the link.
 - Not checked: other URLs (no network), links in code (spans, fenced and indented blocks) and HTML comments, and the generated `docs/user/assets/screenshots/`.
+
+## Docs sync check
+
+`make check-docs-sync` (`scripts/check-docs-sync.mjs`, part of `make test` and of the `test` CI job) fails when the code and its documents do not name the same things. It runs its own tests first.
+
+| Read from the code | Must be named in | Also fails when the document names one the code lacks |
+|---|---|---|
+| config keys (`yaml` tags in `internal/config`) | a `docs/user/` page, as a code span or a yaml key | no |
+| metrics (`internal/metrics`) | `docs/user/metrics.md` | yes |
+| event statuses (`internal/events`) | a `docs/user/` page, as a code span | no |
+| HTTP routes under `/api/`, `/webhook`, `/healthz`, `/metrics` (`cmd/skipper`) | `docs/dev/http-api-spec.md` or a `docs/user/` page | yes, for `/api/` paths |
+| MCP tools (`internal/mcpserver`) | `docs/user/mcp.md` | yes |
+| packages (`cmd/`, `internal/`) | a line under "Packages" in `CLAUDE.md` and in `docs/dev/architecture.md` | yes |
+| Go, JS and TS files | (no duty to name them) | yes, in the "Packages" section of `architecture.md` |
+
+It fails too when it reads nothing of one kind from the code, so a changed code pattern cannot turn it green. It compares names only: whether a description is right stays with the review.
 
 ## What `make ci` covers
 
