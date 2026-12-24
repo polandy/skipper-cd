@@ -64,6 +64,7 @@ run_checks() {
 	step check-gate make -s check-gate
 	step ui-tokens make -s ui-tokens
 	step doc-links make -s check-doc-links
+	step docs-sync make -s check-docs-sync
 	step test-first make -s check-test-first
 	step dead-code make -s check-dead-code
 	step test go_pkgs test
