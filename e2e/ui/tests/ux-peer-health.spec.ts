@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Locator, Page } from '@playwright/test';
 
-// Maske X: peer health parity (UX2-UX13; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
+// Maske X: peer health parity (UX2-UX14; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.25.
 // The primary fans in a peer's health/healthwatch/app_links; the stub peer (host-b) serves them and local health runs on healthPoll for parity. The log button's streaming is Maske UY.
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
@@ -460,8 +460,45 @@ test.describe('expanded peer histories', () => {
       await expect(panel.locator(raw)).toBeVisible();
     };
 
+    const current = panel.getByTestId('health-strip').locator('span').last();
+    const width = await current.getAttribute('style');
     await expandedSurvivesTick('health-fold-toggle', 'fold routine cycles', '.hp-for', '.hp-raw');
+    await expect(current).not.toHaveAttribute('style', width!);
     await panel.locator('[data-testid="detail-tab"][data-tab="history"]').click();
     await expandedSurvivesTick('audit-fold-toggle', 'fold routine outcomes', '.ar-time', '.ap-raw');
   });
+});
+
+// UX14 — a lost peer's group heading ages on the tick; the lost snapshot is delivered by hand.
+test('UX14: a lost peer group heading keeps ageing', async ({ page, skipper }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { stream: EventSource; lastPeers: string };
+    window.EventSource = class extends EventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        w.stream = this;
+        this.addEventListener('peers', (e) => (w.lastPeers = (e as MessageEvent<string>).data));
+      }
+    };
+  });
+  await page.clock.install();
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await page.getByTestId('roster-group').selectOption('host');
+  await expect(rosterRow(page, 'host-b', 'gitea')).toBeVisible();
+  await page.evaluate(() => {
+    const w = window as unknown as { stream: EventSource; lastPeers: string };
+    w.stream.close();
+    const snap = JSON.parse(w.lastPeers);
+    snap.peers[0].reachable = false;
+    snap.peers[0].last_seen = new Date().toISOString();
+    w.stream.dispatchEvent(new MessageEvent('peers', { data: JSON.stringify(snap) }));
+  });
+  const head = page.locator('[data-testid="roster-group-head"][data-group="host-b"]');
+  const note = head.locator('.roster-group-note');
+  await expect(note).toContainText('last known');
+  await head.evaluate((node: HTMLElement) => (node.dataset.e2eSame = '1'));
+  await page.clock.fastForward('01:00:00');
+  await expect(note).toHaveText('not reachable, last known 1h ago');
+  await expect(head).toHaveAttribute('data-e2e-same', '1');
 });
