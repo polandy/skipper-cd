@@ -45,6 +45,7 @@ Every run deploys what is in Git.
 | GET | `/api/v1/audit` | Deploy audit records, filterable per stack |
 | GET | `/api/v1/logs` | skipper's own captured log lines, filterable |
 | GET | `/api/v1/commits/{sha}` | Whether one commit is live on this host |
+| GET | `/api/v1/update-notes/{stack}/{service}` | What one available update needs; only with the update check on |
 
 ### Routes outside the v1 contract
 
@@ -254,6 +255,13 @@ file that no run has recorded yet, for example while its rebuild is queued.
 Dockerfiles and included files that the clone's current compose file names count
 as stack inputs even before a deploy recorded them. A stack the commit removed is
 not listed.
+
+### `GET /api/v1/update-notes/{stack}/{service}`
+
+The record of one available update, or 404
+`{"error":"no update record for <stack>/<service>"}`. Fields and when records
+exist: [update-notes-spec.md](update-notes-spec.md#api). Not served with the
+update check off.
 
 ### `GET /api/v1/audit`
 

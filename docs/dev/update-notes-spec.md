@@ -6,8 +6,8 @@ the rules for known images and the search of a release note without a model
 (`internal/updatenotes`), the releases of a project on GitHub, GitLab, Gitea,
 Forgejo or a page per version (`internal/relnotes`) and the client that talks to
 a language model (`internal/llm`), and the builder that keeps one record per available update
-(`internal/updatenotes`). Nothing calls the builder or the model client yet;
-only the release-notes link of a notification uses the strict rule below.
+(`internal/updatenotes`). skipper builds the records after every update check and
+serves them ([API](#api)). Nothing calls the model client yet.
 
 ## The record
 
@@ -433,7 +433,67 @@ not 200 returns `llm: server answered <status>`.
 
 ## API
 
-Added by a later change.
+All of this exists only with the update check on; with
+`update_check.interval_seconds: 0` there are no records, no route and no field.
+
+### When skipper builds
+
+After every completed update check, also one that changed nothing: that is how a
+fetch that is still owed gets its next try. The check's result is published
+first, then the records are built in the check's own goroutine, then the `stacks`
+state is published again. A failed build logs `update notes build failed` and
+publishes what the store has. The next check waits for a running build.
+
+An update missing from a check is not always gone, and removing its record would
+drop its ticks:
+
+- A service whose check failed and that still runs the record's running tag keeps
+  its record as an update to the recorded target.
+- Nothing is built after a check that was cut off by shutdown, or that ran while
+  the stack set was not yet discovered.
+
+### Targets
+
+One per service with an update: the newer major version when there is one, else
+the applicable update, else (a rebuild) the running tag. `image` is the
+repository of the running image; a service without a recorded running image is
+left out. Siblings and names come from the stack's `docker-compose.yml` in the
+clone, env names from its `env_files` (keys only, not `vars_file`; the lines of a
+quoted value that runs over several lines are never read as keys). A compose
+file that cannot be read gives a target without siblings and names.
+
+Release lists are requested with a 15 s timeout; a redirect to another host is
+refused.
+
+### The route
+
+`GET /api/v1/update-notes/{stack}/{service}`, behind the same host check as the
+other `/api/v1` routes, answers with the [record](#the-record) as JSON. Without a
+record: 404 `{"error":"no update record for <stack>/<service>"}`.
+
+### The summary
+
+The `stacks` state carries `update_notes`, absent without a record and without a
+configured model:
+
+```json
+{
+  "stacks": {
+    "db": {
+      "postgres": {
+        "target": "17.0", "state": "todo", "rule": "…", "text": "…",
+        "steps": 3, "done": 1, "notes": 4, "flagged": 2, "by_model": true
+      }
+    }
+  },
+  "model": "gemma4:26b-mlx"
+}
+```
+
+`model` is the configured model's name, never its address. `text` is the record's
+`why` when it has one, else the rule's line; `rule`, `text` and `by_model` are
+left out when empty. `notes` counts the releases in between, `flagged` those of
+them with an upgrade word or a name of the stack.
 
 ## UI
 

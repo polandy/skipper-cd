@@ -133,3 +133,25 @@ func TestE2E_UpdateCheckIgnoresTag(t *testing.T) {
 		return strings.Contains(s.stacksEvent(), `"hidden":{"web":{"app":{"tag":"1.2","rule":"ignore"}}}`)
 	})
 }
+
+// P54 — After a check the record route serves the update and the `stacks` state carries its word.
+func TestE2E_UpdateCheckServesUpdateNotes(t *testing.T) {
+	s, _ := startUpdateCheck(t, "  interval_seconds: 3600\n")
+	s.waitFor("update notes in the stacks state", func() bool {
+		return strings.Contains(s.stacksEvent(), `"update_notes":{"stacks":{"web":{"app":{"target":"1.1","state":"no_notes"`)
+	})
+
+	resp, err := http.Get(s.baseURL + "/api/v1/update-notes/web/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var record struct{ Stack, Service, Running, Target, State string }
+	if err := json.NewDecoder(resp.Body).Decode(&record); err != nil {
+		t.Fatalf("decode record (status %d): %v", resp.StatusCode, err)
+	}
+	want := struct{ Stack, Service, Running, Target, State string }{"web", "app", "1.0", "1.1", "no_notes"}
+	if resp.StatusCode != http.StatusOK || record != want {
+		t.Errorf("status = %d, record = %+v, want 200 %+v", resp.StatusCode, record, want)
+	}
+}

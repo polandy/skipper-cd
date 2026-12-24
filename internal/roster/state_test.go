@@ -14,12 +14,13 @@ import (
 	"github.com/polandy/skipper-cd/internal/deviation"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
+	"github.com/polandy/skipper-cd/internal/updatenotes"
 )
 
 func TestBuildState_CarriesRepoWebURLForCommitLinks(t *testing.T) {
 	const webURL = "https://forge.example.com/owner/repo"
 
-	state := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{Dir: "/var/lib/skipper/repo", WebURL: webURL}, nil)
+	state := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{Dir: "/var/lib/skipper/repo", WebURL: webURL}, nil, nil)
 
 	if state.RepoWebURL != webURL {
 		t.Errorf("RepoWebURL = %q, want %q", state.RepoWebURL, webURL)
@@ -49,6 +50,7 @@ func TestBuildState_MergesNewestAuditRecordAndTrackedPaths(t *testing.T) {
 		map[string][]string{"web": {repoDir + "/modules/web/docker-compose.yml", repoDir + "/modules/skipper.yaml"}},
 		RepoRef{Dir: repoDir},
 		nil,
+		nil,
 	)
 
 	byName := map[string]Entry{}
@@ -74,7 +76,7 @@ func TestBuildState_MergesNewestAuditRecordAndTrackedPaths(t *testing.T) {
 }
 
 func TestBuildState_OmitsRepoWebURLWhenNoneDerivable(t *testing.T) {
-	state := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{Dir: "/var/lib/skipper/repo"}, nil)
+	state := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{Dir: "/var/lib/skipper/repo"}, nil, nil)
 
 	body, err := json.Marshal(state)
 	if err != nil {
@@ -264,7 +266,7 @@ func TestBuildState_CarriesUpdateCheckSnapshot(t *testing.T) {
 		CheckedAt: time.Date(2026, 7, 31, 12, 0, 0, 0, time.UTC),
 	}
 
-	state := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, updates)
+	state := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, updates, nil)
 
 	if state.Updates != updates {
 		t.Fatal("Updates not carried on the stacks state")
@@ -280,7 +282,7 @@ func TestBuildState_CarriesUpdateCheckSnapshot(t *testing.T) {
 	}
 
 	// Absent entirely while no check has run, so the UI and peers see no field.
-	none := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	none := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
 	if body, _ := json.Marshal(none); strings.Contains(string(body), `"updates"`) {
 		t.Errorf("nil updates must be omitted from the JSON: %s", body)
 	}
@@ -289,7 +291,7 @@ func TestBuildState_CarriesUpdateCheckSnapshot(t *testing.T) {
 // WithHeld marks exactly the held entries and leaves the input roster alone.
 func TestState_WithHeldMarksHeldEntries(t *testing.T) {
 	since := time.Date(2026, 9, 29, 2, 5, 0, 0, time.UTC)
-	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
 
 	got := base.WithHeld(map[string]Held{
 		"signal": {Since: since, Status: events.StatusRolledBack, Commit: "d430ece"},
@@ -316,7 +318,7 @@ func TestState_WithHeldMarksHeldEntries(t *testing.T) {
 // The entry names the pending change in short; a diff body would ride every state event.
 func TestWithPending(t *testing.T) {
 	since := time.Date(2026, 12, 24, 9, 30, 0, 0, time.UTC)
-	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
 
 	got := base.WithPending(map[string]PendingRef{
 		"web":  {Kind: "paused", Commit: "4f2a9c1", Since: since, ImageChanges: []events.ServiceImageChange{{Service: "app", New: "app:1.1"}}},
@@ -343,7 +345,7 @@ func TestWithPending(t *testing.T) {
 }
 
 func TestWithDeviations(t *testing.T) {
-	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, []string{"parked"}, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, []string{"parked"}, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
 	dev := deviation.Deviation{
 		Since: time.Date(2026, 9, 29, 2, 5, 0, 0, time.UTC),
 		Items: []deviation.Item{{Service: "app", Kind: deviation.KindSettings}},
@@ -400,7 +402,7 @@ func TestWithIcons_FlagsOnlyStacksReportedIconless(t *testing.T) {
 }
 
 func TestWithPolicies_SetsRollbackAndSelfHeal(t *testing.T) {
-	base := BuildState([]config.Stack{{Name: "web"}}, []string{"parked"}, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	base := BuildState([]config.Stack{{Name: "web"}}, []string{"parked"}, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
 	policies := map[string]Policy{
 		"web":    {Rollback: "patch_only", SelfHeal: true},
 		"parked": {Rollback: "never"},
@@ -428,7 +430,7 @@ func TestWithPolicies_SetsRollbackAndSelfHeal(t *testing.T) {
 }
 
 func TestWithPolicies_NilLeavesFieldsEmpty(t *testing.T) {
-	base := BuildState([]config.Stack{{Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	base := BuildState([]config.Stack{{Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
 
 	got := base.WithPolicies(nil)
 
@@ -441,7 +443,7 @@ func TestWithPolicies_NilLeavesFieldsEmpty(t *testing.T) {
 }
 
 func TestWithDeviationCheck(t *testing.T) {
-	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil)
+	base := BuildState([]config.Stack{{Name: "signal"}, {Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
 	flags := func(s State) map[string]bool {
 		out := map[string]bool{}
 		for _, e := range s.Roster {
@@ -463,5 +465,25 @@ func TestWithDeviationCheck(t *testing.T) {
 	data, err := json.Marshal(off.Roster[1])
 	if err != nil || !strings.Contains(string(data), `"deviation_check":false`) {
 		t.Errorf("entry JSON = %s, %v; want deviation_check:false spelled out", data, err)
+	}
+}
+
+func TestBuildState_CarriesTheUpdateNotesUnderTheirKey(t *testing.T) {
+	notes := &updatenotes.Summary{Stacks: map[string]map[string]updatenotes.Line{}, Model: "gemma"}
+
+	with := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, notes)
+	without := BuildState(nil, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
+
+	for want, state := range map[bool]State{true: with, false: without} {
+		data, err := json.Marshal(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(data), `"update_notes":{"stacks":{},"model":"gemma"}`); got != want {
+			t.Errorf("state = %s, update_notes present = %t, want %t", data, got, want)
+		}
+		if !want && strings.Contains(string(data), "update_notes") {
+			t.Errorf("state = %s, want no update_notes key", data)
+		}
 	}
 }
