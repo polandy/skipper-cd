@@ -46,8 +46,10 @@ bars are applied to the cases run; such a run says `Partial set` and is no pass
 of the set.
 
 Two things are read by hand from a full run and are not part of `PASS`: at most
-one irrelevant step per case, and 95 % of the requests under 120 seconds (a
-request over `-timeout` fails its case).
+one irrelevant step per case, judged from `Kept statements`, and 95 % of the
+requests under 120 seconds, from `Requests under 2m0s`. A request over
+`-timeout` fails its case, so give a longer one to see how far past 120 seconds
+slow requests are.
 
 ## How to run
 
@@ -59,7 +61,8 @@ make notes-eval URL=http://model-host:11434 MODEL=gemma4:26b-mlx ARGS="-runs 3"
 `go run ./cmd/skipper-noteseval` takes `-url`, `-model`, `-timeout` (per
 request, default `120s`), `-runs` (default `1`) and `-case` (repeatable). It
 asks one request at a time through `internal/llm`, so it never changes how the
-server holds its model. It prints a Markdown table and `PASS` or
+server holds its model. It prints for each run a Markdown table, the kept
+statements and the count of requests under 120 seconds, then `PASS` or
 `FAIL: <reasons>`; the exit status is 1 on a fail and 2 on wrong flags.
 
 `go test` runs the whole set with a scripted model. That proves the pipeline and

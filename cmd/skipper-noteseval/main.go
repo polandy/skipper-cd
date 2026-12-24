@@ -125,6 +125,7 @@ func evaluate(ctx context.Context, opts options, cases []evalset.Case, total int
 			out.printf("\nRun %d of %d\n", i, opts.runs)
 		}
 		out.table(report)
+		out.readByHand(report)
 		_, reasons := report.Pass()
 		for _, reason := range reasons {
 			if opts.runs > 1 {
@@ -152,7 +153,17 @@ func evaluate(ctx context.Context, opts options, cases []evalset.Case, total int
 }
 
 // underLimit counts the requests of a run that took less than limit.
-func underLimit(evalset.Report, time.Duration) (under, of int) { return 0, 0 }
+func underLimit(report evalset.Report, limit time.Duration) (under, of int) {
+	for _, r := range report.Results {
+		for _, took := range r.Took {
+			of++
+			if took < limit {
+				under++
+			}
+		}
+	}
+	return under, of
+}
 
 // printer keeps the first failed write.
 type printer struct {
@@ -178,6 +189,18 @@ func (p *printer) table(report evalset.Report) {
 		p.printf("| %s | %s | %s | %s | %d/%d | %s | %d | %d | %d | %.1f |\n", r.ID, verdict, yesNo(r.Right), yesNo(r.FalseAllClear),
 			r.Found, r.Required, strings.Join(r.Forbidden, ", "), r.Kept, r.Dropped, r.Requests, r.Seconds)
 	}
+}
+
+// readByHand prints what the bar leaves to the reader.
+func (p *printer) readByHand(report evalset.Report) {
+	p.printf("\nKept statements:\n")
+	for _, r := range report.Results {
+		for _, statement := range r.Statements {
+			p.printf("- %s %q\n", r.ID, statement) // quoted: it is model output
+		}
+	}
+	under, of := underLimit(report, defaultTimeout)
+	p.printf("\nRequests under %v: %d of %d.\n", defaultTimeout, under, of)
 }
 
 func yesNo(b bool) string {

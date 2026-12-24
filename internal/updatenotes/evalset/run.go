@@ -51,7 +51,7 @@ func runCase(ctx context.Context, chatter updatenotes.Chatter, c Case) Result {
 	}
 	counted := &counter{chatter: chatter}
 	rec, err := updatenotes.Read(ctx, counted, draft, facts, notesOf(c), nil)
-	res.Requests = counted.requests
+	res.Requests, res.Took = len(counted.took), counted.took
 	if err != nil {
 		res.Err = err
 		return res
@@ -77,6 +77,9 @@ func (r *Result) score(rec updatenotes.Record, want Expect) {
 		}
 	}
 	r.Kept = len(kept)
+	for _, s := range kept {
+		r.Statements = append(r.Statements, fmt.Sprintf("[%s] %s", s.When, s.Text))
+	}
 	for _, d := range rec.Dropped {
 		// A release that could not be read is listed by its tag; it is no statement.
 		if !slices.ContainsFunc(rec.Releases, func(ref updatenotes.ReleaseRef) bool { return ref.Tag == d.Text }) {
@@ -173,15 +176,17 @@ func (c caseNotes) Page(context.Context, relnotes.Source, string) (relnotes.Rele
 	return relnotes.Release{}, relnotes.ErrNotFound
 }
 
-// counter counts the requests and keeps the model's name for the record.
+// counter times each request and keeps the model's name for the record.
 type counter struct {
-	chatter  updatenotes.Chatter
-	requests int
+	chatter updatenotes.Chatter
+	took    []time.Duration
 }
 
 func (c *counter) Chat(ctx context.Context, system, user string, schema json.RawMessage) (string, error) {
-	c.requests++
-	return c.chatter.Chat(ctx, system, user, schema)
+	started := time.Now()
+	answer, err := c.chatter.Chat(ctx, system, user, schema)
+	c.took = append(c.took, time.Since(started))
+	return answer, err
 }
 
 func (c *counter) Model() string {
