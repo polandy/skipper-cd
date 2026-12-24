@@ -114,7 +114,7 @@ test.describe('UT4: in-log type-to-search', () => {
     await page.keyboard.type('ERROR', { delay: 25 });
 
     await expect(page.locator('[data-testid="clog-search"] input')).toHaveValue('ERROR');
-    await expect(page.locator('[data-testid="deploy-filter-wrap"]')).not.toHaveClass(/revealed/);
+    await expect(page.locator('[data-testid="deploy-filter"]')).toHaveValue('');
 
     const hit = body.locator('.clog-ln.clog-hit');
     await expect(hit).toHaveCount(1);

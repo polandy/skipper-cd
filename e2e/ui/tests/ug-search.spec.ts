@@ -15,17 +15,17 @@ const row = (page: Page, stack: string) =>
 const wrap = (page: Page) => page.locator('[data-testid="deploy-filter-wrap"]');
 const input = (page: Page) => page.locator('[data-testid="deploy-filter"]');
 const emptyNote = (page: Page) => page.locator('[data-testid="deploy-filter-empty"]');
-const searchRow = (page: Page) => page.locator('[data-testid="deploy-search"]');
 
-// UG1 — Desktop type-to-search: a printable key reveals the bar and seeds it, filtering rows by stack name; Esc clears, then folds the bar.
-test('UG1: typing reveals the filter, narrows the rows, and Esc folds it away', async ({
+// UG1 — Desktop type-to-search: a printable key lands in the filter and narrows the rows by stack name; Esc clears, then leaves the field.
+test('UG1: typing lands in the filter, narrows the rows, and Esc leaves the field', async ({
   page,
   skipper,
 }) => {
   await page.goto(`${skipper.baseURL}/`);
   await expect(rows(page)).toHaveCount(3);
 
-  await expect(wrap(page)).toBeHidden();
+  await expect(wrap(page)).toBeVisible();
+  await expect(input(page)).not.toBeFocused();
 
   await page.keyboard.type('api');
   await expect(wrap(page)).toBeVisible();
@@ -38,10 +38,11 @@ test('UG1: typing reveals the filter, narrows the rows, and Esc folds it away', 
   await page.keyboard.press('Escape');
   await expect(input(page)).toHaveValue('');
   await expect(visibleRows(page)).toHaveCount(3);
-  await expect(wrap(page)).toBeVisible();
+  await expect(input(page)).toBeFocused();
 
   await page.keyboard.press('Escape');
-  await expect(wrap(page)).toBeHidden();
+  await expect(input(page)).not.toBeFocused();
+  await expect(wrap(page)).toBeVisible();
 });
 
 // UG2 — A query matching no stack hides every row and shows the "Nothing matches" note with a way out.
@@ -60,36 +61,6 @@ test('UG2: a non-matching query shows the empty note', async ({ page, skipper })
   await expect(input(page)).toHaveValue('');
   await expect(visibleRows(page)).toHaveCount(3);
   await expect(emptyNote(page)).toBeHidden();
-});
-
-// UG3 — Mobile: the view-options popover carries a desktop-hidden "Search stacks" row that reveals and focuses the filter.
-test('UG3: the mobile popover "Search stacks" row reveals and focuses the filter', async ({
-  page,
-  skipper,
-}) => {
-  await page.goto(`${skipper.baseURL}/`);
-  await expect(rows(page)).toHaveCount(3);
-
-  await page.locator('[data-testid="view-options-btn"]').click();
-  await expect(page.locator('[data-testid="view-options"]')).toHaveClass(/\bopen\b/);
-  await expect(searchRow(page)).toBeHidden();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('[data-testid="view-options"]')).not.toHaveClass(/\bopen\b/);
-
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect(wrap(page)).toBeHidden();
-  await page.locator('[data-testid="view-options-btn"]').click();
-  await expect(searchRow(page)).toBeVisible();
-
-  await searchRow(page).click();
-  await expect(page.locator('[data-testid="view-options"]')).not.toHaveClass(/\bopen\b/);
-  await expect(wrap(page)).toBeVisible();
-  await expect(input(page)).toBeFocused();
-
-  await page.keyboard.type('db');
-  await expect(row(page, 'db')).toBeVisible();
-  await expect(row(page, 'web')).toBeHidden();
-  await expect(row(page, 'api')).toBeHidden();
 });
 
 const commitId = (page: Page, stack: string) =>
@@ -148,7 +119,6 @@ test('UG5: typing the first 7 characters of a commit leaves exactly that deploy'
   const sha = await commitId(page, 'web').textContent();
   expect(sha).toMatch(/^[0-9a-f]{7}$/);
 
-  await page.locator('[data-testid="stack-search-btn"]').click();
   await expect(input(page)).toHaveAttribute('placeholder', 'Search stack or commit id');
   await input(page).fill(sha!);
   await expect(visibleRows(page)).toHaveCount(1);
@@ -160,7 +130,6 @@ test('UG6: an unknown commit id shows the no-match state', async ({ page, skippe
   // A commit id is 40 hex digits of a SHA-1, so 41 of them name none.
   const unknown = '0'.repeat(41);
 
-  await page.locator('[data-testid="stack-search-btn"]').click();
   await input(page).fill(unknown);
   await expect(visibleRows(page)).toHaveCount(0);
   await expect(emptyNote(page).locator('.empty-main')).toHaveText(`Nothing matches “${unknown}”.`);
@@ -223,8 +192,7 @@ test.describe('with a peer', () => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(rows(page)).toHaveCount(2);
 
-    await page.locator('[data-testid="stack-search-btn"]').click();
-    await input(page).fill(PEER_SHA.slice(0, 7));
+      await input(page).fill(PEER_SHA.slice(0, 7));
     await expect(visibleRows(page)).toHaveCount(1);
     await expect(visibleRows(page)).toHaveAttribute('data-host', 'host-b');
   });

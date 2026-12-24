@@ -71,7 +71,6 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
   }) => {
     await rollBackThenRetry(page, skipper);
 
-    await page.locator('[data-testid="stack-search-btn"]').click();
     await expect(
       page.locator('[data-testid="deploy-status-filter"]'),
     ).toBeVisible();
@@ -82,7 +81,8 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
       "2",
     );
 
-    // A chip click from the focused input must not fold the bar (blur-before-click trap).
+    // A chip click from the focused input keeps the chip (blur-before-click trap).
+    await page.locator('[data-testid="deploy-filter"]').click();
     await statusChip(page, "rolled_back").click();
     await expect(statusChip(page, "rolled_back")).toHaveAttribute(
       "aria-pressed",
@@ -117,9 +117,6 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
     await openIncidents(page);
 
     await expect(page.locator('[data-testid="deploys-table"]')).toBeVisible();
-    await expect(
-      page.locator('[data-testid="deploy-filter-wrap"]'),
-    ).toHaveClass(/revealed/);
     await expect(statusChip(page, "rolled_back")).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -136,15 +133,17 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
       .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
       .click();
     await openIncidents(page);
-    await expect(
-      page.locator('[data-testid="deploy-filter-wrap"]'),
-    ).toHaveClass(/revealed/);
+    await expect(statusChip(page, "rolled_back")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(deployRow(page, "success").first()).toBeHidden();
 
     await openIncidents(page);
-    await expect(
-      page.locator('[data-testid="deploy-filter-wrap"]'),
-    ).not.toHaveClass(/revealed/);
+    await expect(statusChip(page, "rolled_back")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await expect(deployRow(page, "success").first()).toBeVisible();
     await expect(deployRow(page, "rolled_back")).toBeVisible();
   });

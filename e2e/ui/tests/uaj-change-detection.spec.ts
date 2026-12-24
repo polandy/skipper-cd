@@ -96,7 +96,6 @@ test('UAJ3: the panel hides with its row under an active filter', async ({ page,
   await row(page, 'api').click();
   await expect(watched(page)).toBeVisible();
 
-  await page.locator('[data-testid="stack-search-btn"]').click();
   await page.locator('[data-testid="roster-filter"]').fill('wip');
   await expect(watched(page)).toBeHidden();
 
