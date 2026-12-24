@@ -87,6 +87,42 @@ func TestByRule_PostgresExtensionUpdateHasNoRule(t *testing.T) {
 	wantAdvice(t, update("postgis/postgis", "16-3.4", "16-3.5"), Advice{Level: "unclassifiable"})
 }
 
+// Before PostgreSQL 10 the major is the first two numbers.
+func TestByRule_PostgresBefore10MajorIsTwoNumbers(t *testing.T) {
+	for _, c := range []struct{ image, running, target, from, to string }{
+		{"postgres", "9.5", "9.6", "9.5", "9.6"},
+		{"postgres", "9.5.25", "9.6.24", "9.5", "9.6"},
+		{"postgis/postgis", "9.5-2.5", "9.6-2.5", "9.5", "9.6"},
+		{"timescale/timescaledb", "1.7.5-pg9.5", "1.7.5-pg9.6", "9.5", "9.6"},
+		{"postgres", "9.6.24", "10.23", "9.6", "10"},
+		{"postgres", "9", "10", "9", "10"},
+	} {
+		got := ByRule(update(c.image, c.running, c.target))
+		line := "A database major: the data of " + c.from + " does not start under " + c.to + ". It needs a dump and a restore."
+		if got.Rule != "database major" || got.Line != line {
+			t.Errorf("%s %s -> %s: Rule, Line = %q, %q, want database major, %q", c.image, c.running, c.target, got.Rule, got.Line, line)
+		}
+	}
+	wantAdvice(t, update("postgres", "9.6.1", "9.6.24"), Advice{
+		Level: "patch", Rule: "database patch",
+		Line: "A database patch keeps the data format. By skipper's rules nothing is needed.",
+	})
+	// "9" does not say which series runs, so nothing is claimed.
+	wantAdvice(t, update("postgres", "9", "9.6"), Advice{Level: "unclassifiable"})
+}
+
+func TestByRule_VersionPrefixIsSkipped(t *testing.T) {
+	for _, c := range []struct{ image, running, target, rule string }{
+		{"postgres", "v16.6", "v17.2", "database major"},
+		{"linuxserver/mariadb", "version-10.11.10", "version-11.4.4", "database series"},
+		{"linuxserver/nextcloud", "version-28.0.14", "version-30.0.4", "one major at a time"},
+	} {
+		if got := ByRule(update(c.image, c.running, c.target)); got.Rule != c.rule {
+			t.Errorf("%s %s -> %s: Rule = %q, want %q", c.image, c.running, c.target, got.Rule, c.rule)
+		}
+	}
+}
+
 func TestByRule_MariaDBSeriesChange(t *testing.T) {
 	series := Advice{
 		Level: "major", Rule: "database series",
