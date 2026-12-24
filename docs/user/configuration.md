@@ -1017,7 +1017,9 @@ stacks:
 
 ## Update notes
 
-These settings say where the release notes of an update are found and, optionally, which language model reads them. skipper validates them at startup; nothing reads them yet.
+These settings say where the release notes of an update are found and, optionally, which language model reads them. skipper validates them at startup.
+
+After every [update check](#update-check) skipper keeps one record per available update: what its own rules say and, with `sources` on, the releases between the running and the new version, fetched from the source's host. `GET /api/v1/update-notes/<stack>/<service>` returns a record; this address needs `ui_enabled`. The model is not asked yet.
 
 ```yaml
 update_notes:
