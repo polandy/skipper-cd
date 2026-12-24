@@ -2197,6 +2197,9 @@
   .orphan-name { color: var(--text); font-weight: 500; white-space: nowrap; }
   .orphan-dir { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .orphan-meta { color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+  /* A narrow row gives the directory its own line. */
+  .orphans.two-line .orphan-dir { grid-column: 2 / -1; grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
+  .orphans.two-line .orphan-meta { grid-column: -2; }
 
   .orphan-detail { display: none; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-4) var(--sp-4) var(--sp-8); }
   .orphan-item.open .orphan-detail { display: flex; }
