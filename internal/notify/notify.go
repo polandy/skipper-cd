@@ -55,10 +55,10 @@ type Notifier struct {
 }
 
 // New builds a Notifier; with no targets Enabled is false and Notify a no-op.
-func New(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duration) (*Notifier, error) {
+func New(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duration, uiURL string) (*Notifier, error) {
 	targets := make([]target, 0, len(cfgTargets))
 	for i, ct := range cfgTargets {
-		f, err := formatterFor(ct)
+		f, err := formatterFor(ct, uiURL)
 		if err != nil {
 			return nil, fmt.Errorf("notifications[%d]: %w", i, err)
 		}

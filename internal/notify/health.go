@@ -30,10 +30,10 @@ type HealthAlerter struct {
 }
 
 // NewHealthAlerter builds an alerter from health_watch targets; with none, Fire is a no-op.
-func NewHealthAlerter(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duration) (*HealthAlerter, error) {
+func NewHealthAlerter(cfgTargets []config.NotificationTarget, doer Doer, timeout time.Duration, uiURL string) (*HealthAlerter, error) {
 	targets := make([]healthTarget, 0, len(cfgTargets))
 	for i, ct := range cfgTargets {
-		f, err := healthFormatterFor(ct)
+		f, err := healthFormatterFor(ct, uiURL)
 		if err != nil {
 			return nil, fmt.Errorf("health_watch.targets[%d]: %w", i, err)
 		}
@@ -73,14 +73,14 @@ func (a *HealthAlerter) deliver(ctx context.Context, t healthTarget, al healthwa
 }
 
 // healthFormatterFor builds the formatter for a validated health_watch target.
-func healthFormatterFor(t config.NotificationTarget) (HealthFormatter, error) {
+func healthFormatterFor(t config.NotificationTarget, uiURL string) (HealthFormatter, error) {
 	switch t.Format {
 	case config.NotifyFormatSignal:
-		return signalHealthFormatter{base: t.URL, number: t.Number, recipients: t.Recipients, prefix: t.Prefix}, nil
+		return signalHealthFormatter{base: t.URL, number: t.Number, recipients: t.Recipients, prefix: t.Prefix, uiURL: uiURL}, nil
 	case config.NotifyFormatGeneric:
 		return genericHealthFormatter{url: t.URL, headers: t.Headers}, nil
 	case config.NotifyFormatNtfy:
-		return ntfyHealthFormatter{url: t.URL, headers: t.Headers, prefix: t.Prefix}, nil
+		return ntfyHealthFormatter{url: t.URL, headers: t.Headers, prefix: t.Prefix, uiURL: uiURL}, nil
 	default:
 		return nil, fmt.Errorf("unknown format %q", t.Format)
 	}
@@ -91,12 +91,13 @@ type signalHealthFormatter struct {
 	number     string
 	recipients []string
 	prefix     string
+	uiURL      string
 }
 
 func (f signalHealthFormatter) Format(ctx context.Context, a healthwatch.Alert) (*http.Request, error) {
 	url := strings.TrimRight(f.base, "/") + "/v2/send"
 	body := map[string]any{
-		"message":    renderHealthMessage(f.prefix, a),
+		"message":    withLink(renderHealthMessage(f.prefix, a), stackLink(f.uiURL, a.Stack)),
 		"number":     f.number,
 		"recipients": f.recipients,
 	}
@@ -154,6 +155,7 @@ type ntfyHealthFormatter struct {
 	url     string
 	headers map[string]string
 	prefix  string
+	uiURL   string
 }
 
 func (f ntfyHealthFormatter) Format(ctx context.Context, a healthwatch.Alert) (*http.Request, error) {
@@ -171,5 +173,6 @@ func (f ntfyHealthFormatter) Format(ctx context.Context, a healthwatch.Alert) (*
 		m.body = "healthy again after " + prev
 	}
 	m.title = prefixed(f.prefix, m.title)
+	m.link = stackLink(f.uiURL, a.Stack)
 	return ntfyPost(ctx, f.url, f.headers, m)
 }

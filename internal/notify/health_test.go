@@ -15,7 +15,7 @@ import (
 
 func mustNewHealthAlerter(t *testing.T, targets []config.NotificationTarget, doer Doer) *HealthAlerter {
 	t.Helper()
-	a, err := NewHealthAlerter(targets, doer, 0)
+	a, err := NewHealthAlerter(targets, doer, 0, "")
 	if err != nil {
 		t.Fatalf("NewHealthAlerter: %v", err)
 	}

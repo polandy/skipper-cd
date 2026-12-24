@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -13,14 +14,14 @@ import (
 )
 
 // formatterFor builds the Formatter for a validated config target.
-func formatterFor(t config.NotificationTarget) (Formatter, error) {
+func formatterFor(t config.NotificationTarget, uiURL string) (Formatter, error) {
 	switch t.Format {
 	case config.NotifyFormatSignal:
-		return signalFormatter{base: t.URL, number: t.Number, recipients: t.Recipients, prefix: t.Prefix}, nil
+		return signalFormatter{base: t.URL, number: t.Number, recipients: t.Recipients, prefix: t.Prefix, uiURL: uiURL}, nil
 	case config.NotifyFormatGeneric:
 		return genericFormatter{url: t.URL, headers: t.Headers}, nil
 	case config.NotifyFormatNtfy:
-		return ntfyFormatter{url: t.URL, headers: t.Headers, prefix: t.Prefix}, nil
+		return ntfyFormatter{url: t.URL, headers: t.Headers, prefix: t.Prefix, uiURL: uiURL}, nil
 	default:
 		return nil, fmt.Errorf("unknown format %q", t.Format)
 	}
@@ -31,10 +32,11 @@ type signalFormatter struct {
 	number     string
 	recipients []string
 	prefix     string
+	uiURL      string
 }
 
 func (f signalFormatter) Format(ctx context.Context, ev events.DeployEvent) (*http.Request, error) {
-	return f.post(ctx, renderMessage(f.prefix, ev))
+	return f.post(ctx, withLink(renderMessage(f.prefix, ev), deployLink(f.uiURL, ev)))
 }
 
 func (f signalFormatter) post(ctx context.Context, message string) (*http.Request, error) {
@@ -71,6 +73,33 @@ func jsonPost(ctx context.Context, url string, payload any, headers map[string]s
 		req.Header.Set(k, v)
 	}
 	return req, nil
+}
+
+// PathEscape leaves "," and ";" alone, and ntfy splits its Actions header at them.
+var headerSeparators = strings.NewReplacer(",", "%2C", ";", "%3B")
+
+// stackLink is the UI address of one stack, "" without a base or for a pseudo stack.
+func stackLink(base, stack string) string {
+	if base == "" || config.IsReservedStackName(stack) {
+		return ""
+	}
+	return base + "/#stacks/" + headerSeparators.Replace(url.PathEscape(stack))
+}
+
+// deployLink is stackLink for a deploy event; a removed stack has no page.
+func deployLink(base string, ev events.DeployEvent) string {
+	if ev.Status == events.StatusRemoved {
+		return ""
+	}
+	return stackLink(base, ev.Stack)
+}
+
+// withLink appends link to a signal message as its own last line.
+func withLink(message, link string) string {
+	if link == "" {
+		return message
+	}
+	return message + "\n" + link
 }
 
 // renderMessage renders the signal text: "[prefix] " title, then body.

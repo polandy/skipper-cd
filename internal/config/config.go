@@ -103,6 +103,9 @@ type Config struct {
 	// UITheme selects the web UI palette (see uitheme.ValidThemes); defaults to "catppuccin".
 	UITheme string `yaml:"ui_theme"`
 
+	// UIURL is the address the web UI is opened under, linked from notifications.
+	UIURL string `yaml:"ui_url"`
+
 	// UIThemeSwitcher enables the per-browser theme picker; off keeps the palette a reliable per-instance marker.
 	UIThemeSwitcher bool `yaml:"ui_theme_switcher"`
 

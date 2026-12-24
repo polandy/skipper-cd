@@ -132,7 +132,7 @@ func buildHealthWatch(ctx context.Context, cfg *config.Config, stateDir string, 
 	if hw == nil {
 		return nil, nil
 	}
-	alerter, err := notify.NewHealthAlerter(hw.Targets, nil, 0)
+	alerter, err := notify.NewHealthAlerter(hw.Targets, nil, 0, cfg.UIURL)
 	if err != nil {
 		return nil, fmt.Errorf("build health alerter: %w", err)
 	}
