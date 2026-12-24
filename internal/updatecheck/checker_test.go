@@ -542,6 +542,54 @@ func TestRunOnce_TooLongTagListDoesNotAlertARebuildBelowAKeptTag(t *testing.T) {
 	}
 }
 
+// Without a local digest nothing can be said about a rebuild, so the kept one stays.
+func TestRunOnce_TooLongTagListWithoutALocalDigestKeepsTheRebuild(t *testing.T) {
+	const ref = "traefik:v3.1@40c2d6f1d8f0"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"v3.1"}}, digests: map[string]string{ref: "sha256:new"}}
+	out := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `["traefik@sha256:old"]`}}
+	c := New(testConfig(map[string]map[string]string{"proxy": {"traefik": ref}}, reg, out))
+	c.RunOnce(context.Background())
+
+	reg.tagsErr = errTooLongList
+	out.repoDigests["40c2d6f1d8f0"] = `[]`
+	c.RunOnce(context.Background())
+
+	if len(out.calls) != 2 || len(reg.digestCalls) != 1 {
+		t.Fatalf("inspect calls = %v, digest calls = %v, want a second inspect and no second digest call", out.calls, reg.digestCalls)
+	}
+	want := ServiceUpdate{Running: "v3.1", Rebuilt: true}
+	if got := c.Snapshot().Stacks["proxy"]["traefik"]; got != want {
+		t.Errorf("update = %+v, want %+v", got, want)
+	}
+	if at := c.Snapshot().Failed["proxy"]["traefik"]; at == nil {
+		t.Errorf("failed = %v, want the last good time", c.Snapshot().Failed)
+	}
+}
+
+func TestRunOnce_OtherListingErrorDoesNotAskForARebuild(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	reg := &fakeRegistry{tagsErr: errors.New("registry unavailable"), digests: map[string]string{ref: "sha256:new"}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if _, listed := c.Snapshot().Failed["db"]["postgres"]; !listed {
+		t.Fatalf("failed = %v, want the service listed", c.Snapshot().Failed)
+	}
+	if len(reg.digestCalls) != 0 {
+		t.Errorf("digest calls = %v, want none", reg.digestCalls)
+	}
+	if got := c.Snapshot().Stacks; len(got) != 0 {
+		t.Errorf("updates = %+v, want none", got)
+	}
+	if len(alerts) != 0 {
+		t.Errorf("alerts = %+v, want none", alerts)
+	}
+}
+
 // What a half-failed check published must survive the next failed one.
 func TestRunOnce_FailedCheckKeepsWhatTheHalfFailedOnePublished(t *testing.T) {
 	const ref = "postgres:16@sha256:old"
