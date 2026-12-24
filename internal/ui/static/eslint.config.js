@@ -70,6 +70,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        tabNeed: 'readonly',
         activeNotice: 'readonly',
         STATUS: 'readonly',
         ...globals.browser,

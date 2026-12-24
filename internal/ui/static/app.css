@@ -479,7 +479,7 @@
     z-index: var(--z-row);
     max-width: 1180px;
     margin: var(--sp-8) auto;
-    padding: 0 max(var(--sp-7), var(--safe-right)) var(--safe-bottom) max(var(--sp-7), var(--safe-left));
+    padding: 0 max(var(--sp-7), var(--safe-right)) calc(var(--safe-bottom) + var(--tabbar-h)) max(var(--sp-7), var(--safe-left));
   }
 
   /* The one empty/loading state (P3); kinds: none, filtered, loading. */
@@ -1092,7 +1092,7 @@
   /* Toast: one floating answer to the reader's own action, above an open drawer. */
   .toast {
     position: fixed; z-index: var(--z-notice); left: 50%; transform: translateX(-50%);
-    bottom: calc(var(--sp-6) + var(--safe-bottom));
+    bottom: calc(var(--sp-6) + var(--safe-bottom) + var(--tabbar-h));
     display: flex; align-items: center; gap: var(--sp-4);
     width: max-content; max-width: min(480px, calc(100% - 2 * var(--sp-6)));
     padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5);
@@ -1736,19 +1736,16 @@
   #theme-toggle.active .tg-sun { display: block; }
   #log-sort.active .tg-ico { transform: scaleY(-1); }
 
-  .view-toggle {
-    display: flex;
-    gap: var(--sp-1);
-    padding: var(--sp-1);
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-  }
+  /* Named tabs: in the header slot from 1000 px, a bottom bar (body child) below. */
+  :root { --tabbar-h: 60px; }
+  @media (min-width: 1000px) { :root { --tabbar-h: 0px; } }
+  .tab-slot { display: flex; margin-right: auto; margin-left: var(--sp-6); }
+  .view-toggle { display: flex; gap: var(--sp-1); }
 
   .view-toggle button {
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
+    gap: var(--sp-4);
     color: var(--text-secondary);
     background: none;
     border: none;
@@ -1761,8 +1758,16 @@
     transition: color var(--dur-base), background var(--dur-base);
   }
   .vt-ico { display: block; width: 16px; height: 16px; }
-  /* Labels go first when the row runs out of width; the glyph plus aria-label carry the switch. */
   .vt-lbl { line-height: 1; }
+  .vt-icobox { position: relative; display: flex; }
+  /* Anchored by its right edge: a second digit grows over the icon, never over the word. */
+  .tab-need {
+    position: absolute; top: calc(-1 * var(--sp-4)); right: calc(-1 * var(--sp-4));
+    min-width: 14px; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-pill);
+    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; line-height: 1;
+    text-align: center; white-space: nowrap;
+    background: var(--danger); color: var(--bg-sunken);
+  }
 
   .view-toggle button:hover:not(.active) { color: var(--text-secondary); }
 
@@ -1783,6 +1788,23 @@
     opacity: 0.62;
     border-radius: var(--r-xs);
   }
+
+  body > .view-toggle {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-pop);
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background: color-mix(in srgb, var(--bg-base) 82%, transparent);
+    backdrop-filter: blur(20px) saturate(1.2);
+    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  }
+  /* The top border takes no layout, so the bar is exactly --tabbar-h plus the inset. */
+  body > .view-toggle::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--border); }
+  body > .view-toggle button {
+    flex-direction: column; justify-content: center; gap: var(--sp-2);
+    height: var(--tabbar-h); padding: 0; border-radius: 0; font-size: var(--fs-sm);
+  }
+  body > .view-toggle button.active::before { top: 0; }
+  @media (max-width: 359px) { body > .view-toggle button { font-size: var(--fs-xs); } }
   .view-options-btn {
     display: flex;
     align-items: center;
@@ -1812,7 +1834,7 @@
   .view-options {
     position: absolute;
     top: calc(100% + 8px);
-    left: 0;
+    right: 0;
     z-index: var(--z-pop);
     min-width: 190px;
     padding: var(--sp-2);
@@ -2298,7 +2320,7 @@
   /* main drops its centred column, padding and margins: a log line is the widest thing rendered. `width: 100%` is load-bearing: auto cross-axis margins in this flex column suppress the stretch, leaving shrink-to-fit, which one wide diff line pushes past a tablet. */
   body.view-logs main {
     flex: 1; min-height: 0; display: flex; flex-direction: column;
-    width: 100%; max-width: none; margin: 0; padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+    width: 100%; max-width: none; margin: 0; padding: 0 var(--safe-right) calc(var(--safe-bottom) + var(--tabbar-h)) var(--safe-left);
   }
   body.view-logs #log-view {
     display: flex; flex-direction: column; flex: 1; min-height: 0;
@@ -2902,14 +2924,18 @@
     .event-row .cell-duration { display: none; }
   }
 
-  /* View labels go first; glyphs and aria-labels carry the switch. */
-  @media (max-width: 1100px) {
-    .vt-lbl { display: none; }
-    .view-toggle button { padding: var(--sp-2) var(--sp-4); }
+  /* The tightest header that still holds the tabs. */
+  @media (min-width: 1000px) and (max-width: 1199px) {
+    .view-toggle button { padding: var(--sp-2) var(--sp-3); }
+    .status-area { gap: var(--sp-4); }
+  }
+  /* The first-run captions widen the controls at every header width. */
+  @media (min-width: 1000px) {
+    html:not(.header-tour-seen) .view-toggle button { padding: var(--sp-2) var(--sp-3); }
+    html:not(.header-tour-seen) .status-area { gap: var(--sp-4); }
   }
   @media (min-width: 701px) and (max-width: 767px) {
     .status-area { gap: var(--sp-3); }
-    .view-toggle button { padding-left: var(--sp-2); padding-right: var(--sp-2); }
   }
 
   @media (max-width: 1000px) {
@@ -2941,7 +2967,6 @@
     .log-diff { --log-diff-indent: 12px; }
     /* The row must never scroll sideways: a tighter gap and no light/dark toggle (a set-once preference, unlike the state-reporting controls) buy the room; it moves into the view-options popover (.vo-theme). */
     .status-area { gap: var(--sp-3); }
-    .view-toggle button { padding-left: var(--sp-2); padding-right: var(--sp-2); }
     #theme-toggle { display: none; }
     /* Hosts compacts to its glyph plus the red dot (state, not decoration); the count and chevron restate what the drawer says. */
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
@@ -2955,7 +2980,7 @@
     .deploy-status.active .ds-count:not(:empty) { display: inline-flex; align-items: center; }
     /* Nothing left on its right-hand side to separate from. */
     .hdr-sep { display: none; }
-    main { margin: var(--sp-6) auto; padding: 0 var(--sp-5) var(--safe-bottom); }
+    main { margin: var(--sp-6) auto; padding: 0 var(--sp-5) calc(var(--safe-bottom) + var(--tabbar-h)); }
 
     .event-list-header { display: none; }
 
@@ -3015,12 +3040,11 @@
     [data-notice="tour"] { display: none; }
   }
 
-  /* The four view buttons leave no room for the full-size controls, and below 390px none for the logo. */
+  /* The header controls leave no room for their full size, and below 390px none for the logo. */
   @media (max-width: 499px) {
     header { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .status-area { gap: var(--sp-2); margin-left: auto; }
     .update-badge .ub-icon { display: none; }
-    .view-toggle button { padding-left: var(--sp-1); padding-right: var(--sp-1); }
     .view-options-btn { margin-left: 0; padding: 0 var(--sp-2); }
     .health-beacon, .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .hosts-btn, .autosync-btn { gap: var(--sp-2); }

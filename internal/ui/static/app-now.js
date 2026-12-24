@@ -52,14 +52,22 @@ App.now = (function () {
     if (again) again.focus({ preventScroll: true });
   }
 
+  // Runs on every update: the Now tab's count follows on all views.
   function render() {
-    if (App.chrome.activeView() !== 'now') return;
+    const onNow = App.chrome.activeView() === 'now';
     // Before the first snapshot there is nothing to compute; the load error speaks for itself.
-    if (!S.rosterKnown) return write(App.stream.offlineNoticeShown() ? '' : nowLoadingHTML(), '');
+    if (!S.rosterKnown) {
+      if (onNow) write(App.stream.offlineNoticeShown() ? '' : nowLoadingHTML(), '');
+      return;
+    }
+    const model = currentModel();
+    const need = model.groups.find((g) => g.key === 'need');
+    App.chrome.setNeedCount(need ? need.entries.length : 0);
+    if (!onNow) return;
     const icons = S.rosterSnap.map(function (e) {
       return e.icon || '';
     });
-    write(pageHTML(currentModel()), icons.join());
+    write(pageHTML(model), icons.join());
   }
 
   function onClick(e) {

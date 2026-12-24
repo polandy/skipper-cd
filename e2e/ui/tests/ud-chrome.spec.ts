@@ -258,6 +258,7 @@ test.describe('Maske D: named tabs', () => {
     await expect.poll(() => box(nav(page))).toMatchObject({ x: 0, width: 390 });
     const bar = await box(nav(page));
     expect(bar.y + bar.height).toBe(844);
+    expect(bar.height).toBe(60);
     const items = await nav(page).locator('button').all();
     expect(items).toHaveLength(4);
     for (const item of items) {

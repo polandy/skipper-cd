@@ -885,13 +885,17 @@ exists or tempts.
 
 ### P8 · Navigation
 
-- **Do**: four views (Now · Deploys · Stacks · Logs) in the view toggle, fixed order,
-  icon + label, the label drops at ≤ 1100px. Fixed header order: brand · deploy
-  status · attention · update · search · views · options · hosts · autosync ·
-  theme · connection. Deep links only in Stacks (`#stacks/[host/]stack[?tab=]`)
-  — stacks are stable names, deploy IDs age out of the history.
-- **Don't**: a further view for a sub-view — that is a panel tab. A filter that
-  lives only in state and is shown nowhere.
+- **Do**: four named tabs (Now · Stacks · Activity · Log), fixed order, icon and
+  word at every width: text tabs in the header from 1000 px, a bar at the bottom
+  edge below it, one node either way. The active tab has a top bar and
+  `aria-current="page"`. A count on a tab says how many stacks need the reader,
+  sits over the icon's corner and moves nothing. Fixed header order: brand ·
+  tabs · deploy status · attention · update · search · options · hosts ·
+  autosync · theme · connection. Deep links only in Stacks
+  (`#stacks/[host/]stack[?tab=]`) — stacks are stable names, deploy IDs age out
+  of the history.
+- **Don't**: a fifth tab, or a view for a sub-view — that is a panel tab. An
+  icon-only tab. A filter that lives only in state and is shown nowhere.
 
 ### P9 · Mobile vs desktop
 
@@ -899,7 +903,7 @@ exists or tempts.
   701–1000, side column ≥ 1200; 1001–1199 is the desktop layout with the inline
   panel. `pointer: coarse` lifts free-standing controls to 44px; dense clusters
   keep ≥ 24px hit areas; the visuals stay small through pseudo-elements. Phone:
-  48px header, icon-only with `aria-label`, no theme toggle (set once), panel =
+  48px header, icon-only with `aria-label` (the tabs, in the bottom bar, keep their words), no theme toggle (set once), panel =
   full-screen sheet. Nothing reachable only by hover or `title=`. Anything fixed
   to a screen edge adds the matching `--safe-*` token.
 - **Don't**: a fourth breakpoint for a single element. Horizontal scroll in a row

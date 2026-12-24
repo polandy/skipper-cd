@@ -888,7 +888,7 @@ UI suite reuses.
   inside its item and every item inside the screen.
 - **UD8 — View-options popover.** The view-specific toggle (`time-mode`, shared
   by deploys/stacks) lives in the `view-options` popover opened from the
-  *active* view button, not the header row — so switching views never surfaces
+  options button, not the header row — so switching views never surfaces
   or hides a header control. It stays hidden until the popover opens; the
   toggle works from inside it, and Esc / outside-click dismiss it. Logs carries
   no group at all — its controls live inline in its own panel header instead
@@ -2720,9 +2720,10 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport.
 - **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
 - **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle, and no search row.
-- **UBK23 — The four view buttons fit the header.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
+- **UBK23 — The lit header fits.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
 - **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
 - **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
+- **UBK26 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is not clipped at 1101 and 1200 px.
 
 ## 5. Visual snapshot strategy
 
@@ -3217,7 +3218,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD6** | theme picker switches live, persists a local override, and surfaces a mismatch notice | `ud-chrome.spec.ts` |
 | **UD6b** | theme mismatch notice auto-hides a few seconds after it appears | `ud-chrome.spec.ts` |
 | **UD7** | with the switcher off, the picker is hidden and a saved override is ignored | `ud-chrome.spec.ts` |
-| **UD8** | view-specific options live in a popover opened from the active view button | `ud-chrome.spec.ts` |
+| **UD8** | view-specific options live in a popover opened from the options button | `ud-chrome.spec.ts` |
 | **UD9** | the theme toggle glyph shows a moon in dark and a sun in light | `ud-chrome.spec.ts` |
 | **UD10** | indicator recovers after a fatal (non-200) stream error the browser will not retry | `ud-chrome.spec.ts` |
 | **UD11** | tap-tip opt-in on non-header controls | `ud-chrome.spec.ts` |
@@ -3614,9 +3615,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK20** | nothing scrolls sideways | `ubk-now.spec.ts` |
 | **UBK21** | a tap opens a stack the Hosts drawer hides | `ubk-now.spec.ts` |
 | **UBK22** | the light theme toggle stays in reach on a phone | `ubk-now.spec.ts` |
-| **UBK23** | the four view buttons fit the header at every width | `ubk-now.spec.ts` |
+| **UBK23** | the lit header fits at every width | `ubk-now.spec.ts` |
 | **UBK24** | the desktop options popover on Now holds only the palette | `ubk-now.spec.ts` |
 | **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
+| **UBK26** | the first-run captions clip no wordmark | `ubk-now.spec.ts` |
 
 ### 6.3 Known gaps
 
