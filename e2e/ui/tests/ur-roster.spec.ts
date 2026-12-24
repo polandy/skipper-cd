@@ -456,6 +456,8 @@ test.describe('sort choice', () => {
     const sort = page.getByLabel('Sort by');
     await expect(sort).toHaveValue('trouble');
 
+    // One flat list, so the sort alone orders the rows.
+    await page.getByLabel('Group by').selectOption('none');
     await row(page, 'b').click();
     await sort.selectOption({ label: 'Name' });
     expect(await names(page)).toEqual(['a', 'b', 'c']);
@@ -477,6 +479,7 @@ test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }
     { width: 320, height: 640 },
     { width: 360, height: 800 },
     { width: 390, height: 844 },
+    { width: 744, height: 1133 },
     { width: 1194, height: 834 },
   ]) {
     await page.setViewportSize(size);
@@ -486,11 +489,14 @@ test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }
       const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
         .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
         .map((e) => e.className || e.tagName);
-      const heights = ['roster-filter', 'roster-sort'].map(
+      const heights = ['roster-filter', 'roster-sort', 'roster-group'].map(
         (id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.offsetHeight,
       );
-      return { overflow: root.scrollWidth - root.clientWidth, past, heights };
+      const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+      const fieldAbove = ['roster-sort', 'roster-group'].every((id) => box('roster-filter').bottom <= box(id).top);
+      return { overflow: root.scrollWidth - root.clientWidth, past, heights, fieldAbove };
     });
+    if (size.width === 744) expect(fit.fieldAbove, `${size.width}px`).toBe(true);
     expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
     expect(fit.past, `${size.width}px`).toEqual([]);
     if (size.width <= 700) for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(40);
@@ -511,6 +517,7 @@ test.describe('sort with a peer', () => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
     await expect(rows(page)).toHaveCount(4);
+    await page.getByLabel('Group by').selectOption('host');
     await page.getByTestId('roster-sort').selectOption('name');
     await expect
       .poll(() => rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack)))
@@ -644,7 +651,7 @@ test.describe('search bar on touch screens', () => {
   test.use({ hasTouch: true });
 
   // UR20 — free-standing controls are 44px for a finger at every width.
-  test('UR20: the search field, clear button and sort select are 44px high', async ({ page, skipper }) => {
+  test('UR20: the search field, clear button and selects are 44px high', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
     await expect(rows(page)).toHaveCount(3);
@@ -659,7 +666,7 @@ test.describe('search bar on touch screens', () => {
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
         const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
-        const heights = ['roster-filter', 'roster-filter-clear', 'roster-sort'].map((id) => el(id).offsetHeight);
+        const heights = ['roster-filter', 'roster-filter-clear', 'roster-sort', 'roster-group'].map((id) => el(id).offsetHeight);
         return { heights, clearWidth: el('roster-filter-clear').offsetWidth, overflow: root.scrollWidth - root.clientWidth };
       });
       for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);

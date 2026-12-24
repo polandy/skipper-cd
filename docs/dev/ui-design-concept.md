@@ -432,7 +432,7 @@ classes that fold into the component (target state, by slice).
 | K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter and offers "Clear filters"; Stacks: "No stack matches." + "Show all stacks"; the Logs pane: "No line matches." + "Show everything"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
 | K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (`.view-options`, `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
-| K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
+| K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key, Stacks group title | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
 | K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
 | K19 | Confirm dialog `.confirm` (`<dialog>`) | asks before an action that changes something: title, what will happen, Cancel and the primary confirm button | centred; bottom sheet ≤ 700 | `app-chrome.js` `confirm()`, `index.html` | – |
@@ -677,6 +677,9 @@ exists or tempts.
   content and ellipsises the version chip; phone goes two-line — never
   horizontal scroll, never growing rows. What was cut is complete in the panel.
   Opening is one class (`.side-open`), one panel place per width (ADR-0073).
+  Stacks rows stand under group headings: the eyebrow title, a count and, per
+  host, a note, on the day separator's tint
+  ([Grouping](../../internal/ui/UI_SPEC.md#grouping)).
 - **Don't**: a second row template for a new section. A state colour as row
   background. A value as long in the panel as in the row.
 

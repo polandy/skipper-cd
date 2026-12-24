@@ -1695,7 +1695,7 @@ function rosterAttentionRank(entry, stateOf) {
   return stateOf(entry).rank;
 }
 
-// Own rows: ranked at a full render and on first current health only; peer rows also on each peers refresh, unless a peer panel is open.
+// The order of 'trouble first'; when it is applied is layoutRows' business.
 function rosterOrdered(rosterSnap, stateOf) {
   return (rosterSnap || []).slice().sort(function (a, b) {
     return (
@@ -1732,6 +1732,111 @@ function rosterSorted(entries, stateOf, sort) {
       (sort === 'deployed' ? lastDeployMs(b) - lastDeployMs(a) : 0) ||
       compareStackNames(a, b)
     );
+  });
+}
+
+const ROSTER_STATE_GROUPS = Object.freeze([
+  { key: 'need', title: 'Needs you', tone: 'bad', cats: ['need'] },
+  { key: 'wait', title: 'Waiting', tone: 'warn', cats: ['wait'] },
+  { key: 'healthy', title: 'Healthy', tone: 'ok', cats: ['ok', 'look'] },
+  { key: 'idle', title: 'Parked or not deployed yet', tone: 'off', cats: ['idle'] },
+  { key: 'stale', title: 'Last known', tone: 'muted', cats: ['stale'] },
+]);
+
+// The own host's name is empty on a single-host instance, so it is told by `self`.
+function sameRosterHost(host, row) {
+  return host.self ? row.self : !row.self && host.name === row.host;
+}
+
+// Rows of a host not in hostsMeta are left out; equal rows keep the order this host, then the peers as configured.
+function sortedRosterRows(rows, sort, hostsMeta) {
+  const place = function (row) {
+    return hostsMeta.findIndex(function (h) {
+      return sameRosterHost(h, row);
+    });
+  };
+  const byEntry = new Map(
+    rows
+      .filter(function (row) {
+        return place(row) !== -1;
+      })
+      .sort(function (a, b) {
+        return place(a) - place(b);
+      })
+      .map(function (row) {
+        return [row.entry, row];
+      }),
+  );
+  const stateOf = function (entry) {
+    return byEntry.get(entry).state;
+  };
+  return rosterSorted(Array.from(byEntry.keys()), stateOf, sort).map(function (entry) {
+    return byEntry.get(entry);
+  });
+}
+
+function hostGroupNote(host, lost, rows) {
+  if (lost) {
+    return 'not reachable' + (host.last_seen ? ', last known ' + formatTime(host.last_seen) : '');
+  }
+  const count = function (cat) {
+    return rows.filter(function (r) {
+      return r.state.cat === cat;
+    }).length;
+  };
+  const need = count('need');
+  const wait = count('wait');
+  const parts = [];
+  if (need) parts.push(need === 1 ? '1 needs you' : need + ' need you');
+  if (wait) parts.push(wait + ' waiting');
+  if (parts.length) return parts.join(', ');
+  const watched = rows.filter(function (r) {
+    return r.state.cat !== 'idle';
+  });
+  const healthy = watched.every(function (r) {
+    return r.state.word === 'healthy';
+  });
+  return watched.length && healthy ? 'all healthy' : '';
+}
+
+function rosterHostGroups(rows, hostsMeta) {
+  const groups = [];
+  hostsMeta.forEach(function (h) {
+    const own = rows.filter(function (r) {
+      return sameRosterHost(h, r);
+    });
+    const lost = !h.self && (!h.reachable || h.stale);
+    if (!own.length && !lost) return;
+    groups.push({
+      key: h.name,
+      title: h.name || 'This host',
+      note: hostGroupNote(h, lost, own),
+      tone: hostReachability(h).dot,
+      rows: own,
+    });
+  });
+  return groups;
+}
+
+// rows: {host, self, entry, state}; the groups come in display order, an untitled one for 'none'.
+function rosterGroups(rows, groupBy, sort, hostsMeta) {
+  const sorted = sortedRosterRows(rows, sort, hostsMeta);
+  if (groupBy === 'host') return rosterHostGroups(sorted, hostsMeta);
+  if (groupBy === 'none') {
+    return sorted.length ? [{ key: 'all', title: '', note: '', tone: '', rows: sorted }] : [];
+  }
+  return ROSTER_STATE_GROUPS.map(function (g) {
+    return {
+      key: g.key,
+      title: g.title,
+      note: '',
+      tone: g.tone,
+      rows: sorted.filter(function (r) {
+        return g.cats.indexOf(r.state.cat) !== -1;
+      }),
+    };
+  }).filter(function (g) {
+    return g.rows.length;
   });
 }
 
@@ -3006,6 +3111,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterOrdered,
     rosterMatchesQuery,
     rosterSorted,
+    rosterGroups,
     resolvePeerView,
     resolveHealthMap,
     resolveHealthwatchMap,

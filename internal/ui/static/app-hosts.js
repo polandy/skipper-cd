@@ -210,12 +210,27 @@ App.hosts = (function () {
     });
   }
 
+  // The hosts whose rows the Stacks view groups, this host first.
+  function selectedHosts() {
+    const peers = (S.peersSnap && S.peersSnap.peers) || [];
+    return hostList()
+      .map(function (h) {
+        const p = peers.find(function (x) {
+          return !h.self && x.name === h.name;
+        });
+        return p ? { ...h, last_seen: p.last_seen } : h;
+      })
+      .filter(function (h) {
+        return isHostSelected(h.name);
+      });
+  }
+
   // Carries each row's visibility onto its trailing panels, like the stack filter.
   function hostHideRows(container) {
     let visible = true;
     Array.prototype.forEach.call(container.children, function (el) {
       const tid = el.dataset && el.dataset.testid;
-      if (tid === 'deploy-row' || tid === 'roster-row') visible = isHostSelected(el.dataset.host);
+      if (tid === 'deploy-row') visible = isHostSelected(el.dataset.host);
       el.classList.toggle('host-hidden', !visible);
     });
   }
@@ -224,7 +239,6 @@ App.hosts = (function () {
     const table = document.getElementById('deploy-table');
     const stacksView = document.getElementById('stacks-view');
     const banner = document.getElementById('host-stale-banner');
-    const roster = document.getElementById('roster-list');
     if (!S.peersSnap || !(S.peersSnap.peers || []).length) {
       table.classList.remove('show-hosts', 'host-filter-active');
       stacksView.classList.remove('show-hosts', 'host-column', 'host-filter-active');
@@ -242,12 +256,11 @@ App.hosts = (function () {
     }).length;
     const active = hostFilterActive(selected, hosts.length);
     // The Host column says something only with more than one host in view.
-    stacksView.classList.toggle('host-column', selected > 1);
+    stacksView.classList.toggle('host-column', selected > 1 && !App.roster.groupsByHost());
     table.classList.toggle('host-filter-active', active);
     stacksView.classList.toggle('host-filter-active', active);
 
     hostHideRows(tbody);
-    hostHideRows(roster);
     App.detail.relayout();
     App.deploys.scheduleRefold();
     App.chrome.renderUpdateBadge();
@@ -286,6 +299,7 @@ App.hosts = (function () {
     hostSelected = isolated ? null : new Set([name]);
     renderPeerRows();
     App.roster.refreshPeerRosterRows();
+    App.roster.layoutRows();
     applyHostFilter();
     App.deploys.refilterDeploys();
     App.roster.refreshFilter();
@@ -340,6 +354,7 @@ App.hosts = (function () {
 
   function showAllHosts() {
     hostSelected = null;
+    App.roster.layoutRows();
     applyHostFilter();
     App.deploys.refilterDeploys();
     App.roster.refreshFilter();
@@ -359,6 +374,7 @@ App.hosts = (function () {
     }
     if (hostSelected.size === hosts.length) hostSelected = null;
     renderPeerRows();
+    App.roster.layoutRows();
     applyHostFilter();
     App.deploys.refilterDeploys();
     App.roster.refreshFilter();
@@ -414,6 +430,7 @@ App.hosts = (function () {
     peerRecord,
     hostChipKeydown,
     applyHostFilter,
+    selectedHosts,
     toggleHostFilterTo,
     schedulePeerReflow,
     applyPeers,

@@ -174,6 +174,7 @@ test('UX5: the beacon and the band list a peer stack with its host', async ({ pa
 test('UX6: an unhealthy peer stack leads its host group', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await stacksBtn(page).click();
+  await page.getByLabel('Group by').selectOption('host');
   await expect(rosterRow(page, 'host-b', 'postgres')).toBeVisible();
   const order = await page
     .locator('[data-testid="roster-row"]')
@@ -198,6 +199,7 @@ test('UX6: an unhealthy peer stack leads its host group', async ({ page, skipper
 test('UX7: an open peer panel keeps the peer rows where they are', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await stacksBtn(page).click();
+  await page.getByLabel('Group by').selectOption('host');
   await rosterRow(page, 'host-b', 'gitea').click();
   await expect(page.locator('[data-testid="detail-panel"][data-stack="gitea"]')).toBeVisible();
   const order = await page.evaluate(() => {

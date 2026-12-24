@@ -2979,3 +2979,37 @@ describe('gitRunningFactHTML', () => {
     assert.match(html, /<span class="td-cur">&lt;v&gt;<\/span>/);
   });
 });
+
+test('rosterGroupHeadHTML holds the title in the eyebrow and the toned count outside it', () => {
+  const html = r.rosterGroupHeadHTML({
+    key: 'need',
+    title: 'Needs you',
+    note: '',
+    tone: 'bad',
+    rows: [1, 2],
+  });
+  assert.equal(
+    html,
+    '<div class="roster-group-head" data-testid="roster-group-head" data-group="need">' +
+      '<span class="eyebrow">Needs you</span> ' +
+      '<span class="roster-group-count" data-tone="bad">2</span></div>',
+  );
+});
+
+test('rosterGroupHeadHTML of a host shows its dot and note and escapes the name', () => {
+  const html = r.rosterGroupHeadHTML({
+    key: 'h<"',
+    title: 'h<b>',
+    note: 'all <fine>',
+    tone: 'stale',
+    rows: [],
+  });
+  assert.equal(
+    html,
+    '<div class="roster-group-head" data-testid="roster-group-head" data-group="h&lt;&quot;">' +
+      '<span class="host-dot stale" aria-hidden="true"></span>' +
+      '<span class="eyebrow">h&lt;b&gt;</span> ' +
+      '<span class="roster-group-count">0</span> ' +
+      '<span class="roster-group-note">all &lt;fine&gt;</span></div>',
+  );
+});

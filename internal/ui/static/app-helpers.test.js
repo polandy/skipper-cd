@@ -4539,3 +4539,165 @@ test('DEVIATION_WORDS has exactly the eight kinds', () => {
     count: 'other number',
   });
 });
+
+const groupRow = (name, cat, host = 'host-a', extra = {}) => ({
+  host,
+  self: host === 'host-a',
+  entry: { name, ...extra },
+  state: {
+    cat,
+    word: cat === 'ok' || cat === 'look' ? 'healthy' : cat,
+    rank: ['need', 'wait', 'look', 'ok', 'idle', 'stale'].indexOf(cat),
+  },
+});
+const groupHost = (name, extra = {}) => ({
+  name,
+  self: name === 'host-a',
+  reachable: true,
+  stale: false,
+  ...extra,
+});
+const groupView = (groups) =>
+  groups.map((g) => [
+    g.key,
+    g.title,
+    g.note,
+    g.tone,
+    g.rows.map((r) => r.host + '/' + r.entry.name),
+  ]);
+const TWO_HOSTS = [groupHost('host-a'), groupHost('host-b')];
+
+test('rosterGroups by state orders the groups, drops empty ones and keeps look inside Healthy', () => {
+  const rows = [
+    groupRow('parked', 'idle'),
+    groupRow('fine', 'ok'),
+    groupRow('odd', 'look'),
+    groupRow('later', 'wait'),
+    groupRow('broken', 'need'),
+    groupRow('gone', 'stale', 'host-b'),
+  ];
+  assert.deepEqual(groupView(h.rosterGroups(rows, 'state', 'trouble', TWO_HOSTS)), [
+    ['need', 'Needs you', '', 'bad', ['host-a/broken']],
+    ['wait', 'Waiting', '', 'warn', ['host-a/later']],
+    ['healthy', 'Healthy', '', 'ok', ['host-a/odd', 'host-a/fine']],
+    ['idle', 'Parked or not deployed yet', '', 'off', ['host-a/parked']],
+    ['stale', 'Last known', '', 'muted', ['host-b/gone']],
+  ]);
+  assert.deepEqual(
+    h.rosterGroups([groupRow('fine', 'ok')], 'state', 'trouble', TWO_HOSTS).map((g) => g.key),
+    ['healthy'],
+  );
+});
+
+test('rosterGroups sorts inside a group across hosts, ties in host order', () => {
+  const rows = [
+    groupRow('b', 'ok', 'host-b'),
+    groupRow('a', 'ok', 'host-c'),
+    groupRow('a', 'ok', 'host-b'),
+    groupRow('c', 'ok'),
+    groupRow('a', 'ok'),
+  ];
+  const hosts = [...TWO_HOSTS, groupHost('host-c')];
+  assert.deepEqual(groupView(h.rosterGroups(rows, 'state', 'name', hosts))[0][4], [
+    'host-a/a',
+    'host-b/a',
+    'host-c/a',
+    'host-b/b',
+    'host-a/c',
+  ]);
+  assert.deepEqual(groupView(h.rosterGroups(rows, 'none', 'trouble', hosts))[0][4], [
+    'host-a/c',
+    'host-a/a',
+    'host-b/b',
+    'host-b/a',
+    'host-c/a',
+  ]);
+});
+
+test('rosterGroups leaves out rows of a host that is not selected', () => {
+  const rows = [groupRow('x', 'need', 'host-b'), groupRow('y', 'ok')];
+  for (const by of ['state', 'host', 'none']) {
+    assert.deepEqual(
+      h
+        .rosterGroups(rows, by, 'name', [groupHost('host-a')])
+        .flatMap((g) => g.rows.map((r) => r.entry.name)),
+      ['y'],
+      by,
+    );
+  }
+});
+
+test('rosterGroups falls back to state for an unknown choice', () => {
+  const rows = [groupRow('x', 'need')];
+  assert.deepEqual(
+    h.rosterGroups(rows, 'bogus', 'name', TWO_HOSTS).map((g) => g.key),
+    ['need'],
+  );
+});
+
+test('rosterGroups none is one untitled list, and nothing without rows', () => {
+  assert.deepEqual(groupView(h.rosterGroups([groupRow('x', 'ok')], 'none', 'name', TWO_HOSTS)), [
+    ['all', '', '', '', ['host-a/x']],
+  ]);
+  assert.deepEqual(h.rosterGroups([], 'none', 'name', TWO_HOSTS), []);
+  assert.deepEqual(h.rosterGroups([], 'state', 'name', TWO_HOSTS), []);
+});
+
+test('rosterGroups by host puts self first and says what each host needs', () => {
+  const rows = [
+    groupRow('p', 'ok', 'host-b'),
+    groupRow('x', 'need'),
+    groupRow('y', 'need'),
+    groupRow('z', 'wait'),
+    groupRow('i', 'idle', 'host-c'),
+    groupRow('w', 'wait', 'host-d'),
+    groupRow('n', 'need', 'host-e'),
+  ];
+  const hosts = [...TWO_HOSTS, groupHost('host-c'), groupHost('host-d'), groupHost('host-e')];
+  assert.deepEqual(
+    h.rosterGroups(rows, 'host', 'name', hosts).map((g) => [g.key, g.title, g.note, g.tone]),
+    [
+      ['host-a', 'host-a', '2 need you, 1 waiting', 'up'],
+      ['host-b', 'host-b', 'all healthy', 'up'],
+      ['host-c', 'host-c', '', 'up'],
+      ['host-d', 'host-d', '1 waiting', 'up'],
+      ['host-e', 'host-e', '1 needs you', 'up'],
+    ],
+  );
+});
+
+test('rosterGroups by host says all healthy only when every stack that is not idle is healthy', () => {
+  const unknown = { ...groupRow('u', 'ok'), state: { cat: 'ok', word: 'deployed', rank: 3 } };
+  const note = (rows) => h.rosterGroups(rows, 'host', 'name', [groupHost('host-a')])[0].note;
+  assert.equal(
+    note([groupRow('a', 'ok'), groupRow('b', 'look'), groupRow('p', 'idle')]),
+    'all healthy',
+  );
+  assert.equal(note([groupRow('a', 'ok'), unknown]), '');
+  assert.equal(note([unknown]), '');
+  assert.equal(note([groupRow('p', 'idle')]), '');
+});
+
+test('rosterGroups by host keeps a lost peer with its last-seen time, with or without rows', () => {
+  const seen = new Date(Date.now() - 2 * 86400000 - 1000).toISOString();
+  const hosts = [
+    groupHost('host-a'),
+    groupHost('host-b', { reachable: false, stale: true, last_seen: seen }),
+    groupHost('host-c', { reachable: false }),
+    groupHost('host-d'),
+  ];
+  const groups = h.rosterGroups([groupRow('x', 'stale', 'host-b')], 'host', 'name', hosts);
+  assert.deepEqual(groupView(groups), [
+    ['host-b', 'host-b', 'not reachable, last known 2d ago', 'stale', ['host-b/x']],
+    ['host-c', 'host-c', 'not reachable', 'down', []],
+  ]);
+});
+
+test('rosterGroups by host names a single host that has no name', () => {
+  const rows = [{ ...groupRow('x', 'ok'), host: '' }];
+  const groups = h.rosterGroups(rows, 'host', 'name', [{ name: '', self: true, reachable: true }]);
+  assert.deepEqual(
+    groups.map((g) => [g.title, g.rows.length]),
+    [['This host', 1]],
+  );
+});
