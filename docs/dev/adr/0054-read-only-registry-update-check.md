@@ -199,7 +199,9 @@ the *doing*; shape B stays rejected.
 - Multi-arch is handled by comparing against the manifest-list digest (what
   `RepoDigests` records); no per-arch resolution is attempted.
 - A repository whose tag list exceeds 10 pages fails its check with an error
-  instead of being judged on a partial list.
+  instead of being judged on a partial list. The digest question needs no list,
+  so it is still asked: its answer replaces the kept rebuild answer and is
+  notified, unless a kept newer tag of the running major stands in front of it.
 - Stacks with nothing running (parked, disabled, never deployed) and services
   without a recorded running image are skipped — there is nothing truthful to
   compare.

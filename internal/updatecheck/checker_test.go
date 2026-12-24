@@ -1,6 +1,7 @@
 package updatecheck
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/polandy/skipper-cd/internal/registry"
 )
 
 // fakeRegistry answers from canned maps and records every call.
@@ -18,14 +21,15 @@ type fakeRegistry struct {
 	tags        map[string][]string
 	digests     map[string]string
 	err         error
+	tagsErr     error // fails the listing alone
 	tagCalls    []string
 	digestCalls []string
 }
 
 func (f *fakeRegistry) Tags(_ context.Context, ref string) ([]string, error) {
 	f.tagCalls = append(f.tagCalls, ref)
-	if f.err != nil {
-		return nil, f.err
+	if err := cmp.Or(f.tagsErr, f.err); err != nil {
+		return nil, err
 	}
 	t, ok := f.tags[ref]
 	if !ok {
@@ -427,6 +431,162 @@ func TestRunOnce_FailedRebuildCheckKeepsTheLastRebuildBesideTheFreshMajor(t *tes
 	}
 	if !slices.Equal(alerts, wantAlerts) {
 		t.Errorf("alerts = %+v, want %+v", alerts, wantAlerts)
+	}
+}
+
+// errTooLongList is the error of a repository whose tag list the client gives up on.
+var errTooLongList = fmt.Errorf("app: %w (10 pages)", registry.ErrTooManyTagPages)
+
+func TestRunOnce_TooLongTagListStillChecksForARebuild(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	reg := &fakeRegistry{tagsErr: errTooLongList, digests: map[string]string{ref: "sha256:new"}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+
+	for range 2 {
+		c.RunOnce(context.Background())
+	}
+
+	want := ServiceUpdate{Running: "16", Rebuilt: true}
+	if got := c.Snapshot().Stacks["db"]["postgres"]; got != want {
+		t.Errorf("update = %+v, want %+v", got, want)
+	}
+	if at, listed := c.Snapshot().Failed["db"]["postgres"]; !listed || at != nil {
+		t.Errorf("failed = %v, want the service without a good check", c.Snapshot().Failed)
+	}
+	if wantAlerts := []Alert{{Stack: "db", Service: "postgres", Running: "16", Rebuilt: true}}; !slices.Equal(alerts, wantAlerts) {
+		t.Errorf("alerts = %+v, want %+v", alerts, wantAlerts)
+	}
+}
+
+// The digest answer is fresh even though the listing is not: it replaces the kept rebuild and nothing else.
+func TestRunOnce_TooLongTagListKeepsTheLastTagsBesideTheFreshRebuildAnswer(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	tests := []struct {
+		name     string
+		tags     []string
+		digest   string // upstream once the list is too long; "" fails the lookup
+		rebuilt  bool   // upstream had moved at the last good check
+		want     ServiceUpdate
+		wantNone bool
+		alerts   int // after the good check
+	}{
+		{name: "moved", tags: []string{"16", "17"}, digest: "sha256:new",
+			want: ServiceUpdate{Running: "16", Latest: "17", Level: "major", Rebuilt: true}, alerts: 1},
+		{name: "moved back", tags: []string{"16", "17"}, digest: "sha256:old", rebuilt: true,
+			want: ServiceUpdate{Running: "16", Latest: "17", Level: "major"}},
+		{name: "moved back without a major", tags: []string{"16"}, digest: "sha256:old", rebuilt: true, wantNone: true},
+		{name: "digest unanswered", tags: []string{"16"}, rebuilt: true,
+			want: ServiceUpdate{Running: "16", Rebuilt: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			upstream := "sha256:old"
+			if tt.rebuilt {
+				upstream = "sha256:new"
+			}
+			reg := &fakeRegistry{tags: map[string][]string{ref: tt.tags}, digests: map[string]string{ref: upstream}}
+			var alerts []Alert
+			cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+			cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+			c := New(cfg)
+			c.RunOnce(context.Background())
+			alerts = nil
+
+			reg.tagsErr = errTooLongList
+			reg.digests = map[string]string{}
+			if tt.digest != "" {
+				reg.digests[ref] = tt.digest
+			}
+			c.RunOnce(context.Background())
+
+			got, listed := c.Snapshot().Stacks["db"]["postgres"]
+			if listed == tt.wantNone || got != tt.want {
+				t.Errorf("update = %+v (listed %v), want %+v", got, listed, tt.want)
+			}
+			if at := c.Snapshot().Failed["db"]["postgres"]; at == nil {
+				t.Errorf("failed = %v, want the last good time", c.Snapshot().Failed)
+			}
+			if len(alerts) != tt.alerts {
+				t.Errorf("alerts = %+v, want %d", alerts, tt.alerts)
+			}
+		})
+	}
+}
+
+// A rebuild that the kept newer tag of the running major hides is not announced either.
+func TestRunOnce_TooLongTagListDoesNotAlertARebuildBelowAKeptTag(t *testing.T) {
+	const ref = "gitea/gitea:1.22.3@sha256:old"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"1.22.3", "1.22.6"}}, digests: map[string]string{ref: "sha256:new"}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"gitea": {"server": ref}}, reg, &fakeInspector{})
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+	c.RunOnce(context.Background())
+	alerts = nil
+
+	reg.tagsErr = errTooLongList
+	c.RunOnce(context.Background())
+
+	if len(reg.digestCalls) != 1 {
+		t.Fatalf("digest calls = %v, want the rebuild asked", reg.digestCalls)
+	}
+	want := ServiceUpdate{Running: "1.22.3", Latest: "1.22.6", InMajor: "1.22.6", Level: "patch"}
+	if got := c.Snapshot().Stacks["gitea"]["server"]; got != want {
+		t.Errorf("update = %+v, want %+v", got, want)
+	}
+	if len(alerts) != 0 {
+		t.Errorf("alerts = %+v, want none", alerts)
+	}
+}
+
+// Without a local digest nothing can be said about a rebuild, so the kept one stays.
+func TestRunOnce_TooLongTagListWithoutALocalDigestKeepsTheRebuild(t *testing.T) {
+	const ref = "traefik:v3.1@40c2d6f1d8f0"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"v3.1"}}, digests: map[string]string{ref: "sha256:new"}}
+	out := &fakeInspector{repoDigests: map[string]string{"40c2d6f1d8f0": `["traefik@sha256:old"]`}}
+	c := New(testConfig(map[string]map[string]string{"proxy": {"traefik": ref}}, reg, out))
+	c.RunOnce(context.Background())
+
+	reg.tagsErr = errTooLongList
+	out.repoDigests["40c2d6f1d8f0"] = `[]`
+	c.RunOnce(context.Background())
+
+	if len(out.calls) != 2 || len(reg.digestCalls) != 1 {
+		t.Fatalf("inspect calls = %v, digest calls = %v, want a second inspect and no second digest call", out.calls, reg.digestCalls)
+	}
+	want := ServiceUpdate{Running: "v3.1", Rebuilt: true}
+	if got := c.Snapshot().Stacks["proxy"]["traefik"]; got != want {
+		t.Errorf("update = %+v, want %+v", got, want)
+	}
+	if at := c.Snapshot().Failed["proxy"]["traefik"]; at == nil {
+		t.Errorf("failed = %v, want the last good time", c.Snapshot().Failed)
+	}
+}
+
+func TestRunOnce_OtherListingErrorDoesNotAskForARebuild(t *testing.T) {
+	const ref = "postgres:16@sha256:old"
+	reg := &fakeRegistry{tagsErr: errors.New("registry unavailable"), digests: map[string]string{ref: "sha256:new"}}
+	var alerts []Alert
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if _, listed := c.Snapshot().Failed["db"]["postgres"]; !listed {
+		t.Fatalf("failed = %v, want the service listed", c.Snapshot().Failed)
+	}
+	if len(reg.digestCalls) != 0 {
+		t.Errorf("digest calls = %v, want none", reg.digestCalls)
+	}
+	if got := c.Snapshot().Stacks; len(got) != 0 {
+		t.Errorf("updates = %+v, want none", got)
+	}
+	if len(alerts) != 0 {
+		t.Errorf("alerts = %+v, want none", alerts)
 	}
 }
 
