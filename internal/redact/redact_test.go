@@ -106,14 +106,14 @@ func TestEnvFileError_NeverQuotesTheFile(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := ComposeEnvFileError(head + tc.detail)
+			got, ok := envFileMessage(head+tc.detail, true)
 			if !ok || got != head+tc.want {
-				t.Fatalf("ComposeEnvFileError = %q, %v; want %q, true", got, ok, head+tc.want)
+				t.Fatalf("envFileMessage = %q, %v; want %q, true", got, ok, head+tc.want)
 			}
 			if strings.Contains(got, secret) {
 				t.Errorf("secret published: %q", got)
 			}
-			if again, _ := ComposeEnvFileError(got); again != got {
+			if again, _ := envFileMessage(got, true); again != got {
 				t.Errorf("second pass = %q, want %q unchanged", again, got)
 			}
 		})

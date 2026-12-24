@@ -65,6 +65,7 @@ run_checks() {
 	step ui-tokens make -s ui-tokens
 	step doc-links make -s check-doc-links
 	step test-first make -s check-test-first
+	step dead-code make -s check-dead-code
 	step test go_pkgs test
 	if ui_changed; then
 		for target in ui-fmt ui-lint ui-unit e2e-ui-lint; do

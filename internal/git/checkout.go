@@ -33,10 +33,6 @@ func NewCheckout(dir string, commandTimeout time.Duration, sink command.LineSink
 	return &Checkout{runner: command.NewShellRunnerWithSink(commandTimeout, sink), dir: dir}
 }
 
-func newCheckoutWithRunner(r outputRunner, dir string) *Checkout {
-	return &Checkout{runner: r, dir: dir}
-}
-
 // Dir returns the checkout directory.
 func (c *Checkout) Dir() string { return c.dir }
 

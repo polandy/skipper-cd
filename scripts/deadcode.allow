@@ -1,0 +1,15 @@
+# Go declarations no main or init reaches: `<package>[.<symbol>] <reason>` (docs/dev/local-ci.md).
+github.com/polandy/skipper-cd/internal/logmsgtest test-only package, imported by the tests of log-message tables
+github.com/polandy/skipper-cd/internal/llm update notes: no caller yet
+github.com/polandy/skipper-cd/internal/relnotes update notes: no caller yet
+github.com/polandy/skipper-cd/internal/updatenotes update notes: no caller yet
+github.com/polandy/skipper-cd/internal/compose.Service.EnvNames update notes: no caller yet
+github.com/polandy/skipper-cd/internal/compose.Service.VolumeTargets update notes: no caller yet
+github.com/polandy/skipper-cd/internal/compose.splitShortVolume update notes: no caller yet
+github.com/polandy/skipper-cd/internal/compose.sortedNames update notes: no caller yet
+github.com/polandy/skipper-cd/internal/config.defaultUpdateNotesTimeoutSeconds update notes: no caller yet
+github.com/polandy/skipper-cd/internal/config.Config.UpdateNotesSources update notes: no caller yet
+github.com/polandy/skipper-cd/internal/config.Config.UpdateNotesModel update notes: no caller yet
+github.com/polandy/skipper-cd/internal/config.Config.UpdateNotesReadAhead update notes: no caller yet
+github.com/polandy/skipper-cd/internal/config.Config.UpdateNotesTimeout update notes: no caller yet
+github.com/polandy/skipper-cd/internal/config.Config.ReleaseNotesFor update notes: no caller yet
