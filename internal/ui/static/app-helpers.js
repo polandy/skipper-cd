@@ -3224,6 +3224,178 @@ function updateAdvice(entry) {
   };
 }
 
+// Queued and blocked recur on every run until the stack deploys.
+const WAITING_STATUSES = [STATUS.QUEUED, STATUS.BLOCKED];
+const HEAL_STATUSES = [STATUS.HEALED, STATUS.HEAL_EXHAUSTED];
+// What an entry is; `removed` spells like a status, so it is compared by name.
+const PUSH_KIND = Object.freeze({
+  push: 'push',
+  removed: 'removed',
+  heal: 'heal',
+  nothing: 'nothing',
+});
+
+// See UI_SPEC "Activity: pushes". waiting maps a stack to its pending item; null = not known yet.
+function pushesFrom(events, host, waiting) {
+  const replaced = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
+  const all = events
+    .filter((e) => e.status !== STATUS.HELD && !replaced.has(e.id))
+    .sort((a, b) => a.id - b.id);
+  const newest = {};
+  all.forEach(function (e) {
+    if (
+      e.status !== STATUS.SKIPPED &&
+      e.status !== STATUS.REMOVED &&
+      !HEAL_STATUSES.includes(e.status)
+    )
+      newest[e.stack] = e.id;
+  });
+  const entries = new Map();
+  const entryOf = function (id, kind, e) {
+    if (!entries.has(id))
+      entries.set(id, {
+        id: id,
+        host: host,
+        run: e.run || 0,
+        head: e.head || '',
+        at: '',
+        items: [],
+        kind: kind,
+      });
+    return entries.get(id);
+  };
+  const idOf = function (e) {
+    if (e.head) return host + ':' + e.head;
+    return host + ':' + (e.run ? 'r' + e.run : 'e' + e.id);
+  };
+  const last = {}; // stack -> {event, id} of its latest deploy event that is not skipped
+  const idle = []; // skipped events
+  all.forEach(function (e) {
+    if (e.status === STATUS.SKIPPED) {
+      if (e.head) idle.push(e);
+      return;
+    }
+    if (e.status === STATUS.REMOVED || HEAL_STATUSES.includes(e.status)) {
+      const own = entryOf(
+        host + ':e' + e.id,
+        e.status === STATUS.REMOVED ? PUSH_KIND.removed : PUSH_KIND.heal,
+        e,
+      );
+      own.items.push(e);
+      own.at = e.timestamp;
+      return;
+    }
+    const isNewest = newest[e.stack] === e.id;
+    if (e.status === STATUS.DEPLOYING && !isNewest) return; // its outcome stands for it
+    const prev = last[e.stack];
+    const id = prev && continues(prev.event, e) ? prev.id : idOf(e);
+    last[e.stack] = { event: e, id: id };
+    const entry = entryOf(id, PUSH_KIND.push, e);
+    const isWaiting = WAITING_STATUSES.includes(e.status);
+    if (isWaiting && (!isNewest || (waiting && !waiting[e.stack]))) return; // overtaken or withdrawn
+    entry.items = entry.items.filter((i) => i.stack !== e.stack);
+    entry.items.push(e);
+    const at = isWaiting && e.run ? new Date(e.run).toISOString() : e.timestamp;
+    if (Date.parse(at) > (Date.parse(entry.at) || 0)) entry.at = at;
+  });
+  idle.forEach(function (e) {
+    const id = host + ':' + e.head;
+    const known = entries.get(id) || Array.from(entries.values()).find((x) => x.head === e.head);
+    if (known && known.kind !== PUSH_KIND.nothing) return;
+    const other = Array.from(entries.values()).some((x) => x.head && x.head !== e.head);
+    if (!known && !other) return; // the first head seen: its push may just be out of the list
+    const entry = entryOf(id, PUSH_KIND.nothing, e);
+    if (!entry.items.length) entry.at = e.timestamp;
+    if (!entry.items.some((i) => i.stack === e.stack)) entry.items.push(e);
+  });
+  return Array.from(entries.values())
+    .filter((x) => x.items.length)
+    .map(function (x) {
+      x.items.sort((a, b) => itemRank(a) - itemRank(b) || a.stack.localeCompare(b.stack));
+      return x;
+    })
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || newestEventId(b) - newestEventId(a));
+}
+
+function newestEventId(entry) {
+  return Math.max(...entry.items.map((i) => i.id));
+}
+
+// Pseudo stacks lead, in the order of PSEUDO_STACKS.
+function itemRank(e) {
+  const i = PSEUDO_STACKS.indexOf(e.stack);
+  return i === -1 ? PSEUDO_STACKS.length : i;
+}
+
+// A stack that waited or failed stays with its push when the same commit is tried again under a later head.
+function continues(prev, e) {
+  const open = WAITING_STATUSES.includes(prev.status) || AUDIT_BAD_STATUSES.includes(prev.status);
+  return open && !!e.commit && e.commit === prev.commit;
+}
+
+// ADR-0033's record in the shape pushesFrom reads: the commit has another name, the files are only a count.
+function pushEventFromRecord(rec) {
+  return Object.assign({}, rec, { commit: rec.commit_sha || '', changed_files: [] });
+}
+
+// stack -> id of its newest deploy outcome; heals, removals and waiting do not count.
+function newestDeploys(events) {
+  const outcomes = [
+    STATUS.SUCCESS,
+    STATUS.FAILED,
+    STATUS.ROLLED_BACK,
+    STATUS.ROLLED_BACK_UNHEALTHY,
+  ];
+  const ids = {};
+  events.forEach(function (e) {
+    if (outcomes.includes(e.status) && !(ids[e.stack] > e.id)) ids[e.stack] = e.id;
+  });
+  return ids;
+}
+
+function pushAnswer(entry, healthByStack, newestByStack) {
+  const has = (list) => entry.items.some((i) => list.includes(i.status));
+  if (entry.kind === PUSH_KIND.removed) return PUSH_ANSWER.removed;
+  if (entry.kind === PUSH_KIND.heal)
+    return has([STATUS.HEAL_EXHAUSTED]) ? PUSH_ANSWER.gaveup : PUSH_ANSWER.healed;
+  if (entry.kind === PUSH_KIND.nothing) return PUSH_ANSWER.nothing;
+  if (has([STATUS.DEPLOYING])) return PUSH_ANSWER.deploying;
+  if (has(AUDIT_BAD_STATUSES)) return PUSH_ANSWER.notlive;
+  if (has(WAITING_STATUSES)) return PUSH_ANSWER.notyet;
+  const sick = entry.items.some(function (i) {
+    const h = healthByStack[i.stack];
+    return newestByStack[i.stack] === i.id && !!h && h.status === HEALTH.UNHEALTHY;
+  });
+  return sick ? PUSH_ANSWER.unhealthy : PUSH_ANSWER.live;
+}
+
+const PUSH_ANSWER = Object.freeze({
+  deploying: { key: 'deploying', label: 'Deploying', tone: 'accent', chips: ['waiting'] },
+  notlive: { key: 'notlive', label: 'Not live', tone: 'bad', chips: ['problems'] },
+  notyet: { key: 'notyet', label: 'Not live yet', tone: 'warn', chips: ['waiting'] },
+  unhealthy: { key: 'unhealthy', label: 'Deployed, not healthy', tone: 'bad', chips: ['problems'] },
+  live: { key: 'live', label: 'Live', tone: 'ok', chips: ['live'] },
+  nothing: { key: 'nothing', label: 'Nothing to deploy', tone: 'muted', chips: ['nothing'] },
+  healed: { key: 'healed', label: 'Healed', tone: 'warn', chips: ['selfheal'] },
+  gaveup: { key: 'gaveup', label: 'Gave up healing', tone: 'bad', chips: ['problems', 'selfheal'] },
+  removed: { key: 'removed', label: 'Removed from Git', tone: 'muted', chips: ['removed'] },
+});
+
+// The Activity view's filter chips, one choice.
+const PUSH_CHIPS = Object.freeze([
+  ['all', 'All'],
+  ['problems', 'Problems'],
+  ['waiting', 'Waiting'],
+  ['live', 'Live'],
+  ['selfheal', 'Self-heal'],
+  ['removed', 'Removed'],
+  ['nothing', 'Nothing to deploy'],
+]);
+
+function answerChips(answer) {
+  return ['all'].concat(answer.chips);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
@@ -3401,5 +3573,13 @@ if (typeof module !== 'undefined' && module.exports) {
     liveStackHealthStatus,
     updatesModel,
     updateAdvice,
+    pushesFrom,
+    pushEventFromRecord,
+    newestDeploys,
+    pushAnswer,
+    PUSH_ANSWER,
+    PUSH_CHIPS,
+    PUSH_KIND,
+    answerChips,
   };
 }

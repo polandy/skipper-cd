@@ -461,6 +461,37 @@ is on screen. Grouping and wording: `docs/dev/ui-design-concept.md`, "Updates".
   carries `data-action="open-stack"` and Copy new tag `data-copy`; nothing
   handles either yet.
 
+### Activity: pushes
+
+Pure functions for an Activity view that lists pushes; nothing calls them yet, so
+nothing of this is on screen. Answers, chips, entry layout and wording:
+`docs/dev/ui-design-concept.md`, "Pushes and answers". The layout (56 px, the two
+lines, the ellipsis) has no style rule yet; it comes with the view.
+
+- `app-helpers.js`: `pushesFrom(events, host, waiting)` returns entries
+  `{id, host, run, head, at, items, kind}`, newest first. `id` is
+  `<host>:<head>`, else `<host>:r<run>`, else `<host>:e<event id>`; removal and
+  heal entries are always `<host>:e<event id>`. `items` is one event per stack,
+  pseudo stacks first. Equal times are ordered by event id, newest first.
+  - The head names the push: retried, resumed and periodic runs of one head are
+    one entry, and a waiting or failed stack stays with it when the same commit is
+    tried under a later head. A `deploying` event names no commit, so under a later
+    head it is an entry of its own until the outcome is known.
+  - `removed`, `healed` and `heal_exhausted` are entries of their own. `held`
+    never appears.
+  - `skipped` makes a "nothing to deploy" entry only for a head that brought
+    nothing else, and only when another head is known. The server does not keep
+    `skipped` events, so such an entry is gone after a reload.
+  - A waiting item is dropped when a newer change of its stack overtakes it or
+    the stack left the queue (`waiting` null: queue not known, kept).
+- `pushEventFromRecord(rec)` shapes an audit record for `pushesFrom`. A peer sends
+  only terminal outcomes, so its push never reads Deploying or Not live yet.
+- `newestDeploys(events)`, `pushAnswer(entry, healthByStack, newestByStack)`,
+  `answerChips(answer)`, and the tables `PUSH_ANSWER`, `PUSH_CHIPS`, `PUSH_KIND`.
+- `app-render.js`: `pushEntryHTML(entry, answer, opts)`
+  (`data-testid="push-entry"`, `data-push`, `data-answer`) and
+  `answerChipsHTML(counts, active)`.
+
 ### Updates filter
 
 The markers above answer "does *this* stack have an update"; the fleet-level question — "what is waiting on one?" — had no surface at all, and a check nobody looks at is a check that does not exist. Two controls, one state:
