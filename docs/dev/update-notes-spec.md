@@ -99,7 +99,9 @@ With release lists switched off nothing is fetched and steps 2 to 4 are skipped.
   24 hours is kept as it is, also when the configured source changed. It is built
   again at once when its fetch is owed: it failed for any reason but a list that
   was not found, or the run had no request left for it.
-- A rebuilt record keeps the ticks whose step still exists.
+- A rebuilt record of the same running version keeps the ticks whose step still
+  exists. A changed running version drops all ticks: they belong to the earlier
+  upgrade.
 - A record whose update is gone is removed.
 - One run makes at most 40 requests to the release sources (a request is one
   list or one page). A target beyond that keeps its old record of the same
@@ -112,8 +114,8 @@ With release lists switched off nothing is fetched and steps 2 to 4 are skipped.
 `update-notes.yaml` (`version: 1`, written atomically). A missing file is empty.
 A file that cannot be read or parsed, or has a higher version, starts empty and
 logs `update notes state unreadable, starting empty`. Every free text is masked
-with `redact.FreeText` before it is stored; stack, service, image, tags and step
-IDs are identifiers and stay as they are. A failed write is returned as an error
+with `redact.FreeText` before it is stored; stack, service, image, the running
+and target tags and step IDs are identifiers and stay as they are. A failed write is returned as an error
 and the record stays in memory.
 
 ## Rules for known images

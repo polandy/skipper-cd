@@ -113,7 +113,7 @@ func (s *Store) save() error {
 
 func keep(text string) string { return text }
 
-// mapText is a deep copy with f applied to every free text; stack, service, image, tags and step IDs stay as they are.
+// mapText is a deep copy with f applied to every free text; stack, service, image, running and target tags and step IDs stay as they are.
 func (r Record) mapText(f func(string) string) Record {
 	apply := func(texts ...*string) {
 		for _, t := range texts {

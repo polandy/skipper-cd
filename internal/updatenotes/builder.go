@@ -49,7 +49,7 @@ func NewBuilder(notes Notes, store *Store, sources bool, now func() time.Time) *
 }
 
 // Build brings the store in line with targets: new records, refreshed ones, gone ones removed.
-// It returns the first failed write, or the context's error when it was cut off.
+// It returns the first failed write, joined with the context's error when it was cut off.
 func (b *Builder) Build(ctx context.Context, targets []Target) error {
 	keys := map[string]bool{}
 	for _, t := range targets {
@@ -72,14 +72,17 @@ func (b *Builder) Build(ctx context.Context, targets []Target) error {
 			b.fetch(ctx, &r, *src, t.Facts)
 			// A cut-off fetch says nothing about the source.
 			if err := ctx.Err(); err != nil {
-				return err
+				return errors.Join(writeErr, err)
 			}
 		case same:
 			continue
 		default:
 			r.State, r.FetchOwed = StateNotRead, true
 		}
-		r.Done = keptTicks(old.Done, r.Steps)
+		// Another running version means another upgrade: its steps have the same IDs.
+		if old.Running == t.Running {
+			r.Done = keptTicks(old.Done, r.Steps)
+		}
 		if err := b.store.Put(r); err != nil && writeErr == nil {
 			writeErr = err
 		}
