@@ -62,6 +62,10 @@ When the [health watch](configuration.md#health-watch) is enabled, it keeps its 
 
 When the [update check](configuration.md#update-check) is enabled, it keeps its own file `update-check.yaml` in the same directory (also written atomically): which advertised update each service was already notified about, so a restart does not re-send messages for updates that are still standing. A missing or corrupt file is harmless — at worst, each standing update notifies once more.
 
+## Update-notes state
+
+skipper keeps one record per available update in `update-notes.yaml` in the same directory (`version: 1`, written atomically, readable by skipper's user only, secrets in texts masked): the update, what skipper's own rules say about it, the releases found for it, and the steps ticked as done. Deleting it loses only the ticks and the results of reading the notes; the rest is built again. A file that does not parse, or was written by a newer skipper, is replaced after the warning `update notes state unreadable, starting empty`; it holds nothing a deploy needs.
+
 ## Deviation state
 
 The [deviation check](configuration.md#deviation-check) keeps its own file `deviation.yaml` in the same directory (also written atomically): per stack that differs from what was deployed, the differences, since when, and the deploy record they were compared with, so a restart keeps showing them. A missing file is a clean slate; a corrupt one too, with a warning, and the next polls find the differences again.

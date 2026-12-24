@@ -5,8 +5,9 @@ skipper reports what an available update asks of the operator
 the rules for known images and the search of a release note without a model
 (`internal/updatenotes`), the releases of a project on GitHub, GitLab, Gitea,
 Forgejo or a page per version (`internal/relnotes`) and the client that talks to
-a language model (`internal/llm`). Nothing calls them yet; only the
-release-notes link of a notification uses the strict rule below.
+a language model (`internal/llm`), and the builder that keeps one record per available update
+(`internal/updatenotes`). Nothing calls the builder or the model client yet;
+only the release-notes link of a notification uses the strict rule below.
 
 ## The record
 
@@ -35,6 +36,85 @@ A step is one thing to do or check:
 `StepID` is the first 12 hex characters of SHA-256 over `origin + "\n" + key`.
 The key of a rule step is `<rule>/<position>`, counted from 1 over all steps of
 the rule, so leaving out the first one does not move the IDs of the others.
+
+### What is kept per update
+
+The builder gets one target per available update: the update above, the
+`release_notes` value of the service, the label `org.opencontainers.image.source`
+of the running image (both may be empty) and the names of the stack. It keeps a
+`Record` per `<stack>/<service>`. Fields are named in lower-case snake form in
+JSON and YAML:
+
+| Field | Content |
+|---|---|
+| `stack`, `service`, `image`, `running`, `target` | the update |
+| `level`, `rule`, `line`, `stop` | the advice of the rules |
+| `state` | see below |
+| `why` | one sentence for `unclear`, `no_notes` and `offline` |
+| `steps` | rule steps first, then steps from the notes |
+| `done` | IDs of ticked steps |
+| `releases` | the releases of the span, oldest first: `tag`, `url`, `words`, `names`, `link_only`, `cut`, `read` (set by the model) |
+| `dropped`, `model`, `read_at`, `seconds` | filled by the model stage: statements not kept (`text`, `reason`) and the reading |
+| `built_at` | when the record was built |
+
+The state file also holds `fetch_owed` for a record whose notes still have to be
+fetched; it is not part of the JSON form.
+
+| State | Display word |
+|---|---|
+| `not_read` | not read |
+| `reading` | reading… |
+| `nothing` | nothing to do |
+| `todo` | to do |
+| `unclear` | unclear |
+| `no_notes` | no notes |
+| `offline` | reader offline |
+
+`reading` and `offline` are set by the model stage only.
+
+### Building a record
+
+1. The rules. `rebuilt` gives `no_notes` and `downgrade` gives `unclear`, each
+   with the rule's line as `why`, and nothing is fetched.
+2. The source, see [Sources](#sources). Without one there are no releases; with
+   rule steps the state is `todo`, else `no_notes` with `why` "No release notes
+   found for this image. skipper tried the image's source label and its list of
+   known images. Name a source with release_notes in the stack's entry in Git."
+   A `database patch` has no rule steps, so without a source it is `no_notes`.
+3. The fetch, see [Fetch failures](#fetch-failures). A `page` source is asked for
+   the target's page only: the tag without a variant such as `-alpine` when what
+   is left is a version, else the whole tag.
+4. Each release of [the span](#the-span) is searched for upgrade words and the
+   stack's names.
+5. The state: rule steps or a rule stop give `todo`; `database patch` gives
+   `nothing`; a target without a release entry gives `unclear` with `why`
+   "`<target>` has no release entry at `<host>/<owner>/<repo>`. `<n>` older
+   releases are listed." ("1 older release is listed." for one); else `not_read`.
+
+With release lists switched off nothing is fetched and steps 2 to 4 are skipped.
+
+### Keeping records
+
+- A record whose `running` and `target` are unchanged and that is younger than
+  24 hours is kept as it is, also when the configured source changed. It is built
+  again at once when its fetch is owed: it failed for any reason but a list that
+  was not found, or the run had no request left for it.
+- A rebuilt record keeps the ticks whose step still exists.
+- A record whose update is gone is removed.
+- One run makes at most 40 requests to the release sources (a request is one
+  list or one page). A target beyond that keeps its old record of the same
+  update, else it gets a `not_read` record without releases; both are fetched by
+  a later run.
+- A run that is cancelled stores nothing about the fetch it cut off.
+
+### The state file
+
+`update-notes.yaml` (`version: 1`, written atomically). A missing file is empty.
+A file that cannot be read or parsed, or has a higher version, starts empty and
+logs `update notes state unreadable, starting empty`. Every free text is masked
+with `redact.FreeText` before it is stored; stack, service, image, tags and step
+IDs are identifiers and stay as they are. A failed write is returned as an error
+and the record stays in memory.
 
 ## Rules for known images
 
@@ -168,8 +248,9 @@ In this order, the first that applies:
 4. The list of known images.
 5. None: there are no notes.
 
-`internal/relnotes` reads the value of step 1 (`ParseConfigSource`) and provides
-steps 2 and 3; choosing between the steps comes with their caller. `Client.Releases`
+The builder takes steps 1 to 3 (`ParseConfigSource`, `ParseSource`, `FromImage`);
+a value that names no source falls through to the next step. Step 4 has no list
+yet, so it never applies. `Client.Releases`
 reads the GitHub, GitLab and Gitea lists; a `page` source, or a GitLab or Gitea
 source without its host, is an error.
 
@@ -266,6 +347,19 @@ GitLab, Gitea and page requests carry `User-Agent: skipper-cd`; the lists also
 | 429, or any refusal with `Retry-After` | `RateLimitedError`: from `Retry-After` if present, else `RateLimit-Reset`; no time when neither is readable |
 | a body over 32 MB | `ErrTooLarge` |
 | any other status | names the host and the status |
+
+### Fetch failures
+
+Each request gets 15 seconds. A failed one gives a record without releases.
+
+| Failure | State | `why` |
+|---|---|---|
+| `ErrNotFound` | with rule steps `todo`, else `no_notes` | The release list of `<host>/<owner>/<repo>` was not found. (a page source names the host only) |
+| `RateLimitedError` | `no_notes` | `<host>` asks to wait until `<HH:MM>`. skipper tries again with the next update check. (without a time, "until …" is left out) |
+| any other error | `no_notes` | The release notes could not be fetched: `<error>`. |
+
+The last two also apply to an update with rule steps: the steps stay in the
+record, and the fetch is tried again by the next run.
 
 ### The span
 
