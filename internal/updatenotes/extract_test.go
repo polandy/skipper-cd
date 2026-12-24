@@ -396,6 +396,27 @@ func TestRead_ReleaseWithoutItsTextIsUnclear(t *testing.T) {
 	wantState(t, got, StateUnclear, "1 of 2 release notes were read and name no step. One could not be read: its text is missing.")
 }
 
+func TestRead_BlankNoteIsUnclear(t *testing.T) {
+	const why = "1 of 2 release notes were read and name no step. One could not be read: its text is missing."
+	for name, blank := range map[string]string{"empty": "", "white space": " \n\t\n"} {
+		t.Run(name+" target", func(t *testing.T) {
+			first, target := note("1.1", "Breaking one."), note("2.0", blank)
+			m := answers()
+			got := mustRead(t, m, recordOf("1.0", first, target), Facts{}, first, target)
+			wantEqual(t, "requests", len(m.users), 1)
+			wantEqual(t, "read", readTags(got), []string{"1.1"})
+			wantEqual(t, "dropped", got.Dropped, []Dropped{{Text: "2.0", Reason: "its text is missing"}})
+			wantState(t, got, StateUnclear, why)
+		})
+		t.Run(name+" earlier release", func(t *testing.T) {
+			first, target := note("1.1", blank), note("2.0", "Breaking two.")
+			got := mustRead(t, answers(), recordOf("1.0", first, target), Facts{}, first, target)
+			wantEqual(t, "read", readTags(got), []string{"2.0"})
+			wantState(t, got, StateUnclear, why)
+		})
+	}
+}
+
 func TestRead_RecordsModelAndTime(t *testing.T) {
 	n := note("2.0", "Breaking change.")
 	clock := buildTime
