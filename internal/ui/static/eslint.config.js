@@ -420,6 +420,8 @@ module.exports = [
       globals: {
         deployBadgeHealth: 'readonly',
         updateAdvice: 'readonly',
+        needsView: 'readonly',
+        seenTime: 'readonly',
         httpURL: 'readonly',
         RETRY_LABEL: 'readonly',
         EMPTY_STATES: 'readonly',

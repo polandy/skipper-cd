@@ -16,3 +16,7 @@ app-render.js:updateHeadHTML Now page: no caller yet
 app-render.js:updateGroupHTML Now page: no caller yet
 app-render.js:pushEntryHTML Now page: no caller yet
 app-render.js:answerChipsHTML Now page: no caller yet
+app-render.js:needsPartHTML update notes: no caller yet
+app-render.js:needsStepsHTML update notes: no caller yet
+app-render.js:needsPathHTML update notes: no caller yet
+app-render.js:needsText update notes: no caller yet
