@@ -141,18 +141,7 @@ test('UBJ8: a peers refresh under an open panel keeps every row in its group', a
   await openStacks(page, skipper.baseURL);
   await row(page, 'gitea').click();
   await expect(page.locator('[data-testid="detail-panel"][data-stack="gitea"]')).toBeVisible();
-  await page.evaluate(() => {
-    type Entry = { name: string; last_status?: string };
-    const { App } = window as unknown as {
-      App: {
-        state: { peersSnap: { peers: { name: string; state: { stacks: { roster: Entry[] } } }[] } };
-        roster: { refreshPeerRosterRows(): void };
-      };
-    };
-    const peer = App.state.peersSnap.peers.find((p) => p.name === 'host-b')!;
-    peer.state.stacks.roster[0].last_status = 'failed';
-    App.roster.refreshPeerRosterRows();
-  });
+  skipper.setPeerSnapshot('host-b', { stacks: { roster: [{ name: 'gitea', last_status: 'failed' }] } });
   await expect(row(page, 'gitea').getByTestId('stack-state')).toHaveText('update failed');
   expect(await placed(page)).toEqual(['[need]', 'web', '[healthy]', 'api', 'gitea', '[idle]']);
 });
@@ -342,6 +331,7 @@ test.describe('with a peer update', () => {
     await expect(page.getByTestId('update-badge-count')).toHaveText('1');
     await head(page, 'healthy').click();
     await expect(row(page, 'gitea')).toHaveCount(0);
+    await expect(page.getByTestId('update-badge')).toBeVisible();
     await expect(page.getByTestId('update-badge-count')).toHaveText('1');
   });
 });

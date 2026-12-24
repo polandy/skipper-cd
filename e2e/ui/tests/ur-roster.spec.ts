@@ -937,8 +937,9 @@ test.describe('seven columns', () => {
     await expect(page.getByTestId('detail-panel')).toBeVisible();
     await expect(page.locator('.roster-list-header')).toBeHidden();
     await expect(row(page, 'a').getByTestId('status-badge')).toBeHidden();
+    await expect(row(page, 'a').getByTestId('health-pill')).toBeVisible(); // health arrives after the roster
     const name = await box(row(page, 'a').locator('.roster-name'));
-    const health = await box(row(page, 'a').getByTestId('health-pill'));
+    const health = await box(row(page, 'a').locator('.roster-health')); // the pill is replaced on every poll
     expect(health.y).toBeGreaterThanOrEqual(name.y + name.height);
     await page.getByTestId('detail-close').click();
     await expect(headerCells(page)).toHaveCount(7);

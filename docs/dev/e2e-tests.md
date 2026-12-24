@@ -2918,6 +2918,16 @@ A folded group's rows are not in the page.
   and the chip leaves only that row.
 - **UBJ17 — Fold over the detail.** Folding the open detail's group closes it.
 - **UBJ18 — Jump.** `Show in Stacks` unfolds the target's group.
+- **UBJ19 — Heading focus.** A focused heading keeps it across a peers and a
+  `stacks` snapshot.
+- **UBJ20 — Row moved into a fold.** A snapshot moves the focused row into a
+  folded group; its heading gets the focus.
+- **UBJ21 — Row folded by Escape.** Clearing a chip folds the focused row away;
+  its heading gets the focus.
+- **UBJ22 — Badge.** The update badge counts a folded row.
+- **UBJ23 — Jump past the host filter.** The beacon's jump to a deselected host
+  lifts the filter and still unfolds the target's group.
+- **UBJ24 — Hook log.** Folding a group closes the hook log opened from its row.
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -3449,6 +3459,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBJ16** | Last known is hidden at count 0 | `ubj-stack-groups.spec.ts` |
 | **UBJ17** | folding the group of the open detail closes it | `ubj-stack-groups.spec.ts` |
 | **UBJ18** | Show in Stacks unfolds the group of its target | `ubj-stack-groups.spec.ts` |
+| **UBJ19** | a focused heading keeps the focus across peers and stacks snapshots | `ubj-stack-groups.spec.ts` |
+| **UBJ20** | a focused row that a snapshot moves into a folded group leaves the focus on its heading | `ubj-stack-groups.spec.ts` |
+| **UBJ21** | Escape that folds the focused row away leaves the focus on its heading | `ubj-stack-groups.spec.ts` |
+| **UBJ22** | the update badge counts a folded row | `ubj-stack-groups.spec.ts` |
+| **UBJ23** | a jump that lifts the host filter unfolds the group of its target | `ubj-stack-groups.spec.ts` |
+| **UBJ24** | folding a group closes the hook log opened from its row | `ubj-stack-groups.spec.ts` |
 
 ### 6.3 Known gaps
 

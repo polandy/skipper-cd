@@ -325,7 +325,7 @@ App.roster = (function () {
 
   function renderRoster() {
     const list = document.getElementById('roster-list');
-    const focused = focusedRowToggle(list);
+    const focused = focusedInList(list);
     list.textContent = '';
     closeAppLinkPopover();
     S.rosterSnap.forEach(function (entry) {
@@ -370,22 +370,28 @@ App.roster = (function () {
     layoutRows();
     applyHostFilter();
     refreshFilter();
-    if (focused) focusRowToggle(focused);
+    if (focused) restoreFocus(focused);
     App.stream.applyRunPhase();
     App.chrome.renderUpdateBadge();
     openPendingLink();
   }
 
-  function focusedRowToggle(list) {
+  // What a re-render has to give the focus back to: a row's toggle or a group heading.
+  function focusedInList(list) {
     const el = document.activeElement;
-    if (!list.contains(el) || !el.classList.contains('row-toggle')) return null;
+    if (!list.contains(el)) return null;
+    if (el.classList.contains('roster-group-head')) return { group: el.dataset.group };
+    if (!el.classList.contains('row-toggle')) return null;
     const row = el.closest('.roster-row');
     return { stack: row.dataset.stack, host: row.dataset.host };
   }
 
-  function focusRowToggle(at) {
+  function restoreFocus(at) {
+    if (at.group !== undefined) return focusGroupHead(at.group);
     const row = findRow(at.stack, at.host);
-    if (row) row.querySelector('.row-toggle').focus({ preventScroll: true });
+    if (!row) return;
+    if (row.isConnected) row.querySelector('.row-toggle').focus({ preventScroll: true });
+    else focusHeadOf(row);
   }
 
   // Peer rows open the same detail panel read-only.
@@ -434,7 +440,7 @@ App.roster = (function () {
   // Rebuilds only the peer rows, leaving local rows and an open local panel intact.
   function refreshPeerRosterRows() {
     const list = document.getElementById('roster-list');
-    const focused = focusedRowToggle(list);
+    const focused = focusedInList(list);
     const openRow = detail.openRow(VIEW);
     const peerOpen = !!openRow && openRow.classList.contains('peer-row');
     const keep = openRow ? Array.from(list.querySelectorAll('.roster-row'), rowKey) : null;
@@ -449,7 +455,7 @@ App.roster = (function () {
     App.chrome.carryFlash(peers);
     App.clog.reattach();
     layoutRows(keep);
-    if (focused) focusRowToggle(focused);
+    if (focused) restoreFocus(focused);
     openPendingLink();
   }
 
@@ -518,6 +524,10 @@ App.roster = (function () {
 
   // Puts the rows under their headings; keep is the order to hold while a detail is open.
   function layoutRows(keep) {
+    // Read before the headings and folded rows leave the page.
+    const active = document.activeElement;
+    const held = focusedInList(rosterList);
+    const heldRow = rosterList.contains(active) ? active.closest('.roster-row') : null;
     const blocks = takeRowBlocks();
     const rows = Array.from(blocks.keys(), function (row) {
       const d = rowData.get(row);
@@ -544,9 +554,6 @@ App.roster = (function () {
       ? rosterGroups(rows, rosterGroup.value, rosterSort.value, hosts)
       : [];
     const openRow = detail.openRow(VIEW);
-    const active = document.activeElement;
-    const heldHead =
-      active && active.classList.contains('roster-group-head') ? active.dataset.group : null;
     const away = [];
     groups.forEach(function (g) {
       if (keep) g.rows.sort((a, b) => at(a) - at(b));
@@ -566,13 +573,21 @@ App.roster = (function () {
     if (away.some((el) => el.classList.contains('clog-panel'))) App.clog.close();
     away.forEach((el) => el.remove());
     placeNodes(order);
-    if (heldHead !== null) focusGroupHead(heldHead);
+    if (held && held.group !== undefined) focusGroupHead(held.group);
+    else if (heldRow && !heldRow.isConnected) focusHeadOf(heldRow);
     App.stream.applyRunPhase(); // a row back from a folded group lacks its running phase
   }
 
   function focusGroupHead(key) {
     const head = Array.from(rosterList.querySelectorAll('.roster-group-head')).find(
       (el) => el.dataset.group === key,
+    );
+    if (head) head.focus({ preventScroll: true });
+  }
+
+  function focusHeadOf(row) {
+    const head = Array.from(rosterList.querySelectorAll('.roster-group-head')).find((el) =>
+      headRows.get(el).includes(row),
     );
     if (head) head.focus({ preventScroll: true });
   }
