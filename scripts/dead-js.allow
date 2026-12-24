@@ -1,7 +1,6 @@
 # UI names no script uses: `<file>:<name> <reason>` (docs/dev/local-ci.md).
 app-helpers.js:STATE_WORDS Now page: no caller yet
 app-helpers.js:COMPARE_WORDS Now page: no caller yet
-app-helpers.js:nowModel Now page: no caller yet
 app-helpers.js:DEVIATION_WORDS Now page: no caller yet
 app-helpers.js:gitRunningFact Now page: no caller yet
 app-helpers.js:updatesModel Now page: no caller yet
@@ -12,11 +11,6 @@ app-helpers.js:pushAnswer Now page: no caller yet
 app-helpers.js:answerChips Now page: no caller yet
 app-render.js:imageDeltaChipsHTML Now page: no caller yet
 app-render.js:changeChipsHTML Now page: no caller yet
-app-render.js:nowHeadHTML Now page: no caller yet
-app-render.js:nowGroupHTML Now page: no caller yet
-app-render.js:nowHostsCardHTML Now page: no caller yet
-app-render.js:nowEmptyHTML Now page: no caller yet
-app-render.js:nowLoadingHTML Now page: no caller yet
 app-render.js:gitRunningFactHTML Now page: no caller yet
 app-render.js:updateHeadHTML Now page: no caller yet
 app-render.js:updateGroupHTML Now page: no caller yet
