@@ -701,8 +701,8 @@ func TestTags_ListBeyondThePageLimitIsAnError(t *testing.T) {
 	}), nil)
 	c.scheme = "http"
 	tags, err := c.Tags(context.Background(), "registry.example.com/app:1.0")
-	if !errors.Is(err, errTooManyTagPages) || tags != nil {
-		t.Fatalf("Tags = %v, %v; want errTooManyTagPages", tags, err)
+	if !errors.Is(err, ErrTooManyTagPages) || tags != nil {
+		t.Fatalf("Tags = %v, %v; want ErrTooManyTagPages", tags, err)
 	}
 	if requests != maxTagsPages {
 		t.Errorf("requests = %d, want %d", requests, maxTagsPages)
