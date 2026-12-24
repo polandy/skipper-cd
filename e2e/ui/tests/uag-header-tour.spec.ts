@@ -20,7 +20,7 @@ test('UAG1: a fresh browser shows the banner and control captions', async ({ pag
   await expect(banner(page)).toBeVisible();
   // The view switch has no caption: its buttons already carry labels at this width.
   await expect(caption(page, 'Autosync')).toBeVisible();
-  await expect(page.locator('.ht-lbl', { hasText: 'Deploys' })).toHaveCount(0);
+  await expect(page.getByTestId('view-toggle').locator('.ht-lbl')).toHaveCount(0);
   await expect(page.locator('html')).not.toHaveClass(/\bheader-tour-seen\b/);
 });
 

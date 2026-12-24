@@ -356,6 +356,28 @@ test.describe('Maske D: named tabs', () => {
       skipper.setStackHealth('web', SICK);
       await expect(pill).toHaveText('1');
     });
+
+    test('UD24: loading and a lost connection leave the tabs alone', async ({ page, skipper }) => {
+      const stream = { unreachable: true };
+      await page.route('**/api/events', (route) =>
+        stream.unreachable ? route.fulfill({ status: 503, body: 'unreachable' }) : route.continue(),
+      );
+      await page.goto(`${skipper.baseURL}/`);
+      const pill = page.getByTestId('tab-need');
+      await expect(page.getByTestId('load-error')).toBeVisible();
+      await expect(nav(page).locator('.vt-lbl')).toHaveText(WORDS);
+      await expect(pill).toHaveCount(0);
+
+      stream.unreachable = false;
+      await page.getByTestId('load-retry').click();
+      await expect(pill).toHaveText('1');
+
+      await skipper.stop();
+      await expect(page.getByTestId('conn-indicator')).toHaveAttribute('data-state', 'reconnecting');
+      await expect(nav(page).locator('.vt-lbl')).toHaveText(WORDS);
+      await expect(pill).toHaveText('1');
+      await expect(tab(page, 'now')).toHaveAccessibleName('Now, 1 need you');
+    });
   });
 
   test.describe('at 320 px', () => {

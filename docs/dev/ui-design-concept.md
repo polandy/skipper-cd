@@ -7,8 +7,8 @@ code may still show the old form, and the slice is the place to change it.
 In review, a pre-existing literal or parallel class is not a finding until the
 slice that applies its scale or merge has landed; a *new* one is.
 
-The web UI has three top-level views (**Deploys · Stacks · Logs**, header
-switcher). Deploys and Stacks are both **tables of stacks**, and they
+The web UI has three top-level views (**Now · Stacks · Activity · Log**, named
+tabs). Activity (the deploys view) and Stacks are both **tables of stacks**, and they
 deliberately share one visual language so switching between them feels like the
 same surface with different data. This document is the reference for that
 language and for the tokens, components, patterns and wording every view uses.
@@ -1018,7 +1018,7 @@ exists or tempts.
   space in the badge ("rolled back"). Human sentences (labels, buttons,
   explanations) are sentence case and sans.
 - **Header control labels are human words** — owner decision 2026-12-13 (Q1):
-  sentence case, **"Autosync"** and **"Light"**, like "Deploys · Stacks · Logs ·
+  sentence case, **"Autosync"** and **"Light"**, like "Now · Stacks · Activity · Log ·
   Search" beside them. "connecting / connected / reconnecting…" is machine state
   and stays lower case. The change lands with S1 and regenerates the
   `theme-dark` and `theme-light` baselines — in the code those two labels are

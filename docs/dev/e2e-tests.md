@@ -887,6 +887,9 @@ UI suite reuses.
   Stacks view is up.
 - **UD23 — Four items at 320 px.** No sideways scroll; every word is visible
   inside its item and every item inside the screen.
+- **UD24 — Loading and offline.** Before the first snapshot the four tabs stand
+  with no pill; with the pill up and the stream lost, the tabs, the pill and the
+  tab name keep the last known number.
 - **UD8 — View-options popover.** The view-specific toggle (`time-mode`, shared
   by deploys/stacks) lives in the `view-options` popover opened from the
   options button, not the header row — so switching views never surfaces
@@ -1824,7 +1827,7 @@ Behaviour + computed-style only (no snapshot).
 - **UAC4 — Honest `aria-expanded`.** Switching views closes the popover and
   resets it to `false`.
 - **UAC5 — Hidden view title.** One `h1[data-testid="view-title"]` exists and
-  reads Deploys, then Stacks, Logs and Deploys again as the tabs are clicked.
+  reads Activity, then Stacks, Log and Activity again as the tabs are clicked.
 
 ### 4.31 UI — Maske AD: deploy-row ⋯ overflow menu (retired)
 
@@ -2725,7 +2728,8 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
 - **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
 - **UBK26 — A time from another day carries its date.** After skipper stops and a day passes the sub line ends `as of 23 Dec <HH:MM>`.
-- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is not clipped at 1101 and 1200 px.
+- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is hidden at 1001 and 1049 px, and shown unclipped at 1050, 1101
+  and 1200 px.
 
 ## 5. Visual snapshot strategy
 
@@ -3236,6 +3240,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD21** | the bar covers no last row, log line or toast | `ud-chrome.spec.ts` |
 | **UD22** | the Now tab counts stacks that need you | `ud-chrome.spec.ts` |
 | **UD23** | at 320 px the four items fit | `ud-chrome.spec.ts` |
+| **UD24** | loading and a lost connection leave the tabs alone | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |

@@ -359,7 +359,7 @@ App.chrome = (function () {
     badge.textContent = pill;
   }
 
-  // The view tabs only navigate; the options button next to them toggles the popover.
+  // The view tabs only navigate; the options button toggles the popover.
   const viewSwitch = document.getElementById('view-switch');
   const viewOptions = document.getElementById('view-options');
   const viewOptionsBtn = document.getElementById('view-options-btn');
@@ -845,7 +845,7 @@ App.chrome = (function () {
       close: function () {
         setViewOptions(false);
       },
-      within: [viewSwitch], // the switch wraps both buttons and the options popover
+      within: [viewSwitch], // wraps the options button and its popover
     });
 
     fetch('/api/version')
