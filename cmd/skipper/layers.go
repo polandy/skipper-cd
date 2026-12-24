@@ -193,6 +193,12 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 			// Not in the effective set: removed or parked — nothing to report on.
 			return false
 		},
+		Candidates: func(stack, service string, tags []string) []string {
+			return cfg.UpdateCandidates(views.effective(), stack, service, tags)
+		},
+		HiddenBy: func(stack, service, tag string) (rule, limit string) {
+			return cfg.UpdateHiddenBy(views.effective(), stack, service, tag)
+		},
 		Notify: notifyFn,
 		OnChange: func() {
 			if snap := checker.Snapshot(); snap != nil {

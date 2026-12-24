@@ -408,6 +408,10 @@ UI suite reuses.
 - **P46 — A major version is notified beside the update** (ADR-0054): P30's
   setup with `2.0` listed too; two `"type": "update"` payloads are POSTed,
   `latest: 1.1` and then `latest: 2.0`.
+- **P50 — An ignored tag is not announced** (ADR-0054): P30's setup with `1.2`
+  listed too and under `update_check.ignore` of `web`/`app`; the `update`
+  payload says `latest: 1.1` and the `stacks` state event names `1.2` under
+  `updates.hidden`.
 - **P47 — A lasting sync outage is notified once, and its end** (ADR-0020): with
   a generic target, the origin is moved away and three webhook runs fail to
   sync; one `"type": "sync"`, `failed: true`, `failures: 3` payload is POSTed.
@@ -2922,6 +2926,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P47** | `TestE2E_NotifiesSyncOutageAndRecovery` | `notifications_test.go` |
 | **P48** | `TestE2E_CommitStatusReportsAPushedCommitApplied` | `commits_test.go` |
 | **P49** | `TestP49_HealthPollReportsAContainerAddedOnTheHost` | `deviation_test.go` |
+| **P50** | `TestE2E_UpdateCheckIgnoresTag` | `updatecheck_test.go` |
 
 ### 6.2 UI (Playwright)
 
