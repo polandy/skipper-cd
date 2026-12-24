@@ -2700,6 +2700,8 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
 - **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle, and no search row.
 - **UBK23 — The four view buttons fit the header.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
+- **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
+- **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
 
 ## 5. Visual snapshot strategy
 
@@ -3585,6 +3587,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK21** | a tap opens a stack the Hosts drawer hides | `ubk-now.spec.ts` |
 | **UBK22** | the light theme toggle stays in reach on a phone | `ubk-now.spec.ts` |
 | **UBK23** | the four view buttons fit the header at every width | `ubk-now.spec.ts` |
+| **UBK24** | the desktop options popover on Now holds only the palette | `ubk-now.spec.ts` |
+| **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
 
 ### 6.3 Known gaps
 

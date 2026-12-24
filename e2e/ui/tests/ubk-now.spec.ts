@@ -376,6 +376,36 @@ test.describe('on a phone', () => {
   });
 });
 
+test.describe('with the theme switcher', () => {
+  test.use({ startOptions: { stacks: ['web'], themeSwitcher: true } });
+
+  test('UBK24: on a desktop the options popover on Now holds only the palette', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(view(page)).toBeVisible();
+
+    await page.getByTestId('view-options-btn').click();
+
+    const options = page.getByTestId('view-options');
+    await expect(options.locator('.vo-palette')).toBeVisible();
+    await expect(options.locator('.vo-theme-opt').first()).toBeVisible();
+    await expect(options.locator('.vo-group button:visible')).toHaveCount(0);
+  });
+});
+
+test.describe('the entry height', () => {
+  test.use({ startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: RESTARTING } } });
+
+  test('UBK25: an entry on one line is still at least 56px high', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(entry(page, 'web')).toContainText('keeps restarting');
+
+    const box = await entry(page, 'web').boundingBox();
+
+    expect(box!.height).toBeGreaterThanOrEqual(56);
+  });
+});
+
 test.describe('every header control lit', () => {
   const digest = `sha256:${'a'.repeat(64)}`;
   test.use({
