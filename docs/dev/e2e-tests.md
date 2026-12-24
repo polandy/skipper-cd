@@ -874,7 +874,8 @@ UI suite reuses.
   hidden view title says the same word.
 - **UD19 — The tabs move with the width.** At 999 px the one `nav` sits at the
   end of `body` before the scripts, at 1000 px in the header; there is never a
-  second copy and a focused tab keeps focus across the move.
+  second copy and a focused tab keeps focus across the move. At 360 px, tabs
+  still in the header (the moment before the move) push nothing past the edge.
 - **UD20 — Bottom bar at 390 px.** The bar spans the width and touches the
   bottom edge, with four equal items at least 60 px high, the icon above the
   word; an open stack sheet lies over it.

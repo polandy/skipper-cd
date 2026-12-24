@@ -1741,6 +1741,11 @@
   @media (min-width: 1000px) { :root { --tabbar-h: 0px; } }
   .tab-slot { display: flex; margin-right: auto; margin-left: var(--sp-6); }
   .view-toggle { display: flex; gap: var(--sp-1); }
+  /* Until the script has moved them, tabs left in the header take no room below 1000 px. */
+  @media not all and (min-width: 1000px) {
+    .tab-slot { position: absolute; left: 0; top: 0; width: 0; overflow: hidden; margin: 0; }
+    .tab-slot .view-toggle { flex-direction: column; }
+  }
 
   .view-toggle button {
     display: flex;
