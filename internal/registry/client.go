@@ -30,8 +30,8 @@ const (
 
 var (
 	errBodyTooLarge = errors.New("registry response body too large")
-	// errTooManyTagPages reports a tag list cut off at maxTagsPages, whose newest tag is unknown.
-	errTooManyTagPages = errors.New("registry tag list is longer than the check reads")
+	// ErrTooManyTagPages reports a tag list cut off at maxTagsPages, whose newest tag is unknown.
+	ErrTooManyTagPages = errors.New("registry tag list is longer than the check reads")
 	// errForeignURL refuses a server-supplied URL pointing away from the registry asked.
 	errForeignURL = errors.New("registry named a URL it may not send the client to")
 )
@@ -109,7 +109,7 @@ func (c *Client) Tags(ctx context.Context, imageRef string) ([]string, error) {
 		}
 	}
 	if next != "" {
-		return nil, fmt.Errorf("%s: %w (%d pages)", ref, errTooManyTagPages, maxTagsPages)
+		return nil, fmt.Errorf("%s: %w (%d pages)", ref, ErrTooManyTagPages, maxTagsPages)
 	}
 	return tags, nil
 }

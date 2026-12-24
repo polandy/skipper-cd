@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -90,13 +91,25 @@ type lastCheck struct {
 	upd    *ServiceUpdate
 }
 
-// despite returns what to publish when a later check errored; tags is what the listing said, nil if unanswered.
-func (l lastCheck) despite(tags *ServiceUpdate) *ServiceUpdate {
-	if tags == nil {
-		return l.upd
+// answered is what one half of a failed check still said; nil fields were not answered.
+type answered struct {
+	tags    *ServiceUpdate // the listing, without the rebuild
+	rebuilt *bool          // the digest, when the tag list is too long to read
+}
+
+// despite returns what to publish when a check errored.
+func (l lastCheck) despite(a answered) *ServiceUpdate {
+	var merged ServiceUpdate
+	switch {
+	case a.tags != nil:
+		merged = *a.tags
+		merged.Rebuilt = l.upd != nil && l.upd.Rebuilt
+	case l.upd != nil:
+		merged = *l.upd
 	}
-	merged := *tags
-	merged.Rebuilt = l.upd != nil && l.upd.Rebuilt
+	if a.rebuilt != nil {
+		merged.Rebuilt = *a.rebuilt && merged.InMajor == ""
+	}
 	if merged.Latest == "" && !merged.Rebuilt {
 		return nil
 	}
@@ -239,7 +252,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 		for _, service := range sortedKeys(running[stack]) {
 			ref := running[stack][service]
 			key := stack + "/" + service
-			upd, hidden, digest, tags, err := c.checkService(ctx, stack, service, ref)
+			upd, hidden, digest, said, err := c.checkService(ctx, stack, service, ref)
 			if err != nil {
 				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
@@ -248,8 +261,15 @@ func (c *Checker) RunOnce(ctx context.Context) {
 				if prev.ref != ref { // another image's result says nothing
 					prev = lastCheck{ref: ref}
 				}
-				prev.upd = prev.despite(tags)
-				if tags != nil { // a fresh listing has no link yet
+				if prev.upd == nil && said.rebuilt != nil {
+					prev.upd = upd // nothing kept: the rebuild alone, if the digest moved
+				}
+				prev.upd = prev.despite(said)
+				// A rebuild hidden by a kept newer tag is not announced.
+				if said.rebuilt != nil && (prev.upd == nil || !prev.upd.Rebuilt) {
+					upd = nil
+				}
+				if said.tags != nil { // a fresh listing has no link yet
 					c.linkReleaseNotes(ctx, ref, prev.upd)
 				}
 				last[key] = prev
@@ -339,19 +359,21 @@ func (c *Checker) adoptMajor(service string, facts []fact) bool {
 	return false
 }
 
-// checkService looks for newer tags, else a moved digest; nil means nothing found, and a major found stands beside an error.
-// tags is what the listing alone said, nil when unanswered; it survives a later error.
-func (c *Checker) checkService(ctx context.Context, stack, service, ref string) (upd *ServiceUpdate, hidden *HiddenUpdate, digest string, tags *ServiceUpdate, err error) {
+// checkService looks for newer tags, else a moved digest; nil means nothing found, and a find stands beside an error.
+func (c *Checker) checkService(ctx context.Context, stack, service, ref string) (upd *ServiceUpdate, hidden *HiddenUpdate, digest string, said answered, err error) {
 	parsed, err := registry.ParseReference(ref)
 	if err != nil {
-		return nil, nil, "", nil, err
+		return nil, nil, "", answered{}, err
 	}
 	result := ServiceUpdate{Running: parsed.Tag}
 
 	if _, versionShaped := imageref.ParseShape(parsed.Tag); versionShaped {
 		available, err := c.cfg.Registry.Tags(ctx, ref)
+		if errors.Is(err, registry.ErrTooManyTagPages) {
+			return c.checkUnlisted(ctx, ref, parsed, err)
+		}
 		if err != nil {
-			return nil, nil, "", nil, err
+			return nil, nil, "", answered{}, err
 		}
 		if c.cfg.Candidates != nil {
 			all := available
@@ -362,33 +384,55 @@ func (c *Checker) checkService(ctx context.Context, stack, service, ref string) 
 		result.InMajor = imageref.NewerTagInMajor(parsed.Tag, available)
 		if result.InMajor != "" {
 			result.Level = imageref.TagLevel(parsed.Tag, result.InMajor).String()
-			return &result, hidden, "", &result, nil
+			return &result, hidden, "", answered{tags: &result}, nil
 		}
 		if result.Latest != "" {
 			result.Level = imageref.LevelMajor.String()
 			upd = &result // a major version does not answer whether the running tag was rebuilt
 		}
 		listing := result // copied: a rebuild answer changes result
-		tags = &listing
+		said.tags = &listing
 	}
 
-	local, ok, err := c.localDigests(ctx, ref, parsed)
+	upstream, moved, _, err := c.movedDigest(ctx, ref, parsed)
 	if err != nil {
-		return upd, nil, "", tags, err
+		return upd, nil, "", said, err
 	}
-	if !ok {
-		// No local digest (locally built, or no Outputter): no truthful claim about a rebuild.
-		return upd, hidden, "", tags, nil
-	}
-	upstream, err := c.cfg.Registry.ManifestDigest(ctx, ref)
-	if err != nil {
-		return upd, nil, "", tags, err
-	}
-	if !slices.Contains(local, upstream) {
+	if moved {
 		result.Rebuilt = true
-		return &result, hidden, upstream, tags, nil
+		return &result, hidden, upstream, said, nil
 	}
-	return upd, hidden, "", tags, nil
+	return upd, hidden, "", said, nil
+}
+
+// checkUnlisted asks only for a rebuild; the check still fails, as the newest tag stays unknown.
+func (c *Checker) checkUnlisted(ctx context.Context, ref string, parsed registry.Reference, listErr error) (*ServiceUpdate, *HiddenUpdate, string, answered, error) {
+	upstream, moved, known, err := c.movedDigest(ctx, ref, parsed)
+	if err != nil {
+		return nil, nil, "", answered{}, errors.Join(listErr, err)
+	}
+	if !known {
+		return nil, nil, "", answered{}, listErr
+	}
+	var upd *ServiceUpdate
+	if moved {
+		upd = &ServiceUpdate{Running: parsed.Tag, Rebuilt: true}
+	}
+	return upd, nil, upstream, answered{rebuilt: &moved}, listErr
+}
+
+// movedDigest reports whether the tag now points elsewhere upstream; known=false without a local digest.
+func (c *Checker) movedDigest(ctx context.Context, ref string, parsed registry.Reference) (upstream string, moved, known bool, err error) {
+	local, known, err := c.localDigests(ctx, ref, parsed)
+	// No local digest (locally built, or no Outputter): no truthful claim about a rebuild.
+	if err != nil || !known {
+		return "", false, false, err
+	}
+	upstream, err = c.cfg.Registry.ManifestDigest(ctx, ref)
+	if err != nil {
+		return "", false, false, err
+	}
+	return upstream, !slices.Contains(local, upstream), true, nil
 }
 
 // hiddenUpdate returns the tag the check would offer without the stack's rules but does not offer with them; nil when no rule removed one.
