@@ -107,8 +107,11 @@ update_check:
 
 Per-stack opt-out: `update_check: false` in the stack's overrides (for a stack
 whose floating tag is *meant* to lag, or whose registry is unreachable).
-A mapping, `update_check: {ignore: {<service>: [<tag>]}}`, leaves the check on
-and names exact tags that never count as an update for that service.
+The same key takes a mapping that narrows the check per service: `ignore` lists
+exact tags, `max` holds an exclusive upper bound (`<17`). Both remove tags before
+the comparison, so the next best tag is reported and nothing is sent for the
+others. A service the compose file does not define is a configuration error,
+because a misspelled name would otherwise have no effect and no symptom.
 Like `self_heal`/`autosync`/`rollback`, the setting is runtime policy and is
 **not** part of `ConfigHash`: changing it must not redeploy.
 
@@ -128,14 +131,14 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   the digest question failed, the fresh tags, even if they offer nothing newer,
   stand beside the last rebuild answer, and the next failed check keeps that
   published result. A kept result sends no notification, and it lives in memory only.
-- **Ignored tags**: a stack's `update_check.ignore` removes tags, per service,
-  before the comparison, so they neither show nor notify. So that a rule never
-  silently withholds an offer, the snapshot names per service (`hidden`) the
-  newer tag the check would offer without the rules and does not offer with
-  them, and the rule: first the newest, else the newest in the running major. A
-  removed tag that is the highest newer one neither overall nor within the
-  running major is not named, nor is any tag of a service whose check errored in
-  that run.
+- **Removed tags**: a stack's `update_check.ignore` and `max` remove tags, per
+  service, before the comparison, so they neither show nor notify. So that a
+  rule never silently withholds an offer, the snapshot names per service
+  (`hidden`) the newer tag the check would offer without the rules and does not
+  offer with them, and the rule, `ignore` or `max` with its cap: first the
+  newest, else the newest in the running major. A removed tag that is the highest
+  newer one neither overall nor within the running major is not named, nor is any
+  tag of a service whose check errored in that run.
 - **Peers**: a peer includes its snapshot's update info in `/api/v1/snapshot`,
   so the primary's fan-in ([ADR-0048](0048-multi-host-federated-ui.md)) shows
   peer stacks' updates with no extra endpoint.
