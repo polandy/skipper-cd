@@ -2939,6 +2939,9 @@
     html:not(.header-tour-seen) .view-toggle button { padding: var(--sp-2) var(--sp-3); }
     html:not(.header-tour-seen) .status-area { gap: var(--sp-4); }
   }
+  @media (min-width: 1000px) and (max-width: 1049px) {
+    html:not(.header-tour-seen) .brand-text { display: none; }
+  }
   @media (min-width: 701px) and (max-width: 767px) {
     .status-area { gap: var(--sp-3); }
   }
