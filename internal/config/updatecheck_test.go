@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/imageref"
 )
 
 func TestLoad_UpdateCheckDefaultsOn(t *testing.T) {
@@ -140,9 +141,9 @@ stacks:
 
 func TestLoad_StackUpdateCheckRejectsOtherForms(t *testing.T) {
 	for _, tt := range []struct{ name, value, want string }{
-		{"unknown key", "{ignored: {app: [\"1.0.0\"]}}", `update_check: unknown key "ignored"; use ignore`},
-		{"not a boolean", "sometimes", `update_check must be true, false or a mapping with ignore, got "sometimes"`},
-		{"a list", "[app]", `update_check must be true, false or a mapping with ignore, got a list`},
+		{"unknown key", "{ignored: {app: [\"1.0.0\"]}}", `update_check: unknown key "ignored"; use ignore or max`},
+		{"not a boolean", "sometimes", `update_check must be true, false or a mapping with ignore or max, got "sometimes"`},
+		{"a list", "[app]", `update_check must be true, false or a mapping with ignore or max, got a list`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := loadStringErr(t, minimalConfig+"\nstacks:\n  - name: web\n    update_check: "+tt.value+"\n")
@@ -178,6 +179,113 @@ stacks:
 	} {
 		if rule, limit := cfg.UpdateHiddenBy(cfg.Stacks, tt.stack, tt.service, tt.tag); rule != tt.rule || limit != "" {
 			t.Errorf("UpdateHiddenBy(%s/%s, %s) = %q, %q, want %q and no limit", tt.stack, tt.service, tt.tag, rule, limit, tt.rule)
+		}
+	}
+}
+
+func TestLoad_StackUpdateCheckMax(t *testing.T) {
+	cfg := loadFromString(t, minimalConfig+`
+stacks:
+  - name: db
+    update_check:
+      max: { postgres: "<17" }
+`)
+	if !cfg.EffectiveUpdateCheck(cfg.Stacks, "db") {
+		t.Error("the mapping form must leave the check on")
+	}
+	tags := []string{"16.6", "17.2"}
+	if got := cfg.UpdateCandidates(cfg.Stacks, "db", "postgres", tags); !slices.Equal(got, []string{"16.6"}) {
+		t.Errorf("candidates below <17 = %v, want [16.6]", got)
+	}
+	if got := cfg.UpdateCandidates(cfg.Stacks, "db", "redis", tags); !slices.Equal(got, tags) {
+		t.Errorf("another service's candidates = %v, want %v", got, tags)
+	}
+}
+
+func TestLoad_StackUpdateCheckMaxRejectsAnUnparsableCeiling(t *testing.T) {
+	err := loadStringErr(t, minimalConfig+"\nstacks:\n  - name: db\n    update_check: {max: {postgres: \"17\"}}\n")
+	if want := `update_check.max.postgres: "17" is not a ceiling`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want it to contain %q", err, want)
+	}
+}
+
+func TestLoadRepoStacks_UpdateCheckNamesAnUnknownService(t *testing.T) {
+	stacksDir := t.TempDir()
+	for _, name := range []string{"api", "web"} {
+		if err := os.MkdirAll(filepath.Join(stacksDir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(stacksDir, name, "docker-compose.yml"), []byte("services:\n  app:\n    image: nginx:1.25\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		name string
+		uc   config.StackUpdateCheck
+		want string
+	}{
+		{"ignore", config.StackUpdateCheck{Ignore: map[string][]string{"ap": {"2.0"}}}, `update_check: ignore: service "ap" is not defined in docker-compose.yml`},
+		{"max", config.StackUpdateCheck{Max: map[string]imageref.Ceiling{"ap": {}}}, `update_check: max: service "ap" is not defined in docker-compose.yml`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, stackErrs, err := config.LoadRepoStacks(stacksDir, []config.Stack{{Name: "web", UpdateCheck: &tt.uc}}, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(stackErrs) != 1 || stackErrs[0].Stack != "web" || !strings.Contains(stackErrs[0].Err.Error(), tt.want) {
+				t.Fatalf("stack errors = %v, want one for web containing %q", stackErrs, tt.want)
+			}
+			if len(repo.Stacks) != 1 || repo.Stacks[0].Name != "api" {
+				t.Errorf("deployable stacks = %v, want only api", repo.Stacks)
+			}
+		})
+	}
+}
+
+func TestLoadRepoStacks_UpdateCheckMaxDoesNotChangeTheConfigHash(t *testing.T) {
+	stacksDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(stacksDir, "db"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stacksDir, "db", "docker-compose.yml"), []byte("services:\n  postgres:\n    image: postgres:16.4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hashWith := func(overrides []config.Stack) string {
+		repo, stackErrs, err := config.LoadRepoStacks(stacksDir, overrides, "")
+		if err != nil || len(stackErrs) != 0 || len(repo.Stacks) != 1 {
+			t.Fatalf("LoadRepoStacks = %v, %v, %v; want the db stack", repo.Stacks, stackErrs, err)
+		}
+		return repo.Stacks[0].ConfigHash
+	}
+	ceiling, err := imageref.ParseCeiling("<17")
+	if err != nil {
+		t.Fatal(err)
+	}
+	capped := []config.Stack{{Name: "db", UpdateCheck: &config.StackUpdateCheck{Max: map[string]imageref.Ceiling{"postgres": ceiling}}}}
+	if got, want := hashWith(capped), hashWith(nil); got != want {
+		t.Errorf("ConfigHash with max = %q, want %q as without", got, want)
+	}
+}
+
+func TestUpdateHiddenBy_Max(t *testing.T) {
+	cfg := loadFromString(t, minimalConfig+`
+stacks:
+  - name: db
+    update_check:
+      ignore:
+        postgres: ["17.1"]
+      max:
+        postgres: "<17"
+`)
+	for _, tt := range []struct{ stack, service, tag, rule, limit string }{
+		{"db", "postgres", "17.2", "max", "<17"},
+		{"db", "postgres", "17.1", "ignore", ""},
+		{"db", "postgres", "16.6", "", ""},
+		{"db", "other", "17.2", "", ""},
+		{"unknown", "postgres", "17.2", "", ""},
+	} {
+		if rule, limit := cfg.UpdateHiddenBy(cfg.Stacks, tt.stack, tt.service, tt.tag); rule != tt.rule || limit != tt.limit {
+			t.Errorf("UpdateHiddenBy(%s/%s, %s) = %q, %q, want %q, %q", tt.stack, tt.service, tt.tag, rule, limit, tt.rule, tt.limit)
 		}
 	}
 }

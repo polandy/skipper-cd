@@ -920,6 +920,24 @@ func TestCheck_ReportsTagHiddenByRule(t *testing.T) {
 	}
 }
 
+func TestCheck_ReportsTagHiddenByCap(t *testing.T) {
+	const ref = "postgres:16.4"
+	reg := &fakeRegistry{tags: map[string][]string{ref: {"16.4", "16.6", "17.2"}}}
+	cfg := testConfig(map[string]map[string]string{"db": {"postgres": ref}}, reg, &fakeInspector{})
+	cfg.Candidates = dropTag("17.2")
+	cfg.HiddenBy = func(_, _, _ string) (rule, limit string) { return "max", "<17" }
+	c := New(cfg)
+
+	c.RunOnce(context.Background())
+
+	if got, want := c.Snapshot().Hidden["db"]["postgres"], (HiddenUpdate{Tag: "17.2", Rule: "max", Limit: "<17"}); got != want {
+		t.Errorf("hidden = %+v, want %+v", got, want)
+	}
+	if got := c.Snapshot().Stacks["db"]["postgres"].InMajor; got != "16.6" {
+		t.Errorf("in_major = %q, want 16.6", got)
+	}
+}
+
 func TestCheck_HiddenTagIsReportedWithoutAnUpdate(t *testing.T) {
 	cfg := hiddenConfig("0.9.0", "1.0.0")
 	cfg.Candidates = dropTag("1.0.0")
