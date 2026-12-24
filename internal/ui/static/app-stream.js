@@ -166,7 +166,8 @@ App.stream = (function () {
         updateAppLinks();
         break;
       case 'orphans':
-        S.orphansSnap = (d && d.orphans) || [];
+        S.orphansDetected = Array.isArray(d && d.orphans);
+        S.orphansSnap = S.orphansDetected ? d.orphans : [];
         roster.renderOrphans();
         roster.refreshFilter();
         break;

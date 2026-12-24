@@ -185,6 +185,7 @@ App.roster = (function () {
 
   // A project newly orphaned since the page opened unfolds the group; nothing is stored.
   function unfoldForNewOrphans() {
+    if (!S.orphansDetected) return;
     const current = orphanedProjects();
     const seen = announcedOrphans;
     if (seen && current.some((p) => !seen.has(p))) visitOpen.add(ORPHAN_ID);

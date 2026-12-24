@@ -38,6 +38,7 @@ window.App = {
 
     // Compose projects the discovered set no longer accounts for (ADR-0036).
     orphansSnap: [],
+    orphansDetected: false, // false while the server sends null instead of a list
 
     // Currently-executing deploy hook, {} when none (ADR-0038).
     hookRunSnap: {},

@@ -46,7 +46,8 @@ running) are also surfaced as orphans ("state only").
   timer. The detection sink is gated on `HasSubscribers`, so the headless
   `AlwaysPoll` ticks self-heal/healthwatch drive do not run it.
 - Results are the `orphans` SSE snapshot; detection emits **no** deploy events
-  (no event spam). A docker failure keeps the last snapshot (logged).
+  (no event spam). A docker failure keeps the last snapshot (logged). The list is
+  `null` before the first detection and `[]` when nothing is found.
 - UI: the last group of the Stacks list, *Running, but not in Git*; one entry per
   orphan with class tag, project name, working_dir, and container count (or
   "state only"). Hidden when empty. See `internal/ui/UI_SPEC.md` "Orphans".
