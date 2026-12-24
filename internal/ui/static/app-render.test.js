@@ -775,7 +775,12 @@ test('a parked row reads parked, with no count and an empty status', () => {
 });
 
 test('a row without health data shows only the word', () => {
-  for (const health of [undefined, {}, { status: 'stopped' }, { status: 'healthy', services: [] }]) {
+  for (const health of [
+    undefined,
+    {},
+    { status: 'stopped' },
+    { status: 'healthy', services: [] },
+  ]) {
     const html = rosterRow(okEntry, health);
     assert.doesNotMatch(html, /health-pill/, JSON.stringify(health));
     assert.match(html, /data-testid="stack-state"/);
@@ -787,6 +792,10 @@ test('a row that differs from Git carries the mark after the word, a lost host n
   assert.match(
     rosterRow(entry, threeHealthy),
     />healthy<\/span><span class="state-mark" data-testid="stack-mark" title="Runs differently from Git">≠ Git<\/span><span class="sr-only">: runs differently from Git<\/span>/,
+  );
+  assert.ok(
+    rosterRow(entry, threeHealthy).endsWith('<span class="roster-note"></span>'),
+    'a difference alone costs no line',
   );
   const lost = rosterRow(entry, threeHealthy, { hostLost: true });
   assert.match(lost, /data-state="last known"/);
@@ -1918,28 +1927,33 @@ test('tableRowHTML deploy rows carry no controls and no health pill', () => {
   assert.doesNotMatch(html, /<button|health-pill|jump-btn|more-btn|paused-tag|files-pill/);
 });
 
+const PLAIN_ENTRY = { name: 'web' };
+const PLAIN_SUMMARY = { word: 'deployed', tone: 'muted', cat: 'ok', tags: [], compare: 'same' };
+const PLAIN_WORD =
+  '<span class="badge" data-testid="stack-state" data-state="deployed" data-tone="muted">deployed</span>';
+
 test('tableRowHTML renders a roster row: identity, health, version, last deploy with its commit', () => {
   const ts = '2020-01-02T03:04:05Z';
   const html = r.tableRowHTML(r.ROW_KIND.roster, {
     host: '<HOST>',
     stack: 'web',
-    health: '<HEALTH>',
+    entry: PLAIN_ENTRY,
+    summary: PLAIN_SUMMARY,
     version: '<VERCELL>',
-    state: '<STATE>',
+    status: '<STATE>',
     lastAt: ts,
     absolute: true,
     commit: 'abc1234def',
-    repoBase: '',
   });
   assert.equal(
     html,
     '<span class="roster-stack"><span class="roster-ident"><HOST><span class="stack-icon" data-testid="stack-icon"></span><span class="roster-name row-toggle" title="web" role="button" tabindex="0" aria-expanded="false">web</span></span></span>' +
-      '<span class="roster-health" data-testid="roster-health"><HEALTH></span>' +
+      `<span class="roster-health" data-testid="roster-health">${PLAIN_WORD}</span>` +
       '<VERCELL>' +
       '<span class="roster-last"><span class="roster-status"><STATE></span>' +
       `<span class="roster-when" title="${globalThis.formatTime(ts)}">${globalThis.fullTime(ts)}</span>` +
-      r.commitLinkHTML('abc1234def', { cls: 'roster-sha', base: '', title: 'abc1234def' }) +
-      '</span>',
+      '<span class="roster-sha" title="abc1234def">abc1234</span>' +
+      '</span><span class="roster-note"></span>',
   );
 });
 
@@ -1947,21 +1961,29 @@ test('tableRowHTML leaves a roster row with no past deploy untitled and its cell
   const html = r.tableRowHTML(r.ROW_KIND.roster, {
     host: '',
     stack: 'web',
-    health: '',
+    entry: PLAIN_ENTRY,
+    summary: PLAIN_SUMMARY,
     version: '',
-    state: '',
+    status: '',
     lastAt: '',
     absolute: false,
     commit: '',
-    repoBase: '',
   });
   assert.match(html, /<span class="roster-when"><\/span>/);
-  assert.match(html, /<span class="roster-health" data-testid="roster-health"><\/span>/);
+  assert.match(html, /<span class="roster-status"><\/span>/);
 });
 
 test('tableRowHTML makes the stack name the one keyboard toggle of either row kind', () => {
   for (const kind of [r.ROW_KIND.deploy, r.ROW_KIND.roster]) {
-    const html = r.tableRowHTML(kind, { host: '', stack: 'web', ts: '', lastAt: '', commit: '' });
+    const html = r.tableRowHTML(kind, {
+      host: '',
+      stack: 'web',
+      ts: '',
+      lastAt: '',
+      commit: '',
+      entry: PLAIN_ENTRY,
+      summary: PLAIN_SUMMARY,
+    });
     const toggles = [...html.matchAll(/class="[^"]*\brow-toggle\b[^"]*"[^>]*>([^<]*)</g)];
     assert.equal(toggles.length, 1, kind);
     assert.equal(toggles[0][1], 'web', kind);

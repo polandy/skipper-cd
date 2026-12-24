@@ -13,7 +13,7 @@ App.roster = (function () {
     createHooksPanel,
     createRolloutPanel,
   } = App.panels;
-  const { hostChip, hostChipKeydown, applyHostFilter, toggleHostFilterTo } = App.hosts;
+  const { hostChip, hostTag, hostChipKeydown, applyHostFilter, toggleHostFilterTo } = App.hosts;
   const detail = App.detail;
   const VIEW = DETAIL_VIEW.stacks;
 
@@ -23,8 +23,8 @@ App.roster = (function () {
 
   const STATE_FMT = Object.freeze({ clock: clockTime, ago: formatTime });
 
-  // The state of one roster entry on host ('' = local); a peer fans in no queue, autosync or running deploy.
-  function stateFor(entry, host) {
+  // stackState's input for a roster entry on host ('' = local); a peer fans in no queue, autosync or running deploy.
+  function stateInput(entry, host) {
     const c = {
       entry: entry,
       health: stackHealthFor(entry.name, host),
@@ -48,7 +48,43 @@ App.roster = (function () {
       c.deploying = App.deploys.isDeploying(entry.name);
       c.upcoming = S.upcomingSnap.indexOf(entry.name) !== -1;
     }
-    return stackState(c, STATE_FMT);
+    return c;
+  }
+
+  function stateFor(entry, host) {
+    return stackState(stateInput(entry, host), STATE_FMT);
+  }
+
+  // What a row says about its stack's state: the parts the row renderers take.
+  function rowState(entry, host) {
+    const c = stateInput(entry, host);
+    const summary = stackState(c, STATE_FMT);
+    return {
+      entry: entry,
+      health: entry.disabled ? null : c.health,
+      summary: summary,
+      sentence: stackStory(c, summary, STATE_FMT).sentence,
+    };
+  }
+
+  function rowHostTag(host) {
+    return host ? hostTag(host) : '';
+  }
+
+  // Rewrites the state word, count and second line in place; a row never moves.
+  function patchRowState(row, entry) {
+    const s = rowState(entry, '');
+    row.querySelector('.roster-health').innerHTML = rosterStateCellHTML(s.summary, s.health);
+    row.querySelector('.roster-note').innerHTML = rosterNoteHTML(entry, s.summary, s.sentence);
+  }
+
+  function refreshRosterStates() {
+    rosterList.querySelectorAll('.roster-row[data-stack]:not(.peer-row)').forEach(function (row) {
+      const entry = S.rosterSnap.find(function (x) {
+        return x.name === row.dataset.stack;
+      });
+      if (entry) patchRowState(row, entry);
+    });
   }
 
   function stateOn(host) {
@@ -291,20 +327,19 @@ App.roster = (function () {
       const rowHealth = entry.disabled ? null : S.healthSnap[entry.name];
       if (rowHealth && rowHealth.status) row.dataset.health = rowHealth.status;
       row.innerHTML = tableRowHTML(ROW_KIND.roster, {
-        host: hostChip(S.selfHost),
+        ...rowState(entry, ''),
+        host: rowHostTag(S.selfHost),
         stack: entry.name,
-        health: rosterHealthHTML(rowHealth),
         version: rosterVersionCellHTML(
           entry.name,
           rowHealth,
           entry.disabled,
           stackUpdatesFor(entry.name, ''),
         ),
-        state: rosterStatusHTML(entry, deploying, liveHealthStatusFor(entry.name, '')),
+        status: rosterStatusHTML(entry, deploying, liveHealthStatusFor(entry.name, '')),
         lastAt: last.at,
         absolute: S.absoluteTime,
         commit: last.commit,
-        repoBase: S.repoWebURL,
       });
       populateIcon(row.querySelector('.stack-icon'), entry.name);
       list.appendChild(row);
@@ -339,7 +374,6 @@ App.roster = (function () {
     if (!S.peersSnap) return;
     (S.peersSnap.peers || []).forEach(function (p) {
       const roster = (p.state && p.state.stacks && p.state.stacks.roster) || [];
-      const peerRepo = repoWebURLFor(p.name); // a peer's commits live on its own forge
       const place = function (entry) {
         const at = keep.indexOf(p.name + '/' + entry.name);
         return at === -1 ? keep.length : at;
@@ -365,20 +399,19 @@ App.roster = (function () {
         row.dataset.status = entry.last_status || '';
         if (entry.last_commit) row.dataset.commit = entry.last_commit;
         row.innerHTML = tableRowHTML(ROW_KIND.roster, {
-          host: hostChip(p.name),
+          ...rowState(entry, p.name),
+          host: rowHostTag(p.name),
           stack: entry.name,
-          health: entry.disabled ? '' : rosterHealthHTML(health),
           version: rosterVersionCellHTML(
             entry.name,
             health,
             entry.disabled,
             stackUpdatesFor(entry.name, p.name),
           ),
-          state: rosterStatusHTML(entry, false, liveHealthStatusFor(entry.name, p.name)),
+          status: rosterStatusHTML(entry, false, liveHealthStatusFor(entry.name, p.name)),
           lastAt: last.at,
           absolute: S.absoluteTime,
           commit: last.commit,
-          repoBase: peerRepo,
         });
         populateIcon(row.querySelector('.stack-icon'), entry.name);
         list.appendChild(row);
@@ -446,6 +479,7 @@ App.roster = (function () {
         return;
       }
     }
+    refreshRosterStates();
     rosterList.querySelectorAll('.roster-row[data-stack]:not(.peer-row)').forEach(function (row) {
       if (row.classList.contains('disabled')) return;
       const h = S.healthSnap[row.dataset.stack];
@@ -457,8 +491,6 @@ App.roster = (function () {
           h,
           stackUpdatesFor(row.dataset.stack, ''),
         );
-      const healthCell = row.querySelector('.roster-health');
-      if (healthCell) healthCell.innerHTML = rosterHealthHTML(h);
       patchLastDeployBadge(row);
       // No re-sort, so a row never jumps out from under an open panel.
       if (h && h.status) row.dataset.health = h.status;
@@ -466,7 +498,7 @@ App.roster = (function () {
     });
   }
 
-  // Only the badge is replaced: the cell also holds the held chip and a running hook's phase.
+  // Only the badge is replaced: the cell also holds a running hook's phase.
   function patchLastDeployBadge(row) {
     const name = row.dataset.stack;
     const entry = S.rosterSnap.find(function (x) {
@@ -911,6 +943,7 @@ App.roster = (function () {
     });
     const cell = row.querySelector('.roster-status');
     if (entry && cell) {
+      patchRowState(row, entry);
       const health = liveHealthStatusFor(name, '');
       cell.innerHTML = rosterStatusHTML(entry, App.deploys.isDeploying(name), health);
     }
@@ -1085,6 +1118,7 @@ App.roster = (function () {
     followDeepLink,
     updateAppLinks,
     updateRosterHealth,
+    refreshRosterStates,
     refreshRosterRow,
     clearRosterFilter,
     presetRosterUpdateFilter,

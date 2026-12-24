@@ -706,7 +706,13 @@ test('UR28: the word follows the health live', async ({ page, skipper }) => {
 // UR29 — nothing inside a row is a control: a tap on the commit id is a tap on the row.
 test('UR29: a tap on the commit id opens the detail and leaves the page', async ({ page, skipper }) => {
   await openStacks(page, skipper.baseURL);
-  await expect(word(page, 'api')).toHaveText('healthy');
+  // The startup run records no commit; a pushed change gives the row one.
+  const deploys = page.locator('[data-testid="deploy-row"][data-stack="api"][data-status="success"]');
+  await expect(deploys).toHaveCount(1);
+  skipper.setStackImage('api', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(deploys).toHaveCount(2);
+  await expect(row(page, 'api').locator('.roster-sha')).toHaveText(/^[0-9a-f]{7}$/);
   await expect(row(page, 'api').locator('a, button')).toHaveCount(0);
   await row(page, 'api').locator('.roster-sha').click();
   await expect(page.getByTestId('detail-panel')).toHaveAttribute('data-stack', 'api');
@@ -759,7 +765,9 @@ test.describe('rows of a peer', () => {
     await expect(word(page, 'aa')).toHaveText('healthy');
     // One evaluate: the next peers snapshot replaces the state.
     const seen = await page.evaluate(() => {
-      const app = (window as unknown as { App: any }).App;
+      type Peer = { reachable: boolean; stale: boolean };
+      type Shell = { state: { peersSnap: { peers: Peer[] } }; roster: { refreshPeerRosterRows(): void } };
+      const app = (window as unknown as { App: Shell }).App;
       app.state.peersSnap.peers[0].reachable = false;
       app.state.peersSnap.peers[0].stale = true;
       app.roster.refreshPeerRosterRows();
@@ -778,7 +786,7 @@ test.describe('rows of a peer', () => {
     await expect(row(page, 'aa').getByTestId('stack-mark')).toHaveText('≠ Git');
     await expect(row(page, 'bb').getByTestId('stack-mark')).toHaveCount(0);
     await expect(row(page, 'aa').getByTestId('stack-sentence')).toHaveCount(0);
-    const height = (stack: string) => row(page, stack).evaluate((el: HTMLElement) => el.offsetHeight);
+    const height = (stack: string) => row(page, stack).evaluate((el: HTMLElement) => el.clientHeight);
     for (const size of [{ width: 1280, height: 900 }, { width: 744, height: 1133 }, { width: 360, height: 800 }]) {
       await page.setViewportSize(size);
       expect(await height('aa'), `${size.width}px`).toBe(await height('bb'));

@@ -152,14 +152,15 @@ test('UV5: the merged roster shows peer stacks, read-only', async ({ page, skipp
 
   const gitea = page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="gitea"]');
   await expect(gitea).toBeVisible();
-  await expect(gitea.locator('.host-chip[data-size="inline"]')).toBeVisible();
+  await expect(gitea.locator('.host-chip[data-size="tag"]')).toHaveText('host-b');
   await expect(gitea.locator('[data-testid="status-badge"]')).toHaveText('success');
   // Read-only mirror: no jump / logs affordances on a peer's stack.
   await expect(gitea.locator('[data-testid="jump-btn"]')).toHaveCount(0);
   await expect(gitea.locator('[data-testid="clog-btn"]')).toHaveCount(0);
 
-  // The host filter reaches the roster: isolate to host-b via its dot.
-  await gitea.locator('.host-chip[data-size="inline"]').click();
+  // The host filter reaches the roster: deselect host-a in the Hosts drawer.
+  await hostsBtn(page).click();
+  await page.locator('[data-testid="host-row"][data-host="host-a"]').click();
   await expect(rosterFor(page, 'host-a').first()).toBeHidden();
   await expect(gitea).toBeVisible();
 });
