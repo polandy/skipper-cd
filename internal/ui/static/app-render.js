@@ -918,6 +918,68 @@ function runRowHTML(name, badge, detail, isActive) {
 
 const EMPTY_KINDS = ['none', 'filtered', 'loading'];
 
+const FIND_HINT = 'Type a stack name or at least 4 characters of a commit id.';
+
+function findHitHTML(kind, i, inner) {
+  return `<button type="button" class="btn" data-variant="ghost" data-find="${kind}" data-i="${i}">${inner}</button>`;
+}
+
+function findSectionHTML(title, buttons) {
+  return `<section><h3 class="eyebrow">${title}</h3>${buttons}</section>`;
+}
+
+function findStackHTML(r, i, o) {
+  return findHitHTML(
+    'stack',
+    i,
+    '<span class="stack-icon" data-testid="stack-icon"></span>' +
+      `<span class="find-name">${escapeHtml(r.entry.name)}</span>` +
+      (o.multiHost ? o.hostTag(r.host) : '') +
+      `<span class="badge" data-tone="${escapeAttr(r.state.tone)}">${escapeHtml(r.state.word)}</span>`,
+  );
+}
+
+function findDeployHTML(d, i, o) {
+  const time = timeLabelPair(d.ts, o.absolute);
+  return findHitHTML(
+    'deploy',
+    i,
+    `<span class="find-name">${escapeHtml(d.stack)}</span>` +
+      badgeHTML(d.status) +
+      `<span class="find-time">${escapeHtml(time.text)}</span>` +
+      `<span class="find-sha">${escapeHtml(d.commit.slice(0, 7))}</span>`,
+  );
+}
+
+// The result area of the Find dialog.
+function findResultsHTML(results, o) {
+  const { stacks, deploys, moreStacks } = results;
+  if (!stacks.length && !deploys.length) {
+    if (o.loading) return emptyHTML('loading', 'Loading the state of your stacks…');
+    return emptyHTML('none', o.q ? `Nothing found for “${o.q}”. ${FIND_HINT}` : FIND_HINT);
+  }
+  let html = '';
+  if (stacks.length) {
+    let buttons = stacks
+      .map(function (r, i) {
+        return findStackHTML(r, i, o);
+      })
+      .join('');
+    if (moreStacks)
+      buttons += findHitHTML('all', 0, `All ${stacks.length + moreStacks} matches in Stacks`);
+    html += findSectionHTML('Stacks', buttons);
+  }
+  if (deploys.length) {
+    const buttons = deploys
+      .map(function (d, i) {
+        return findDeployHTML(d, i, o);
+      })
+      .join('');
+    html += findSectionHTML('Deploys', buttons);
+  }
+  return html;
+}
+
 // The one empty/loading state (P3). text/sub are plain text; only a “quoted” part is set in mono. action adds the way out.
 function emptyHTML(kind, text, sub, action) {
   if (EMPTY_KINDS.indexOf(kind) === -1) throw new Error(`unknown empty kind "${kind}"`);
@@ -2375,5 +2437,6 @@ if (typeof module !== 'undefined' && module.exports) {
     nowHostsCardHTML,
     nowEmptyHTML,
     nowLoadingHTML,
+    findResultsHTML,
   };
 }

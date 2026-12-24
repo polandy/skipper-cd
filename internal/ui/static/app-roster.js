@@ -1059,6 +1059,10 @@ App.roster = (function () {
     }).length;
   }
 
+  function severalHosts() {
+    return !!(S.peersSnap && S.peersSnap.peers && S.peersSnap.peers.length);
+  }
+
   function rowItem(row, q) {
     const peer = row.classList.contains('peer-row');
     const host = peer ? row.dataset.host : '';
@@ -1066,7 +1070,8 @@ App.roster = (function () {
     return {
       cat: stateFor(c.entry, host).cat,
       update: row.dataset.updates === '1',
-      found: rosterMatchesQuery(c.entry, c.health, q),
+      // With one host its name is shown nowhere, so it is not searched.
+      found: findMatchesStack(c.entry, c.health, severalHosts() ? host || S.selfHost : '', q),
     };
   }
 
@@ -1148,6 +1153,7 @@ App.roster = (function () {
     rosterBar.hidden = !allRows.length;
     renderChips(allRows.length ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '');
     App.chrome.renderUpdateBadge();
+    App.chrome.refreshFind();
     detail.relayout();
   }
 
@@ -1164,6 +1170,15 @@ App.roster = (function () {
   function clearRosterFilter() {
     rosterFilter.value = '';
     chooseChip('all');
+  }
+
+  // Find's "All matches": every host's, so a host selection that hides one is dropped.
+  function showMatches(text) {
+    App.chrome.switchView(VIEW);
+    rosterFilter.value = text;
+    chooseChip('all');
+    if (rosterList.querySelector('.roster-row.host-hidden:not(.filtered-out)'))
+      App.hosts.showAllHosts();
   }
 
   // The update badge's landing (UI_SPEC.md "Updates filter"): Has update chosen, query cleared.
@@ -1258,9 +1273,6 @@ App.roster = (function () {
   }
 
   // Kept as calls so the chrome never reads this view's elements or state.
-  function openFilter() {
-    rosterFilter.focus();
-  }
   function updateFilterPresetActive() {
     return updatePresetActive(rosterChip === 'update', rosterFilter.value);
   }
@@ -1394,11 +1406,6 @@ App.roster = (function () {
       rosterFilter.focus();
     });
 
-    document.getElementById('roster-search-open').addEventListener('click', function () {
-      App.chrome.setViewOptions(false);
-      openFilter();
-    });
-
     rosterSort.addEventListener('change', function () {
       store.set(SORT_KEY, rosterSort.value);
       renderRoster();
@@ -1457,7 +1464,7 @@ App.roster = (function () {
     clearRosterFilter,
     presetRosterUpdateFilter,
     countRosterUpdates,
-    openFilter,
+    showMatches,
     updateFilterPresetActive,
     init,
   };

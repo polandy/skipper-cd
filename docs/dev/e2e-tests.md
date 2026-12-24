@@ -67,8 +67,8 @@ asserting **behaviour + visual snapshots**.
 > service worker carries a new version. A later **Mask F** (§4.7) covers the
 > upcoming-deploys look-ahead — **UF1** (trail), **UF2** (run panel), **UF3**
 > (mobile `+N` chip) — driven by a multi-stack run held on its first stack. **Mask
-> G** (§4.8) covers the deploys stack search — **UG1** (type-to-reveal + filter +
-> Esc fold), **UG2** (no-match note), **UG3** (mobile popover entry), **UG4**–**UG9**
+> G** (§4.8) covers the deploys stack search — **UG1** (type-to-search + filter +
+> Esc), **UG2** (no-match note), **UG4**–**UG9**
 > (commit id on the row, search by commit, unknown commit, narrow placeholder,
 > peer commit, chip-only count) — a
 > client-side filter over the deploy rows. **Mask H** (§4.9) covers the
@@ -991,17 +991,13 @@ stacks (`web`, `api`, `db`) deploy on startup, giving three success rows to
 filter; nothing is faked. Behaviour-only (no snapshot). The reveal state is read
 from `deploy-filter-wrap` (collapsed to zero height until revealed).
 
-- **UG1 — Desktop type-to-search.** The bar (`deploy-filter-wrap`) starts hidden.
-  Typing `api` reveals it, focuses `deploy-filter` with the seeded query, and
-  leaves only the `api` row visible (`web`/`db` hidden). First `Esc` clears the
-  field (all rows back) but keeps the bar open; a second `Esc` folds it away.
+- **UG1 — Desktop type-to-search.** The field is shown and not focused. Typing
+  `api` focuses `deploy-filter` with the seeded query and leaves only the `api`
+  row visible (`web`/`db` hidden). First `Esc` clears the field (all rows back),
+  a second `Esc` leaves it; the bar stays.
 - **UG2 — No match.** Typing `zzz` hides every row and shows the
   `deploy-filter-empty` note echoing the query; clearing the field restores the
   rows and hides the note.
-- **UG3 — Mobile entry point.** On desktop the deploys view-options popover has
-  no `deploy-search` row (type-to-search covers it). At 390px the row appears;
-  tapping it closes the popover, reveals the bar, and focuses the field, after
-  which typing `db` filters exactly as on desktop.
 - **UG4 — Commit id on the row.** `web` and `api` each get a push of their own (a
   startup deploy records no commit). Both new rows show a 7-character commit id
   without being opened, the replay after a reload shows the same one as a link to
@@ -1327,9 +1323,6 @@ e2e — and reads as a state word like the disabled row.
 - **UR3 — Search.** A printable key focuses the field and seeds it; a substring
   match narrows the rows with a `Showing 1 of 3 stacks` line; a no-match query
   shows the empty note; first `Esc` clears, second leaves the field.
-- **UR4 — Mobile search entry.** On a narrow viewport the stacks view-options
-  popover carries a desktop-hidden "Search stacks" row that focuses the search
-  field, which then narrows the rows the same way.
 - **UR5 — Shared time mode.** The stacks popover's `Absolute time` toggle (the
   shared `timeMode`) switches the roster's relative times to absolute.
 - **UR6 — An open panel survives a republish.** A `stacks` snapshot lands after
@@ -1792,25 +1785,10 @@ overlays leave the rendered pixels unchanged); the 44px touch-screen targets do
   action (`.dp-head .btn`) carries a non-empty `aria-label`, and the
   `jump-btn` label starts with `Show in `.
 
-### 4.29 UI — Maske AB: Always-visible search trigger (T3.11)
+### 4.29 UI — Maske AB: retired
 
-The header magnifier (`stack-search-btn`) that makes the desktop stack filter
-discoverable — before this it was type-to-search only, an easter egg. Behaviour
--only. Three startup deploys (`web`/`api`/`db`) give rows to filter.
-
-- **UAB1 — Deploys open/close.** The magnifier is visible on desktop deploys;
-  clicking it reveals the filter, focuses the input, and sets `.active` +
-  `aria-expanded="true"`; a second click folds the bar away and clears both.
-- **UAB2 — Stacks.** On the Stacks view the search field is already there; the
-  magnifier focuses it, shows no open state and hides nothing.
-- **UAB3 — Logs.** On the Logs view the same magnifier opens the **in-log
-  search**: the bar reveals, the input focuses, typing narrows the log, and a
-  second click folds it away and clears the query. Back on Deploys it drives the
-  deploy filter again. (It used to be hidden here — the one view where the
-  header's search glyph vanished.)
-- **UAB4 — Type-to-search parity.** Typing still reveals the bar and seeds the
-  first character, and the magnifier reflects a bar opened by typing (`.active`
-  + `aria-expanded`); `Esc` folds it away and resets the trigger.
+UAB1–UAB4 tested the header search button that revealed a view's filter. The
+button opens the Find dialog (§4.65); type-to-search stays in UG1.
 
 ### 4.30 UI — Maske AC: View-toggle active-bar + options caret (T3.12)
 
@@ -2238,15 +2216,14 @@ surface keeps the rollback readable
   success papering over the rollback.
 - **UAQ2 — Status filter.** The Deploys filter bar's status chips carry
   per-status counts, narrow the log to the selected statuses (`1/3` count) and
-  clear together with the query on Escape. The chip click lands from a focused
-  input — the blur that folds an idle bar must not collapse the chip row out
-  from under the click.
+  clear together with the query on Escape, also when the chip click lands from a
+  focused input.
 - **UAQ3 — Incident row.** The Attention beacon counts the window's bad
   outcomes, survives a view switch, and its popover's incident row lands on the
-  Deploys view with the bar revealed and the four bad-outcome chips
+  Deploys view with the four bad-outcome chips
   pre-selected — showing exactly the rows the count promised. A click from
   another view re-applies that preset; a second click on the Deploys view
-  clears it and folds the bar away.
+  clears it.
 - **UAQ4 — Detail panel.** The Last deploy fact of the stack's detail panel
   (`detail-facts`) shows the outcome strip (oldest → newest: success,
   rolled_back, success) and the last-incident line naming the rollback the
@@ -2286,15 +2263,13 @@ same report reshaped ([UI_SPEC](../../internal/ui/UI_SPEC.md#log-view)):
   viewport's right edge, and the diff block scrolls horizontally by itself — a
   positive signal that the wide content is really rendered, not absent.
 - **UAR2 — Phone (390x844).** The same guarantee where the chrome row wraps,
-  plus the search hand-off: the header magnifier is hidden at this width, so the
-  panel's own `log-search` tool is shown and is the way into the in-log search.
+  with the header's Find and the panel's own `log-search` tool both shown.
 - **UAR3 — One chrome row.** The panel has no `clog-head`; the live pill and the
   wrap/auto-scroll/fullscreen tools sit in the filter row, and pausing from
-  there still reports paused in the footer. No second magnifier at this width.
+  there still reports paused in the footer. `log-search` is among the tools.
 - **UAR4 — Fullscreen covers the header.** With fullscreen on, the element
   painted at the top-centre of the viewport is the panel (not the header), its
-  box is the whole viewport, and the panel's own search tool is back because the
-  header's magnifier is unreachable; `Esc` gives the header back. Second case:
+  box is the whole viewport, and the panel's own search tool stays in reach; `Esc` gives the header back. Second case:
   fullscreen on, `Esc`, switch to Deploys — the panel is hidden, its
   `clog-fullscreen` class cleared and the deploy table visible. It used to stay
   on top of whichever view followed.
@@ -2427,8 +2402,8 @@ Behaviour-only (no snapshot).
 - **UAV5 — Chip and query narrow independently.** A query narrows within the
   updated set; a query no updated stack matches empties the list with
   `No stack matches.`. `Esc` clears both, then leaves the field.
-- **UAV6 — The chip stands on its own.** With the field focused by the header
-  search trigger, the chip is chosen by hand and left through `All`, with the badge's `.active` state
+- **UAV6 — The chip stands on its own.** With the search field focused,
+  the chip is chosen by hand and left through `All`, with the badge's `.active` state
   tracking it in both directions — including over a view switch: the lit state
   means "the roster below is the list this badge points at", so it goes out on
   the Deploys view and comes back with the narrowing intact.
@@ -2723,13 +2698,28 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK19 — No stack: the empty state.** `skipper runs, but it has no stack yet`, no headline, no hosts card.
 - **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport, also once the sub line carries a date.
 - **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
-- **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle, and no search row.
+- **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle.
 - **UBK23 — The lit header fits.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
 - **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
 - **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
 - **UBK26 — A time from another day carries its date.** After skipper stops and a day passes the sub line ends `as of 23 Dec <HH:MM>`.
-- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is hidden at 1001 and 1049 px, and shown unclipped at 1050, 1101
+- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is hidden at 1001 and 1079 px, and shown unclipped at 1080, 1101
   and 1200 px.
+
+### 4.65 UI — Maske BL: Find
+
+One header control opens a dialog that finds a stack or a commit and leads there.
+
+- **UBL1 — Find is in the header on every view.** On Now, Stacks, Activity and Log
+  the button is shown and opens the dialog with its field focused.
+- **UBL2 — A stack name.** Typing lists the stack; a tap opens it in Stacks.
+- **UBL3 — A commit id.** Typing lists the deploy; a tap shows Activity filtered to it.
+- **UBL4 — No match.** The hint names the typed text.
+- **UBL5 — Escape.** The dialog closes and Find has focus.
+- **UBL6 — Keys.** Arrow down and `Enter` open the first result.
+- **UBL7 — 320 px.** The dialog fills the screen; at 320, 360x800, 390x844 and
+  1194x834 nothing scrolls sideways and no element passes the viewport. The result
+  area scrolls vertically only.
 
 ## 5. Visual snapshot strategy
 
@@ -3248,9 +3238,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UF1** | the indicator shows the active stack and the upcoming trail | `uf-upcoming.spec.ts` |
 | **UF2** | clicking the indicator opens the run panel with the ordered run | `uf-upcoming.spec.ts` |
 | **UF3** | the trail collapses to a +N count chip on mobile | `uf-upcoming.spec.ts` |
-| **UG1** | typing reveals the filter, narrows the rows, and Esc folds it away | `ug-search.spec.ts` |
+| **UG1** | typing lands in the filter, narrows the rows, and Esc leaves the field | `ug-search.spec.ts` |
 | **UG2** | a non-matching query shows the empty note | `ug-search.spec.ts` |
-| **UG3** | the mobile popover "Search stacks" row reveals and focuses the filter | `ug-search.spec.ts` |
 | **UG4** | a deploy row shows its commit id without being opened | `ug-search.spec.ts` |
 | **UG5** | typing the first 7 characters of a commit leaves exactly that deploy | `ug-search.spec.ts` |
 | **UG6** | an unknown commit id shows the no-match state | `ug-search.spec.ts` |
@@ -3302,7 +3291,6 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR1** | lists the full set as an aligned table and replaces the deploy table | `ur-roster.spec.ts` |
 | **UR2** | clicking a row shows the stack containers and deploy history | `ur-roster.spec.ts` |
 | **UR3** | typing filters the roster and shows the empty note on no match | `ur-roster.spec.ts` |
-| **UR4** | the mobile popover "Search stacks" row focuses the search field | `ur-roster.spec.ts` |
 | **UR5** | the time-mode toggle switches roster times to absolute | `ur-roster.spec.ts` |
 | **UR6** | an open panel survives a roster republish and carries the new data | `ur-roster.spec.ts` |
 | **UR7** | arrow keys, Home and End move focus between rows on both views | `ur-roster.spec.ts` |
@@ -3412,10 +3400,6 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAA6** | a drawer closes from its close button and returns focus | `uaa-a11y.spec.ts` |
 | **UAA7** | touch targets | `uaa-a11y.spec.ts` |
 | **UAA8** | detail head actions carry an aria-label | `uaa-a11y.spec.ts` |
-| **UAB1** | the header magnifier opens and closes the deploys filter | `uab-search-trigger.spec.ts` |
-| **UAB2** | the magnifier focuses the stacks search field | `uab-search-trigger.spec.ts` |
-| **UAB3** | the magnifier opens the in-log search on the Logs view | `uab-search-trigger.spec.ts` |
-| **UAB4** | type-to-search still reveals the bar and the magnifier shows open | `uab-search-trigger.spec.ts` |
 | **UAC1** | the active view shows the bar; tabs carry no popover cue | `uac-view-caret.spec.ts` |
 | **UAC2** | Logs shows the bar but no options button; Stacks shows both | `uac-view-caret.spec.ts` |
 | **UAC3** | the options button's aria-expanded follows the popover | `uac-view-caret.spec.ts` |
@@ -3500,7 +3484,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAV3** | a second activation clears the filter and keeps the search field | `uav-updates-filter.spec.ts` |
 | **UAV4** | every row the filter leaves standing carries a visible update marker | `uav-updates-filter.spec.ts` |
 | **UAV5** | the chip combines with the name query, and Esc clears both | `uav-updates-filter.spec.ts` |
-| **UAV6** | the chip works from the search trigger, and the badge follows its state | `uav-updates-filter.spec.ts` |
+| **UAV6** | the chip works beside a focused search field, and the badge follows its state | `uav-updates-filter.spec.ts` |
 | **UAV7** | the badge occupies no space when nothing has an update | `uav-updates-filter.spec.ts` |
 | **UAW1** | the beacon popover and a drawer never sit open together | `uaw-surface-exclusive.spec.ts` |
 | **UAW2** | opening a drawer closes the beacon popover | `uaw-surface-exclusive.spec.ts` |
@@ -3628,6 +3612,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
 | **UBK26** | a time from another day carries its date | `ubk-now.spec.ts` |
 | **UBK27** | the first-run captions clip no wordmark | `ubk-now.spec.ts` |
+| **UBL1** | Find is in the header on every view | `ubl-find.spec.ts` |
+| **UBL2** | typing a name lists the stack and a tap opens it | `ubl-find.spec.ts` |
+| **UBL3** | typing a commit id lists the deploy and a tap shows Activity filtered to it | `ubl-find.spec.ts` |
+| **UBL4** | no match shows the hint with the typed text | `ubl-find.spec.ts` |
+| **UBL5** | Escape closes and returns focus | `ubl-find.spec.ts` |
+| **UBL6** | arrow down and Enter open the first result | `ubl-find.spec.ts` |
+| **UBL7** | at 320 px the dialog fills the screen and nothing scrolls sideways | `ubl-find.spec.ts` |
 
 ### 6.3 Known gaps
 

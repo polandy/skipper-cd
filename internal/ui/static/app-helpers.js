@@ -1739,6 +1739,47 @@ function rosterMatchesQuery(entry, health, q) {
   });
 }
 
+const FIND_MAX = 8;
+const COMMIT_PREFIX = /^[0-9a-f]{4,64}$/;
+
+// What a stack is found by, in Find and in the Stacks search: an empty host is never matched.
+function findMatchesStack(entry, health, host, q) {
+  return (
+    rosterMatchesQuery(entry, health, q) || (host || '').toLowerCase().includes(q.toLowerCase())
+  );
+}
+
+// Find's two lists over the data the browser holds (UI_SPEC.md "Find").
+function findResults(q, rows, deploys) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return { stacks: [], deploys: [], moreStacks: 0 };
+  const stacks = rows
+    .filter(function (r) {
+      return findMatchesStack(r.entry, r.input && r.input.health, r.host, needle);
+    })
+    .sort(function (a, b) {
+      return (
+        a.state.rank - b.state.rank ||
+        compareStackNames(a.entry, b.entry) ||
+        Number(b.self) - Number(a.self)
+      );
+    });
+  const commits = COMMIT_PREFIX.test(needle)
+    ? deploys
+        .filter(function (d) {
+          return (d.commit || '').toLowerCase().startsWith(needle);
+        })
+        .sort(function (a, b) {
+          return Date.parse(b.ts) - Date.parse(a.ts);
+        })
+    : [];
+  return {
+    stacks: stacks.slice(0, FIND_MAX),
+    deploys: commits.slice(0, FIND_MAX),
+    moreStacks: Math.max(0, stacks.length - FIND_MAX),
+  };
+}
+
 function compareStackNames(a, b) {
   return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 }
@@ -3854,6 +3895,8 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterAttentionRank,
     rosterOrdered,
     rosterMatchesQuery,
+    findMatchesStack,
+    findResults,
     rosterSorted,
     rosterGroups,
     rosterGroupFolded,

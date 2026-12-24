@@ -89,6 +89,8 @@ module.exports = [
         WARN_ICON: 'readonly',
         attentionBandHTML: 'readonly',
         beaconPopHTML: 'readonly',
+        findResults: 'readonly',
+        findResultsHTML: 'readonly',
       },
     },
     rules: {
@@ -212,7 +214,7 @@ module.exports = [
         tableRowHTML: 'readonly',
         escapeAttr: 'readonly',
         escapeHtml: 'readonly',
-        rosterMatchesQuery: 'readonly',
+        findMatchesStack: 'readonly',
         rosterGroups: 'readonly',
         rosterHostGroups: 'readonly',
         rosterGroupFolded: 'readonly',
