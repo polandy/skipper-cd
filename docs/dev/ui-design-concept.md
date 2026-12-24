@@ -125,6 +125,9 @@ practical the *same CSS rules* are shared rather than duplicated.
   the row of a deploy running right now.
 - **Padding** `12px 20px` desktop, `10px 14px` mobile (*target*:
   `--sp-5 --sp-7` / `--sp-4 --sp-5`).
+- **A Stacks row is one tap target**: nothing inside it is interactive, and on a
+  coarse pointer it is at least 56 px high. Its state word is the only colour of
+  a healthy row.
 - **One open class**: an open row is `.side-open` (*target*: the three
   `.expanded` uses fold into it, see K2).
 
@@ -151,7 +154,7 @@ practical the *same CSS rules* are shared rather than duplicated.
   complete in the panel (G11).
 - **Mobile (≤ 700 px)**: the header hides and each row is **two lines** with no
   horizontal scroll — in Deploys name + time on the first, change + result on
-  the second; in Stacks identity + health pill on the first, version + last
+  the second; in Stacks identity + state word and count on the first, version + last
   deploy on the second. What a narrower width drops stays reachable in the
   row's detail panel.
 - Grid columns (`--row-cols`) stay in px: they are layout, not rhythm, and are
@@ -499,6 +502,10 @@ the resting on-demand case above).
   `rolled_back` or `rolled_back_unhealthy`; else `same`. A missing
   `deviation` or `pending_change` counts as not set. A deviation never changes
   the word, the tone or the tags.
+- **In a Stacks row** the word always shows, with a `≠ Git` mark when `compare`
+  is `different`. `need`, `wait` and `look` add a second line with the sentence
+  and the tags; a `look` with no tag (a difference alone) adds none, so the mark
+  never changes a row's height.
 
 A peer fans in no queue, autosync state or running deploy, so rows 3, 4, 13
 and 14 never match its stacks.

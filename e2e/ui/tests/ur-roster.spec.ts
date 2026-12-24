@@ -576,6 +576,27 @@ test.describe('a running deploy without health polls', () => {
     await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
     await expect(chip(page, 'wait')).toHaveCount(0);
   });
+
+  // UR35 — the words follow a run: the running stack, the one queued behind it, then both at rest.
+  test('UR35: the state words follow a running deploy', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    const state = (stack: string) => row(page, stack).getByTestId('stack-state');
+    await expect(state('web')).toHaveText('deployed');
+
+    skipper.hold();
+    skipper.setStackImage('api', '1.26');
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(state('api')).toHaveText('deploying');
+    await expect(state('web')).toHaveText('waiting');
+    await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveText('Next in the deploy that is running now.');
+
+    skipper.release();
+    await expect(state('api')).toHaveText('deployed');
+    await expect(state('web')).toHaveText('deployed');
+    await expect(row(page, 'web').getByTestId('stack-sentence')).toHaveCount(0);
+  });
 });
 
 // UR25 — a run republishes the roster and rebuilds the rows under the keyboard user.

@@ -121,7 +121,7 @@ test.describe('peer commits', () => {
     },
   });
 
-  test('UAL4: a peer row links its commit to the peer own forge', async ({ page, skipper }) => {
+  test('UAL4: a peer stack links its commit to the peer own forge', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
 

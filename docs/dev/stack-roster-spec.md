@@ -191,15 +191,11 @@ Only what is specific to the roster is listed here.
   Stack cell is icon (`/api/icons/<name>`) + name, like the deploy table's Stack
   cell. Rows are the deploy table's frame **without** the status left bar
   (status is the badge). Mobile collapses to the same 2×2 shape.
-- **Status** reuses `badgeHTML` for the last terminal outcome, plus two
-  synthetic `.roster-flag`s: **never deployed** (no `last_status`) and
-  **disabled** (`disabled: true`, muted row, no badge). Time/commit are shown
-  only for a real past deploy (suppressed while deploying, parked, or never
-  deployed) and reuse `formatTime` / `fullTime` / `shortSHA`. The commit cell is
-  a link to that commit on the forge (`repo_web_url` from the same snapshot,
-  a peer row through its own host's) — see
-  [Commit links](../../internal/ui/UI_SPEC.md#commit-links); plain text when the
-  host knows no forge.
+- **Status** reuses `badgeHTML` for the last terminal outcome; a parked or
+  never deployed stack leaves it empty, since its state word says so (see
+  [Stacks view](../../internal/ui/UI_SPEC.md#stacks-view)). Time and commit
+  reuse `formatTime` / `fullTime` / `shortSHA`; the commit is text in the row and
+  a forge link in the detail ([Commit links](../../internal/ui/UI_SPEC.md#commit-links)).
 - **Version** shows the running version of the stack's lead service plus a `+N`
   for the rest — the glance; the containers panel below carries every service's
   version. It reads the image each container actually runs
@@ -283,8 +279,7 @@ the `upcoming` list arrives.
   time-mode toggle (UR5), and the state chips (UR8–UR13, UR24). Behaviour-only; the "never deployed" state is covered
   by the roster unit test (in
   discovery mode the first sync deploys every stack, so it isn't
-  deterministically seedable in e2e) and shares its `.roster-flag` rendering
-  with the disabled row.
+  deterministically seedable in e2e).
 - The header switcher gained a third control, so the full-page `ud-chrome`
   baselines (`theme-dark`, `theme-light`, `mobile-layout`) were regenerated for
   it; the roster's own view is not snapshotted (behaviour-only) and the
