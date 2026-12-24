@@ -40,8 +40,8 @@ type Stack struct {
 	// Rollback overrides the global rollback; nil inherits (ADR-0050, ADR-0074). Never hashed.
 	Rollback *RollbackPolicy `yaml:"rollback"`
 
-	// UpdateCheck overrides the registry update check; false opts the stack out (ADR-0054). Never hashed.
-	UpdateCheck *bool `yaml:"update_check"`
+	// UpdateCheck opts the stack out of the registry update check or narrows it per service (ADR-0054). Never hashed.
+	UpdateCheck *StackUpdateCheck `yaml:"update_check"`
 
 	// DeviationCheck false opts the stack out of the deviation check; nil inherits (ADR-0079). Never hashed.
 	DeviationCheck *bool `yaml:"deviation_check"`

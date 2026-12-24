@@ -2,7 +2,11 @@ package config
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // UpdateCheck configures the read-only registry update check (ADR-0054); applying an update stays a git commit.
@@ -34,7 +38,98 @@ func (c *Config) UpdateCheckNotify() bool {
 
 // EffectiveUpdateCheck reports whether the named stack takes part in the update check; never hashed.
 func (c *Config) EffectiveUpdateCheck(stacks []Stack, name string) bool {
-	return stackFlag(stacks, name, func(s Stack) *bool { return s.UpdateCheck }, true)
+	return stackFlag(stacks, name, func(s Stack) *bool { return s.UpdateCheck.enabled() }, true)
+}
+
+// UpdateCandidates drops the tags the named stack's update_check rules out for service.
+func (c *Config) UpdateCandidates(stacks []Stack, name, service string, tags []string) []string {
+	for _, s := range stacks {
+		if s.Name == name {
+			return s.UpdateCheck.candidates(service, tags)
+		}
+	}
+	return tags
+}
+
+// UpdateCheckRuleIgnore is the rule name reported for a tag listed under update_check.ignore.
+const UpdateCheckRuleIgnore = "ignore"
+
+// UpdateHiddenBy names the update_check rule of the named stack that removes tag for service, and the rule's value if it has one; an empty rule when none does.
+func (c *Config) UpdateHiddenBy(stacks []Stack, name, service, tag string) (rule, limit string) {
+	for _, s := range stacks {
+		if s.Name == name {
+			return s.UpdateCheck.hiddenBy(service, tag)
+		}
+	}
+	return "", ""
+}
+
+// StackUpdateCheck is a stack's update_check: a boolean switches the check, a mapping narrows it and leaves it on.
+type StackUpdateCheck struct {
+	// Enabled is the boolean form; nil for a mapping.
+	Enabled *bool
+	// Ignore lists, per service, tags never offered as an update.
+	Ignore map[string][]string
+}
+
+// UnmarshalYAML accepts a boolean or a mapping with ignore; an unknown key is an error because KnownFields does not reach a node decode.
+func (uc *StackUpdateCheck) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind != yaml.MappingNode {
+		var on bool
+		if value.Decode(&on) != nil { // also takes yes/no/on/off, which a tag check would reject
+			got := strconv.Quote(value.Value)
+			if value.Kind == yaml.SequenceNode {
+				got = "a list"
+			}
+			return fmt.Errorf("line %d: update_check must be true, false or a mapping with ignore, got %s", value.Line, got)
+		}
+		uc.Enabled = &on
+		return nil
+	}
+	for i := 0; i < len(value.Content); i += 2 {
+		if key := value.Content[i]; key.Value != "ignore" {
+			return fmt.Errorf("line %d: update_check: unknown key %q; use ignore", key.Line, key.Value)
+		}
+	}
+	var raw struct {
+		Ignore map[string][]string `yaml:"ignore"`
+	}
+	if err := value.Decode(&raw); err != nil {
+		return err
+	}
+	uc.Ignore = raw.Ignore
+	return nil
+}
+
+// enabled returns the boolean form's value; nil means inherit.
+func (uc *StackUpdateCheck) enabled() *bool {
+	if uc == nil {
+		return nil
+	}
+	return uc.Enabled
+}
+
+// hiddenBy names the rule that removes tag for service.
+func (uc *StackUpdateCheck) hiddenBy(service, tag string) (rule, limit string) {
+	if uc != nil && slices.Contains(uc.Ignore[service], tag) {
+		return UpdateCheckRuleIgnore, ""
+	}
+	return "", ""
+}
+
+// candidates returns tags without those ruled out for service.
+func (uc *StackUpdateCheck) candidates(service string, tags []string) []string {
+	if uc == nil {
+		return tags
+	}
+	ignored := uc.Ignore[service]
+	var kept []string
+	for _, t := range tags {
+		if !slices.Contains(ignored, t) {
+			kept = append(kept, t)
+		}
+	}
+	return kept
 }
 
 // validateUpdateCheck checks the optional update_check section.

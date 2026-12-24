@@ -450,7 +450,7 @@ func TestLoadRepoStacks_ConfigHashTracksDeployInputsOnly(t *testing.T) {
 			t.Errorf("ConfigHash must ignore rollback: %s", p)
 		}
 	}
-	if withUpdateCheck := hashFor(t, &Stack{UpdateCheck: boolPtr(false)}); withUpdateCheck != base {
+	if withUpdateCheck := hashFor(t, &Stack{UpdateCheck: &StackUpdateCheck{Enabled: boolPtr(false), Ignore: map[string][]string{"app": {"2.0"}}}}); withUpdateCheck != base {
 		t.Error("ConfigHash must ignore update_check")
 	}
 	// An explicit off-switch must hash distinctly from absence.
