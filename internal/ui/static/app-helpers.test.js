@@ -5283,6 +5283,11 @@ describe('pushesFrom', () => {
     ]);
   });
 
+  test('a push that only removed a stack is a removal entry', () => {
+    const got = h.pushesFrom([ev(1, 'old', S.REMOVED)], 'nas', {});
+    assert.deepEqual(shape(got), [['nas:e1', 'removed', ['old:removed']]]);
+  });
+
   test('without a head the run names the push, without both the event', () => {
     const got = h.pushesFrom(
       [

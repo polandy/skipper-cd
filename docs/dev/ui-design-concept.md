@@ -661,6 +661,41 @@ never a rebuild), **Copy new tag** (not for a rebuild), **Open stack**.
 detail to its other view, **Open stack** goes from a list entry to a stack of
 which nothing is open yet.
 
+## Pushes and answers
+
+The Activity view lists pushes, each with one answer to "is it live?". This
+section is the source of the wording. How events are grouped: `internal/ui/UI_SPEC.md`,
+"Activity: pushes".
+
+The first row that holds wins:
+
+| Answer | Tone | Filter chips | When |
+|---|---|---|---|
+| Removed from Git | muted | Removed | a stack left Git |
+| Gave up healing | bad | Problems, Self-heal | a self-heal gave up |
+| Healed | warn | Self-heal | a self-heal worked |
+| Nothing to deploy | muted | Nothing to deploy | the head changed no stack |
+| Deploying | accent | Waiting | a stack is deploying |
+| Not live | bad | Problems | a stack failed or was rolled back |
+| Not live yet | warn | Waiting | a stack is queued or blocked: nothing failed in it, it waits |
+| Deployed, not healthy | bad | Problems | a stack's newest deploy is this one and the stack is unhealthy now |
+| Live | ok | Live | otherwise |
+
+**Filter chips**, one choice, with counts: `All` · `Problems` · `Waiting` ·
+`Live` · `Self-heal` · `Removed` · `Nothing to deploy`. A chip with no entry is
+hidden unless it is `All` or the active one. A screen reader hears the count as
+"`<label>`, `<n>` entries".
+
+**Entry**: one button, at least 56 px high, so its height stays when the answer
+changes.
+
+- First line: the answer as a badge (with several hosts, the host tag beside it)
+  at the left, the time at the right.
+- Second line, cut with `…` when too long: up to three stack names, then `+<n>`,
+  and the 7 character head when known. A self-heal reads "skipper healed
+  `<stack>`" or "skipper gave up healing `<stack>`", a removal "`<stack>` left Git".
+- Then the version changes as change chips: at most two, then `+<n>`.
+
 ## Patterns
 
 One way per recurring job. *Do* is the target; *Don't* names the deviation that
