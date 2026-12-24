@@ -382,32 +382,42 @@ function statusText(status) {
 const RETRY_LABEL = 'Retry once…';
 const RETRY_BUSY_LABEL = 'Retrying…';
 
-// What a second failure does, by the roster entry's rollback policy.
-const RETRY_ROLLBACK_POINTS = Object.freeze({
-  always: 'If it fails again, skipper puts the old version back and holds the change again.',
-  never: 'If it fails again, the new version stays running. skipper does not roll this stack back.',
-  patch_only:
-    'If it fails again, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held again.',
+// What a failure does, by the roster entry's rollback policy; again is ' again' for a retry.
+const ROLLBACK_POINTS = Object.freeze({
+  always: (again) =>
+    `If it fails${again}, skipper puts the old version back and holds the change${again}.`,
+  never: (again) =>
+    `If it fails${again}, the new version stays running. skipper does not roll this stack back.`,
+  patch_only: (again) =>
+    `If it fails${again}, skipper puts the old version back only if the change is a patch update; otherwise the new version stays running. Either way the change is held${again}.`,
 });
+
+function rollbackPoint(rollback, again) {
+  return Object.prototype.hasOwnProperty.call(ROLLBACK_POINTS, rollback)
+    ? ROLLBACK_POINTS[rollback](again)
+    : '';
+}
 
 // A change that failed before it started backs off and holds without a rollback (ADR-0064).
 const RETRY_PRE_START_POINT =
   'If it fails before it starts again, nothing changes; after the third failed attempt the change is held.';
 
+function preDeployPoint(hooks) {
+  const pre = (hooks && hooks.pre_deploy) || [];
+  const more = pre.length > 1 ? ' and ' + (pre.length - 1) + ' more' : '';
+  return pre.length
+    ? 'Before the deploy this runs: ' + pre[0] + more
+    : 'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.';
+}
+
 // What a deploy of this roster entry runs first and does on a failure.
 function deployPoints(entry) {
-  const hooks = (entry.hooks && entry.hooks.pre_deploy) || [];
-  const more = hooks.length > 1 ? ' and ' + (hooks.length - 1) + ' more' : '';
-  const points = [
-    hooks.length
-      ? 'Before the deploy this runs: ' + hooks[0] + more
-      : 'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.',
-  ];
-  if (entry.held && entry.held.attempts) {
-    points.push(RETRY_PRE_START_POINT);
-  } else if (Object.prototype.hasOwnProperty.call(RETRY_ROLLBACK_POINTS, entry.rollback)) {
-    points.push(RETRY_ROLLBACK_POINTS[entry.rollback]);
-  }
+  const points = [preDeployPoint(entry.hooks)];
+  const failure =
+    entry.held && entry.held.attempts
+      ? RETRY_PRE_START_POINT
+      : rollbackPoint(entry.rollback, ' again');
+  if (failure) points.push(failure);
   return points;
 }
 
@@ -3037,6 +3047,183 @@ function gitRunningFact(c, state) {
   };
 }
 
+// The groups of the Updates view, in the order shown; see docs/dev/ui-design-concept.md "Updates".
+const UPDATE_GROUPS = Object.freeze([
+  { key: 'small', title: 'Small updates', note: '' },
+  { key: 'major', title: 'Major: read first', note: 'may need a manual step' },
+  { key: 'unknown', title: 'Not known', note: 'the check failed' },
+  { key: 'hidden', title: 'Hidden by your rules', note: 'set in Git' },
+]);
+const UPDATES_NOTICE =
+  'skipper only reports updates. An update is a change in Git: once the new tag is merged, it deploys like any push.';
+
+function byName(a, b) {
+  return a.localeCompare(b, 'en', { numeric: true });
+}
+
+// The [stack, service, value] triples of a snapshot map, ordered by stack and service.
+function serviceRows(map) {
+  const rows = [];
+  Object.keys(map || {})
+    .sort(byName)
+    .forEach(function (stack) {
+      Object.keys(map[stack])
+        .sort(byName)
+        .forEach(function (service) {
+          rows.push([stack, service, map[stack][service]]);
+        });
+    });
+  return rows;
+}
+
+// The small and major entries of one service; release notes belong to the tag offered first.
+function updateEntries(base, upd) {
+  const { near, level, major, rebuilt } = updateFacts(upd);
+  const notes = upd.release_notes || '';
+  const entry = function (word, target, releaseNotes) {
+    return Object.assign({}, base, {
+      running: upd.running || '',
+      target: target,
+      word: word,
+      releaseNotes: releaseNotes,
+    });
+  };
+  const out = {};
+  if (near) out.small = entry(level || 'update', near, notes);
+  else if (rebuilt) out.small = entry('rebuilt', upd.running || '', '');
+  if (major) out.major = entry('major', major, near ? '' : notes);
+  return out;
+}
+
+function addHostUpdates(rows, h, roster, fmt, nowMs) {
+  const snap = h.updates;
+  serviceRows(snap.stacks).forEach(function ([stack, service, upd]) {
+    const found = roster.find(function (e) {
+      return e.name === stack;
+    });
+    const entries = updateEntries(
+      {
+        host: h.host,
+        stack: stack,
+        service: service,
+        entryRollback: (found && found.rollback) || '',
+        entryHooks: found ? found.hooks || {} : null,
+      },
+      upd,
+    );
+    if (entries.small) rows.small.push(entries.small);
+    if (entries.major) rows.major.push(entries.major);
+  });
+  serviceRows(snap.failed).forEach(function ([stack, service, lastGood]) {
+    const text = lastGood
+      ? 'Last good check ' + fmt.ago(Date.parse(lastGood), nowMs)
+      : 'No good check yet';
+    rows.unknown.push({ host: h.host, stack: stack, service: service, text: text });
+  });
+  serviceRows(snap.hidden).forEach(function ([stack, service, hidden]) {
+    const limit = hidden.limit ? ' (' + hidden.limit + ')' : '';
+    const text = hidden.tag + ' is hidden by update_check.' + hidden.rule + limit;
+    rows.hidden.push({ host: h.host, stack: stack, service: service, text: text });
+  });
+}
+
+function updatesHead(rows, hosts, fmt, nowMs) {
+  const parts = [];
+  const small = rows.small.length;
+  if (small) parts.push(small + (small === 1 ? ' small update' : ' small updates'));
+  if (rows.major.length) parts.push(rows.major.length + ' major to read first');
+  // Go's zero time parses to a negative number.
+  const checked = hosts
+    .map(function (h) {
+      return Date.parse(h.updates && h.updates.checked_at);
+    })
+    .filter(function (ms) {
+      return ms > 0;
+    });
+  if (checked.length) parts.push('checked ' + fmt.ago(Math.min(...checked), nowMs));
+  return parts.join(' · ');
+}
+
+// Hosts with stacks but no snapshot, beside at least one host that has one.
+function uncheckedHosts(hosts, rosterByHost) {
+  if (!hosts.some((h) => h.updates)) return [];
+  return hosts.filter((h) => !h.updates && (rosterByHost[h.host] || []).length).map((h) => h.host);
+}
+
+function updatesNotices(failed, unchecked) {
+  const notices = [UPDATES_NOTICE];
+  if (failed) {
+    const what =
+      failed === 1
+        ? '1 image could not be checked. It is'
+        : failed + ' images could not be checked. They are';
+    notices.push(what + ' listed as “not known” below, not as up to date.');
+  }
+  if (unchecked.length) {
+    const whose = unchecked.length === 1 ? 'its' : 'their';
+    notices.push(
+      `No update check has run on ${unchecked.join(', ')}, so ${whose} images are not listed here.`,
+    );
+  }
+  return notices;
+}
+
+function updatesEmpty(groups, hosts, rosterByHost, unchecked) {
+  const anyStack =
+    groups.length > 0 ||
+    hosts.some(function (h) {
+      return (rosterByHost[h.host] || []).length > 0;
+    });
+  if (!anyStack) return { text: 'No stack, no updates', sub: '' };
+  if (!hosts.some((h) => h.updates)) {
+    return {
+      text: 'No update check has run',
+      sub: 'The update check is off or has not finished its first run.',
+    };
+  }
+  if (groups.length || unchecked.length) return null;
+  return { text: 'Everything is up to date', sub: 'No newer image for any running service.' };
+}
+
+// The content of the Updates view; perHost lists {host, self, reachable, updates}, fmt is stackState's.
+function updatesModel(perHost, rosterByHost, nowMs, fmt) {
+  const hosts = perHost
+    .filter((h) => h.reachable)
+    .sort((a, b) => Number(b.self) - Number(a.self) || byName(a.host, b.host));
+  const rows = { small: [], major: [], unknown: [], hidden: [] };
+  hosts.forEach(function (h) {
+    if (h.updates) addHostUpdates(rows, h, rosterByHost[h.host] || [], fmt, nowMs);
+  });
+  const groups = UPDATE_GROUPS.filter((g) => rows[g.key].length).map((g) =>
+    Object.assign({}, g, { entries: rows[g.key] }),
+  );
+  const unchecked = uncheckedHosts(hosts, rosterByHost);
+  return {
+    head: updatesHead(rows, hosts, fmt, nowMs),
+    notices: updatesNotices(rows.unknown.length, unchecked),
+    groups: groups,
+    empty: updatesEmpty(groups, hosts, rosterByHost, unchecked),
+  };
+}
+
+const MAJOR_WARNING = 'A major version can need a manual step.';
+
+// What an update asks of the reader; a part without anything to say is ''.
+function updateAdvice(entry) {
+  const major = entry.releaseNotes
+    ? MAJOR_WARNING + ' Read the release notes first.'
+    : MAJOR_WARNING;
+  return {
+    apply:
+      entry.word === 'rebuilt'
+        ? 'The tag did not change, only the image behind it. skipper pulls only when the image reference changes in Git: pin the new digest or change the tag, then push.'
+        : `Change the tag of ${entry.service} to ${entry.target} in the stack’s compose file in Git and push. skipper deploys it like any push.`,
+    before: entry.entryHooks ? preDeployPoint(entry.entryHooks) : '',
+    fails: rollbackPoint(entry.entryRollback, ''),
+    know: entry.word === 'major' ? major : '',
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
@@ -3212,5 +3399,7 @@ if (typeof module !== 'undefined' && module.exports) {
     deployBadgeHealth,
     newestTerminalDeploys,
     liveStackHealthStatus,
+    updatesModel,
+    updateAdvice,
   };
 }

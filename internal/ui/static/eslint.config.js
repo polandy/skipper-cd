@@ -392,6 +392,8 @@ module.exports = [
       sourceType: 'script',
       globals: {
         deployBadgeHealth: 'readonly',
+        updateAdvice: 'readonly',
+        httpURL: 'readonly',
         RETRY_LABEL: 'readonly',
         EMPTY_STATES: 'readonly',
         STATUS: 'readonly',

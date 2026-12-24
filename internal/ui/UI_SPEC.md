@@ -448,6 +448,19 @@ The read-only registry update check (ADR-0054) annotates the version chips with 
 - **Peers** — a peer's markers come from that peer's own fanned-in `stacks` state (`resolveUpdates`, the `resolveRepoWebURL` pattern); an older peer without the field simply shows none, and one that sends `latest` without `level` renders the amber `⇡` with no `data-level` (on a row: the version alone).
 - **Degrading** — no snapshot, an opted-out stack (`update_check: false`), a service the check could not answer for and has no earlier result: no marker, never a placeholder. A service whose check failed keeps its last marker, and the panel head names the failure; a kept result shows its marker like a fresh one.
 
+### Updates view pieces
+
+Pure functions for an Updates view; nothing calls them yet, so nothing of this
+is on screen. Grouping and wording: `docs/dev/ui-design-concept.md`, "Updates".
+
+- `app-helpers.js`: `updatesModel(perHost, rosterByHost, nowMs, fmt)` returns
+  `{head, notices, groups, empty}`; `updateAdvice(entry)` returns the four texts
+  `{apply, before, fails, know}`, `''` for a part with nothing to say.
+- `app-render.js`: `updateHeadHTML`, `updateGroupHTML`, `updateEntryHTML`
+  (`data-testid="updates-head"`, `data-testid="update-entry"`). Open stack
+  carries `data-action="open-stack"` and Copy new tag `data-copy`; nothing
+  handles either yet.
+
 ### Updates filter
 
 The markers above answer "does *this* stack have an update"; the fleet-level question — "what is waiting on one?" — had no surface at all, and a check nobody looks at is a check that does not exist. Two controls, one state:
