@@ -1768,7 +1768,7 @@ function gitRunningVersionHTML(service, verb, side) {
 }
 
 function gitRunningNoteHTML(note) {
-  return note ? `<span class="gr-note"${titleAttr(note)}>${escapeHtml(note)}</span>` : '';
+  return note ? `<span class="gr-note"${tapTipAttr(note)}>${escapeHtml(note)}</span>` : '';
 }
 
 function gitRunningRowHTML(label, body) {

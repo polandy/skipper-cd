@@ -2762,12 +2762,16 @@ const COMPARE_HINTS = Object.freeze({
   'last known': 'This is what its host reported last.',
 });
 
+// A lost or parked stack has nothing pending to speak of, whatever it still differs in.
 function compareHint(state, canDiff) {
-  if (canDiff) return state.compare === 'different' ? 'Changed on the host.' : 'Not applied yet.';
+  if (canDiff && state.compare === 'different') return 'Changed on the host.';
+  if (canDiff && state.compare === 'waiting') return 'Not applied yet.';
   if (COMPARE_HINTS[state.word]) return COMPARE_HINTS[state.word];
   if (state.compare === 'waiting') return 'The last deploy did not bring it live.';
   return 'Nothing differs.';
 }
+
+const BUILD_SEPARATOR = ', build ';
 
 // An empty `new` is a removed service: Git asks for no version of it.
 function askedVersion(entry, service, running) {
@@ -2779,7 +2783,8 @@ function askedVersion(entry, service, running) {
   const moved = ((entry.deviation && entry.deviation.items) || []).find(function (i) {
     return bySvc(i) && (i.kind === 'image' || i.kind === 'build');
   });
-  return moved ? shortImageTag(moved.deployed) : running;
+  // A `build` item reads "<image>, build <id>" (internal/deviation).
+  return moved ? shortImageTag(moved.deployed.split(BUILD_SEPARATOR)[0]) : running;
 }
 
 // A changed service that is not running (`missing`) still counts into the total.
@@ -2792,39 +2797,41 @@ function changedNote(entry, services) {
   return deviationServices(entry) + ' of ' + names.size + ' changed on the host';
 }
 
-function runningSide(entry, services) {
+function runningSide(entry, health) {
+  const services = (health && health.services) || [];
   const n = services.length;
-  if (!n) return { version: '', more: 0, note: 'nothing' };
+  if (!n || stateHealth(health) === HEALTH.STOPPED)
+    return { version: '', more: 0, note: 'nothing' };
   let note = n === 1 ? '1 container' : n + ' containers';
   if (hasDeviation(entry)) note = changedNote(entry, services);
   return { version: shortImageTag(services[0].image), more: n - 1, note: note };
 }
 
-function askedSide(entry, word, services, runs) {
-  const lead = services.length ? services[0].name : '';
+function askedSide(entry, word, services) {
+  const lead = services[0] || { name: '', image: '' };
   const commit =
     (entry.held && entry.held.commit) ||
     (entry.pending_change && entry.pending_change.commit) ||
     entry.last_commit;
-  const version = askedVersion(entry, lead, runs.version);
+  const version = askedVersion(entry, lead.name, shortImageTag(lead.image));
   let note = '';
   if (word === 'parked') note = 'nothing: parked in Git';
   else if (word === 'never deployed') note = 'this stack, not deployed yet';
   else if (!commit && !version) note = 'nothing yet';
-  return { version: version, more: runs.more, sha: shortSHA(commit), note: note };
+  const more = Math.max(services.length - 1, 0);
+  return { version: version, more: more, sha: shortSHA(commit), note: note };
 }
 
 // Git against what runs; c is stackState's input, state its result.
 function gitRunningFact(c, state) {
   const entry = c.entry;
   const services = (c.health && c.health.services) || [];
-  const runs = runningSide(entry, services);
   const canDiff = hasDeviation(entry) || !!entry.pending_change;
   return {
     word: state.compare,
     tone: COMPARE_TONES[state.compare],
-    git: askedSide(entry, state.word, services, runs),
-    runs: runs,
+    git: askedSide(entry, state.word, services),
+    runs: runningSide(entry, c.health),
     hint: compareHint(state, canDiff),
     canDiff: canDiff,
   };

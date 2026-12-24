@@ -412,7 +412,7 @@ classes that fold into the component (target state, by slice).
 |---|---|---|---|---|---|
 | K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks, orphans section; empty shows K13 | `app.css`, `index.html` | – |
 | K2 | Row `.event-row` / `.roster-row` | one row, four tracks (`--row-cols`) | deploy, roster, peer row; hover, open, new, filtered-out, host-hidden, peer-stale, gutter via `[data-status]` | `app-render.js` `rowHTML` | `.expanded` → `.side-open` |
-| K3 | Status badge `.badge[data-status]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held) | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
+| K3 | Status badge `.badge[data-status]`, `.badge[data-tone]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held), a toned word that is no deploy state (ok, warn, accent, muted: "Git and running") | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
 | K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
 | K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`; a newer major is a second, dimmed one in `--text-secondary`, untinted when alone), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
 | K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |
@@ -563,19 +563,20 @@ The **lead** is the first service of the health report. **Runs** shows its
 version (the tag, else the short digest, as the Stacks row shows an image), `+N`
 for the other services and a note: `<n> containers` (`1 container`), or `<k> of
 <n> changed on the host`, where `n` also counts a changed service that is not
-running. Without health services it reads `nothing`.
+running. Without health services, or with health `stopped` (a resting
+on-demand stack excepted), it shows no version and reads `nothing`.
 
 **Git asks for** shows, first match, the lead's new image of a pending change,
-the deployed image of a lead deviation of kind `image` or `build`, else the
-running version, then the commit (held, else pending, else last deployed; the
+the deployed image of a lead deviation of kind `image` or `build` (a `build`
+item's image ID is left out), else the version of the lead's image, then the commit (held, else pending, else last deployed; the
 first that is set). A change that removes the lead shows the commit alone. The
 notes `nothing: parked in Git`, `this stack, not deployed yet` and `nothing
 yet` (neither commit nor version) replace the row.
 
 The last line offers **See the difference** where a view can open it and there
 is a deviation or a pending change. Otherwise it is one sentence, first match:
-`Changed on the host.` (`different`) or `Not applied yet.` for a deviation or a
-pending change; `Being deployed right now, not compared meanwhile.`; `The next
+`Changed on the host.` (`different`) or `Not applied yet.` (`waiting`) for a
+deviation or a pending change; `Being deployed right now, not compared meanwhile.`; `The next
 run deploys it.`; `Nothing is asked for, nothing runs.` (parked); `Nothing runs,
 so nothing is compared.` (stopped); `This is what its host reported last.`; `The
 last deploy did not bring it live.` (any other `waiting`); else `Nothing
