@@ -456,6 +456,8 @@ test.describe('sort choice', () => {
     const sort = page.getByLabel('Sort by');
     await expect(sort).toHaveValue('trouble');
 
+    // One flat list, so the sort alone orders the rows.
+    await page.getByLabel('Group by').selectOption('none');
     await row(page, 'b').click();
     await sort.selectOption({ label: 'Name' });
     expect(await names(page)).toEqual(['a', 'b', 'c']);
@@ -511,6 +513,7 @@ test.describe('sort with a peer', () => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
     await expect(rows(page)).toHaveCount(4);
+    await page.getByLabel('Group by').selectOption('host');
     await page.getByTestId('roster-sort').selectOption('name');
     await expect
       .poll(() => rows(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack)))
