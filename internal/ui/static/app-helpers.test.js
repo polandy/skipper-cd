@@ -3536,6 +3536,7 @@ test('rosterChipCounts counts every chip, an update beside its category', () => 
     ok: 2,
     update: 2,
     idle: 1,
+    stale: 1,
   });
   assert.equal(h.rosterChipCounts([]).all, 0);
 });
@@ -4700,4 +4701,59 @@ test('rosterGroups by host names a single host that has no name', () => {
     groups.map((g) => [g.title, g.rows.length]),
     [['This host', 1]],
   );
+});
+
+test('rosterChipCounts counts Last known with one stale row and with none', () => {
+  assert.equal(h.rosterChipCounts([{ cat: 'stale', update: false }]).stale, 1);
+  assert.equal(h.rosterChipCounts([{ cat: 'ok', update: false }]).stale, 0);
+});
+
+test('rosterGroupFolded unfolds by default, except Parked or not deployed yet', () => {
+  assert.equal(h.rosterGroupFolded('state', 'healthy', null, null, false), false);
+  assert.equal(h.rosterGroupFolded('state', 'idle', null, null, false), true);
+  assert.equal(h.rosterGroupFolded('host', 'idle', null, null, false), false);
+});
+
+test('rosterGroupFolded follows the stored fold of its grouping only', () => {
+  const folded = '["state:healthy"]';
+  assert.equal(h.rosterGroupFolded('state', 'healthy', folded, null, false), true);
+  assert.equal(h.rosterGroupFolded('host', 'healthy', folded, null, false), false);
+});
+
+test('rosterGroupFolded keeps the default-folded group open once the reader opened it', () => {
+  assert.equal(h.rosterGroupFolded('state', 'idle', null, '["state:idle"]', false), false);
+});
+
+test('rosterGroupFolded is never folded when forced open by a target or a filter', () => {
+  assert.equal(h.rosterGroupFolded('state', 'healthy', '["state:healthy"]', null, true), false);
+  assert.equal(h.rosterGroupFolded('state', 'idle', null, null, true), false);
+});
+
+test('rosterGroupFolded counts a broken stored value as empty', () => {
+  for (const broken of ['{', '{"state:healthy":1}', '"state:healthy"', 'null', '7']) {
+    assert.equal(h.rosterGroupFolded('state', 'healthy', broken, broken, false), false, broken);
+    assert.equal(h.rosterGroupFolded('state', 'idle', broken, broken, false), true, broken);
+  }
+});
+
+test('rosterFoldChoice stores a fold under rosterFolded and drops it on unfold', () => {
+  assert.deepEqual(h.rosterFoldChoice('state', 'healthy', true, '["host:a"]', null), {
+    storeKey: 'rosterFolded',
+    value: '["host:a","state:healthy"]',
+  });
+  assert.deepEqual(h.rosterFoldChoice('state', 'healthy', false, '["state:healthy",7]', null), {
+    storeKey: 'rosterFolded',
+    value: '[]',
+  });
+});
+
+test('rosterFoldChoice keeps the default-folded group under rosterUnfolded', () => {
+  assert.deepEqual(h.rosterFoldChoice('state', 'idle', false, null, 'broken'), {
+    storeKey: 'rosterUnfolded',
+    value: '["state:idle"]',
+  });
+  assert.deepEqual(h.rosterFoldChoice('state', 'idle', true, null, '["state:idle"]'), {
+    storeKey: 'rosterUnfolded',
+    value: '[]',
+  });
 });

@@ -463,13 +463,15 @@ async function scaffoldWorkspace(opts: StartOptions): Promise<Workspace> {
 async function startPeerStubs(
   peerSpecs: PeerSpec[],
   peerPorts: number[],
-): Promise<{ peerServers: Server[]; peersCfg: string }> {
+): Promise<{ peerServers: Server[]; peersCfg: string; peers: PeerSpec[] }> {
   const peerServers: Server[] = [];
+  // Copies, so setPeerSnapshot never edits a spec that other tests share.
+  const peers = peerSpecs.map((spec) => ({ ...spec }));
   let peersCfg = "";
   if (peerSpecs.length) {
     peersCfg = "peers:\n";
     for (let i = 0; i < peerSpecs.length; i++) {
-      const spec = peerSpecs[i];
+      const spec = peers[i];
       const peerPort = peerPorts[i];
       peersCfg += `  - name: ${JSON.stringify(spec.name)}\n    url: ${JSON.stringify(`http://127.0.0.1:${peerPort}`)}\n`;
       // Unreachable: the stub holds the port and drops every connection; a released port could be bound by another worker's skipper.
@@ -523,7 +525,7 @@ async function startPeerStubs(
     }
   }
 
-  return { peerServers, peersCfg };
+  return { peerServers, peersCfg, peers };
 }
 
 /** buildConfig renders the host skipper.yml, so start() reads as scaffold → stubs → config → spawn. */
@@ -631,6 +633,7 @@ export class Skipper {
   private readonly spawnEnv: NodeJS.ProcessEnv;
   private readonly peerServers: Server[];
   private readonly peerNames: string[];
+  private readonly peers: PeerSpec[];
   private readonly registryServer: Server | null;
   /** base is the temp tree dispose() removes. */
   readonly base: string;
@@ -655,6 +658,7 @@ export class Skipper {
     spawnEnv: NodeJS.ProcessEnv;
     peerServers: Server[];
     peerNames: string[];
+    peers: PeerSpec[];
     registryServer: Server | null;
     base: string;
     proc: ChildProcess;
@@ -677,6 +681,7 @@ export class Skipper {
     this.spawnEnv = init.spawnEnv;
     this.peerServers = init.peerServers;
     this.peerNames = init.peerNames;
+    this.peers = init.peers;
     this.registryServer = init.registryServer;
     this.attach(init.proc);
   }
@@ -725,7 +730,7 @@ export class Skipper {
     const baseURL = `http://127.0.0.1:${port}`;
     const metricsURL = `http://127.0.0.1:${metricsPort}`;
 
-    const { peerServers, peersCfg } = await startPeerStubs(
+    const { peerServers, peersCfg, peers } = await startPeerStubs(
       peerSpecs,
       peerPorts,
     );
@@ -772,6 +777,7 @@ export class Skipper {
       spawnEnv,
       peerServers,
       peerNames: (opts.peers ?? []).map((p) => p.name),
+      peers,
       registryServer: ws.registryServer,
       base,
       proc,
@@ -867,6 +873,11 @@ export class Skipper {
       stackWorkDir(this.stacksBaseDir, this.projectDirBase, stack),
       services,
     );
+  }
+
+  /** setPeerSnapshot changes what a peer's stub serves from the next fan-in poll on. */
+  setPeerSnapshot(name: string, snapshot: Record<string, unknown>): void {
+    this.peers[this.peerNames.indexOf(name)].snapshot = snapshot;
   }
 
   /** dropPeer makes a peer's stub drop every connection from now on (needs `healthPoll` for the fan-in to notice). */

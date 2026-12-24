@@ -217,7 +217,10 @@ Only what is specific to the roster is listed here.
   sort. The headings and rows are siblings in one flat list; a filter or a host
   choice moves the existing row nodes, so an open detail survives. Rows of an
   unselected host stay in the DOM, hidden, so a jump or deep link still finds
-  them. Behaviour: `internal/ui/UI_SPEC.md` § Grouping.
+  them. A folded group's rows leave the DOM but stay in the view's list of all
+  rows, which counts, patches and lookups read; `rosterGroupFolded` decides
+  whether a group is folded and `rosterFoldChoice` what a fold stores. A jump or
+  deep link goes through `revealRow`, which puts the row back. Behaviour: `internal/ui/UI_SPEC.md` § Grouping.
 - Re-renders on each `stacks` snapshot. A live `deploying` event refreshes only
   the affected row (an open panel survives); the next snapshot settles it.
 
@@ -263,7 +266,7 @@ A chip shows the category of the
 | `wait` | `Waiting` |
 | `ok`, `look` | `Healthy` |
 | `idle` | `Not deployed` |
-| `stale` | none, only `All` |
+| `stale` | `Last known` |
 
 `All` cuts across the categories, and so does `Has update`, which leaves out
 `stale`. The chips follow every deploy event of the local stacks. The stacks

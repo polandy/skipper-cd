@@ -79,8 +79,20 @@ App.roster = (function () {
     row.querySelector('.roster-note').innerHTML = rosterNoteHTML(entry, s.summary, s.sentence);
   }
 
+  function ownRows() {
+    return allRows.filter(function (row) {
+      return !row.classList.contains('peer-row');
+    });
+  }
+
+  function findOwnRow(name) {
+    return ownRows().find(function (row) {
+      return row.dataset.stack === name;
+    });
+  }
+
   function refreshRosterStates() {
-    rosterList.querySelectorAll('.roster-row[data-stack]:not(.peer-row)').forEach(function (row) {
+    ownRows().forEach(function (row) {
       const entry = S.rosterSnap.find(function (x) {
         return x.name === row.dataset.stack;
       });
@@ -90,6 +102,12 @@ App.roster = (function () {
 
   const SORT_KEY = 'rosterSort';
   const GROUP_KEY = 'rosterGroup';
+  const FOLDED_KEY = 'rosterFolded';
+  const UNFOLDED_KEY = 'rosterUnfolded';
+  let allRows = []; // every row node; a folded group's rows are held here, out of the page
+  const visitOpen = new Set(); // group ids a detail or a jump opened, never stored
+  const headRows = new WeakMap(); // heading → its rows
+  let jumpTarget = ''; // row key whose group the next layout opens
   const rowData = new WeakMap(); // row → {entry, host}; host '' is the own one
   const placed = new Map(); // row key → the state the row was last placed by
   // Expanded rows survive the per-poll re-render.
@@ -307,7 +325,7 @@ App.roster = (function () {
 
   function renderRoster() {
     const list = document.getElementById('roster-list');
-    const focused = focusedRowToggle(list);
+    const focused = focusedInList(list);
     list.textContent = '';
     closeAppLinkPopover();
     S.rosterSnap.forEach(function (entry) {
@@ -344,29 +362,36 @@ App.roster = (function () {
       list.appendChild(row);
     });
     renderPeerRosterRows(list);
+    allRows = Array.from(list.querySelectorAll('.roster-row'));
     // A 'stacks' snapshot lands after every run, so re-open the selection on its rebuilt row.
-    detail.reapply(VIEW, list.querySelectorAll('.roster-row'));
+    detail.reapply(VIEW, allRows);
     App.clog.reattach();
     // Grouping and order are applied at a full render, never on a health poll.
     layoutRows();
     applyHostFilter();
     refreshFilter();
-    if (focused) focusRowToggle(focused);
+    if (focused) restoreFocus(focused);
     App.stream.applyRunPhase();
     App.chrome.renderUpdateBadge();
     openPendingLink();
   }
 
-  function focusedRowToggle(list) {
+  // What a re-render has to give the focus back to: a row's toggle or a group heading.
+  function focusedInList(list) {
     const el = document.activeElement;
-    if (!list.contains(el) || !el.classList.contains('row-toggle')) return null;
+    if (!list.contains(el)) return null;
+    if (el.classList.contains('roster-group-head')) return { group: el.dataset.group };
+    if (!el.classList.contains('row-toggle')) return null;
     const row = el.closest('.roster-row');
     return { stack: row.dataset.stack, host: row.dataset.host };
   }
 
-  function focusRowToggle(at) {
+  function restoreFocus(at) {
+    if (at.group !== undefined) return focusGroupHead(at.group);
     const row = findRow(at.stack, at.host);
-    if (row) row.querySelector('.row-toggle').focus({ preventScroll: true });
+    if (!row) return;
+    if (row.isConnected) row.querySelector('.row-toggle').focus({ preventScroll: true });
+    else focusHeadOf(row);
   }
 
   // Peer rows open the same detail panel read-only.
@@ -415,19 +440,22 @@ App.roster = (function () {
   // Rebuilds only the peer rows, leaving local rows and an open local panel intact.
   function refreshPeerRosterRows() {
     const list = document.getElementById('roster-list');
-    const focused = focusedRowToggle(list);
+    const focused = focusedInList(list);
     const openRow = detail.openRow(VIEW);
     const peerOpen = !!openRow && openRow.classList.contains('peer-row');
     const keep = openRow ? Array.from(list.querySelectorAll('.roster-row'), rowKey) : null;
+    const own = ownRows();
     list.querySelectorAll('.roster-row.peer-row, .detail-panel.peer-panel').forEach(function (r) {
       r.remove();
     });
     renderPeerRosterRows(list);
-    if (peerOpen) detail.reapply(VIEW, list.querySelectorAll('.roster-row.peer-row'));
-    App.chrome.carryFlash(list.querySelectorAll('.roster-row.peer-row'));
+    const peers = Array.from(list.querySelectorAll('.roster-row.peer-row'));
+    allRows = own.concat(peers);
+    if (peerOpen) detail.reapply(VIEW, peers);
+    App.chrome.carryFlash(peers);
     App.clog.reattach();
     layoutRows(keep);
-    if (focused) focusRowToggle(focused);
+    if (focused) restoreFocus(focused);
     openPendingLink();
   }
 
@@ -436,24 +464,58 @@ App.roster = (function () {
     return d.host + '/' + d.entry.name;
   }
 
-  // Takes the headings out and returns each row with the panels trailing it.
+  // Takes the headings out and returns each row, folded ones too, with the panels trailing it.
   function takeRowBlocks() {
-    const blocks = new Map();
+    const blocks = new Map(
+      allRows.map(function (row) {
+        return [row, [row]];
+      }),
+    );
     let block = null;
     Array.from(rosterList.children).forEach(function (el) {
       if (el.classList.contains('roster-group-head')) {
         el.remove();
         block = null;
-      } else if (el.classList.contains('roster-row')) blocks.set(el, (block = [el]));
+      } else if (el.classList.contains('roster-row')) block = blocks.get(el) || null;
       else if (block) block.push(el);
     });
     return blocks;
   }
 
-  function groupHead(group) {
+  function groupHead(group, folded) {
     const t = document.createElement('template');
-    t.innerHTML = rosterGroupHeadHTML(group);
-    return t.content.firstChild;
+    t.innerHTML = rosterGroupHeadHTML(group, folded, narrowing());
+    const head = t.content.firstChild;
+    headRows.set(
+      head,
+      group.rows.map((r) => r.row),
+    );
+    return head;
+  }
+
+  // While a text or a chip narrows the list, no group is folded.
+  function narrowing() {
+    return rosterFilter.value.trim() !== '' || rosterChip !== 'all';
+  }
+
+  function groupId(key) {
+    return rosterGroup.value + ':' + key;
+  }
+
+  // Marks the group of the open detail or of a jump's target as opened for this visit.
+  function isGroupFolded(group, openRow) {
+    const id = groupId(group.key);
+    const targeted = group.rows.some(function (r) {
+      return r.row === openRow || r.key === jumpTarget;
+    });
+    if (targeted) visitOpen.add(id);
+    return rosterGroupFolded(
+      rosterGroup.value,
+      group.key,
+      store.get(FOLDED_KEY),
+      store.get(UNFOLDED_KEY),
+      narrowing() || visitOpen.has(id),
+    );
   }
 
   function groupsByHost() {
@@ -462,12 +524,16 @@ App.roster = (function () {
 
   // Puts the rows under their headings; keep is the order to hold while a detail is open.
   function layoutRows(keep) {
+    // Read before the headings and folded rows leave the page.
+    const active = document.activeElement;
+    const held = focusedInList(rosterList);
+    const heldRow = rosterList.contains(active) ? active.closest('.roster-row') : null;
     const blocks = takeRowBlocks();
     const rows = Array.from(blocks.keys(), function (row) {
       const d = rowData.get(row);
       const key = rowKey(row);
-      const held = keep && rosterGroup.value === 'state' && placed.get(key);
-      const state = held || stateFor(d.entry, d.host);
+      const keptState = keep && rosterGroup.value === 'state' && placed.get(key);
+      const state = keptState || stateFor(d.entry, d.host);
       placed.set(key, state);
       return { host: d.host || S.selfHost, self: !d.host, entry: d.entry, state, row, key };
     });
@@ -487,14 +553,78 @@ App.roster = (function () {
     const groups = rows.length
       ? rosterGroups(rows, rosterGroup.value, rosterSort.value, hosts)
       : [];
+    const openRow = detail.openRow(VIEW);
+    const away = [];
     groups.forEach(function (g) {
       if (keep) g.rows.sort((a, b) => at(a) - at(b));
-      if (g.title) order.push(groupHead(g));
-      g.rows.forEach((r) => take(r.row, false));
+      const folded = !!g.title && isGroupFolded(g, openRow);
+      if (g.title) order.push(groupHead(g, folded));
+      g.rows.forEach(function (r) {
+        if (r.key === jumpTarget) jumpTarget = '';
+        if (!folded) return take(r.row, false);
+        r.row.classList.remove('host-hidden');
+        away.push.apply(away, blocks.get(r.row));
+        blocks.delete(r.row);
+      });
     });
     // What no group took belongs to an unselected host.
     Array.from(blocks.keys()).forEach((row) => take(row, true));
+    // A hook log trailing a row goes with its group.
+    if (away.some((el) => el.classList.contains('clog-panel'))) App.clog.close();
+    away.forEach((el) => el.remove());
     placeNodes(order);
+    if (held && held.group !== undefined) focusGroupHead(held.group);
+    else if (heldRow && !heldRow.isConnected) focusHeadOf(heldRow);
+    App.stream.applyRunPhase(); // a row back from a folded group lacks its running phase
+  }
+
+  function focusGroupHead(key) {
+    const head = Array.from(rosterList.querySelectorAll('.roster-group-head')).find(
+      (el) => el.dataset.group === key,
+    );
+    // A group that lost its last row has no heading left.
+    if (head) head.focus({ preventScroll: true });
+    else focusChosenChip();
+  }
+
+  function focusHeadOf(row) {
+    const head = Array.from(rosterList.querySelectorAll('.roster-group-head')).find((el) =>
+      headRows.get(el).includes(row),
+    );
+    if (head) head.focus({ preventScroll: true });
+  }
+
+  // Opens the group of a jump's or deep link's row and returns that row.
+  function revealRow(stack, host) {
+    const row = findRow(stack, host);
+    if (row && !row.isConnected) {
+      jumpTarget = rowKey(row);
+      layoutRows();
+      refreshFilter();
+    }
+    return row;
+  }
+
+  function toggleGroup(head) {
+    if (narrowing()) return;
+    const key = head.dataset.group;
+    const fold = head.getAttribute('aria-expanded') === 'true';
+    if (fold) {
+      const open = detail.openRow(VIEW);
+      if (open && headRows.get(head).indexOf(open) !== -1) detail.close(VIEW);
+      visitOpen.delete(groupId(key));
+    }
+    const choice = rosterFoldChoice(
+      rosterGroup.value,
+      key,
+      fold,
+      store.get(FOLDED_KEY),
+      store.get(UNFOLDED_KEY),
+    );
+    store.set(choice.storeKey, choice.value);
+    layoutRows();
+    refreshFilter();
+    focusGroupHead(key);
   }
 
   // Moves only what is out of place, so focus and scroll survive.
@@ -563,7 +693,7 @@ App.roster = (function () {
       }
     }
     refreshRosterStates();
-    rosterList.querySelectorAll('.roster-row[data-stack]:not(.peer-row)').forEach(function (row) {
+    ownRows().forEach(function (row) {
       if (row.classList.contains('disabled')) return;
       const h = S.healthSnap[row.dataset.stack];
       const verCell = row.querySelector('.col-version');
@@ -788,14 +918,14 @@ App.roster = (function () {
   }
 
   function showDetail(stack, host, tab) {
-    const row = findRow(stack, host);
+    const row = revealRow(stack, host);
     if (!row || detail.isOpen(VIEW, row, tab)) return;
     detail.show(VIEW, row, DETAIL_TAB.overview, { tab: tab });
   }
 
   function findRow(stack, host) {
     const want = host || S.selfHost;
-    return Array.prototype.find.call(rosterList.querySelectorAll('.roster-row'), function (r) {
+    return allRows.find(function (r) {
       return r.dataset.stack === stack && (r.dataset.host || S.selfHost) === want;
     });
   }
@@ -831,7 +961,7 @@ App.roster = (function () {
   function openPendingLink() {
     if (!pendingLink) return;
     const link = pendingLink;
-    const row = findRow(link.stack, link.host);
+    const row = revealRow(link.stack, link.host);
     if (!row) return;
     pendingLink = null;
     showDetail(link.stack, link.host, link.tab || undefined);
@@ -841,9 +971,9 @@ App.roster = (function () {
 
   // Skips rows a host filter hides or a lost host left behind, so the badge and chip promise the same.
   function countRosterUpdates() {
-    return rosterList.querySelectorAll(
-      '.roster-row[data-updates="1"]:not(.host-hidden):not(.peer-stale)',
-    ).length;
+    return allRows.filter(function (row) {
+      return row.matches('[data-updates="1"]:not(.host-hidden):not(.peer-stale)');
+    }).length;
   }
 
   function rowItem(row, q) {
@@ -885,43 +1015,39 @@ App.roster = (function () {
     // A choice of the viewer groups anew; a data refresh leaves every row where it is.
     if (!keepOpenRow) layoutRows();
     const items = [];
-    const heads = [];
-    let shown = 0,
-      rows = 0,
-      visible = false;
-    const kids = rosterList.children;
-    for (let i = 0; i < kids.length; i++) {
-      const el = kids[i];
-      if (el.classList.contains('roster-group-head')) {
-        heads.push({ el: el, shown: 0 });
-        continue;
+    const seen = new Set();
+    let shown = 0;
+    allRows.forEach(function (row) {
+      const item = rowItem(row, q);
+      const visible = (item.found && rosterChipMatches(rosterChip, item)) || row === linger;
+      row.classList.toggle('filtered-out', !visible);
+      if (row.classList.contains('host-hidden')) return;
+      items.push(item);
+      if (visible) {
+        shown++;
+        seen.add(row);
       }
-      if (el.dataset && el.dataset.testid === 'roster-row') {
-        rows++;
-        const item = rowItem(el, q);
-        const match = item.found && rosterChipMatches(rosterChip, item);
-        visible = match || el === linger;
-        if (!el.classList.contains('host-hidden')) {
-          items.push(item);
-          if (visible) {
-            shown++;
-            if (heads.length) heads[heads.length - 1].shown++;
-          }
-        }
-      }
-      // A trailing history panel shares its row's visibility.
-      el.classList.toggle('filtered-out', !visible);
-    }
+    });
+    // A trailing panel shares its row's visibility.
+    let owner = null;
+    Array.from(rosterList.children).forEach(function (el) {
+      if (el.classList.contains('roster-row')) owner = el;
+      else if (el.classList.contains('roster-group-head')) owner = null;
+      else if (owner) el.classList.toggle('filtered-out', owner.classList.contains('filtered-out'));
+    });
     shownOpenKey = openRow && !openRow.classList.contains('filtered-out') ? openKey : '';
     if (!keepOpenRow) renderOrphans();
     orphansEl.classList.toggle('filtered-out', rosterChip !== 'all');
     const total = items.length;
-    const narrowing = q.length > 0 || rosterChip !== 'all';
-    heads.forEach(function (h) {
-      h.el.querySelector('.roster-group-count').textContent = h.shown;
-      h.el.classList.toggle('filtered-out', narrowing && !h.shown);
+    const narrowed = narrowing();
+    rosterList.querySelectorAll('.roster-group-head').forEach(function (head) {
+      const count = headRows.get(head).filter(function (row) {
+        return seen.has(row);
+      }).length;
+      head.querySelector('.roster-group-count').textContent = count;
+      head.classList.toggle('filtered-out', narrowed && !count);
     });
-    rosterFilterCount.textContent = narrowing ? rosterCountLine(shown, total) : '';
+    rosterFilterCount.textContent = narrowed ? rosterCountLine(shown, total) : '';
     // An orphan the text finds is on screen, so the list is not without a match.
     const orphanHit =
       rosterChip === 'all' &&
@@ -929,14 +1055,14 @@ App.roster = (function () {
       S.orphansSnap.some(function (o) {
         return orphanMatchesQuery(o, q);
       });
-    const none = narrowing && total > 0 && shown === 0 && !orphanHit;
+    const none = narrowed && total > 0 && shown === 0 && !orphanHit;
     rosterFilterEmpty.hidden = !none;
     if (none) {
       const words = rosterNoMatch(text);
       rosterFilterEmpty.innerHTML = emptyHTML('filtered', words.text, words.sub, words.action);
     }
-    rosterBar.hidden = !rows;
-    renderChips(rows ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '');
+    rosterBar.hidden = !allRows.length;
+    renderChips(allRows.length ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '');
     App.chrome.renderUpdateBadge();
     detail.relayout();
   }
@@ -1032,9 +1158,7 @@ App.roster = (function () {
 
   // Live in-flight → settled update of one row; keeps an open history panel alive.
   function refreshRosterRow(name) {
-    const row = rosterList.querySelector(
-      `.roster-row[data-stack="${window.CSS && CSS.escape ? CSS.escape(name) : name}"]:not(.peer-row)`,
-    );
+    const row = findOwnRow(name);
     if (!row) return;
     const entry = S.rosterSnap.find(function (x) {
       return x.name === name;
@@ -1107,6 +1231,11 @@ App.roster = (function () {
     const clogB = e.target.closest('.clog-btn');
     if (clogB) {
       App.clog.toggle(clogB);
+      return;
+    }
+    const head = e.target.closest('.roster-group-head');
+    if (head) {
+      toggleGroup(head);
       return;
     }
     const row = e.target.closest('.roster-row');
@@ -1220,6 +1349,8 @@ App.roster = (function () {
     showDetail,
     syncDeepLink,
     followDeepLink,
+    revealRow,
+    allRows: () => allRows,
     updateAppLinks,
     updateRosterHealth,
     refreshRosterStates,
