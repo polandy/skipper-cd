@@ -4430,11 +4430,46 @@ describe('gitRunningFact', () => {
     );
   });
 
-  test('stopped', () => {
+  test('stopped: no version and no count is claimed as running', () => {
     assert.deepStrictEqual(
       fact(base, { health: { status: 'stopped', services: [app] } }),
-      want('same', 'ok', 'Nothing runs, so nothing is compared.'),
+      want('same', 'ok', 'Nothing runs, so nothing is compared.', {
+        runs: { version: '', more: 0, note: 'nothing' },
+      }),
     );
+  });
+
+  test('a resting on-demand stack counts as running', () => {
+    const health = { status: 'stopped', services: [{ ...app, on_demand: true }] };
+    assert.deepStrictEqual(fact(base, { health }).runs, runs());
+  });
+
+  for (const [name, ref, shown] of [
+    ['tagged', 'ghcr.io/x/app:1.22.2', '1.22.2'],
+    ['untagged', 'ghcr.io/x/app', 'ghcr.io/x/app'],
+  ]) {
+    test(`a build deviation on a ${name} image: Git asks for no image ID`, () => {
+      const deviation = {
+        items: [{ ...item('app', 'build'), deployed: `${ref}, build 0123456789ab` }],
+      };
+      assert.equal(fact({ ...base, deviation }).git.version, shown);
+    });
+  }
+
+  test('a lost host with a deviation says what the host reported', () => {
+    assert.deepStrictEqual(
+      fact({ ...base, deviation: { items: [item('app')] } }, { hostLost: true }),
+      want('last known', 'muted', 'This is what its host reported last.', {
+        git: git({ version: '1.22.2' }),
+        runs: runs({ note: '1 of 1 changed on the host' }),
+        canDiff: true,
+      }),
+    );
+  });
+
+  test('a parked stack with a deviation has nothing to apply', () => {
+    const entry = { ...base, disabled: true, deviation: { items: [item('app')] } };
+    assert.equal(fact(entry).hint, 'Nothing is asked for, nothing runs.');
   });
 
   test('last known', () => {

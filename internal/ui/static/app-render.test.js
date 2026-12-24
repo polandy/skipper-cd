@@ -2716,7 +2716,7 @@ describe('gitRunningFactHTML', () => {
         row(
           'Runs',
           chip('running', '1.22.3') +
-            '<span class="gr-note" title="1 container">1 container</span>',
+            '<span class="gr-note" data-taptip title="1 container">1 container</span>',
         ) +
         '<div class="gr-next" data-testid="git-running-next"><span class="gr-hint">Nothing differs.</span></div>' +
         '</div>',
@@ -2745,9 +2745,12 @@ describe('gitRunningFactHTML', () => {
     );
     assert.match(
       html,
-      /Git asks for<\/span><span class="gr-value"><span class="gr-note" title="nothing: parked in Git">/,
+      /Git asks for<\/span><span class="gr-value"><span class="gr-note" data-taptip title="nothing: parked in Git">/,
     );
-    assert.match(html, /Runs<\/span><span class="gr-value"><span class="gr-note" title="nothing">/);
+    assert.match(
+      html,
+      /Runs<\/span><span class="gr-value"><span class="gr-note" data-taptip title="nothing">/,
+    );
     assert.doesNotMatch(html, /tag-delta|aaaaaaa/);
   });
 
