@@ -195,6 +195,9 @@ binary):
 - **Folded Stacks group.** `Parked or not deployed yet` starts folded, so a mask
   that looks at parked rows sets `seedParkedOpen: true` (stores `rosterUnfolded`,
   only when the key is missing).
+- **Start view.** A fresh browser opens on Now, so the fixture seeds
+  `localStorage.activeView` with the option `startView` (default `deploys`),
+  only when the key is missing; `startView: null` seeds nothing.
 - **Failure attachments.** A failed test attaches the instance's stdout/stderr
   (`skipper-output`) *and* the UI's own diagnostics (`ui-notes`, read from
   `window.__uiNotes`). Both are collected **after** the test finishes, never
@@ -2673,6 +2676,36 @@ peer cases take their own. Behaviour-only (no snapshot).
   four. At 1280×900 the side column sticks below the top inset, ends above the
   bottom one and stays left of the right one.
 
+### 4.64 UI — Maske BK: the Now view
+
+`ubk-now.spec.ts` sets `startView: null`, so every case starts from the app's own default.
+
+- **UBK1 — A fresh browser opens on Now.** Given no stored view and one healthy stack, the Now view is active, titled `Now`, and reads `Your stack is healthy` with its sub line; no group, no deploy table, no options button.
+- **UBK2 — A stored view wins over the default.** A stored `stacks` opens Stacks; a stored value that is no view id opens Now.
+- **UBK3 — A stack deep link opens Stacks.** `#stacks/web` in a fresh browser opens Stacks with that detail.
+- **UBK4 — Loading before the first snapshot.** With the stream unanswered the page reads `Loading the state of your stacks…` and has no headline.
+- **UBK5 — A failing first connection shows the load error.** With the stream aborted the load error is visible and the Now view is empty.
+- **UBK6 — A lost connection dates the page.** After skipper stops the headline stays and the sub line ends `as of <HH:MM>`.
+- **UBK7 — No DOM writes while another view is up.** A health change seen in Stacks leaves the hidden headline as it was; switching to Now renders it.
+- **UBK8 — An orphan entry leads to the unfolded group.** An orphaned project is under Worth a look; a tap shows Stacks with the folded orphan group unfolded and in view.
+- **UBK9 — An unhealthy stack is under Needs you.** Headline `1 stack needs you`, one entry with the word `not healthy` and its sentence.
+- **UBK10 — A tap on an entry opens that stack.** Stacks is active, that detail is open and the hash names it.
+- **UBK11 — Focus survives a re-render.** A focused entry stays focused when another stack turns unhealthy.
+- **UBK12 — The headline follows live.** The stack turns healthy: `All 2 stacks are healthy`, no group.
+- **UBK13 — A paused stack with a waiting change is under Waiting.** Headline `Nothing is broken, 1 stack waits`; the entry reads `paused`.
+- **UBK14 — A running deploy is in the headline.** While `up` is held: `Nothing is broken, a deploy is running`.
+- **UBK15 — A differing healthy stack is Worth a look.** With `deviation` set on the roster entry in the page it is listed there, and the Now tab shows no count.
+- **UBK16 — The hosts card names every host.** Three hosts, one never reached (`not reachable`); **Open the full list** switches to Stacks.
+- **UBK17 — A tap on a peer's entry opens that host's stack.** The hash names host and stack and the detail is open.
+- **UBK18 — The Hosts drawer does not filter the page.** With a peer deselected its entry and all host lines stay.
+- **UBK19 — No stack: the empty state.** `skipper runs, but it has no stack yet`, no headline, no hosts card.
+- **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport.
+- **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
+- **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle, and no search row.
+- **UBK23 — The four view buttons fit the header.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
+- **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
+- **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
+
 ## 5. Visual snapshot strategy
 
 Snapshots are Playwright `toHaveScreenshot` baselines, deliberately scoped to a
@@ -3535,6 +3568,31 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBJ23** | a jump that lifts the host filter unfolds the group of its target | `ubj-stack-groups.spec.ts` |
 | **UBJ24** | folding a group closes the hook log opened from its row | `ubj-stack-groups.spec.ts` |
 | **UBJ25** | a focused heading whose group empties hands the focus to the chosen chip | `ubj-stack-groups.spec.ts` |
+| **UBK1** | a fresh browser opens on Now | `ubk-now.spec.ts` |
+| **UBK2** | a stored view wins over the default | `ubk-now.spec.ts` |
+| **UBK3** | a stack deep link opens Stacks | `ubk-now.spec.ts` |
+| **UBK4** | loading before the first snapshot | `ubk-now.spec.ts` |
+| **UBK5** | a failing first connection shows the load error | `ubk-now.spec.ts` |
+| **UBK6** | a lost connection dates the page | `ubk-now.spec.ts` |
+| **UBK7** | no DOM writes while another view is up | `ubk-now.spec.ts` |
+| **UBK8** | an orphan entry leads to the unfolded group | `ubk-now.spec.ts` |
+| **UBK9** | an unhealthy stack is under Needs you | `ubk-now.spec.ts` |
+| **UBK10** | a tap on an entry opens that stack | `ubk-now.spec.ts` |
+| **UBK11** | focus survives a re-render | `ubk-now.spec.ts` |
+| **UBK12** | the headline follows live | `ubk-now.spec.ts` |
+| **UBK13** | a paused stack with a waiting change is under Waiting | `ubk-now.spec.ts` |
+| **UBK14** | a running deploy is in the headline | `ubk-now.spec.ts` |
+| **UBK15** | a differing healthy stack is Worth a look | `ubk-now.spec.ts` |
+| **UBK16** | the hosts card names every host | `ubk-now.spec.ts` |
+| **UBK17** | a tap on a peer's entry opens that host's stack | `ubk-now.spec.ts` |
+| **UBK18** | the Hosts drawer does not filter the page | `ubk-now.spec.ts` |
+| **UBK19** | no stack: the empty state | `ubk-now.spec.ts` |
+| **UBK20** | nothing scrolls sideways | `ubk-now.spec.ts` |
+| **UBK21** | a tap opens a stack the Hosts drawer hides | `ubk-now.spec.ts` |
+| **UBK22** | the light theme toggle stays in reach on a phone | `ubk-now.spec.ts` |
+| **UBK23** | the four view buttons fit the header at every width | `ubk-now.spec.ts` |
+| **UBK24** | the desktop options popover on Now holds only the palette | `ubk-now.spec.ts` |
+| **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
 
 ### 6.3 Known gaps
 

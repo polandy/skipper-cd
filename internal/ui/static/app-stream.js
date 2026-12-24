@@ -196,9 +196,9 @@ App.stream = (function () {
     offlineNotice = createLoadError(STREAM_OFFLINE_MSG, function () {
       resumeStreams();
     });
-    // Beside the skeleton, never inside: it is aria-hidden, and a focusable button there is keyboard-reachable but absent from the accessibility tree.
+    // Under the title, where every view shows it; never inside the aria-hidden skeleton, which would hide its button from assistive tech.
     loadingState.style.display = 'none';
-    loadingState.parentElement.insertBefore(offlineNotice, loadingState.nextSibling);
+    document.getElementById('view-title').after(offlineNotice);
   }
 
   function clearOfflineNotice() {
@@ -234,9 +234,18 @@ App.stream = (function () {
       connText.textContent = 'connected';
       connDot.parentElement.dataset.state = 'connected';
       connDot.parentElement.title = 'connected';
+      App.now.render();
     };
 
-    es.addEventListener('deploy', function (e) {
+    function on(name, handle) {
+      es.addEventListener(name, function (e) {
+        S.lastStreamAt = Date.now();
+        handle(e);
+        App.now.render();
+      });
+    }
+
+    on('deploy', function (e) {
       const evt = JSON.parse(e.data);
       if (evt.id > lastEventId) lastEventId = evt.id;
       handleEvent(evt, false);
@@ -248,7 +257,7 @@ App.stream = (function () {
     });
 
     // End-of-replay marker (T4.17): if the replay was empty this reveals the genuine-empty state (settleInitialState is one-shot).
-    es.addEventListener('synced', function () {
+    on('synced', function () {
       settleInitialState();
     });
 
@@ -265,7 +274,7 @@ App.stream = (function () {
       'orphans',
       'peers',
     ].forEach(function (name) {
-      es.addEventListener(name, function (e) {
+      on(name, function (e) {
         applyState(name, JSON.parse(e.data));
       });
     });
@@ -279,6 +288,7 @@ App.stream = (function () {
       connDot.parentElement.title = 'reconnecting';
       // CLOSED: the browser gave up, so schedule our own reconnect; CONNECTING: it is retrying, let onopen recover.
       if (es.readyState === EventSource.CLOSED) eventsReconnect.schedule();
+      App.now.render();
     };
   }
 
@@ -286,6 +296,14 @@ App.stream = (function () {
 
   function streamIsOpen(src) {
     return src !== null && src.readyState === EventSource.OPEN;
+  }
+
+  function isOpen() {
+    return streamIsOpen(eventsSource);
+  }
+
+  function offlineNoticeShown() {
+    return offlineNotice !== null;
   }
 
   function resumeStreams() {
@@ -300,7 +318,15 @@ App.stream = (function () {
     window.addEventListener('online', resumeStreams);
   }
 
-  return { init, connect, streamIsOpen, applyRunPhase, clearOfflineNotice };
+  return {
+    init,
+    connect,
+    isOpen,
+    offlineNoticeShown,
+    streamIsOpen,
+    applyRunPhase,
+    clearOfflineNotice,
+  };
 })();
 
 // Bootstrap: each init() registers document-level listeners, so this order decides who sees a key first.
@@ -316,6 +342,7 @@ App.stream = (function () {
   autosync.init();
   hosts.init();
   logs.init();
+  App.now.init();
   stream.init();
   logs.renderLogQuickChips(); // paint the persisted filter before the first lines land
   logs.applyFollow();
