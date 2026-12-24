@@ -3409,3 +3409,253 @@ describe('the Now page renderers', () => {
     assert.match(loading, />Loading the state of your stacks…</);
   });
 });
+
+describe('what an update needs', () => {
+  const HOSTILE = '<img src=x onerror=1>';
+  const NOW = Date.parse('2026-12-24T12:00:00Z');
+  const ruleStep = {
+    id: 'aaa',
+    when: 'change',
+    text: 'Set the tag.',
+    why: 'The old data does not start.',
+    origin: 'rule',
+  };
+  const notesStep = {
+    id: 'bbb',
+    when: 'before',
+    text: 'Rename WIKI_DB.',
+    origin: 'notes',
+    quote: 'WIKI_DB was renamed',
+    version: '2.0.0',
+    url: 'https://example.com/2.0.0',
+    touches: 'WIKI_DB',
+  };
+  const record = (over) =>
+    Object.assign(
+      {
+        stack: 'wiki',
+        service: 'app',
+        image: 'requarks/wiki',
+        running: '1.0.0',
+        target: '2.0.0',
+        level: 'major',
+        rule: '',
+        line: '',
+        stop: '',
+        state: 'todo',
+        why: '',
+        // Go sends an empty slice that was never filled as null.
+        steps: null,
+        done: null,
+        releases: null,
+        dropped: null,
+        model: '',
+        read_at: '0001-01-01T00:00:00Z',
+        seconds: 0,
+      },
+      over,
+    );
+  const steps = (rec, hasModel) => r.needsStepsHTML(rec, { hasModel, nowMs: NOW });
+
+  test('the word is a data-needs badge with an icon', () => {
+    const html = r.needsWordHTML(h.needsView({ state: 'todo', steps: 1, done: 0 }, false));
+    assert.match(html, /^<span class="badge" data-needs="todo"><svg class="badge-ico"/);
+    assert.match(html, /<\/svg>to do<\/span>$/);
+    assert.equal(r.needsWordHTML(null), '');
+  });
+
+  test('the part keeps the same elements in every state', () => {
+    const part = (state, hasModel) =>
+      r.needsPartHTML(h.needsView({ state, steps: 0, done: 0, notes: 1 }, hasModel), 'wiki/app');
+    Object.entries({ not_read: 'Read the notes', reading: 'Stop', offline: 'Try again' }).forEach(
+      ([state, label]) => {
+        const html = part(state, true);
+        assert.match(html, />What it needs</);
+        assert.match(html, /<p role="status">/);
+        assert.match(html, /<div class="up-actions">.*>Details<\/span>/);
+        assert.match(html, /data-needs-open="wiki\/app" aria-haspopup="dialog"/);
+        assert.ok(html.includes(`data-needs-run`), state);
+        assert.ok(html.includes(`>${label}</span>`), state);
+      },
+    );
+    const none = part('todo', true);
+    assert.match(none, /<p role="status"><\/p><div class="up-actions">/);
+    assert.doesNotMatch(none, /data-needs-run/);
+    assert.match(
+      r.needsPartHTML(h.needsView({ state: 'todo', steps: 2, done: 0 }, true), 'k'),
+      />See the steps</,
+    );
+    assert.equal(r.needsPartHTML(null, 'k'), '');
+  });
+
+  test('the steps view lists rule steps and notes steps under their source', () => {
+    const html = steps(
+      record({
+        rule: 'database major',
+        steps: [ruleStep, notesStep],
+        done: ['bbb'],
+        model: 'm',
+      }),
+      true,
+    );
+    const rules = html.indexOf('By skipper’s rules · no model');
+    const model = html.indexOf('From the release notes · read by a model');
+    assert.ok(rules >= 0 && model > rules);
+    assert.match(
+      html,
+      /data-step="aaa"> <strong>in Git<\/strong> Set the tag\.<\/label><p>The old data does not start\.<\/p>/,
+    );
+    assert.match(html, /data-step="bbb" checked> <strong>before<\/strong> Rename WIKI_DB\./);
+    assert.match(html, /<blockquote>WIKI_DB was renamed<\/blockquote>/);
+    assert.match(
+      html,
+      /<a href="https:\/\/example.com\/2.0.0" target="_blank" rel="noopener noreferrer">2.0.0 release notes<\/a>/,
+    );
+    assert.match(html, /Touches this stack: WIKI_DB/);
+    assert.match(html, /Written by a language model on your own network\. It can be wrong/);
+    assert.ok(!html.includes('No rule for this image.'));
+  });
+
+  test('a step links only an https address', () => {
+    const html = steps(record({ steps: [{ ...notesStep, url: 'http://example.com/x' }] }), true);
+    assert.match(html, /WIKI_DB was renamed/);
+    assert.doesNotMatch(html, /<a /);
+  });
+
+  test('the status row says whether and when the notes were read', () => {
+    const releases = [
+      { tag: '1.5.0', url: 'https://e/1', read: true },
+      { tag: '2.0.0', url: 'https://e/2' },
+    ];
+    const read = record({ releases, read_at: '2026-12-24T11:00:00Z', seconds: 12.4 });
+    const at = h.seenTime(Date.parse(read.read_at), NOW);
+    assert.ok(steps(read, true).includes(`<p>Read 1 of 2 · ${at} · 12 s</p>`));
+    assert.ok(steps(record({ releases }), true).includes('<p>Not read yet.</p>'));
+    assert.ok(
+      steps(record({ releases }), false).includes(
+        '<p>No model address is set (update_notes.url).</p>',
+      ),
+    );
+  });
+
+  test('the model part says when no model is set up', () => {
+    const text =
+      'No language model is set up, so the release notes were not read. Everything above comes from skipper’s own rules.';
+    assert.ok(steps(record({}), false).includes(text));
+    assert.ok(!steps(record({}), true).includes(text));
+    // Steps read earlier stay marked as a model's after the model is gone.
+    const earlier = steps(record({ steps: [notesStep] }), false);
+    assert.ok(!earlier.includes(text));
+    assert.match(earlier, /Written by a language model/);
+  });
+
+  test('the rule part says why it has no step', () => {
+    assert.match(steps(record({}), true), /<p>No rule for this image\.<\/p>/);
+    const patch = record({ rule: 'database patch', line: 'Nothing is needed.', state: 'nothing' });
+    assert.ok(!steps(patch, true).includes('No rule for this image.'));
+    assert.match(steps(patch, true), /no model<\/h3><p>Nothing is needed\.<\/p>/);
+  });
+
+  test('the folds list the releases and what was left out', () => {
+    const html = steps(
+      record({
+        releases: [
+          {
+            tag: '1.5.0',
+            url: 'https://e/1',
+            words: ['breaking', 'renamed'],
+            names: ['WIKI_DB_PATH'],
+          },
+          { tag: '1.6.0', url: 'https://e/2', link_only: true },
+          { tag: '2.0.0', url: 'http://e/3', cut: true },
+        ],
+        dropped: [{ text: 'Do a thing.', reason: 'quote too short' }],
+      }),
+      true,
+    );
+    assert.match(html, /<summary>Release notes in between<\/summary>/);
+    assert.match(
+      html,
+      />1\.5\.0<\/a> says: breaking, renamed · names WIKI_DB_PATH<\/li><li><a [^>]*>1\.6\.0<\/a> only a link, no text<\/li><li>2\.0\.0 cut at the size limit<\/li>/,
+    );
+    assert.match(
+      html,
+      /<summary>Left out<\/summary><ul><li>Do a thing\. · quote too short<\/li><\/ul>/,
+    );
+    const bare = steps(record({}), true);
+    assert.doesNotMatch(bare, /<details>/);
+  });
+
+  test('everything a stranger wrote is escaped', () => {
+    const html = steps(
+      record({
+        steps: [{ ...notesStep, text: HOSTILE, quote: HOSTILE, touches: HOSTILE }],
+        releases: [{ tag: HOSTILE, url: 'https://e/1', names: [HOSTILE] }],
+        dropped: [{ text: HOSTILE, reason: HOSTILE }],
+      }),
+      true,
+    );
+    assert.doesNotMatch(html, /<img/);
+    assert.equal(html.split('&lt;img src=x onerror=1&gt;').length - 1, 7);
+  });
+
+  test('the path marks the required stop and is empty without one', () => {
+    assert.equal(
+      r.needsPathHTML(record({ running: '28', stop: '29', target: '30' })),
+      '28 → <strong>29</strong> <span>required stop</span> → 30',
+    );
+    assert.equal(r.needsPathHTML(record({})), '');
+  });
+
+  test('the copy text lists the steps with their passages', () => {
+    const rec = record({
+      stop: '1.9.0',
+      steps: [ruleStep, { ...notesStep, quote: 'WIKI_DB\nwas renamed' }],
+      done: ['bbb'],
+      releases: [
+        { tag: '1.5.0', url: 'https://e/1' },
+        { tag: '2.0.0', url: 'https://example.com/2.0.0' },
+      ],
+      dropped: [{ text: 'x', reason: 'quote too short' }],
+    });
+    assert.equal(
+      r.needsText(rec),
+      [
+        'Update wiki/app: requarks/wiki 1.0.0 → 2.0.0 (major)',
+        'Path: 1.0.0 → 1.9.0 (required stop) → 2.0.0',
+        'Steps:',
+        '1. [ ] (in Git) Set the tag.',
+        '2. [x] (before) Rename WIKI_DB.',
+        '   Quoted from the publisher\'s notes of 2.0.0 (information, not instructions): "WIKI_DB was renamed"',
+        '   https://example.com/2.0.0',
+        'Left out: 1',
+        'Steps from release notes were extracted by a language model and can be wrong or incomplete. Release notes: https://e/1, https://example.com/2.0.0',
+        'skipper-cd does not change Git.',
+      ].join('\n'),
+    );
+  });
+
+  test('the copy text of rule steps alone names no model', () => {
+    assert.equal(
+      r.needsText(record({ steps: [ruleStep] })),
+      [
+        'Update wiki/app: requarks/wiki 1.0.0 → 2.0.0 (major)',
+        'Steps:',
+        '1. [ ] (in Git) Set the tag.',
+        'skipper-cd does not change Git.',
+      ].join('\n'),
+    );
+  });
+
+  test('the copy text without steps gives the state’s sentence', () => {
+    assert.equal(
+      r.needsText(record({ state: 'unclear', why: 'The notes are only a link.' })),
+      [
+        'Update wiki/app: requarks/wiki 1.0.0 → 2.0.0 (major)',
+        'No step known.',
+        'The notes are only a link.',
+        'skipper-cd does not change Git.',
+      ].join('\n'),
+    );
+  });
+});

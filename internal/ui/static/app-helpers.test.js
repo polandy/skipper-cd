@@ -5881,3 +5881,127 @@ test('samePeersView: the first snapshot and the loss of peers are changes', () =
   assert.equal(h.samePeersView(snap, null), false);
   assert.equal(h.samePeersView(null, null), true);
 });
+
+describe('needsView', () => {
+  const line = (over) =>
+    Object.assign({ state: 'not_read', steps: 0, done: 0, notes: 3, flagged: 0 }, over);
+  const view = (over, hasModel) => h.needsView(line(over), hasModel);
+
+  test('is null without a line or with a state this build does not know', () => {
+    assert.equal(h.needsView(undefined, true), null);
+    assert.equal(view({ state: 'from_the_future' }, true), null);
+    assert.equal(view({ state: 'constructor' }, true), null);
+  });
+
+  test('has the display word of each state', () => {
+    const words = {
+      not_read: 'not read',
+      reading: 'reading…',
+      nothing: 'nothing to do',
+      todo: 'to do',
+      unclear: 'unclear',
+      no_notes: 'no notes',
+      offline: 'reader offline',
+    };
+    Object.entries(words).forEach(([state, word]) => {
+      assert.equal(view({ state }).word, word);
+      assert.equal(view({ state }).state, state);
+    });
+  });
+
+  test('says who the statement is by', () => {
+    assert.equal(view({ rule: 'database major' }).by, 'by skipper’s rules');
+    assert.equal(
+      view({ rule: 'database major', by_model: true }).by,
+      'rules + read by a model · may be wrong',
+    );
+    assert.equal(view({ by_model: true }).by, 'read by a model · may be wrong');
+    assert.equal(view({}).by, 'no model involved');
+    assert.equal(view({ state: 'reading', rule: 'x' }).by, 'a model is reading the notes');
+  });
+
+  test('says that a reading can be left', () => {
+    assert.equal(
+      view({ state: 'reading', text: 'x' }).sentence,
+      'Reading the release notes. You can leave; the result is kept.',
+    );
+  });
+
+  test('counts the steps to do and the ticked ones', () => {
+    const todo = { state: 'todo', by_model: true };
+    assert.equal(view({ ...todo, steps: 3, done: 1 }).sentence, '3 steps to do. 1 of 3 ticked.');
+    assert.equal(view({ ...todo, steps: 1 }).sentence, '1 step to do. 0 of 1 ticked.');
+    assert.equal(
+      view({ state: 'todo', text: 'A database major.', steps: 4, done: 4 }).sentence,
+      'A database major. 4 of 4 ticked.',
+    );
+    assert.equal(view({ state: 'todo', steps: 2 }).sentence, '0 of 2 ticked.');
+    assert.equal(view({ state: 'todo', text: 'Stop first.' }).sentence, 'Stop first.');
+  });
+
+  test('says how many notes a model read for nothing to do', () => {
+    const nothing = { state: 'nothing', by_model: true };
+    assert.equal(view(nothing).sentence, '3 release notes read. None names a step.');
+    assert.equal(view({ ...nothing, notes: 1 }).sentence, '1 release note read. It names no step.');
+    assert.equal(view({ state: 'nothing', text: 'A patch.' }).sentence, 'A patch.');
+  });
+
+  test('takes the server’s sentence for unclear, no notes and offline', () => {
+    ['unclear', 'no_notes', 'offline'].forEach((state) => {
+      assert.equal(view({ state, text: 'Why it is so.' }).sentence, 'Why it is so.');
+      assert.equal(view({ state }).sentence, '');
+    });
+  });
+
+  test('warns about upgrade words in notes nobody read', () => {
+    assert.equal(
+      view({ flagged: 2 }).sentence,
+      '3 releases lie between the two versions. 2 of their notes contain upgrade words. Read them before you update.',
+    );
+    assert.equal(
+      view({ flagged: 1 }).sentence,
+      '3 releases lie between the two versions. 1 of their notes contains upgrade words. Read it before you update.',
+    );
+    assert.equal(
+      view({ notes: 1, flagged: 1 }).sentence,
+      '1 release lies between the two versions. Its note contains upgrade words. Read it before you update.',
+    );
+  });
+
+  test('says that there is no rule only when none fired', () => {
+    assert.equal(
+      view({}).sentence,
+      '3 releases lie between the two versions. skipper has no rule for this image.',
+    );
+    assert.equal(
+      view({ notes: 1 }).sentence,
+      '1 release lies between the two versions. skipper has no rule for this image.',
+    );
+    assert.equal(
+      view({ rule: 'database patch' }).sentence,
+      '3 releases lie between the two versions.',
+    );
+    assert.equal(
+      view({ notes: 0 }).sentence,
+      'skipper has no list of the releases between the two versions.',
+    );
+  });
+
+  test('opens the steps when there are any, else the details', () => {
+    assert.equal(view({ steps: 1 }).action.open, 'steps');
+    assert.equal(view({}).action.open, 'details');
+  });
+
+  test('offers to read, stop or retry by state', () => {
+    const run = (state, hasModel) => view({ state }, hasModel).action.run;
+    ['not_read', 'unclear', 'nothing'].forEach((state) => {
+      assert.equal(run(state, true), 'read');
+      assert.equal(run(state, false), null);
+    });
+    assert.equal(run('reading', false), 'stop');
+    assert.equal(run('offline', true), 'retry');
+    assert.equal(run('offline', false), null);
+    assert.equal(run('todo', true), null);
+    assert.equal(run('no_notes', true), null);
+  });
+});
