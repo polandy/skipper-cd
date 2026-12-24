@@ -614,3 +614,47 @@ func TestBuildDeviationAlerter_OnlyWhenATargetIsToBeTold(t *testing.T) {
 		})
 	}
 }
+
+func stoppedSnapshot(name string, containers ...health.Container) health.Snapshot {
+	return health.Snapshot{Stacks: map[string]health.StackHealth{name: {Status: health.Stopped, Containers: containers}}}
+}
+
+func TestDeviationSink_AStoppedStackIsNotReportedAsDeployedAgain(t *testing.T) {
+	for name, snap := range map[string]health.Snapshot{
+		"stopped":    stoppedSnapshot("web", health.Container{Service: "app", Name: "web-app-1", Image: "nginx:2", State: "exited"}),
+		"taken down": stoppedSnapshot("web"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, alerter := newAlertingSinkEnv(t, seeded("web"))
+
+			env.poll(snap)
+			env.poll(snap)
+
+			if len(env.check.tracker.Current()["web"].Items) != 1 || env.published != 0 || len(alerter.alerts) != 0 {
+				t.Fatalf("current = %v, published = %d, alerts = %+v; want the deviation kept and silent",
+					env.check.tracker.Current(), env.published, alerter.alerts)
+			}
+
+			env.poll(runningImage("web", "nginx:1", "aaaa"))
+			env.poll(runningImage("web", "nginx:1", "aaaa"))
+
+			if len(alerter.alerts) != 1 || !alerter.alerts[0].Cleared {
+				t.Errorf("alerts = %+v, want one all clear once it runs again", alerter.alerts)
+			}
+		})
+	}
+}
+
+func TestDeviationSink_AnApplyClearsAStoppedStack(t *testing.T) {
+	env, alerter := newAlertingSinkEnv(t, seeded("web"))
+	baseline := env.source.baselines["web"]
+	baseline.RecordedAt = deviationNow
+	env.source.baselines["web"] = baseline
+
+	env.poll(stoppedSnapshot("web"))
+
+	if len(env.check.tracker.Current()) != 0 || env.published != 1 || len(alerter.alerts) != 0 {
+		t.Errorf("current = %v, published = %d, alerts = %+v; want cleared once and silent",
+			env.check.tracker.Current(), env.published, alerter.alerts)
+	}
+}
