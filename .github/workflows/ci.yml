@@ -15,9 +15,9 @@ on:
 permissions:
   contents: read
 
-# One in-flight run per ref; a new push cancels the superseded pull_request run, never a main or tag run.
+# A pull_request run is grouped by PR number (a merged PR's ref is main); only it cancels the running one.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

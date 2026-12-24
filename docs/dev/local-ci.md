@@ -104,6 +104,14 @@ One limit: a pull request retargeted to `main` after its run is not detected. Th
 
 The accepted risk: the second run on an identical tree is gone, so a test that fails only sometimes shows less often on `main`. Otherwise that run could only differ through things outside the tree (time, network, runner image, vulnerability database). A vulnerability published between the pull request run and the merge shows on the next pull request, and every release tag still scans.
 
+Which runs share a concurrency group (`scripts/ci-concurrency.test.mjs`, `make check-ci-reuse`):
+
+- A `pull_request` run is grouped by the PR number, so it cancels only an older run of the same pull request.
+- Every other run is grouped by its ref and does not cancel the running one. A release tag's run, called from `docker.yml`, has its own group.
+- A label on a merged pull request (release-please sets `autorelease: tagged`) still starts a `pull_request` run, whose ref is `refs/heads/main`. It is not in the group of the push to main, so it cannot cancel that run.
+
+No job is conditioned on the state of the pull request. A required check skipped by a condition reports success, and GitHub reads the newest one on the commit, so a label on a closed pull request could turn a red head green for another open one with the same head.
+
 ## PR title and body check
 
 `make check-pr` (the `pr-meta` workflow in CI, re-run when the PR is edited) reads the branch's open PR through `gh` and fails unless:
