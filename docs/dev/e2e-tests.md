@@ -2834,6 +2834,8 @@ in the page (the fixture's `rosterPatch`).
 - **UBC69 — Compared.** Setup says the comparison is on.
 - **UBC70 — No container.** A stack without any container still gets the row for
   its missing service.
+- **UBC71 — Focus stays.** A live refresh of the open page leaves the focus on the
+  page, not on its Containers tab.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3798,6 +3800,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC68** | Containers marks the service that differs | `ubc-stack-detail.spec.ts` |
 | **UBC69** | Setup says the comparison is on | `ubc-stack-detail.spec.ts` |
 | **UBC70** | a missing service shows without any container | `ubc-stack-detail.spec.ts` |
+| **UBC71** | a live refresh leaves the focus on the page | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

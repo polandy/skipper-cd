@@ -5,7 +5,7 @@ import { coversViewport } from '../fixtures/stack-detail';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC69). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC71). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -458,6 +458,18 @@ test.describe('Maske BC: the page and its head', () => {
     });
     await expect(panel(page, 'web')).toHaveCount(0);
     await expect(page).toHaveURL(home(skipper));
+  });
+
+  test('UBC71: a live refresh leaves the focus on the page itself', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await expect(p).toBeFocused();
+
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    await expect(p.locator('[data-testid="detail-pause"]')).toHaveAccessibleName('Resume');
+    await expect(p).toBeFocused();
   });
 
   test('UBC39: at 1440 px it opens beside the list with Close', async ({ page, skipper }) => {
