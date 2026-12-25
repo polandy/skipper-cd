@@ -856,7 +856,7 @@ changes.
 
 - First line: the answer as a badge (with several hosts, the host tag beside it)
   at the left, the time at the right.
-- Second line, cut with `…` when too long: up to three stack names, then `+<n>`,
+- Second line, wrapped, never cut: up to three stack names, then `+<n>`,
   and the 7 character head when known. A self-heal reads "skipper healed
   `<stack>`" or "skipper gave up healing `<stack>`", a removal "`<stack>` left Git".
 - Then the version changes as change chips: at most two, then `+<n>`.
