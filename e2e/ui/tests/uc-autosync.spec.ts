@@ -997,3 +997,16 @@ test.describe('UC33: Undo after a change arrived', () => {
     await expect(confirmDialog(page)).toBeHidden();
   });
 });
+
+// UC34 — the drawer has no filter of its own: every stack is listed.
+test.describe('UC34: the whole list', () => {
+  const stacks = ['web', 'api', 'db', 'cache', 'queue'];
+  test.use({ startOptions: { stacks } });
+
+  test('the autosync list has no filter and lists every stack', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await expect(autosyncDrawer(page).getByTestId('stack-item')).toHaveCount(stacks.length);
+    await expect(autosyncDrawer(page).locator('input, select, textarea')).toHaveCount(0);
+  });
+});

@@ -229,3 +229,17 @@ test.describe('UAI7: tablet', () => {
     expect(nameBox.width).toBeGreaterThan(0);
   });
 });
+
+// UAI8 — the Changes column is not a setting.
+test.describe('UAI8: no column setting', () => {
+  test('the Changes column shows without any setting', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(delta(page, 'web')).toBeVisible();
+
+    await page.getByTestId('more-btn').click();
+    await expect(page.getByTestId('time-mode')).toBeVisible();
+    await expect(page.getByTestId('image-delta-toggle')).toHaveCount(0);
+  });
+});

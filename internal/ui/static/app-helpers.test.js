@@ -3018,13 +3018,13 @@ test('the retry button shows one progress form, capitalised', () => {
   assert.equal(h.RETRY_BUSY_LABEL, 'Retrying…');
 });
 
-// Notice bar (S10, P7): at most one global notice, priority Update > Theme > Tour; the next one shows after a dismiss.
+// Notice bar (S10, P7): at most one global notice, priority Update > Theme; the next one shows after a dismiss.
 test('activeNotice picks the highest-priority due notice, or none', () => {
-  assert.deepEqual(h.NOTICE_PRIORITY, ['update', 'theme', 'tour']);
+  assert.deepEqual(h.NOTICE_PRIORITY, ['update', 'theme']);
   assert.equal(h.activeNotice({}), 'none');
-  assert.equal(h.activeNotice({ tour: true }), 'tour');
-  assert.equal(h.activeNotice({ tour: true, theme: true }), 'theme');
-  assert.equal(h.activeNotice({ tour: true, theme: true, update: true }), 'update');
+  assert.equal(h.activeNotice({ tour: true }), 'none');
+  assert.equal(h.activeNotice({ theme: true }), 'theme');
+  assert.equal(h.activeNotice({ theme: true, update: true }), 'update');
   assert.equal(h.activeNotice({ update: false, theme: true }), 'theme');
   assert.equal(h.activeNotice({ bogus: true }), 'none');
 });
