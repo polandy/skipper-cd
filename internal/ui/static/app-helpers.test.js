@@ -6456,7 +6456,7 @@ describe('Changed on host', () => {
       value({ deviation_check: true }),
       'On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.',
     );
-    assert.equal(value({ deviation_check: false }), 'Off for this stack (deviation_check: false).');
+    assert.equal(value({ deviation_check: false }), 'Off: skipper does not compare this stack.');
     assert.equal(value({}), 'not known');
     assert.equal(value({ disabled: true, deviation_check: false }), 'not known');
   });

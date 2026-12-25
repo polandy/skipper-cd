@@ -1568,7 +1568,7 @@ test.describe('Maske BC: what differs', () => {
   const item = (service: string, kind: string) => ({ service, kind, deployed: 'nginx:1.27', running: 'nginx:1.25' });
 
   test.use({
-    startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } },
+    startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: [...HEALTHY, ...HEALTHY] } },
     rosterPatch: {
       web: {
         deviation_check: true,
@@ -1584,6 +1584,9 @@ test.describe('Maske BC: what differs', () => {
     const line = p.locator('[data-testid="svc-changed"][data-service="app"]');
     await expect(line.locator('.badge')).toHaveText(['other image', 'limits changed']);
     await expect(line).toContainText('differs from what skipper deployed');
+    await expect(line).toHaveCount(1);
+    // Two replicas of app: the one line follows the second.
+    await expect(p.locator('[data-testid="health-service"] + [data-testid="health-service"] + [data-testid="svc-changed"]')).toHaveCount(1);
     const gone = p.locator('[data-testid="svc-missing"][data-service="db"]');
     await expect(gone.locator('.badge')).toHaveText('missing');
     await expect(gone).toContainText('skipper deployed nginx:1.27. No container exists.');
@@ -1601,5 +1604,22 @@ test.describe('Maske BC: what differs', () => {
       'On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.',
     );
     await expectNoSidewaysScroll(page);
+  });
+});
+
+test.describe('Maske BC: what differs without a container', () => {
+  test.use({
+    startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: [] } },
+    rosterPatch: {
+      web: { deviation: { items: [{ service: 'db', kind: 'missing', deployed: 'nginx:1.27' }] } },
+    },
+  });
+
+  test('UBC70: a stack without any container still names the missing service', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await expect(p.locator('[data-testid="svc-missing"][data-service="db"]')).toContainText('No container exists.');
+    await expect(p.locator('[data-testid="health-service"]')).toHaveCount(0);
   });
 });
