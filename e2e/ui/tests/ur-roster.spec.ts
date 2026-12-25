@@ -81,7 +81,7 @@ test('UR2: clicking a row shows the stack containers and deploy history', async 
   await panel.locator('[data-testid="detail-tab"][data-tab="history"]').click();
   const audit = panel.locator('[data-testid="audit-panel"]');
   await expect(audit).toHaveAttribute('data-audit-for', 'api');
-  await expect(audit.locator('[data-testid="audit-row"]').first()).toBeVisible();
+  await expect(audit.locator('[data-testid="history-entry"]').first()).toBeVisible();
   await expect(health).toHaveCount(0);
 
   await apiRow.click();

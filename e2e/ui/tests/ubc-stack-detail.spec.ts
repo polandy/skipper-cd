@@ -82,14 +82,13 @@ test.describe('Maske BC: the Stacks detail panel', () => {
       'app-link-btn',
       'clog-btn',
       'hooks-badge',
-      'jump-btn',
       'detail-close',
     ]);
     await expect(panel(page, 'web').locator('[data-testid="hooks-badge"]')).toContainText('1+1');
 
     await rosterRow(page, 'api').click();
     await expect(panel(page, 'api')).toBeVisible();
-    expect(await headActions(page, 'api')).toEqual(['clog-btn', 'jump-btn', 'detail-close']);
+    expect(await headActions(page, 'api')).toEqual(['clog-btn', 'detail-close']);
   });
 
   // UBC4 — Logs opens the live log panel; Hooks replaces the tab and hands it back; choosing a tab leaves the pane.

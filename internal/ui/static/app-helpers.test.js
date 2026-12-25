@@ -6105,3 +6105,15 @@ describe('findResults', () => {
     assert.equal(found.deploys[0].stack, 'web');
   });
 });
+
+test('historyEntryKey names a record by its event id, else its time', () => {
+  assert.equal(h.historyEntryKey({ id: 7, timestamp: 't' }), '7');
+  assert.equal(h.historyEntryKey({ timestamp: 't' }), 't');
+});
+
+test('keptEntry closes an entry whose record is gone', () => {
+  const records = [{ id: 7 }, { id: 8 }];
+  assert.equal(h.keptEntry('8', records), '8');
+  assert.equal(h.keptEntry('9', records), '');
+  assert.equal(h.keptEntry('', records), '');
+});

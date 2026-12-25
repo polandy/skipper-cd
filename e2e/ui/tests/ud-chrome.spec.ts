@@ -192,7 +192,8 @@ test.describe('Maske D: the narrowest phone', () => {
         return box !== null && box.x >= 0 && box.x + box.width <= 320;
       })
       .toBe(true);
-    await expect.poll(() => misplacedActions(panel)).toEqual({ actions: true, misplaced: [] });
+    // A stack without logs, hooks or links has no action beside close.
+    await expect.poll(() => misplacedActions(panel)).toEqual({ actions: false, misplaced: [] });
     await close.click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator(`[data-testid="roster-row"][data-stack="${LONG_STACK}"]`)).toBeVisible();
