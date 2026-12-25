@@ -258,7 +258,7 @@ App.detail = (function () {
       return n.contains(a);
     });
     if (!inside) return null;
-    if (a.dataset.tab) return '.dp-tab[data-tab="' + a.dataset.tab + '"]';
+    if (a.matches('.dp-tab')) return '.dp-tab[data-tab="' + a.dataset.tab + '"]'; // the panel has data-tab too
     if (a.dataset.action) return '[data-action="' + a.dataset.action + '"]';
     return '';
   }
