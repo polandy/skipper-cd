@@ -1430,6 +1430,9 @@ e2e — and reads as a state word like the disabled row.
   commit.
 - **UR45 — Unchanged cells stay.** A health poll that changes `web` leaves
   `api`'s health pill the same element.
+- **UR46 — Refocused state chip.** With a chip focused and the page scrolled
+  down, a health poll rewrites the counts; the scroll position and the focus
+  stay.
 - **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
   long image tag leave nothing scrolling sideways or past the viewport.
 - **UR41 — Update in a word.** The registry stub's newer tag reads `minor 1.5.0`
@@ -2274,6 +2277,11 @@ not pinned) is covered at the unit layer on both sides (`internal/logbuf`,
 - **UAQ11 — No sideways scrolling.** At 320, 360, 390 and 1194 px neither the
   chips with rows nor the no-match state scroll the page or reach past the
   viewport; no element is allowed to.
+- **UAQ12 — Refocus.** With a chip focused and the page scrolled down, a deploy
+  event rewrites the counts; the scroll position and the focus stay.
+- **UAQ13 — Drained queued row.** With `Waiting` chosen, reverting the queued
+  change drains its row: `Waiting` counts 0, `All` loses the row and the list
+  reads `Nothing in this filter`.
 
 ### 4.45 UI — Maske AR: the Logs view fits the display
 
@@ -3393,6 +3401,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR43** | badge, absolute time and commit are uncut at 1000 px | `ur-roster.spec.ts` |
 | **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
 | **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
+| **UR46** | a health poll leaves the scroll position with a state chip focused | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3544,6 +3553,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAQ9** | a filter without match offers Show all | `uaq-rollback-visibility.spec.ts` |
 | **UAQ10** | a chip with count 0 is hidden | `uaq-rollback-visibility.spec.ts` |
 | **UAQ11** | at phone and tablet widths the answer chips keep the page from scrolling sideways | `uaq-rollback-visibility.spec.ts` |
+| **UAQ12** | a deploy event leaves the scroll position with a chip focused | `uaq-rollback-visibility.spec.ts` |
+| **UAQ13** | a drained queued row leaves the Waiting chip and its note | `uaq-rollback-visibility.spec.ts` |
 | **UAR1** | tablet | `uar-logs-fit.spec.ts` |
 | **UAR2** | phone | `uar-logs-fit.spec.ts` |
 | **UAR3** | one chrome row | `uar-logs-fit.spec.ts` |

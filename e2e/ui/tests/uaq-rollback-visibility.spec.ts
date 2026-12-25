@@ -257,3 +257,58 @@ test.describe("Maske AQ: the answer chips beside a failed deploy", () => {
     });
   }
 });
+
+test.describe("Maske AQ: the answer chips follow the events", () => {
+  test.use({ startOptions: { stacks: ["db", "web"] } });
+
+  const rows = (page: Page) => page.locator('[data-testid="deploy-row"]');
+
+  test("UAQ12: a deploy event leaves the scroll position with a chip focused", async ({
+    page,
+    skipper,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 240 });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(rows(page)).toHaveCount(2);
+    // Scroll anchoring would move scrollY for the new row by itself.
+    await page.evaluate(() => {
+      document.documentElement.style.overflowAnchor = "none";
+      document.body.style.overflowAnchor = "none";
+    });
+    await answerChip(page, "all").click();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(answerChip(page, "all")).not.toBeInViewport();
+    const before = await page.evaluate(() => window.scrollY);
+    expect(before).toBeGreaterThan(0);
+
+    skipper.setStackImage("web", "1.26");
+    expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
+    await expect(answerChip(page, "live")).toHaveText("Live 3");
+
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+    await expect(answerChip(page, "all")).toBeFocused();
+  });
+
+  test("UAQ13: a drained queued row leaves the Waiting chip and its note", async ({
+    page,
+    skipper,
+  }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(rows(page)).toHaveCount(2);
+    expect(await skipper.postAutosync("", false)).toBe(200);
+    skipper.setStackImage("web", "1.26");
+    expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
+    await expect(answerChip(page, "waiting")).toHaveText("Waiting 1");
+    await answerChip(page, "waiting").click();
+
+    skipper.revertLastCommit();
+    expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
+
+    await expect(answerChip(page, "waiting")).toHaveText("Waiting 0");
+    await expect(answerChip(page, "all")).toHaveText("All 2");
+    await expect(
+      page.locator('[data-testid="deploy-filter-empty"] .empty-main'),
+    ).toHaveText("Nothing in this filter");
+  });
+});
+
