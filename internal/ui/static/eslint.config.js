@@ -141,7 +141,8 @@ module.exports = [
         tabKeyIndex: 'readonly',
         rowKeyIndex: 'readonly',
         detailSelection: 'readonly',
-        PHONE_QUERY: 'readonly',
+        parseStackDeepLink: 'readonly',
+        WIDE_QUERY: 'readonly',
       },
     },
     rules: {
@@ -232,6 +233,7 @@ module.exports = [
         rosterHealthHTML: 'readonly',
         rosterUpdateCellHTML: 'readonly',
         NARROW_QUERY: 'readonly',
+        WIDE_QUERY: 'readonly',
         MutationObserver: 'readonly',
         rosterStatusHTML: 'readonly',
         badgeHTML: 'readonly',

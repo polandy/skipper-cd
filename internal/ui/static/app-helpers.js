@@ -697,6 +697,8 @@ function filterEmptyText(query) {
 
 // The phone breakpoint; keep in step with the 700px media queries in app.css.
 const PHONE_QUERY = '(max-width: 700px)';
+// From here the open detail sits beside the list; keep in step with app.css.
+const WIDE_QUERY = '(min-width: 1200px)';
 // Below the Stacks table's width; 1000px itself belongs to the table.
 const NARROW_QUERY = '(max-width: 999.98px)';
 
@@ -728,6 +730,9 @@ const ICONS = Object.freeze({
   'action-link':
     '<path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h6"/>',
   'action-close': '<path d="M6 6l12 12M18 6L6 18"/>',
+  'action-back': '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+  'action-pause': '<path d="M9 5v14M15 5v14"/>',
+  'action-play': '<path d="M7 5l12 7-12 7z"/>',
   'action-jump': '<circle cx="12" cy="12" r="9"/><path d="M15.45 8.55l-2.1 4.8-4.8 2.1 2.1-4.8z"/>',
   'action-check': '<path d="M5 13l4 4L19 7"/>',
   'action-retry': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
@@ -3940,6 +3945,7 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterNoMatch,
     statusIcon,
     PHONE_QUERY,
+    WIDE_QUERY,
     NARROW_QUERY,
     ICONS,
     iconHTML,

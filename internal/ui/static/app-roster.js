@@ -747,13 +747,16 @@ App.roster = (function () {
   // The table needs 1000px and the whole width; keep in step with the .two-line rules in app.css.
   const narrow = window.matchMedia(NARROW_QUERY);
   const rosterLayout = stacksView.querySelector('.detail-layout');
+  const wide = window.matchMedia(WIDE_QUERY);
   function syncTwoLine() {
-    const beside = rosterLayout.classList.contains('side-open');
+    // Below WIDE_QUERY the open detail covers the list, which keeps its own layout.
+    const beside = wide.matches && rosterLayout.classList.contains('side-open');
     const two = narrow.matches || beside;
     rosterList.classList.toggle('two-line', two);
     orphansEl.classList.toggle('two-line', two);
   }
   narrow.addEventListener('change', syncTwoLine);
+  wide.addEventListener('change', syncTwoLine);
   new MutationObserver(syncTwoLine).observe(rosterLayout, { attributeFilter: ['class'] });
   syncTwoLine();
 
@@ -768,7 +771,7 @@ App.roster = (function () {
     if (!panel || panel.dataset.links === linksKey(panel.dataset.stack, '')) return;
     const c = detailContext(panel.dataset.stack, '');
     if (!c) return;
-    renderHead(panel, c, panel.dataset.tab);
+    detail.keepFocus([panel], () => renderHead(panel, c, panel.dataset.tab));
     App.stream.applyRunPhase();
   }
 
@@ -872,8 +875,29 @@ App.roster = (function () {
     return offered(def) ? def : STACK_TAB.triggers;
   }
 
+  // '' offers no switch: a peer's stack, a parked one, or one autosync does not list.
+  function autosyncState(c) {
+    const own = ((S.autosyncSnap && S.autosyncSnap.stacks) || []).find(function (x) {
+      return x.name === c.stack;
+    });
+    if (c.peer || c.entry.disabled || !own) return '';
+    return own.effective ? 'on' : 'off';
+  }
+
+  function peerHead(c) {
+    if (!c.peer) return undefined;
+    const p = ((S.peersSnap && S.peersSnap.peers) || []).find(function (x) {
+      return x.name === c.host;
+    });
+    return { self: S.selfHost, name: c.host, url: p && p.url };
+  }
+
   function renderHead(panel, c, tab) {
+    const notice = panel.querySelector('[data-place="peer"]');
+    if (notice) notice.remove();
     panel.querySelector('.dp-head').outerHTML = detailHeadHTML({
+      autosync: autosyncState(c),
+      peer: peerHead(c),
       stack: c.stack,
       host: hostChip(c.host || S.selfHost),
       links: c.entry.disabled ? [] : appLinksMapFor(c.host)[c.stack],
@@ -977,6 +1001,8 @@ App.roster = (function () {
       c.health,
       c.updates,
       appLinksMapFor(c.host)[c.stack] || [],
+      autosyncState(c),
+      c.peer ? null : S.queueByStack[c.stack],
       tab,
       c.input.pending,
       c.input.autosyncOn,
@@ -1028,6 +1054,7 @@ App.roster = (function () {
         opts.tab = tab;
         inputs = next;
         fillPanel(panel, c, tabs, tab, keep);
+        App.stream.applyRunPhase();
       });
       panel.addEventListener('click', function (e) {
         const tabBtn = e.target.closest('.dp-tab');
@@ -1059,10 +1086,10 @@ App.roster = (function () {
     detail.toggle(VIEW, row, tab);
   }
 
-  function showDetail(stack, host, tab) {
+  function showDetail(stack, host, tab, linked) {
     const row = revealRow(stack, host);
     if (!row || detail.isOpen(VIEW, row, tab)) return;
-    detail.show(VIEW, row, DETAIL_TAB.overview, { tab: tab });
+    detail.show(VIEW, row, DETAIL_TAB.overview, { tab: tab }, linked);
   }
 
   function findRow(stack, host) {
@@ -1096,10 +1123,10 @@ App.roster = (function () {
 
   function followDeepLink() {
     const link = parseStackDeepLink(location.hash);
-    if (link) openStack(link);
+    if (link) openStack(Object.assign(link, { linked: true }));
   }
 
-  // link: {host, stack, tab}, host '' for this host.
+  // link: {host, stack, tab, linked}, host '' for this host; linked when the URL itself named it.
   function openStack(link) {
     pendingLink = link;
     App.chrome.switchView(VIEW);
@@ -1114,7 +1141,7 @@ App.roster = (function () {
     if (!row) return;
     pendingLink = null;
     if (row.classList.contains('host-hidden')) App.hosts.showAllHosts();
-    showDetail(link.stack, link.host, link.tab || undefined);
+    showDetail(link.stack, link.host, link.tab || undefined, link.linked);
     App.chrome.flashRow(row);
     if (link.diff) showDifference(link.stack, link.host, '');
     else App.panels.closeDifference();
@@ -1369,8 +1396,16 @@ App.roster = (function () {
     const act = e.target.closest('[data-action]');
     if (act) {
       switch (act.dataset.action) {
+        case 'back':
         case 'close':
-          detail.close(VIEW);
+          detail.dismiss(VIEW);
+          break;
+        case 'autosync':
+          App.autosync.toggleStack(
+            act.closest('.detail-panel').dataset.stack,
+            act.dataset.enabled === 'true',
+            act,
+          );
           break;
         case 'verdict-diff':
           openDifferenceFrom(act);
