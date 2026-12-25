@@ -185,6 +185,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        PHONE_QUERY: 'readonly',
         RETRY_LABEL: 'readonly',
         retryConfirm: 'readonly',
         ...globals.browser,

@@ -216,6 +216,12 @@ test.describe('UU6: the hook log opened from Setup', () => {
 
     // The `stacks` snapshot after the run replaces every row.
     await expect(page.locator('[data-probe="before"]')).toHaveCount(0);
-    await expect(page.locator('[data-testid="detail-panel"][data-stack="web"] + [data-testid="clog-panel"]')).toBeVisible();
+    const trailing = page.locator('[data-testid="detail-panel"][data-stack="web"] + [data-testid="clog-panel"]');
+    await expect(trailing).toBeVisible();
+
+    // Below 1200 px the panel moves from the side column to its row.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await expect(page.locator('#roster-list [data-testid="detail-panel"][data-stack="web"]')).toHaveCount(1);
+    await expect(trailing).toBeVisible();
   });
 });

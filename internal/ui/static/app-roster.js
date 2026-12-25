@@ -888,7 +888,7 @@ App.roster = (function () {
       case STACK_TAB.history:
         return createAuditPanel(c.stack, c.peer, c.history, c.host);
       case STACK_TAB.logs:
-        return createLogsPanel(c.stack, c.host, hasContainers(c));
+        return createLogsPanel(c.stack, c.host, c.health);
       default:
         return createSetupPanel(
           c.stack,
@@ -953,11 +953,18 @@ App.roster = (function () {
     ]);
   }
 
+  // A hook log follows its panel across app-detail.js's breakpoints, whose listeners run first.
+  [window.matchMedia('(min-width: 1200px)'), window.matchMedia(PHONE_QUERY)].forEach(
+    function (query) {
+      query.addEventListener('change', () => App.clog.reattach());
+    },
+  );
+
   // opts.tab survives the rebuild a new snapshot triggers.
   detail.registerPane(DETAIL_TAB.overview, {
     openClass: 'audit-open',
     onClose: function () {
-      App.clog.closeTab();
+      App.clog.closeDetail();
     },
     build: function (row, slot, opts) {
       const host = row.classList.contains('peer-row') ? row.dataset.host : '';
@@ -995,7 +1002,8 @@ App.roster = (function () {
           tab === opts.tab &&
           (tab === STACK_TAB.history ||
             (tab === STACK_TAB.logs &&
-              !!kept.querySelector('[data-clog-slot]') === hasContainers(fresh)))
+              !!kept.querySelector('[data-clog-slot]') &&
+              hasContainers(fresh)))
             ? kept
             : null;
         c = fresh;
@@ -1013,7 +1021,10 @@ App.roster = (function () {
         App.clog.mount(slotEl, opts.logService || '', leaveLog);
       }
       function selectTab(tab, service) {
-        if (tab === opts.tab && tab === STACK_TAB.logs) return;
+        if (tab === STACK_TAB.logs) {
+          if (tab === opts.tab && App.clog.inTab()) return;
+          App.clog.closeHookLog(); // the chosen tab takes the one log panel
+        }
         opts.logService = service || '';
         opts.tab = tab;
         inputs = panelInputs(c, tab);

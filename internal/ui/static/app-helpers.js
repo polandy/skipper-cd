@@ -2808,6 +2808,8 @@ function setupRolloutRow(rollout) {
     : { ...row, text: 'Off: containers are replaced in place.' };
 }
 
+const SETUP_NOT_SENT_PARKED = ['pre_deploy', 'post_deploy', 'rollout'];
+
 // What the Setup tab states, as data; see UI_SPEC.md "Stack detail panel".
 function setupRows(entry, autosyncOn, self) {
   const hooks = entry.hooks || {};
@@ -2817,7 +2819,7 @@ function setupRows(entry, autosyncOn, self) {
   const heal = entry.self_heal
     ? 'On: skipper corrects the stack when it stays unhealthy.'
     : 'Off: skipper reports it and leaves it alone.';
-  return [
+  const rows = [
     setupAutosyncRow(entry, autosyncOn, self),
     setupCommandsRow(
       'pre_deploy',
@@ -2841,6 +2843,13 @@ function setupRows(entry, autosyncOn, self) {
     { id: 'depends_on', label: 'Waits for', text: known ? waits : NOT_KNOWN },
     { id: 'triggers', label: 'What triggers a deploy', entry },
   ];
+  if (!entry.disabled) return rows;
+  // A parked entry carries only its name.
+  return rows.map((row) =>
+    SETUP_NOT_SENT_PARKED.includes(row.id)
+      ? { id: row.id, label: row.label, text: NOT_KNOWN }
+      : row,
+  );
 }
 
 // ADR-0062.

@@ -875,6 +875,6 @@ test.describe('Maske BC: the Logs tab before the first health poll', () => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     await tab(page, 'web', 'logs').click();
-    await expect(panel(page, 'web').locator('[data-testid="logs-tab"]')).toHaveText('Container state not known yet.');
+    await expect(panel(page, 'web').locator('[data-testid="logs-tab"]')).toHaveText('Container state not known.');
   });
 });

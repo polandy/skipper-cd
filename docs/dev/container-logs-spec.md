@@ -20,8 +20,8 @@ both views:
 - **Deploys view** — per **stack** on the deploy row (all services merged,
   service-prefixed lines); per **container** on each service line of the health
   panel.
-- **Stacks view** — per **stack** on the card head (merged); per **container**
-  on each container row.
+- **Stacks view** — per **stack** on the stack page's Logs tab (merged); per
+  **container** on each container row.
 
 Opening a log shows a **backlog** (last N lines) immediately, then the tail
 **follows live**. **Only one log is open at a time** — opening another closes

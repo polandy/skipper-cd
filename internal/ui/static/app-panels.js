@@ -358,12 +358,16 @@ App.panels = (function () {
   }
 
   // The Logs tab: the slot App.clog.mount fills, or why there is nothing to read.
-  function createLogsPanel(stack, host, hasContainers) {
+  function createLogsPanel(stack, host, health) {
     const el = document.createElement('div');
     el.dataset.testid = 'logs-tab';
-    el.innerHTML = hasContainers
+    const none =
+      !health || health.status === 'unknown'
+        ? 'Container state not known.'
+        : 'No container to read a log from.';
+    el.innerHTML = health?.services?.length
       ? `<div data-clog-slot data-clog-stack="${escapeAttr(stack)}" data-clog-host="${escapeAttr(host)}"></div>`
-      : emptyHTML('none', 'No container to read a log from.');
+      : emptyHTML('none', none);
     return el;
   }
 

@@ -1588,6 +1588,10 @@ so no baseline shifts and no new snapshot is added.
   the **Before a deploy** row pulses and shows the phase with its logs icon.
 - **UU5 — Rollout in Setup.** A stack with a `rollout` block: its Setup row reads
   `On for` the rolled services.
+- **UU6 — The hook log opened from Setup.** Choosing the Logs tab replaces it
+  with the container log, also with the tab already selected; closing the detail
+  or opening another closes it; after the run rebuilds the list it still follows
+  its panel.
 
 ### 4.23 UI — Maske V: Multi-host federated UI (ADR-0048)
 
@@ -2737,6 +2741,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   log from.` and no `clog-panel` exists.
 - **UBC36 — Phone.** At 390 px the Logs tab opens its log full screen; closing
   it returns to the Containers tab, which holds the focus.
+- **UBC37 — `Esc` on the embedded log.** With the focus on a log tool, `Esc`
+  leaves the Logs tab's log open.
+- **UBC38 — Before the first health poll** the Logs tab reads `Container state
+  not known.`
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3457,6 +3465,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UU3** | running-hook phase + inline log | `uu-hooks.spec.ts` |
 | **UU4** | running phase in the Stacks roster | `uu-hooks.spec.ts` |
 | **UU5** | rolled services on the Setup tab | `uu-hooks.spec.ts` |
+| **UU6** | the hook log opened from Setup: Logs tab, closing, rebuild | `uu-hooks.spec.ts` |
 | **UV1** | merged deploy feed shows peer rows with host dots | `uv-multi-host.spec.ts` |
 | **UV2** | clicking a host dot filters to that host and toggles back | `uv-multi-host.spec.ts` |
 | **UV3** | the Hosts drawer multi-select filters the feed | `uv-multi-host.spec.ts` |
@@ -3668,6 +3677,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC34** | Setup fits at 320 px | `ubc-stack-detail.spec.ts` |
 | **UBC35** | a stack without containers has no log to read | `ubc-stack-detail.spec.ts` |
 | **UBC36** | on a phone closing the log returns to Containers | `ubc-stack-detail.spec.ts` |
+| **UBC37** | Escape leaves the embedded log open | `ubc-stack-detail.spec.ts` |
+| **UBC38** | the Logs tab does not claim there is no container | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
