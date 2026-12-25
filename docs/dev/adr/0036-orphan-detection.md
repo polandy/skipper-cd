@@ -54,14 +54,21 @@ state, which covers an override changed or dropped since the last deploy.
 
 An active stack is matched by its project dir. When that differs from
 `stacks_base_dir/<name>`, the repo dir does not count as managed: a project
-there is orphaned once **another** project runs from the stack's project dir.
-Without one, the containers are the stack's own: compose does not recreate an
-unchanged container because the project directory moved, so a project that keeps
-its name keeps the old label, and before the first deploy from the new dir
-nothing else runs there. Classing the repo dir orphaned unconditionally was
-rejected, as it offers `down` for live containers. A dir recorded in state does
-not count as managed either: containers left outside the repo dir are orphaned.
-Dirs are compared in cleaned form, as compose writes the label.
+there is orphaned once **another** project has containers (running or stopped)
+in the stack's project dir. Without one, the containers are the stack's own:
+compose does not recreate an unchanged container because the project directory
+moved, so a project that keeps its name keeps the old label, and before the
+first deploy from the new dir nothing else is there. Classing the repo dir
+orphaned unconditionally was rejected, as it offers `down` for live containers.
+
+The repo dir stays managed when another stack in the repo claims the project
+dir too (its project dir, or its recorded one), since the other project there
+may be that stack's. A project skipper does not know about in that dir cannot
+be told apart from the moved stack's new one and counts as it.
+
+A dir recorded in state does not count as managed either: containers left
+outside the repo dir are orphaned. Dirs are compared in cleaned form, as compose
+writes the label.
 
 A stale state entry (recorded stack, no matching stack, nothing running) is a
 state-only orphan so the stale entry is visible. The reserved `_nixos`/`_config`

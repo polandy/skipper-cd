@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 
 	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
@@ -62,21 +63,42 @@ func (v stackViews) managed() orphans.Managed {
 		// Cleaned like compose cleans the working_dir label.
 		dir := filepath.Clean(stackProjectDir(v.cfg, s))
 		m.ActiveDirs[dir] = true
-		if repoDir := filepath.Join(v.cfg.StacksBaseDir, s.Name); repoDir != dir {
-			m.MovedDirs[repoDir] = dir
-		}
 	}
 	for name, dir := range m.StateDirs {
 		m.StateDirs[name] = filepath.Clean(dir)
+	}
+	// claims lists, per dir, the stacks in the repo whose containers may run there.
+	claims := map[string][]string{}
+	claim := func(dir, name string) {
+		if dir != "" {
+			claims[dir] = append(claims[dir], name)
+		}
+	}
+	for _, s := range v.effective() {
+		claim(filepath.Clean(stackProjectDir(v.cfg, s)), s.Name)
+		claim(m.StateDirs[s.Name], s.Name)
 	}
 	// A discovered directory that is disabled or fails its entry checks is paused or broken, not gone.
 	for _, name := range v.deployer.get().CurrentDiscoveredStacks() {
 		if active[name] {
 			continue
 		}
-		m.DisabledDirs[filepath.Join(v.cfg.StacksBaseDir, name)] = true
-		for _, dir := range v.inactiveProjectDirs(name, m.StateDirs) {
+		dirs := append(v.inactiveProjectDirs(name, m.StateDirs), filepath.Join(v.cfg.StacksBaseDir, name))
+		for _, dir := range dirs {
 			m.DisabledDirs[filepath.Clean(dir)] = true
+			claim(filepath.Clean(dir), name)
+		}
+	}
+	for _, s := range v.effective() {
+		repoDir := filepath.Join(v.cfg.StacksBaseDir, s.Name)
+		dir := filepath.Clean(stackProjectDir(v.cfg, s))
+		switch {
+		case repoDir == dir:
+		case slices.ContainsFunc(claims[dir], func(name string) bool { return name != s.Name }):
+			// The other project there may be that stack's, so it proves no leftover.
+			m.DisabledDirs[repoDir] = true
+		default:
+			m.MovedDirs[repoDir] = dir
 		}
 	}
 	return m

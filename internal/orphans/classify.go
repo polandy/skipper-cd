@@ -61,7 +61,7 @@ type Snapshot struct {
 	Orphans []Orphan `json:"orphans"`
 }
 
-// Managed is the expected set; matching is by working_dir, project names are display-only.
+// Managed is the expected set; matching is by working_dir, project names only tell MovedDirs leftovers apart.
 type Managed struct {
 	// RepoDir is the repo clone; orphan paths under it are shown relative to it.
 	RepoDir string

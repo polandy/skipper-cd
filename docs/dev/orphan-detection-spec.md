@@ -29,8 +29,8 @@ override or `stacks_base_dir/<name>`). For every running project:
 |----------------------------------------------------|----------|-----------------|
 | project dir of an active stack                     | managed  | (normal row)    |
 | any dir of a disabled or entry-errored stack       | managed  | parked row      |
-| repo dir of an active stack that has another project dir, no other project running there | managed | (normal row) |
-| the same, another project running there            | **orphaned** | orphan group |
+| repo dir of an active stack that has another project dir, shared with another stack or with no other project's containers there | managed | (normal row) |
+| the same, unshared, with another project's containers there | **orphaned** | orphan group |
 | a dir under `stacks_base_dir`, or a `project_dir` recorded in state, with no discovered stack | **orphaned** | orphan group |
 | anything else                                      | unmanaged | orphan group, `unmanaged` tag |
 
@@ -65,6 +65,7 @@ running) are also surfaced as orphans ("state only").
 - `docker ps` failing → detection skipped this cycle, logged, last snapshot
   stays.
 - Compose project name vs stack name can differ (`COMPOSE_PROJECT_NAME`,
-  `-p`); all matching is via the working_dir label, names are display-only.
+  `-p`); matching is via the working_dir label. Names only tell a moved
+  stack's leftover from its own project.
 - Which dirs count for a stack, and the moved-stack rule:
   [ADR-0036](adr/0036-orphan-detection.md#classification).
