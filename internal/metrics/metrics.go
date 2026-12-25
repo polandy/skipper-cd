@@ -180,4 +180,17 @@ var (
 		Name: "skipper_updates_available",
 		Help: "Services with an available image update as of the last registry check.",
 	})
+
+	// UpdateNotesReads counts ended readings of release notes by result.
+	UpdateNotesReads = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "skipper_update_notes_reads_total",
+		Help: "Ended readings of release notes by a model, by result (todo|nothing|unclear|offline|cancelled).",
+	}, []string{"result"})
+
+	// UpdateNotesReadSeconds is how long a reading took.
+	UpdateNotesReadSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "skipper_update_notes_read_seconds",
+		Help:    "Duration of a reading of release notes by a model.",
+		Buckets: []float64{5, 15, 30, 60, 120, 300, 600},
+	})
 )
