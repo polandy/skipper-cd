@@ -982,6 +982,43 @@ test.describe('UB30: a resized window', () => {
     await expect(newPill(page)).toHaveText('↓ 1 new line');
     expect(await scrollTop(page)).toBe(0);
   });
+
+  test('a line arriving in the same frame as a resize is followed', async ({ page, skipper }) => {
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventSource {
+        constructor(url: string | URL, init?: EventSourceInit) {
+          super(url, init);
+          if (String(url).includes('/api/logs')) Object.assign(window, { logSource: this });
+        }
+      };
+    });
+    await openScrollingLogs(page, skipper);
+
+    // Both orders inside one task, so no resize or scroll handling runs in between.
+    for (const [height, resizeFirst] of [
+      ['300px', true],
+      ['200px', false],
+    ] as const) {
+      await page.evaluate(
+        ([height, resizeFirst]) => {
+          const pane = document.getElementById('log-pane')!;
+          const resize = () => Object.assign(pane.style, { flex: 'none', height });
+          const arrive = () => {
+            const entry = { id: resizeFirst ? 9001 : 9002, time: new Date().toISOString() };
+            const data = JSON.stringify({ ...entry, level: 'INFO', msg: `frame ${height}` });
+            const source = (window as unknown as { logSource: EventSource }).logSource;
+            source.dispatchEvent(new MessageEvent('log', { data }));
+          };
+          if (resizeFirst) resize();
+          arrive();
+          if (!resizeFirst) resize();
+        },
+        [height, resizeFirst] as const,
+      );
+      await expect(allLines(page).filter({ hasText: `frame ${height}` })).toBeInViewport();
+      await expect(newPill(page)).toBeHidden();
+    }
+  });
 });
 
 test.describe('UB31: wrap at the end', () => {

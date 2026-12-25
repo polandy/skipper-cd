@@ -102,9 +102,36 @@ App.logs = (function () {
     return logPane.scrollHeight - logPane.scrollTop - logPane.clientHeight <= SCROLL_EDGE_PX;
   }
 
+  // A resize moves the end without a scroll, so where the reader was has to be remembered.
+  let notedAtEnd = true;
+  let notedTop = 0;
+  let paneSize = '';
+
+  function currentPaneSize() {
+    return logPane.clientWidth + 'x' + logPane.clientHeight;
+  }
+
+  // At an unchanged offset under a not yet handled size, the pane moved and the reader did not.
+  function readerAtEnd() {
+    const moved = paneSize !== currentPaneSize() && logPane.scrollTop === notedTop;
+    return logAtEnd() || (moved && notedAtEnd);
+  }
+
+  function noteReader(atEnd) {
+    notedAtEnd = atEnd;
+    notedTop = logPane.scrollTop;
+    // Scroll anchoring would shift a reader at the end while a resize re-wraps the lines.
+    logPane.classList.toggle('at-end', atEnd);
+  }
+
+  function noteEnd() {
+    noteReader(readerAtEnd());
+  }
+
   // Never smooth: a line arriving mid-scroll would find the pane not at the end.
   function scrollToNewest() {
     logPane.scrollTop = logPane.scrollHeight;
+    noteReader(true);
     clearPendingLines();
   }
 
@@ -345,7 +372,7 @@ App.logs = (function () {
   }
 
   function appendNewestToDom(entry) {
-    const atEnd = logAtEnd();
+    const atEnd = readerAtEnd();
     const empty = logPane.querySelector('#log-empty');
     if (empty) empty.remove();
     const visible = logQuickVisible(entry, logFilters);
@@ -538,7 +565,20 @@ App.logs = (function () {
     logPane.addEventListener('scroll', function () {
       if (logPane.scrollTop <= SCROLL_EDGE_PX) loadMoreLogs();
       if (logAtEnd()) clearPendingLines();
+      noteEnd();
     });
+
+    // Content that changes without a scroll (a diff panel opening) moves the end too.
+    new MutationObserver(noteEnd).observe(logPane, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+    });
+    new ResizeObserver(function () {
+      paneSize = currentPaneSize();
+      if (notedAtEnd) scrollToNewest();
+      else noteEnd();
+    }).observe(logPane);
   }
 
   // The view is one big clog-panel with search/wrap/fullscreen inline in its header; fullscreen fills below the header so it stays reachable.
@@ -639,7 +679,9 @@ App.logs = (function () {
     searchBtn.addEventListener('click', toggleLogSearch);
 
     wrapBtn.addEventListener('click', function () {
-      wrapBtn.setAttribute('aria-pressed', String(logPane.classList.toggle('wrap')));
+      keepAtEnd(function () {
+        wrapBtn.setAttribute('aria-pressed', String(logPane.classList.toggle('wrap')));
+      });
     });
 
     // Leaving full screen starts at the end.

@@ -679,8 +679,14 @@ UI suite reuses.
 - **UB28 — Back to the end.** The pill jumps to the end and following resumes;
   scrolling to the end by hand hides the pill.
 - **UB29 — The end survives a layout change.** A reader at the end stays there
-  through a search and a quick filter; leaving full screen starts at the end; a
-  filter change further up does not move the view.
+  through a search; leaving full screen starts at the end; a filter change further
+  up does not move the view, and one that empties the pane hides the pill.
+- **UB30 — A resized window.** A reader at the end stays there through a shorter
+  window, a phone size and its rotation, and the next line is followed; one
+  further up stays put and the line is counted. A line that arrives in the same
+  task as a resize, before or after it, is followed.
+- **UB31 — Wrap at the end.** With a stubbed stream of lines whose attributes
+  hold line breaks, turning wrap on keeps the newest line in view.
 
 ### 4.4 UI — Maske C: Autosync-Drawer
 
@@ -3172,6 +3178,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UB27** | scrolled up, new lines do not move the view and the pill counts them | `ub-logs.spec.ts` |
 | **UB28** | the pill jumps to the end and following resumes | `ub-logs.spec.ts` |
 | **UB29** | the end survives search, filters and leaving full screen | `ub-logs.spec.ts` |
+| **UB30** | a resized window keeps a reader where they were | `ub-logs.spec.ts` |
+| **UB31** | turning wrap on keeps a reader at the end there | `ub-logs.spec.ts` |
 | **UC1** | header state | `uc-autosync.spec.ts` |
 | **UC2** | pending pill | `uc-autosync.spec.ts` |
 | **UC3** | drawer open/close | `uc-autosync.spec.ts` |

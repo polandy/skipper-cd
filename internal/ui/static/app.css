@@ -2696,6 +2696,8 @@
     scroll-behavior: auto;
   }
 
+  #log-pane.at-end { overflow-anchor: none; }
+
   /* flex-wrap lets a full-width child (inline diff, attrs blob on a phone) break onto its own row; row-gap: 0 keeps them one entry. */
   .log-line {
     display: flex;
