@@ -272,11 +272,11 @@ func currentDeviations(t *deviation.Tracker) map[string]deviation.Deviation {
 	return t.Current()
 }
 
-// deviationChecked reports per name of stacks whether it is compared; a parked stack is in no set.
-func deviationChecked(cfg *config.Config, stacks []config.Stack) func(string) bool {
+// deviationChecked reports per name of stacks whether it is compared: false without a tracker and for a parked stack.
+func deviationChecked(cfg *config.Config, stacks []config.Stack, t *deviation.Tracker) func(string) bool {
 	return func(name string) bool {
 		i := slices.IndexFunc(stacks, func(s config.Stack) bool { return s.Name == name })
-		return i >= 0 && cfg.DeviationCheckFor(stacks[i])
+		return t != nil && i >= 0 && cfg.DeviationCheckFor(stacks[i])
 	}
 }
 
@@ -561,7 +561,7 @@ func (p autosyncPublisher) publishStacks() {
 		updates = p.updates()
 	}
 	stacks := p.views.effective()
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates, p.notes.summary()).WithFailing(d.StandingFailures()).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates, p.notes.summary()).WithFailing(d.StandingFailures()).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks, p.deviations)).WithDeviations(currentDeviations(p.deviations))})
 }
 
 // rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.

@@ -2906,7 +2906,7 @@ function setupRolloutRow(rollout) {
 const SETUP_NOT_SENT_PARKED = ['pre_deploy', 'post_deploy', 'rollout', 'compare'];
 const SETUP_COMPARE = Object.freeze({
   true: 'On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.',
-  false: 'Off for this stack (deviation_check: false).',
+  false: 'Off: skipper does not compare this stack.',
 });
 
 // What the Setup tab states, as data; see UI_SPEC.md "Stack detail panel".

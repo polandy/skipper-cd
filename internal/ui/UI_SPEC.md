@@ -455,7 +455,7 @@ One panel (`data-testid="detail-panel"`, `.detail-panel`; `data-stack`, `data-ho
   | `post_deploy` | After a deploy | The hook commands, or `Nothing runs after a deploy.` |
   | `rollback` | If a new version fails | `always`: `skipper puts the old version back and holds the change.` · `never`: `The new version stays running; skipper does not roll this stack back.` · `patch_only`: `skipper puts the old version back only for a patch update; otherwise the new version stays running.` |
   | `self_heal` | Self-heal | `On: skipper corrects the stack when it stays unhealthy.` or `Off: skipper reports it and leaves it alone.` |
-  | `compare` | Compared with the last deploy | By `deviation_check`: `On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.` or `Off for this stack (deviation_check: false).`; `not known` without the field (an older peer) and for a parked stack |
+  | `compare` | Compared with the last deploy | By `deviation_check`: `On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.` or `Off: skipper does not compare this stack.`; `not known` without the field (an older peer) and for a parked stack |
   | `rollout` | Rollout without downtime | `On for <service>, <service>` or `Off: containers are replaced in place.` |
   | `depends_on` | Waits for | The `depends_on` stacks, or `No other stack.` |
   | `triggers` | What triggers a deploy | The [change-detection](#change-detection) lead and file list |

@@ -1619,6 +1619,7 @@ test.describe('Maske BC: what differs without a container', () => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
+    await tab(page, 'web', 'containers').click();
     await expect(p.locator('[data-testid="svc-missing"][data-service="db"]')).toContainText('No container exists.');
     await expect(p.locator('[data-testid="health-service"]')).toHaveCount(0);
   });

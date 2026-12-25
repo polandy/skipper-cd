@@ -2829,9 +2829,11 @@ in the page (the fixture's `rosterPatch`).
 - **UBC67 — The Setup switch keeps its focus.** The panel re-renders while the
   switch's `Resume web?` dialog is open; Cancel focuses the new switch, still off.
 - **UBC68 — What differs.** The Containers tab puts one badge per item under the
-  service and gives a missing service its own row without a button; no sideways
+  service, one line after its last replica, and gives a missing service its own row without a button; no sideways
   scroll at 360x800, 390x844 and 1194x834.
 - **UBC69 — Compared.** Setup says the comparison is on.
+- **UBC70 — No container.** A stack without any container still gets the row for
+  its missing service.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3795,6 +3797,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC67** | Cancel returns to the Setup switch after a re-render | `ubc-stack-detail.spec.ts` |
 | **UBC68** | Containers marks the service that differs | `ubc-stack-detail.spec.ts` |
 | **UBC69** | Setup says the comparison is on | `ubc-stack-detail.spec.ts` |
+| **UBC70** | a missing service shows without any container | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
