@@ -475,36 +475,23 @@ App.deploys = (function () {
 
   // Deliberately not persisted: a sticky exclusion filter silently hides rows across sessions (as Logs severity chips did).
   let answerChip = 'all';
-  let chipsHTML = '';
+  const answerFilter = App.chrome.filterGroup({
+    view: 'activity',
+    row: answerChipsEl,
+    chips: PUSH_CHIPS,
+    choose: chooseAnswerChip,
+    reset: () => chooseAnswerChip('all'),
+  });
 
-  // Keeps focus on the choice: every event may rewrite the counts.
   function renderAnswerChips() {
     const rows = Array.from(tbody.querySelectorAll('.event-row[data-status]'));
     const counts = statusChipCounts(rows.map((row) => row.dataset.status));
-    const html = answerChipsHTML(counts, answerChip);
-    if (html === chipsHTML) return;
-    const focused = answerChipsEl.contains(document.activeElement);
-    answerChipsEl.innerHTML = chipsHTML = html;
-    if (focused) focusChosenChip({ preventScroll: true });
-  }
-
-  function focusChosenChip(options) {
-    answerChipsEl.querySelector('[aria-checked="true"]').focus(options);
+    answerFilter.render(answerChipsHTML(counts, answerChip), answerChip);
   }
 
   function chooseAnswerChip(chip) {
     answerChip = chip;
     applyDeployFilter();
-  }
-
-  function onChipKeydown(e) {
-    const chips = Array.from(answerChipsEl.querySelectorAll('[data-chip]'));
-    const key = { ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight' }[e.key] || e.key;
-    const next = tabKeyIndex(key, chips.indexOf(e.target), chips.length);
-    if (next === -1 || e.metaKey || e.ctrlKey || e.altKey) return;
-    e.preventDefault();
-    chooseAnswerChip(chips[next].dataset.chip);
-    focusChosenChip();
   }
 
   function applyDeployFilter() {
@@ -631,12 +618,6 @@ App.deploys = (function () {
     document.getElementById('more-btn').addEventListener('click', renderTimeExample);
 
     applyTimeMode();
-
-    answerChipsEl.addEventListener('click', function (e) {
-      const chip = e.target.closest('[data-chip]');
-      if (chip) chooseAnswerChip(chip.dataset.chip);
-    });
-    answerChipsEl.addEventListener('keydown', onChipKeydown);
 
     deployFilter.addEventListener('input', applyDeployFilter);
 

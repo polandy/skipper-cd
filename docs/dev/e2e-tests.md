@@ -2916,6 +2916,41 @@ One header control opens a dialog that finds a stack or a commit and leads there
 - **UBL14 — A new deploy.** The open dialog lists it on its `deploy` event, with no
   snapshot in between.
 
+### 4.66 UI — Maske BM: one chip row and a Filter sheet below 1000 px
+
+The Stacks and Activity lists on a small screen, at 412x915 unless said.
+
+- **UBM1 — The row.** Stacks shows All, Needs you, Waiting and Filter in one row
+  40 px high; the selects are not on the page.
+- **UBM2 — The sheet.** It holds every chip the 1280x900 bar lists, Group by and
+  Sort by, as a sheet at the bottom edge; Done, `Esc` and the backdrop close it.
+- **UBM3 — A chip the row hides.** Choosing Has update filters the list behind the
+  open sheet; the button reads "Filter: Has update".
+- **UBM4 — Extras.** A grouping and a sorting each add to the button's count; the
+  chip is not stored.
+- **UBM5 — Height.** The button's label changes neither the bar's nor the row's height.
+- **UBM6 — Show everything.** Chip, grouping and sorting reset, also in storage;
+  the search text stays.
+- **UBM7 — Activity.** The row shows All, Problems, Waiting and Filter; the sheet
+  holds every answer chip and no select.
+- **UBM8 — 1280x900.** No Filter button; every chip and both selects are in the bar.
+- **UBM9 — Fit.** At 360x800, 320x640, 390x844, 744x1133 and 1194x834 nothing
+  scrolls sideways, no element passes the viewport and no chip is cut, on Stacks,
+  Activity and the open sheet.
+- **UBM10 — Crossing 1000 px.** The open sheet closes and the selects are back in
+  the bar.
+- **UBM11 — A count update.** The sheet and the row both follow it.
+- **UBM12 — Keys.** With a chosen chip the row hides, All holds the row's tab stop
+  and the arrow keys move among the shown chips.
+- **UBM13 — Two-digit counts.** At 320 px the Filter button stays inside the row,
+  at least 64 px wide.
+- **UBM14 — Touch.** On a coarse pointer the row and the Filter button are 44 px high.
+- **UBM15 — Keys.** A letter and `Esc` typed in the sheet leave the chosen chip and
+  the search text as they are.
+- **UBM16 — Tablet.** At 744x1133 the sheet spans the width at the bottom edge.
+- **UBM17 — Crossing with focus.** The focus goes from the closing sheet to the
+  chosen chip, and from a hidden chip or a moved select to the row's tab stop.
+
 ## 5. Visual snapshot strategy
 
 Snapshots are Playwright `toHaveScreenshot` baselines, deliberately scoped to a
@@ -3922,6 +3957,23 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBL12** | a click on the backdrop closes it and returns focus | `ubl-find.spec.ts` |
 | **UBL13** | Enter in the field opens the first result | `ubl-find.spec.ts` |
 | **UBL14** | an open dialog lists a deploy when its event arrives | `ubl-find.spec.ts` |
+| **UBM1** | Stacks shows All, Needs you, Waiting and Filter in one row 40 px high | `ubm-filter-sheet.spec.ts` |
+| **UBM2** | the sheet holds every chip of the view, Group by and Sort by | `ubm-filter-sheet.spec.ts` |
+| **UBM3** | choosing Has update filters the list and the button reads Filter: Has update | `ubm-filter-sheet.spec.ts` |
+| **UBM4** | a changed grouping adds +1 | `ubm-filter-sheet.spec.ts` |
+| **UBM5** | the bar has the same height before and after | `ubm-filter-sheet.spec.ts` |
+| **UBM6** | Show everything resets chip, grouping and sorting and keeps the search text | `ubm-filter-sheet.spec.ts` |
+| **UBM7** | Activity shows All, Problems, Waiting and Filter, and the sheet holds the other answers | `ubm-filter-sheet.spec.ts` |
+| **UBM8** | at 1280x900 there is no Filter button and every chip is in the bar | `ubm-filter-sheet.spec.ts` |
+| **UBM9** | at 360x800 no chip is cut and the page does not scroll sideways | `ubm-filter-sheet.spec.ts` |
+| **UBM10** | resizing from 412 to 1280 with the sheet open closes it and the selects are back in the bar | `ubm-filter-sheet.spec.ts` |
+| **UBM11** | the sheet and the row follow a count update | `ubm-filter-sheet.spec.ts` |
+| **UBM12** | with a chosen chip the row hides, the arrow keys stay on the shown ones | `ubm-filter-sheet.spec.ts` |
+| **UBM13** | at 320 px two-digit counts leave the Filter button inside the row | `ubm-filter-sheet.spec.ts` |
+| **UBM14** | on a touch screen the row and the Filter button are 44 px high | `ubm-filter-sheet.spec.ts` |
+| **UBM15** | keys typed in the sheet change neither the chip nor the search text | `ubm-filter-sheet.spec.ts` |
+| **UBM16** | at 744x1133 the sheet spans the width at the bottom edge | `ubm-filter-sheet.spec.ts` |
+| **UBM17** | crossing 1000 px keeps the focus and moves the tab stop | `ubm-filter-sheet.spec.ts` |
 
 ### 6.3 Known gaps
 
