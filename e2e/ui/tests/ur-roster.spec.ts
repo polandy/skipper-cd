@@ -685,6 +685,9 @@ test.describe('search bar on touch screens', () => {
       { width: 1194, height: 834 },
     ]) {
       await page.setViewportSize(size);
+      // The selects move after the resize returns: measure only once they are in place.
+      const home = size.width < 1000 ? '#filter-sheet-selects' : '#roster-bar > #roster-selects';
+      await expect(page.locator(home).getByTestId('roster-sort')).toBeAttached();
       if (size.width < 1000) await page.locator('[data-testid="filter-open"][data-view="stacks"]').click();
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
