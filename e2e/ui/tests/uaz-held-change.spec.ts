@@ -124,6 +124,26 @@ test.describe("Maske AZ: held change", () => {
     expect(notes).toContain("retry: requesting web");
   });
 
+  // UAZ15 — a retried stack that stays held can republish an unchanged snapshot; it still ends the busy state.
+  test("UAZ15: an unchanged stacks snapshot re-enables a requested retry", async ({
+    page,
+    skipper,
+  }) => {
+    await holdAChange(page, skipper);
+    await page.route("**/api/stacks/web/retry", (route) =>
+      route.fulfill({ status: 202, contentType: "application/json", body: '{"stack":"web"}' }),
+    );
+    await retryBtn(page).click();
+    await confirmOk(page).click();
+    await expect(retryBtn(page)).toHaveText("Retrying…");
+
+    // Already on: republishes the snapshots without changing any of them.
+    expect(await skipper.postAutosync("web", true)).toBe(200);
+
+    await expect(retryBtn(page)).toHaveText("Retry once…");
+    await expect(retryBtn(page)).toBeEnabled();
+  });
+
   // UAZ6 — the deploy detail carries the same retry while the hold stands, and drops the sentence once it is released.
   test("UAZ6: the deploy detail offers the retry and drops the sentence once released", async ({
     page,
