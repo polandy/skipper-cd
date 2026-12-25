@@ -190,3 +190,62 @@ test.describe('UU5: hooks and rollout pseudo-tabs', () => {
     await expect(rollout).toHaveAttribute('aria-pressed', 'true');
   });
 });
+
+// UU6 — activating a head action redraws the head; the focus follows to the new button, and both panes fit each viewport.
+test.describe('UU6: hooks and rollout head actions by keyboard', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      initialCompose: { web: ROLLOUT_COMPOSE },
+      discovery: { repoConfig: WEB_HOOKS_AND_ROLLOUT },
+    },
+  });
+
+  test('the focus stays on the activated action', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, 'web', 'triggers');
+    const detail = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"]');
+
+    for (const action of ['hooks', 'rollout']) {
+      const button = detail.locator(`[data-testid="${action}-badge"]`);
+      for (const key of ['Enter', 'Space']) {
+        await button.focus();
+        await page.keyboard.press(key);
+        await expect(detail).toHaveAttribute('data-tab', action);
+        await expect(button).toBeFocused();
+
+        // The focus is enough to toggle the pane off again.
+        await page.keyboard.press(key);
+        await expect(detail).toHaveAttribute('data-tab', 'triggers');
+        await expect(button).toBeFocused();
+      }
+    }
+  });
+
+  test('both panes fit every viewport without sideways scrolling', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, 'web', 'triggers');
+    const detail = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"]');
+
+    for (const action of ['hooks', 'rollout']) {
+      await detail.locator(`[data-testid="${action}-badge"]`).click();
+      await expect(detail.locator(`[data-testid="${action}-panel"]`)).toBeVisible();
+      for (const size of [
+        { width: 360, height: 800 },
+        { width: 390, height: 844 },
+        { width: 1194, height: 834 },
+      ]) {
+        await page.setViewportSize(size);
+        const fit = await page.evaluate(() => {
+          const root = document.documentElement;
+          const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
+            .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
+            .map((e) => e.className || e.tagName);
+          return { overflow: root.scrollWidth - root.clientWidth, past };
+        });
+        expect(fit.overflow, `${action} ${size.width}px`).toBeLessThanOrEqual(0);
+        expect(fit.past, `${action} ${size.width}px`).toEqual([]);
+      }
+    }
+  });
+});
