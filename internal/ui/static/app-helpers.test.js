@@ -5581,6 +5581,7 @@ describe('nowModel', () => {
         upcoming: true,
       },
       nextNew: { entry: {}, health: { status: 'stopped' }, upcoming: true },
+      nextNewUnhealthy: { entry: {}, health: { status: 'unhealthy' }, upcoming: true },
       deployingStopped: {
         entry: { last_status: 'success' },
         health: { status: 'stopped' },
@@ -5675,7 +5676,7 @@ describe('nowModel', () => {
   });
 
   test('a waiting stack with no healthy container needs you', () => {
-    for (const kind of ['retryStopped', 'retryUnhealthy', 'nextStopped']) {
+    for (const kind of ['retryStopped', 'retryUnhealthy', 'nextStopped', 'nextNewUnhealthy']) {
       const m = model([row('a', kind)]);
       assert.equal(m.headline, '1 stack needs you', kind);
       assert.deepEqual(
