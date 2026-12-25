@@ -1823,7 +1823,7 @@
   html[data-theme-switcher="on"] .view-options .vo-palette { display: block; }
   .vo-palette .eyebrow { padding: var(--sp-3) var(--sp-4) var(--sp-2); }
   .vo-theme-opt {
-    display: flex; align-items: center; gap: var(--sp-4); width: 100%;
+    display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: 44px;
     padding: var(--sp-3) var(--sp-4); border: none; border-radius: var(--r-md); background: none;
     font: inherit; font-size: var(--fs-sm); color: var(--text-secondary); text-align: left; cursor: pointer;
   }

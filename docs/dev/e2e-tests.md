@@ -906,7 +906,8 @@ UI suite reuses.
 - **UD29 — Exact times.** The switch changes the Stacks and Activity times and
   the row shows the newest deploy as its example.
 - **UD30 — Bottom sheet.** At 390x844, 360x800 and 320x640 the words are gone,
-  More spans the width at the bottom with all six palettes, nothing passes the
+  More spans the width at the bottom with all six palettes, every row and palette
+  is at least 44 px high, nothing passes the
   viewport or is clipped, and a tap above it closes it.
 - **UD35 — A run over long names.** At 701, 744, 1001 and 1280 px, with a peer
   and a held deploy, nothing scrolls sideways, More stays fully on screen and the
