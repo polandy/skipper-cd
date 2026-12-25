@@ -2824,6 +2824,8 @@ in the page (the fixture's `rosterPatch`).
   Containers · History · Logs · Setup, in that order.
 - **UBC67 — The Setup switch keeps its focus.** The panel re-renders while the
   switch's `Resume web?` dialog is open; Cancel focuses the new switch, still off.
+- **UBC68 — One redraw per links change.** The app link arrives after the panel
+  opened; the head redraws, and the next refresh replaces nothing.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3787,6 +3789,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC65** | the Logs tab does not claim there is no container | `ubc-stack-detail.spec.ts` |
 | **UBC66** | four tabs in order | `ubc-stack-detail.spec.ts` |
 | **UBC67** | Cancel returns to the Setup switch after a re-render | `ubc-stack-detail.spec.ts` |
+| **UBC68** | a refresh after a links redraw leaves the panel alone | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
