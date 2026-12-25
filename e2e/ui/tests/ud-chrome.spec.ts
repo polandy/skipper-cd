@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import { buildCommit, buildVersion } from '../fixtures/harness';
 import { visualSnapshot } from '../fixtures/snapshot';
+import { openAutosync } from '../fixtures/more';
 import { detailHome, openStackDetail } from '../fixtures/stack-detail';
 
 // Mask the run-to-run deploy-row time cells in screenshots (docs/dev/e2e-tests.md §5); globalSetup fixes the header version.
@@ -811,5 +812,177 @@ test.describe('UD11: tap-tip opt-in on non-header controls', () => {
 
     await timeMode.dispatchEvent('pointerdown', { pointerType: 'touch' });
     await expect(page.locator('.tap-tip')).not.toHaveClass(/\bshow\b/);
+  });
+});
+
+// UD25–UD30 — the header keeps three named controls: Hosts, Find and More (UI_SPEC "More").
+test.describe('header: Hosts, Find and More', () => {
+  const words = (page: import('@playwright/test').Page) => page.locator('header .status-area .hdr-word:visible');
+  const controls = (page: import('@playwright/test').Page) =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll('header .status-area button, header .status-area [role="button"]'))
+        .filter((el) => !el.closest('.view-options, .beacon-pop') && el.getClientRects().length > 0)
+        .map((el) => el.getAttribute('data-testid'))
+        .filter((id) => id !== 'deploy-indicator'),
+    );
+  const more = (page: import('@playwright/test').Page) => page.getByTestId('more-btn');
+  const popover = (page: import('@playwright/test').Page) => page.getByTestId('view-options');
+
+  test.describe('with a peer', () => {
+    test.use({
+      viewport: { width: 1440, height: 900 },
+      startOptions: { stacks: ['web'], hostName: 'host-a', peers: [{ name: 'host-b', reachable: false }] },
+    });
+
+    test("UD25: the header's right side holds Hosts, Find and More with words at 1440 px", async ({
+      page,
+      skipper,
+    }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(words(page)).toHaveText(['Hosts', 'Find', 'More']);
+      expect(await controls(page)).toEqual(['hosts-btn', 'stack-search-btn', 'more-btn']);
+      for (const [id, word] of [['hosts-btn', 'Hosts'], ['stack-search-btn', 'Find'], ['more-btn', 'More']]) {
+        await expect(page.getByTestId(id)).toHaveAttribute('aria-label', word);
+      }
+    });
+  });
+
+  test("UD25: without a peer the header's right side holds Find and More", async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(words(page)).toHaveText(['Find', 'More']);
+    expect(await controls(page)).toEqual(['stack-search-btn', 'more-btn']);
+  });
+
+  test('UD26: More lists autosync, appearance, exact times and the manual', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.getByTestId('deploy-row')).toHaveCount(1);
+    for (const view of ['deploys', 'stacks', 'logs', 'now']) {
+      await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+      await more(page).click();
+      await expect(popover(page).locator('.vo-label:visible')).toHaveText([
+        'Autosync',
+        'Light appearance',
+        'Exact times',
+        'Changes column',
+        'Manual',
+      ]);
+      for (const row of await popover(page).locator('.vo-row:visible').all()) {
+        expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      await page.keyboard.press('Escape');
+      await expect(popover(page)).toBeHidden();
+    }
+
+    await more(page).click();
+    await expect(page.getByTestId('autosync-btn').locator('.vo-state')).toHaveText('On');
+    await expect(page.getByTestId('theme-toggle').locator('.vo-state')).toHaveText('Now: dark');
+    await expect(page.getByTestId('time-mode').locator('.vo-state')).toHaveText(/^Off: (just now|\d+[smh] ago)$/);
+    const manual = page.getByTestId('manual-link');
+    await expect(manual).toHaveAttribute('href', 'https://polandy.github.io/skipper-cd/');
+    await expect(manual).toHaveAttribute('target', '_blank');
+    await expect(manual).toHaveAttribute('rel', 'noopener');
+    await expect(manual.locator('.vo-state')).toHaveText(`v${buildVersion} · ${buildCommit}`);
+  });
+
+  test('UD27: Autosync in More opens the drawer and shows the waiting count', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.getByTestId('deploy-row')).toHaveCount(1);
+    const before = await more(page).boundingBox();
+
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(more(page).getByTestId('pending-pill')).toHaveText('1');
+    expect(await more(page).boundingBox()).toEqual(before);
+
+    await more(page).click();
+    await expect(page.getByTestId('autosync-btn').locator('.vo-state')).toHaveText('On · 1 waiting');
+    await page.keyboard.press('Escape');
+
+    await openAutosync(page);
+    await expect(popover(page)).toBeHidden();
+    await expect(page.getByTestId('autosync-drawer')).toHaveAttribute('data-settled', 'true');
+    await page.keyboard.press('Escape');
+    await expect(more(page)).toBeFocused();
+
+    // Paused is the global switch, which the pause banner also reports.
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    await expect(page.getByTestId('pause-banner')).toBeVisible();
+    await more(page).click();
+    await expect(page.getByTestId('autosync-btn').locator('.vo-state')).toHaveText('Paused · 1 waiting');
+  });
+
+  test('UD28: the appearance row switches the scheme and its text', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await more(page).click();
+    const row = page.getByTestId('theme-toggle');
+    await expect(row.locator('.vo-label')).toHaveText('Light appearance');
+    await row.click();
+    await expect(page.locator('html')).toHaveClass(/\blight\b/);
+    await expect(row.locator('.vo-label')).toHaveText('Dark appearance');
+    await expect(row.locator('.vo-state')).toHaveText('Now: light');
+    await expect(popover(page)).toBeVisible();
+  });
+
+  test('UD29: Exact times switches every time on the page', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    const activity = page.locator('[data-testid="deploy-row"][data-stack="web"] [data-testid="time-cell"]');
+    const stacksWhen = page.locator('[data-testid="roster-row"][data-stack="web"] .roster-when');
+    const tabOf = (view: string) => page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`);
+    const relative = /^(just now|\d+[smh] ago)$/;
+    await expect(activity).toHaveText(relative);
+    await tabOf('stacks').click();
+    await expect(stacksWhen).toHaveText(relative);
+
+    await more(page).click();
+    const toggle = page.getByTestId('time-mode');
+    await expect(toggle).toHaveRole('switch');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(stacksWhen).toHaveText(/\d:\d\d/);
+    const exact = await stacksWhen.textContent();
+    await expect(toggle.locator('.vo-state')).toHaveText(`On: ${exact}`);
+    await page.keyboard.press('Escape');
+
+    await tabOf('deploys').click();
+    await expect(activity).toHaveText(exact!);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      startOptions: { stacks: ['web'], themeSwitcher: true },
+    });
+
+    test('UD30: More is a bottom sheet at 390 px and fits at 320 px', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      for (const [width, height] of [[390, 844], [360, 800], [320, 640]]) {
+        await page.setViewportSize({ width, height });
+        await expect(words(page)).toHaveCount(0);
+        await more(page).click();
+        await expect(popover(page)).toBeVisible();
+        const box = (await popover(page).boundingBox())!;
+        expect([box.x, box.width, box.y + box.height]).toEqual([0, width, height]);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        await expect(popover(page).locator('[data-theme-choice]:visible')).toHaveCount(6);
+        const outside = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('.view-options *'))
+            .filter((el) => el.getClientRects().length > 0)
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.left < 0 || r.right > window.innerWidth || el.scrollWidth > el.clientWidth + 1 && el.matches('.vo-label, .vo-state');
+            })
+            .map((el) => el.className.toString()),
+        );
+        expect(outside).toEqual([]);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        ).toBe(0);
+        // Above the sheet is outside it: a tap there closes it.
+        await page.mouse.click(width / 2, box.y / 2);
+        await expect(popover(page)).toBeHidden();
+      }
+    });
   });
 });
