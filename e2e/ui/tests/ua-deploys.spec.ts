@@ -169,17 +169,17 @@ test.describe('UA4: time mode', () => {
     page.locator('[data-testid="time-cell"]').first();
   const timeMode = (page: import('@playwright/test').Page) =>
     page.locator('[data-testid="time-mode"]');
-  // time-mode lives in the deploys view-options popover, opened by the options button next to the view tabs.
-  const openDeploysOptions = async (page: import('@playwright/test').Page) => {
+  // time-mode lives in the More panel.
+  const openMore = async (page: import('@playwright/test').Page) => {
     const opts = page.locator('[data-testid="view-options"]');
     if (await opts.evaluate((el) => el.classList.contains('open'))) return;
-    await page.locator('[data-testid="view-options-btn"]').click();
+    await page.locator('[data-testid="more-btn"]').click();
   };
 
   test('toggling switches Time cells relative ↔ absolute', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(successRow(page)).toHaveCount(1);
-    await openDeploysOptions(page);
+    await openMore(page);
 
     await expect(timeMode(page)).not.toHaveClass(/\bactive\b/);
     await expect(timeCell(page)).toHaveText(/ago|just now/);
@@ -197,14 +197,14 @@ test.describe('UA4: time mode', () => {
   test('the toggle choice persists across reload, both directions', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(successRow(page)).toHaveCount(1);
-    await openDeploysOptions(page);
+    await openMore(page);
     await expect(timeMode(page)).not.toHaveClass(/\bactive\b/);
 
     await timeMode(page).click();
     await expect(timeMode(page)).toHaveClass(/\bactive\b/);
     await page.reload();
     await expect(successRow(page)).toHaveCount(1);
-    await openDeploysOptions(page);
+    await openMore(page);
     await expect(timeMode(page)).toHaveClass(/\bactive\b/);
     await expect(timeCell(page)).not.toHaveText(/ago|just now/);
 
@@ -212,7 +212,7 @@ test.describe('UA4: time mode', () => {
     await expect(timeMode(page)).not.toHaveClass(/\bactive\b/);
     await page.reload();
     await expect(successRow(page)).toHaveCount(1);
-    await openDeploysOptions(page);
+    await openMore(page);
     await expect(timeMode(page)).not.toHaveClass(/\bactive\b/);
     await expect(timeCell(page)).toHaveText(/ago|just now/);
   });

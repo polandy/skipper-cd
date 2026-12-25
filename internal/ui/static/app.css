@@ -365,6 +365,11 @@
     gap: var(--sp-7);
   }
 
+  /* During a run the deploy trail gives way, before the brand does. */
+  @media (min-width: 701px) {
+    .status-area:has(> .deploy-status.active) { min-width: 0; flex-shrink: 10000; }
+  }
+
   .indicator {
     display: flex;
     align-items: center;
@@ -455,7 +460,11 @@
   .deploy-status .ds-count { display: none; }
   .deploy-status.active { cursor: pointer; }
   .deploy-status.active .ds-active { display: inline; }
-  .deploy-status.active .ds-next { display: inline-flex; align-items: center; gap: var(--sp-3); }
+  .deploy-status.active { min-width: 0; }
+  .deploy-status.active .ds-next { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ds-next > span { display: inline; margin: 0; padding: 0; }
+  .ds-next > span + span { margin-left: var(--sp-3); }
+  .ds-next > .sep::after { content: none; }
   .deploy-status .ds-next:empty { display: none; }
   .deploy-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-chip); }
 
@@ -2842,7 +2851,7 @@
   /* The tightest header that still holds the tabs. */
   @media (min-width: 1000px) and (max-width: 1199px) {
     .view-toggle button { padding: var(--sp-2) var(--sp-3); }
-    .status-area { gap: var(--sp-4); }
+    .status-area { gap: var(--sp-3); }
   }
   @media (min-width: 701px) and (max-width: 767px) {
     .status-area { gap: var(--sp-3); }

@@ -57,7 +57,7 @@ asserting **behaviour + visual snapshots**.
 > connected→reconnecting→connected, driven by a kill/relaunch of the binary on
 > the same port), **UD10** (recovery from a *fatal* stream error the browser
 > won't retry), **UD3** (deploy indicator names the active stack while held),
-> **UD4** (responsive ≤700px), **UD5** (build identity label), **UD8** (view-options popover), **UD9** (theme glyph), **UD11** (tap-tip opt-in on non-header controls), **UD13** (OS colour scheme) and **UD14** (mobile theme row). All four masks' behaviour is landed, **and the visual-snapshot
+> **UD4** (responsive ≤700px), **UD5** (build identity label), **UD8** (More popover), **UD9** (theme glyph), **UD11** (tap-tip opt-in on non-header controls), **UD13** (OS colour scheme) and **UD14** (light/dark on a phone). All four masks' behaviour is landed, **and the visual-snapshot
 > baselines (§5) too**: a lean set of six baselines (deploys table, diff panel,
 > autosync drawer, both themes, mobile layout) generated and compared in
 > Playwright's pinned container, gated by `RUN_SNAPSHOTS`. The `e2e-ui` CI job runs
@@ -279,7 +279,8 @@ these, never on text/CSS. Minimum set:
 - Autosync: `autosync-btn`, `pending-pill`, `autosync-drawer`, `global-switch`,
   `stack-switch` (+ `data-stack`), `queue-item` (+ `wait-cell` for masking),
   `stack-filter`.
-- Chrome: `view-toggle`, `view-options` (+ `time-mode`), `theme-toggle`,
+- Chrome: `view-toggle`, `more-btn`, `view-options` (the More popover, +
+  `autosync-btn`, `theme-toggle`, `time-mode`, `manual-link`),
   `conn-indicator` (+ `data-state`), `deploy-indicator`.
 
 ### Temp dirs never outlive the run
@@ -681,11 +682,11 @@ UI suite reuses.
 
 ### 4.4 UI — Maske C: Autosync-Drawer
 
-- **UC1 — Header state.** The `autosync-btn` header control shows global autosync
+- **UC1 — State on the row.** More's `autosync-btn` row carries global autosync
   on/off, exposed as `data-global` ("true"/"false") — the machine-readable twin of
   its amber "paused" styling. Driven against the real backend: global sync is
   flipped via `POST /api/autosync` from a separate client, so the browser learns of
-  it only through the server's broadcast `autosync` SSE event; the header mirrors it
+  it only through the server's broadcast `autosync` SSE event; the row mirrors it
   live and again after a reload, proving it reflects server state, never
   `localStorage`.
 - **UC2 — Pending pill.** The amber `pending-pill` is hidden when nothing is
@@ -774,7 +775,7 @@ UI suite reuses.
   keep them.". A stack whose config sets `autosync: false` shows the chip
   `paused in config`; pausing another from the drawer shows `paused here`.
 - **UC18 — Pausing asks first.** Turning `global-switch` off opens the confirm
-  dialog with its texts; cancelling returns focus to `autosync-btn` and leaves the
+  dialog with its texts; cancelling returns focus to More and leaves the
   switch on; confirming writes. The recorded `/api/autosync` requests then hold
   exactly one POST, and `pause-banner` shows.
 - **UC19 — The banner is on every view.** A pause from a second client shows the
@@ -824,7 +825,7 @@ UI suite reuses.
   with the default config (theme switcher off), so the snapshots capture the
   fixed-theme header. *Snapshots: dark + light.*
 - **UD6 — Theme picker + per-browser override.** With `ui_theme_switcher`
-  enabled, a `theme-option-<id>` in the options popover switches the active palette instantly (a plain
+  enabled, a `theme-option-<id>` in More switches the active palette instantly (a plain
   `data-theme` attribute change, no reload) and persists a non-default choice as
   a local `themeOverride`; the choice survives a reload, `data-server-theme`
   (the configured value) is never touched, and picking the configured theme
@@ -890,28 +891,49 @@ UI suite reuses.
 - **UD24 — Loading and offline.** Before the first snapshot the four tabs stand
   with no pill; with the pill up and the stream lost, the tabs, the pill and the
   tab name keep the last known number.
-- **UD8 — View-options popover.** The view-specific toggle (`time-mode`, shared
-  by deploys/stacks) lives in the `view-options` popover opened from the
-  options button, not the header row — so switching views never surfaces
-  or hides a header control. It stays hidden until the popover opens; the
-  toggle works from inside it, and Esc / outside-click dismiss it. Logs carries
-  no group at all — its controls live inline in its own panel header instead
-  (see UB8/UB9) — so a click on the already-active logs button opens nothing.
-- **UD9 — Theme glyph.** The header `theme-toggle` is glyph-only on every
-  viewport; the `.tg-moon` / `.tg-sun` glyphs reflect the mode (moon in dark →
-  sun in light) and flip on toggle.
+- **UD25 — Hosts, Find and More.** At 1440 px the header's right side holds
+  exactly those three, each with its word and the word as `aria-label`.
+- **UD34 — Without a peer.** The right side holds Find and More.
+- **UD26 — What More lists.** On every view: Autosync, appearance, Exact times,
+  Changes column and Manual, each row at least 44 px high, with its state text;
+  the manual link opens the docs site in a new tab and shows the build.
+- **UD27 — Autosync from More.** A held change puts the pill on More without
+  moving it; the row reads `On · 1 waiting`, opens the drawer and gets the focus
+  back on More when the drawer closes; with the global switch off it reads
+  `Paused · 1 waiting`.
+- **UD28 — Appearance row.** A tap switches the scheme, the row names the other
+  one, and More stays open.
+- **UD29 — Exact times.** The switch changes the Stacks and Activity times and
+  the row shows the newest deploy as its example.
+- **UD30 — Bottom sheet.** At 390x844, 360x800 and 320x640 the words are gone,
+  More spans the width at the bottom with all six palettes, nothing passes the
+  viewport or is clipped, and a tap above it closes it.
+- **UD35 — A run over long names.** At 701, 744, 1001 and 1280 px, with a peer
+  and a held deploy, nothing scrolls sideways, More stays fully on screen and the
+  wordmark and version are not clipped.
+- **UD31 — One pop-out.** More closes the Hosts drawer and the drawer closes More.
+- **UD32 — Before the first snapshot.** With the event stream unanswered, the
+  Autosync row has no state and Exact times reads just `Off` / `On`.
+- **UD33 — Tablet.** At 1194x834 More stays on screen and nothing scrolls
+  sideways.
+
+Every case that opens the Autosync drawer goes through `openAutosync(page)`
+(`e2e/ui/fixtures/more.ts`): More, then its Autosync row.
+
+- **UD8 — Settings live in More.** `time-mode`, shared by Activity and Stacks,
+  is a row of the `view-options` popover opened from `more-btn`, not from the
+  active view tab. It stays hidden until the popover opens, the switch works
+  from inside it, and Esc / outside-click dismiss it.
+- **UD9 — Theme glyph.** In More, the `theme-toggle` row's `.tg-moon` /
+  `.tg-sun` glyphs reflect the mode (moon in dark, sun in light) and flip on a tap.
 - **UD13 — OS colour scheme.** Run under an emulated light OS (the suite
   itself emulates dark, which the baselines show): with no saved choice the
   page opens light, follows an `emulateMedia` flip to dark live, and once the
   toggle saves a choice that choice wins over the OS, across a reload too.
-- **UD14 — Mobile theme row.** At 390 px the header `theme-toggle` is hidden
-  and the `view-options` popover shows `deploy-theme-toggle` (hidden on
-  desktop); tapping it switches to light, marks it `.active` and saves
-  `colorScheme`.
-- **UD15 — Header control labels.** Given the seeded instance, when the page
-  loads, then `autosync-btn` reads "Autosync", `theme-toggle` reads "Light"
-  (sentence case, design concept Q1; the spans are hidden at every width, so the
-  text is asserted, not a pixel) and the connection text stays lower case.
+- **UD14 — Light/dark on a phone.** At 390 px More carries the `theme-toggle`
+  row; tapping it switches to light and saves `colorScheme`.
+- **UD15 — Connection state.** The connection text stays in lower case beside
+  the worded header controls.
 - **UD5 — Version label.** The header `brand-version` shows the deployed version
   as `v<semver>`. `globalSetup` injects the version via `-ldflags` from
   `.release-please-manifest.json` (the same source as the Docker/Nix builds), so
@@ -920,10 +942,7 @@ UI suite reuses.
 - **UD11 — Tap-tip opt-in on non-header controls.** A leaf-level `data-taptip`
   control (a service's `clog-btn` in the Stacks detail's Containers tab) flashes `.tap-tip` on a synthetic touch
   `pointerdown` and auto-hides after its 1600ms timer (`page.clock`); the same
-  dispatch with `pointerType: 'mouse'` shows nothing. A second case opens the
-  `view-options` popover and confirms `time-mode` still stays silent even
-  though it sits under the opted-in `<header>` — the `.view-options` exclusion
-  overrides an opted-in ancestor.
+  dispatch with `pointerType: 'mouse'` shows nothing.
 - **UD12 — State published while the stream connects is not lost.** The stream
   carries its own baseline, so there is no window between "read the baseline"
   and "start listening". Forced, not awaited: the `/api/events` request is held
@@ -1323,7 +1342,7 @@ e2e — and reads as a state word like the disabled row.
 - **UR3 — Search.** A printable key focuses the field and seeds it; a substring
   match narrows the rows with a `Showing 1 of 3 stacks` line; a no-match query
   shows the empty note; first `Esc` clears, second leaves the field.
-- **UR5 — Shared time mode.** The stacks popover's `Absolute time` toggle (the
+- **UR5 — Shared time mode.** More's `Exact times` switch (the
   shared `timeMode`) switches the roster's relative times to absolute.
 - **UR6 — An open panel survives a republish.** A `stacks` snapshot lands after
   every run and rebuilds the roster. With a row's panel open on its Triggers tab,
@@ -1758,7 +1777,7 @@ overlays leave the rendered pixels unchanged); the 44px touch-screen targets do
   `:focus-visible` ring that was absent on the glyph-only controls before.
 - **UAA2 — Drawer focus management.** Opening the autosync drawer from the
   keyboard pulls focus onto its first control (`global-switch`); `Escape` closes
-  it and returns focus to the opener (`autosync-btn`). The drawer is `aria-modal`.
+  it and returns focus to `more-btn`. The drawer is `aria-modal`.
 - **UAA3 — Live region.** The `a11y-announce` region is empty at boot (the
   startup deploy is history), then a live webhook deploy fills it with the spoken
   outcome (`web deployed successfully`) — proving live outcomes announce and the
@@ -1777,7 +1796,7 @@ overlays leave the rendered pixels unchanged); the 44px touch-screen targets do
   that host, like a click.
 - **UAA6 — Drawer close button.** The autosync drawer's `drawer-close` is named
   `Close`; opening still focuses `global-switch` (not the close button), and
-  `Enter` on the close button closes the drawer and returns focus to `autosync-btn`.
+  `Enter` on the close button closes the drawer and returns focus to `more-btn`.
 - **UAA7 — Touch targets.** Under `hasTouch` (so `pointer: coarse` matches — the
   test asserts it), every head action (`.dp-actions .btn`) and `.dp-tab` of an open deploy detail and the
   drawer close button measure at least 44px.
@@ -1793,15 +1812,15 @@ button opens the Find dialog (§4.65); type-to-search stays in UG1.
 ### 4.30 UI — Maske AC: View-toggle active-bar + options caret (T3.12)
 
 The cues on the view bar. A **top bar** (an intentional `::before`
-rectangle) marks the active view on every view, Logs included. The options
-popover opens from its own `view-options-btn` (hidden on Logs), whose
-`aria-expanded` follows it; the tabs carry no popover cue.
-Behaviour + computed-style only (no snapshot).
+rectangle) marks the active view on every view, Logs included. More opens from
+its own `more-btn`, whose `aria-expanded` follows it; the tabs carry no popover
+cue. Behaviour + computed-style only (no snapshot).
 
 - **UAC1 — Bar on the active view only.** The active button shows the bar
   (`::before`, 3px); inactive ones none; tabs carry no `aria-haspopup`.
-- **UAC2 — Logs.** Logs shows the bar but no options button; Stacks shows both.
-- **UAC3 — `aria-expanded`.** The options button's `aria-expanded` follows the popover.
+- **UAC2 — Logs.** Logs and Stacks both show the bar and More.
+- **UAC3 — `aria-expanded`.** More's `aria-expanded` follows the popover; a tap
+  on the active tab does not open it.
 - **UAC4 — Honest `aria-expanded`.** Switching views closes the popover and
   resets it to `false`.
 - **UAC5 — Hidden view title.** One `h1[data-testid="view-title"]` exists and
@@ -1854,30 +1873,26 @@ also captured by the regenerated §5 snapshots.
 
 ### 4.34 UI — Maske AG: First-run header tour (T3.15)
 
-The glyph-only header teaches its controls once on a fresh browser: a caption
-under each control plus a dismiss banner (`data-testid="header-tour"`), gated on
-the `localStorage` key `headerTourSeen` and applied pre-paint as
-`.header-tour-seen` on `<html>` (§3, [First-run header tour](../../internal/ui/UI_SPEC.md#first-run-header-tour)).
+A dismiss banner (`data-testid="header-tour"`) tells a fresh browser once where
+the settings are, gated on the `localStorage` key `headerTourSeen` and applied
+pre-paint as `.header-tour-seen` on `<html>` (§3, [First-run header tour](../../internal/ui/UI_SPEC.md#first-run-header-tour)).
 Purely storage-gated — no timers — so shown/dismissed is deterministic. This spec
 opts out of the shared fixture's default `seedTourSeen` so it lands on a genuinely
 fresh browser; every other spec keeps the seed, so the steady-state header (not
 the one-time tour) is what all other baselines and behaviour tests see — which is
 why §5 needed no baseline churn.
 
-- **UAG1 — Fresh browser shows the tour.** On first load the banner and the
-  per-control captions (`Autosync`) are visible, and `<html>` is not
-  yet marked `header-tour-seen`. The view switch has **no** caption — its buttons
-  carry their own labels at this width — which the test asserts positively, so
-  the caption row cannot creep back and double-label them.
-- **UAG2 — The × dismisses and persists.** Clicking the dismiss `×` hides the banner
-  and captions, marks `<html>.header-tour-seen`, and sets `headerTourSeen='1'`; a
+- **UAG1 — Fresh browser shows the tour.** On first load the banner is visible
+  and points at More, and `<html>` is not yet marked `header-tour-seen`.
+- **UAG2 — The × dismisses and persists.** Clicking the dismiss `×` hides the
+  banner, marks `<html>.header-tour-seen`, and sets `headerTourSeen='1'`; a
   reload of the same context never re-shows the tour.
 - **UAG3 — Esc dismisses.** Pressing `Esc` is an equivalent dismiss (a keyboard
   user is never trapped), and focus lands back on the active view button.
 - **UAG4 — Returning browser skips it.** With `headerTourSeen` pre-seeded the
   tour never shows — not even for a frame — because the pre-paint class applies
   before the header paints.
-- **UAG5 — Suppressed on mobile.** At ≤ 700 px the tour (banner + captions) is
+- **UAG5 — Suppressed on mobile.** At ≤ 700 px the tour is
   hidden even on a fresh browser and leaves `headerTourSeen` unset; widening the
   same session back to desktop reveals it (a desktop/tablet affordance).
 
@@ -2418,7 +2433,7 @@ Behaviour-only (no snapshot).
 ### 4.50 UI — Maske AW: one open header pop-out at a time
 
 The header carries five pop-out surfaces — the autosync, hosts and run drawers,
-the view-options popover and the health-beacon popover — and they all park under
+the More popover and the health-beacon popover — and they all park under
 the header at the same anchor, so two open at once is never a layout the UI
 means to show. Maske L pins the same rule one level down, on a deploy row's two
 panels. Behaviour-only (no snapshot).
@@ -2677,7 +2692,7 @@ peer cases take their own. Behaviour-only (no snapshot).
 
 `ubk-now.spec.ts` sets `startView: null`, so every case starts from the app's own default.
 
-- **UBK1 — A fresh browser opens on Now.** Given no stored view and one healthy stack, the Now view is active, titled `Now`, and reads `Your stack is healthy` with its sub line; no group, no deploy table, no options button.
+- **UBK1 — A fresh browser opens on Now.** Given no stored view and one healthy stack, the Now view is active, titled `Now`, and reads `Your stack is healthy` with its sub line; no group, no deploy table.
 - **UBK2 — A stored view wins over the default.** A stored `stacks` opens Stacks; a stored value that is no view id opens Now.
 - **UBK3 — A stack deep link opens Stacks.** `#stacks/web` in a fresh browser opens Stacks with that detail.
 - **UBK4 — Loading before the first snapshot.** With the stream unanswered the page reads `Loading the state of your stacks…` and has no headline.
@@ -2698,13 +2713,13 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK19 — No stack: the empty state.** `skipper runs, but it has no stack yet`, no headline, no hosts card.
 - **UBK20 — Nothing scrolls sideways.** At 320x700, 360x800, 390x844 and 1194x834 with a 40 character stack name no element of the header or the page passes the viewport, also once the sub line carries a date.
 - **UBK21 — A tap opens a stack the Hosts drawer hides.** The host filter lifts and the detail opens.
-- **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px the options popover on Now holds the toggle.
+- **UBK22 — The light theme toggle stays in reach on a phone.** At 390 px More on Now holds the toggle.
 - **UBK23 — The lit header fits.** With every header control lit, from 320 to 1194 px nothing scrolls sideways and no control covers the logo.
-- **UBK24 — The desktop options popover holds only the palette.** With `ui_theme_switcher` on, the popover on Now shows the palette and no Deploys toggle.
+- **UBK24 — More is the same on Now.** With `ui_theme_switcher` on, More on Now shows the palette and the same five rows as on every view.
 - **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
 - **UBK26 — A time from another day carries its date.** After skipper stops and a day passes the sub line ends `as of 23 Dec <HH:MM>`.
-- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is hidden at 1001 and 1079 px, and shown unclipped at 1080, 1101
-  and 1200 px.
+- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the tour banner up it is shown unclipped at 1001, 1079,
+  1080, 1101 and 1200 px.
 
 ### 4.65 UI — Maske BL: Find
 
@@ -3226,13 +3241,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD6** | theme picker switches live, persists a local override, and surfaces a mismatch notice | `ud-chrome.spec.ts` |
 | **UD6b** | theme mismatch notice auto-hides a few seconds after it appears | `ud-chrome.spec.ts` |
 | **UD7** | with the switcher off, the picker is hidden and a saved override is ignored | `ud-chrome.spec.ts` |
-| **UD8** | view-specific options live in a popover opened from the options button | `ud-chrome.spec.ts` |
+| **UD8** | settings live in More, opened from its own button, not the tab | `ud-chrome.spec.ts` |
 | **UD9** | the theme toggle glyph shows a moon in dark and a sun in light | `ud-chrome.spec.ts` |
 | **UD10** | indicator recovers after a fatal (non-200) stream error the browser will not retry | `ud-chrome.spec.ts` |
 | **UD11** | tap-tip opt-in on non-header controls | `ud-chrome.spec.ts` |
 | **UD12** | a state change published while the stream connects still reaches the UI | `ud-chrome.spec.ts` |
 | **UD13** | light/dark follows the OS until a choice is saved | `ud-chrome.spec.ts` |
-| **UD14** | on mobile the view-options popover carries the light/dark toggle | `ud-chrome.spec.ts` |
+| **UD14** | on mobile More carries the light/dark row | `ud-chrome.spec.ts` |
 | **UD15** | header controls are named "Autosync" and "Light" | `ud-chrome.spec.ts` |
 | **UD16** | nothing scrolls sideways at 320 px | `ud-chrome.spec.ts` |
 | **UD17** | the detail can be closed at 320 px | `ud-chrome.spec.ts` |
@@ -3243,6 +3258,17 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD22** | the Now tab counts stacks that need you | `ud-chrome.spec.ts` |
 | **UD23** | at 320 px the four items fit | `ud-chrome.spec.ts` |
 | **UD24** | loading and a lost connection leave the tabs alone | `ud-chrome.spec.ts` |
+| **UD25** | the header's right side holds Hosts, Find and More | `ud-chrome.spec.ts` |
+| **UD26** | More lists autosync, appearance, exact times and the manual | `ud-chrome.spec.ts` |
+| **UD27** | Autosync in More opens the drawer and shows the waiting count | `ud-chrome.spec.ts` |
+| **UD28** | the appearance row switches the scheme and its text | `ud-chrome.spec.ts` |
+| **UD29** | Exact times switches every time on the page | `ud-chrome.spec.ts` |
+| **UD30** | More is a bottom sheet at 390 px and fits at 320 px | `ud-chrome.spec.ts` |
+| **UD31** | More and the other pop-outs replace each other | `ud-chrome.spec.ts` |
+| **UD32** | before the first snapshot the rows carry no state they do not know | `ud-chrome.spec.ts` |
+| **UD33** | at 1194x834 More stays on screen | `ud-chrome.spec.ts` |
+| **UD34** | without a peer the header's right side holds Find and More | `ud-chrome.spec.ts` |
+| **UD35** | during a run the deploy trail gives way, no header control leaves the screen | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |
@@ -3412,8 +3438,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAA7** | touch targets | `uaa-a11y.spec.ts` |
 | **UAA8** | detail head actions carry an aria-label | `uaa-a11y.spec.ts` |
 | **UAC1** | the active view shows the bar; tabs carry no popover cue | `uac-view-caret.spec.ts` |
-| **UAC2** | Logs shows the bar but no options button; Stacks shows both | `uac-view-caret.spec.ts` |
-| **UAC3** | the options button's aria-expanded follows the popover | `uac-view-caret.spec.ts` |
+| **UAC2** | Logs and Stacks both show the bar and More | `uac-view-caret.spec.ts` |
+| **UAC3** | More's aria-expanded follows the popover | `uac-view-caret.spec.ts` |
 | **UAC4** | switching views leaves no button stuck aria-expanded | `uac-view-caret.spec.ts` |
 | **UAC5** | the hidden view title follows the active view | `uac-view-caret.spec.ts` |
 | **UAE7** | phone — an over-long name ellipsises instead of taking a line | `uae-roster-identity.spec.ts` |
@@ -3421,7 +3447,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAF2** | healed badge carries an icon | `uaf-status-icons.spec.ts` |
 | **UAF3** | heal_exhausted is a two-line chip with a warning icon | `uaf-status-icons.spec.ts` |
 | **UAF4** | heal_exhausted is opaque, a dim badge translucent | `uaf-status-icons.spec.ts` |
-| **UAG1** | a fresh browser shows the banner and control captions | `uag-header-tour.spec.ts` |
+| **UAG1** | a fresh browser shows the banner that points at More | `uag-header-tour.spec.ts` |
 | **UAG2** | the dismiss × ends the tour and it stays gone after reload | `uag-header-tour.spec.ts` |
 | **UAG3** | Esc dismisses the tour and returns focus to the header | `uag-header-tour.spec.ts` |
 | **UAG4** | a returning browser never shows the tour | `uag-header-tour.spec.ts` |
@@ -3439,7 +3465,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAI3** | one chip plus a count | `uai-changed-services.spec.ts` |
 | **UAI4** | digest-only rebuild | `uai-changed-services.spec.ts` |
 | **UAI5** | responsive | `uai-changed-services.spec.ts` |
-| **UAI6** | view-options toggle | `uai-changed-services.spec.ts` |
+| **UAI6** | More's Changes column switch | `uai-changed-services.spec.ts` |
 | **UAI7** | tablet | `uai-changed-services.spec.ts` |
 | **UAJ1** | a deployed stack shows what is watched and since which commit | `uaj-change-detection.spec.ts` |
 | **UAJ1b** | after a deployed change the lead names the commit | `uaj-change-detection.spec.ts` |
@@ -3619,10 +3645,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK21** | a tap opens a stack the Hosts drawer hides | `ubk-now.spec.ts` |
 | **UBK22** | the light theme toggle stays in reach on a phone | `ubk-now.spec.ts` |
 | **UBK23** | the lit header fits at every width | `ubk-now.spec.ts` |
-| **UBK24** | the desktop options popover on Now holds only the palette | `ubk-now.spec.ts` |
+| **UBK24** | More on Now is the same as on every view, palette included | `ubk-now.spec.ts` |
 | **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
 | **UBK26** | a time from another day carries its date | `ubk-now.spec.ts` |
-| **UBK27** | the first-run captions clip no wordmark | `ubk-now.spec.ts` |
+| **UBK27** | the first-run tour clips no wordmark | `ubk-now.spec.ts` |
 | **UBL1** | Find is in the header on every view | `ubl-find.spec.ts` |
 | **UBL2** | typing a name lists the stack and a tap opens it | `ubl-find.spec.ts` |
 | **UBL3** | typing a commit id lists the deploy and a tap shows Activity filtered to it | `ubl-find.spec.ts` |

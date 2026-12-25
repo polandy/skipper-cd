@@ -981,7 +981,6 @@ App.chrome = (function () {
           if (e.pointerType && e.pointerType !== 'touch') return; // mouse/pen: native tooltip
           const el = e.target.closest && e.target.closest('[title]');
           if (!el) return;
-          if (el.closest('.view-options')) return; // popover rows already show visible labels
           if (!el.closest('[data-taptip]')) return; // deliberate opt-in, not "any [title]"
           flash(el);
         },

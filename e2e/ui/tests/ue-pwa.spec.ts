@@ -98,7 +98,7 @@ test.describe('notice priority', () => {
     const { banner } = await deployUpdate(page, skipper);
     // Picking a non-server palette makes the theme notice due while the update notice shows; it stays hidden and its auto-hide never starts.
     const server = await page.evaluate(() => document.documentElement.getAttribute('data-server-theme'));
-    await page.locator('[data-testid="view-options-btn"]').click();
+    await page.locator('[data-testid="more-btn"]').click();
     await page.locator(`[data-testid="theme-option-${server === 'nord' ? 'gruvbox' : 'nord'}"]`).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('body')).toHaveAttribute('data-notice-active', 'update');

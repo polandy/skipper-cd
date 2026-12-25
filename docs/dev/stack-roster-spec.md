@@ -257,10 +257,9 @@ Only what is specific to the roster is listed here.
   data instead of vanishing while it is being read.
   These are the same two panels the Deploys view opens separately (health pill /
   clock button); in the roster they carry the neutral accent bar.
-- **Time mode.** The Stacks options popover carries the same **Absolute time**
-  toggle as Deploys — one shared mode; flipping it re-renders the roster too.
-  Hovering a relative time reveals the absolute value (mouse; touch uses the
-  toggle).
+- **Time mode.** More's **Exact times** switch sets the one shared mode;
+  flipping it re-renders the roster too. Hovering a relative time reveals the
+  absolute value (mouse; touch uses the switch).
 - **Search.** A field that is always shown, finding a stack by name, service
   name, image reference or the start of its last commit
   (`rosterMatchesQuery`); trailing panels share their row's filtered

@@ -3,6 +3,7 @@ import { test, expect } from '../fixtures/test';
 import { visualSnapshot } from '../fixtures/snapshot';
 import type { Page } from '@playwright/test';
 import { openStackDetail } from '../fixtures/stack-detail';
+import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
@@ -175,7 +176,7 @@ test.describe('design-system buttons', () => {
     await expect(dismiss).toHaveAttribute('aria-label', 'Dismiss');
     await expect(dismiss).toHaveClass(/\bbtn\b.*\bdismiss\b|\bdismiss\b.*\bbtn\b/);
 
-    await page.locator('[data-testid="autosync-btn"]').click();
+    await openAutosync(page);
     await expect(page.locator('[data-testid="autosync-drawer"] [data-testid="drawer-close"]')).toBeVisible();
     const drawer = await strayButtons(page);
     expect(drawer.checked).toBeGreaterThanOrEqual(5);

@@ -6,7 +6,7 @@ Date: 2026-07-13
 ## Context
 
 The web UI shipped with a single fixed palette: Catppuccin, Mocha (dark) and
-Latte (light), with a header toggle for dark/light persisted per browser.
+Latte (light), with a dark/light toggle persisted per browser.
 
 Operators running more than one skipper-cd instance (e.g. one per host) had no
 way to tell them apart at a glance beyond the version label in the header —
@@ -127,10 +127,10 @@ clear contrast on both grounds — `flake` is the first to do so. Nothing in the
 token design prevents this; it is worth naming because the other five made the
 opposite choice and it could otherwise read as an inconsistency.
 
-## The switcher lives in the view-options popover
+## The switcher lives in More
 
 The opt-in switcher is no longer a header `<select>`: it is a **Palette**
-group of `theme-option-<id>` buttons in the view-options popover, opened from
-the dedicated options button next to the tabs. Nothing else changes: the
+group of `theme-option-<id>` buttons in the header's More popover. Nothing else
+changes: the
 `data-theme-switcher` gate (CSS hides the group when off), the `themeOverride`
 semantics and the mismatch notice stay as decided above.

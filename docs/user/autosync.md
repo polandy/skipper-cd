@@ -22,7 +22,7 @@ stacks:
 
 ## Pausing from the UI
 
-The web UI has toggles for the global switch and each stack. These are **runtime overrides, in memory only** — a restart drops them and the `skipper.yml` values apply again. Toggling a stack back to the value it would inherit anyway returns it to "follow global" (there is no hidden pin). For a durable pause, set `autosync: false` in `skipper.yml`.
+The web UI has toggles for the global switch and each stack, under **More** → **Autosync** in the header. These are **runtime overrides, in memory only** — a restart drops them and the `skipper.yml` values apply again. Toggling a stack back to the value it would inherit anyway returns it to "follow global" (there is no hidden pin). For a durable pause, set `autosync: false` in `skipper.yml`.
 
 - **Pausing one stack** takes effect at once; a message with **Undo** shows for a few seconds. **Undo** switches the stack on again without asking, so a change that arrived meanwhile deploys.
 - **Resuming one stack** asks first when a change waits for it, because **Resume and deploy** deploys it at once. Otherwise it takes effect at once.

@@ -1,10 +1,11 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
+import { openAutosync } from '../fixtures/more';
 
 // Maske AA: accessibility sweep (T2.5–T2.10), behaviour-only. See docs/dev/e2e-tests.md §4.28.
 // Contrast (T2.5) and touch-target CSS (T2.9) have no behavioural surface; only the measurable 44px targets are asserted (UAA7).
 
-const autosyncBtn = (page: Page) => page.locator('[data-testid="autosync-btn"]');
+const moreBtn = (page: Page) => page.locator('[data-testid="more-btn"]');
 const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-drawer"]');
 const announce = (page: Page) => page.locator('[data-testid="a11y-announce"]');
 
@@ -40,7 +41,9 @@ test('UAA2: opening a drawer moves focus in and Escape returns it to the opener'
 
   await expect(autosyncDrawer(page)).toHaveAttribute('aria-modal', 'true');
 
-  await autosyncBtn(page).focus();
+  await moreBtn(page).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => activeTestId(page)).toBe('autosync-btn');
   await page.keyboard.press('Enter');
   await expect(autosyncDrawer(page)).toBeVisible();
 
@@ -48,7 +51,7 @@ test('UAA2: opening a drawer moves focus in and Escape returns it to the opener'
 
   await page.keyboard.press('Escape');
   await expect(autosyncDrawer(page)).toBeHidden();
-  await expect.poll(() => activeTestId(page)).toBe('autosync-btn');
+  await expect.poll(() => activeTestId(page)).toBe('more-btn');
 });
 
 // UAA3 — Live region (T2.8): live terminal outcomes are announced, never the history replay (no backlog read on reconnect).
@@ -79,14 +82,16 @@ test('UAA6: a drawer closes from its close button and returns focus', async ({ p
   const close = autosyncDrawer(page).locator('[data-testid="drawer-close"]');
   await expect(close).toHaveAttribute('aria-label', 'Close');
 
-  await autosyncBtn(page).focus();
+  await moreBtn(page).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => activeTestId(page)).toBe('autosync-btn');
   await page.keyboard.press('Enter');
   await expect.poll(() => activeTestId(page)).toBe('global-switch');
 
   await close.focus();
   await page.keyboard.press('Enter');
   await expect(autosyncDrawer(page)).toBeHidden();
-  await expect.poll(() => activeTestId(page)).toBe('autosync-btn');
+  await expect.poll(() => activeTestId(page)).toBe('more-btn');
 });
 
 // UAA8 — Head actions: the icon-only side-panel buttons are named through aria-label.
@@ -128,7 +133,7 @@ test.describe('UAA7: touch targets', () => {
     for (const h of await heights(page, '[data-testid="detail-panel"] .dp-tab'))
       expect(h).toBeGreaterThanOrEqual(44);
 
-    await autosyncBtn(page).click();
+    await openAutosync(page);
     const close = autosyncDrawer(page).locator('[data-testid="drawer-close"]');
     await expect(close).toBeVisible();
     const box = await close.boundingBox();

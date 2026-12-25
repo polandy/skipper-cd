@@ -7,7 +7,7 @@ test.use({ seedParkedOpen: true });
 // The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search (UR3), shared time mode (UR5), the state chips (UR8-UR13, UR24), the always-shown search, sort and fit (UR14-UR23), focus across a rebuild (UR25). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
-const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
+const moreBtn = (page: Page) => page.locator('[data-testid="more-btn"]');
 const rows = (page: Page) => page.locator('[data-testid="roster-row"]');
 const visibleRows = (page: Page) => page.locator('[data-testid="roster-row"]:visible');
 const row = (page: Page, stack: string) => page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
@@ -140,8 +140,8 @@ test('UR5: the time-mode toggle switches roster times to absolute', async ({ pag
   const when = row(page, 'api').locator('.roster-when');
   await expect(when).not.toContainText(':');
 
-  await optionsBtn(page).click();
-  const toggle = page.locator('[data-testid="roster-time-mode"]');
+  await moreBtn(page).click();
+  const toggle = page.locator('[data-testid="time-mode"]');
   await toggle.click();
   await expect(toggle).toHaveClass(/active/);
   await expect(when).toContainText(':');
@@ -1049,8 +1049,9 @@ test.describe('a rolled back row in the narrowest table', () => {
     skipper.setStackImage('web', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await expect(badge).toHaveText('rolled back');
-    await optionsBtn(page).click();
-    await page.getByTestId('roster-time-mode').click();
+    await moreBtn(page).click();
+    await page.getByTestId('time-mode').click();
+    await page.keyboard.press('Escape');
     await expect(row(page, 'web').locator('.roster-when')).toContainText(':');
     await expect(page.locator('.roster-list-header')).toBeVisible();
     const parts = ['[data-testid="status-badge"]', '.roster-when', '.roster-sha'];

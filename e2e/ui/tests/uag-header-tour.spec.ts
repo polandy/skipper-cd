@@ -9,18 +9,15 @@ test.use({ startOptions: { stacks: ['web', 'api'] }, seedTourSeen: false });
 
 const banner = (page: Page) => page.locator('[data-testid="header-tour"]');
 const dismiss = (page: Page) => page.locator('[data-testid="header-tour-dismiss"]');
-const caption = (page: Page, text: string) => page.locator('.ht-lbl', { hasText: text });
 const seen = (page: Page) => page.evaluate(() => localStorage.getItem('headerTourSeen'));
 
-// UAG1 — A fresh browser shows the banner and captions; <html> is not marked seen.
-test('UAG1: a fresh browser shows the banner and control captions', async ({ page, skipper }) => {
+// UAG1 — A fresh browser shows the banner; <html> is not marked seen.
+test('UAG1: a fresh browser shows the banner that points at More', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(2);
 
   await expect(banner(page)).toBeVisible();
-  // The view switch has no caption: its buttons already carry labels at this width.
-  await expect(caption(page, 'Autosync')).toBeVisible();
-  await expect(page.getByTestId('view-toggle').locator('.ht-lbl')).toHaveCount(0);
+  await expect(banner(page)).toContainText('New here? Autosync, appearance and the manual are under More.');
   await expect(page.locator('html')).not.toHaveClass(/\bheader-tour-seen\b/);
 });
 
@@ -34,14 +31,12 @@ test('UAG2: the dismiss × ends the tour and it stays gone after reload', async 
 
   await dismiss(page).click();
   await expect(banner(page)).toBeHidden();
-  await expect(caption(page, 'Autosync')).toBeHidden();
   await expect(page.locator('html')).toHaveClass(/\bheader-tour-seen\b/);
   expect(await seen(page)).toBe('1');
 
   await page.reload();
   await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(2);
   await expect(banner(page)).toBeHidden();
-  await expect(caption(page, 'Autosync')).toBeHidden();
 });
 
 // UAG3 — Esc also dismisses, and focus returns to the active view control.
@@ -63,7 +58,6 @@ test('UAG4: a returning browser never shows the tour', async ({ page, skipper })
 
   await expect(page.locator('html')).toHaveClass(/\bheader-tour-seen\b/);
   await expect(banner(page)).toBeHidden();
-  await expect(caption(page, 'Autosync')).toBeHidden();
 });
 
 // UAG5 — On the compact ≤700px header the tour is suppressed and not marked seen, so a wider viewport later still shows it.
@@ -73,11 +67,9 @@ test('UAG5: the tour is suppressed on the compact mobile header', async ({ page,
   await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(2);
 
   await expect(banner(page)).toBeHidden();
-  await expect(caption(page, 'Autosync')).toBeHidden();
   await expect(page.locator('html')).not.toHaveClass(/\bheader-tour-seen\b/);
   expect(await seen(page)).toBeNull();
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(banner(page)).toBeVisible();
-  await expect(caption(page, 'Autosync')).toBeVisible();
 });

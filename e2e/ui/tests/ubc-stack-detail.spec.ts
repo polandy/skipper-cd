@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
+import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
@@ -415,7 +416,7 @@ test.describe('Maske BC: the safe areas in landscape', () => {
     expect((await box('[data-testid="header-tour-dismiss"]')).right).toBeLessThanOrEqual(844 - 47);
     expect(await style('main', sides)).toEqual(['47px', '94px', '47px']); // 34px inset + the 60px tab bar
 
-    await page.locator('[data-testid="autosync-btn"]').click();
+    await openAutosync(page);
     const drawer = '[data-testid="autosync-drawer"]';
     await expect(page.locator(drawer)).toHaveAttribute('data-settled', 'true');
     expect((await box(drawer)).right).toBeLessThanOrEqual(844 - 47);
