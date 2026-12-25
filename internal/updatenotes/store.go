@@ -80,6 +80,16 @@ func (s *Store) Put(r Record) error {
 	return s.save()
 }
 
+// Merge stores r after merge has moved into it what the stored record of the service holds, in one step.
+func (s *Store) Merge(r Record, merge func(old Record, r *Record)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := Key(r.Stack, r.Service)
+	merge(s.records[key].mapText(keep), &r)
+	s.records[key] = r.mapText(redact.FreeText)
+	return s.save()
+}
+
 // Keep drops every record whose key is not in keys.
 func (s *Store) Keep(keys map[string]bool) error {
 	s.mu.Lock()

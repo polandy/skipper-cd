@@ -95,11 +95,7 @@ func (b *Builder) Build(ctx context.Context, targets []Target) error {
 		default:
 			r.State, r.FetchOwed = StateNotRead, true
 		}
-		// Another running version means another upgrade: its steps have the same IDs.
-		if old.Running == t.Running {
-			r.Done = keptTicks(old.Done, r.Steps)
-		}
-		if err := b.store.Put(r); err != nil && writeErr == nil {
+		if err := b.store.Merge(r, carry); err != nil && writeErr == nil {
 			writeErr = err
 		}
 	}

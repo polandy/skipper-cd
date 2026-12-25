@@ -54,7 +54,7 @@ JSON and YAML:
 | `why` | one sentence for `unclear`, `no_notes` and `offline` |
 | `steps` | rule steps first, then steps from the notes |
 | `done` | IDs of ticked steps |
-| `releases` | the releases of the span, oldest first: `tag`, `url`, `words`, `names`, `link_only`, `cut`, `read` (set by the model) |
+| `releases` | the releases of the span, oldest first: `tag`, `url`, `words`, `names`, `link_only`, `cut`, `read` (set by the model), `unseen` ([added after the reading](#kept-across-a-rebuild)) |
 | `dropped`, `model`, `read_at`, `seconds` | filled by [the reading](#the-reading): what was not kept or not read (`text`, `reason`), the model's name, the end and the length of the reading |
 | `built_at` | when the record was built |
 
@@ -101,13 +101,17 @@ With release lists switched off nothing is fetched and steps 2 to 4 are skipped.
   again at once when its fetch is owed: it failed for any reason but a list that
   was not found, or the run had no request left for it.
 - A rebuilt record of the same running version keeps the ticks whose step still
-  exists. A changed running version drops all ticks: they belong to the earlier
-  upgrade.
+  exists. A changed running version drops all ticks and the reading: they belong
+  to the earlier upgrade.
+- A rebuild keeps [the reading](#kept-across-a-rebuild) and the ticks. Both are
+  taken from the record as stored when the new one is written, so what was
+  stored while the releases were fetched is not lost.
 - A record whose update is gone is removed.
 - One run makes at most 40 requests to the release sources (a request is one
   list or one page). A target beyond that keeps its old record of the same
-  update, else it gets a `not_read` record without releases; both are fetched by
-  a later run.
+  update, else it gets a new record without releases: `not_read`, or with what
+  [a kept reading](#kept-across-a-rebuild) gives. Both are fetched by a later
+  run.
 - The requests go to the services asked longest ago first, never-asked ones
   before all, ties by stack and service. The time of the last request
   (`tried_at` in the state file) stays with the service when its versions
@@ -116,7 +120,7 @@ With release lists switched off nothing is fetched and steps 2 to 4 are skipped.
   and in later runs not before the time it named. This is kept in memory: a
   restarted skipper asks once again. A skipped target uses none of the 40
   requests. It keeps its old record of the same update, else it gets the record
-  of the `RateLimitedError` below.
+  of the `RateLimitedError` below, or what a kept reading gives.
 - A run that is cancelled stores nothing about the fetch it cut off.
 
 ### The state file
@@ -362,7 +366,9 @@ GitLab, Gitea and page requests carry `User-Agent: skipper-cd`; the lists also
 
 ### Fetch failures
 
-Each request gets 15 seconds. A failed one gives a record without releases.
+Each request gets 15 seconds. A failed one gives a record without releases and
+the state below. Where a reading is [kept](#kept-across-a-rebuild), the record
+has the earlier releases and the state of that section instead.
 
 | Failure | State | `why` |
 |---|---|---|
@@ -453,8 +459,31 @@ that also has `Model() string` gives the record its `model`, otherwise that fiel
 stays as it is.
 
 A reading replaces the one before: the steps from the notes, `dropped`, the
-`read` marks and a `stop` that no rule set are dropped first, and ticks of steps
-that no longer exist afterwards. Rule steps stay in front.
+`read` and `unseen` marks and a `stop` that no rule set are dropped first, and
+ticks of steps that no longer exist afterwards. Rule steps stay in front.
+
+#### Kept across a rebuild
+
+The reading is the steps from the notes, `dropped`, the `read` marks, `model`,
+`read_at`, `seconds` and a `stop` that no rule set. A rebuild of the same stack,
+service, image and running version keeps it as follows. Another image, a
+`rebuilt` or a `downgrade` keeps nothing.
+
+- A release is the same one when its `url` is the same. A step stays while its
+  release is listed, a `read` mark stays with its release, and a release the
+  reading did not see is not read and stays marked `unseen` until the next
+  reading. A note edited under the same `url` keeps the reading.
+- When the new build has no release (the fetch failed or was not made, the list
+  was not found, release lists are switched off), the record keeps its earlier
+  releases up to the target. A fetch that is owed stays owed.
+- With the same target and no `unseen` release, `state` and `why` are
+  [the verdict](#the-verdict) again. Not so when a release is no longer listed
+  and the reading has `dropped` entries: they name no release.
+- Otherwise a reading with a step left gives `todo` without a `why`. One without
+  is dropped, and the record is as newly built: a verdict says nothing about a
+  release or a target the model did not see.
+- `stop` is the highest version between running and target that a kept `first`
+  step names in its quote. A `stop` set by a rule stays.
 
 #### The prompt
 
