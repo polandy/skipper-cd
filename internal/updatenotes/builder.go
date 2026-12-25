@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -35,17 +36,19 @@ type Notes interface {
 	Page(ctx context.Context, src relnotes.Source, version string) (relnotes.Release, error)
 }
 
-// Builder keeps one record per available update.
+// Builder keeps one record per available update; Build is not safe for concurrent use.
 type Builder struct {
 	notes   Notes
 	store   *Store
 	sources bool
 	now     func() time.Time
+	waiting map[string]relnotes.RateLimitedError // by host asked
 }
 
 // NewBuilder returns a Builder; with sources false it fetches nothing.
 func NewBuilder(notes Notes, store *Store, sources bool, now func() time.Time) *Builder {
-	return &Builder{notes: notes, store: store, sources: sources, now: now}
+	return &Builder{notes: notes, store: store, sources: sources, now: now,
+		waiting: map[string]relnotes.RateLimitedError{}}
 }
 
 // Build brings the store in line with targets: new records, refreshed ones, gone ones removed.
@@ -56,19 +59,32 @@ func (b *Builder) Build(ctx context.Context, targets []Target) error {
 		keys[Key(t.Stack, t.Service)] = true
 	}
 	writeErr := b.store.Keep(keys)
+	// A wait without a time ends with the run that met it.
+	maps.DeleteFunc(b.waiting, func(_ string, w relnotes.RateLimitedError) bool { return !w.Until.After(b.now()) })
 
 	fetches := 0
-	for _, t := range targets {
+	for _, t := range b.longestUnasked(targets) {
 		old, found := b.store.Get(t.Stack, t.Service)
 		same := found && old.Running == t.Running && old.Target == t.Target
 		if same && !old.FetchOwed && b.now().Sub(old.BuiltAt) < recordMaxAge {
 			continue
 		}
 		r, src := b.draft(t)
+		r.TriedAt = old.TriedAt
+		var wait relnotes.RateLimitedError
+		var waits bool
+		if src != nil {
+			wait, waits = b.waiting[src.APIHost()]
+		}
 		switch {
 		case src == nil:
+		case waits && same:
+			continue
+		case waits:
+			b.failed(&r, *src, wait)
 		case fetches < maxFetches:
 			fetches++
+			r.TriedAt = b.now()
 			b.fetch(ctx, &r, *src, t.Facts)
 			// A cut-off fetch says nothing about the source.
 			if err := ctx.Err(); err != nil {
@@ -84,6 +100,17 @@ func (b *Builder) Build(ctx context.Context, targets []Target) error {
 		}
 	}
 	return writeErr
+}
+
+// longestUnasked orders targets by the last request made for their service, never-asked ones first.
+func (b *Builder) longestUnasked(targets []Target) []Target {
+	triedAt := func(t Target) time.Time {
+		r, _ := b.store.Get(t.Stack, t.Service)
+		return r.TriedAt
+	}
+	ordered := slices.Clone(targets)
+	slices.SortStableFunc(ordered, func(x, y Target) int { return triedAt(x).Compare(triedAt(y)) })
+	return ordered
 }
 
 // draft is the record as far as it is known without a fetch; src is non-nil when one is needed.
@@ -138,6 +165,10 @@ func (b *Builder) fetch(ctx context.Context, r *Record, src relnotes.Source, fac
 		span, listed = relnotes.Span(all, r.Running, r.Target)
 	}
 	if err != nil {
+		var limited relnotes.RateLimitedError
+		if errors.As(err, &limited) {
+			b.waiting[src.APIHost()] = limited
+		}
 		b.failed(r, src, err)
 		return
 	}
@@ -163,11 +194,11 @@ func (b *Builder) failed(r *Record, src relnotes.Source, err error) {
 		withoutNotes(r, fmt.Sprintf("The release list of %s was not found.", placeOf(src)))
 		return
 	case errors.As(err, &limited):
-		until := ""
+		r.Why = fmt.Sprintf("%s asks to wait. skipper tries again with a later update check.", limited.Host)
 		if !limited.Until.IsZero() {
-			until = " until " + limited.Until.In(b.now().Location()).Format("15:04")
+			until := limited.Until.In(b.now().Location()).Format("15:04")
+			r.Why = fmt.Sprintf("%s asks to wait until %s. skipper asks again after that.", limited.Host, until)
 		}
-		r.Why = fmt.Sprintf("%s asks to wait%s. skipper tries again with the next update check.", limited.Host, until)
 	default:
 		r.Why = fmt.Sprintf("The release notes could not be fetched: %v.", err)
 	}

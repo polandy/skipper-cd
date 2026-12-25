@@ -104,4 +104,6 @@ type Record struct {
 	BuiltAt  time.Time    `json:"built_at" yaml:"built_at"`
 	// FetchOwed says the release notes still have to be fetched.
 	FetchOwed bool `json:"-" yaml:"fetch_owed,omitempty"`
+	// TriedAt is the last request for this service's notes.
+	TriedAt time.Time `json:"-" yaml:"tried_at,omitempty"`
 }

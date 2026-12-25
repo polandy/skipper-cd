@@ -106,3 +106,17 @@ func TestParseConfigSource_RefusesEverythingElse(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIHost(t *testing.T) {
+	cases := map[string]Source{
+		"api.github.com": {Kind: KindGitHub, Host: "github.com"},
+		"gitlab.com":     {Kind: KindGitLab, Host: "gitlab.com"},
+		"git.example":    {Kind: KindGitea, Host: "git.example"},
+		"github.com":     {Kind: KindPage, Host: "github.com"},
+	}
+	for want, src := range cases {
+		if got := src.APIHost(); got != want {
+			t.Errorf("APIHost(%+v) = %q, want %q", src, got, want)
+		}
+	}
+}

@@ -66,7 +66,7 @@ func readAndTicked(t *testing.T) (*rig, Record) {
 // wantReading compares everything a reading and the operator added.
 func wantReading(t *testing.T, got, want Record) {
 	t.Helper()
-	got.BuiltAt, got.FetchOwed = want.BuiltAt, want.FetchOwed
+	got.BuiltAt, got.FetchOwed, got.TriedAt = want.BuiltAt, want.FetchOwed, want.TriedAt
 	if !got.ReadAt.Equal(want.ReadAt) {
 		t.Errorf("read at %v, want %v", got.ReadAt, want.ReadAt)
 	}
