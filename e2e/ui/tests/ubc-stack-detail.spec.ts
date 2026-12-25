@@ -5,7 +5,7 @@ import { coversViewport } from '../fixtures/stack-detail';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC73). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC75). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -569,8 +569,37 @@ test.describe('Maske BC: the page and its head', () => {
     });
   }
 
-  // UBC73 — the head redraw is the whole answer to new app links; the next refresh has nothing to do.
-  test('UBC73: a refresh after a links redraw leaves the panel alone', async ({ page, skipper }) => {
+  // UBC73 — a pause republishes the stacks snapshot unchanged; the list and the open panel stay.
+  test('UBC73: an unchanged stacks snapshot rebuilds nothing', async ({ page, skipper }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { stacksHandled: number };
+      w.stacksHandled = 0;
+      window.EventSource = class extends EventSource {
+        addEventListener(type: string, fn: (e: Event) => void) {
+          const counted = (e: Event) => {
+            fn(e);
+            w.stacksHandled++;
+          };
+          super.addEventListener(type, type === 'stacks' ? counted : fn);
+        }
+      };
+    });
+    const handled = () => page.evaluate(() => (window as unknown as { stacksHandled: number }).stacksHandled);
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
+    await expect(button).toHaveAccessibleName('Pause');
+    const nodes = [await panel(page, 'web').elementHandle(), await rosterRow(page, 'web').elementHandle()];
+    const before = await handled();
+
+    await button.click();
+    await expect(button).toHaveAccessibleName('Resume');
+    await expect.poll(handled).toBeGreaterThan(before);
+    for (const node of nodes) expect(await node.evaluate((el) => el.isConnected)).toBe(true);
+  });
+
+  // UBC74 — the head redraw is the whole answer to new app links; the next refresh has nothing to do.
+  test('UBC74: a refresh after a links redraw leaves the panel alone', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
@@ -597,6 +626,29 @@ test.describe('Maske BC: the page and its head', () => {
     });
     await expect(p.locator('[data-testid="detail-open-app"]')).toBeVisible();
     expect(kept).toBe(true);
+  });
+
+  // UBC75 — pause and resume republish the stacks snapshot unchanged; the row still changes its group.
+  test('UBC75: Pause and Resume move the row to its group under the open panel', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
+    await expect(button).toHaveAccessibleName('Pause');
+    const groupOfRow = () =>
+      rosterRow(page, 'web').evaluate((row) => {
+        let el = row.previousElementSibling;
+        while (el && !el.matches('[data-testid="roster-group-head"]')) el = el.previousElementSibling;
+        return (el as HTMLElement | null)?.dataset.group;
+      });
+    await expect.poll(groupOfRow).toBe('healthy');
+    const open = await panel(page, 'web').elementHandle();
+
+    await button.click();
+    await expect.poll(groupOfRow).toBe('wait');
+    await expect(button).toHaveAccessibleName('Resume');
+    await button.click();
+    await expect.poll(groupOfRow).toBe('healthy');
+    expect(await open.evaluate((el) => el.isConnected)).toBe(true);
   });
 
   test('UBC46: Resume in the head asks when a change waits', async ({ page, skipper }) => {

@@ -1368,6 +1368,7 @@ App.roster = (function () {
       busy(false);
     }
     App.chrome.uiNote('debug', 'retry: requesting', stack);
+    App.stream.expectStacks(); // the next snapshot ends the busy state, changed or not
     if (msg) msg.textContent = '';
     busy(true);
     fetch('/api/stacks/' + encodeURIComponent(stack) + '/retry', { method: 'POST' })

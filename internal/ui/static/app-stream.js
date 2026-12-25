@@ -133,12 +133,20 @@ App.stream = (function () {
     roster.renderOrphans(); // the explanation names this host
   }
 
+  // The 'stacks' snapshot on screen; every autosync change republishes it, mostly unchanged.
+  let stacksShown = '';
+
+  function expectStacks() {
+    stacksShown = '';
+  }
+
   // Snapshots are full replacements, so applying one is idempotent; 'deploy' is not here — deploy events are the append-style history.
   function applyState(name, d) {
     switch (name) {
       case 'autosync':
         autosync.applyAutosyncSnapshot(d);
         roster.refreshRosterStates();
+        roster.layoutRows(); // the state decides the group; an unchanged 'stacks' brings no render
         roster.refreshFilter();
         break;
       case 'queue':
@@ -150,6 +158,7 @@ App.stream = (function () {
         applyQueueSnapshot();
         autosync.renderAutosync();
         roster.refreshRosterStates();
+        roster.layoutRows();
         roster.refreshFilter();
         break;
       case 'upcoming':
@@ -176,7 +185,11 @@ App.stream = (function () {
       case 'healthwatch':
         S.healthwatchSnap = (d && d.stacks) || {};
         break;
-      case 'stacks':
+      case 'stacks': {
+        // A rebuild would drop the nodes under the pointer and the focus.
+        const next = JSON.stringify(d);
+        if (next === stacksShown) break;
+        stacksShown = next;
         S.rosterSnap = (d && d.roster) || [];
         S.failingSnap = (d && d.failing) || [];
         S.rosterKnown = true;
@@ -187,6 +200,7 @@ App.stream = (function () {
         renderRoster();
         refreshDetail();
         break;
+      }
       case 'app_links':
         S.appLinksSnap = (d && d.stacks) || {};
         updateAppLinks();
@@ -345,6 +359,7 @@ App.stream = (function () {
     streamIsOpen,
     applyRunPhase,
     clearOfflineNotice,
+    expectStacks,
   };
 })();
 
