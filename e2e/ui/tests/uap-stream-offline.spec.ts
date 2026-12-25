@@ -156,6 +156,35 @@ test.describe('UAP: an unreachable deploy stream', () => {
     await expect(offlineBanner(page)).toBeHidden();
   });
 
+  test('UAP20: the banner appears empty and is filled afterwards, on every loss', async ({ page, skipper }) => {
+    // A mutation record is delivered before the next task, so it sees what the banner appeared with.
+    await page.addInitScript(() => {
+      const atAppear: string[] = [];
+      (window as unknown as { atAppear: string[] }).atAppear = atAppear;
+      new MutationObserver((records) => {
+        for (const r of records) {
+          const el = r.target as HTMLElement;
+          if (el.id === 'offline-banner' && !el.hidden) {
+            atAppear.push(document.getElementById('offline-banner-text')!.textContent);
+          }
+        }
+      }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
+    });
+    const atAppear = () => page.evaluate(() => (window as unknown as { atAppear: string[] }).atAppear);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deploysTable(page)).toBeVisible();
+
+    await cut(page, skipper);
+    await expect(offlineBanner(page).locator('.notice-text')).toHaveText(BANNER_TEXT);
+    expect(await atAppear()).toEqual(['']);
+
+    await skipper.relaunch();
+    await expect(offlineBanner(page)).toBeHidden();
+    await cut(page, skipper);
+    await expect(offlineBanner(page).locator('.notice-text')).toHaveText(BANNER_TEXT);
+    expect(await atAppear()).toEqual(['', '']);
+  });
+
   test('UAP6: a failed first load says skipper did not answer', async ({ page, skipper }) => {
     await serveStream(page, { unreachable: true });
     await page.goto(`${skipper.baseURL}/`);
@@ -350,6 +379,23 @@ test.describe('UAP: the toast over a phone surface', () => {
     await page.locator('[data-testid="more-btn"]').click();
     await expect(page.locator('[data-testid="view-options"]')).toBeVisible();
     await expectToastOnTop(page);
+  });
+
+  test('UAP21: a toast over a fullscreen log leaves the lines underneath', async ({ page, skipper }) => {
+    await page.clock.install();
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deploysTable(page)).toBeVisible();
+    await skipper.postAutosync('', false);
+    const resume = page.locator('[data-testid="pause-banner-resume"]');
+    await expect(resume).toBeVisible();
+    await cutAndFreeze(page, skipper);
+    await resume.click();
+
+    await page.locator('[data-testid="view-toggle"] button[data-view="logs"]').click();
+    await page.locator('[data-testid="log-fs"]').click();
+    await expect(page.locator('#log-view')).toHaveClass(/clog-fullscreen/);
+    await expectToastOnTop(page);
+    await expect(offlineBanner(page)).toHaveCSS('opacity', '0');
   });
 });
 
