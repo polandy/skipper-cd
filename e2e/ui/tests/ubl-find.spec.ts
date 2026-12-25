@@ -182,16 +182,13 @@ test('UBL14: an open dialog lists a deploy when its event arrives', async ({ pag
   // Once muted only `deploy` events reach the app, so no snapshot can refresh the dialog.
   await page.addInitScript(() => {
     const w = window as unknown as { muteSnapshots?: boolean };
-    const add = EventSource.prototype.addEventListener;
-    EventSource.prototype.addEventListener = function (
-      this: EventSource,
-      type: string,
-      listener: (e: Event) => void,
-    ) {
-      add.call(this, type, (e: Event) => {
-        if (!w.muteSnapshots || type === 'deploy') listener.call(this, e);
-      });
-    } as typeof add;
+    window.EventSource = class extends EventSource {
+      override addEventListener(type: string, listener: (e: Event) => void) {
+        super.addEventListener(type, (e: Event) => {
+          if (!w.muteSnapshots || type === 'deploy') listener.call(this, e);
+        });
+      }
+    };
   });
   await open(page, skipper);
   skipper.setStackImage('web', '1.26');
