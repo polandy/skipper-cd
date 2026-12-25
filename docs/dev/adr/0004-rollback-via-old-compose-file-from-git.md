@@ -32,6 +32,11 @@ that off, so skipper looks up the override itself and passes it as a second `-f`
 - An override that Git does not hold (outside the clone, or untracked in it) is
   used as it is: a deploy of the old version loaded it too.
 - An override added since the base commit is not passed.
+- An untracked override is looked for in the directory the base commit reaches
+  the stack's files in (`CommitReader.DirAtCommit`), and only while `HEAD` still
+  reaches that directory without a new link. Behind a link the failed change
+  added, inside Git or out of it, the file on disk is one the old version never
+  loaded; a tracked override is still restored from the base commit.
 - A symlinked file or directory is followed within the commit
   (`CommitReader.FileAtCommit` and `FilesAtCommit`), for the override and every
   other file read at a commit, because Git stores a link as its target text and

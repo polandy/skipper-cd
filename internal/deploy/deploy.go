@@ -29,6 +29,8 @@ type CommitReader interface {
 	FileAtCommit(ctx context.Context, commitSHA, filePath string) ([]byte, error)
 	// FilesAtCommit returns those of the paths that exist at the commit, so "absent" is not mistaken for a git failure; linked directories as in FileAtCommit.
 	FilesAtCommit(ctx context.Context, commitSHA string, filePaths []string) ([]string, error)
+	// DirAtCommit returns the directory the commit reaches dir's files in; a link out of Git is an unheldLink error.
+	DirAtCommit(ctx context.Context, commitSHA, dir string) (string, error)
 }
 
 // RepoSyncer syncs the clone so sync and deploy run under one lock.
