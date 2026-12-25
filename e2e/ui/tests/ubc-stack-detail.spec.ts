@@ -574,14 +574,15 @@ test.describe('Maske BC: the page and its head', () => {
     await page.addInitScript(() => {
       const w = window as unknown as { stacksHandled: number };
       w.stacksHandled = 0;
-      const add = EventSource.prototype.addEventListener;
-      EventSource.prototype.addEventListener = function (this: EventSource, type: string, fn: EventListener) {
-        const counted = (e: Event) => {
-          fn(e);
-          w.stacksHandled++;
-        };
-        add.call(this, type, type === 'stacks' ? counted : fn);
-      } as typeof add;
+      window.EventSource = class extends EventSource {
+        addEventListener(type: string, fn: (e: Event) => void) {
+          const counted = (e: Event) => {
+            fn(e);
+            w.stacksHandled++;
+          };
+          super.addEventListener(type, type === 'stacks' ? counted : fn);
+        }
+      };
     });
     const handled = () => page.evaluate(() => (window as unknown as { stacksHandled: number }).stacksHandled);
     await openStacks(page, skipper);
@@ -594,7 +595,7 @@ test.describe('Maske BC: the page and its head', () => {
     await button.click();
     await expect(button).toHaveAccessibleName('Resume');
     await expect.poll(handled).toBeGreaterThan(before);
-    for (const node of nodes) expect(await node!.evaluate((el) => el.isConnected)).toBe(true);
+    for (const node of nodes) expect(await node.evaluate((el) => el.isConnected)).toBe(true);
   });
 
   // UBC74 — the head redraw is the whole answer to new app links; the next refresh has nothing to do.
