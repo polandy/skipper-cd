@@ -146,6 +146,7 @@ App.stream = (function () {
       case 'autosync':
         autosync.applyAutosyncSnapshot(d);
         roster.refreshRosterStates();
+        roster.layoutRows(); // the state decides the group; an unchanged 'stacks' brings no render
         roster.refreshFilter();
         break;
       case 'queue':
@@ -157,6 +158,7 @@ App.stream = (function () {
         applyQueueSnapshot();
         autosync.renderAutosync();
         roster.refreshRosterStates();
+        roster.layoutRows();
         roster.refreshFilter();
         break;
       case 'upcoming':

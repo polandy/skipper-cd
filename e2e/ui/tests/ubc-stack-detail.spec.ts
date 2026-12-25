@@ -648,7 +648,7 @@ test.describe('Maske BC: the page and its head', () => {
     await expect(button).toHaveAccessibleName('Resume');
     await button.click();
     await expect.poll(groupOfRow).toBe('healthy');
-    expect(await open!.evaluate((el) => el.isConnected)).toBe(true);
+    expect(await open.evaluate((el) => el.isConnected)).toBe(true);
   });
 
   test('UBC46: Resume in the head asks when a change waits', async ({ page, skipper }) => {
