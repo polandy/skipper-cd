@@ -385,7 +385,15 @@ App.detail = (function () {
     if (was !== null && open[view]) refocus(open[view].nodes, was);
   }
 
-  // Clicks the tab the key lands on (the view's click path re-renders the strip), then focuses it in the new strip.
+  // A focused tab is replaced by the redraw; the focus follows to the selected one.
+  function keepTabFocus(panel, redraw) {
+    const a = document.activeElement;
+    const held = panel.contains(a) && a.classList.contains('dp-tab');
+    redraw();
+    if (held) panel.querySelector('.dp-tab[aria-selected="true"]').focus({ preventScroll: true });
+  }
+
+  // Clicks the tab the key lands on; the view's click path redraws the strip and keeps the focus.
   function tabKeydown(panel, e) {
     const tab = e.target.closest('.dp-tab');
     if (!tab) return;
@@ -393,10 +401,8 @@ App.detail = (function () {
     const next = tabKeyIndex(e.key, strip.indexOf(tab), strip.length);
     if (next < 0) return;
     e.preventDefault();
-    const id = strip[next].dataset.tab;
+    strip[next].focus();
     strip[next].click();
-    const landed = panel.querySelector('.dp-tab[data-tab="' + id + '"]');
-    if (landed) landed.focus();
   }
 
   // Tab stays on the page while it is modal.
@@ -413,6 +419,7 @@ App.detail = (function () {
     tick,
     patchInPlace,
     keepFocus,
+    keepTabFocus,
     onChange,
     isOpen,
     openRow,

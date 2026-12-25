@@ -79,7 +79,7 @@ asserting **behaviour + visual snapshots**.
 > not healthy) —
 > driven by a health poller scripted through the stub docker's `ps` output. **Mask I** (§4.10) covers the diff panel's commit
 > metadata in the deploy detail — **UI1** (Commit fact), **UI2** (row/panel
-> binding), **UI3** (Commits tab for a multi-commit range) — driven by webhook image bumps. **Mask
+> binding), **UI3** (Commits tab for a multi-commit range), **UI4** (focus while the diff loads) — driven by webhook image bumps. **Mask
 > J** (§4.11) covers the rolled-back deploy detail — **UJ1** (opens on click for
 > its row), **UJ2** (diff carried on the rolled-back event, the
 > rollback verdict before it) — driven by a failing `up` that rolls back. **Mask K**
@@ -1116,7 +1116,11 @@ Behaviour-only (no snapshot).
   `detail-close` closes it and clears the row.
 - **UI3 — Multi-commit range.** Two commits before a single deploy put the
   newest (`bump web to 1.27`) in the Commit fact and add a Commits tab counting
-  `2`, whose `diff-commit-list` lists both commits.
+  `2`, whose `diff-commit-list` lists both commits. Enter on the Commits tab and Space on the Changes
+  tab keep the focus on the pressed tab.
+- **UI4 — Focus while the diff loads.** The first diff request is held, then
+  fails: the focused Changes tab keeps the focus when the answer redraws the
+  panel. Enter on Retry loads the diff and leaves the focus on the panel.
 
 ### 4.11 UI — Maske J: rolled-back deploy detail
 
@@ -2673,6 +2677,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   (`aria-labelledby`); only the selected tab has `tabindex=0`. ArrowRight,
   End, ArrowLeft and Home move both selection and focus, wrapping at the ends,
   and the pane follows. Verified to fail without the panel's keydown handler.
+- **UBC72 — Enter and Space keep the tab focus.** Pressing either on the
+  selected tab, or on another tab (as a screen reader does), redraws the tab
+  strip with the focus on that tab; on a phone ArrowRight onto Logs leaves the
+  focus in the full-screen log. Verified to fail without the focus restore.
 - **UBC11 — A row by keyboard.** Space on `api`'s `.row-toggle` opens its
   panel and sets `aria-expanded=true`; Escape from a tab closes it, resets
   `aria-expanded` and focuses the toggle; Enter reopens it and the close button
@@ -3445,6 +3453,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UI1** | commit facts | `ui-diff-commit.spec.ts` |
 | **UI2** | row binding | `ui-diff-commit.spec.ts` |
 | **UI3** | multi-commit range | `ui-diff-commit.spec.ts` |
+| **UI4** | focus while the diff loads | `ui-diff-commit.spec.ts` |
 | **UJ1** | the detail opens on click for its row | `uj-rollback-error.spec.ts` |
 | **UJ2** | the rollback verdict comes before the diff, in one panel | `uj-rollback-error.spec.ts` |
 | **UK1** | self-heal restores a degraded stack | `uk-selfheal.spec.ts` |
@@ -3801,6 +3810,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC69** | Setup says the comparison is on | `ubc-stack-detail.spec.ts` |
 | **UBC70** | a missing service shows without any container | `ubc-stack-detail.spec.ts` |
 | **UBC71** | a live refresh leaves the focus on the page | `ubc-stack-detail.spec.ts` |
+| **UBC72** | Enter and Space on a detail tab keep the focus on it | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
