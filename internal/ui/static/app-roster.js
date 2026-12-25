@@ -1003,12 +1003,12 @@ App.roster = (function () {
   }
 
   // A live refresh that changes none of these leaves the panel (focus, scroll) alone.
+  // App links are left out: updateAppLinks redraws the head for them.
   function panelInputs(c, tab) {
     return JSON.stringify([
       c.entry,
       c.health,
       c.updates,
-      appLinksMapFor(c.host)[c.stack] || [],
       autosyncState(c),
       c.peer ? null : S.queueByStack[c.stack],
       tab,
@@ -1366,6 +1366,7 @@ App.roster = (function () {
       busy(false);
     }
     App.chrome.uiNote('debug', 'retry: requesting', stack);
+    App.stream.expectStacks(); // the next snapshot ends the busy state, changed or not
     if (msg) msg.textContent = '';
     busy(true);
     fetch('/api/stacks/' + encodeURIComponent(stack) + '/retry', { method: 'POST' })

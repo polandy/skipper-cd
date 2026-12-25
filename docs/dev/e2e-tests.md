@@ -2604,6 +2604,9 @@ Behaviour-only (no snapshot).
   the new button is busy at unchanged width, then shows the refusal.
 - **UAZ14 — The host is named.** With a peer configured the lead says
   `on host-a`.
+- **UAZ15 — An unchanged snapshot ends the busy retry.** With the retry answered
+  `202` and no run behind it, an autosync write that changes nothing republishes
+  the snapshots, and the button reads `Retry once…` again.
 
 ### 4.54 UI — Maske BA: a change that failed before it started backs off, then is held (ADR-0064)
 
@@ -2681,6 +2684,14 @@ peer cases take their own. Behaviour-only (no snapshot).
   selected tab, or on another tab (as a screen reader does), redraws the tab
   strip with the focus on that tab; on a phone ArrowRight onto Logs leaves the
   focus in the full-screen log. Verified to fail without the focus restore.
+- **UBC73 — An unchanged snapshot rebuilds nothing.** Pausing republishes the
+  `stacks` snapshot as it was; the open panel and the row stay the same nodes.
+  Verified to fail without the skip.
+- **UBC74 — A links redraw is enough.** After new app links redraw the head, the
+  next refresh leaves the panel alone.
+- **UBC75 — Pause and Resume regroup the row.** With `web`'s panel open, Pause
+  moves its row under Waiting and Resume back under Healthy; the panel stays
+  the same node. Verified to fail without the regroup.
 - **UBC11 — A row by keyboard.** Space on `api`'s `.row-toggle` opens its
   panel and sets `aria-expanded=true`; Escape from a tab closes it, resets
   `aria-expanded` and focuses the toggle; Enter reopens it and the close button
@@ -3775,6 +3786,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAZ12** | at 390 px the dialog is a bottom sheet inside the screen | `uaz-held-change.spec.ts` |
 | **UAZ13** | the retry follows the button a snapshot rebuilt | `uaz-held-change.spec.ts` |
 | **UAZ14** | the dialog names the host on a multi-host instance | `uaz-held-change.spec.ts` |
+| **UAZ15** | an unchanged stacks snapshot ends the busy retry | `uaz-held-change.spec.ts` |
 | **UBA1** | backoff names the attempts and the next try, then turns into held | `uba-backoff-change.spec.ts` |
 | **UBB1** | headers are set and no view trips the policy | `ubb-csp.spec.ts` |
 | **UBC1** | a healthy stack opens on Containers, a parked one on Setup | `ubc-stack-detail.spec.ts` |
@@ -3846,6 +3858,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC70** | a missing service shows without any container | `ubc-stack-detail.spec.ts` |
 | **UBC71** | a live refresh leaves the focus on the page | `ubc-stack-detail.spec.ts` |
 | **UBC72** | Enter and Space on a detail tab keep the focus on it | `ubc-stack-detail.spec.ts` |
+| **UBC73** | an unchanged stacks snapshot rebuilds nothing | `ubc-stack-detail.spec.ts` |
+| **UBC74** | a refresh after a links redraw leaves the panel alone | `ubc-stack-detail.spec.ts` |
+| **UBC75** | Pause and Resume move the row to its group under the open panel | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
