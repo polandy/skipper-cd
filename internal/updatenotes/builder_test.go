@@ -22,7 +22,8 @@ type fakeNotes struct {
 	calls    []string
 	releases []relnotes.Release
 	err      error
-	deadline bool // every call had a deadline within 15 s
+	errOf    func(src relnotes.Source) error // overrides err
+	deadline bool                            // every call had a deadline within 15 s
 	onCall   func()
 }
 
@@ -37,6 +38,9 @@ func (f *fakeNotes) record(ctx context.Context, call string) {
 
 func (f *fakeNotes) Releases(ctx context.Context, src relnotes.Source) ([]relnotes.Release, error) {
 	f.record(ctx, "releases "+src.Host+"/"+src.Owner+"/"+src.Repo)
+	if f.errOf != nil {
+		return f.releases, f.errOf(src)
+	}
 	return f.releases, f.err
 }
 
@@ -167,9 +171,9 @@ func TestBuild_FetchErrorsSayWhy(t *testing.T) {
 		{"page not found", "https://docs.example.org/{version}", relnotes.ErrNotFound,
 			"The release list of docs.example.org was not found.", false},
 		{"rate limited", "", relnotes.RateLimitedError{Host: "api.github.com", Until: buildTime.Add(90 * time.Minute)},
-			"api.github.com asks to wait until 11:30. skipper tries again with the next update check.", true},
+			"api.github.com asks to wait until 11:30. skipper asks again after that.", true},
 		{"rate limited without a time", "", relnotes.RateLimitedError{Host: "api.github.com"},
-			"api.github.com asks to wait. skipper tries again with the next update check.", true},
+			"api.github.com asks to wait. skipper tries again with a later update check.", true},
 		{"other", "", errors.New("boom"), "The release notes could not be fetched: boom.", true},
 	}
 	for _, c := range cases {
@@ -435,5 +439,129 @@ func TestBuild_SourcesOffFetchesNothing(t *testing.T) {
 	}
 	if len(r.notes.calls) != 0 {
 		t.Errorf("calls = %v, want none", r.notes.calls)
+	}
+}
+
+// fleet returns n targets s00, s01, …, each with its own repository o/r00, o/r01, ….
+func fleet(n int) []Target {
+	var targets []Target
+	for i := range n {
+		targets = append(targets, target(fmt.Sprintf("s%02d", i), fmt.Sprintf("ghcr.io/o/r%02d", i), "1.0.0", "1.1.0"))
+	}
+	return targets
+}
+
+func githubLimited(until time.Time) func(relnotes.Source) error {
+	return func(src relnotes.Source) error {
+		if src.Kind != relnotes.KindGitHub {
+			return nil
+		}
+		return relnotes.RateLimitedError{Host: "api.github.com", Until: until}
+	}
+}
+
+func TestBuild_RateLimitedHostIsNotAskedAgainInTheRun(t *testing.T) {
+	cases := []struct {
+		name  string
+		until time.Time
+		why   string
+	}{
+		{"with a time", buildTime.Add(time.Hour), "api.github.com asks to wait until 11:00. skipper asks again after that."},
+		{"without a time", time.Time{}, "api.github.com asks to wait. skipper tries again with a later update check."},
+		{"with a time already over", buildTime, "api.github.com asks to wait until 10:00. skipper asks again after that."},
+	}
+	for _, c := range cases {
+		r := newRig(t, true, releases("1.1.0")...)
+		r.notes.errOf = githubLimited(c.until)
+		other := app("1.0.0", "1.1.0")
+		other.Stack, other.ConfigSource = "z", "https://codeberg.org/o/r"
+		// More targets of the limited host than the run has requests: skipped ones use none.
+		r.build(t, append(fleet(45), other)...)
+		if want := []string{"releases github.com/o/r00", "releases codeberg.org/o/r"}; !slices.Equal(r.notes.calls, want) {
+			t.Fatalf("%s: calls = %v, want %v", c.name, r.notes.calls, want)
+		}
+		for _, stack := range []string{"s00", "s44"} {
+			if got := r.record(t, stack); got.State != StateNoNotes || got.Why != c.why || !got.FetchOwed {
+				t.Errorf("%s: %s = %+v, want owed with why %q", c.name, stack, got, c.why)
+			}
+		}
+		if got := r.record(t, "z"); len(got.Releases) != 1 || got.FetchOwed {
+			t.Errorf("%s: other host = %+v, want fetched", c.name, got)
+		}
+	}
+}
+
+func TestBuild_RateLimitedHostIsSkippedUntilItsTime(t *testing.T) {
+	cases := []struct {
+		name  string
+		until time.Time
+		after time.Duration
+		calls int
+	}{
+		{"before the time", buildTime.Add(time.Hour), 59 * time.Minute, 0},
+		{"at the time", buildTime.Add(time.Hour), time.Hour, 2},
+		{"no time named", time.Time{}, time.Minute, 2},
+	}
+	for _, c := range cases {
+		r := newRig(t, true, releases("1.1.0")...)
+		r.notes.errOf = githubLimited(c.until)
+		r.build(t, fleet(2)...)
+		r.notes.calls, r.notes.errOf, r.now = nil, nil, buildTime.Add(c.after)
+		r.build(t, fleet(2)...)
+		if len(r.notes.calls) != c.calls {
+			t.Errorf("%s: calls = %v, want %d", c.name, r.notes.calls, c.calls)
+		}
+		if got := r.record(t, "s01"); got.FetchOwed != (c.calls == 0) {
+			t.Errorf("%s: record = %+v", c.name, got)
+		}
+	}
+}
+
+func TestBuild_SkippedHostKeepsTheOldRecordOfTheSameUpdate(t *testing.T) {
+	r := newRig(t, true, releases("1.1.0")...)
+	r.build(t, fleet(2)...)
+	r.notes.calls, r.now = nil, buildTime.Add(25*time.Hour)
+	r.notes.errOf = githubLimited(r.now.Add(time.Hour))
+	r.build(t, fleet(2)...)
+	if len(r.notes.calls) != 1 {
+		t.Fatalf("calls = %v, want one", r.notes.calls)
+	}
+	if got := r.record(t, "s01"); len(got.Releases) != 1 || got.FetchOwed || !got.BuiltAt.Equal(buildTime) {
+		t.Errorf("record = %+v, want the old one", got)
+	}
+}
+
+func TestBuild_FailingTargetsDoNotStarveLaterOnes(t *testing.T) {
+	cases := []struct {
+		name string
+		tag  func(run int) string
+	}{
+		{"same update", func(int) string { return "1.1.0" }},
+		{"a new version each run", func(run int) string { return fmt.Sprintf("1.%d.0", run+1) }},
+	}
+	for _, c := range cases {
+		r := newRig(t, true)
+		r.notes.err = errors.New("boom")
+		asked := map[string]bool{}
+		targets := fleet(90)
+		for run := range 3 {
+			for i := range targets {
+				targets[i].Target = c.tag(run)
+			}
+			// A restart between runs: the order is in the state file.
+			r.store = OpenStore(r.store.path)
+			r.b = NewBuilder(r.notes, r.store, true, func() time.Time { return r.now })
+			r.notes.calls, r.now = nil, buildTime.Add(time.Duration(run)*time.Hour)
+			r.build(t, targets...)
+			if len(r.notes.calls) != 40 {
+				t.Fatalf("%s: run %d made %d calls, want 40", c.name, run, len(r.notes.calls))
+			}
+			for _, call := range r.notes.calls {
+				asked[call] = true
+			}
+		}
+		if len(asked) != 90 {
+			t.Errorf("%s: %d of 90 targets were asked in three runs", c.name, len(asked))
+		}
 	}
 }
