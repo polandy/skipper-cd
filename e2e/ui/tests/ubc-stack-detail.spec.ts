@@ -1,10 +1,11 @@
 import { test, expect } from '../fixtures/test';
 import type { Locator, Page } from '@playwright/test';
 import { openAutosync } from '../fixtures/more';
+import { coversViewport } from '../fixtures/stack-detail';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC49). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC67). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -105,12 +106,12 @@ test.describe('Maske BC: the Stacks detail panel', () => {
 
     await rosterRow(page, 'web').click();
     // The app link needs a detection poll; reading earlier compares a half-built head.
-    await expect(panel(page, 'web').locator('[data-testid="app-link-btn"]')).toBeVisible();
-    expect(await headActions(page, 'web')).toEqual(['app-link-btn', 'detail-close']);
+    await expect(panel(page, 'web').locator('[data-testid="detail-open-app"]')).toBeVisible();
+    expect(await headActions(page, 'web')).toEqual(['detail-open-app', 'detail-pause', 'detail-close']);
 
     await rosterRow(page, 'api').click();
     await expect(panel(page, 'api')).toBeVisible();
-    expect(await headActions(page, 'api')).toEqual(['detail-close']);
+    expect(await headActions(page, 'api')).toEqual(['detail-pause', 'detail-close']);
   });
 
   // UBC5 — the tabs switch the one pane; the verdict says fine and the facts carry four labels.
@@ -283,14 +284,14 @@ test.describe('Maske BC: a held stack', () => {
   });
 });
 
-// UBC7 — on a phone the panel narrows: glyph-only head, facts in two columns.
+// UBC7 — on a phone the panel narrows: Git and running spans the row, the head keeps its words.
 test.describe('Maske BC: the detail panel on a phone', () => {
   test.use({
     viewport: { width: 448, height: 900 }, // Pixel 9 Pro, portrait
     startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY }, appLinks: { api: ['api.e2e.test'] } },
   });
 
-  test('UBC7: the facts sit under Git and running and the actions drop their labels', async ({ page, skipper }) => {
+  test('UBC7: the facts sit under Git and running and the actions keep their words', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'api').click();
     const p = panel(page, 'api');
@@ -309,8 +310,7 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     expect(facts[1].x).toBe(facts[0].x);
     expect(facts[2].right).toBe(facts[0].right);
 
-    await expect(p.locator('[data-testid="app-link-btn"]')).toBeVisible();
-    await expect(p.locator('.dp-actions .btn-lbl').first()).toBeHidden();
+    await expect(p.locator('[data-testid="detail-open-app"] .btn-lbl')).toBeVisible();
     const vw = page.viewportSize()!.width;
     const rights = await p
       .locator('.dp-actions [data-testid]')
@@ -349,7 +349,8 @@ test.describe('Maske BC: the detail panel on a phone', () => {
       await page.setViewportSize(size);
       expect(await sideways(), `detail at ${size.width}`).toEqual({ page: 0, past: [] });
     }
-    await page.locator('[data-testid="detail-close"]').click();
+    await page.locator('[data-testid="detail-back"]').click();
+    await expect(page.locator('[data-testid="detail-panel"]')).toHaveCount(0);
     for (const view of ['stacks', 'deploys', 'logs']) {
       await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
       for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
@@ -416,6 +417,341 @@ test.describe('Maske BC: the safe areas in landscape', () => {
   });
 });
 
+// UBC39-UBC44, UBC46-UBC53, UBC55 — two placements (page with Back, column with Close), the head's actions and the history.
+test.describe('Maske BC: the page and its head', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web', 'api'],
+      discovery: { repoConfig: HOOKS_CONFIG.slice(0, HOOKS_CONFIG.indexOf('  wip:')) },
+      healthPoll: 1,
+      appLinks: { web: ['web.e2e.test', 'admin-console-of-web.internal.e2e.test'] },
+      initialHealth: { web: HEALTHY, api: HEALTHY },
+    },
+  });
+
+  const home = (skipper: { baseURL: string }) => `${skipper.baseURL}/`;
+
+  test('UBC55: at 1000 px a stack opens as a full page with Back', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await expect(p).toBeFocused();
+    expect(await coversViewport(page, 'web')).toBe(true);
+    // The covered list is not beside anything, so it keeps its table.
+    await expect(page.locator('[data-testid="roster-list"]')).not.toHaveClass(/two-line/);
+    await expect(p.locator('[data-testid="detail-close"]')).toBeHidden();
+    const back = p.locator('[data-testid="detail-back"]');
+    await expect(back).toHaveText('Back');
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    await back.click();
+    await expect(panel(page, 'web')).toHaveCount(0);
+    await expect(rosterRow(page, 'web').locator('.row-toggle')).toBeFocused();
+    await expect(page).toHaveURL(home(skipper));
+
+    // Two presses in one task take one history entry, never the app with it.
+    await rosterRow(page, 'web').click();
+    await back.evaluate((b: HTMLButtonElement) => {
+      b.click();
+      b.click();
+    });
+    await expect(panel(page, 'web')).toHaveCount(0);
+    await expect(page).toHaveURL(home(skipper));
+  });
+
+  test('UBC39: at 1440 px it opens beside the list with Close', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    const close = p.locator('[data-testid="detail-close"]');
+    await expect(close).toHaveText('Close');
+    await expect(page.locator('[data-testid="roster-list"]')).toHaveClass(/two-line/);
+    await expect(p.locator('[data-testid="detail-back"]')).toBeHidden();
+    expect((await p.boundingBox())!.x).toBeGreaterThan((await rosterRow(page, 'web').boundingBox())!.width);
+
+    // A hash edited in place still swaps the open stack.
+    await page.evaluate(() => {
+      location.hash = '#stacks/api';
+    });
+    await expect(panel(page, 'api')).toBeVisible();
+    await expect(page).toHaveURL(`${home(skipper)}#stacks/api`);
+
+    await panel(page, 'api').locator('[data-testid="detail-close"]').click();
+    await expect(panel(page, 'api')).toHaveCount(0);
+  });
+
+  test('UBC40: Pause in the head pauses the stack and offers Undo', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
+    await expect(button).toHaveAccessibleName('Pause');
+    const width = (await button.boundingBox())!.width;
+
+    await button.click();
+    await expect(page.locator('[data-testid="toast-text"]')).toHaveText('web is paused. Pushes for it wait.');
+    await expect(button).toHaveAccessibleName('Resume');
+    await expect(button).toBeFocused();
+    expect((await button.boundingBox())!.width).toBe(width);
+
+    await page.locator('[data-testid="toast-action"]').click();
+    await expect(page.locator('[data-testid="toast-text"]')).toHaveText('web deploys by itself again.');
+    await expect(button).toHaveAccessibleName('Pause');
+  });
+
+  for (const [id, width, redraw] of [
+    ['UBC52', 1440, 'links'],
+    ['UBC53', 390, 'roster'],
+  ] as const) {
+    test(`${id}: a redraw by a late ${redraw} snapshot keeps the focus on Pause`, async ({ page, skipper }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openStacks(page, skipper);
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      await expect(p.locator('[data-testid="detail-open-app"]')).toBeVisible();
+      const button = p.locator('[data-testid="detail-pause"]');
+      await button.focus();
+
+      // The snapshot is replayed by hand, so it lands after the focus for certain.
+      await page.evaluate((kind) => {
+        const { App } = window as unknown as {
+          App: {
+            state: { appLinksSnap: Record<string, string[]> };
+            roster: { updateAppLinks(): void; renderRoster(): void };
+          };
+        };
+        if (kind === 'roster') return App.roster.renderRoster();
+        App.state.appLinksSnap = { web: App.state.appLinksSnap.web.slice(0, 1) };
+        App.roster.updateAppLinks();
+      }, redraw);
+      await expect(button).toBeFocused();
+    });
+  }
+
+  test('UBC46: Resume in the head asks when a change waits', async ({ page, skipper }) => {
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await openStacks(page, skipper);
+    await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
+    await rosterRow(page, 'web').click();
+    const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
+    await expect(button).toHaveAccessibleName('Resume');
+
+    await button.click();
+    const dialog = page.locator('[data-testid="confirm-dialog"]');
+    await expect(dialog).toContainText('Resume web?');
+    await dialog.locator('[data-testid="confirm-cancel"]').click();
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleName('Resume');
+
+    await button.click();
+    await dialog.locator('[data-testid="confirm-ok"]').click();
+    await expect(page.locator('[data-testid="toast-text"]')).toHaveText('web deploys by itself again.');
+    await expect(button).toHaveAccessibleName('Pause');
+  });
+
+  // mark tags an element so a re-render that replaces it can be waited for.
+  const mark = (target: Locator) => target.evaluate((e) => e.setAttribute('data-before', ''));
+
+  test('UBC47: Show in Stacks leaves no history entry behind', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${skipper.baseURL}/`);
+    await page.locator('[data-testid="deploy-row"][data-stack="web"] .row-toggle').first().click();
+    await panel(page, 'web').locator('[data-testid="jump-btn"]').click();
+    await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
+    await expect(panel(page, 'web')).toHaveCount(1);
+    await page.goBack();
+    await expect(page.locator('[data-testid="detail-panel"]')).toHaveCount(0);
+    await expect(rosterRow(page, 'web')).toBeVisible();
+    await expect(page).toHaveURL(home(skipper));
+  });
+
+  test('UBC48: the page is modal and Tab stays in it', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const sheet = page.locator('[data-testid="detail-side"][data-detail-view="stacks"]');
+    await expect(sheet).toHaveAttribute('role', 'dialog');
+    await expect(sheet).toHaveAttribute('aria-modal', 'true');
+    const inside = () => page.evaluate(() => !!document.activeElement?.closest('.detail-side'));
+    await page.keyboard.press('Shift+Tab');
+    expect(await inside()).toBe(true);
+    await page.keyboard.press('Tab');
+    expect(await inside()).toBe(true);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(sheet).not.toHaveAttribute('aria-modal', 'true');
+    await expect(sheet).not.toHaveAttribute('role', 'dialog');
+  });
+
+  test('UBC49: an open log stays through Pause, Resume and a queue change', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await tab(page, 'web', 'logs').click();
+    const log = p.locator('[data-testid="clog-panel"]');
+    await expect(log).toBeVisible();
+
+    // A later health poll re-attaches a lost log, so record what each re-render itself leaves behind.
+    // The side column outlives the panel a list rebuild replaces.
+    await page.locator('[data-testid="detail-side"][data-detail-view="stacks"]').evaluate((el) => {
+      const seen: boolean[] = [];
+      Object.assign(window, { logAfterRender: seen });
+      new MutationObserver(() => seen.push(!!el.querySelector('[data-testid="clog-panel"]'))).observe(el, {
+        childList: true,
+        subtree: true,
+      });
+    });
+    const renders = () => page.evaluate(() => (window as unknown as { logAfterRender: boolean[] }).logAfterRender);
+
+    // The write is answered here, so the server publishes nothing and only the POST response renders the panel.
+    await page.route('**/api/autosync', async (route) => {
+      const { enabled } = route.request().postDataJSON() as { enabled: boolean };
+      const snap = await (await page.request.get(`${skipper.baseURL}/api/autosync`)).json();
+      for (const s of snap.stacks) if (s.name === 'web') s.effective = enabled;
+      await route.fulfill({ json: snap });
+    });
+    const button = p.locator('[data-testid="detail-pause"]');
+    for (const word of ['Resume', 'Pause']) {
+      const before = (await renders()).length;
+      await button.click();
+      await expect(button).toHaveAccessibleName(word);
+      expect((await renders()).length).toBeGreaterThan(before);
+      expect(await renders()).not.toContain(false);
+    }
+    await page.unroute('**/api/autosync');
+
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    await expect(button).toHaveAccessibleName('Resume');
+    await mark(p.locator('.dp-head'));
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
+    await expect(p.locator('.dp-head[data-before]')).toHaveCount(0);
+    expect(await renders()).not.toContain(false);
+    await expect(log).toBeVisible();
+  });
+
+  test('UBC50: Cancel returns to Resume after the head re-rendered', async ({ page, skipper }) => {
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await openStacks(page, skipper);
+    await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    const button = p.locator('[data-testid="detail-pause"]');
+    await button.click();
+    const dialog = page.locator('[data-testid="confirm-dialog"]');
+    await expect(dialog).toBeVisible();
+
+    await mark(p.locator('.dp-head'));
+    skipper.setStackHealth('web', [{ Service: 'app', Image: 'nginx:1.27', State: 'running', Health: 'unhealthy' }]);
+    await expect(p.locator('.dp-head[data-before]')).toHaveCount(0);
+    await dialog.locator('[data-testid="confirm-cancel"]').click();
+    await expect(button).toBeFocused();
+  });
+
+  test('UBC51: a list rebuild keeps the focus on the head action', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
+    await button.focus();
+
+    // A deploy publishes a stacks snapshot, which rebuilds the rows and the panel with them.
+    await mark(panel(page, 'web'));
+    skipper.setStackImage('api', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="detail-panel"][data-before]')).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+
+  test('UBC41: Open app lists several addresses', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    const open = p.locator('[data-testid="detail-open-app"]');
+    await expect(open).toHaveText('Open app');
+    await open.click();
+    const list = p.locator('[data-testid="app-link-pop"]');
+    await expect(list).toContainText('This stack answers under more than one address.');
+    await expect(list.locator('a')).toHaveText(['admin-console-of-web.internal.e2e.test', 'web.e2e.test']);
+    await expect(list.locator('a').last()).toHaveAttribute('href', 'https://web.e2e.test');
+    await expect(list.locator('a').first()).toHaveAttribute('target', '_blank');
+  });
+
+  test('UBC42: browser Back closes the page', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    await expect(page).toHaveURL(`${home(skipper)}#stacks/web`);
+
+    await page.goBack();
+    await expect(panel(page, 'web')).toHaveCount(0);
+    await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
+    await expect(rosterRow(page, 'web')).toBeVisible();
+    await expect(page).toHaveURL(home(skipper));
+
+    await page.goForward();
+    await expect(panel(page, 'web')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel(page, 'web')).toHaveCount(0);
+    await expect(page).toHaveURL(home(skipper));
+  });
+
+  test('UBC43: Back after a deep link shows the list', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${home(skipper)}#stacks/web`);
+    await expect(panel(page, 'web')).toBeVisible();
+    expect(await page.evaluate(() => history.state)).toBeNull();
+
+    await panel(page, 'web').locator('[data-testid="detail-back"]').click();
+    await expect(panel(page, 'web')).toHaveCount(0);
+    await expect(rosterRow(page, 'web')).toBeVisible();
+    await expect(page).toHaveURL(home(skipper));
+  });
+
+  test('UBC44: at 320 px the head fits and Back is reachable', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await expect(p.locator('[data-testid="detail-open-app"]')).toBeVisible();
+    // Pause and Resume share one cell, so neither widens the button for the other.
+    const words = await p
+      .locator('[data-testid="detail-pause"] [data-swap] > span')
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(words).toHaveLength(2);
+    expect(words[1]).toBe(words[0]);
+    const boxes = await p
+      .locator('[data-testid="detail-pause"] [data-swap] > span')
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => b.x + b.width / 2));
+    expect(Math.abs(boxes[1] - boxes[0])).toBeLessThan(1);
+    await p.locator('[data-testid="detail-open-app"]').click();
+    await expect(p.locator('[data-testid="app-link-pop"]')).toBeVisible();
+    const fit = await page.evaluate(() => {
+      const root = document.documentElement;
+      const sheet = document.querySelector('.detail-side[data-detail-view="stacks"]')!;
+      const past = [...sheet.querySelectorAll<HTMLElement>('.dp-head, .dp-head *')].filter((el) => {
+        const b = el.getBoundingClientRect();
+        return el.getClientRects().length > 0 && (b.right > root.clientWidth + 0.5 || b.left < -0.5);
+      });
+      return {
+        page: root.scrollWidth - root.clientWidth,
+        sheet: sheet.scrollWidth - sheet.clientWidth,
+        past: past.map((el) => el.className),
+      };
+    });
+    expect(fit).toEqual({ page: 0, sheet: 0, past: [] });
+
+    await page.keyboard.press('Escape');
+    await expect(p).toHaveCount(0);
+  });
+});
+
 // UBC8 — a peer's panel is read-only: held verdict shown, no retry (acts on another host), no jump (targets local rows).
 test.describe('Maske BC: a peer stack', () => {
   const PEER_SHA = 'c'.repeat(40);
@@ -456,6 +792,20 @@ test.describe('Maske BC: a peer stack', () => {
     await expect(p.locator('[data-testid="jump-btn"]')).toHaveCount(0);
     await expect(p.locator('[data-testid="detail-close"]')).toBeVisible();
     await expect(page).toHaveURL(`${skipper.baseURL}/#stacks/host-b/cache`);
+  });
+
+  test('UBC45: a peer’s stack shows the notice and no Pause', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="cache"]').click();
+    const p = page.locator('[data-testid="detail-panel"].peer-panel[data-host="host-b"][data-stack="cache"]');
+    await expect(p.locator('[data-testid="peer-notice"]')).toContainText(
+      'Seen through host-a. Reading works from here; to retry or pause, open that host.',
+    );
+    const link = p.locator('[data-testid="peer-notice"] a');
+    await expect(link).toHaveText('Open host-b');
+    await expect(link).toHaveAttribute('href', /^http:\/\//);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(p.locator('[data-testid="detail-pause"]')).toHaveCount(0);
   });
 
   // UBC14 — a peer's link waits for the peer poll that brings its row.
@@ -677,7 +1027,7 @@ test.describe('Maske BC: the verdict and the facts', () => {
   });
 });
 
-// UBC39-UBC49 — the four tabs, the Setup rows and the log embedded in the Logs tab.
+// UBC56-UBC67 — the four tabs, the Setup rows and the log embedded in the Logs tab.
 const SETUP_CONFIG = `stacks:
   web:
     depends_on: [db]
@@ -719,7 +1069,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     },
   });
 
-  test('UBC49: four tabs in order', async ({ page, skipper }) => {
+  test('UBC66: four tabs in order', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     for (const stack of ['web', 'db']) {
       await rosterRow(page, stack).click();
@@ -732,7 +1082,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     }
   });
 
-  test('UBC39: Setup states hooks, rollback and self-heal in words', async ({ page, skipper }) => {
+  test('UBC56: Setup states hooks, rollback and self-heal in words', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
@@ -750,7 +1100,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     await expect(p).toContainText('All of this except the pause is set in Git, not here.');
   });
 
-  test('UBC40: the Autosync switch in Setup pauses the stack', async ({ page, skipper }) => {
+  test('UBC57: the Autosync switch in Setup pauses the stack', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
@@ -768,7 +1118,29 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     await expect(sw).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('UBC41: the Logs tab shows the stack’s log and leaving it stops the stream', async ({ page, skipper }) => {
+  test('UBC67: Cancel returns to the Setup switch after a re-render', async ({ page, skipper }) => {
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await openStacks(page, skipper);
+    await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await tab(page, 'web', 'setup').click();
+    const sw = p.getByRole('switch', { name: 'Autosync for web' });
+    await sw.click();
+    const dialog = page.locator('[data-testid="confirm-dialog"]');
+    await expect(dialog).toBeVisible();
+
+    await sw.evaluate((el) => el.setAttribute('data-before', ''));
+    skipper.setStackHealth('web', [{ ...TWO_SERVICES[0], Health: 'unhealthy' }, TWO_SERVICES[1]]);
+    await expect(p.locator('.sw[data-before]')).toHaveCount(0);
+    await dialog.locator('[data-testid="confirm-cancel"]').click();
+    await expect(sw).toBeFocused();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('UBC58: the Logs tab shows the stack’s log and leaving it stops the stream', async ({ page, skipper }) => {
     await watchLogStreams(page);
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -789,7 +1161,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     expect(await logStreamStates(page)).toEqual([2, 2]);
   });
 
-  test('UBC47: Escape leaves the embedded log open', async ({ page, skipper }) => {
+  test('UBC64: Escape leaves the embedded log open', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     await tab(page, 'web', 'logs').click();
@@ -802,7 +1174,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     await expect(log).toHaveCount(1);
   });
 
-  test('UBC42: a container’s Logs button opens the Logs tab with that service selected', async ({ page, skipper }) => {
+  test('UBC59: a container’s Logs button opens the Logs tab with that service selected', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
@@ -812,13 +1184,13 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     await expect(p.locator('.clog-chip[data-svc="worker"]')).toHaveClass(/\bactive\b/);
   });
 
-  test('UBC43: an old link with ?tab=rollout opens Setup', async ({ page, skipper }) => {
+  test('UBC60: an old link with ?tab=rollout opens Setup', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/#stacks/web?tab=rollout`);
     await expect(panel(page, 'web')).toHaveAttribute('data-tab', 'setup');
     await expect(setupRow(panel(page, 'web'), 'rollout')).toBeVisible();
   });
 
-  test('UBC44: Setup fits at 320 px', async ({ page, skipper }) => {
+  test('UBC61: Setup fits at 320 px', async ({ page, skipper }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -845,7 +1217,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     await expectNoSidewaysScroll(page);
   });
 
-  test('UBC45: a stack without containers has no log to read', async ({ page, skipper }) => {
+  test('UBC62: a stack without containers has no log to read', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'db').click();
     await tab(page, 'db', 'logs').click();
@@ -853,7 +1225,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(0);
   });
 
-  test('UBC46: on a phone closing the log returns to Containers', async ({ page, skipper }) => {
+  test('UBC63: on a phone closing the log returns to Containers', async ({ page, skipper }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -871,7 +1243,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
 test.describe('Maske BC: the Logs tab before the first health poll', () => {
   test.use({ startOptions: { stacks: ['web'] } });
 
-  test('UBC48: the Logs tab does not claim there is no container', async ({ page, skipper }) => {
+  test('UBC65: the Logs tab does not claim there is no container', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     await tab(page, 'web', 'logs').click();
@@ -941,6 +1313,20 @@ test.describe('Maske BC: the difference view', () => {
     test.use({
       startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } },
       rosterPatch: { web: { pending_change: PENDING } },
+    });
+
+    test('UBC54: browser Back takes the difference view with the page', async ({ page, skipper }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await mockPending(page);
+      const p = await openStack(page, skipper, 'web');
+      await p.locator('[data-testid="git-running-diff"]').click();
+      await expect(dialog(page).locator('[data-testid="diff-git"]')).toBeVisible();
+
+      await page.goBack();
+      await expect(p).toHaveCount(0);
+      await expect(dialog(page)).toBeHidden();
+      await expect(rosterRow(page, 'web').locator('.row-toggle')).toBeFocused();
+      await expect(page).toHaveURL(`${skipper.baseURL}/`);
     });
 
     test('UBC28: See the difference opens the view and its first words are Git is ahead.', async ({ page, skipper }) => {

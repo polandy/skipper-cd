@@ -93,11 +93,16 @@ App.autosync = (function () {
     const entry = (S.rosterSnap || []).find(function (e) {
       return e.name === stack;
     });
-    // The dialog closes the drawer, so without an opener the focus returns to More.
-    (opener || moreBtn).focus();
+    opener.focus();
     App.chrome.confirm(resumeStackConfirm(entry, pending), function () {
       resumeStack(stack);
     });
+  }
+
+  // The two flows of one stack's switch; opener gets the focus back after the question.
+  function toggleStack(stack, on, opener) {
+    if (on) pauseStack(stack);
+    else askResumeStack(stack, opener);
   }
 
   // Installs a snapshot unless older than the applied one: the POST response and SSE broadcast can overtake each other and snap a switch back (docs/dev/autosync-spec.md, "Snapshot ordering").
@@ -264,6 +269,8 @@ App.autosync = (function () {
     renderStackList();
     renderSub();
     renderBanner();
+    // The stack panel's Pause/Resume follows the same snapshots.
+    App.detail.refresh();
   }
 
   function setDrawer(open) {
@@ -315,9 +322,8 @@ App.autosync = (function () {
       }
       return false;
     }
-    const stack = sw.getAttribute('data-stack');
-    if (sw.classList.contains('on')) pauseStack(stack);
-    else askResumeStack(stack);
+    // The dialog closes the drawer, so the focus returns to More.
+    toggleStack(sw.getAttribute('data-stack'), sw.classList.contains('on'), moreBtn);
     return true;
   }
 
@@ -369,5 +375,5 @@ App.autosync = (function () {
     renderAutosync();
   }
 
-  return { applyAutosyncSnapshot, renderAutosync, setDrawer, askResumeStack, pauseStack, init };
+  return { applyAutosyncSnapshot, renderAutosync, setDrawer, askResumeStack, toggleStack, init };
 })();

@@ -165,21 +165,10 @@ practical the *same CSS rules* are shared rather than duplicated.
 
 ## Expand → bound panels
 
-Clicking a row (or a per-row affordance) inserts one or more **bound panels**
-directly below it. The open row and its trailing panels read as **one card**:
-
-- **Continuous left bar**: the open row and every bound panel carry the same
-  3 px inset bar — the row's **status colour** in Deploys, the neutral
-  **accent** for the history/containers panels (they are not a single status).
-- **Part of the sheet, not a card on it**: a panel sits flush under its row
-  inside the same border, drawing no frame and no radius of its own — the only
-  edges it adds are that left bar and the hairline the list puts between every
-  child. Panels stack the same way, so a row with three of them is one unbroken
-  run down the sheet.
-- **Closing the card**: whichever panel ends the run follows the sheet's bottom
-  corners, through the one `.sheet-body > :last-child` rule rather than a
-  per-panel `:has(+ …)` chain. That is what the negative margins and
-  corner-squaring the gapped-row layout needed used to buy.
+Clicking a row (or a per-row affordance) opens its **detail panel**, beside
+the list or as a page over it (below). It never sits under the row. The open row
+carries the 3 px inset bar, the neutral **accent**, and inside the panel the
+same anatomy and CSS serve both views.
 
 ### Panel types
 
@@ -209,16 +198,15 @@ row; a Stacks list switches to its two-line form),
 and the side column draws the sheet's border and radius on the sunken ground,
 so it reads as the same surface split in two rather than a card floating over
 it. It is sticky under the header and scrolls on its own. Nothing is drawn
-while no detail is open: the list keeps its full width. Between 701 and
-1199 px the detail is the bound panel above. See `internal/ui/UI_SPEC.md`
-§ Detail placement and ADR-0073.
+while no detail is open: the list keeps its full width. See
+`internal/ui/UI_SPEC.md` § Detail placement and ADR-0073.
 
-### Over the list (≤ 700 px)
+### Over the list (< 1200 px)
 
-On a phone the same side column is a **full-screen sheet** on the sunken
-ground, over the list and the header. The panel head sticks to its top with a
-hairline under it, so the close button never scrolls away. The list under it
-does not move, so closing the sheet lands on the row that opened it.
+Below that the same side column is a **full page** on the sunken ground, over
+the list and the header. The panel head sticks to its top with a hairline under
+it, so **Back** never scrolls away. The list under it does not move, so leaving
+lands on the row that opened it. A detail never sits under its row.
 
 ## Time
 
@@ -425,7 +413,7 @@ classes that fold into the component (target state, by slice).
 | K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
 | K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`; a newer major is a second, dimmed one in `--text-secondary`, untinted when alone), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
 | K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |
-| K7 | Detail panel `.detail-panel` `.dp-*` | everything about one stack/deploy | side column ≥ 1200, inline 701–1199, full-screen sheet ≤ 700 | `app-detail.js`, `app-panels.js` | – |
+| K7 | Detail panel `.detail-panel` `.dp-*` | everything about one stack/deploy | side column ≥ 1200, full page below | `app-detail.js`, `app-panels.js` | – |
 | K8 | Verdict `.dp-v[data-tone]` | a judgement with its way out | deploy detail: danger, rollback, warn, ok, muted; stack page: the state's tone, state badge, parts and one action | `app-render.js` | – |
 | K9 | Button `.btn[data-variant][data-tone]` | every clickable label | secondary (default), primary (accent fill, at most one per surface, G5), ghost, link; tone warn; hover, pressed, disabled, busy (spinner + "…ing") | `app.css`, markup per view | `.dp-act .retry-btn .le-retry .update-banner-reload .header-tour-dismiss .hp-fold-toggle .clog-tool` (S9) |
 | K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
@@ -966,10 +954,10 @@ exists or tempts.
 ### P6 · Drawer, panel, sheet
 
 - **Do**: three surfaces, three jobs: drawer (header-bound: Hosts, Autosync,
-  Run), detail panel (row-bound), phone sheet (the same panel, full screen,
+  Run), detail panel (beside the list), detail page (the same panel, full screen,
   sticky head). Esc closes, focus returns to the trigger; `aria-modal` on the
-  drawer and the full-screen sheet. One close element: Dismiss `×` top right
-  (drawer, notice), or the labelled "Close" in the panel action bar (ADR-0073).
+  drawer and the full-screen page. One close element: Dismiss `×` top right
+  (drawer, notice), or the labelled "Close" / "Back" in the panel head (ADR-0073).
 - **Don't**: centred modals with an overlay. Two drawers open at once. A panel
   that pushes the rows below it down when there is room for a side column.
 
@@ -1009,11 +997,11 @@ exists or tempts.
 ### P9 · Mobile vs desktop
 
 - **Do**: three breakpoints, named in CSS comments: phone ≤ 700, tablet
-  701–1000, side column ≥ 1200; 1001–1199 is the desktop layout with the inline
-  panel. `pointer: coarse` lifts free-standing controls to 44px; dense clusters
+  701–1000, side column ≥ 1200; 1001–1199 is the desktop layout with the detail
+  page. `pointer: coarse` lifts free-standing controls to 44px; dense clusters
   keep ≥ 24px hit areas; the visuals stay small through pseudo-elements. Phone:
   48px header, icon-only with `aria-label` (the tabs, in the bottom bar, keep their words), More a bottom sheet, panel =
-  full-screen sheet. Nothing reachable only by hover or `title=`. Anything fixed
+  full-screen page. Nothing reachable only by hover or `title=`. Anything fixed
   to a screen edge adds the matching `--safe-*` token.
 - **Don't**: a fourth breakpoint for a single element. Horizontal scroll in a row
   or the header. Information only in a tooltip.
@@ -1084,7 +1072,7 @@ exists or tempts.
 | Try again | secondary · warn | the failed diff of an opened history entry | Retrying… |
 | Reload | primary | update notice (the one primary button) | – |
 | Open app | secondary | panel actions | – |
-| Logs · Hooks · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
+| Logs · Setup · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
 | Release notes · Copy new tag · Open stack | secondary | an opened update entry; a plain update line has Open stack only | – |
 | Show in Stacks | ghost | panel actions | – |
 | Close | ghost, small | panel action bar (ADR-0073) | – |

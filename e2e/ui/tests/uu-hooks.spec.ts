@@ -219,9 +219,9 @@ test.describe('UU6: the hook log opened from Setup', () => {
     const trailing = page.locator('[data-testid="detail-panel"][data-stack="web"] + [data-testid="clog-panel"]');
     await expect(trailing).toBeVisible();
 
-    // Below 1200 px the panel moves from the side column to its row.
+    // Below 1200 px the column becomes a page; the log stays with its panel.
     await page.setViewportSize({ width: 1100, height: 800 });
-    await expect(page.locator('#roster-list [data-testid="detail-panel"][data-stack="web"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="detail-side"][data-detail-view="stacks"]')).toHaveAttribute('aria-modal', 'true');
     await expect(trailing).toBeVisible();
   });
 });

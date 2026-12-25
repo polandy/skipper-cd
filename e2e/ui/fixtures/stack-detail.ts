@@ -7,11 +7,21 @@ export async function openStackDetail(page: Page, stack: string, tab?: string) {
   if (tab) await page.locator(`[data-testid="detail-tab"][data-tab="${tab}"]`).click();
 }
 
-// detailHome reports where row's open detail sits: 'inline' after the row, 'side' in the side column (≥ 1200 px, or the ≤ 700 px sheet), else null.
-export async function detailHome(row: Locator): Promise<'inline' | 'side' | null> {
+// detailHome reports whether row's open detail sits in its view's side column (the page below 1200 px), else null.
+export async function detailHome(row: Locator): Promise<'side' | null> {
   return row.evaluate((r) => {
-    if (r.nextElementSibling?.getAttribute('data-testid') === 'detail-panel') return 'inline';
     const side = r.closest('.detail-layout')?.querySelector('[data-testid="detail-side"]');
     return side?.querySelector('[data-testid="detail-panel"]') ? 'side' : null;
   });
+}
+
+// coversViewport reports whether stack's open page spans the whole viewport, over the header.
+export async function coversViewport(page: Page, stack: string): Promise<boolean> {
+  return page.evaluate((sel) => {
+    const sheet = document.querySelector(sel)?.closest('[data-testid="detail-side"]');
+    if (!sheet) return false;
+    const b = sheet.getBoundingClientRect();
+    const top = document.elementFromPoint(innerWidth / 2, 10);
+    return b.x === 0 && b.y === 0 && b.width === innerWidth && b.height === innerHeight && sheet.contains(top);
+  }, `[data-testid="detail-panel"][data-stack="${stack}"]`);
 }

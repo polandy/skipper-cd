@@ -136,9 +136,11 @@ App.chrome = (function () {
       }
     });
   }
-  function trapFocus(dialog) {
+  // isOpen defaults to the drawers' open class.
+  function trapFocus(dialog, isOpen) {
     dialog.addEventListener('keydown', function (e) {
-      if (e.key !== 'Tab' || !dialog.classList.contains('open')) return;
+      const open = isOpen ? isOpen() : dialog.classList.contains('open');
+      if (e.key !== 'Tab' || !open) return;
       const f = focusablesIn(dialog);
       if (!f.length) {
         e.preventDefault();
@@ -147,7 +149,8 @@ App.chrome = (function () {
       }
       const first = f[0],
         last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      // Shift+Tab from the container itself (or a panel inside it) would leave it too.
+      if (e.shiftKey && (document.activeElement === first || !f.includes(document.activeElement))) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -184,9 +187,11 @@ App.chrome = (function () {
   function restoreConfirmFocus(opener) {
     if (!opener) return;
     let target = opener.isConnected ? opener : null;
-    const { testid, retryStack } = opener.dataset;
-    if (!target && testid && retryStack) {
-      const sel = `[data-testid="${testid}"][data-retry-stack="${CSS.escape(retryStack)}"]`;
+    const { testid, retryStack, pauseStack } = opener.dataset;
+    const attr = retryStack ? 'data-retry-stack' : 'data-pause-stack';
+    const stack = retryStack || pauseStack;
+    if (!target && testid && stack) {
+      const sel = `[data-testid="${testid}"][${attr}="${CSS.escape(stack)}"]`;
       target = Array.from(document.querySelectorAll(sel)).find(function (el) {
         return el.getClientRects().length > 0;
       });

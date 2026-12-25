@@ -84,10 +84,10 @@ test('UX2: peer roster rows show an inline health pill; the panel carries the ap
 
   const gitea = rosterRow(page, 'host-b', 'gitea');
   await expect(gitea.locator('[data-testid="health-pill"]')).toHaveAttribute('data-health', 'healthy');
-  await expect(gitea.locator('[data-testid="app-link-btn"]')).toHaveCount(0);
+  await expect(gitea.locator('[data-testid="detail-open-app"]')).toHaveCount(0);
   await gitea.click();
   const panel = page.locator('[data-testid="detail-panel"].peer-panel[data-host="host-b"][data-stack="gitea"]');
-  await expect(panel.locator('[data-testid="app-link-btn"]')).toBeVisible();
+  await expect(panel.locator('[data-testid="detail-open-app"]')).toBeVisible();
   await expect(rosterRow(page, 'host-b', 'postgres').locator('[data-testid="health-pill"]')).toHaveAttribute('data-health', 'unhealthy');
 
   await expect(rosterRow(page, 'host-a', 'api').locator('[data-testid="health-pill"]')).toHaveAttribute('data-health', 'healthy');

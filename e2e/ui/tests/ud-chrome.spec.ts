@@ -61,7 +61,7 @@ test.describe('UD4: responsive ≤700px', () => {
     await successRow(page).locator('.stack-name').click();
     await expect(filesPanel(page)).toBeVisible();
     expect(await detailHome(successRow(page))).toBe('side');
-    await page.locator('[data-testid="detail-close"]').click();
+    await page.locator('[data-testid="detail-back"]').click();
     await expect(filesPanel(page)).toHaveCount(0);
   });
 
@@ -130,11 +130,11 @@ test.describe('Maske D: the narrowest phone', () => {
     }
   }
 
-  // Head actions that share pixels with the close button, or sit beside the title instead of below it.
+  // Head actions that share pixels with the Back button, or sit beside the title instead of below it.
   const misplacedActions = (panel: import('@playwright/test').Locator) =>
     panel.evaluate((root) => {
       const title = root.querySelector('.dp-title')!.getBoundingClientRect();
-      const close = root.querySelector('[data-testid="detail-close"]')!;
+      const close = root.querySelector('[data-testid="detail-back"]')!;
       const c = close.getBoundingClientRect();
       const others = [...root.querySelectorAll<HTMLElement>('.dp-actions > *')].filter(
         (el) => el !== close && el.getClientRects().length > 0,
@@ -184,7 +184,7 @@ test.describe('Maske D: the narrowest phone', () => {
     await openStackDetail(page, LONG_STACK);
     const panel = page.locator(`[data-testid="detail-panel"][data-stack="${LONG_STACK}"]`);
     await expect(panel).toBeVisible();
-    const close = panel.locator('[data-testid="detail-close"]');
+    const close = panel.locator('[data-testid="detail-back"]');
     await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
     await expect(close).toBeInViewport({ ratio: 1 });
     await expect
@@ -193,8 +193,7 @@ test.describe('Maske D: the narrowest phone', () => {
         return box !== null && box.x >= 0 && box.x + box.width <= 320;
       })
       .toBe(true);
-    // A stack without links has no action beside close.
-    await expect.poll(() => misplacedActions(panel)).toEqual({ actions: false, misplaced: [] });
+    await expect.poll(() => misplacedActions(panel)).toEqual({ actions: true, misplaced: [] });
     await close.click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator(`[data-testid="roster-row"][data-stack="${LONG_STACK}"]`)).toBeVisible();
@@ -204,7 +203,7 @@ test.describe('Maske D: the narrowest phone', () => {
     await expect(page.locator('[data-testid="update-check-meta"]')).toBeVisible();
     await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
     const old = page.locator('[data-testid="detail-panel"][data-stack="old"]');
-    await expect(old.locator('[data-testid="app-link-btn"]')).toBeVisible();
+    await expect(old.locator('[data-testid="detail-open-app"]')).toBeVisible();
     await expect.poll(() => misplacedActions(old)).toEqual({ actions: true, misplaced: [] });
   });
 });
