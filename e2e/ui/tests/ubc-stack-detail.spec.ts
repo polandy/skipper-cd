@@ -187,6 +187,21 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(p.locator('[data-testid="health-panel"]')).toBeVisible();
   });
 
+  // UBC72 — Enter and Space redraw the tab bar; the focus stays on the pressed tab.
+  test('UBC72: Enter and Space on a detail tab keep the focus on it', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'api').click();
+    // containers is already selected; the others are activated as a screen reader does it.
+    for (const [id, key] of [['containers', 'Enter'], ['containers', ' '], ['history', 'Enter'], ['setup', ' ']]) {
+      await tab(page, 'api', id).focus();
+      await page.keyboard.press(key);
+      await expect(tab(page, 'api', id)).toHaveAttribute('aria-selected', 'true');
+      await expect(tab(page, 'api', id)).toBeFocused();
+    }
+    await expectNoSidewaysScroll(page);
+  });
+
   // UBC11 — Space on the stack name opens, Escape closes; the close button returns focus to the toggle.
   test('UBC11: a row opens by keyboard and Escape closes it', async ({ page, skipper }) => {
     await openStacks(page, skipper);

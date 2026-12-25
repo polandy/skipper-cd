@@ -67,6 +67,15 @@ test.describe('UI3: multi-commit range', () => {
 
     const tab = panel(page).locator('[data-testid="detail-tab"][data-tab="commits"]');
     await expect(tab).toContainText('2');
+    await tab.focus();
+    await page.keyboard.press('Enter');
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(tab).toBeFocused();
+    const changes = panel(page).locator('[data-testid="detail-tab"][data-tab="changes"]');
+    await changes.focus();
+    await page.keyboard.press(' ');
+    await expect(changes).toHaveAttribute('aria-selected', 'true');
+    await expect(changes).toBeFocused();
     await tab.click();
     const list = panel(page).locator('[data-testid="diff-commit-list"]');
     await expect(list).toBeVisible();
