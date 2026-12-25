@@ -321,8 +321,8 @@ test('UBJ23: a jump that lifts the host filter unfolds the group of its target',
   await expect(page.getByTestId('hosts-drawer')).toHaveAttribute('data-settled', 'true');
   await page.locator('[data-testid="host-row"][data-host="host-a"]').click();
   await page.keyboard.press('Escape');
-  await page.getByTestId('health-beacon').click();
-  await page.locator('.beacon-item[data-stack="web"]').click();
+  await page.locator('[data-testid="view-toggle"] button[data-view="now"]').click();
+  await page.locator('[data-testid="now-entry"][data-stack="web"]').click();
   await expect(row(page, 'web')).toBeVisible();
   await expect(row(page, 'web')).toHaveClass(/\bjump-target\b/);
 });

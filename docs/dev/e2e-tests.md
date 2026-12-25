@@ -862,7 +862,7 @@ UI suite reuses.
   layout.*
 - **UD16 — Nothing scrolls sideways at 320 px.** A phone (`isMobile`, touch) with
   two peers (one unreachable), the theme switcher and an unhealthy stack: with the
-  attention beacon shown, Now, Activity, Stacks and Log have no sideways scroll
+  Now tab's count shown, Now, Activity, Stacks and Log have no sideways scroll
   and nothing in the header, the tabs or `main` past the right edge at 320×640,
   360×800, 390×844, 1000×800 and 1194×834 (no allowlist). The case then lights every header control
   (pending count, running deploy with one more stack queued, update badge) and
@@ -1675,13 +1675,14 @@ snapshot shifts).
   `postgres` row's deploy detail opens the peer stack's Stacks detail (never the
   primary's own local health panel); its Containers tab renders the fanned-in
   `healthwatch` as the `health-history` / `health-phase` status timeline.
-- **UX5 — Peer alarm.** With only the peer's `postgres` unhealthy, the
-  `health-beacon` reads `Attention 1: 1 stack unhealthy` and the one
-  `attention-row` names `host-b`; the popover's `health-beacon-item` jumps to
-  the `host-b` `postgres` deploy row.
+- **UX5 — Peer alarm.** With only the peer's `postgres` unhealthy, the Now tab
+  reads `1` and the Now entry carries the `host-b` tag. At 360, 390 and 1194 px
+  nothing on the Now page scrolls sideways, and a tap on the entry flashes the
+  `host-b` `postgres` roster row.
 - **UX8 — Peer alarm under a host filter.** The own host also has an unhealthy
-  `postgres`. Filtering to either host keeps both `attention-row`s; a click on
-  the hidden host's row flashes that host's deploy row and shows all hosts again.
+  `postgres`. Filtering to one host keeps the count of `2`; a tap on the hidden
+  host's Now entry flashes that host's roster row and shows all hosts again, in
+  both directions.
 - **UX9 — A peer jump keeps the filter.** Filtered to `host-b`, with own stacks
   of the same names, the `jump-btn` of a `host-b` deploy detail flashes the
   `host-b` roster row, and the own row stays hidden.
@@ -1730,29 +1731,18 @@ forward. Behaviour-only.
 
 ### 4.27 UI — Maske Z: Unhealthy-stack visibility (ADR-0027 extension)
 
-The header **health beacon** and the Deploys **attention band** lift a currently-
-`unhealthy` stack out of the chronological log (where its newest row can sit far
-down or age out). Both read the same live `health` snapshot via the pure
-`attentionStacks()` helper; the harness enables the poller (`healthPoll`) and
-scripts each stack's container state. Behaviour-only: both surfaces
-are hidden whenever nothing is unhealthy, so no snapshot baseline shifts.
+A currently-`unhealthy` stack is announced on the Now tab and the Now page, and
+its Stacks row is marked. The harness enables the poller (`healthPoll`) and
+scripts each stack's container state.
 
-- **UZ1 — Beacon counts unhealthy stacks.** With two of three stacks unhealthy,
-  the `health-beacon` is visible with a `health-beacon-count` of `2` and a
-  pluralised `aria-label`; its popover lists exactly those two stacks
-  (`health-beacon-item`), never the healthy one.
-- **UZ2 — Band jumps to the stack.** The `attention-band` lists the unhealthy
-  stack (with its `health-pill`) above the log; clicking the `attention-row`
-  lands on that stack's newest `deploy-row` (flashed via `.jump-target`).
-- **UZ3 — Cross-view presence + recovery.** The header beacon survives a switch
-  to the Stacks view while the Deploys-scoped band hides with it; when the last
-  unhealthy stack recovers, both the beacon and the band disappear.
-- **UZ4 — Stacks floats + marks unhealthy first.** The Stacks view has no band;
-  instead the unhealthy roster row sorts to the top (a stable sort keeps the
-  healthy remainder alphabetical) and wears a `data-health="unhealthy"` marker
-  (driving the severity bar + tint) a healthy row lacks; a beacon jump from the
-  Stacks view lands on that `roster-row` (flashed via `.jump-target`) rather than
-  switching to Deploys.
+- **UZ2 — A Now entry jumps to the stack.** A tap on the unhealthy stack's entry
+  under `Needs you` opens that stack in Stacks.
+- **UZ3 — Cross-view presence + recovery.** The tab count survives a switch to
+  the Stacks view and goes when the last unhealthy stack recovers.
+- **UZ4 — Stacks floats + marks unhealthy first.** The unhealthy roster row sorts
+  to the top (a stable sort keeps the healthy remainder alphabetical) and wears a
+  `data-health="unhealthy"` marker (driving the severity bar + tint) a healthy row
+  lacks; a tap on its Now entry opens it in Stacks and flashes that `roster-row`.
 - **UZ5 — The first health snapshot sorts once.** After a reload the roster
   arrives before health; the first snapshot moves the unhealthy stack to the top
   without a view switch, and the view does not scroll sideways at 360, 390 and
@@ -1762,14 +1752,20 @@ are hidden whenever nothing is unhealthy, so no snapshot baseline shifts.
 - **UZ7 — A stale replay does not use up the sort.** On a scripted stream a
   health snapshot marked `stale` precedes the fresh one; the rows end up in the
   fresh snapshot's order.
-- **UZ8 — The popover stays on screen.** At 412, 320, 744, 360, 390 and 1194 px a
-  tap on the badge opens a popover that lies inside the viewport's width and
-  shows the unhealthy stack; at 360, 390 and 1194 px nothing scrolls sideways.
-- **UZ9 — A long popover scrolls inside itself.** With 24 unhealthy stacks at
-  320x640 the popover ends above the fold and its last entry is reached by
-  scrolling the popover, not the page; that position survives a re-render.
-- **UZ10 — A long popover ends above the bottom safe area.** With `--safe-bottom`
-  set to 34px the same list ends above that inset.
+- **UZ11 — The Now tab and page announce.** With one unhealthy stack the tab
+  count reads `1`, the header holds no badge for it, and `Needs you` lists it.
+- **UZ12 — A peer is announced the same way.** The same for an unhealthy stack of
+  a peer, listed with that host.
+- **UZ13 — No band above the list.** With the first deploy row and the tab count
+  visible, the Deploys view holds no attention element.
+- **UZ14 — A failed rebuild needs you.** A failing `nixos-rebuild` puts `_nixos`
+  under `Needs you` with the tab count `1` and the headline `1 thing needs you`;
+  at 360, 390 and 1194 px nothing scrolls sideways; a tap flashes its Activity
+  row. A later successful rebuild removes it.
+- **UZ15 — A stack left out needs you.** An override without a stack directory is
+  listed and counted; adding the directory removes it.
+- **UZ16 — A peer's failed phase.** A peer publishing `_config` as failing is
+  counted and listed under its host.
 
 ### 4.28 UI — Maske AA: Accessibility sweep (Tier 2)
 
@@ -2215,12 +2211,6 @@ surface keeps the rollback readable
   per-status counts, narrow the log to the selected statuses (`1/3` count) and
   clear together with the query on Escape, also when the chip click lands from a
   focused input.
-- **UAQ3 — Incident row.** The Attention beacon counts the window's bad
-  outcomes, survives a view switch, and its popover's incident row lands on the
-  Deploys view with the four bad-outcome chips
-  pre-selected — showing exactly the rows the count promised. A click from
-  another view re-applies that preset; a second click on the Deploys view
-  clears it.
 - **UAQ4 — Detail panel.** The Last deploy fact of the stack's detail panel
   (`detail-facts`) shows the outcome strip (oldest → newest: success,
   rolled_back, success) and the last-incident line naming the rollback the
@@ -2233,12 +2223,6 @@ surface keeps the rollback readable
 Behaviour-only, no snapshot. The pinning exemption (no-op run summaries are
 not pinned) is covered at the unit layer on both sides (`internal/logbuf`,
 `app-helpers`), where eviction can be driven precisely.
-- **UAQ6 — A clean window costs nothing.** Its own instance, with no bad outcome
-  at all: the badge takes up no space, measured (`offsetWidth 0`) rather than
-  assumed. The component's `display` beats the UA `[hidden]` rule, so hiding at
-  zero has to be said explicitly in CSS — without that line an empty
-  rollback-tinted pill sits in the header of every instance with a clean 24 h.
-  Verified to fail against the unfixed CSS.
 - **UAQ7 — A live deploy keeps the open panel whole.** With the stack's detail
   panel open and the next `up` held, a push turns the roster row `deploying`
   through the per-row live refresh (no `stacks` snapshot rebuilds it while the
@@ -2413,26 +2397,14 @@ Behaviour-only (no snapshot).
 
 ### 4.50 UI — Maske AW: one open header pop-out at a time
 
-The header carries five pop-out surfaces — the autosync, hosts and run drawers,
-the More popover and the health-beacon popover — and they all park under
-the header at the same anchor, so two open at once is never a layout the UI
-means to show. Maske L pins the same rule one level down, on a deploy row's two
-panels. Behaviour-only (no snapshot).
+The header carries four pop-out surfaces — the autosync, hosts and run drawers
+and the More popover — and they all park under the header at the same anchor, so
+two open at once is never a layout the UI means to show. Maske L pins the same
+rule one level down, on a deploy row's two panels. Behaviour-only (no snapshot).
 
 Every surface registers with the chrome, which both dismisses it on an outside
-click and closes it when another one opens. Those are two different paths, and
-the beacon is what separates them: its own click handler stops propagation, so
-a click on it never reaches the shared outside-click dismissal. A surface that
-relied on that dismissal alone therefore stayed open behind the beacon popover.
+click and closes it when another one opens.
 
-- **UAW1 — Opening the beacon popover closes an open drawer.** With the autosync
-  drawer open, a click on the beacon leaves the popover showing and the drawer
-  both closed and no longer reporting `aria-expanded="true"` — the drawer's
-  button is the positive signal that the close actually ran, rather than the
-  drawer merely being painted over. Verified to fail against the unfixed build.
-- **UAW2 — And the other direction.** Beacon popover first, then the autosync
-  button: the drawer opens and the popover is hidden with the beacon back to
-  `aria-expanded="false"`.
 - **UAW3 — The two header drawers replace each other, both orders.** Hosts then
   autosync, then hosts again: the one opening second is open, the first is
   closed, and its button reports it. Neither drawer named the other before the
@@ -2537,10 +2509,9 @@ Behaviour-only (no snapshot).
   `rolled_back` row's detail verdict ends in "one retry releases it" and carries
   an enabled `retry-btn`. A click and the confirm release the hold: the button disappears and
   the verdict drops the sentence but keeps "The previous version is running".
-- **UAZ7 — An old hold stays in the header.** With the browser clock faked, the
-  beacon first counts the rollback as an incident and lists no `held-item`. 25 h
-  later the label reads `Attention 1: 1 stack held`, the popover's `held-item`
-  carries the held chip, and activating it jumps to the roster row.
+- **UAZ7 — An old hold stays on the Now page.** With the browser clock moved 25 h
+  on, the tab count still reads `1`, `Needs you` lists the held stack, and a tap
+  on the entry jumps to the roster row.
 - **UAZ8 — The dialog names the commit and the policy.** `retry-btn` opens
   `confirm-dialog`: title, lead with the 7 character commit, and the three points
   (no `pre_deploy` hook, rollback `always`, revert in Git). Focus is on Cancel.
@@ -3028,7 +2999,7 @@ A folded group's rows are not in the page.
 - **UBJ21 — Row folded by Escape.** Clearing a chip folds the focused row away;
   its heading gets the focus.
 - **UBJ22 — Badge.** The update badge counts a folded row.
-- **UBJ23 — Jump past the host filter.** The beacon's jump to a deselected host
+- **UBJ23 — Jump past the host filter.** A Now entry's jump to a deselected host
   lifts the filter and still unfolds the target's group.
 - **UBJ24 — Hook log.** Folding a group closes the hook log opened from its row.
 - **UBJ25 — Group gone.** A snapshot empties the focused heading's group; the
@@ -3389,10 +3360,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |
 | **UX3** | a peer deploy detail shows its containers in Stacks | `ux-peer-health.spec.ts` |
 | **UX4** | peer containers show the healthwatch timeline | `ux-peer-health.spec.ts` |
-| **UX5** | the beacon and the band list a peer stack with its host | `ux-peer-health.spec.ts` |
+| **UX5** | the Now page lists a peer stack with its host | `ux-peer-health.spec.ts` |
 | **UX6** | an unhealthy peer stack leads its host group | `ux-peer-health.spec.ts` |
 | **UX7** | an open peer panel keeps the peer rows where they are | `ux-peer-health.spec.ts` |
-| **UX8** | a band jump lands on the row of its host, lifting a filter that hides it | `ux-peer-health.spec.ts` |
+| **UX8** | a Now entry lands on the row of its host, lifting a filter that hides it | `ux-peer-health.spec.ts` |
 | **UX9** | a peer detail jumps to Stacks without touching the host filter | `ux-peer-health.spec.ts` |
 | **UX10** | a peers refresh keeps the flash on the rebuilt peer row | `ux-peer-health.spec.ts` |
 | **UX11** | a peers poll between mouse down and up does not lose the click | `ux-peer-health.spec.ts` |
@@ -3402,16 +3373,18 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UY1** | a peer container log button streams the peer log through the proxy | `uy-peer-logs.spec.ts` |
 | **UY2** | clicking the peer container log button again closes the panel | `uy-peer-logs.spec.ts` |
 | **UY3** | the peer log panel survives the peers poll rebuilding its row | `uy-peer-logs.spec.ts` |
-| **UZ1** | header beacon counts unhealthy stacks | `uz-unhealthy-visibility.spec.ts` |
-| **UZ2** | attention band jumps to the stack | `uz-unhealthy-visibility.spec.ts` |
+| **UZ2** | a Now entry jumps to the stack | `uz-unhealthy-visibility.spec.ts` |
 | **UZ3** | cross-view presence and recovery | `uz-unhealthy-visibility.spec.ts` |
 | **UZ4** | Stacks roster floats unhealthy first | `uz-unhealthy-visibility.spec.ts` |
 | **UZ5** | the first health snapshot sorts the roster once | `uz-unhealthy-visibility.spec.ts` |
 | **UZ6** | an open panel keeps the rows where they are | `uz-unhealthy-visibility.spec.ts` |
 | **UZ7** | a stale replayed health snapshot does not use up the sort | `uz-unhealthy-visibility.spec.ts` |
-| **UZ8** | the attention popover stays inside the screen | `uz-unhealthy-visibility.spec.ts` |
-| **UZ9** | a long popover scrolls inside itself | `uz-unhealthy-visibility.spec.ts` |
-| **UZ10** | a long popover ends above the bottom safe area | `uz-unhealthy-visibility.spec.ts` |
+| **UZ11** | an unhealthy stack is announced by the Now tab and the Now page only | `uz-unhealthy-visibility.spec.ts` |
+| **UZ12** | an unhealthy stack of a peer is announced the same way | `uz-unhealthy-visibility.spec.ts` |
+| **UZ13** | the Deploys view has no band above the list | `uz-unhealthy-visibility.spec.ts` |
+| **UZ14** | a failed NixOS rebuild needs you until a rebuild succeeds | `uz-unhealthy-visibility.spec.ts` |
+| **UZ15** | a stack left out by its configuration needs you until it loads | `uz-unhealthy-visibility.spec.ts` |
+| **UZ16** | a peer's failed system phase is listed under its host | `uz-unhealthy-visibility.spec.ts` |
 | **UAA1** | keyboard focus paints a visible ring on the focused control | `uaa-a11y.spec.ts` |
 | **UAA2** | opening a drawer moves focus in and Escape returns it to the opener | `uaa-a11y.spec.ts` |
 | **UAA3** | terminal deploy outcomes are announced live, not from history | `uaa-a11y.spec.ts` |
@@ -3474,10 +3447,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAP3** | a reachable server never shows the notice | `uap-stream-offline.spec.ts` |
 | **UAQ1** | the retry's detail pairs the success with its rollback | `uaq-rollback-visibility.spec.ts` |
 | **UAQ2** | status chips narrow the deploy log and Esc clears them | `uaq-rollback-visibility.spec.ts` |
-| **UAQ3** | the incident row toggles the pre-filtered Deploys view | `uaq-rollback-visibility.spec.ts` |
 | **UAQ4** | outcome strip and last-incident line in the detail panel | `uaq-rollback-visibility.spec.ts` |
 | **UAQ5** | the `Errors` chip keeps the rollback outcome line | `uaq-rollback-visibility.spec.ts` |
-| **UAQ6** | the Attention beacon occupies no space with nothing to report | `uaq-rollback-visibility.spec.ts` |
 | **UAQ7** | a deploying stack keeps its open panel and outcome strip | `uaq-rollback-visibility.spec.ts` |
 | **UAR1** | tablet | `uar-logs-fit.spec.ts` |
 | **UAR2** | phone | `uar-logs-fit.spec.ts` |
@@ -3501,8 +3472,6 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAV5** | the chip combines with the name query, and Esc clears both | `uav-updates-filter.spec.ts` |
 | **UAV6** | the chip works beside a focused search field, and the badge follows its state | `uav-updates-filter.spec.ts` |
 | **UAV7** | the badge occupies no space when nothing has an update | `uav-updates-filter.spec.ts` |
-| **UAW1** | the beacon popover and a drawer never sit open together | `uaw-surface-exclusive.spec.ts` |
-| **UAW2** | opening a drawer closes the beacon popover | `uaw-surface-exclusive.spec.ts` |
 | **UAW3** | the hosts and autosync drawers never sit open together | `uaw-surface-exclusive.spec.ts` |
 | **UAX1** | a change with no new image | `uax-change-attribution.spec.ts` |
 | **UAX2** | a project-wide input | `uax-change-attribution.spec.ts` |
@@ -3518,7 +3487,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAZ4** | a failed converge keeps the held chip | `uaz-held-change.spec.ts` |
 | **UAZ5** | a failing post_deploy hook holds the change | `uaz-held-change.spec.ts` |
 | **UAZ6** | the deploy detail offers the retry and drops the sentence once released | `uaz-held-change.spec.ts` |
-| **UAZ7** | a hold older than a day stays in the header count | `uaz-held-change.spec.ts` |
+| **UAZ7** | a hold older than a day stays on the Now page | `uaz-held-change.spec.ts` |
 | **UAZ8** | the dialog names the commit and the policy | `uaz-held-change.spec.ts` |
 | **UAZ9** | Cancel sends nothing | `uaz-held-change.spec.ts` |
 | **UAZ10** | Escape closes the dialog, the detail stays open and focus returns to the button | `uaz-held-change.spec.ts` |

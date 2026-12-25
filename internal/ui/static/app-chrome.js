@@ -82,7 +82,6 @@ App.chrome = (function () {
     });
   }
 
-  // The beacon stops propagation on its own click, so outside-click dismissal cannot cover that pair.
   function closeOtherSurfaces(surface) {
     surfaces.closeOthers(surface);
   }
@@ -526,14 +525,6 @@ App.chrome = (function () {
     flash.row = next;
   }
 
-  // Live-health attention surface (ADR-0027): header beacon plus Deploys-view band, from attentionStacks(S.healthSnap).
-  // Recent incidents (UI_SPEC.md "Incident badge"): bad outcomes from S.incidentsSnap, re-filtered on the 30s tick.
-  const BAD_OUTCOME_STATUSES = [
-    STATUS.FAILED,
-    STATUS.ROLLED_BACK,
-    STATUS.ROLLED_BACK_UNHEALTHY,
-    STATUS.HEAL_EXHAUSTED,
-  ];
   // Update badge (ADR-0054, UI_SPEC.md "Updates filter"): counts rendered roster rows so it matches the filter; a filter, never a trigger.
   const updateBadge = document.getElementById('update-badge');
   const updateBadgeCount = document.getElementById('update-badge-count');
@@ -550,63 +541,6 @@ App.chrome = (function () {
     const label = updateBadgeLabel(n);
     updateBadge.title = label;
     updateBadge.setAttribute('aria-label', label);
-  }
-
-  const healthBeaconWrap = document.getElementById('health-beacon-wrap');
-  const healthBeacon = document.getElementById('health-beacon');
-  const healthBeaconIcon = healthBeacon.querySelector('.hb-icon');
-  const healthBeaconCount = document.getElementById('health-beacon-count');
-  const beaconPop = document.getElementById('beacon-pop');
-  const attentionBand = document.getElementById('attention-band');
-
-  function setBeaconPop(open) {
-    if (open) closeOtherSurfaces(beaconPop);
-    beaconPop.classList.toggle('open', open);
-    healthBeacon.setAttribute('aria-expanded', String(open));
-  }
-
-  function attentionEntries() {
-    return attentionStacks(S.healthSnap, S.peersSnap).map(function (a) {
-      return a.host ? { ...a, hostTag: App.hosts.hostTag(a.host) } : a;
-    });
-  }
-
-  function renderAttentionBadge() {
-    const att = attentionEntries();
-    const incidents = recentIncidentCount(S.incidentsSnap, Date.now());
-    const held = heldStacks(S.rosterSnap, Date.now());
-    const n = att.length + held.length + incidents;
-    healthBeacon.hidden = n === 0;
-    healthBeaconWrap.hidden = n === 0;
-    if (n === 0) {
-      setBeaconPop(false);
-      beaconPop.innerHTML = '';
-      return;
-    }
-    const label = 'Attention ' + n + ': ' + attentionSummary(att.length, incidents, held.length);
-    healthBeaconCount.textContent = String(n);
-    healthBeacon.title = label;
-    healthBeacon.setAttribute('aria-label', label);
-    beaconPop.innerHTML = beaconPopHTML(att, incidents, held);
-  }
-
-  function renderAttentionBand(att) {
-    const n = att.length;
-    attentionBand.hidden = n === 0;
-    if (n === 0) {
-      attentionBand.innerHTML = '';
-      return;
-    }
-    attentionBand.innerHTML = attentionBandHTML(att);
-    attentionBand.querySelectorAll('.attention-row').forEach(function (row) {
-      App.panels.populateIcon(row.querySelector('.stack-icon'), row.dataset.stack);
-    });
-  }
-
-  function renderHealthAttention() {
-    const att = attentionEntries();
-    renderAttentionBadge();
-    renderAttentionBand(att);
   }
 
   // Global notice bar (P7): at most one notice shows (activeNotice); body[data-notice-active] names it, 'none' when the bar is empty.
@@ -712,8 +646,6 @@ App.chrome = (function () {
       App.roster.tickPeerRows();
       App.now.render();
       App.detail.tick();
-      // The 24h window ages out here; the snapshot only republishes after runs.
-      renderAttentionBadge();
     }, 30000);
 
     themeToggle.addEventListener('click', function () {
@@ -819,21 +751,6 @@ App.chrome = (function () {
       setViewOptions(!viewOptions.classList.contains('open'));
     });
 
-    function activateIncidentPreset() {
-      // If its own preset is still the whole filter, a second activation removes it.
-      if (activeView === 'deploys' && App.deploys.incidentPresetIsActive(BAD_OUTCOME_STATUSES)) {
-        App.deploys.clearDeployFilter();
-        return;
-      }
-      if (activeView !== 'deploys') {
-        activeView = 'deploys';
-        store.set('activeView', activeView);
-        setViewOptions(false);
-        applyView();
-      }
-      App.deploys.presetDeployStatusFilter(BAD_OUTCOME_STATUSES);
-    }
-
     updateBadge.addEventListener('click', function () {
       // If its own preset is still the whole filter, a second click removes it.
       if (activeView === 'stacks' && App.roster.updateFilterPresetActive()) {
@@ -849,49 +766,9 @@ App.chrome = (function () {
       App.roster.presetRosterUpdateFilter();
     });
 
-    healthBeaconIcon.innerHTML = WARN_ICON;
-
-    healthBeacon.addEventListener('click', function (e) {
-      e.stopPropagation();
-      setBeaconPop(!beaconPop.classList.contains('open'));
-    });
-
-    beaconPop.addEventListener('click', function (e) {
-      const item = e.target.closest('.beacon-item');
-      if (!item) return;
-      setBeaconPop(false);
-      if (item.dataset.action === 'incidents') {
-        activateIncidentPreset();
-        return;
-      }
-      // Stay in the current list view when it has stack rows, else Deploys.
-      jumpToStack(
-        activeView === 'stacks' ? 'stacks' : 'deploys',
-        item.dataset.stack,
-        item.dataset.host,
-      );
-    });
-
-    attentionBand.addEventListener('click', function (e) {
-      const row = e.target.closest('.attention-row');
-      if (!row) return;
-      jumpToStack('deploys', row.dataset.stack, row.dataset.host);
-    });
-
     initConfirm();
     initFind();
     initToast();
-
-    registerSurface({
-      surface: beaconPop,
-      isOpen: function () {
-        return beaconPop.classList.contains('open');
-      },
-      close: function () {
-        setBeaconPop(false);
-      },
-      within: [healthBeacon, beaconPop],
-    });
 
     registerSurface({
       surface: viewOptions,
@@ -989,9 +866,7 @@ App.chrome = (function () {
     carryFlash,
     switchView,
     flashRow,
-    renderAttentionBadge,
     renderUpdateBadge,
-    renderHealthAttention,
     setNeedCount,
     activeView: function () {
       return activeView;

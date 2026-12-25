@@ -42,11 +42,13 @@ func (d *Deployer) syncProjectDirectory(ctx context.Context) {
 		if d.projectDirErrors.record(ProjectDirStateKey, err.Error()) {
 			d.emit(events.StatusFailed, ProjectDirStateKey, 0, err.Error(), changeSet{})
 		}
+		d.publishStanding()
 		return
 	}
 	metrics.ProjectDirSyncError.Set(0)
 	if d.projectDirErrors.clear(ProjectDirStateKey) {
 		slog.Info("the project_directory checkout fast-forwards again", "dir", dir)
+		d.publishStanding()
 	}
 	if from == to {
 		// Debug: every tick reaches here.

@@ -264,8 +264,7 @@ Two controls, one state (spec: `internal/ui/UI_SPEC.md` §Updates filter):
 
 - an always-visible **header badge** counting the stacks with an update, and
 - a single **`Has update` chip** in the Stacks view's chip row, which the badge
-  presets and clears (the incident-badge → status-filter pattern, reused
-  wholesale rather than invented again).
+  presets and clears.
 
 Both count **stacks**, not services: the badge lands on a filtered row list, so
 the number has to be the number of rows that come back. It is counted off the

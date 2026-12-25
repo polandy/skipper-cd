@@ -99,8 +99,16 @@ stack's detail panel, tinted in the rolled-up status.
 
 **Deploy rows carry no pill.** The deploy table is an event log, while health is one
 *current* value per stack; a pill there would read as the health of that past
-deploy. An unhealthy stack is instead lifted out of the log by the attention beacon
-in the header and the attention band above the table. The one exception is its newest
+deploy. An unhealthy stack is instead listed on the Now page and counted on its tab,
+the one place that announces it. That page is also the only announcement of what
+has no stack row: a failed system phase and a stack its configuration leaves out.
+The server publishes which of these stand (`failing` in the `stacks` snapshot),
+since the event history cannot say it: `_config` and `_project_dir` record no
+success, and a `_nixos` run with nothing left to rebuild records nothing. A
+`_nixos` failure ends with a successful rebuild or with nothing left to rebuild;
+failed units after an applied switch end only with a successful rebuild, because
+an unchanged system says nothing about them. The list is rebuilt by the runs after
+a restart, and a `_nixos` failure is restored from the audit log. The one exception is its newest
 successful deploy, whose badge reads "deployed, not healthy" while the stack is
 `unhealthy`: a plain `success` there would contradict what runs now.
 

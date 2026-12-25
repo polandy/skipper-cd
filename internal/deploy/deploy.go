@@ -174,7 +174,9 @@ type Deployer struct {
 	configErrors   *configErrorLog // entry-level config errors already reported, so an unchanged one stays quiet (ADR-0055)
 	// projectDirErrors is its own log: configErrors is cleared against a stack-error set this phase runs before.
 	projectDirErrors *configErrorLog
-	pendingDirty     bool // the pending records changed since they were last saved
+	nixosFailing     nixosFailure
+	standing         atomic.Pointer[[]string] // what StandingFailures reads
+	pendingDirty     bool                     // the pending records changed since they were last saved
 	run              runRef
 	lastRunID        int64 // keeps run ids distinct within one clock millisecond
 

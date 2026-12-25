@@ -4,10 +4,12 @@ package deploy
 
 import (
 	"log/slog"
+	"slices"
 	"sort"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/metrics"
+	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
 // configErrorLog remembers each stack's last reported config error, in memory so a restart re-announces once (ADR-0055); guarded by the deploy mutex.
@@ -65,6 +67,7 @@ func (d *Deployer) reportConfigErrors(errs []config.StackError) {
 	for _, se := range errs {
 		d.reportConfigError(se.Stack, se.Err)
 	}
+	d.publishStanding()
 }
 
 // reportConfigError emits a failed event only when the error is new or changed; the gauge carries the standing condition (ADR-0055).
@@ -75,4 +78,55 @@ func (d *Deployer) reportConfigError(stack string, err error) {
 		return
 	}
 	d.emitDeployFailure(stack, 0, err, changeSet{})
+	d.publishStanding()
+}
+
+// nixosFailure is what stands of the last failed _nixos phase; guarded by the deploy mutex.
+type nixosFailure struct {
+	rebuild bool // ends with a rebuild or with nothing left to rebuild
+	units   bool // failed units after a switch end with a rebuild only
+}
+
+func (f *nixosFailure) set(message string) {
+	if _, ok := nixos.ParseUnitsFailed(message); ok {
+		f.units = true
+		return
+	}
+	f.rebuild = true
+}
+
+// StandingFailures names the phases and excluded stacks that fail now, sorted; safe to read during a run.
+func (d *Deployer) StandingFailures() []string {
+	if names := d.standing.Load(); names != nil {
+		return *names
+	}
+	return []string{}
+}
+
+// SeedNixOSFailure restores a failed rebuild recorded before a restart; call it before the first run.
+func (d *Deployer) SeedNixOSFailure(message string) {
+	d.nixosFailing.set(message)
+	d.publishStanding()
+}
+
+// publishStanding republishes the stacks snapshot when what stands has changed, also from a run that aborts.
+func (d *Deployer) publishStanding() {
+	names := []string{}
+	if d.nixosFailing != (nixosFailure{}) {
+		names = append(names, NixosStateKey)
+	}
+	for stack := range d.configErrors.reported {
+		names = append(names, stack)
+	}
+	for stack := range d.projectDirErrors.reported {
+		names = append(names, stack)
+	}
+	sort.Strings(names)
+	if slices.Equal(names, d.StandingFailures()) {
+		return
+	}
+	d.standing.Store(&names)
+	if d.stackSetSink != nil {
+		d.stackSetSink()
+	}
 }

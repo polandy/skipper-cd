@@ -381,7 +381,7 @@ test.describe("Maske AZ: the retry asks first", () => {
   });
 });
 
-test.describe("Maske AZ: an old hold in the header", () => {
+test.describe("Maske AZ: an old hold on the Now page", () => {
   test.use({
     startOptions: {
       stacks: ["web"],
@@ -389,8 +389,8 @@ test.describe("Maske AZ: an old hold in the header", () => {
     },
   });
 
-  // UAZ7 — past the incident window the hold itself is counted; the browser clock is faked, the server's stamp is real.
-  test("UAZ7: a hold older than a day stays in the header count", async ({
+  // UAZ7 — a hold older than a day still needs you; the browser clock is faked, the server's stamp is real.
+  test("UAZ7: a hold older than a day stays on the Now page", async ({
     page,
     skipper,
   }) => {
@@ -401,22 +401,13 @@ test.describe("Maske AZ: an old hold in the header", () => {
     expect(await skipper.sendWebhook("refs/heads/main")).toBe(202);
     await stacksBtn(page).click();
     await expect(heldChip(page)).toBeVisible();
-    const beacon = page.locator('[data-testid="health-beacon"]');
-    const heldItem = page.locator('[data-testid="held-item"]');
-    await expect(beacon).toHaveAttribute(
-      "aria-label",
-      "Attention 1: 1 rollback/failure in the last 24h",
-    );
-    await expect(heldItem).toHaveCount(0);
-
     await page.clock.fastForward("25:00:00");
 
-    await expect(beacon).toHaveAttribute("aria-label", "Attention 1: 1 stack held");
-    await expect(page.locator('[data-testid="health-beacon-count"]')).toHaveText("1");
-    await beacon.click();
-    await expect(heldItem).toHaveAttribute("data-stack", "web");
-    await expect(heldItem.locator(".held-chip")).toHaveText("held");
-    await heldItem.click();
+    await expect(page.getByTestId("tab-need")).toHaveText("1");
+    await page.locator('[data-testid="view-toggle"] button[data-view="now"]').click();
+    const entry = page.locator('[data-testid="now-group"][data-group="need"] [data-testid="now-entry"]');
+    await expect(entry).toHaveAttribute("data-stack", "web");
+    await entry.click();
     await expect(rosterRow(page)).toHaveClass(/jump-target/);
   });
 });

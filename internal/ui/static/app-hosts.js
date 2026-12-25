@@ -345,7 +345,6 @@ App.hosts = (function () {
     applyHostFilter();
     App.deploys.refilterDeploys();
     App.roster.refreshFilter();
-    App.chrome.renderHealthAttention();
   }
 
   const hostsBtn = document.getElementById('hosts-btn');

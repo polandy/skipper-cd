@@ -561,7 +561,7 @@ func (p autosyncPublisher) publishStacks() {
 		updates = p.updates()
 	}
 	stacks := p.views.effective()
-	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates, p.notes.summary()).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
+	p.stateB.Publish(events.StateEvent{Name: events.StateStacks, Data: roster.BuildState(stacks, d.CurrentDisabledStacks(), p.auditLog, d.CurrentTrackedFiles(), p.repo, updates, p.notes.summary()).WithFailing(d.StandingFailures()).WithHeld(rosterHeld(d.HeldStacks())).WithPending(rosterPending(d.CurrentPending())).WithIcons(p.noIcon).WithPolicies(rosterPolicies(p.views.cfg, stacks)).WithDeviationCheck(deviationChecked(p.views.cfg, stacks)).WithDeviations(currentDeviations(p.deviations))})
 }
 
 // rosterPolicies returns each stack's effective rollback policy and self-heal flag over stacks.

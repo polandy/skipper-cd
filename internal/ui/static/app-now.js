@@ -22,6 +22,7 @@ App.now = (function () {
       buildHostList(S.peersSnap, S.selfHost),
       { connected: App.stream.isOpen(), asOfMs: S.lastStreamAt, deploying: deploying },
       FMT,
+      nowFailures(S.selfHost, S.failingSnap, S.peersSnap),
     );
   }
 
@@ -86,6 +87,10 @@ App.now = (function () {
       return;
     }
     const host = entry.dataset.host === S.selfHost ? '' : entry.dataset.host;
+    if (entry.dataset.kind === 'failure') {
+      App.chrome.jumpToStack('deploys', entry.dataset.stack, host);
+      return;
+    }
     App.roster.openStack({ host: host, stack: entry.dataset.stack, tab: '' });
   }
 

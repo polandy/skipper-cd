@@ -40,6 +40,7 @@ func (d *Deployer) rebuildNixOSIfChanged(ctx context.Context, cfg *config.Config
 		// Live-only like a held stack; the stacks stay aborted, since the host config never applied.
 		logHeld(NixosStateKey, state)
 		d.emit(events.StatusHeld, NixosStateKey, 0, "", cs)
+		d.standNixOS("")
 		return false
 	}
 	return d.runRebuildRecorded(ctx, cfg, state, sys, fingerprint, cs, startTime)
@@ -87,6 +88,7 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, state *persi
 	metrics.LastDeployTimestamp.WithLabelValues(NixosStateKey).Set(float64(time.Now().Unix()))
 	// The interrupted run never advanced LastDeployedCommit, so it is still the diff base.
 	d.emit(events.StatusSuccess, NixosStateKey, 0, "", d.collectChange(ctx, reconciled, state.LastDeployedCommit, nil))
+	d.clearNixOSFailure()
 	slog.Info("reconciled nixos-rebuild interrupted by a self-restart", "changed_files", reconciled)
 	return true
 }
@@ -100,6 +102,8 @@ func (d *Deployer) skipUnchangedSystem(cfg *config.Config, state *persistedState
 		d.emit(events.StatusSkipped, NixosStateKey, 0, "", changeSet{})
 	}
 	d.recordUnchangedSystem(cfg, state, sys.current)
+	d.nixosFailing.rebuild = false
+	d.publishStanding()
 }
 
 // gateRebuild reports whether the rebuild runs now; a paused _nixos queues without pre-saving, and the stacks still run.
@@ -133,6 +137,7 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 	metrics.DeploysTriggered.WithLabelValues(NixosStateKey).Inc()
 	metrics.LastDeployTimestamp.WithLabelValues(NixosStateKey).Set(float64(time.Now().Unix()))
 	d.emit(events.StatusSuccess, NixosStateKey, time.Since(startTime), "", cs)
+	d.clearNixOSFailure()
 	if len(sys.changedFiles) == 0 {
 		slog.Info("nixos-rebuild complete: the system derivation changed without a nix-file change", "drv", sys.current[nixos.SystemDrvKey])
 	} else {
@@ -168,6 +173,7 @@ func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, fin
 	}
 	metrics.DeployErrors.WithLabelValues(NixosStateKey).Inc()
 	d.emit(events.StatusFailed, NixosStateKey, time.Since(startTime), err.Error(), cs)
+	d.standNixOS(err.Error())
 	return appliedWithFailedUnits
 }
 
@@ -176,7 +182,18 @@ func (d *Deployer) abortNixOSPhase(startTime time.Time, msg string, err error) b
 	slog.Error(msg, "err", err)
 	metrics.DeployErrors.WithLabelValues(NixosStateKey).Inc()
 	d.emit(events.StatusFailed, NixosStateKey, time.Since(startTime), err.Error(), changeSet{})
+	d.standNixOS(err.Error())
 	return false
+}
+
+func (d *Deployer) standNixOS(message string) {
+	d.nixosFailing.set(message)
+	d.publishStanding()
+}
+
+func (d *Deployer) clearNixOSFailure() {
+	d.nixosFailing = nixosFailure{}
+	d.publishStanding()
 }
 
 // recordUnchangedSystem records the nix file hashes when the derivation is unchanged, so a later rebuild does not list them (ADR-0065).

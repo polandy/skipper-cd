@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -189,5 +190,46 @@ func TestDeployAllStacks_ReportsStandingDiscoveryFailureOnce(t *testing.T) {
 	// Positive signal: the gauge is set at the same decision point every run.
 	if got := gaugeValue(t, ConfigStateKey); got != 1 {
 		t.Errorf("skipper_stack_config_error{stack=%s} = %v, want 1 while discovery keeps failing", ConfigStateKey, got)
+	}
+}
+
+func TestStandingFailures_ListsAnExcludedStackUntilItsErrorClears(t *testing.T) {
+	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, []config.Stack{{Name: "ghost-standing"}})
+	d, _, _ := discoveryDeployer(t, repoDir)
+
+	d.DeployAllStacks(context.Background(), cfg)
+	d.DeployAllStacks(context.Background(), cfg)
+	if got := d.StandingFailures(); !slices.Equal(got, []string{"ghost-standing"}) {
+		t.Fatalf("StandingFailures = %v, want [ghost-standing]", got)
+	}
+
+	dir := filepath.Join(repoDir, "stacks", "ghost-standing")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "docker-compose.yml"), composeWithImage("nginx:1.25"))
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if got := d.StandingFailures(); len(got) != 0 {
+		t.Errorf("StandingFailures = %v, want none once the stack loads", got)
+	}
+}
+
+func TestStandingFailures_ListsAFailedDiscoveryUntilItSucceeds(t *testing.T) {
+	repoDir, cfg := discoveryRepo(t, []string{"alpha"}, nil)
+	d, _, _ := discoveryDeployer(t, repoDir)
+	base := cfg.StacksBaseDir
+	cfg.StacksBaseDir = filepath.Join(repoDir, "nowhere")
+
+	d.DeployAllStacks(context.Background(), cfg)
+	if got := d.StandingFailures(); !slices.Equal(got, []string{ConfigStateKey}) {
+		t.Fatalf("StandingFailures = %v, want [_config]", got)
+	}
+
+	cfg.StacksBaseDir = base
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if got := d.StandingFailures(); len(got) != 0 {
+		t.Errorf("StandingFailures = %v, want none once discovery succeeds", got)
 	}
 }

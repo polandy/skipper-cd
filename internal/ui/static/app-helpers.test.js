@@ -472,28 +472,6 @@ test('HEALTH exposes the per-stack rollup status vocabulary', () => {
   assert.equal(h.HEALTH.UNKNOWN, 'unknown');
 });
 
-test('attentionStacks returns only unhealthy stacks, sorted, as {stack,status}', () => {
-  assert.deepEqual(h.attentionStacks({}), []);
-  assert.deepEqual(h.attentionStacks(null), []);
-  assert.deepEqual(h.attentionStacks(undefined), []);
-
-  // Only 'unhealthy' qualifies.
-  const snap = {
-    grafana: { status: 'healthy' },
-    mealie: { status: 'unhealthy' },
-    gitea: { status: 'starting' },
-    loki: { status: 'stopped' },
-    paperless: { status: 'unknown' },
-    immich: { status: 'unhealthy' },
-  };
-  assert.deepEqual(h.attentionStacks(snap), [
-    { stack: 'immich', status: 'unhealthy' },
-    { stack: 'mealie', status: 'unhealthy' },
-  ]);
-
-  assert.deepEqual(h.attentionStacks({ x: {}, y: null, z: { status: '' } }), []);
-});
-
 test('levelClass clamps unknown levels to INFO', () => {
   for (const lvl of ['DEBUG', 'INFO', 'WARN', 'ERROR']) assert.equal(h.levelClass(lvl), lvl);
   assert.equal(h.levelClass('TRACE'), 'INFO');
@@ -530,25 +508,6 @@ test('snapshotIsFresh accepts an unversioned payload rather than freezing', () =
   assert.equal(h.snapshotIsFresh(3, {}), true);
   assert.equal(h.snapshotIsFresh(3, { version: null }), true);
   assert.equal(h.snapshotIsFresh(3, null), true);
-});
-
-test('attentionStacks appends a live peer under its host; an unreachable or stale one adds nothing', () => {
-  const sick = { health: { stacks: { web: { status: 'unhealthy' }, api: { status: 'healthy' } } } };
-  const peers = (over) => ({
-    peers: [{ name: 'host-b', reachable: true, stale: false, state: sick, ...over }],
-  });
-  const own = { web: { status: 'healthy' } };
-  assert.deepEqual(h.attentionStacks(own, peers()), [
-    { stack: 'web', status: 'unhealthy', host: 'host-b' },
-  ]);
-  assert.deepEqual(h.attentionStacks({ web: { status: 'unhealthy' } }, peers()), [
-    { stack: 'web', status: 'unhealthy' },
-    { stack: 'web', status: 'unhealthy', host: 'host-b' },
-  ]);
-  assert.deepEqual(h.attentionStacks(own, peers({ reachable: false })), []);
-  assert.deepEqual(h.attentionStacks(own, peers({ stale: true })), []);
-  assert.deepEqual(h.attentionStacks(own, peers({ state: {} })), []);
-  assert.deepEqual(h.attentionStacks(own, null), []);
 });
 
 test('orphanMeta: state-only vs container count with pluralization', () => {
@@ -799,49 +758,6 @@ test('deployStatusLabel spells out what the header trail shows as chips', () => 
   assert.equal(h.deployStatusLabel([], ['db']), 'idle');
   assert.equal(h.deployStatusLabel(['web'], []), 'deploying web');
   assert.equal(h.deployStatusLabel(['web'], ['db', 'cache']), 'deploying web · next db, cache');
-});
-
-test('attentionSummary joins the unhealthy and incident parts and skips an empty one', () => {
-  assert.equal(h.attentionSummary(0, 0), '');
-  assert.equal(h.attentionSummary(1, 0), '1 stack unhealthy');
-  assert.equal(h.attentionSummary(0, 2), '2 rollbacks/failures in the last 24h');
-  assert.equal(h.attentionSummary(2, 1), '2 stacks unhealthy · 1 rollback/failure in the last 24h');
-});
-
-test('attentionSummary names held stacks between the unhealthy and the incident part', () => {
-  assert.equal(h.attentionSummary(0, 0, 1), '1 stack held');
-  assert.equal(
-    h.attentionSummary(1, 1, 2),
-    '1 stack unhealthy · 2 stacks held · 1 rollback/failure in the last 24h',
-  );
-});
-
-test('heldStacks lists a standing hold once it has left the incident window', () => {
-  const now = Date.parse('2026-08-05T12:00:00Z');
-  const ago = (ms) => new Date(now - ms).toISOString();
-  const roster = [
-    { name: 'old', held: { status: 'failed', since: ago(h.INCIDENT_WINDOW_MS) } },
-    { name: 'young', held: { status: 'failed', since: ago(h.INCIDENT_WINDOW_MS - 1) } },
-    {
-      name: 'backoff',
-      held: { status: 'failed', since: ago(2 * h.INCIDENT_WINDOW_MS), retry_at: ago(0) },
-    },
-    {
-      name: 'parked',
-      disabled: true,
-      held: { status: 'failed', since: ago(2 * h.INCIDENT_WINDOW_MS) },
-    },
-    { name: 'fine' },
-  ];
-  assert.deepEqual(h.heldStacks(roster, now), ['old']);
-  assert.deepEqual(h.heldStacks([], now), []);
-  assert.deepEqual(h.heldStacks(undefined, now), []);
-});
-
-test('attentionLabel pluralises the unhealthy-stack count', () => {
-  assert.equal(h.attentionLabel(0), '0 stacks unhealthy');
-  assert.equal(h.attentionLabel(1), '1 stack unhealthy');
-  assert.equal(h.attentionLabel(2), '2 stacks unhealthy');
 });
 
 test('rowClass marks live arrivals as new but replayed history not', () => {
@@ -1810,35 +1726,6 @@ test('classifyDiffLine already covers the log block, so it is not reimplemented'
   assert.equal(h.classifyDiffLine('+added'), 'diff-add');
   assert.equal(h.classifyDiffLine('-removed'), 'diff-del');
   assert.equal(h.classifyDiffLine(' context'), '');
-});
-
-test('recentIncidentCount ages records out of the 24h window on the client clock', () => {
-  const now = Date.parse('2026-08-05T12:00:00Z');
-  const incidents = [
-    { stack: 'nextcloud', status: 'rolled_back', at: '2026-08-05T11:00:00Z' },
-    { stack: 'web', status: 'failed', at: '2026-08-04T13:00:00Z' }, // 23h — still in
-    { stack: 'web', status: 'failed', at: '2026-08-04T11:30:00Z' }, // 24.5h — aged out
-  ];
-  assert.equal(h.recentIncidentCount(incidents, now), 2);
-  assert.equal(h.recentIncidentCount(incidents, now + 6 * 3600 * 1000), 1);
-  assert.equal(h.recentIncidentCount([], now), 0);
-  assert.equal(h.recentIncidentCount(null, now), 0);
-});
-
-test('incidentBadgeLabel pluralises', () => {
-  assert.equal(h.incidentBadgeLabel(1), '1 rollback/failure in the last 24h');
-  assert.equal(h.incidentBadgeLabel(3), '3 rollbacks/failures in the last 24h');
-});
-
-test('incidentPresetActive is true only for the badge preset alone', () => {
-  const bad = ['failed', 'rolled_back', 'rolled_back_unhealthy', 'heal_exhausted'];
-  assert.equal(h.incidentPresetActive(bad, '', bad), true);
-  assert.equal(h.incidentPresetActive(bad.slice().reverse(), '', bad), true);
-  // A changed selection is the operator's own: the badge re-applies instead of clearing.
-  assert.equal(h.incidentPresetActive(['failed'], '', bad), false);
-  assert.equal(h.incidentPresetActive(bad.concat(['success']), '', bad), false);
-  assert.equal(h.incidentPresetActive([], '', bad), false);
-  assert.equal(h.incidentPresetActive(bad, 'web', bad), false);
 });
 
 function rec(status, day, extra) {
@@ -5609,13 +5496,72 @@ describe('nowModel', () => {
     };
   }
   const model = (rows, o = {}) =>
-    h.nowModel(rows, o.orphans || [], o.hosts || [HOME], { ...LIVE, ...o.live }, fmt);
+    h.nowModel(rows, o.orphans || [], o.hosts || [HOME], { ...LIVE, ...o.live }, fmt, o.failing);
 
   test('headline: need, singular and plural, outranks a running deploy', () => {
     const one = model([row('a', 'need'), row('b', 'wait')], { live: { deploying: true } });
     assert.equal(one.headline, '1 stack needs you');
     assert.equal(one.tone, 'bad');
     assert.equal(model([row('a', 'need'), row('b', 'need')]).headline, '2 stacks need you');
+  });
+
+  test('nowFailures lists this host first, then live peers only', () => {
+    const snap = (failing) => ({ stacks: { failing } });
+    const peers = {
+      peers: [
+        { name: 'host-b', reachable: true, state: snap(['_config']) },
+        { name: 'host-c', reachable: false, state: snap(['_nixos']) },
+        { name: 'host-d', reachable: true, stale: true, state: snap(['_nixos']) },
+        { name: 'host-e', reachable: true, state: {} },
+      ],
+    };
+    assert.deepEqual(h.nowFailures('nuc', ['_nixos'], peers), [
+      { host: 'nuc', self: true, name: '_nixos' },
+      { host: 'host-b', self: false, name: '_config' },
+    ]);
+    assert.deepEqual(h.nowFailures('', undefined, null), []);
+  });
+
+  test('a standing failure needs you, first in its group, and counts on its host', () => {
+    const failing = [
+      { host: 'nuc', self: true, name: '_nixos' },
+      { host: 'nuc', self: true, name: '_config' },
+      { host: 'nuc', self: true, name: '_project_dir' },
+      { host: 'nuc', self: true, name: 'ghost' },
+    ];
+    const m = model([row('a', 'need'), row('b', 'ok')], { failing });
+    assert.equal(m.headline, '5 things need you');
+    assert.equal(m.tone, 'bad');
+    assert.equal(m.groups[0].key, 'need');
+    assert.deepEqual(
+      m.groups[0].entries.map((e) => [e.kind, e.name, e.sentence]),
+      [
+        ['failure', '_nixos', 'The NixOS rebuild failed.'],
+        ['failure', '_config', 'The stack configuration could not be applied.'],
+        ['failure', '_project_dir', 'The project directory could not be fast-forwarded.'],
+        ['failure', 'ghost', 'Left out by an error in its configuration.'],
+        ['stack', 'a', m.groups[0].entries[4].sentence],
+      ],
+    );
+    assert.equal(m.hostsCard.lines[0].text, '5 need you · 1 healthy');
+  });
+
+  test('a standing failure is told with no stack at all, a single one as one thing', () => {
+    const m = model([], { failing: [{ host: 'nuc', self: true, name: '_config' }] });
+    assert.equal(m.empty, false);
+    assert.equal(m.headline, '1 thing needs you');
+    assert.equal(m.groups[0].entries.length, 1);
+  });
+
+  test('an excluded stack counts as a stack, and a name with a roster row is listed once', () => {
+    const ghost = model([row('a', 'ok')], {
+      failing: [{ host: 'nuc', self: true, name: 'ghost' }],
+    });
+    assert.equal(ghost.headline, '1 stack needs you');
+    const doubled = model([row('a', 'need')], {
+      failing: [{ host: 'nuc', self: true, name: 'a' }],
+    });
+    assert.equal(doubled.groups[0].entries.length, 1);
   });
 
   test('headline: a running deploy outranks waiting stacks', () => {

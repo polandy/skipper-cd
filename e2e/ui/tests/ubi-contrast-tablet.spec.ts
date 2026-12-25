@@ -135,7 +135,6 @@ const OTHER_COMPONENTS = [
   '.filter-toggle', '.vo-theme-opt', // toggle (K14), options menu (K15)
   '.clog-chip', '.clog-tail button', '.clog-btn', '.files-pill', '.commits-pill', // chips and pills (K4/K5)
   '.empty-action', '.stack-filter-clear', '.hosts-all-btn', '.orphan-row', '.clog-newpill', // empty state (K13), fields, lists
-  '.beacon-item', '.attention-row', // attention menu (K15)
   '.roster-group-head', // group fold (P5)
 ].join(', ');
 

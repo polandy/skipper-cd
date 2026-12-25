@@ -55,8 +55,8 @@ waits for the startup run to record each stack's baseline before it pushes,
 because a push that lands mid-run moves the images under the run recording them.
 
 **Other surfaces:** health pills and the containers panel (healthy / unhealthy /
-stopped, each with its running image, so version cells populate), the attention
-band + health beacon, the status timeline, orphan detection (a removed stack
+stopped, each with its running image, so version cells populate), the Now page's
+`Needs you` group, the status timeline, orphan detection (a removed stack
 still running, plus an unmanaged project), Traefik app links (one host and a
 two-host popover), a second host fanned in over `peers:` plus one that is
 unreachable, the autosync drawer with a pending count, the logs view, and the

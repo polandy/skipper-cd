@@ -566,12 +566,6 @@ App.deploys = (function () {
     if (hit.row.classList.contains('host-hidden')) App.hosts.showAllHosts();
   }
 
-  function presetDeployStatusFilter(statuses) {
-    deployFilter.value = '';
-    deployStatusFilter = statuses.slice();
-    applyDeployFilter();
-  }
-
   // Open rollback verdict action (UI_SPEC.md "Rollback linkage"): flash the row if still rendered (local only, event ids are per host), else open Stacks history.
   function openRollbackFor(stack, host, rollbackId) {
     if (rollbackId && host === S.selfHost) {
@@ -594,10 +588,6 @@ App.deploys = (function () {
     });
     refreshPendingCauses();
   }
-  function incidentPresetIsActive(statuses) {
-    return incidentPresetActive(deployStatusFilter, deployFilter.value, statuses);
-  }
-
   function init() {
     deployStatus.addEventListener('click', function () {
       if (!deployStatus.classList.contains('active')) return; // only openable during a run
@@ -931,10 +921,8 @@ App.deploys = (function () {
     refilterDeploys,
     scheduleRefold,
     clearDeployFilter,
-    presetDeployStatusFilter,
     loadedDeploys,
     showCommit,
-    incidentPresetIsActive,
     init,
   };
 })();
