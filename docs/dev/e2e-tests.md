@@ -2744,6 +2744,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   first answer is held: it stays on loading when that one arrives.
 - **UBC37 — Nothing differs.** `#stacks/web?diff=1` opens the stack, no view,
   and `diff=1` leaves the hash.
+- **UBC38 — Changes that stay.** With one difference a deploy puts back and one
+  that stays, the verdict says some changes stay until their container is
+  recreated, and neither it nor the panel scrolls sideways at 360×800, 390×844
+  and 1194×834.
 
 UBC28 also toggles a file by keyboard and measures the full-width sheet at
 690 px; UBC34 checks the gone state has no sentence and the backdrop closes.
@@ -2751,8 +2755,6 @@ UBC28 also toggles a file by keyboard and measures the full-width sheet at
 The cases from UBC28 lay `pending_change` and `deviation` over the roster entry
 in the page (the fixture's `rosterPatch`).
 
-- **UBC38 — Four tabs.** `web` (with containers) and `db` (without) both read
-  Containers · History · Logs · Setup, in that order.
 - **UBC39 — Setup in words.** `web` declares a `pre_deploy` hook and
   `depends_on: [db]`, self-heal is on: the rows name the command, `Nothing runs
   after a deploy.`, the rollback and self-heal sentences, `Off: containers are
@@ -2777,6 +2779,8 @@ in the page (the fixture's `rosterPatch`).
   leaves the Logs tab's log open.
 - **UBC48 — Before the first health poll** the Logs tab reads `Container state
   not known.`
+- **UBC49 — Four tabs.** `web` (with containers) and `db` (without) both read
+  Containers · History · Logs · Setup, in that order.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3710,7 +3714,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC35** | the link of an open view opens it again and drops diff=1 on close | `ubc-stack-detail.spec.ts` |
 | **UBC36** | a late answer for a closed view is dropped | `ubc-stack-detail.spec.ts` |
 | **UBC37** | a link with diff=1 opens no view when nothing differs | `ubc-stack-detail.spec.ts` |
-| **UBC38** | four tabs in order | `ubc-stack-detail.spec.ts` |
+| **UBC38** | the verdict does not promise that a deploy puts every difference back | `ubc-stack-detail.spec.ts` |
 | **UBC39** | Setup states hooks, rollback and self-heal in words | `ubc-stack-detail.spec.ts` |
 | **UBC40** | the Autosync switch in Setup pauses the stack | `ubc-stack-detail.spec.ts` |
 | **UBC41** | the Logs tab shows the stack’s log and leaving it stops the stream | `ubc-stack-detail.spec.ts` |
@@ -3721,6 +3725,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC46** | on a phone closing the log returns to Containers | `ubc-stack-detail.spec.ts` |
 | **UBC47** | Escape leaves the embedded log open | `ubc-stack-detail.spec.ts` |
 | **UBC48** | the Logs tab does not claim there is no container | `ubc-stack-detail.spec.ts` |
+| **UBC49** | four tabs in order | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

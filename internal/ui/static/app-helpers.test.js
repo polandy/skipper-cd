@@ -3651,6 +3651,48 @@ describe('stackStory', () => {
       'diff',
     ),
   );
+  const limits = (...stays) => ({
+    since: ago(1),
+    items: stays.map((s, i) => ({ service: 's' + i, kind: 'limits', stays: s })),
+  });
+  const LEAD = 'Git no longer says what runs here. ';
+  const healthyWith = { health: health('healthy') };
+  check(
+    'the one difference stays: no promise that a deploy puts it back',
+    { ...ok, deviation: limits(true) },
+    healthyWith,
+    says(
+      'Healthy, but “s0” differs from what skipper deployed.',
+      LEAD +
+        'A deploy of this stack does not necessarily put it back: it stays until the container is recreated.',
+      'To keep the change, put it into Git. To drop it, recreate the container on the host: skipper corrects nothing by itself.',
+      'diff',
+    ),
+  );
+  check(
+    'every difference stays',
+    { ...ok, deviation: limits(true, true) },
+    healthyWith,
+    says(
+      'Healthy, but 2 services differ from what skipper deployed.',
+      LEAD +
+        'A deploy of this stack does not necessarily put them back: they stay until their container is recreated.',
+      'To keep the changes, put them into Git. To drop them, recreate their containers on the host: skipper corrects nothing by itself.',
+      'diff',
+    ),
+  );
+  check(
+    'some differences stay',
+    { ...ok, deviation: limits(false, true) },
+    healthyWith,
+    says(
+      'Healthy, but 2 services differ from what skipper deployed.',
+      LEAD +
+        'The next deploy of this stack puts the deployed version back without asking, but some changes stay until their container is recreated.',
+      'To keep the changes, put them into Git. To drop them, recreate their containers on the host: skipper corrects nothing by itself.',
+      'diff',
+    ),
+  );
   check(
     'the heal sentence wins over a difference',
     { ...ok, healed_7d: 10, deviation: deviates('db') },

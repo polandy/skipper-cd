@@ -4,7 +4,7 @@ import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC48). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC49). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -677,7 +677,7 @@ test.describe('Maske BC: the verdict and the facts', () => {
   });
 });
 
-// UBC38-UBC46 — the four tabs, the Setup rows and the log embedded in the Logs tab.
+// UBC39-UBC49 — the four tabs, the Setup rows and the log embedded in the Logs tab.
 const SETUP_CONFIG = `stacks:
   web:
     depends_on: [db]
@@ -719,7 +719,7 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     },
   });
 
-  test('UBC38: four tabs in order', async ({ page, skipper }) => {
+  test('UBC49: four tabs in order', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     for (const stack of ['web', 'db']) {
       await rosterRow(page, stack).click();
@@ -1074,6 +1074,21 @@ test.describe('Maske BC: the difference view', () => {
       await expect(dialog(page)).toBeHidden();
       await expect(open).toBeFocused();
       await expect(p).toBeVisible();
+    });
+  });
+
+  test.describe('changes that partly stay', () => {
+    const limits = { service: 'app', kind: 'limits', deployed: 'memory 512 MiB', running: 'unlimited', stays: true };
+    test.use({
+      startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } },
+      rosterPatch: { web: { deviation: { ...DEVIATION, items: [...DEVIATION.items, limits] } } },
+    });
+
+    test('UBC38: the verdict does not promise that a deploy puts every difference back', async ({ page, skipper }) => {
+      const p = await openStack(page, skipper, 'web');
+      await expect(verdict(p)).toContainText('but some changes stay until their container is recreated.');
+      await expect(verdict(p)).toContainText('To drop them, recreate their containers on the host');
+      await expectNoSidewaysScroll(page);
     });
   });
 
