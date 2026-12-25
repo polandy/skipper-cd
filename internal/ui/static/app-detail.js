@@ -262,8 +262,9 @@ App.detail = (function () {
   }
 
   function refocus(nodes, key) {
+    // focusSheet parks the focus on a rebuilt page itself; that is not the control it was on.
     const kept = nodes.some(function (n) {
-      return n.contains(document.activeElement);
+      return n.contains(document.activeElement) && !(key && n === document.activeElement);
     });
     if (kept) return;
     let target = null;
@@ -278,6 +279,13 @@ App.detail = (function () {
       target.tabIndex = -1;
     }
     if (target) target.focus({ preventScroll: true });
+  }
+
+  // For a redraw that bypasses refresh and reapply.
+  function keepFocus(nodes, redraw) {
+    const was = focusKey(nodes);
+    redraw();
+    if (was !== null) refocus(nodes, was);
   }
 
   function toggle(view, row, tab, opts) {
@@ -401,6 +409,7 @@ App.detail = (function () {
     registerPane,
     tick,
     patchInPlace,
+    keepFocus,
     onChange,
     isOpen,
     openRow,

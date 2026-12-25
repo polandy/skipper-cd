@@ -771,7 +771,7 @@ App.roster = (function () {
     if (!panel || panel.dataset.links === linksKey(panel.dataset.stack, '')) return;
     const c = detailContext(panel.dataset.stack, '');
     if (!c) return;
-    renderHead(panel, c, panel.dataset.tab);
+    detail.keepFocus([panel], () => renderHead(panel, c, panel.dataset.tab));
     App.stream.applyRunPhase();
   }
 
