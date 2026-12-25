@@ -1014,6 +1014,39 @@ function setupValueHTML(row, stack, repoBase) {
   return escapeHtml(row.text);
 }
 
+function deviationBadgesHTML(items) {
+  return items
+    .map(function (item) {
+      const word = DEVIATION_WORDS[item.kind] || item.kind;
+      return `<span class="badge" data-tone="accent">${escapeHtml(word)}</span>`;
+    })
+    .join('');
+}
+
+// The line under a container's row that differs from the last deploy.
+function svcChangedHTML(service, items) {
+  if (!items || !items.length) return '';
+  return (
+    `<div class="hp-changed" data-testid="svc-changed" data-service="${escapeAttr(service)}">` +
+    `${deviationBadgesHTML(items)}<span>differs from what skipper deployed</span></div>`
+  );
+}
+
+// The row of a differing service that has no container row.
+function svcRowlessHTML(service, items) {
+  const gone = items.find(function (item) {
+    return item.kind === 'missing';
+  });
+  const text = gone
+    ? `skipper deployed ${gone.deployed}. No container exists.`
+    : 'differs from what skipper deployed';
+  return (
+    `<div class="hp-changed" data-testid="${gone ? 'svc-missing' : 'svc-changed'}" ` +
+    `data-service="${escapeAttr(service)}"><span class="hp-name">${escapeHtml(service)}</span>` +
+    `${deviationBadgesHTML(items)}<span>${escapeHtml(text)}</span></div>`
+  );
+}
+
 // The Setup tab; rows are setupRows'.
 function setupHTML(stack, rows, repoBase) {
   const items = rows
@@ -2509,6 +2542,8 @@ if (typeof module !== 'undefined' && module.exports) {
     watchedLeadHTML,
     watchedPanelHTML,
     setupHTML,
+    svcChangedHTML,
+    svcRowlessHTML,
     filesPanelHTML,
     diffContentHTML,
     diffPanelHTML,

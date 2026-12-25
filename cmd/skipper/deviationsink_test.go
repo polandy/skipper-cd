@@ -417,6 +417,23 @@ func TestStacksState_CarriesTheDeviationAndTheCheckFlag(t *testing.T) {
 		}
 		t.Fatal("no stacks state collected")
 	})
+	t.Run("no poll runs the check", func(t *testing.T) {
+		p := newAutosyncPublisher(t, cfg, events.NewStateBroadcaster(), ref)
+		ch, cancel := p.stateB.Subscribe()
+		defer cancel()
+
+		p.publishStacks()
+
+		state, ok := (<-ch).Data.(roster.State)
+		if !ok || len(state.Roster) != 2 {
+			t.Fatalf("data = %#v, want a two-stack roster", state)
+		}
+		for _, e := range state.Roster {
+			if e.DeviationCheck {
+				t.Errorf("%s: deviation_check = true without a tracker, want false", e.Name)
+			}
+		}
+	})
 }
 
 func TestBuildHealthLayer_HeadlessIntervalOnlyWithATarget(t *testing.T) {

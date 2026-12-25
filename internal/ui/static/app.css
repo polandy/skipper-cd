@@ -873,7 +873,16 @@
   .health-panel.has-versions .hp-svc { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
   .health-panel .hp-svc:last-child { border-bottom: 0; }
   /* A line followed by its timeline hands the separator down so the pair reads as one unit. */
-  .health-panel .hp-svc:has(+ .hp-history) { border-bottom: 0; }
+  .health-panel .hp-svc:has(+ .hp-history), .health-panel .hp-svc:has(+ .hp-changed) { border-bottom: 0; }
+  /* What differs from the last deploy: under its service, or a row of its own; wraps, never cut. */
+  .health-panel .hp-changed {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-1); font-size: var(--fs-xs); color: var(--text-secondary); overflow-wrap: anywhere;
+    border-bottom: 1px solid color-mix(in srgb, var(--overlay2) 8%, transparent);
+  }
+  .health-panel .hp-changed:last-child, .health-panel .hp-changed:has(+ .hp-history) { border-bottom: 0; }
+  .health-panel .hp-changed > span { min-width: 0; }
+  .health-panel .hp-changed .hp-name { font-family: var(--font-mono); }
   .health-panel .hp-ver { justify-self: start; min-width: 0; }
   .health-panel .hp-name { color: var(--text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
   .health-panel .hp-state { color: var(--text-muted); }

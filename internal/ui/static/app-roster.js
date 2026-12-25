@@ -931,7 +931,7 @@ App.roster = (function () {
   function paneBody(c, tab) {
     switch (tab) {
       case STACK_TAB.containers:
-        return createHealthPanel(c.stack, c.host || undefined);
+        return createHealthPanel(c.stack, c.host || undefined, c.entry.deviation);
       case STACK_TAB.history:
         return createAuditPanel(c.stack, c.peer, c.history, c.host);
       case STACK_TAB.logs:
@@ -1185,11 +1185,14 @@ App.roster = (function () {
     const peer = row.classList.contains('peer-row');
     const host = peer ? row.dataset.host : '';
     const c = detailContext(row.dataset.stack, host);
+    const state = stateFor(c.entry, host);
+    // With one host its name is shown nowhere, so it is not searched.
+    const name = severalHosts() ? host || S.selfHost : '';
     return {
-      cat: stateFor(c.entry, host).cat,
+      cat: state.cat,
+      compare: state.compare,
       update: row.dataset.updates === '1',
-      // With one host its name is shown nowhere, so it is not searched.
-      found: findMatchesStack(c.entry, c.health, severalHosts() ? host || S.selfHost : '', q),
+      found: findMatchesStack(c.entry, c.health, name, q, state.compare),
     };
   }
 

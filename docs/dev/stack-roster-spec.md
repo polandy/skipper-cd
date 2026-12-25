@@ -50,13 +50,13 @@ nothing for it.
 A fourth, optional fact is the stack's **deviation** (ADR-0079): the running
 containers are not the ones skipper last applied. `State.WithDeviations` marks
 those entries with the tracker's published set; a parked stack never gets one.
-The Stacks view renders nothing for it.
+The web UI shows it as described in `internal/ui/UI_SPEC.md`, "What differs".
 
 `State.WithDeviationCheck` sets **`deviation_check`** on every entry: true when
-`deviation_check.enabled` is on and the stack did not set
-`deviation_check: false`. It is false for a parked stack. It states the
-configuration, not that a poll has run. A peer too old to send it reads as
-false.
+a health poll runs the check (`deviation_check.enabled` on, a poll interval above
+0 and a consumer of the poll) and the stack did not set `deviation_check: false`.
+It is false for a parked stack. It does not say that a poll has run yet. The web
+UI reads an entry without the field (an older peer) as `not known`.
 
 The comparison runs after every health poll (`deviationSink`,
 `cmd/skipper/layers.go`):
@@ -280,8 +280,8 @@ A chip shows the category of the
 | `idle` | `Not deployed` |
 | `stale` | `Last known` |
 
-`All` cuts across the categories, and so does `Has update`, which leaves out
-`stale`. The chips follow every deploy event of the local stacks. The stacks
+`All` cuts across the categories, and so do `Has update` and `Changed on host`
+(compare word `different`), which leave out `stale`. The chips follow every deploy event of the local stacks. The stacks
 still ahead in a run move to `Waiting` with the next event or snapshot after
 the `upcoming` list arrives.
 
