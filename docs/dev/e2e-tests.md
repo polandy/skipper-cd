@@ -1459,6 +1459,8 @@ e2e — and reads as a state word like the disabled row.
 - **UR46 — Refocused state chip.** With a chip focused and the page scrolled
   down, a health poll rewrites the counts; the scroll position and the focus
   stay.
+- **UR47 — Unchanged version stays.** A health poll that changes `web` leaves
+  `api`'s version chip in place; a new version still replaces it.
 - **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
   long image tag leave nothing scrolling sideways or past the viewport.
 - **UR41 — Update in a word.** The registry stub's newer tag reads `minor 1.5.0`
@@ -3525,6 +3527,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
 | **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
 | **UR46** | a health poll leaves the scroll position with a state chip focused | `ur-roster.spec.ts` |
+| **UR47** | a health poll leaves an unchanged version chip in place | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Now -> Activity lands on the newest row and clears a leftover filter | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
