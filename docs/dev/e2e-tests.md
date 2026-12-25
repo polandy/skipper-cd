@@ -1227,6 +1227,14 @@ the records come from real deploys. Behaviour-only (no snapshot).
   viewport; the diff's code lines are exempt, they scroll inside their block.
 - **UM16 — A peer's entry.** Opening it asks the primary's peer proxy, once, and
   shows the peer's diff and commit.
+- **UM17 — A diff of two files.** Each file opens and closes on its header, and
+  stays as it was when the entry is closed and reopened.
+- **UM18 — A kept event without a diff.** The startup deploy's entry reads `No
+  diff recorded.`
+- **UM19 — The same on a peer.** A peer answering without diffs reads `No diff
+  recorded.`
+- **UM20 — A heal says why.** The healed entry lists the drifted service and its
+  state under `Why skipper stepped in`.
 
 ### 4.15 UI — Maske N: self-heal row detail (ADR-0029)
 
@@ -1473,8 +1481,12 @@ Stacks view and lands on that stack's row there
   switches to the Stacks view; the (sole) roster row for that stack is visible,
   briefly carries `.jump-target`, which clears again on its own, and has its
   detail open.
-- **US2–US4 — retired.** They started from the jump in the Stacks detail head,
-  which is gone.
+- **US2 — Now → Activity.** A failure entry on Now lands on the stack's newest
+  deploy row, not an older one, and clears a leftover deploy filter.
+- **US3 — The jump leaves the panel open.** The deploy detail it started from is
+  still open on return to Activity.
+- **US4 — retired.** It started from the jump in the Stacks detail head, which
+  is gone.
 - **US5 — A leftover filter doesn't hide the landing row.** The roster is
   filtered to a *different* stack and left that way; jumping from a deploy row
   clears the stale filter, so the landing row is visible, not `.filtered-out`.
@@ -3351,6 +3363,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UM14** | the diff says when it failed to load or is gone | `um-audit.spec.ts` |
 | **UM15** | an opened entry fits narrow screens | `um-audit.spec.ts` |
 | **UM16** | a peer entry opens with the diff of its host | `um-audit.spec.ts` |
+| **UM17** | a diff of two files expands per file | `um-audit.spec.ts` |
+| **UM18** | a kept event without a diff says so | `um-audit.spec.ts` |
+| **UM19** | a peer event without a diff says so | `um-audit.spec.ts` |
+| **UM20** | a healed entry says why skipper stepped in | `um-audit.spec.ts` |
 | **UN1** | a healed row opens the drift detail | `un-heal-detail.spec.ts` |
 | **UO1** | parked stacks are rows of the folded group | `uo-discovery.spec.ts` |
 | **UO2** | leftover repo config | `uo-discovery.spec.ts` |
@@ -3415,6 +3431,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
 | **UR46** | a health poll leaves the scroll position with a state chip focused | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
+| **US2** | Now -> Activity lands on the newest row and clears a leftover filter | `us-jump.spec.ts` |
+| **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
 | **US5** | a leftover filter does not hide the landing row | `us-jump.spec.ts` |
 | **UT1** | per-stack log panel | `ut-container-logs.spec.ts` |
 | **UT2** | per-container log panel | `ut-container-logs.spec.ts` |

@@ -227,10 +227,45 @@ test.describe('an opened history entry', () => {
     const again = opened(page).getByRole('button', { name: 'Try again' });
     status = 404;
     await again.click();
+    await expect(entries(page).first()).toBeFocused();
     await expect(opened(page)).toContainText(
       'The diff of this deploy is no longer kept. The commit is on the forge.',
     );
     await expect(again).toHaveCount(0);
+  });
+
+  test('UM17: a diff of two files expands per file and stays expanded', async ({ page, skipper }) => {
+    await page.route('**/api/events/*/diffs', (route) =>
+      route.fulfill({ json: { diffs: { 'web/docker-compose.yml': '+first-line\n', 'web/app.env': '+second-line\n' } } }),
+    );
+    await twoDeploys(page, skipper);
+    await openStackDetail(page, 'web', 'history');
+    const entry = entries(page).first();
+    await entry.click();
+    const headers = opened(page).locator('.diff-file-header');
+    await expect(headers).toHaveCount(2);
+    await expect(opened(page).getByText('first-line')).toBeHidden();
+
+    await headers.first().click();
+    await expect(opened(page).getByText('first-line')).toBeVisible();
+    await expect(opened(page).getByText('second-line')).toBeHidden();
+
+    // Closing and reopening rebuilds the body, as a refresh does.
+    await entry.click();
+    await entry.click();
+    await expect(opened(page).getByText('first-line')).toBeVisible();
+    await expect(opened(page).getByText('second-line')).toBeHidden();
+
+    await headers.first().click();
+    await expect(opened(page).getByText('first-line')).toBeHidden();
+  });
+
+  test('UM18: an event kept without a diff says so', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(webRows(page)).toHaveCount(1);
+    await openStackDetail(page, 'web', 'history');
+    await entries(page).first().click();
+    await expect(opened(page).locator('[data-testid="history-diff"]')).toHaveText('No diff recorded.');
   });
 
   for (const size of [
@@ -311,8 +346,10 @@ test.describe('a peer history entry', () => {
           snapshot: { stacks: { roster: [{ name: 'gitea', disabled: false, last_status: 'success' }], disabled: [] } },
           audit: [
             { stack: 'gitea', status: 'success', timestamp: '2026-01-02T00:00:00Z', changed_files: 1, id: 7 },
+            { stack: 'gitea', status: 'failed', timestamp: '2026-01-01T00:00:00Z', changed_files: 1, id: 8 },
           ],
           diffs: {
+            '8': {},
             '7': {
               diffs: { 'docker-compose.yml': '+  image: gitea:1.22\n' },
               commits: [{ sha: 'abc1234', subject: 'bump gitea' }],
@@ -331,5 +368,48 @@ test.describe('a peer history entry', () => {
     await expect(opened(page)).toContainText('gitea:1.22');
     await expect(opened(page)).toContainText('bump gitea');
     expect(requests).toEqual(['/api/peers/host-b/events/7/diffs']);
+  });
+
+  test('UM19: a peer event kept without a diff says so', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, 'gitea', 'history');
+    await entries(page).nth(1).click();
+    await expect(opened(page).locator('[data-testid="history-diff"]')).toHaveText('No diff recorded.');
+  });
+});
+
+// UM20 — the drift of a heal reaches the History tab from the deploy event of the same id.
+test.describe('a healed history entry', () => {
+  const health = (app: string) => [
+    { Service: 'app', State: 'running', Health: app },
+    { Service: 'db', State: 'running', Health: 'healthy' },
+  ];
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      healthPoll: 1,
+      selfHeal: true,
+      selfHealMinUnhealthyPolls: 1,
+      selfHealCooldownSeconds: 1,
+      selfHealMaxAttempts: 5,
+      initialHealth: { web: health('healthy') },
+    },
+  });
+
+  test('UM20: it says why skipper stepped in', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(webRows(page)).toHaveCount(1);
+    const ups = skipper.dockerUps('web');
+    skipper.setStackHealth('web', health('unhealthy'));
+    await expect(() => expect(skipper.dockerUps('web')).toBeGreaterThan(ups)).toPass();
+    skipper.setStackHealth('web', health('healthy'));
+    await expect(page.locator('[data-testid="deploy-row"][data-status="healed"]').first()).toBeVisible();
+
+    await openStackDetail(page, 'web', 'history');
+    await history(page).locator('[data-testid="history-entry"][data-status="healed"]').first().click();
+    await expect(opened(page)).toContainText('Why skipper stepped in');
+    const drift = opened(page).locator('[data-testid="heal-drift"]');
+    await expect(drift.getByText('app', { exact: true })).toBeVisible();
+    await expect(drift.getByText('unhealthy', { exact: true })).toBeVisible();
   });
 });
