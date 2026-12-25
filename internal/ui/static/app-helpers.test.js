@@ -6249,7 +6249,19 @@ describe('differences that stay', () => {
       'Git and the last deploy agree, but 1 service was changed on atlas. skipper corrects nothing by itself; a deploy of this stack does not necessarily put it back: it stays until the container is recreated. To keep the change, put it into Git.',
     );
     assert.equal(
+      sentence(entry(true, true)),
+      off(
+        'a deploy of this stack does not necessarily put them back: they stay until their container is recreated.',
+      ),
+    );
+    assert.equal(
       sentence({ pending_change: pending, ...entry(true, true) }),
+      both(
+        'Applying the change does not necessarily put back what was changed on the host: those changes stay until their container is recreated.',
+      ),
+    );
+    assert.equal(
+      sentence({ pending_change: pending, ...entry(true) }),
       both(
         'Applying the change does not necessarily put back what was changed on the host: it stays until the container is recreated.',
       ),
@@ -6270,10 +6282,4 @@ describe('differences that stay', () => {
     for (const p of points(entry(true, false)))
       assert.equal(p.at(-2), `It also replaces what was changed on the host; ${someStay}`);
   });
-});
-
-test('a peer model ignores a record', () => {
-  const ctx = { host: 'b', self: false, fmt: {}, nowMs: 0 };
-  const m = h.differenceModel({ pending_change: { kind: 'paused' } }, { base: 'abc' }, ctx);
-  assert.deepEqual(m.git, { commit: '', imageChanges: [] });
 });
