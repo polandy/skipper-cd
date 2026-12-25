@@ -384,3 +384,96 @@ func TestIntegration_SyncRecoversFromAStaleIndexLock(t *testing.T) {
 		t.Fatalf("sync with a stale lock: %v", err)
 	}
 }
+
+// symlinkRepo commits regular targets and the links that lead to them, and returns the repo and that commit.
+func symlinkRepo(t *testing.T, hostFile string) (string, string) {
+	t.Helper()
+	repo := makeOriginRepo(t)
+	for _, dir := range []string{"stack", "shared"} {
+		if err := os.Mkdir(filepath.Join(repo, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(repo, "shared", "override.yml"), "old: content\n")
+	writeFile(t, filepath.Join(repo, "shared", "untracked.yml"), "untracked\n")
+	for link, target := range map[string]string{
+		"stack/relative.yml":  "../shared/override.yml",
+		"stack/chain.yml":     "relative.yml",
+		"stack/dir":           "../shared",
+		"stack/viadir.yml":    "dir/override.yml",
+		"stack/absolute.yml":  filepath.Join(repo, "shared", "override.yml"),
+		"stack/host.yml":      hostFile,
+		"stack/above.yml":     "../../host.yml",
+		"stack/untracked.yml": "../shared/untracked.yml",
+		"stack/later.yml":     "../shared/later.yml",
+		"stack/loop.yml":      "loop.yml",
+		"stack/todir.yml":     "../shared",
+	} {
+		if err := os.Symlink(target, filepath.Join(repo, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit(t, repo, "add", "stack", "shared/override.yml")
+	runGit(t, repo, "commit", "-m", "add links")
+	base := runGit(t, repo, "rev-parse", "HEAD")
+
+	writeFile(t, filepath.Join(repo, "shared", "override.yml"), "new: content\n")
+	writeFile(t, filepath.Join(repo, "shared", "later.yml"), "later\n")
+	runGit(t, repo, "add", "shared/override.yml", "shared/later.yml")
+	runGit(t, repo, "commit", "-m", "change the target")
+	return repo, base
+}
+
+func TestIntegration_FileAtCommitFollowsSymlinks(t *testing.T) {
+	requireGit(t)
+	repo, base := symlinkRepo(t, "/etc/skipper/host.yml")
+	r := NewRepoReader(repo, time.Minute, nil)
+
+	for _, name := range []string{"stack/relative.yml", "stack/chain.yml", "stack/viadir.yml", "stack/dir/override.yml", "stack/absolute.yml"} {
+		content, err := r.FileAtCommit(context.Background(), base, filepath.Join(repo, name))
+		if err != nil || string(content) != "old: content\n" {
+			t.Errorf("%s: content = %q, err = %v, want the target's content at the commit", name, content, err)
+		}
+	}
+}
+
+func TestIntegration_FileAtCommitReportsALinkToAFileGitDoesNotHold(t *testing.T) {
+	requireGit(t)
+	host := filepath.Join(t.TempDir(), "host.yml")
+	repo, base := symlinkRepo(t, host)
+	r := NewRepoReader(repo, time.Minute, nil)
+
+	for name, want := range map[string]string{
+		"stack/host.yml":      host,
+		"stack/above.yml":     filepath.Join(filepath.Dir(repo), "host.yml"),
+		"stack/untracked.yml": filepath.Join(repo, "shared", "untracked.yml"),
+	} {
+		content, err := r.FileAtCommit(context.Background(), base, filepath.Join(repo, name))
+		var unheld interface{ UnheldTarget() string }
+		if !errors.As(err, &unheld) {
+			t.Errorf("%s: content = %q, err = %v, want an unheld target", name, content, err)
+			continue
+		}
+		if got := unheld.UnheldTarget(); got != want {
+			t.Errorf("%s: target = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestIntegration_FileAtCommitFailsOnALinkWithoutContent(t *testing.T) {
+	requireGit(t)
+	repo, base := symlinkRepo(t, "/etc/skipper/host.yml")
+	r := NewRepoReader(repo, time.Minute, nil)
+
+	for name, want := range map[string]string{
+		"stack/later.yml": "git show " + base + ":shared/later.yml",
+		"stack/loop.yml":  "too many levels of symbolic links",
+		"stack/todir.yml": "is a directory",
+	} {
+		content, err := r.FileAtCommit(context.Background(), base, filepath.Join(repo, name))
+		var unheld interface{ UnheldTarget() string }
+		if err == nil || errors.As(err, &unheld) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: content = %q, err = %v, want an error containing %q", name, content, err, want)
+		}
+	}
+}

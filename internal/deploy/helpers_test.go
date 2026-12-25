@@ -114,6 +114,7 @@ type fakeCommitReader struct {
 	files     map[string][]byte              // commitSHA:filePath -> content
 	fileErr   error                          // error to return from FileAtCommit
 	listErr   error                          // error to return from FilesAtCommit
+	unheld    map[string]error               // commitSHA:filePath -> FileAtCommit's error for a link out of Git
 }
 
 func (f *fakeCommitReader) HeadCommitSHA(_ context.Context) (string, error) {
@@ -154,6 +155,9 @@ func (f *fakeCommitReader) FileAtCommit(_ context.Context, commitSHA, filePath s
 		return nil, f.fileErr
 	}
 	key := commitSHA + ":" + filePath
+	if err, ok := f.unheld[key]; ok {
+		return nil, err
+	}
 	if content, ok := f.files[key]; ok {
 		return content, nil
 	}
