@@ -2687,6 +2687,14 @@ peer cases take their own. Behaviour-only (no snapshot).
   grid.
 - **UBC21 — One box.** Git and running has the same width and height for a
   healthy, a paused and a held stack.
+- **UBC22 — Resume.** With health polling off, pausing `web` turns the open
+  panel `paused`; **Resume** in the verdict resumes it without a dialog.
+- **UBC23 — Resume with a change.** **Resume…** opens the confirm dialog;
+  confirming deploys the waiting change.
+- **UBC24 — Lost host.** A dropped peer's open panel gains the `stack-lost`
+  notice with the time of its last answer.
+- **UBC25 — Upcoming.** With `api` open and `web`'s `up` held, a run over both
+  turns the panel `waiting` (`Next in the deploy that is running now.`).
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3587,6 +3595,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC19** | a held stack offers Retry once… and Git and running says waiting | `ubc-stack-detail.spec.ts` |
 | **UBC20** | the facts are three and Git and running spans the row at 390 px | `ubc-stack-detail.spec.ts` |
 | **UBC21** | Git and running has the same box for a healthy, a held and a paused stack | `ubc-stack-detail.spec.ts` |
+| **UBC22** | Resume in the verdict resumes a paused stack with nothing waiting | `ubc-stack-detail.spec.ts` |
+| **UBC23** | Resume… asks first when a change waits, then deploys it | `ubc-stack-detail.spec.ts` |
+| **UBC24** | a peer panel says since when its host has not been reachable | `ubc-stack-detail.spec.ts` |
+| **UBC25** | the open panel follows the upcoming list of a running deploy | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

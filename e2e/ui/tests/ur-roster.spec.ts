@@ -231,7 +231,6 @@ test.describe('state chips with one unhealthy stack', () => {
     await expect(chip(page, 'ok')).toBeVisible();
   }
 
-  // UR8 — every chip carries its count; a chip with nothing to show is absent.
   // A poll that rewrote every row's cells would leave a measurement or a click on a detached pill.
   test('UR45: a health poll leaves an unchanged row\u2019s health pill in place', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);
@@ -243,6 +242,7 @@ test.describe('state chips with one unhealthy stack', () => {
     await expect(pill).toHaveAttribute('data-e2e-same', '1');
   });
 
+  // UR8 — every chip carries its count; a chip with nothing to show is absent.
   test('UR8: chips show counts and hide empty ones', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);
     await expect(chips(page)).toHaveText(['All 3', 'Needs you 1', 'Healthy 1', 'Not deployed 1']);

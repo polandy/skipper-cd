@@ -4,7 +4,7 @@ import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC21). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC25). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -618,6 +618,96 @@ test.describe('Maske BC: the verdict and the facts', () => {
       const web = panel(page, 'web');
       await expect(verdict(web)).toHaveAttribute('data-state', 'rolled back');
       expect(await size(web)).toEqual(healthy);
+    });
+  });
+
+  // Health polling is off, so only the autosync and queue events can redraw the open panel.
+  test.describe('a paused stack without a health poll', () => {
+    test.use({ startOptions: { stacks: ['web'] } });
+
+    const open = async (page: Page, skipper: { baseURL: string }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(1); // startup settled
+      await stacksBtn(page).click();
+      await rosterRow(page, 'web').click();
+      await expect(verdict(panel(page, 'web'))).toHaveAttribute('data-state', 'deployed');
+      return panel(page, 'web');
+    };
+
+    test('UBC22: Resume in the verdict resumes a paused stack with nothing waiting', async ({ page, skipper }) => {
+      const p = await open(page, skipper);
+      expect(await skipper.postAutosync('web', false)).toBe(200);
+      await expect(verdict(p)).toHaveAttribute('data-state', 'paused');
+      const resume = verdict(p).locator('[data-testid="verdict-resume"]');
+      await expect(resume).toHaveText('Resume');
+      await resume.click();
+      await expect(verdict(p)).toHaveAttribute('data-state', 'deployed');
+      await expect(page.locator('[data-testid="confirm-dialog"]')).toBeHidden();
+    });
+
+    test('UBC23: Resume… asks first when a change waits, then deploys it', async ({ page, skipper }) => {
+      const p = await open(page, skipper);
+      expect(await skipper.postAutosync('web', false)).toBe(200);
+      skipper.setStackImage('web', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      const resume = verdict(p).locator('[data-testid="verdict-resume"]');
+      await expect(resume).toHaveText('Resume…');
+      await resume.click();
+      await expect(page.locator('[data-testid="confirm-dialog"]')).toBeVisible();
+      await page.locator('[data-testid="confirm-ok"]').click();
+      await expect(verdict(p)).toHaveAttribute('data-state', 'deployed');
+    });
+  });
+
+  test.describe('a lost host', () => {
+    test.use({
+      startOptions: {
+        stacks: ['api'],
+        hostName: 'host-a',
+        healthPoll: 1,
+        initialHealth: { api: HEALTHY },
+        peers: [
+          {
+            name: 'host-b',
+            snapshot: { stacks: { disabled: [], roster: [{ name: 'cache', disabled: false }] } },
+          },
+        ],
+      },
+    });
+
+    test('UBC24: a peer panel says since when its host has not been reachable', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="cache"]').click();
+      const p = page.locator('[data-testid="detail-panel"].peer-panel[data-stack="cache"]');
+      await expect(verdict(p)).toBeVisible();
+      await expect(p.locator('[data-testid="stack-lost"]')).toHaveCount(0);
+
+      skipper.dropPeer('host-b');
+      await expect(p.locator('[data-testid="stack-lost"]')).toHaveText(
+        /host-b is not reachable\. This is what it reported last, at \d{2}:\d{2}\. It may have changed since\./,
+      );
+    });
+  });
+
+  // Of everything a held run sends, only the upcoming snapshot concerns the open api panel.
+  test.describe('a run in front of the open stack', () => {
+    test.use({ startOptions: { stacks: ['web', 'api'] } });
+
+    test('UBC25: the open panel follows the upcoming list of a running deploy', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(2); // startup settled
+      await stacksBtn(page).click();
+      await rosterRow(page, 'api').click();
+      const p = panel(page, 'api');
+      await expect(verdict(p)).toHaveAttribute('data-state', 'deployed');
+
+      skipper.hold();
+      skipper.setStackImage('web', '1.26');
+      skipper.setStackImage('api', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      await expect(verdict(p)).toHaveAttribute('data-state', 'waiting');
+      await expect(verdict(p)).toContainText('Next in the deploy that is running now.');
+      skipper.release();
     });
   });
 });
