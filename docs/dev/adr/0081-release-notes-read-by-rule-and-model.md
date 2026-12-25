@@ -26,7 +26,7 @@ match; a required version is compared with the running one. The model gets no to
 names. Its answer is stored, shown as text and offered as text to copy. Nothing is triggered by it. Without a
 configured address the model part does not exist.
 
-Reading happens ahead for major updates and on request otherwise, one request at a time, with limits on size and
+Reading happens ahead for the updates where it pays (major steps, rule hits, flagged notes) and on request otherwise, one request at a time, with limits on size and
 time, and can be stopped. A reading that cannot finish is "unclear" or "reader offline", never "nothing to do".
 
 Ticks on steps are stored in a state file of their own. They gate nothing.

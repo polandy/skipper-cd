@@ -7,8 +7,8 @@ the rules for known images and the search of a release note without a model
 Forgejo or a page per version (`internal/relnotes`) and the client that talks to
 a language model (`internal/llm`), the builder that keeps one record per available update
 and the reading of its notes with a model (`internal/updatenotes`). skipper builds
-the records after every update check and serves them ([API](#api)). Nothing starts
-a reading yet.
+the records after every update check, has the model read the notes
+([When it reads](#when-it-reads)) and serves the records ([API](#api)).
 
 ## The record
 
@@ -453,8 +453,8 @@ not 200 returns `llm: server answered <status>`.
 
 `updatenotes.Read` takes a record, the names of the stack and the text of each
 release, asks a model and returns the record with the steps the notes prove.
-Nothing calls it yet; a caller skips a record without releases, whose state is the
-rule's. It stores nothing. The model is behind an interface; one
+The [queue](#when-it-reads) calls it, and skips a record without releases, whose
+state is the rule's. `Read` stores nothing. The model is behind an interface; one
 that also has `Model() string` gives the record its `model`, otherwise that field
 stays as it is.
 
@@ -622,6 +622,54 @@ talks the model into an empty list gives `nothing`. A step's `text` is the model
 own sentence and is not proven; what is proven is that its passage is in the note.
 Both are shown as text only, and `url` is always the release's own address.
 
+## When it reads
+
+Only with a configured model (`update_notes.url`); without one there is no queue
+and no request. `updatenotes.Queue` has one worker, so there is never more than
+one request to the model in flight. It holds each update at most once.
+
+### What is read
+
+- **A person asks** (`POST …/read`): the update goes to the front of the queue,
+  whatever its state. An update that is being read is not queued again.
+- **Read ahead** (`read_ahead: major`, the default), after every build of the
+  records: an update with releases whose state is `not_read`, `offline` or `todo`
+  (rule steps make an unread record `todo`) and that is a `major` step, has a
+  rule other than `database patch`, or has a release with an upgrade word or a
+  name of the stack. It is left alone when the same model already read it, no
+  release is `unseen` since and it is not `offline`.
+- **Retry**: an update the model did not answer for is queued again after the
+  next build, also with `read_ahead: "off"` and when read ahead would not pick
+  it. This list is kept in memory; after a restart read ahead picks up the
+  `offline` records it selects. Nothing is retried before the next build.
+
+A record without releases is never read.
+
+### A reading
+
+1. The state `reading` and the progress are published with the
+   [summary](#the-summary). Neither is stored; the record route keeps serving the
+   stored record.
+2. The release list or version page is fetched again from the record's source
+   (the text of a note is not stored), with the 15 s of a
+   [fetch](#fetch-failures), and the stack's names are collected again.
+3. [`Read`](#the-reading), with 10 minutes for the whole reading and
+   `update_notes.timeout_seconds` for each request. The client follows no
+   redirect to another host.
+
+| End | What happens |
+|---|---|
+| answered | the record is stored with the steps, `model` and `read_at`; ticks made meanwhile stay |
+| no connection, unknown model, request or reading out of time | steps stay; `state` is `offline`, or `todo` when there are steps; `why` is "The model did not answer at `<HH:MM>` (`<cause>`). skipper tries again with the next update check." with the cause `no connection`, `it does not know the model <name>` or `no answer within <n> s` |
+| cancelled, by a person or by shutdown | the record stays as it was; read ahead may pick it again after the next build |
+| the notes cannot be fetched | the record stays as it was; logs `update notes not read` |
+
+A result for another image, running or target version than the stored record now
+has is dropped. Each ended reading but a failed fetch is counted
+(`skipper_update_notes_reads_total`, `skipper_update_notes_read_seconds`) and
+logged as `update notes read` with `stack`, `service`, `state`, `seconds`,
+`kept` and `dropped`; never the prompt or a quote.
+
 ## Messages: level and rule only, never model text
 
 The update message ([ADR-0054](adr/0054-read-only-registry-update-check.md))
@@ -679,6 +727,19 @@ refused.
 other `/api/v1` routes, answers with the [record](#the-record) as JSON. Without a
 record: 404 `{"error":"no update record for <stack>/<service>"}`.
 
+### Starting and stopping a reading
+
+Both behind the host check and the same-origin check, both only with the web UI
+on:
+
+| Route | Answer |
+|---|---|
+| `POST /api/update-notes/{stack}/{service}/read` | 202 and the update is queued; 404 `{"error":"no update record for <stack>/<service>"}` or `{"error":"no release notes to read for <stack>/<service>"}` |
+| `POST /api/update-notes/{stack}/{service}/cancel` | 204, also when nothing was queued or running; a running reading drops its request in flight |
+
+Without a configured model both answer 409
+`{"error":"no model is configured (update_notes.url)"}`.
+
 ### The summary
 
 The `stacks` state carries `update_notes`, absent without a record and without a
@@ -701,7 +762,10 @@ configured model:
 `model` is the configured model's name, never its address. `text` is the record's
 `why` when it has one, else the rule's line; `rule`, `text` and `by_model` are
 left out when empty. `notes` counts the releases in between, `flagged` those of
-them with an upgrade word or a name of the stack.
+them with an upgrade word or a name of the stack. While an update is being read
+its `state` is `reading` and `progress` is `[<parts read>, <parts to read>]`;
+`progress` is left out otherwise and until the first request. `by_model` is set
+once the record names the model that read it.
 
 ## UI
 

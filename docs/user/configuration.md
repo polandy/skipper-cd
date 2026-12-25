@@ -1036,7 +1036,9 @@ stacks:
 
 These settings say where the release notes of an update are found and, optionally, which language model reads them. skipper validates them at startup.
 
-After every [update check](#update-check) skipper keeps one record per available update: what its own rules say and, with `sources` on, the releases between the running and the new version, fetched from the source's host. One check makes at most 40 such requests; the services asked longest ago come first, the rest follow with later checks. A host that limits the request rate is left alone for the rest of that check and until the time it names. `GET /api/v1/update-notes/<stack>/<service>` returns a record; this address needs `ui_enabled`. The model is not asked yet.
+After every [update check](#update-check) skipper keeps one record per available update: what its own rules say and, with `sources` on, the releases between the running and the new version, fetched from the source's host. One check makes at most 40 such requests; the services asked longest ago come first, the rest follow with later checks. A host that limits the request rate is left alone for the rest of that check and until the time it names. `GET /api/v1/update-notes/<stack>/<service>` returns a record; this address needs `ui_enabled`.
+
+With `url` and `model` set, the model reads release notes, one request at a time. A reading never changes a deploy. skipper reads on its own the updates that are a major step, hit one of its database or one-major-at-a-time rules, or whose notes contain upgrade words or names your stack uses. Any other update with releases is read on request: `POST /api/update-notes/<stack>/<service>/read` starts a reading and `POST /api/update-notes/<stack>/<service>/cancel` stops it (both need `ui_enabled`). When the model does not answer, the update says so and skipper tries again with the next update check.
 
 ```yaml
 update_notes:
@@ -1056,8 +1058,8 @@ stacks:
 - `sources` (default `true`): fetch release lists for images that have an update. Always off with `update_check.interval_seconds: 0`.
 - `url` (default empty, no model): an absolute `http(s)` address without credentials, query or fragment. A trailing `/` is ignored. A refused value that may hold a password is reported as containing credentials and is not repeated in the error.
 - `model` (default empty): the model name sent to `url`. `url` and `model` are set together or not at all.
-- `read_ahead` (default `major`): `major` or `off`; whether major updates are read ahead.
-- `timeout_seconds` (default `120`, `10` to `600`): the limit of one request to the model.
+- `read_ahead` (default `major`): `major` or `off`. With `major`, skipper reads the updates named above after each update check. With `off` it reads only on request.
+- `timeout_seconds` (default `120`, `10` to `600`): the limit of one request to the model. All requests for one update together get 10 minutes.
 - `release_notes` (per stack, default none): per compose service one of these forms. An invalid address rejects the whole configuration. A refused address containing `@` may hold a password and is not repeated in the error. Owner and repository consist of letters, digits, `.`, `_` and `-`.
   - `https://github.com/owner/repo`: the releases of a GitHub repository.
   - `https://gitlab.com/owner/repo`: the releases of a GitLab project (no subgroups).
@@ -1065,7 +1067,7 @@ stacks:
   - `gitea+https://host/owner/repo`: the releases of a repository on a Gitea or Forgejo server, without user info.
   - an `https` page address that contains `{version}`, without user info: one page per version. The placeholder is replaced by the version.
 - A single changelog file for all versions is not supported.
-- Planned, not implemented yet: the model part will be experimental, skipper will send the model the image name, the two versions and names of settings, never a value, and nothing will be applied because of a result.
+- The model part is experimental. skipper sends the model the image name, the two versions, names of settings and text of the release notes, never a value, and applies nothing because of a result.
 
 ## Keeping images up to date
 

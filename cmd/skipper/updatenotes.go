@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -17,9 +18,11 @@ import (
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/imageref"
+	"github.com/polandy/skipper-cd/internal/llm"
 	"github.com/polandy/skipper-cd/internal/notify"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 	"github.com/polandy/skipper-cd/internal/relnotes"
+	"github.com/polandy/skipper-cd/internal/ui"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 	"github.com/polandy/skipper-cd/internal/updatenotes"
 )
@@ -37,14 +40,16 @@ type noteBuilder interface {
 
 // updateNotes keeps the update records in line with the update check; a nil one is the feature switched off.
 type updateNotes struct {
-	cfg     *config.Config
-	stacks  func() []config.Stack
-	pending func() bool // the stack set is not discovered yet
-	running func() map[string]map[string]string
-	label   notify.ImageSource
-	store   *updatenotes.Store
-	builder noteBuilder
-	blind   atomic.Bool
+	cfg      *config.Config
+	stacks   func() []config.Stack
+	pending  func() bool // the stack set is not discovered yet
+	running  func() map[string]map[string]string
+	label    notify.ImageSource
+	store    *updatenotes.Store
+	builder  noteBuilder
+	blind    atomic.Bool
+	releases updatenotes.Notes
+	queue    *updatenotes.Queue // nil without a model
 }
 
 func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef) *updateNotes {
@@ -54,18 +59,79 @@ func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration
 	store := updatenotes.OpenStore(filepath.Join(stateDir, updateNotesStateFile))
 	client := relnotes.New(newReleaseNotesHTTPClient())
 	return &updateNotes{
-		cfg:     cfg,
-		stacks:  views.effective,
-		pending: views.discoveryPending,
-		running: func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
-		label:   notify.DockerImageSource(command.NewShellRunner(timeout)),
-		store:   store,
-		builder: updatenotes.NewBuilder(client, store, cfg.UpdateNotesSources(), time.Now),
+		releases: client,
+		cfg:      cfg,
+		stacks:   views.effective,
+		pending:  views.discoveryPending,
+		running:  func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
+		label:    notify.DockerImageSource(command.NewShellRunner(timeout)),
+		store:    store,
+		builder:  updatenotes.NewBuilder(client, store, cfg.UpdateNotesSources(), time.Now),
 	}
 }
 
 func newReleaseNotesHTTPClient() *http.Client {
 	return &http.Client{Timeout: releaseNotesTimeout, CheckRedirect: refuseOtherHost}
+}
+
+// startReader builds the queue of a configured model and runs it in loops.
+func (n *updateNotes) startReader(ctx context.Context, loops *bgLoops, onChange func()) {
+	if n == nil {
+		return
+	}
+	url, model, ok := n.cfg.UpdateNotesModel()
+	if !ok {
+		return
+	}
+	n.queue = updatenotes.NewQueue(updatenotes.QueueConfig{
+		Model:     newChatter(url, model, n.cfg.UpdateNotesTimeout()),
+		ModelName: model,
+		Store:     n.store,
+		Notes:     n.textsOf,
+		ReadAhead: n.cfg.UpdateNotesReadAhead(),
+		Timeout:   n.cfg.UpdateNotesTimeout(),
+		OnChange:  onChange,
+		Now:       time.Now,
+	})
+	loops.Go("update-notes-reader", func() { n.queue.Run(ctx) })
+}
+
+// textsOf fetches the notes of a record again and collects the stack's names for the model.
+func (n *updateNotes) textsOf(ctx context.Context, rec updatenotes.Record) ([]updatenotes.Note, updatenotes.Facts, error) {
+	running := n.running()
+	update := &updatecheck.Snapshot{Stacks: map[string]map[string]updatecheck.ServiceUpdate{
+		rec.Stack: {rec.Service: {Running: rec.Running, Latest: rec.Target}},
+	}}
+	targets := updateTargets(update, n.stacks(), n.cfg, n.composeOf, func(stack, service string) (string, string) {
+		return n.labelOf(ctx, running[stack][service])
+	})
+	if len(targets) == 0 {
+		return nil, updatenotes.Facts{}, fmt.Errorf("%s has no running image", updatenotes.Key(rec.Stack, rec.Service))
+	}
+	notes, err := updatenotes.Texts(ctx, n.releases, targets[0])
+	return notes, targets[0].Facts, err
+}
+
+// chatter asks the model with a time limit per request.
+type chatter struct {
+	client  *llm.Client
+	timeout time.Duration
+}
+
+// newChatter is the model at url as the reading asks it.
+func newChatter(url, model string, timeout time.Duration) updatenotes.Chatter {
+	// No client timeout: each call has its own.
+	return chatter{client: llm.New(url, model, &http.Client{CheckRedirect: refuseOtherHost}), timeout: timeout}
+}
+
+func (c chatter) Chat(ctx context.Context, system, user string, schema json.RawMessage) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	answer, err := c.client.Chat(ctx, llm.Request{
+		Messages: []llm.Message{{Role: "system", Content: system}, {Role: "user", Content: user}},
+		Schema:   schema,
+	})
+	return answer.Content, err
 }
 
 // afterCheck publishes the check's result, rebuilds the records and publishes again.
@@ -85,6 +151,9 @@ func (n *updateNotes) afterCheck(ctx context.Context, snap *updatecheck.Snapshot
 	})
 	if err := n.builder.Build(ctx, targets); err != nil {
 		slog.Error("update notes build failed", "err", err)
+	}
+	if n.queue != nil {
+		n.queue.AfterBuild(n.store.All())
 	}
 	publish()
 }
@@ -146,12 +215,18 @@ func (n *updateNotes) summary() *updatenotes.Summary {
 		return nil
 	}
 	_, model, _ := n.cfg.UpdateNotesModel()
-	return updatenotes.Summarize(n.store.All(), model)
+	summary := updatenotes.Summarize(n.store.All(), model)
+	if n.queue != nil {
+		return summary.WithProgress(n.queue.Progress)
+	}
+	return summary
 }
 
 func registerUpdateNotesRoute(mux *http.ServeMux, n *updateNotes) {
 	if n != nil {
 		mux.Handle("GET /api/v1/update-notes/{stack}/{service}", updatenotes.Handler(n.store))
+		mux.Handle("POST /api/update-notes/{stack}/{service}/read", ui.RequireSameOrigin(updatenotes.ReadHandler(n.queue)))
+		mux.Handle("POST /api/update-notes/{stack}/{service}/cancel", ui.RequireSameOrigin(updatenotes.CancelHandler(n.queue)))
 	}
 }
 
