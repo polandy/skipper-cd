@@ -1,9 +1,11 @@
 package updatenotes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/llm"
 	"github.com/polandy/skipper-cd/internal/metrics"
+	"github.com/polandy/skipper-cd/internal/relnotes"
 )
 
 const gateNote = "Breaking: you must run the database migration manually."
@@ -585,9 +588,13 @@ func TestQueue_FailedFetchLeavesTheRecord(t *testing.T) {
 	}
 }
 
+func texts(notes Notes, target Target) ([]Note, error) {
+	return NewBuilder(notes, nil, true, time.Now).Texts(context.Background(), target)
+}
+
 func TestTexts_FetchesTheSpanOfTheRecordedUpdate(t *testing.T) {
 	notes := &fakeNotes{releases: releases("v3.0.0", "v2.0.0", "v1.0.0")}
-	got, err := Texts(context.Background(), notes, app("1.0.0", "2.0.0"))
+	got, err := texts(notes, app("1.0.0", "2.0.0"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,19 +608,72 @@ func TestTexts_FetchesTheSpanOfTheRecordedUpdate(t *testing.T) {
 
 	page := app("1.0.0", "2.0.0-alpine")
 	page.ConfigSource = "https://example.com/r/{version}"
-	if got, err = Texts(context.Background(), notes, page); err != nil || len(got) != 1 || got[0].Tag != "2.0.0" {
+	if got, err = texts(notes, page); err != nil || len(got) != 1 || got[0].Tag != "2.0.0" {
 		t.Errorf("page notes = %+v, %v", got, err)
 	}
 }
 
 func TestTexts_FailsWithoutASourceOrAList(t *testing.T) {
 	down := errors.New("down")
-	if _, err := Texts(context.Background(), &fakeNotes{err: down}, app("1.0.0", "2.0.0")); !errors.Is(err, down) {
+	if _, err := texts(&fakeNotes{err: down}, app("1.0.0", "2.0.0")); !errors.Is(err, down) {
 		t.Errorf("err = %v, want %v", err, down)
 	}
-	_, err := Texts(context.Background(), &fakeNotes{}, target("web", "nginx", "1.0.0", "2.0.0"))
+	_, err := texts(&fakeNotes{}, target("web", "nginx", "1.0.0", "2.0.0"))
 	if err == nil || err.Error() != "no release notes source for nginx" {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func wantLimited(t *testing.T, err error) {
+	t.Helper()
+	var limited relnotes.RateLimitedError
+	if !errors.As(err, &limited) || limited.Host != "api.github.com" {
+		t.Errorf("err = %v, want the rate limit of api.github.com", err)
+	}
+}
+
+func TestTexts_LeavesARateLimitedHostAlone(t *testing.T) {
+	now := readTime
+	notes := &fakeNotes{releases: releases("v2.0.0"), err: relnotes.RateLimitedError{Host: "api.github.com", Until: now.Add(time.Hour)}}
+	b := NewBuilder(notes, OpenStore(filepath.Join(t.TempDir(), "n.yaml")), true, func() time.Time { return now })
+	_, err := b.Texts(context.Background(), app("1.0.0", "2.0.0"))
+	wantLimited(t, err)
+	notes.err = nil
+
+	_, err = b.Texts(context.Background(), app("1.0.0", "2.0.0"))
+	wantLimited(t, err)
+	if err := b.Build(context.Background(), []Target{app("1.0.0", "2.0.0")}); err != nil {
+		t.Fatal(err)
+	}
+	if len(notes.calls) != 1 {
+		t.Fatalf("calls = %v before the named time, want one", notes.calls)
+	}
+
+	now = now.Add(2 * time.Hour)
+	if _, err := b.Texts(context.Background(), app("1.0.0", "2.0.0")); err != nil || len(notes.calls) != 2 {
+		t.Errorf("after the named time: %v, calls = %v", err, notes.calls)
+	}
+}
+
+func TestTexts_HonoursALimitMetByABuild(t *testing.T) {
+	notes := &fakeNotes{err: relnotes.RateLimitedError{Host: "api.github.com"}}
+	b := NewBuilder(notes, OpenStore(filepath.Join(t.TempDir(), "n.yaml")), true, time.Now)
+	if err := b.Build(context.Background(), []Target{app("1.0.0", "2.0.0")}); err != nil {
+		t.Fatal(err)
+	}
+	notes.err = nil
+
+	_, err := b.Texts(context.Background(), app("1.0.0", "2.0.0"))
+	wantLimited(t, err)
+	if len(notes.calls) != 1 {
+		t.Fatalf("calls = %v, want only the build's", notes.calls)
+	}
+	// A wait without a time ends with the next build.
+	if err := b.Build(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Texts(context.Background(), app("1.0.0", "2.0.0")); err != nil || len(notes.calls) != 2 {
+		t.Errorf("after the next build: %v, calls = %v", err, notes.calls)
 	}
 }
 
@@ -651,4 +711,108 @@ func TestQueue_ReadAheadRetriesAStoredOfflineRecordThatWasReadBefore(t *testing.
 	r.start()
 	r.answer(modelReply{content: emptyAnswer})
 	<-r.idle
+}
+
+func TestQueue_RetrySurvivesAFailedFetch(t *testing.T) {
+	var down error
+	r := newQueueRig(t, func(c *QueueConfig) {
+		fetch := c.Notes
+		c.ReadAhead = false
+		c.Notes = func(ctx context.Context, rec Record) ([]Note, Facts, error) {
+			if down != nil {
+				return nil, Facts{}, down
+			}
+			return fetch(ctx, rec)
+		}
+	}).start()
+	<-r.idle
+	r.put(major("pg", "1.0.0"))
+	r.request("db", "pg")
+	r.answer(modelReply{err: llm.ErrOffline})
+	<-r.idle
+
+	down = errors.New("rate limited")
+	r.q.AfterBuild(r.store.All())
+	<-r.idle
+	down = nil
+	r.q.AfterBuild(r.store.All())
+	r.answer(modelReply{content: emptyAnswer})
+	<-r.idle
+
+	if calls, _ := r.model.count(); calls != 2 || r.get("db", "pg").State != StateNothing {
+		t.Errorf("calls = %d, state = %s, want 2 and nothing", calls, r.get("db", "pg").State)
+	}
+}
+
+func TestQueue_CancelDropsTheRetry(t *testing.T) {
+	r := newQueueRig(t, func(c *QueueConfig) { c.ReadAhead = false }).start()
+	<-r.idle
+	r.put(major("pg", "1.0.0"))
+	r.request("db", "pg")
+	r.answer(modelReply{err: llm.ErrOffline})
+	<-r.idle
+
+	r.q.Cancel("db", "pg")
+	r.q.AfterBuild(r.store.All())
+
+	if r.q.Cancel("db", "pg") {
+		t.Error("a cancelled update was queued again")
+	}
+}
+
+func TestQueue_ReadingKeepsAReleaseARebuildAdded(t *testing.T) {
+	for _, tc := range []struct {
+		answer string
+		state  State
+		read   bool
+	}{
+		{migrateAnswer, StateTodo, true},
+		{emptyAnswer, StateNotRead, false}, // no verdict about a release the model did not see
+	} {
+		r := newQueueRig(t, nil).start()
+		<-r.idle
+		rec := r.put(major("pg", "1.0.0"))
+		r.request("db", "pg")
+		<-r.model.entered
+		rebuilt := major("pg", "1.0.0")
+		rebuilt.BuiltAt = rec.BuiltAt.Add(time.Hour)
+		rebuilt.Releases = append([]ReleaseRef{{Tag: "8.0.0", URL: "https://github.com/o/r/releases/tag/8.0.0"}}, rebuilt.Releases...)
+		r.put(rebuilt)
+		r.model.answer <- modelReply{content: tc.answer}
+		<-r.idle
+
+		got := r.get("db", "pg")
+		if len(got.Releases) != 2 || got.State != tc.state || got.ReadAt.IsZero() == tc.read || !got.BuiltAt.Equal(rebuilt.BuiltAt) {
+			t.Fatalf("%s: record = %+v", tc.state, got)
+		}
+		if tc.read && (!got.Releases[0].Unseen || got.Releases[1].Unseen || !got.Releases[1].Read || len(got.Steps) != 1) {
+			t.Errorf("releases = %+v, steps = %+v", got.Releases, got.Steps)
+		}
+	}
+}
+
+func TestQueue_LogsAReadingWithoutTheQuote(t *testing.T) {
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(previous)
+	r := newQueueRig(t, nil).start()
+	<-r.idle
+	r.put(major("pg", "1.0.0"))
+
+	r.request("db", "pg")
+	r.answer(modelReply{content: `{"items":[` +
+		`{"kind":"before","text":"Run the migration.","quote":"you must run the database migration manually","fact":""},` +
+		`{"kind":"before","text":"Invented.","quote":"a passage that is nowhere in the notes","fact":""}]}`})
+	<-r.idle
+
+	const want = `level=INFO msg="update notes read" stack=db service=pg state=todo seconds=0 kept=1 dropped=1`
+	if !strings.Contains(log.String(), want) {
+		t.Errorf("log = %s, want %s", log.String(), want)
+	}
+	for _, private := range []string{"database migration", "nowhere in the notes"} {
+		if strings.Contains(log.String(), private) {
+			t.Errorf("log holds %q:\n%s", private, log.String())
+		}
+	}
 }

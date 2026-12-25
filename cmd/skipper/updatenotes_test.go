@@ -212,6 +212,7 @@ func TestBuildUpdateNotes_NilWithTheCheckOff(t *testing.T) {
 }
 
 type recordingBuilder struct {
+	noteBuilder
 	calls [][]updatenotes.Target
 	err   error
 }
@@ -472,7 +473,7 @@ func readerNotes(t *testing.T, url string) (*updateNotes, chan *updatenotes.Summ
 	t.Helper()
 	n := testUpdateNotes(t, map[string]map[string]string{"db": {"pg": "ghcr.io/o/r:16.4"}})
 	n.cfg.UpdateNotes = &config.UpdateNotes{URL: url, Model: "gemma"}
-	n.releases = fakeReleases{}
+	n.builder = updatenotes.NewBuilder(fakeReleases{}, n.store, false, time.Now)
 	if err := n.store.Put(updatenotes.Record{Stack: "db", Service: "pg", Image: "ghcr.io/o/r", Running: "16.4", Target: "17.0",
 		Level: "major", State: updatenotes.StateNotRead,
 		Releases: []updatenotes.ReleaseRef{{Tag: "17.0", URL: "https://github.com/o/r/releases/tag/17.0"}},
@@ -601,6 +602,21 @@ func TestAdapter_LLMClientSatisfiesChatter(t *testing.T) {
 	}
 }
 
+func TestAdapter_RefusesARedirectToAnotherHost(t *testing.T) {
+	other := newFakeModel(t, false)
+	redirecting := httptest.NewServer(http.RedirectHandler(other.URL+"/api/chat", http.StatusTemporaryRedirect))
+	t.Cleanup(redirecting.Close)
+
+	_, err := newChatter(redirecting.URL, "gemma", time.Minute).Chat(context.Background(), "s", "u", nil)
+
+	if !errors.Is(err, llm.ErrOffline) || !strings.Contains(err.Error(), "to another host") {
+		t.Errorf("err = %v, want the refused redirect", err)
+	}
+	if len(other.asked) != 0 {
+		t.Errorf("the other host got %d requests", len(other.asked))
+	}
+}
+
 func TestAdapter_TimeoutBoundsEachRequest(t *testing.T) {
 	model := newFakeModel(t, true)
 
@@ -614,7 +630,7 @@ func TestAdapter_TimeoutBoundsEachRequest(t *testing.T) {
 func TestWiring_ReadsAheadAfterACheck(t *testing.T) {
 	model := newFakeModel(t, false)
 	n, published := readerNotes(t, model.URL)
-	n.builder = &recordingBuilder{}
+	n.builder = &recordingBuilder{noteBuilder: n.builder} // an empty check would drop the record
 
 	n.afterCheck(context.Background(), &updatecheck.Snapshot{}, func() {})
 
