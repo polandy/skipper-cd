@@ -2241,6 +2241,13 @@ test('stackFactsHTML says what is missing instead of leaving a fact blank', () =
   assert.match(html, /Last deploy<\/div><div class="dp-fv">never</);
 });
 
+test('stackFactsHTML says a stopped stack has no containers, not that its health is unknown', () => {
+  const entry = { name: 'web' };
+  const health = { status: 'stopped', services: [] };
+  const html = r.stackFactsHTML(entry, health, factOf(entry, health), { repoBase: '', nowMs: 0 });
+  assert.match(html, /Health<\/div><div class="dp-fv">no containers</);
+});
+
 test('stackFactsHTML counts a resting on-demand service as healthy', () => {
   const entry = { name: 'web' };
   const health = {
@@ -2293,14 +2300,14 @@ describe('stackVerdictHTML', () => {
     const html = render(base, { health: down });
     assert.deepEqual(headings(html), ['What happened', 'What it costs', 'What to do']);
     assert.deepEqual(buttons(html), ['Open the logs']);
-    assert.match(html, /data-verdict-action="logs" data-clog-stack="web" data-clog-service=""/);
+    assert.match(html, /data-action="verdict-logs" data-clog-stack="web" data-clog-service=""/);
     assert.match(html, /data-testid="verdict-logs"/);
   });
 
   test('a held stack offers Retry once… with its message line', () => {
     const html = render({ ...base, last_status: 'rolled_back', held });
     assert.deepEqual(buttons(html), ['Retry once…']);
-    assert.match(html, /data-testid="retry-btn" data-retry-stack="web"/);
+    assert.match(html, /data-action="verdict-retry" data-testid="retry-btn" data-retry-stack="web"/);
     assert.match(html, /data-testid="retry-msg"/);
   });
 
@@ -2309,7 +2316,7 @@ describe('stackVerdictHTML', () => {
     assert.deepEqual(buttons(idle), ['Resume']);
     assert.match(
       idle,
-      /data-verdict-action="resume" data-stack="web" data-testid="verdict-resume"/,
+      /data-action="verdict-resume" data-stack="web" data-testid="verdict-resume"/,
     );
     const waiting = render(base, { autosyncOn: false, pending: { since: '1970-01-01T00:00:00Z' } });
     assert.deepEqual(buttons(waiting), ['Resume…']);

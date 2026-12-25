@@ -2695,6 +2695,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   notice with the time of its last answer.
 - **UBC25 — Upcoming.** With `api` open and `web`'s `up` held, a run over both
   turns the panel `waiting` (`Next in the deploy that is running now.`).
+- **UBC26 — Log stays open.** With the log opened from the head, **Open the
+  logs** leaves it open.
+- **UBC27 — Focus.** A health change that rewrites the verdict keeps the focus
+  on **Open the logs**.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3599,6 +3603,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC23** | Resume… asks first when a change waits, then deploys it | `ubc-stack-detail.spec.ts` |
 | **UBC24** | a peer panel says since when its host has not been reachable | `ubc-stack-detail.spec.ts` |
 | **UBC25** | the open panel follows the upcoming list of a running deploy | `ubc-stack-detail.spec.ts` |
+| **UBC26** | Open the logs keeps a log open that the head already opened | `ubc-stack-detail.spec.ts` |
+| **UBC27** | the focus stays on the verdict’s button when the panel is rebuilt | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

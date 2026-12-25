@@ -4,7 +4,7 @@ import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC25). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC27). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -543,6 +543,29 @@ test.describe('Maske BC: the verdict and the facts', () => {
       await verdict(p).getByRole('button', { name: 'Open the logs' }).click();
       await expect(page.locator('[data-testid="clog-panel"]')).toContainText('web');
       await expectNoSidewaysScroll(page);
+    });
+
+    test('UBC26: Open the logs keeps a log open that the head already opened', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      const head = p.locator('.dp-actions [data-testid="clog-btn"]');
+      await head.click();
+      await expect(head).toHaveClass(/\bon\b/);
+      await verdict(p).getByRole('button', { name: 'Open the logs' }).click();
+      await expect(head).toHaveClass(/\bon\b/);
+      await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(1);
+    });
+
+    test('UBC27: the focus stays on the verdict’s button when the panel is rebuilt', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      const button = verdict(p).locator('[data-testid="verdict-logs"]');
+      await button.focus();
+      skipper.setStackHealth('web', [{ ...UNHEALTHY[0], State: 'restarting' }]);
+      await expect(verdict(p)).toContainText('keeps restarting');
+      await expect(button).toBeFocused();
     });
   });
 
