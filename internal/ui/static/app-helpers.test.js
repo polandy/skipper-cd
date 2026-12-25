@@ -6018,3 +6018,101 @@ describe('needsView', () => {
     assert.equal(run('no_notes', true), null);
   });
 });
+
+describe('findResults', () => {
+  const row = (name, host, rank = 3, self = host === 'alpha', health) => ({
+    host,
+    self,
+    entry: { name },
+    input: { health },
+    state: { rank },
+  });
+  const names = (found) => found.stacks.map((r) => `${r.host}/${r.entry.name}`);
+  const dep = (stack, commit, ts) => ({ stack, host: 'alpha', commit, status: 'success', ts });
+
+  test('an empty or blank query finds nothing', () => {
+    for (const q of ['', '   ']) {
+      const found = h.findResults(
+        q,
+        [row('web', 'alpha')],
+        [dep('web', 'abcd1234', '2026-01-01T00:00:00Z')],
+      );
+      assert.deepEqual(found, { stacks: [], deploys: [], moreStacks: 0 });
+    }
+  });
+
+  test('a name hits the stack on both hosts, this host first', () => {
+    const rows = [row('web', 'beta'), row('web', 'alpha'), row('db', 'alpha')];
+    assert.deepEqual(names(h.findResults(' WEB ', rows, [])), ['alpha/web', 'beta/web']);
+  });
+
+  test('a host name hits every stack of that host', () => {
+    const rows = [row('web', 'alpha'), row('db', 'Beta'), row('api', 'Beta')];
+    assert.deepEqual(names(h.findResults('bet', rows, [])), ['Beta/api', 'Beta/db']);
+  });
+
+  test('a service or image of the health snapshot hits', () => {
+    const health = { services: [{ name: 'server', image: 'jellyfin:10.9' }] };
+    const rows = [row('media', 'alpha', 3, true, health), row('web', 'alpha')];
+    assert.deepEqual(names(h.findResults('jellyfin', rows, [])), ['alpha/media']);
+  });
+
+  test('eight stacks at most, the rest counted', () => {
+    const rows = Array.from({ length: 11 }, (_, i) =>
+      row(`svc-${String(i).padStart(2, '0')}`, 'alpha'),
+    );
+    const found = h.findResults('svc', rows, []);
+    assert.equal(found.stacks.length, 8);
+    assert.equal(found.stacks[7].entry.name, 'svc-07');
+    assert.equal(found.moreStacks, 3);
+    assert.equal(h.findResults('svc', rows.slice(0, 8), []).moreStacks, 0);
+  });
+
+  test('the state rank orders before the name', () => {
+    const rows = [
+      row('a-fine', 'alpha', 3),
+      row('z-broken', 'alpha', 0),
+      row('b-waiting', 'alpha', 1),
+    ];
+    assert.deepEqual(names(h.findResults('-', rows, [])), [
+      'alpha/z-broken',
+      'alpha/b-waiting',
+      'alpha/a-fine',
+    ]);
+  });
+
+  test('a commit needs 4 hex characters and matches as a prefix', () => {
+    const deploys = [
+      dep('web', 'abcd1234ef', '2026-01-01T00:00:00Z'),
+      dep('db', '', '2026-01-02T00:00:00Z'),
+    ];
+    const stacks = (q) => h.findResults(q, [], deploys).deploys.map((d) => d.stack);
+    assert.deepEqual(stacks('abcd'), ['web']);
+    assert.deepEqual(stacks(' ABCD12 '), ['web']);
+    assert.deepEqual(stacks('abc'), []);
+    assert.deepEqual(stacks('bcd1'), []);
+    assert.deepEqual(stacks('abcx'), []);
+    assert.deepEqual(stacks('a'.repeat(65)), []);
+  });
+
+  test('eight deploys at most, newest first', () => {
+    const deploys = Array.from({ length: 10 }, (_, i) =>
+      dep(`s${i}`, 'feed0000', `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00Z`),
+    );
+    const found = h.findResults('feed', [], deploys).deploys;
+    assert.deepEqual(
+      found.map((d) => d.stack),
+      ['s9', 's8', 's7', 's6', 's5', 's4', 's3', 's2'],
+    );
+  });
+
+  test('a query that is part of a name and hex finds both', () => {
+    const found = h.findResults(
+      'cafe',
+      [row('cafe-api', 'alpha')],
+      [dep('web', 'cafe0123', '2026-01-01T00:00:00Z')],
+    );
+    assert.deepEqual(names(found), ['alpha/cafe-api']);
+    assert.equal(found.deploys[0].stack, 'web');
+  });
+});

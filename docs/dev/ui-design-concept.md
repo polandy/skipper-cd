@@ -437,6 +437,7 @@ classes that fold into the component (target state, by slice).
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
 | K19 | Confirm dialog `.confirm` (`<dialog>`) | asks before an action that changes something: title, what will happen, Cancel and the primary confirm button | centred; bottom sheet ≤ 700 | `app-chrome.js` `confirm()`, `index.html` | – |
 | K20 | Toast `.toast` | the answer to the reader's own action; only a harmless action gets **Undo** instead of a question (pausing one stack). Undo restores what was there, so it may deploy a change that arrived meanwhile without asking; any other action that deploys asks first with K19 | text, optional one action (`.btn` `data-size="sm"`), Dismiss; one at a time, floating at the bottom, goes after 8 s; `role="status"` | `app-chrome.js` `toast()`, `index.html` | – |
+| K21 | Find dialog `.find` (`<dialog>`) | finds a stack on any host or a deploy by commit id and leads there; result buttons (`.btn` `data-variant="ghost"`) under `.eyebrow` section heads | hint, loading, none, results; fixed height, full screen ≤ 700 | `app-chrome.js`, `app-render.js` `findResultsHTML`, `index.html` | – |
 
 Unchanged and existing: the log panel (`.log-line`), the container-log toolbar
 (`.clog-*`), the health panel/fold (`.hp-*`), the audit panel (`.ap-*`/`.ar-*`),
@@ -910,8 +911,8 @@ exists or tempts.
 
 ### P4 · Search, filter, toggle
 
-- **Do**: the app has exactly three input kinds: the search field (header; on
-  Stacks always shown above the list), the filter field (drawer), the toggle.
+- **Do**: the app has exactly three input kinds: the search field (in the Find
+  dialog, and always shown above the lists of Stacks and Activity), the filter field (drawer), the toggle.
   A sort order is a labelled native select beside its search field. Placeholders "Search …" / "Filter …", Esc
   clears, zero hits → the filtered empty state. An active filter is always
   visible (an `aria-pressed` or `aria-checked` chip, or a count in the field),
@@ -976,7 +977,7 @@ exists or tempts.
   edge below it, one node either way. The active tab has a top bar and
   `aria-current="page"`. A count on a tab says how many stacks need the reader,
   sits over the icon's corner and moves nothing. Fixed header order: brand ·
-  tabs · deploy status · attention · update · search · options · hosts ·
+  tabs · deploy status · attention · update · Find · options · hosts ·
   autosync · theme · connection. Deep links only in Stacks
   (`#stacks/[host/]stack[?tab=]`) — stacks are stable names, deploy IDs age out
   of the history.

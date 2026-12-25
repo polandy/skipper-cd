@@ -208,9 +208,9 @@ test("UAV5: the chip combines with the name query, and Esc clears both", async (
   await expect(filterWrap(page)).toBeVisible();
 });
 
-// UAV6 — the chip stands on its own: the field focused by the search trigger, the chip toggled by
+// UAV6 — the chip stands on its own: the search field focused, the chip toggled by
 // hand, with the badge tracking the same state.
-test("UAV6: the chip works from the search trigger, and the badge follows its state", async ({
+test("UAV6: the chip works beside a focused search field, and the badge follows its state", async ({
   page,
   skipper,
 }) => {
@@ -219,8 +219,7 @@ test("UAV6: the chip works from the search trigger, and the badge follows its st
     .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
     .click();
   await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
-  await page.locator('[data-testid="stack-search-btn"]').click();
-  await expect(page.locator('[data-testid="roster-filter"]')).toBeFocused();
+  await page.locator('[data-testid="roster-filter"]').click();
   await expect(chip(page)).toHaveAttribute("aria-checked", "false");
   await expect(rows(page)).toHaveCount(3); // nothing narrowed yet
 

@@ -64,7 +64,6 @@ test("UBD3: a name filter that hides the rows takes the fold line with them", as
   await deployTags(page, skipper, ["1.26", "1.27", "1.28"]);
   await expect(fold(page)).toHaveCount(1);
 
-  await page.locator('[data-testid="stack-search-btn"]').click();
   await page.locator('[data-testid="deploy-filter"]').fill("nomatch");
   await expect(page.locator('[data-testid="deploy-filter-empty"]')).toBeVisible();
   await expect(fold(page)).toHaveCount(0);

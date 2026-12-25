@@ -84,22 +84,16 @@
       <span class="ub-icon" aria-hidden="true">&#8673;</span>
       <span class="ub-count" id="update-badge-count" data-testid="update-badge-count"></span>
     </button>
-    <span class="ht-cap ht-cap-search">
-    <button class="stack-search-btn" id="stack-search-btn" data-testid="stack-search-btn" type="button" title="Search stacks" aria-label="Search stacks" aria-expanded="false">
+    <button class="stack-search-btn" id="stack-search-btn" data-testid="stack-search-btn" type="button" title="Find" aria-label="Find" aria-haspopup="dialog">
       <svg class="ss-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="ss-word">Find</span>
     </button>
-      <span class="ht-lbl" aria-hidden="true">Search</span>
-    </span>
     <div class="view-switch" id="view-switch">
       <button class="view-options-btn" id="view-options-btn" data-testid="view-options-btn" type="button" title="View options" aria-label="View options" aria-haspopup="true" aria-expanded="false">
         <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2" stroke="currentColor" stroke-width="2"/></svg>
       </button>
       <div class="view-options" id="view-options" data-testid="view-options" role="menu" aria-label="View options">
         <div class="vo-group" data-view="deploys">
-          <button class="filter-toggle vo-search" id="deploy-search-open" data-testid="deploy-search" type="button" title="Search stacks">
-            <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <span>Search stacks</span>
-          </button>
           <button class="filter-toggle" id="time-mode" data-testid="time-mode" title="Switch to absolute time">
             <div class="toggle-track"><div class="toggle-thumb"></div></div>
             <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -117,10 +111,6 @@
           </button>
         </div>
         <div class="vo-group" data-view="stacks">
-          <button class="filter-toggle vo-search" id="roster-search-open" data-testid="roster-search" type="button" title="Search stacks">
-            <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <span>Search stacks</span>
-          </button>
           <button class="filter-toggle" id="roster-time-mode" data-testid="roster-time-mode" title="Switch to absolute time">
             <div class="toggle-track"><div class="toggle-thumb"></div></div>
             <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -423,6 +413,20 @@
       <button type="button" class="btn" data-variant="secondary" id="confirm-cancel" data-testid="confirm-cancel"><span class="btn-lbl">Cancel</span></button>
       <button type="button" class="btn" data-variant="primary" id="confirm-ok" data-testid="confirm-ok"><span class="btn-lbl"></span></button>
     </div>
+  </div>
+</dialog>
+
+<dialog class="find" id="find-dialog" data-testid="find-dialog" aria-labelledby="find-title">
+  <div class="find-box">
+    <div class="find-head">
+      <h2 id="find-title">Find a stack or a commit</h2>
+      <button type="button" class="btn dismiss" id="find-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="stack-filter-wrap">
+      <svg class="fi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input class="stack-filter" id="find-input" data-testid="find-input" type="text" placeholder="Stack name or commit id" autocomplete="off" spellcheck="false" aria-label="Stack name or commit id">
+    </div>
+    <div class="find-results" id="find-results"></div>
   </div>
 </dialog>
 

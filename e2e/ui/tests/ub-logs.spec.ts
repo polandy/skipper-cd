@@ -280,8 +280,7 @@ test.describe('UB8: Logs view panel controls (no popover)', () => {
     await openLogsView(page);
 
     const panel = page.locator('[data-testid="logs-panel"]');
-    // Above the mobile breakpoint the header magnifier is the search entry point (Maske AB), so the panel keeps only wrap/auto-scroll/fullscreen.
-    const searchBtn = page.locator('[data-testid="stack-search-btn"]');
+    const searchBtn = page.locator('[data-testid="log-search"]');
     const wrapBtn = page.locator('[data-testid="log-wrap"]');
     const fsBtn = page.locator('[data-testid="log-fs"]');
     const filterWrap = page.locator('[data-testid="log-filter-wrap"]');
@@ -295,12 +294,12 @@ test.describe('UB8: Logs view panel controls (no popover)', () => {
     await page.keyboard.type('deploy', { delay: 25 });
     await expect(filterWrap).toHaveClass(/revealed/);
     await expect(filterInput).toHaveValue('deploy');
-    await expect(searchBtn).toHaveClass(/\bactive\b/);
+    await expect(searchBtn).toHaveAttribute('aria-pressed', 'true');
 
     await searchBtn.click();
     await expect(filterWrap).not.toHaveClass(/revealed/);
     await expect(filterInput).toHaveValue('');
-    await expect(searchBtn).not.toHaveClass(/\bactive\b/);
+    await expect(searchBtn).toHaveAttribute('aria-pressed', 'false');
 
     await searchBtn.click();
     await expect(filterWrap).toHaveClass(/revealed/);

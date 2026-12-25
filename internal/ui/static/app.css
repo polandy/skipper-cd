@@ -1873,8 +1873,6 @@
   .view-options .filter-toggle .tg-ico { display: block; width: 16px; height: 16px; order: 0; }
   .view-options .filter-toggle span { display: inline; margin-right: auto; order: 1; white-space: nowrap; }
   .view-options .filter-toggle .toggle-track { display: block; order: 2; }
-  /* Mobile-only entry point (desktop uses type-to-search); shown via the responsive media query. */
-  .view-options .vo-search { display: none; }
   /* Palette choice (ui_theme_switcher): one row per palette, a dot marks the active one. */
   .view-options .vo-palette { display: none; margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
   html[data-theme-switcher="on"] .view-options .vo-palette { display: block; }
@@ -1892,21 +1890,23 @@
   /* Mobile-only light/dark row: the header toggle is dropped there (below). */
   .view-options .vo-theme { display: none; }
 
-  /* Always-visible search trigger (T3.11); hidden on Logs (in-panel search) and on mobile (the view-options popover carries it). */
+  /* Find: the header's way to a stack or a commit; icon alone on phones. */
   .stack-search-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: var(--sp-2);
     background: none;
     border: none;
     padding: var(--sp-2);
     border-radius: var(--r-chip);
     cursor: pointer;
+    font: inherit;
+    font-size: var(--fs-sm);
     color: var(--text-muted);
     transition: color var(--dur-base), background var(--dur-base);
   }
   .stack-search-btn:hover { color: var(--text-secondary); }
-  .stack-search-btn.active { color: var(--accent-text); }
   .stack-search-btn .ss-ico { display: block; width: 18px; height: 18px; }
 
   /* Icon-only; muted unless a real signal: queued = paused, accent = drawer open. */
@@ -2127,15 +2127,13 @@
   .stack-filter-clear:hover { color: var(--text-primary); }
   .stack-filter-wrap.has-value .stack-filter-clear { display: block; }
 
-  /* Deploys filter: hidden until the user types (type-to-search), then folds down above the table. */
-  .deploy-filter { max-height: 0; opacity: 0; margin: 0 var(--sp-1); overflow: hidden;
-    transition: max-height var(--dur-slow) ease, opacity var(--dur-base) ease, margin-bottom var(--dur-slow) ease; }
-  .deploy-filter.revealed { max-height: 48px; opacity: 1; margin-bottom: var(--sp-4); }
+  /* Deploys filter: always above the table; typing anywhere in the view lands in it. */
+  .deploy-filter { margin-bottom: var(--sp-4); }
   .deploy-filter .stack-filter { padding-right: calc(var(--sp-8) * 2); }
 
   /* Status filter (UI_SPEC.md): reuses the log quick-filter chip family; an active chip carries its own status hue so a narrowed log doesn't read as broken. */
   .status-filter { display: none; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 var(--sp-1) var(--sp-4); }
-  #deploy-filter-wrap.revealed + .status-filter:not(:empty) { display: flex; }
+  #deploy-filter-wrap + .status-filter:not(:empty) { display: flex; }
   #roster-chips:not(:empty) { display: flex; }
   .clog-chip[data-chip] .sc-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
   .clog-chip.active[data-chip] { color: var(--text); }
@@ -2348,12 +2346,6 @@
   .clog-quick .clog-live { margin-left: 0; }
   /* The count pushes this cluster to the far end; tools stay together when the row wraps. */
   .clog-tools { display: inline-flex; align-items: center; gap: var(--sp-1); }
-  /* One magnifier per viewport: the header trigger (T3.11) covers desktop; below the mobile breakpoint the header glyph is hidden and Logs has no popover, so this tool stays. */
-  @media (min-width: 701px) {
-    #log-search-open { display: none; }
-    /* ...except in fullscreen, where the header magnifier is covered. */
-    #log-view.clog-fullscreen #log-search-open { display: inline-flex; }
-  }
   .clog-quick-lbl { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted); margin-right: var(--sp-1); }
   .clog-quick-sep { width: 1px; height: 14px; background: var(--border-lit); margin: 0 var(--sp-1); }
   /* An active severity chip carries its severity hue so a narrowed pane doesn't look broken. */
@@ -2398,7 +2390,6 @@
   #now-view { display: none; max-width: 720px; margin: 0 auto; }
   body.view-now #now-view { display: flex; flex-direction: column; gap: var(--sp-5); }
   body.view-now #deploy-table, body.view-now #empty-state, body.view-now #loading-state { display: none !important; }
-  body.view-now .stack-search-btn { display: none; }
   .now-headline { font-size: var(--fs-xl); line-height: var(--lh-tight); }
   .now-headline[data-tone="ok"] { color: var(--success-text); }
   .now-headline[data-tone="bad"] { color: var(--danger-text); }
@@ -2658,6 +2649,31 @@
     }
     .confirm-box { padding: var(--sp-6) calc(var(--sp-6) + var(--safe-right)) calc(var(--sp-6) + var(--safe-bottom)) calc(var(--sp-6) + var(--safe-left)); }
     .confirm-actions > .btn { flex: 1; justify-content: center; min-height: 44px; }
+  }
+
+  /* Find dialog: a fixed height, so results never resize or move it. */
+  .find {
+    margin: var(--sp-8) auto auto; width: 560px; max-width: calc(100% - 2 * var(--sp-6));
+    height: min(480px, calc(100% - 2 * var(--sp-8))); color: var(--text-primary); background: var(--bg-base);
+    border: 1px solid var(--border-lit); border-radius: var(--r-sheet); box-shadow: var(--shadow-3); overflow: hidden;
+  }
+  .find::backdrop { background: color-mix(in srgb, var(--crust) 50%, transparent); }
+  .find-box { display: flex; flex-direction: column; gap: var(--sp-5); height: 100%; padding: var(--sp-6); }
+  .find-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+  .find h2 { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-tight); }
+  .find .stack-filter-wrap { margin: 0; flex: none; }
+  .find .stack-filter { width: 100%; }
+  .find-results { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
+  .find-results section { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-5); }
+  .find-results .btn[data-find] {
+    display: flex; flex-wrap: wrap; flex: none; align-items: center; justify-content: flex-start;
+    gap: var(--sp-4); width: 100%; min-height: 44px; text-align: left; white-space: normal;
+  }
+  .find-name { flex: 1 1 auto; min-width: 0; }
+  .find-time, .find-sha { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
+  @media (max-width: 700px) {
+    .find { margin: 0; width: 100%; height: 100%; max-width: 100%; max-height: 100%; border: 0; border-radius: 0; }
+    .find-box { padding: calc(var(--sp-6) + var(--safe-top)) calc(var(--sp-6) + var(--safe-right)) calc(var(--sp-6) + var(--safe-bottom)) calc(var(--sp-6) + var(--safe-left)); }
   }
 
   .btn[data-hook-active] { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent);
@@ -2939,7 +2955,7 @@
     html:not(.header-tour-seen) .view-toggle button { padding: var(--sp-2) var(--sp-3); }
     html:not(.header-tour-seen) .status-area { gap: var(--sp-4); }
   }
-  @media (min-width: 1000px) and (max-width: 1049px) {
+  @media (min-width: 1000px) and (max-width: 1079px) {
     html:not(.header-tour-seen) .brand-text { display: none; }
   }
   @media (min-width: 701px) and (max-width: 767px) {
@@ -2992,13 +3008,11 @@
 
     .event-list-header { display: none; }
 
-    /* Touch has no type-to-search, so the view-options popover carries a "Search" entry (hidden on desktop). */
-    .view-options .vo-search { display: flex; }
     .view-options .vo-theme { display: flex; }
     /* The header drops the theme toggle here, so Now needs the popover for it. */
     body.view-now .view-options-btn { display: flex; }
-    /* The header magnifier is desktop-only; mobile uses the popover row above (T3.11). */
-    .stack-search-btn { display: none; }
+    .stack-search-btn { min-width: 32px; min-height: 32px; }
+    .ss-word { display: none; }
 
     .event-row {
       grid-template-columns: minmax(0, 1fr) auto;

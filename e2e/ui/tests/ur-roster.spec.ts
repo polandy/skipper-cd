@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 test.use({ seedParkedOpen: true });
 
 // Maske R: Stacks roster view (docs/dev/stack-roster-spec.md, docs/dev/ui-design-concept.md). See docs/dev/e2e-tests.md §4.19.
-// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search incl. mobile (UR3/UR4), shared time mode (UR5), the state chips (UR8-UR13, UR24), the always-shown search, sort and fit (UR14-UR23), focus across a rebuild (UR25). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
+// The third top-level view: the full stack set (stack discovery, ADR-0034) as an aligned table (UR1), detail panel tabs (UR2; Maske BC, §4.56), search (UR3), shared time mode (UR5), the state chips (UR8-UR13, UR24), the always-shown search, sort and fit (UR14-UR23), focus across a rebuild (UR25). "Never deployed" is unit-tested in internal/roster. Behaviour-only (no snapshot).
 
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const optionsBtn = (page: Page) => page.locator('[data-testid="view-options-btn"]');
@@ -17,7 +17,6 @@ const emptyNote = (page: Page) => page.locator('[data-testid="roster-filter-empt
 const chips = (page: Page) => page.locator('[data-testid="roster-chips"] [role="radio"]');
 const chip = (page: Page, id: string) => page.locator(`[data-testid="roster-chips"] [data-chip="${id}"]`);
 const countLine = (page: Page) => page.locator('[data-testid="roster-filter-count"]');
-const searchRow = (page: Page) => page.locator('[data-testid="roster-search"]');
 
 test.use({
   startOptions: {
@@ -131,29 +130,6 @@ test('UR3: typing filters the roster and shows the empty note on no match', asyn
   await page.keyboard.press('Escape');
   await expect(input(page)).not.toBeFocused();
   await expect(input(page)).toBeVisible();
-});
-
-// UR4 — mobile: the stacks view-options popover carries a desktop-hidden "Search stacks" row.
-test('UR4: the mobile popover "Search stacks" row focuses the search field', async ({ page, skipper }) => {
-  await page.goto(`${skipper.baseURL}/`);
-  await stacksBtn(page).click();
-  await expect(rows(page)).toHaveCount(3);
-
-  await expect(searchRow(page)).toBeHidden();
-
-  await page.setViewportSize({ width: 390, height: 800 });
-  await optionsBtn(page).click();
-  await expect(page.locator('[data-testid="view-options"]')).toHaveClass(/\bopen\b/);
-  await expect(searchRow(page)).toBeVisible();
-  await searchRow(page).click();
-  await expect(page.locator('[data-testid="view-options"]')).not.toHaveClass(/\bopen\b/);
-  await expect(wrap(page)).toBeVisible();
-  await expect(input(page)).toBeFocused();
-
-  await page.keyboard.type('wip');
-  await expect(row(page, 'wip')).toBeVisible();
-  await expect(row(page, 'api')).toBeHidden();
-  await expect(row(page, 'web')).toBeHidden();
 });
 
 // UR5 — the shared time-mode toggle switches roster times from relative to absolute.
@@ -291,7 +267,6 @@ test.describe('state chips with one unhealthy stack', () => {
   test('UR10: a chip without match offers Show all stacks', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);
     await chip(page, 'ok').click();
-    await page.locator('[data-testid="stack-search-btn"]').click();
     await input(page).fill('api');
     await expect(visibleRows(page)).toHaveCount(0);
     await expect(emptyNote(page).locator('.empty-main')).toHaveText('No stack matches.');

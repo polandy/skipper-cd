@@ -483,7 +483,7 @@ App.deploys = (function () {
     });
   }
 
-  // Type-to-search by stack name: no header control, the bar folds down on the first keystroke.
+  // Type-to-search by stack name or commit id; the bar is always shown.
   const deployFilterWrap = document.getElementById('deploy-filter-wrap');
   const deployFilter = document.getElementById('deploy-filter');
   const deployFilterClear = document.getElementById('deploy-filter-clear');
@@ -547,31 +547,44 @@ App.deploys = (function () {
     if (deployFilterWrap.classList.contains('has-value') || deployStatusFilter.length > 0) {
       applyDeployFilter();
     } else {
-      if (deployFilterWrap.classList.contains('revealed')) renderDeployStatusChips();
+      renderDeployStatusChips();
       scheduleRefold();
     }
+    App.chrome.refreshFind(); // an open dialog lists what the event brought
   }
 
-  function revealDeployFilter(on) {
-    deployFilterWrap.classList.toggle('revealed', on);
-    if (on) renderDeployStatusChips();
-    App.chrome.syncStackSearchBtn();
-  }
-
-  function clearDeployFilter(hide) {
+  function clearDeployFilter() {
     deployFilter.value = '';
     deployStatusFilter = []; // Esc/clear drops the chips with the query
     applyDeployFilter();
-    if (hide) {
-      revealDeployFilter(false);
-      deployFilter.blur();
-    }
+  }
+
+  // The rendered deploys of this host and its peers, as Find reads them.
+  function loadedDeploys() {
+    return Array.from(tbody.querySelectorAll('[data-testid="deploy-row"]'), function (row) {
+      const time = row.querySelector('.cell-time');
+      return {
+        row: row,
+        stack: row.dataset.stack,
+        host: row.classList.contains('peer-row') ? row.dataset.host : '',
+        commit: row.dataset.commit || '',
+        status: row.dataset.status,
+        ts: (time && time.dataset.ts) || '',
+      };
+    });
+  }
+
+  // Find's landing: the short commit in the field, nothing else hiding the chosen row.
+  function showCommit(hit) {
+    deployFilter.value = hit.commit.slice(0, 7);
+    deployStatusFilter = [];
+    applyDeployFilter();
+    if (hit.row.classList.contains('host-hidden')) App.hosts.showAllHosts();
   }
 
   function presetDeployStatusFilter(statuses) {
     deployFilter.value = '';
     deployStatusFilter = statuses.slice();
-    revealDeployFilter(true);
     applyDeployFilter();
   }
 
@@ -596,13 +609,6 @@ App.deploys = (function () {
       if (!S.queueByStack[stack]) removeQueuedRow(stack);
     });
     refreshPendingCauses();
-  }
-  function filterRevealed() {
-    return deployFilterWrap.classList.contains('revealed');
-  }
-  function openFilter() {
-    revealDeployFilter(true);
-    deployFilter.focus();
   }
   function incidentPresetIsActive(statuses) {
     return incidentPresetActive(deployStatusFilter, deployFilter.value, statuses);
@@ -672,40 +678,21 @@ App.deploys = (function () {
     deployFilter.addEventListener('input', applyDeployFilter);
 
     deployFilter.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        if (deployFilter.value || deployStatusFilter.length > 0)
-          clearDeployFilter(false); // first Esc clears query and chips together
-        else {
-          revealDeployFilter(false);
-          deployFilter.blur();
-        } // second Esc folds away
-      }
-    });
-
-    deployFilter.addEventListener('blur', function (e) {
-      // A chip click blurs the input first; folding here would take the chip with it.
-      if (e.relatedTarget && deployStatusFilterEl.contains(e.relatedTarget)) return;
-      // Folding with chips active would leave rows hidden by an off-screen filter.
-      if (!deployFilter.value && deployStatusFilter.length === 0) revealDeployFilter(false);
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      // First Esc clears query and chips together, the second leaves the field.
+      if (deployFilter.value || deployStatusFilter.length > 0) clearDeployFilter();
+      else deployFilter.blur();
     });
 
     deployFilterEmpty.addEventListener('click', function (e) {
       if (!e.target.closest('[data-empty-action]')) return;
-      clearDeployFilter(false);
+      clearDeployFilter();
       deployFilter.focus();
     });
 
     deployFilterClear.addEventListener('click', function () {
-      clearDeployFilter(false);
-      deployFilter.focus();
-    });
-
-    // Mobile entry: the "Search stacks" row reveals and focuses the filter; hidden on desktop.
-    // setViewOptions is hoisted from further down this scope; keep it a function declaration.
-    document.getElementById('deploy-search-open').addEventListener('click', function () {
-      App.chrome.setViewOptions(false);
-      revealDeployFilter(true);
+      clearDeployFilter();
       deployFilter.focus();
     });
 
@@ -721,11 +708,10 @@ App.deploys = (function () {
         return;
       if (App.chrome.activeView() !== 'deploys' || !hasRows) return;
       if (e.key === 'Escape') {
-        if (deployFilterWrap.classList.contains('revealed')) clearDeployFilter(true);
+        clearDeployFilter();
         return;
       }
       if (e.key.length === 1 && e.key !== ' ') {
-        revealDeployFilter(true);
         deployFilter.focus();
         deployFilter.value += e.key; // focus mid-keydown doesn't reliably route the char
         applyDeployFilter();
@@ -975,8 +961,8 @@ App.deploys = (function () {
     scheduleRefold,
     clearDeployFilter,
     presetDeployStatusFilter,
-    filterRevealed,
-    openFilter,
+    loadedDeploys,
+    showCommit,
     incidentPresetIsActive,
     init,
   };

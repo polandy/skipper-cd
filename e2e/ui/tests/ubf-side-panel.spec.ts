@@ -123,7 +123,6 @@ test.describe('Maske BF: the detail panel beside the list', () => {
     await rosterRow(page, 'api').click();
     await expect(panel(page, 'api')).toBeVisible();
 
-    await page.locator('[data-testid="stack-search-btn"]').click();
     await page.locator('[data-testid="roster-filter"]').fill('web');
     await expect(panel(page, 'api')).toBeHidden();
 

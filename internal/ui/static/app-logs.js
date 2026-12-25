@@ -3,10 +3,6 @@
 // Loads before the stream: App.chrome, App.panels and App.stream are read at call time; init()/initControls() order keeps listener registration order.
 App.logs = (function () {
   // Hooks into the Logs panel's wiring set up further down; declared first so no earlier call hits them uninitialised.
-  let logSearchIsOpen = function () {
-    return false;
-  };
-  let logSearchToggle = function () {};
   let logSearchApply = function () {};
   let logSearchClear = function () {};
   // A view switch calls this: fullscreen is a viewport-filling overlay that would cover whichever view the viewer moved to.
@@ -615,7 +611,6 @@ App.logs = (function () {
     function revealLogFilter(on) {
       wrap.classList.toggle('revealed', on);
       searchBtn.setAttribute('aria-pressed', String(on));
-      App.chrome.syncStackSearchBtn(); // the header magnifier opens this same bar
     }
     function clearLogFilter(hide) {
       input.value = '';
@@ -645,7 +640,7 @@ App.logs = (function () {
     input.addEventListener('blur', function () {
       if (!input.value) revealLogFilter(false);
     });
-    // Clicking again closes it and clears the query; the header magnifier drives the same toggle.
+    // Clicking again closes it and clears the query.
     function toggleLogSearch() {
       if (wrap.classList.contains('revealed')) {
         clearLogFilter(true);
@@ -654,10 +649,6 @@ App.logs = (function () {
       revealLogFilter(true);
       input.focus();
     }
-    logSearchToggle = toggleLogSearch;
-    logSearchIsOpen = function () {
-      return wrap.classList.contains('revealed');
-    };
     searchBtn.addEventListener('click', toggleLogSearch);
 
     wrapBtn.addEventListener('click', function () {
@@ -718,12 +709,6 @@ App.logs = (function () {
     renderLogQuickChips,
     applyFollow,
     // Bound by initControls, so wrapped rather than captured at return.
-    logSearchIsOpen: function () {
-      return logSearchIsOpen();
-    },
-    logSearchToggle: function () {
-      logSearchToggle();
-    },
     exitLogFullscreen: function () {
       exitLogFullscreen();
     },

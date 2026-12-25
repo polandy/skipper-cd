@@ -408,7 +408,6 @@ test.describe('on a phone', () => {
     await expect(view(page)).toBeVisible();
 
     await page.getByTestId('view-options-btn').click();
-    await expect(page.getByTestId('deploy-search')).toBeHidden();
     await page.getByTestId('deploy-theme-toggle').click();
 
     await expect(page.locator('html')).toHaveClass(/\blight\b/);
@@ -493,11 +492,11 @@ test.describe('every header control lit', () => {
       await lightHeader(page, skipper);
       await expect(page.getByTestId('header-tour')).toBeVisible();
       const name = page.getByTestId('brand-name');
-      for (const width of [1001, 1049]) {
+      for (const width of [1001, 1079]) {
         await page.setViewportSize({ width, height: 800 });
         await expect(name, `wordmark at ${width}`).toBeHidden();
       }
-      for (const width of [1050, 1101, 1200]) {
+      for (const width of [1080, 1101, 1200]) {
         await page.setViewportSize({ width, height: 800 });
         await expect(name, `wordmark at ${width}`).toBeVisible();
         const clipped = () => name.evaluate((e) => e.scrollWidth - e.clientWidth);

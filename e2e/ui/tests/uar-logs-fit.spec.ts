@@ -67,7 +67,7 @@ test.describe('Maske AR: the Logs view fits the display', () => {
     });
   });
 
-  // UAR2 — phone, where the chrome row wraps; search is the in-panel tool (no header magnifier or view-options popover).
+  // UAR2 — phone, where the chrome row wraps; search is the in-panel tool; the header's Find stays.
   test.describe('UAR2: phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
@@ -75,12 +75,12 @@ test.describe('Maske AR: the Logs view fits the display', () => {
       await deployWideDiff(page, skipper);
       await expectColumnFitsViewport(page);
 
-      await expect(page.locator('[data-testid="stack-search-btn"]')).toBeHidden();
+      await expect(page.locator('[data-testid="stack-search-btn"]')).toBeVisible();
       await expect(quickBar(page).locator('[data-testid="log-search"]')).toBeVisible();
     });
   });
 
-  // UAR3 — chrome is one row: no title bar, the filter row carries live + tools; above mobile the header magnifier owns search.
+  // UAR3 — chrome is one row: no title bar, the filter row carries live + tools; the log search tool is among them at every width.
   test.describe('UAR3: one chrome row', () => {
     test.use({ viewport: { width: 744, height: 1133 } });
 
@@ -95,9 +95,7 @@ test.describe('Maske AR: the Logs view fits the display', () => {
       for (const id of ['logs-live', 'log-wrap', 'follow-logs', 'log-fs']) {
         await expect(quickBar(page).locator(`[data-testid="${id}"]`)).toBeVisible();
       }
-      // The header magnifier owns search at this width (Maske AB).
-      await expect(page.locator('[data-testid="stack-search-btn"]')).toBeVisible();
-      await expect(quickBar(page).locator('[data-testid="log-search"]')).toBeHidden();
+      await expect(quickBar(page).locator('[data-testid="log-search"]')).toBeVisible();
 
       await page.locator('[data-testid="logs-live"]').click();
       await expect(page.locator('[data-testid="logs-live"]')).toHaveClass(/paused/);
@@ -133,7 +131,7 @@ test.describe('Maske AR: the Logs view fits the display', () => {
       const box = await logView(page).boundingBox();
       const vp = page.viewportSize()!;
       expect(box).toMatchObject({ x: 0, y: 0, width: vp.width, height: vp.height });
-      // The header magnifier is covered, so the panel's own search tool returns.
+      // The panel's own search tool stays in reach.
       await expect(quickBar(page).locator('[data-testid="log-search"]')).toBeVisible();
 
       await page.keyboard.press('Escape');
