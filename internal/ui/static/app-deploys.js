@@ -733,8 +733,10 @@ App.deploys = (function () {
   }
 
   function showInStacks(stack, host, tab) {
-    App.chrome.jumpToStack(DETAIL_VIEW.stacks, stack, host);
-    App.roster.showDetail(stack, host, tab);
+    detail.leave(VIEW, function () {
+      App.chrome.jumpToStack(DETAIL_VIEW.stacks, stack, host);
+      App.roster.showDetail(stack, host, tab);
+    });
   }
 
   function eventFor(row) {

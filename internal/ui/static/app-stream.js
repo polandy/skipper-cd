@@ -354,6 +354,7 @@ App.stream = (function () {
   hosts.init();
   logs.init();
   App.now.init();
+  App.detail.init();
   stream.init();
   logs.renderLogQuickChips(); // paint the persisted filter before the first lines land
   roster.followDeepLink();

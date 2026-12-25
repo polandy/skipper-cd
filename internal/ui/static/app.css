@@ -1357,7 +1357,7 @@
     font-style: italic;
   }
 
-  /* A bound panel is part of the sheet: flush under its row, edges only the 3px status bar and the list's hairline; the sheet's :last-child rule rounds the card, so no panel has its own radius. */
+  /* A detail panel has edges only at the 3px status bar and the list's hairline; its container rounds the card, so no panel has its own radius. */
   .health-panel, .audit-panel, .watched-panel {
     border-radius: 0;
     border-top: none;

@@ -1505,14 +1505,14 @@ function detailAppLinkHTML(links) {
 }
 
 // Both words share one grid cell, so the button keeps the longer word's width.
-function detailPauseHTML(autosync) {
+function detailPauseHTML(autosync, stack) {
   if (!autosync) return '';
   const on = autosync === 'on';
   const [word, other] = on ? ['Pause', 'Resume'] : ['Resume', 'Pause'];
   return btnHTML(word, {
     iconOnly: true,
     icon: on ? PAUSE_ICON : PLAY_ICON,
-    attrs: ` data-action="autosync" data-testid="detail-pause" data-enabled="${on}"`,
+    attrs: ` data-action="autosync" data-testid="detail-pause" data-enabled="${on}" data-pause-stack="${escapeAttr(stack)}"`,
     extra: `<span class="btn-lbl" data-swap><span>${word}</span><span aria-hidden="true">${other}</span></span>`,
   });
 }
@@ -1538,7 +1538,7 @@ const JUMP_LABEL = Object.freeze({ deploys: 'Show in Deploys', stacks: 'Show in 
 // m: stack, host, badge, meta, links, autosync ('on'|'off'|''), logs, logHost (peer name, streams via the primary's proxy), hooks, hooksOpen, rollout, rolloutOpen, jump, jumpView (default deploys), peer.
 function detailHeadHTML(m) {
   const stack = escapeAttr(m.stack);
-  let actions = detailAppLinkHTML(m.links) + detailPauseHTML(m.peer ? '' : m.autosync);
+  let actions = detailAppLinkHTML(m.links) + detailPauseHTML(m.peer ? '' : m.autosync, m.stack);
   if (m.logs) {
     const host = m.logHost ? ` data-clog-host="${escapeAttr(m.logHost)}"` : '';
     actions += headActionHTML(

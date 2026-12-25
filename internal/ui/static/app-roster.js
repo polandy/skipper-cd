@@ -1320,9 +1320,13 @@ App.roster = (function () {
     const act = e.target.closest('[data-action]');
     if (act) {
       switch (act.dataset.action) {
-        case 'jump':
-          App.chrome.jumpToStack(act.dataset.jumpView, act.dataset.jumpStack);
+        case 'jump': {
+          const { jumpView, jumpStack } = act.dataset;
+          detail.leave(VIEW, function () {
+            App.chrome.jumpToStack(jumpView, jumpStack);
+          });
           break;
+        }
         case 'back':
         case 'close':
           detail.dismiss(VIEW);

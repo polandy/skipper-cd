@@ -11,6 +11,7 @@ App.detail = (function () {
   window.addEventListener('popstate', popped);
   // Set while history.back() is on its way, so a second Back or Escape cannot leave the app.
   let leaving = false;
+  let afterBack = null;
 
   const listeners = [];
 
@@ -48,6 +49,7 @@ App.detail = (function () {
     if (moveToSide) side.append.apply(side, nodes);
     const shown = nodes.length > 0 && getComputedStyle(entry.row).display !== 'none';
     side.parentElement.classList.toggle('side-open', shown);
+    setModal(side, shown && !wide.matches);
     if (moveToSide && shown && !wide.matches) focusSheet(nodes);
   }
 
@@ -68,6 +70,17 @@ App.detail = (function () {
     });
   }
 
+  // The page covers the list, so it is a modal dialog; the column beside it is not.
+  function setModal(side, modal) {
+    if (modal) {
+      side.setAttribute('role', 'dialog');
+      side.setAttribute('aria-modal', 'true');
+    } else {
+      side.removeAttribute('role');
+      side.removeAttribute('aria-modal');
+    }
+  }
+
   // A window narrowed onto an open detail covers the list, so the focus follows.
   function widthChanged() {
     relayout();
@@ -81,8 +94,11 @@ App.detail = (function () {
   // Forward, or a hash edited by hand, names a stack: the hashchange listener opens it.
   function popped(e) {
     leaving = false;
-    if ((e.state && e.state.detail) || parseStackDeepLink(location.hash)) return;
+    const then = afterBack;
+    afterBack = null;
+    if (!then && ((e.state && e.state.detail) || parseStackDeepLink(location.hash))) return;
     close(App.chrome.activeView());
+    if (then) then();
   }
 
   // The viewer's own way out of a detail: Back, Close and Escape.
@@ -96,12 +112,25 @@ App.detail = (function () {
     close(view);
   }
 
+  // Runs then from another view: a page would stay open there, holding a history entry Back cannot use.
+  function leave(view, then) {
+    if (wide.matches) return then();
+    if (history.state && history.state.detail) {
+      if (leaving) return;
+      afterBack = then;
+    }
+    dismiss(view);
+    if (!leaving) then();
+  }
+
   function unplace(view, entry) {
     entry.nodes.forEach(function (n) {
       n.remove();
     });
     const side = sideFor(view);
-    if (side) side.parentElement.classList.remove('side-open');
+    if (!side) return;
+    side.parentElement.classList.remove('side-open');
+    setModal(side, false);
   }
 
   function openRow(view) {
@@ -175,6 +204,7 @@ App.detail = (function () {
       if (stack && e.sel.stack !== stack) return;
       const was = focusKey(e.nodes);
       e.refresh();
+      App.clog.reattach(); // an open log sat in the replaced nodes
       if (was !== null && open[view] === e) refocus(e.nodes, was);
     });
   }
@@ -358,6 +388,15 @@ App.detail = (function () {
     if (landed) landed.focus();
   }
 
+  // Tab stays on the page while it is modal.
+  function init() {
+    document.querySelectorAll('.detail-side').forEach(function (side) {
+      App.chrome.trapFocus(side, function () {
+        return side.getAttribute('aria-modal') === 'true';
+      });
+    });
+  }
+
   return {
     registerPane,
     tick,
@@ -370,6 +409,8 @@ App.detail = (function () {
     toggle,
     close,
     dismiss,
+    leave,
+    init,
     closeIf,
     rebind,
     reapply,
