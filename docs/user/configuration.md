@@ -876,7 +876,7 @@ deviation_check:
 - skipper only reports a difference; it does not correct it.
 - A difference counts after two equal polls; nothing is compared while a deploy runs.
 - A stack left on a failed version is not compared until skipper has applied a version successfully again.
-- It shows in the log, in `skipper_stack_deviation` ([metrics](metrics.md)) and in the `stacks` data of the web UI's API. The stack page lists the differences under **See the difference**.
+- It shows in the log, in `skipper_stack_deviation` ([metrics](metrics.md)) and in the `stacks` data of the web UI's API. In the web UI the **Stacks** view filters by **Changed on host**, the stack page marks the service that differs on its **Containers** tab and lists the values under **See the difference**, and its **Setup** tab says whether the stack is compared.
 - Both keys default to `true`; `enabled: false` switches the check off.
 - With `notify: true` every notification target gets one message when a stack starts to differ, a new one when the differences change, and one when it matches again without a deploy. There are no reminders, and a restart of skipper repeats nothing.
 - The message goes to every target, whatever its `on:` says. It names up to five differences and says that nothing was corrected. A deploy that ends a difference, or a stack that is no longer compared, sends none.

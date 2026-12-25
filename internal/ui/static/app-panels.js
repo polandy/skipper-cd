@@ -517,7 +517,7 @@ App.panels = (function () {
   let healthHistorySeq = 0;
 
   // host omitted or the primary = live local snapshot; a peer name reads its fanned-in health (ADR-0048), and its log button streams via the peer-logs proxy.
-  function createHealthPanel(stack, host) {
+  function createHealthPanel(stack, host, deviation) {
     const el = document.createElement('div');
     el.className = 'health-panel';
     el.dataset.testid = 'health-panel';
@@ -542,8 +542,10 @@ App.panels = (function () {
       `<span class="hp-head-pill"><span class="hdot"></span>${escapeHtml(status)}</span>` +
       `</div>`;
     const svcs = (h && h.services) || [];
+    const changed = changedServices(deviation, svcs);
+    const rowless = changed.rowless.map((r) => svcRowlessHTML(r.service, r.items)).join('');
     if (!svcs.length) {
-      el.innerHTML = head + emptyStateHTML('servicesNone');
+      el.innerHTML = head + (rowless || emptyStateHTML('servicesNone'));
       return el;
     }
     // Versions get a column only when the snapshot carries images; otherwise an empty column indents every line.
@@ -554,7 +556,11 @@ App.panels = (function () {
     el.innerHTML =
       head +
       svcs
-        .map(function (s) {
+        .map(function (s, i) {
+          // After the service's last container, so replicas get one line.
+          const line = svcs.slice(i + 1).some((o) => o.name === s.name)
+            ? ''
+            : svcChangedHTML(s.name, changed.lines[s.name]);
           // One status per line (backend class, healthClass fallback); the raw `health:` value is never shown, it duplicates the status.
           const st = s.status || healthClass(s);
           // Health watch: current phase age + status timeline (ADR-0031).
@@ -582,13 +588,15 @@ App.panels = (function () {
             `<span class="hp-status" data-health="${escapeAttr(st)}"><span class="hdot"></span>${escapeHtml(st)}${age}</span>` +
             clogBtnHTML(stack, s.name, host) +
             `</div>` +
+            line +
             healthHistoryHTML(phases, repoWebURLFor(host), Date.now(), {
               onDemand: !!s.on_demand,
               id: 'h' + ++healthHistorySeq,
             })
           );
         })
-        .join('');
+        .join('') +
+      rowless;
     return el;
   }
 

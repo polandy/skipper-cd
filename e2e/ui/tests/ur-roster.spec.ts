@@ -1140,3 +1140,50 @@ test.describe('a running hook in the narrowest table', () => {
     skipper.releaseHook();
   });
 });
+
+const differs = {
+  deviation: { items: [{ service: 'app', kind: 'image', deployed: 'nginx:1.27', running: 'nginx:1.25' }] },
+};
+
+test.describe('Changed on host', () => {
+  test.use({ rosterPatch: { web: differs } });
+
+  test('UR47: the chip Changed on host shows the stacks that differ and its count', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await stacksBtn(page).click();
+    await expect(chip(page, 'changed')).toHaveAccessibleName('Changed on host, 1 stack');
+    await chip(page, 'changed').click();
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(row(page, 'web')).toBeVisible();
+    await chip(page, 'all').click();
+    await input(page).fill('changed');
+    await expect(visibleRows(page)).toHaveCount(1);
+    await expect(row(page, 'web')).toBeVisible();
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+    ]) {
+      await page.setViewportSize(size);
+      await expect(chip(page, 'changed')).toBeVisible();
+      const over = await page.evaluate(() => {
+        const doc = document.documentElement;
+        return {
+          page: doc.scrollWidth - doc.clientWidth,
+          past: [...document.querySelectorAll('[data-testid="stacks-view"] *')]
+            // Visually hidden text is clipped to a pixel.
+            .filter((el) => !el.closest('.visually-hidden') && el.getBoundingClientRect().right > doc.clientWidth + 0.5)
+            .map((el) => el.className),
+        };
+      });
+      expect(over, `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+    }
+  });
+});
+
+test('UR48: the chip Changed on host is hidden when no stack differs', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await stacksBtn(page).click();
+  await expect(chip(page, 'all')).toBeVisible();
+  await expect(chip(page, 'changed')).toHaveCount(0);
+});
