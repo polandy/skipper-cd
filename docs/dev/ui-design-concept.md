@@ -221,8 +221,8 @@ does not move, so closing the sheet lands on the row that opened it.
 
 ## Time
 
-Relative by default (`Xs ago`). A **shared time-mode toggle** lives in each
-view's options popover (one mode, flipping it re-renders both views). Hovering a
+Relative by default (`Xs ago`). A **shared time-mode switch**, "Exact times",
+lives in More (one mode, flipping it re-renders both views). Hovering a
 relative time reveals the absolute value via `title` — a **mouse** affordance;
 touch has no hover, so the toggle is the touch path. See also
 [P10](#p10--time-and-numbers).
@@ -431,7 +431,7 @@ classes that fold into the component (target state, by slice).
 | K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme > Tour) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar and the pause banner (P7) | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
 | K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter and offers "Clear filters"; Stacks: "No stack matches." + "Show all stacks"; the Logs pane: "No line matches." + "Show everything"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
-| K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (`.view-options`, `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
+| K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (More: `.view-options`; `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
 | K16 | Eyebrow `.eyebrow` | small mono heading | drawer title, facts key, section, options group, orphan key, Stacks group title | `app.css` | `.dp-k .drawer-title .vo-label .sec-label .hk-label .of-key` → 10px / 0.06em / 500 (S11) |
 | K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
@@ -978,8 +978,9 @@ exists or tempts.
   edge below it, one node either way. The active tab has a top bar and
   `aria-current="page"`. A count on a tab says how many stacks need the reader,
   sits over the icon's corner and moves nothing. Fixed header order: brand ·
-  tabs · deploy status · attention · update · Find · options · hosts ·
-  autosync · theme · connection. Deep links only in Stacks
+  tabs · deploy status · attention · update · connection · Hosts · Find ·
+  More. A setting of this browser or instance is a row of More, never a
+  header control of its own. Deep links only in Stacks
   (`#stacks/[host/]stack[?tab=]`) — stacks are stable names, deploy IDs age out
   of the history.
 - **Don't**: a fifth tab, or a view for a sub-view — that is a panel tab. An
@@ -991,7 +992,7 @@ exists or tempts.
   701–1000, side column ≥ 1200; 1001–1199 is the desktop layout with the inline
   panel. `pointer: coarse` lifts free-standing controls to 44px; dense clusters
   keep ≥ 24px hit areas; the visuals stay small through pseudo-elements. Phone:
-  48px header, icon-only with `aria-label` (the tabs, in the bottom bar, keep their words), no theme toggle (set once), panel =
+  48px header, icon-only with `aria-label` (the tabs, in the bottom bar, keep their words), More a bottom sheet, panel =
   full-screen sheet. Nothing reachable only by hover or `title=`. Anything fixed
   to a screen edge adds the matching `--safe-*` token.
 - **Don't**: a fourth breakpoint for a single element. Horizontal scroll in a row
@@ -1019,14 +1020,10 @@ exists or tempts.
   keys) are lower case and mono; the underscore stays in code and becomes a
   space in the badge ("rolled back"). Human sentences (labels, buttons,
   explanations) are sentence case and sans.
-- **Header control labels are human words** — owner decision 2026-12-13 (Q1):
-  sentence case, **"Autosync"** and **"Light"**, like "Now · Stacks · Activity · Log ·
-  Search" beside them. "connecting / connected / reconnecting…" is machine state
-  and stays lower case. The change lands with S1 and regenerates the
-  `theme-dark` and `theme-light` baselines — in the code those two labels are
-  `display: none` at every width (the header is icon-only; the tour caption
-  already read "Autosync" / "Light / Dark"), so no baseline pixel moved and the
-  wording is asserted on the DOM text (UD15).
+- **Header control labels are human words**: **"Hosts"**, **"Find"** and
+  **"More"**, sentence case, shown from 701 px; below it the icon stands alone
+  and the word is the `aria-label`. "connecting / connected / reconnecting…" is
+  machine state and stays lower case.
 - **Punctuation**: the Unicode ellipsis `…`, never `...`; the middle dot `·` as
   separator in meta lines; typographic quotes “…” around user input.
 - **Full stop**: sentences end with one; fragments (column headers, eyebrows,
@@ -1244,7 +1241,7 @@ and a named mutation test that proves the new check can go red.
 
 **S6 deviation.** 2/3/4px → `--r-xs`; 5/6px on a chip, or a button inside a row or control → `--r-chip`; 7/8/9/10px on a control, panel, notice, popover or log panel → `--r-md`; 12px and the attention band's 10px → `--r-sheet`; 20/999px and the 8–10px switch tracks and count badges (half their height, so the same shape) → `--r-pill`. 6px panels (`.files-list`, `.diff-panel`, `.load-error`, `.hooks-cmd`, `.wp-file`) take `--r-md`. Radii move at most 2px (6→8 for panels, 9/10→8 for controls and popovers, 3→4, 7→8). The mutation test is in `app-contrast.test.js` (2 red against the pre-slice `app.css`, green after), not `check-ui-tokens.sh`, whose report already drops to zero `border-radius` hits; `Makefile` and `scripts/` are outside this slice's paths. Baselines are not regenerated locally (they need the pinned container); CI's `e2e-ui` job decides.
 
-**S5 deviation.** The tap-tip takes `--z-notice`, not `--z-pop`: it is a body child that must clear the sticky header (100) and a phone sheet. The view-options menu takes `--z-pop` and the theme notice and update banner `--z-notice`; the drawer's shadow is `--shadow-3` and popovers `--shadow-1`, so their values move slightly toward the scale. `reconnect-pulse`, `hookpulse` and `clogpulse` fold into `hpulse`. `body::before`'s `z-index: 0` is dropped (same stacking). The mutation test is `app-contrast.test.js` (red before, green after), not `check-ui-tokens.sh`: the script counts inset bars, rings, glows and looping-pulse periods as hits, and changing it is outside this slice's paths; it still lists those until S12 decides them. No baseline was regenerated: pixel baselines need the pinned container, so CI's `e2e-ui` job decides.
+**S5 deviation.** The tap-tip takes `--z-notice`, not `--z-pop`: it is a body child that must clear the sticky header (100) and a phone sheet. The More panel takes `--z-drawer` and the theme notice and update banner `--z-notice`; the drawer's shadow is `--shadow-3` and popovers `--shadow-1`, so their values move slightly toward the scale. `reconnect-pulse`, `hookpulse` and `clogpulse` fold into `hpulse`. `body::before`'s `z-index: 0` is dropped (same stacking). The mutation test is `app-contrast.test.js` (red before, green after), not `check-ui-tokens.sh`: the script counts inset bars, rings, glows and looping-pulse periods as hits, and changing it is outside this slice's paths; it still lists those until S12 decides them. No baseline was regenerated: pixel baselines need the pinned container, so CI's `e2e-ui` job decides.
 
 **S4 deviation.** The marker `/* == tokens end == */` closes the first `:root` token block, so the check sees every rule after it, including the later `-text` and light override `:root` blocks (their `.light` selectors are reported, as the concept lists them). `--shadow-1..3` hold values derived from today's shadows mixed from `--crust`; S5 applies them. `scripts/ui-tokens.allow` is optional until S12 (no exception exists yet). The docs-drift check reads the token names in this document literally, so ranges (`--sp-1` … `--sp-8`) are spelled out.
 

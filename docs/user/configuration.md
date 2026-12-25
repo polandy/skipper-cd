@@ -116,7 +116,7 @@ nixos_rebuild:
 | `notifications` | list | no | — | Outbound notification targets messaged on terminal deploy outcomes (see [Notifications](#notifications)). Omit to disable. |
 | `ui_theme` | string | no | `catppuccin` | Web UI colour palette: one of `catppuccin`, `nord`, `solarized`, `gruvbox`, `rose-pine`, `flake` (see [Web UI Theme](#web-ui-theme)). |
 | `ui_url` | string | no | — | Address the web UI is opened under; notifications about one stack link to it (see [Links into the web UI](#links-into-the-web-ui)). An `http(s)` URL, a path allowed, without credentials, `?`, `#`, `,`, `;` or spaces. Trailing slashes are removed; a value of slashes only is rejected. An invalid value containing `@` is reported as containing credentials and not repeated. |
-| `ui_theme_switcher` | bool | no | `false` | Show a Palette group in the view-options menu so a browser can try other palettes locally. Off by default — the deployed `ui_theme` is then fixed (see [Web UI Theme](#web-ui-theme)). |
+| `ui_theme_switcher` | bool | no | `false` | Show a Palette group under **More** so a browser can try other palettes locally. Off by default — the deployed `ui_theme` is then fixed (see [Web UI Theme](#web-ui-theme)). |
 | `runtime_health_poll_interval_seconds` | int | no | `30` | How often the web UI polls its stacks' runtime health (see [Stack health](#stack-health)). `0` disables the health view. The view polls only while a browser is connected; [self-heal](#self-heal), [health watch](#health-watch) and the [deviation check](#deviation-check) also poll without one. |
 | `reconcile_interval_seconds` | int | no | `300` | How often skipper re-runs its git sync + deploy on a timer — the convergence baseline that keeps each host caught up to the repo with or without a webhook (see [Periodic reconcile](#periodic-reconcile)). `0` disables it, leaving the webhook + startup as the only triggers (valid only when `webhook_secret` is set). Runs headless — not tied to the UI. |
 | `self_heal` | bool | no | `false` | Global default for whether a stack the health poller finds degraded is automatically restored to its running state by a corrective redeploy (see [Self-heal](#self-heal)). A per-stack `self_heal` overrides it. Requires `runtime_health_poll_interval_seconds` > 0. |
@@ -759,13 +759,13 @@ The `ntfy` format publishes the title as the `Title` header and the body as plai
 
 ## Web UI Theme
 
-`ui_theme` picks the web UI's colour palette. This is a per-instance, config-time choice — handy for telling several skipper-cd instances apart at a glance (e.g. one per host) — and is independent of the header's dark/light toggle, which stays a per-browser preference within whichever palette is configured: it follows the operating system's light/dark setting until you pick one, and on a phone it sits in the view-options menu.
+`ui_theme` picks the web UI's colour palette. This is a per-instance, config-time choice — handy for telling several skipper-cd instances apart at a glance (e.g. one per host) — and is independent of the dark/light choice, which stays a per-browser preference within whichever palette is configured: it follows the operating system's light/dark setting until you pick one, and you switch it under **More** in the header.
 
 ```yaml
 ui_theme: nord   # optional, default: catppuccin
 ```
 
-Six palettes ship, each with a dark and light variant (the header's dark/light toggle flips between them per browser). The previews below are scaled-down mockups of the header and stack list in each palette.
+Six palettes ship, each with a dark and light variant (**Dark appearance** / **Light appearance** under **More** switches between them per browser). The previews below are scaled-down mockups of the header and stack list in each palette.
 
 **`catppuccin`** — the default. Soft pastels on a muted indigo base (Mocha dark / Latte light).
 
@@ -813,7 +813,7 @@ Every palette drives the whole UI, including the PWA install identity (favicon, 
 
 ### Theme switcher
 
-By default the deployed `ui_theme` is fixed: there is no way to change it from the browser, which keeps the per-instance colour a reliable at-a-glance marker. Set `ui_theme_switcher: true` to add a Palette group to the view-options menu (the options button next to the tabs) — handy for trying the built-in themes out before committing one to the config.
+By default the deployed `ui_theme` is fixed: there is no way to change it from the browser, which keeps the per-instance colour a reliable at-a-glance marker. Set `ui_theme_switcher: true` to add a Palette group under **More** in the header — handy for trying the built-in themes out before committing one to the config.
 
 ```yaml
 ui_theme_switcher: true   # optional, default: false

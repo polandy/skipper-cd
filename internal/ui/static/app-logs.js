@@ -556,7 +556,7 @@ App.logs = (function () {
     });
   }
 
-  // The view is one big clog-panel with search/wrap/auto-scroll/fullscreen inline in its header (no logs group in the view-options popover); fullscreen fills below the header so it stays reachable.
+  // The view is one big clog-panel with search/wrap/auto-scroll/fullscreen inline in its header; fullscreen fills below the header so it stays reachable.
   function initControls() {
     const view = document.getElementById('log-view');
     const wrapBtn = document.getElementById('log-wrap');

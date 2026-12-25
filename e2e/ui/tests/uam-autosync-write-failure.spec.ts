@@ -1,14 +1,14 @@
 import { test, expect, type Page } from '../fixtures/test';
+import { openAutosync } from '../fixtures/more';
 
 // Maske AM: a refused autosync write says so. See docs/dev/e2e-tests.md §4.40.
 // A failed toggle looks like a click that never landed (the UC11 flake), so it is announced on the console; pins a refusing server and a request that never arrives.
-const autosyncBtn = (page: Page) => page.locator('[data-testid="autosync-btn"]');
 const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-drawer"]');
 const stackSwitch = (page: Page, name: string) =>
   page.locator(`[data-testid="stack-switch"][data-stack="${name}"]`);
 
 async function openDrawer(page: Page) {
-  await autosyncBtn(page).click();
+  await openAutosync(page);
   await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'true');
   // See uc-autosync.spec.ts: wait out the open transition's moving geometry.
   await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'true');

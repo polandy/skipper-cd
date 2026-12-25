@@ -84,81 +84,22 @@
       <span class="ub-icon" aria-hidden="true">&#8673;</span>
       <span class="ub-count" id="update-badge-count" data-testid="update-badge-count"></span>
     </button>
-    <button class="stack-search-btn" id="stack-search-btn" data-testid="stack-search-btn" type="button" title="Find" aria-label="Find" aria-haspopup="dialog">
-      <svg class="ss-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <span class="ss-word">Find</span>
-    </button>
-    <div class="view-switch" id="view-switch">
-      <button class="view-options-btn" id="view-options-btn" data-testid="view-options-btn" type="button" title="View options" aria-label="View options" aria-haspopup="true" aria-expanded="false">
-        <svg class="vt-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2" stroke="currentColor" stroke-width="2"/></svg>
-      </button>
-      <div class="view-options" id="view-options" data-testid="view-options" role="menu" aria-label="View options">
-        <div class="vo-group" data-view="deploys">
-          <button class="filter-toggle" id="time-mode" data-testid="time-mode" title="Switch to absolute time">
-            <div class="toggle-track"><div class="toggle-thumb"></div></div>
-            <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Absolute time</span>
-          </button>
-          <button class="filter-toggle" id="image-delta-toggle" data-testid="image-delta-toggle" title="Hide the Changes column">
-            <div class="toggle-track"><div class="toggle-thumb"></div></div>
-            <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13.5l6.5 6.5L20 10.5V4h-6.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/></svg>
-            <span>Changes column</span>
-          </button>
-          <button class="filter-toggle vo-theme" data-testid="deploy-theme-toggle" type="button" title="Switch to light theme">
-            <div class="toggle-track"><div class="toggle-thumb"></div></div>
-            <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g><circle cx="12" cy="12" r="4.3" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.4 4.4l1.6 1.6M18 18l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.4 19.6l1.6-1.6M18 6l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg>
-            <span>Light theme</span>
-          </button>
-        </div>
-        <div class="vo-group" data-view="stacks">
-          <button class="filter-toggle" id="roster-time-mode" data-testid="roster-time-mode" title="Switch to absolute time">
-            <div class="toggle-track"><div class="toggle-thumb"></div></div>
-            <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Absolute time</span>
-          </button>
-          <button class="filter-toggle vo-theme" data-testid="roster-theme-toggle" type="button" title="Switch to light theme">
-            <div class="toggle-track"><div class="toggle-thumb"></div></div>
-            <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><g><circle cx="12" cy="12" r="4.3" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.4 4.4l1.6 1.6M18 18l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.4 19.6l1.6-1.6M18 6l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg>
-            <span>Light theme</span>
-          </button>
-        </div>
-        <div class="vo-palette" data-testid="theme-menu" role="group" aria-label="Palette (this browser only)">
-          <div class="eyebrow" title="UI palette (this browser only — does not change the deployed environment's theme)">Palette</div>
-          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="catppuccin" data-testid="theme-option-catppuccin">Catppuccin</button>
-          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="nord" data-testid="theme-option-nord">Nord</button>
-          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="solarized" data-testid="theme-option-solarized">Solarized</button>
-          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="gruvbox" data-testid="theme-option-gruvbox">Gruvbox</button>
-          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="rose-pine" data-testid="theme-option-rose-pine">Rosé Pine</button>
-          <button class="vo-theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-choice="flake" data-testid="theme-option-flake">Flake</button>
-        </div>
-      </div>
-    </div>
-    <span class="ht-cap ht-cap-hosts">
-    <button class="hosts-btn" id="hosts-btn" data-testid="hosts-btn" type="button" aria-expanded="false" aria-haspopup="dialog" title="Hosts" aria-label="Hosts">
-      <svg class="hb-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="4" y="14" width="16" height="6" rx="1.5" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="7" r="1" fill="currentColor"/><circle cx="8" cy="17" r="1" fill="currentColor"/></svg>
+    <button class="btn hosts-btn" data-variant="ghost" id="hosts-btn" data-testid="hosts-btn" type="button" aria-expanded="false" aria-haspopup="dialog" title="Hosts" aria-label="Hosts">
+      <svg class="hb-ico hdr-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5" stroke="currentColor" stroke-width="2"/><rect x="4" y="14" width="16" height="6" rx="1.5" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="7" r="1" fill="currentColor"/><circle cx="8" cy="17" r="1" fill="currentColor"/></svg>
+      <span class="hdr-word">Hosts</span>
       <span class="hb-warn" aria-hidden="true"></span>
       <span class="hb-count"><span id="hosts-count">1/1</span></span>
       <svg class="hb-chev" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
-      <span class="ht-lbl" aria-hidden="true">Hosts</span>
-    </span>
-    <span class="ht-cap">
-    <div class="autosync-btn" id="autosync-btn" data-testid="autosync-btn" role="button" tabindex="0" aria-expanded="false" title="Autosync" aria-label="Autosync">
-      <svg class="as-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17 3v4h-4M7 21v-4h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Autosync</span>
-      <span class="pending-count" data-testid="pending-pill"><span class="pc-dot"></span><span id="autosync-count">0</span></span>
-    </div>
-      <span class="ht-lbl" aria-hidden="true">Autosync</span>
-    </span>
-    <span class="hdr-sep" aria-hidden="true"></span>
-    <span class="ht-cap">
-    <button class="filter-toggle" id="theme-toggle" data-testid="theme-toggle" title="Switch to light theme" aria-label="Switch to light theme">
-      <div class="toggle-track"><div class="toggle-thumb"></div></div>
-      <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path class="tg-moon" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><g class="tg-sun"><circle cx="12" cy="12" r="4.3" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.4 4.4l1.6 1.6M18 18l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.4 19.6l1.6-1.6M18 6l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg>
-      <span>Light</span>
+    <button class="btn stack-search-btn" data-variant="ghost" id="stack-search-btn" data-testid="stack-search-btn" type="button" title="Find" aria-label="Find" aria-haspopup="dialog">
+      <svg class="hdr-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="hdr-word">Find</span>
     </button>
-      <span class="ht-lbl" aria-hidden="true">Light / Dark</span>
-    </span>
+    <button class="btn more-btn" data-variant="ghost" id="more-btn" data-testid="more-btn" type="button" title="More" aria-label="More" aria-haspopup="dialog" aria-expanded="false">
+      <svg class="hdr-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="7" r="2" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="17" r="2" stroke="currentColor" stroke-width="2"/></svg>
+      <span class="hdr-word">More</span>
+      <span class="pending-count" data-testid="pending-pill"><span class="pc-dot"></span><span id="autosync-count">0</span></span>
+    </button>
     <div class="indicator" data-testid="conn-indicator" data-state="connecting" role="status" aria-live="polite" aria-atomic="true">
       <div class="indicator-dot warn" id="conn-dot">
         <svg class="ci-ico ci-link" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -168,6 +109,45 @@
     </div>
   </div>
 </header>
+
+<!-- "More": every setting of this browser or instance; outside <header> so the phone sheet can be fixed to the viewport. -->
+<div class="view-options" id="view-options" data-testid="view-options" role="dialog" aria-label="More">
+  <button class="filter-toggle vo-row" id="autosync-btn" data-testid="autosync-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
+    <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 12a8 8 0 0 1-13.7 5.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17 3v4h-4M7 21v-4h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="vo-name">Autosync</span>
+    <span class="vo-state" id="autosync-state"></span>
+  </button>
+  <button class="filter-toggle vo-row" id="theme-toggle" data-testid="theme-toggle" type="button">
+    <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path class="tg-moon" d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><g class="tg-sun"><circle cx="12" cy="12" r="4.3" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.4 4.4l1.6 1.6M18 18l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.4 19.6l1.6-1.6M18 6l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg>
+    <span class="vo-name" id="appearance-label"></span>
+    <span class="vo-state" id="appearance-state"></span>
+  </button>
+  <div class="vo-palette" data-testid="theme-menu" role="radiogroup" aria-label="Palette (this browser only)">
+    <div class="eyebrow" title="UI palette (this browser only — does not change the deployed environment's theme)">Palette</div>
+    <button class="vo-theme-opt" type="button" role="radio" aria-checked="false" data-theme-choice="catppuccin" data-testid="theme-option-catppuccin">Catppuccin</button>
+    <button class="vo-theme-opt" type="button" role="radio" aria-checked="false" data-theme-choice="nord" data-testid="theme-option-nord">Nord</button>
+    <button class="vo-theme-opt" type="button" role="radio" aria-checked="false" data-theme-choice="solarized" data-testid="theme-option-solarized">Solarized</button>
+    <button class="vo-theme-opt" type="button" role="radio" aria-checked="false" data-theme-choice="gruvbox" data-testid="theme-option-gruvbox">Gruvbox</button>
+    <button class="vo-theme-opt" type="button" role="radio" aria-checked="false" data-theme-choice="rose-pine" data-testid="theme-option-rose-pine">Rosé Pine</button>
+    <button class="vo-theme-opt" type="button" role="radio" aria-checked="false" data-theme-choice="flake" data-testid="theme-option-flake">Flake</button>
+  </div>
+  <button class="filter-toggle vo-row" id="time-mode" data-testid="time-mode" type="button" role="switch" aria-checked="false">
+    <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="vo-name">Exact times</span>
+    <span class="vo-state" id="time-example"></span>
+    <div class="toggle-track"><div class="toggle-thumb"></div></div>
+  </button>
+  <button class="filter-toggle vo-row" id="image-delta-toggle" data-testid="image-delta-toggle" type="button" title="Hide the Changes column">
+    <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13.5l6.5 6.5L20 10.5V4h-6.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/></svg>
+    <span class="vo-name">Changes column</span>
+    <div class="toggle-track"><div class="toggle-thumb"></div></div>
+  </button>
+  <a class="filter-toggle vo-row" data-testid="manual-link" href="https://polandy.github.io/skipper-cd/" target="_blank" rel="noopener">
+    <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2zM12 6v14" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    <span class="vo-name">Manual</span>
+    <span class="vo-state" id="manual-version"></span>
+  </a>
+</div>
 
 <!-- The one global notice bar (P7): app-chrome.js shows at most one, priority Update > Theme > Tour. The tour also hides pre-paint via .header-tour-seen. -->
 <section class="notice-bar" id="notice-bar" data-testid="notice-bar" role="status" aria-live="polite" aria-label="Notices">
@@ -184,7 +164,7 @@
 </div>
 <div class="notice" data-tone="info" id="header-tour" data-testid="header-tour" data-notice="tour">
   <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
-  <span class="notice-text">New here? The labels name each header control — they tuck away once you're set.</span>
+  <span class="notice-text">New here? Autosync, appearance and the manual are under More.</span>
   <button class="btn dismiss" id="header-tour-dismiss" data-testid="header-tour-dismiss" type="button" aria-label="Dismiss">&times;</button>
 </div>
 </section>

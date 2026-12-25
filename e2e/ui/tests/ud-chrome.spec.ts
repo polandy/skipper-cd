@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import { buildCommit, buildVersion } from '../fixtures/harness';
 import { visualSnapshot } from '../fixtures/snapshot';
+import { openAutosync } from '../fixtures/more';
 import { detailHome, openStackDetail } from '../fixtures/stack-detail';
 
 // Mask the run-to-run deploy-row time cells in screenshots (docs/dev/e2e-tests.md §5); globalSetup fixes the header version.
@@ -313,7 +314,7 @@ test.describe('Maske D: named tabs', () => {
       const log = await box(page.locator('#log-view'));
       expect(log.y + log.height).toBeLessThanOrEqual(barTop);
 
-      await page.getByTestId('autosync-btn').click();
+      await openAutosync(page);
       await page.locator('[data-testid="stack-switch"][data-stack="stack-01"]').click();
       const toast = page.getByTestId('toast');
       await expect(toast).toBeVisible();
@@ -402,47 +403,30 @@ test.describe('Maske D: named tabs', () => {
   });
 });
 
-// UD8 — View-options popover opens from its own button beside the tabs; logs has no group (its tools are inline, UB8).
-test('UD8: view-specific options live in a popover opened from the options button, not the tab', async ({
-  page,
-  skipper,
-}) => {
+// UD8 — More opens from its own button and is the same on every view; the tabs only navigate.
+test('UD8: settings live in More, opened from its own button, not the tab', async ({ page, skipper }) => {
   const options = page.locator('[data-testid="view-options"]');
   const timeMode = page.locator('[data-testid="time-mode"]');
-  const deploysBtn = page.locator('[data-testid="view-toggle"] button[data-view="deploys"]');
-  const logsBtn = page.locator('[data-testid="view-toggle"] button[data-view="logs"]');
-  const optionsBtn = page.locator('[data-testid="view-options-btn"]');
+  const tab = (view: string) => page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`);
+  const moreBtn = page.locator('[data-testid="more-btn"]');
 
   await page.goto(`${skipper.baseURL}/`);
-
   await expect(options).toBeHidden();
   await expect(timeMode).toBeHidden();
 
   // The tab only navigates: clicking the active one opens nothing.
-  await deploysBtn.click();
-  await expect(options).toBeHidden();
-  await optionsBtn.click();
-  await expect(options).toBeVisible();
-  await expect(optionsBtn).toHaveAttribute('aria-expanded', 'true');
-  await expect(timeMode).toBeVisible();
-
-  await expect(timeMode).not.toHaveClass(/\bactive\b/);
-  await timeMode.click();
-  await expect(timeMode).toHaveClass(/\bactive\b/);
-  await page.keyboard.press('Escape');
+  await tab('deploys').click();
   await expect(options).toBeHidden();
 
-  await logsBtn.click();
-  await expect(options).toBeHidden();
-  await expect(optionsBtn).toBeHidden();
-  await logsBtn.click();
-  await expect(options).toBeHidden();
-
-  await deploysBtn.click();
-  await optionsBtn.click();
-  await expect(options).toBeVisible();
-  await page.locator('header .brand').click();
-  await expect(options).toBeHidden();
+  for (const view of ['deploys', 'logs']) {
+    await tab(view).click();
+    await moreBtn.click();
+    await expect(options).toBeVisible();
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+    await expect(timeMode).toBeVisible();
+    await page.locator('header .brand').click();
+    await expect(options).toBeHidden();
+  }
 });
 
 // UD9 — Theme glyph: moon in dark, sun in light, flips on toggle.
@@ -453,21 +437,19 @@ test('UD9: the theme toggle glyph shows a moon in dark and a sun in light', asyn
   const glyph = page.locator('[data-testid="theme-toggle"] .tg-ico');
 
   await page.goto(`${skipper.baseURL}/`);
+  await page.locator('[data-testid="more-btn"]').click();
   await expect(glyph.locator('.tg-moon')).toBeVisible();
   await expect(glyph.locator('.tg-sun')).toBeHidden();
 
   await page.locator('[data-testid="theme-toggle"]').click();
   await expect(glyph.locator('.tg-sun')).toBeVisible();
   await expect(glyph.locator('.tg-moon')).toBeHidden();
-
-  await page.locator('[data-testid="theme-toggle"]').click();
 });
 
 // UD15 — Header control labels are human words in sentence case (design concept Q1); connection state stays machine-lower-case.
-test('UD15: the header names its controls "Autosync" and "Light"', async ({ page, skipper }) => {
+test('UD15: the connection state reads in lower case beside the worded controls', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
-  await expect(page.locator('[data-testid="autosync-btn"] > span:not(.pending-count)')).toHaveText('Autosync');
-  await expect(page.locator('[data-testid="theme-toggle"] > span')).toHaveText('Light');
+  await expect(page.locator('[data-testid="more-btn"] .hdr-word')).toHaveText('More');
   await expect(page.locator('[data-testid="conn-indicator"] #conn-text')).toHaveText(/^[a-z…]+$/);
 });
 
@@ -477,6 +459,12 @@ test('UD1: theme toggle switches dark<->light, persists, and applies before pain
   skipper,
 }) => {
   const themeToggle = page.locator('[data-testid="theme-toggle"]');
+  const toggleScheme = async () => {
+    await page.locator('[data-testid="more-btn"]').click();
+    await themeToggle.click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-testid="view-options"]')).toBeHidden();
+  };
   const isLight = () => page.evaluate(() => document.documentElement.classList.contains('light'));
   const storedColorScheme = () => page.evaluate(() => localStorage.getItem('colorScheme'));
 
@@ -486,16 +474,18 @@ test('UD1: theme toggle switches dark<->light, persists, and applies before pain
   expect(await isLight()).toBe(false);
   await visualSnapshot(page, 'theme-dark.png', { mask: pageMasks(page) });
 
-  await themeToggle.click();
+  await toggleScheme();
   expect(await isLight()).toBe(true);
   expect(await storedColorScheme()).toBe('light');
+  // Escape leaves More focused; the baseline shows the header at rest.
+  await page.locator(':focus').blur();
   await visualSnapshot(page, 'theme-light.png', { mask: pageMasks(page) });
 
   // Reload: `light` must be present immediately, without interaction.
   await page.reload();
   expect(await isLight()).toBe(true);
 
-  await themeToggle.click();
+  await toggleScheme();
   expect(await isLight()).toBe(false);
   expect(await storedColorScheme()).toBe('dark');
 });
@@ -530,6 +520,7 @@ test.describe('UD13: light/dark follows the OS until a choice is saved', () => {
     await expect(page.locator('html')).not.toHaveClass(/\blight\b/);
     await expect(themeToggle).not.toHaveClass(/\bactive\b/);
 
+    await page.locator('[data-testid="more-btn"]').click();
     await themeToggle.click();
     expect(await page.evaluate(() => localStorage.getItem('colorScheme'))).toBe('light');
     await flipOS('light');
@@ -540,20 +531,15 @@ test.describe('UD13: light/dark follows the OS until a choice is saved', () => {
   });
 });
 
-// UD14 — At ≤700px the view-options popover carries a "Light theme" row instead of the header toggle.
-test('UD14: on mobile the view-options popover carries the light/dark toggle', async ({ page, skipper }) => {
+// UD14 — At ≤700px More carries the same appearance row as on a desktop.
+test('UD14: on mobile More carries the light/dark row', async ({ page, skipper }) => {
   const isLight = () => page.evaluate(() => document.documentElement.classList.contains('light'));
-  const row = page.locator('[data-testid="deploy-theme-toggle"]');
-
-  await page.goto(`${skipper.baseURL}/`);
-  await page.locator('[data-testid="view-options-btn"]').click();
-  await expect(page.locator('[data-testid="view-options"]')).toBeVisible();
-  await expect(row).toBeHidden();
-  await page.keyboard.press('Escape');
+  const row = page.locator('[data-testid="theme-toggle"]');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('[data-testid="theme-toggle"]')).toBeHidden();
-  await page.locator('[data-testid="view-options-btn"]').click();
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(row).toBeHidden();
+  await page.locator('[data-testid="more-btn"]').click();
   await expect(row).toBeVisible();
   await row.click();
   expect(await isLight()).toBe(true);
@@ -565,15 +551,15 @@ test('UD14: on mobile the view-options popover carries the light/dark toggle', a
 test.describe('theme switcher enabled', () => {
   test.use({ startOptions: { stacks: ['web'], themeSwitcher: true } });
 
-  // UD6 — the `theme-option-*` rows in the view-options popover are a local-only override: persists across reload, never touches `data-server-theme`, shows a dismissible mismatch notice.
+  // UD6 — the `theme-option-*` rows in More are a local-only override: persists across reload, never touches `data-server-theme`, shows a dismissible mismatch notice.
   test('UD6: theme picker switches live, persists a local override, and surfaces a mismatch notice', async ({
     page,
     skipper,
   }) => {
-    const optionsBtn = page.locator('[data-testid="view-options-btn"]');
+    const moreBtn = page.locator('[data-testid="more-btn"]');
     const themeOption = (id: string) => page.locator(`[data-testid="theme-option-${id}"]`);
     const pick = async (id: string) => {
-      await optionsBtn.click();
+      await moreBtn.click();
       await themeOption(id).click();
       await page.keyboard.press('Escape');
     };
@@ -587,7 +573,7 @@ test.describe('theme switcher enabled', () => {
     const configured = await serverTheme();
 
     expect(await effectiveTheme()).toBe(configured);
-    await optionsBtn.click();
+    await moreBtn.click();
     await expect(themeOption(configured as string)).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
     await expect(notice).toBeHidden();
@@ -601,7 +587,7 @@ test.describe('theme switcher enabled', () => {
 
     await page.reload();
     expect(await effectiveTheme()).toBe(other);
-    await optionsBtn.click();
+    await moreBtn.click();
     await expect(themeOption(other)).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
     await expect(notice).toBeVisible();
@@ -629,7 +615,7 @@ test.describe('theme switcher enabled', () => {
     const configured = await page.evaluate(() => document.documentElement.getAttribute('data-server-theme'));
     const other = configured === 'nord' ? 'gruvbox' : 'nord';
 
-    await page.locator('[data-testid="view-options-btn"]').click();
+    await page.locator('[data-testid="more-btn"]').click();
     await page.locator(`[data-testid="theme-option-${other}"]`).click();
     await expect(notice).toBeVisible();
 
@@ -648,7 +634,7 @@ test('UD7: with the switcher off, the picker is hidden and a saved override is i
   const effectiveTheme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
 
   await page.goto(`${skipper.baseURL}/`);
-  await page.locator('[data-testid="view-options-btn"]').click();
+  await page.locator('[data-testid="more-btn"]').click();
   const configured = await page.evaluate(() => document.documentElement.getAttribute('data-server-theme'));
 
   await expect(themeMenu).toBeHidden();
@@ -661,7 +647,7 @@ test('UD7: with the switcher off, the picker is hidden and a saved override is i
   await page.reload();
 
   expect(await effectiveTheme()).toBe(configured);
-  await page.locator('[data-testid="view-options-btn"]').click();
+  await page.locator('[data-testid="more-btn"]').click();
   await expect(themeMenu).toBeHidden();
   await expect(notice).toBeHidden();
 });
@@ -798,18 +784,268 @@ test.describe('UD11: tap-tip opt-in on non-header controls', () => {
     await logBtn.dispatchEvent('pointerdown', { pointerType: 'mouse' });
     await expect(tip).not.toHaveClass(/\bshow\b/);
   });
+});
 
-  test('a control inside .view-options stays silent even though <header> opts in', async ({
-    page,
-    skipper,
-  }) => {
+// UD25–UD30 — the header keeps three named controls: Hosts, Find and More (UI_SPEC "More").
+test.describe('header: Hosts, Find and More', () => {
+  const words = (page: import('@playwright/test').Page) => page.locator('header .status-area .hdr-word:visible');
+  const controls = (page: import('@playwright/test').Page) =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll('header .status-area button, header .status-area [role="button"]'))
+        .filter((el) => !el.closest('.view-options, .beacon-pop') && el.getClientRects().length > 0)
+        .map((el) => el.getAttribute('data-testid'))
+        .filter((id) => id !== 'deploy-indicator'),
+    );
+  const more = (page: import('@playwright/test').Page) => page.getByTestId('more-btn');
+  const popover = (page: import('@playwright/test').Page) => page.getByTestId('view-options');
+
+  test.describe('with a peer', () => {
+    test.use({
+      viewport: { width: 1440, height: 900 },
+      startOptions: { stacks: ['web'], hostName: 'host-a', peers: [{ name: 'host-b', reachable: false }] },
+    });
+
+    test("UD25: the header's right side holds Hosts, Find and More with words at 1440 px", async ({
+      page,
+      skipper,
+    }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(words(page)).toHaveText(['Hosts', 'Find', 'More']);
+      expect(await controls(page)).toEqual(['hosts-btn', 'stack-search-btn', 'more-btn']);
+      for (const [id, word] of [['hosts-btn', 'Hosts'], ['stack-search-btn', 'Find'], ['more-btn', 'More']]) {
+        await expect(page.getByTestId(id)).toHaveAttribute('aria-label', word);
+      }
+    });
+
+    test.describe('during a run over long stack names', () => {
+      const STACKS = ['immich', 'monitoring', 'nextcloud', 'paperless', 'syncthing', 'vaultwarden'];
+      const SICK = [{ Service: 'app', State: 'restarting', Health: 'unhealthy' }];
+      test.use({
+        startOptions: {
+          stacks: STACKS,
+          peers: [{ name: 'host-b' }],
+          healthPoll: 1,
+          initialHealth: { wiki: SICK, syncthing: SICK },
+        },
+      });
+
+      test('UD35: the deploy trail gives way, no header control leaves the screen', async ({
+        page,
+        skipper,
+      }) => {
+        await page.goto(`${skipper.baseURL}/`);
+        await expect(page.getByTestId('hosts-btn')).toBeVisible();
+        await expect(page.getByTestId('health-beacon')).toBeVisible();
+        skipper.hold();
+        for (const name of STACKS) skipper.setStackImage(name, '1.26');
+        expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+        await expect(page.getByTestId('deploy-count')).toHaveText('+5');
+
+        for (const width of [701, 744, 1001, 1280]) {
+          await page.setViewportSize({ width, height: 800 });
+          const sideways = () =>
+            page.evaluate(() => {
+              const root = document.documentElement;
+              return root.scrollWidth - root.clientWidth;
+            });
+          await expect.poll(sideways, `at ${width}`).toBe(0);
+          await expect(more(page), `at ${width}`).toBeInViewport({ ratio: 1 });
+          const clipped = () =>
+            page.evaluate(() =>
+              [...document.querySelectorAll('header .brand-name, header .brand-version')].filter(
+                (el) => el.scrollWidth > el.clientWidth && el.clientWidth > 0,
+              ).length,
+            );
+          await expect.poll(clipped, `wordmark and version at ${width}`).toBe(0);
+        }
+        skipper.release();
+      });
+    });
+
+    test('UD31: More and the other pop-outs replace each other', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      const hosts = page.getByTestId('hosts-drawer');
+
+      await page.getByTestId('hosts-btn').click();
+      await expect(hosts).toHaveClass(/\bopen\b/);
+      await more(page).click();
+      await expect(popover(page)).toBeVisible();
+      await expect(hosts).not.toHaveClass(/\bopen\b/);
+
+      await page.getByTestId('hosts-btn').click();
+      await expect(hosts).toHaveClass(/\bopen\b/);
+      await expect(popover(page)).toBeHidden();
+      await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
+    });
+  });
+
+  test("UD34: without a peer the header's right side holds Find and More", async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${skipper.baseURL}/`);
+    await expect(words(page)).toHaveText(['Find', 'More']);
+    expect(await controls(page)).toEqual(['stack-search-btn', 'more-btn']);
+  });
 
-    await page.locator('[data-testid="view-options-btn"]').click();
-    const timeMode = page.locator('[data-testid="time-mode"]');
-    await expect(timeMode).toBeVisible();
+  test('UD26: More lists autosync, appearance, exact times and the manual', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.getByTestId('deploy-row')).toHaveCount(1);
+    for (const view of ['deploys', 'stacks', 'logs', 'now']) {
+      await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
+      await more(page).click();
+      await expect(popover(page).locator('.vo-name:visible')).toHaveText([
+        'Autosync',
+        'Light appearance',
+        'Exact times',
+        'Changes column',
+        'Manual',
+      ]);
+      for (const row of await popover(page).locator('.vo-row:visible').all()) {
+        // Layout units can report 44px as 43.999996.
+        expect(Math.round((await row.boundingBox())!.height * 100) / 100).toBeGreaterThanOrEqual(44);
+      }
+      await page.keyboard.press('Escape');
+      await expect(popover(page)).toBeHidden();
+    }
 
-    await timeMode.dispatchEvent('pointerdown', { pointerType: 'touch' });
-    await expect(page.locator('.tap-tip')).not.toHaveClass(/\bshow\b/);
+    await more(page).click();
+    await expect(page.getByTestId('autosync-btn').locator('.vo-state')).toHaveText('On');
+    await expect(page.getByTestId('theme-toggle').locator('.vo-state')).toHaveText('Now: dark');
+    await expect(page.getByTestId('time-mode').locator('.vo-state')).toHaveText(/^Off: (just now|\d+[smh] ago)$/);
+    const manual = page.getByTestId('manual-link');
+    await expect(manual).toHaveAttribute('href', 'https://polandy.github.io/skipper-cd/');
+    await expect(manual).toHaveAttribute('target', '_blank');
+    await expect(manual).toHaveAttribute('rel', 'noopener');
+    await expect(manual.locator('.vo-state')).toHaveText(`v${buildVersion} · ${buildCommit}`);
+  });
+
+  test('UD27: Autosync in More opens the drawer and shows the waiting count', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.getByTestId('deploy-row')).toHaveCount(1);
+    const before = await more(page).boundingBox();
+
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(more(page).getByTestId('pending-pill')).toHaveText('1');
+    expect(await more(page).boundingBox()).toEqual(before);
+
+    await more(page).click();
+    await expect(page.getByTestId('autosync-btn').locator('.vo-state')).toHaveText('On · 1 waiting');
+    await page.keyboard.press('Escape');
+
+    await openAutosync(page);
+    await expect(popover(page)).toBeHidden();
+    await expect(page.getByTestId('autosync-drawer')).toHaveAttribute('data-settled', 'true');
+    await page.keyboard.press('Escape');
+    await expect(more(page)).toBeFocused();
+
+    // Paused is the global switch, which the pause banner also reports.
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    await expect(page.getByTestId('pause-banner')).toBeVisible();
+    await more(page).click();
+    await expect(page.getByTestId('autosync-btn').locator('.vo-state')).toHaveText('Paused · 1 waiting');
+  });
+
+  test('UD28: the appearance row switches the scheme and its text', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await more(page).click();
+    const row = page.getByTestId('theme-toggle');
+    await expect(row.locator('.vo-name')).toHaveText('Light appearance');
+    await row.click();
+    await expect(page.locator('html')).toHaveClass(/\blight\b/);
+    await expect(row.locator('.vo-name')).toHaveText('Dark appearance');
+    await expect(row.locator('.vo-state')).toHaveText('Now: light');
+    await expect(popover(page)).toBeVisible();
+  });
+
+  test('UD29: Exact times switches every time on the page', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    const activity = page.locator('[data-testid="deploy-row"][data-stack="web"] [data-testid="time-cell"]');
+    const stacksWhen = page.locator('[data-testid="roster-row"][data-stack="web"] .roster-when');
+    const tabOf = (view: string) => page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`);
+    const relative = /^(just now|\d+[smh] ago)$/;
+    await expect(activity).toHaveText(relative);
+    await tabOf('stacks').click();
+    await expect(stacksWhen).toHaveText(relative);
+
+    await more(page).click();
+    const toggle = page.getByTestId('time-mode');
+    await expect(toggle).toHaveRole('switch');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(stacksWhen).toHaveText(/\d:\d\d/);
+    const exact = await stacksWhen.textContent();
+    await expect(toggle.locator('.vo-state')).toHaveText(`On: ${exact}`);
+    await page.keyboard.press('Escape');
+
+    await tabOf('deploys').click();
+    await expect(activity).toHaveText(exact!);
+  });
+
+  test('UD32: before the first snapshot the rows carry no state they do not know', async ({ page, skipper }) => {
+    // The stream never answers, so no snapshot can have arrived.
+    await page.route('**/api/events', () => {});
+    await page.goto(`${skipper.baseURL}/`);
+    await more(page).click();
+    await expect(page.getByTestId('autosync-btn').locator('.vo-name')).toHaveText('Autosync');
+    await expect(page.getByTestId('autosync-btn').locator('.vo-state')).toHaveText('');
+    await expect(page.getByTestId('time-mode').locator('.vo-state')).toHaveText('Off');
+    await page.getByTestId('time-mode').click();
+    await expect(page.getByTestId('time-mode').locator('.vo-state')).toHaveText('On');
+  });
+
+  test('UD33: at 1194x834 More stays on screen', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1194, height: 834 });
+    await page.goto(`${skipper.baseURL}/`);
+    await more(page).click();
+    const box = (await popover(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(1194);
+    expect(box.y + box.height).toBeLessThanOrEqual(834);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    ).toBe(0);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      startOptions: { stacks: ['web'], themeSwitcher: true },
+    });
+
+    test('UD30: More is a bottom sheet at 390 px and fits at 320 px', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      for (const [width, height] of [[390, 844], [360, 800], [320, 640]]) {
+        await page.setViewportSize({ width, height });
+        await expect(words(page)).toHaveCount(0);
+        await more(page).click();
+        await expect(popover(page)).toBeVisible();
+        const box = (await popover(page).boundingBox())!;
+        expect([box.x, box.width, box.y + box.height]).toEqual([0, width, height]);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        await expect(popover(page).locator('[data-theme-choice]:visible')).toHaveCount(6);
+        const heights = await popover(page)
+          .locator('.vo-row, [data-theme-choice]')
+          .evaluateAll((rows) => rows.map((el) => el.getBoundingClientRect().height));
+        expect(heights).toHaveLength(11);
+        expect(heights.filter((h) => h < 44)).toEqual([]);
+        const outside = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('.view-options *'))
+            .filter((el) => el.getClientRects().length > 0)
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              return r.left < 0 || r.right > window.innerWidth || el.scrollWidth > el.clientWidth + 1 && el.matches('.vo-name, .vo-state');
+            })
+            .map((el) => el.className.toString()),
+        );
+        expect(outside).toEqual([]);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        ).toBe(0);
+        // Above the sheet is outside it: a tap there closes it.
+        await page.mouse.click(1, box.y / 2);
+        await expect(popover(page)).toBeHidden();
+      }
+    });
   });
 });

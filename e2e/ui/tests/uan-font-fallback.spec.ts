@@ -1,13 +1,13 @@
 import { test, expect, type Page } from '../fixtures/test';
+import { openAutosync } from '../fixtures/more';
 
 // Maske AN: the web-font swap causes no layout shift. See docs/dev/e2e-tests.md §4.41.
 // app.css's metric-compatible fallbacks must occupy the loaded faces' space: the queue empty-note wrapped and shifted content ~19px on swap (UC11 flake).
 // Renders the autosync drawer twice, webfonts blocked then loaded, and asserts identical geometry.
-const autosyncBtn = (page: Page) => page.locator('[data-testid="autosync-btn"]');
 const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-drawer"]');
 
 async function openDrawer(page: Page) {
-  await autosyncBtn(page).click();
+  await openAutosync(page);
   await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'true');
   // See uc-autosync.spec.ts: wait out the open transition's moving geometry.
   await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'true');

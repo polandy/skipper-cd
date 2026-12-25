@@ -54,7 +54,6 @@ test.describe('one healthy stack', () => {
     await expect(sub(page)).toHaveText('It runs what Git asks for · updated just now');
     await expect(page.getByTestId('now-group')).toHaveCount(0);
     await expect(page.locator('#deploy-table')).toBeHidden();
-    await expect(page.locator('#view-options-btn')).toBeHidden();
   });
 
   test('UBK2: a stored view wins over the default, an unknown one does not', async ({ page, skipper }) => {
@@ -443,8 +442,8 @@ test.describe('on a phone', () => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(view(page)).toBeVisible();
 
-    await page.getByTestId('view-options-btn').click();
-    await page.getByTestId('deploy-theme-toggle').click();
+    await page.getByTestId('more-btn').click();
+    await page.getByTestId('theme-toggle').click();
 
     await expect(page.locator('html')).toHaveClass(/\blight\b/);
   });
@@ -453,16 +452,16 @@ test.describe('on a phone', () => {
 test.describe('with the theme switcher', () => {
   test.use({ startOptions: { stacks: ['web'], themeSwitcher: true } });
 
-  test('UBK24: on a desktop the options popover on Now holds only the palette', async ({ page, skipper }) => {
+  test('UBK24: More on Now is the same as on every view, palette included', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(view(page)).toBeVisible();
 
-    await page.getByTestId('view-options-btn').click();
+    await page.getByTestId('more-btn').click();
 
     const options = page.getByTestId('view-options');
     await expect(options.locator('.vo-palette')).toBeVisible();
     await expect(options.locator('.vo-theme-opt').first()).toBeVisible();
-    await expect(options.locator('.vo-group button:visible')).toHaveCount(0);
+    await expect(options.locator('.vo-row:visible')).toHaveCount(5);
   });
 });
 
@@ -501,7 +500,7 @@ test.describe('every header control lit', () => {
   const headerFit = (page: Page) =>
     page.evaluate(() => {
       const logo = document.querySelector('header .brand-icon')!.getBoundingClientRect();
-      const controls = [...document.querySelectorAll('header .status-area > *, header #view-switch')]
+      const controls = [...document.querySelectorAll('header .status-area > *')]
         .map((el) => el.getBoundingClientRect())
         .filter((box) => box.width > 0);
       const root = document.documentElement;
@@ -524,15 +523,11 @@ test.describe('every header control lit', () => {
   test.describe('on the first run', () => {
     test.use({ seedTourSeen: false });
 
-    test('UBK27: the wordmark is not clipped beside the tour captions', async ({ page, skipper }) => {
+    test('UBK27: the wordmark is not clipped beside the first-run tour', async ({ page, skipper }) => {
       await lightHeader(page, skipper);
       await expect(page.getByTestId('header-tour')).toBeVisible();
       const name = page.getByTestId('brand-name');
-      for (const width of [1001, 1079]) {
-        await page.setViewportSize({ width, height: 800 });
-        await expect(name, `wordmark at ${width}`).toBeHidden();
-      }
-      for (const width of [1080, 1101, 1200]) {
+      for (const width of [1001, 1079, 1080, 1101, 1200]) {
         await page.setViewportSize({ width, height: 800 });
         await expect(name, `wordmark at ${width}`).toBeVisible();
         const clipped = () => name.evaluate((e) => e.scrollWidth - e.clientWidth);

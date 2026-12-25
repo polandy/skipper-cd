@@ -71,6 +71,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        appearanceRow: 'readonly',
         tabNeed: 'readonly',
         activeNotice: 'readonly',
         STATUS: 'readonly',
@@ -267,6 +268,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        exactTimesState: 'readonly',
         deployMatchesQuery: 'readonly',
         STATUS: 'readonly',
         HOLD: 'readonly',
@@ -324,6 +326,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        autosyncRowState: 'readonly',
         ...globals.browser,
         emptyHTML: 'readonly',
         emptyStateHTML: 'readonly',

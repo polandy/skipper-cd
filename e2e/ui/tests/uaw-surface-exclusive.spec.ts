@@ -1,5 +1,6 @@
 import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
+import { openAutosync } from '../fixtures/more';
 
 // Maske AW: one open header pop-out at a time. See docs/dev/e2e-tests.md §4.50.
 // Drawers and popovers share one anchor under the header; sibling to Maske L (deploy row panels). Behaviour-only.
@@ -35,7 +36,7 @@ test.describe("UAW1: the beacon popover and a drawer never sit open together", (
     await page.goto(`${skipper.baseURL}/`);
     await expect(beacon(page)).toBeVisible();
 
-    await autosyncBtn(page).click();
+    await openAutosync(page);
     await expect(autosyncDrawer(page)).toHaveClass(/\bopen\b/);
     await expect(autosyncBtn(page)).toHaveAttribute("aria-expanded", "true");
 
@@ -58,7 +59,7 @@ test.describe("UAW1: the beacon popover and a drawer never sit open together", (
     await beacon(page).click();
     await expect(beaconPop(page)).toBeVisible();
 
-    await autosyncBtn(page).click();
+    await openAutosync(page);
 
     await expect(autosyncDrawer(page)).toHaveClass(/\bopen\b/);
     await expect(beaconPop(page)).toBeHidden();
@@ -105,7 +106,7 @@ test.describe("UAW3: the hosts and autosync drawers never sit open together", ()
 
     await hostsBtn(page).click();
     await expect(hostsDrawer(page)).toHaveClass(/\bopen\b/);
-    await autosyncBtn(page).click();
+    await openAutosync(page);
     await expect(autosyncDrawer(page)).toHaveClass(/\bopen\b/);
     await expect(hostsDrawer(page)).not.toHaveClass(/\bopen\b/);
     await expect(hostsBtn(page)).toHaveAttribute("aria-expanded", "false");

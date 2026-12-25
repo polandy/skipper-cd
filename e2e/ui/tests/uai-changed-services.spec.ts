@@ -65,7 +65,7 @@ test.describe('UAI2: service always labelled', () => {
 
 // UAI6 — the view-options toggle hides the delta; the off state persists in localStorage.
 test.describe('UAI6: view-options toggle', () => {
-  const openDeploysMenu = (page: Page) => page.locator('[data-testid="view-options-btn"]').click();
+  const openMore = (page: Page) => page.locator('[data-testid="more-btn"]').click();
   const anyDelta = (page: Page) => page.locator('[data-testid="svc-delta"]');
 
   test('the toggle hides the delta and the off choice persists across reload', async ({ page, skipper }) => {
@@ -85,7 +85,7 @@ test.describe('UAI6: view-options toggle', () => {
     expect(await separated()).toBe(true);
 
     // Flipping it off collapses the column and its header (an empty column would keep its width); hairlines stay.
-    await openDeploysMenu(page);
+    await openMore(page);
     const toggle = page.getByTestId('image-delta-toggle');
     await expect(toggle).toHaveClass(/active/);
     await toggle.click();
@@ -99,7 +99,7 @@ test.describe('UAI6: view-options toggle', () => {
     await expect(header).toBeHidden();
 
     // Toggling back on restores the column and clears the stored override.
-    await openDeploysMenu(page);
+    await openMore(page);
     await page.getByTestId('image-delta-toggle').click();
     await expect(delta(page, 'web')).toBeVisible();
     await expect(header).toBeVisible();

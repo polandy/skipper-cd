@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 import { visualSnapshot } from '../fixtures/snapshot';
+import { openAutosync } from '../fixtures/more';
 
 // Maske C: Autosync-Drawer. See docs/dev/e2e-tests.md §4.4.
 
@@ -62,7 +63,7 @@ const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-draw
 
 /** openDrawer opens the drawer and waits for `data-ready` (first `autosync` snapshot); before that the global switch is inert (UC14). */
 async function openDrawer(page: Page) {
-  await autosyncBtn(page).click();
+  await openAutosync(page);
   await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'true');
   // The open transition animates max-height; a transient scrollbar re-wraps text and moves switches, so wait for data-settled (transitionend).
   await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'true');
@@ -97,7 +98,7 @@ test.describe('UC3: drawer open/close', () => {
     await expect(autosyncDrawer(page)).toBeHidden();
     await expect(autosyncBtn(page)).toHaveAttribute('aria-expanded', 'false');
 
-    await autosyncBtn(page).click();
+    await openAutosync(page);
     await expect(autosyncDrawer(page)).toBeVisible();
     await expect(autosyncBtn(page)).toHaveAttribute('aria-expanded', 'true');
 
@@ -105,7 +106,7 @@ test.describe('UC3: drawer open/close', () => {
     await expect(autosyncDrawer(page)).toBeHidden();
     await expect(autosyncBtn(page)).toHaveAttribute('aria-expanded', 'false');
 
-    await autosyncBtn(page).click();
+    await openAutosync(page);
     await expect(autosyncDrawer(page)).toBeVisible();
     await page.mouse.click(10, 400); // far from the top-right drawer/button
     await expect(autosyncDrawer(page)).toBeHidden();
@@ -439,7 +440,7 @@ test.describe('UC14: the drawer waits for server state', () => {
     });
 
     await page.goto(`${skipper.baseURL}/`);
-    await autosyncBtn(page).click();
+    await openAutosync(page);
     await expect(autosyncDrawer(page)).toBeVisible();
 
     await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'false');
@@ -505,7 +506,7 @@ test.describe('UC16: the drawer opens at its top', () => {
     await page.addStyleTag({ content: '.drawer { transition-duration: 3s !important; }' });
 
     const drawer = page.locator('[data-testid="autosync-drawer"]');
-    await page.locator('[data-testid="autosync-btn"]').click();
+    await openAutosync(page);
     // Focus landing is the settled state this asserts against — not a wait.
     await expect(page.locator('[data-testid="global-switch"]')).toBeFocused();
     expect(await drawer.evaluate((el) => Math.round(el.scrollTop))).toBe(0);
@@ -574,7 +575,7 @@ test.describe('UC18: pausing asks first', () => {
     await expect(confirmOk(page)).toHaveText('Pause all');
     await page.locator('[data-testid="confirm-cancel"]').click();
     await expect(confirmDialog(page)).toBeHidden();
-    await expect(autosyncBtn(page)).toBeFocused();
+    await expect(page.getByTestId('more-btn')).toBeFocused();
     await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'true');
 
     await openDrawer(page);
@@ -861,7 +862,7 @@ test.describe('UC28: resuming a stack with a waiting change', () => {
     await expect(confirmOk(page)).toHaveText('Resume and deploy');
     await page.locator('[data-testid="confirm-cancel"]').click();
     await expect(confirmDialog(page)).toBeHidden();
-    await expect(autosyncBtn(page)).toBeFocused();
+    await expect(page.getByTestId('more-btn')).toBeFocused();
     await openDrawer(page);
     await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'false');
     await expect(queueItem(page, 'web')).toBeVisible();
