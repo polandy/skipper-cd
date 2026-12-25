@@ -5,7 +5,7 @@ import { coversViewport } from '../fixtures/stack-detail';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC74). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC75). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -626,6 +626,29 @@ test.describe('Maske BC: the page and its head', () => {
     });
     await expect(p.locator('[data-testid="detail-open-app"]')).toBeVisible();
     expect(kept).toBe(true);
+  });
+
+  // UBC75 — pause and resume republish the stacks snapshot unchanged; the row still changes its group.
+  test('UBC75: Pause and Resume move the row to its group under the open panel', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
+    await expect(button).toHaveAccessibleName('Pause');
+    const groupOfRow = () =>
+      rosterRow(page, 'web').evaluate((row) => {
+        let el = row.previousElementSibling;
+        while (el && !el.matches('[data-testid="roster-group-head"]')) el = el.previousElementSibling;
+        return (el as HTMLElement | null)?.dataset.group;
+      });
+    await expect.poll(groupOfRow).toBe('healthy');
+    const open = await panel(page, 'web').elementHandle();
+
+    await button.click();
+    await expect.poll(groupOfRow).toBe('wait');
+    await expect(button).toHaveAccessibleName('Resume');
+    await button.click();
+    await expect.poll(groupOfRow).toBe('healthy');
+    expect(await open!.evaluate((el) => el.isConnected)).toBe(true);
   });
 
   test('UBC46: Resume in the head asks when a change waits', async ({ page, skipper }) => {

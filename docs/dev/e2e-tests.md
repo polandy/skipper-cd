@@ -2689,6 +2689,9 @@ peer cases take their own. Behaviour-only (no snapshot).
   Verified to fail without the skip.
 - **UBC74 — A links redraw is enough.** After new app links redraw the head, the
   next refresh leaves the panel alone.
+- **UBC75 — Pause and Resume regroup the row.** With `web`'s panel open, Pause
+  moves its row under Waiting and Resume back under Healthy; the panel stays
+  the same node. Verified to fail without the regroup.
 - **UBC11 — A row by keyboard.** Space on `api`'s `.row-toggle` opens its
   panel and sets `aria-expanded=true`; Escape from a tab closes it, resets
   `aria-expanded` and focuses the toggle; Enter reopens it and the close button
@@ -3822,6 +3825,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC72** | Enter and Space on a detail tab keep the focus on it | `ubc-stack-detail.spec.ts` |
 | **UBC73** | an unchanged stacks snapshot rebuilds nothing | `ubc-stack-detail.spec.ts` |
 | **UBC74** | a refresh after a links redraw leaves the panel alone | `ubc-stack-detail.spec.ts` |
+| **UBC75** | Pause and Resume move the row to its group under the open panel | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
