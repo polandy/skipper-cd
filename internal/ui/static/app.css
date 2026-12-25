@@ -1124,9 +1124,9 @@
     width: 100%; height: 100%; min-width: 24px; min-height: 24px;
   }
   /* Header controls have vertical room, so the tap area grows tall too. */
-  #theme-toggle, #autosync-btn, #hosts-btn,
+  #hosts-btn, #stack-search-btn, #more-btn,
   #view-toggle button, [data-testid="conn-indicator"] { position: relative; }
-  #theme-toggle::after, #autosync-btn::after, #hosts-btn::after,
+  #hosts-btn::after, #stack-search-btn::after, #more-btn::after,
   #view-toggle button::after, [data-testid="conn-indicator"]::after {
     content: ''; position: absolute; top: 50%; left: 50%;
     transform: translate(-50%, -50%);
@@ -1627,10 +1627,6 @@
 
   .filter-toggle:hover { color: var(--text-secondary); }
 
-  /* Glyph-only controls on every viewport: icon = identity, accent tint = active. */
-  .filter-toggle span { display: none; }
-  .filter-toggle .toggle-track { display: none; }
-
   .toggle-track {
     width: 28px;
     height: 16px;
@@ -1684,43 +1680,6 @@
   }
   .tap-tip.show { opacity: 1; transform: translateY(0); }
 
-  /* First-run tour (T3.15): captions only on a fresh browser. The seen state (applied pre-paint) must be byte-identical to the pre-tour header, so caption wrappers are display:contents when seen and become columns only during the tour. */
-  .ht-cap { display: contents; }
-  .ht-lbl { display: none; }
-
-  /* First run = <html> without .header-tour-seen; the header grows to fit (var kept in sync for the Logs fullscreen offset). */
-  html:not(.header-tour-seen) .ht-cap {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  html:not(.header-tour-seen) .ht-lbl {
-    display: block;
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    letter-spacing: var(--track-eyebrow);
-    text-transform: uppercase;
-    color: var(--text-muted);
-    white-space: nowrap;
-    line-height: 1;
-    animation: ht-cap-in var(--dur-slow) ease;
-  }
-  html:not(.header-tour-seen) header { height: auto; min-height: calc(74px + var(--safe-top)); }
-  /* Captions are wider than their glyphs, so the row tightens rather than overflow the viewport. */
-  @media (min-width: 701px) and (max-width: 1000px) {
-    html:not(.header-tour-seen) .status-area { gap: var(--sp-4); }
-    html:not(.header-tour-seen) .ht-lbl { font-size: var(--fs-2xs); }
-  }
-  /* Drop a caption whose control isn't rendered (Hosts only exists on a multi-host instance), or it floats with no glyph. */
-  html:not(.header-tour-seen) .ht-cap-hosts:not(:has(.hosts-btn.enabled)) .ht-lbl { display: none; }
-
-  @keyframes ht-cap-in {
-    from { opacity: 0; transform: translateY(-4px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
   .filter-toggle.active .toggle-thumb {
     transform: translateX(12px);
     background: var(--accent);
@@ -1730,10 +1689,11 @@
 
   /* Per-toggle glyph; colour follows the toggle via currentColor. */
   .tg-ico { display: block; width: 18px; height: 18px; flex-shrink: 0; }
-  /* Theme glyph: moon in dark, sun in light; sort glyph flips vertically when active (oldest-first). */
+  /* Appearance glyph: moon in dark, sun in light; the row names the other scheme, so it never tints. Sort glyph flips vertically when active (oldest-first). */
   #theme-toggle .tg-sun { display: none; }
   #theme-toggle.active .tg-moon { display: none; }
   #theme-toggle.active .tg-sun { display: block; }
+  #theme-toggle.active { color: var(--text-muted); }
   #log-sort.active .tg-ico { transform: scaleY(-1); }
 
   /* Named tabs: in the header slot from 1000 px, a bottom bar (body child) below. */
@@ -1780,7 +1740,7 @@
     color: var(--accent-text);
     background: var(--accent-dim);
   }
-  /* Active view: a top bar (::before) marks it. The tabs only navigate; the options popover has its own button. */
+  /* Active view: a top bar (::before) marks it. The tabs only navigate. */
   .view-toggle button { position: relative; }
   .view-toggle button.active::before {
     content: "";
@@ -1810,38 +1770,16 @@
   }
   body > .view-toggle button.active::before { top: 0; }
   @media (max-width: 359px) { body > .view-toggle button { font-size: var(--fs-xs); } }
-  .view-options-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-left: var(--sp-3);
-    padding: 0 var(--sp-4);
-    color: var(--text-secondary);
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    cursor: pointer;
-    transition: color var(--dur-base), background var(--dur-base);
-  }
-  .view-options-btn:hover { color: var(--text-primary); }
-  .view-options-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .view-options-btn[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-dim); }
-  /* Logs has no view options (its controls live inline); only the palette can still fill the popover. */
-  body.view-logs .view-options-btn, body.view-now .view-options-btn { display: none; }
-  html[data-theme-switcher="on"] body.view-logs .view-options-btn,
-  html[data-theme-switcher="on"] body.view-now .view-options-btn { display: flex; }
-
-  /* Splits controls that report instance activity from the two that are only this browser's preference. */
-  .hdr-sep { width: 1px; height: 20px; flex: none; background: var(--border); margin: 0 var(--sp-1); }
-
-  /* View-specific toggles live here, not the header row, so switching views never makes controls appear/disappear; dismisses on outside-click / Esc. */
-  .view-switch { position: relative; display: flex; }
+  /* "More": every setting of this browser or instance. A fixed panel under the header; fixed width, so no state resizes it. */
   .view-options {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    z-index: var(--z-pop);
-    min-width: 190px;
+    position: fixed;
+    top: calc(56px + var(--safe-top));
+    right: calc(14px + var(--safe-right));
+    z-index: var(--z-drawer);
+    width: 320px;
+    max-width: calc(100vw - 28px);
+    max-height: calc(100dvh - 70px - var(--safe-top));
+    overflow-y: auto;
     padding: var(--sp-2);
     background: color-mix(in srgb, var(--bg-base) 97%, transparent);
     backdrop-filter: blur(20px) saturate(1.2);
@@ -1852,29 +1790,27 @@
     display: none;
   }
   .view-options.open { display: block; animation: notice-in var(--dur-base) ease; }
-  /* No .vo-group for "logs": its controls live inline in the log panel header. */
-  .vo-group { display: none; }
-  body:not(.view-logs):not(.view-stacks) .view-options .vo-group[data-view="deploys"] { display: block; }
-  body.view-stacks .view-options .vo-group[data-view="stacks"] { display: block; }
-  /* Now has no view options of its own: palette, plus the phone theme row. */
-  body.view-now .view-options .vo-group > :not(.vo-theme) { display: none; }
 
-  /* Inside the popover there is room for the full label + switch track. */
-  .view-options .filter-toggle {
+  /* One full-width row per entry: icon, name, state, switch track. */
+  .view-options .vo-row {
     display: flex;
     align-items: center;
     gap: var(--sp-4);
     width: 100%;
-    padding: var(--sp-4) var(--sp-4);
+    min-height: 44px;
+    padding: var(--sp-3) var(--sp-4);
     border-radius: var(--r-md);
-    font-size: var(--fs-sm);
+    text-align: left;
+    text-decoration: none;
   }
-  .view-options .filter-toggle:hover { background: var(--bg-raised); }
-  .view-options .filter-toggle .tg-ico { display: block; width: 16px; height: 16px; order: 0; }
-  .view-options .filter-toggle span { display: inline; margin-right: auto; order: 1; white-space: nowrap; }
-  .view-options .filter-toggle .toggle-track { display: block; order: 2; }
+  .view-options .vo-row:hover { background: var(--bg-raised); }
+  .view-options .vo-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .view-options .vo-row .tg-ico { width: 16px; height: 16px; }
+  .vo-name { margin-right: auto; white-space: nowrap; }
+  .vo-state { min-width: 0; font-size: var(--fs-xs); font-weight: 400; line-height: var(--lh-tight); text-align: right; color: var(--text-muted); }
+  #autosync-btn.paused .tg-ico, #autosync-btn.paused .vo-state { color: var(--queued-text); }
   /* Palette choice (ui_theme_switcher): one row per palette, a dot marks the active one. */
-  .view-options .vo-palette { display: none; margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+  .view-options .vo-palette { display: none; margin: var(--sp-2) 0; padding: var(--sp-2) 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
   html[data-theme-switcher="on"] .view-options .vo-palette { display: block; }
   .vo-palette .eyebrow { padding: var(--sp-3) var(--sp-4) var(--sp-2); }
   .vo-theme-opt {
@@ -1887,78 +1823,36 @@
   .vo-theme-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .vo-theme-opt[aria-checked="true"] { color: var(--accent-text); }
   .vo-theme-opt[aria-checked="true"]::before { background: var(--accent); border-color: var(--accent); }
-  /* Mobile-only light/dark row: the header toggle is dropped there (below). */
-  .view-options .vo-theme { display: none; }
+  /* The header's three named controls: icon and word, the icon alone on phones. */
+  header .status-area > .btn { position: relative; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+  header .status-area > .btn[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-dim); }
+  .btn .hdr-ico { display: block; width: 18px; height: 18px; }
 
-  /* Find: the header's way to a stack or a commit; icon alone on phones. */
-  .stack-search-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--sp-2);
-    background: none;
-    border: none;
-    padding: var(--sp-2);
-    border-radius: var(--r-chip);
-    cursor: pointer;
-    font: inherit;
-    font-size: var(--fs-sm);
-    color: var(--text-muted);
-    transition: color var(--dur-base), background var(--dur-base);
-  }
-  .stack-search-btn:hover { color: var(--text-secondary); }
-  .stack-search-btn .ss-ico { display: block; width: 18px; height: 18px; }
-
-  /* Icon-only; muted unless a real signal: queued = paused, accent = drawer open. */
-  .autosync-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-3);
-    cursor: pointer;
-    user-select: none;
-    color: var(--text-secondary);
-    background: none;
-    border: none;
-    padding: 0;
-  }
-  .autosync-btn > span:not(.pending-count) { display: none; }
-  .autosync-btn .as-ico { width: 18px; height: 18px; flex-shrink: 0; color: var(--text-muted); transition: color var(--dur-base); }
-  .autosync-btn:hover .as-ico { color: var(--text-secondary); }
-  .autosync-btn.paused .as-ico { color: var(--queued-text); }
-  .autosync-btn.paused:hover .as-ico { color: var(--queued-text); }
-  .autosync-btn.open .as-ico { color: var(--accent-text); }
+  /* The queued count sits over More's corner, out of flow, so the header never moves when it appears. */
   .pending-count {
+    position: absolute;
+    top: calc(-1 * var(--sp-4));
+    right: calc(-1 * var(--sp-3));
+    pointer-events: none;
     display: none;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
+    font-family: var(--font-mono);
     font-weight: 600;
     color: var(--queued-text);
-    background: var(--queued-dim);
+    background: color-mix(in srgb, var(--queued) 14%, var(--bg-base));
     border: 1px solid color-mix(in srgb, var(--queued) 32%, transparent);
     border-radius: var(--r-pill);
-    padding: var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-3);
-    font-size: var(--fs-xs);
+    padding: 0 var(--sp-2);
+    font-size: var(--fs-2xs);
     line-height: var(--lh-body);
   }
-  .autosync-btn.has-pending .pending-count { display: inline-flex; }
+  .more-btn.has-pending .pending-count { display: inline-flex; }
   .pending-count .pc-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--queued); animation: breathe 2s ease-in-out infinite; }
 
-  /* Mirrors .autosync-btn: sel/total badge lit when the host filter narrows the view, a warning dot when a peer is unreachable; hidden on a single-host instance. */
-  .hosts-btn {
-    display: none;
-    align-items: center;
-    gap: var(--sp-3);
-    cursor: pointer;
-    user-select: none;
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--text-secondary);
-  }
-  .hosts-btn.enabled { display: inline-flex; }
-  .hosts-btn .hb-ico { width: 18px; height: 18px; flex-shrink: 0; color: var(--text-muted); transition: color var(--dur-base); }
-  .hosts-btn:hover .hb-ico { color: var(--text-secondary); }
-  .hosts-btn.open .hb-ico { color: var(--accent-text); }
+  /* sel/total badge lit when the host filter narrows the view, a warning dot when a peer is unreachable; hidden on a single-host instance. */
+  header .status-area > .hosts-btn { display: none; }
+  header .status-area > .hosts-btn.enabled { display: inline-flex; }
   .hosts-btn .hb-count {
     display: inline-flex;
     align-items: center;
@@ -2950,14 +2844,6 @@
     .view-toggle button { padding: var(--sp-2) var(--sp-3); }
     .status-area { gap: var(--sp-4); }
   }
-  /* The first-run captions widen the controls at every header width. */
-  @media (min-width: 1000px) {
-    html:not(.header-tour-seen) .view-toggle button { padding: var(--sp-2) var(--sp-3); }
-    html:not(.header-tour-seen) .status-area { gap: var(--sp-4); }
-  }
-  @media (min-width: 1000px) and (max-width: 1079px) {
-    html:not(.header-tour-seen) .brand-text { display: none; }
-  }
   @media (min-width: 701px) and (max-width: 767px) {
     .status-area { gap: var(--sp-3); }
   }
@@ -2989,9 +2875,18 @@
     .log-line .log-attrs { flex: 1 0 100%; padding-left: var(--sp-5); }
     .log-line .log-attrs + .repeat-note { padding-left: var(--sp-5); }
     .log-diff { --log-diff-indent: 12px; }
-    /* The row must never scroll sideways: a tighter gap and no light/dark toggle (a set-once preference, unlike the state-reporting controls) buy the room; it moves into the view-options popover (.vo-theme). */
+    /* The row must never scroll sideways: a tighter gap, and the three named controls drop their word. */
     .status-area { gap: var(--sp-3); }
-    #theme-toggle { display: none; }
+    header .status-area > .btn { min-width: 32px; min-height: 32px; padding: var(--sp-2); }
+    .hdr-word { display: none; }
+    /* "More" is a sheet from the bottom edge; no entry animation, so it is where it says from the first frame. */
+    .view-options {
+      top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none;
+      max-height: calc(100dvh - 48px - var(--safe-top));
+      padding-bottom: calc(var(--sp-2) + var(--safe-bottom));
+      border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+    }
+    .view-options.open { animation: none; }
     /* Hosts compacts to its glyph plus the red dot (state, not decoration); the count and chevron restate what the drawer says. */
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
     /* Attention chips compact to one token + count so the badges fit the 48px row side by side. */
@@ -3002,17 +2897,10 @@
     .deploy-status.active .ds-active,
     .deploy-status.active .ds-next { display: none; }
     .deploy-status.active .ds-count:not(:empty) { display: inline-flex; align-items: center; }
-    /* Nothing left on its right-hand side to separate from. */
-    .hdr-sep { display: none; }
     main { margin: var(--sp-6) auto; padding: 0 var(--sp-5) calc(var(--safe-bottom) + var(--tabbar-h)); }
 
     .event-list-header { display: none; }
 
-    .view-options .vo-theme { display: flex; }
-    /* The header drops the theme toggle here, so Now needs the popover for it. */
-    body.view-now .view-options-btn { display: flex; }
-    .stack-search-btn { min-width: 32px; min-height: 32px; }
-    .ss-word { display: none; }
 
     .event-row {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -3055,10 +2943,7 @@
     .audit-row .ar-files { display: none; }
     .audit-row .ar-err   { grid-column: 1 / -1; }
 
-    /* The first-run tour is desktop/tablet only: a phone header can't fit captions. Reset the tour layout and hide the tour notice (later than the base tour rules so the cascade lands); headerTourSeen stays unset, so it still greets on a wider viewport. */
-    html:not(.header-tour-seen) .ht-cap { display: contents; }
-    html:not(.header-tour-seen) .ht-lbl { display: none; }
-    html:not(.header-tour-seen) header { height: calc(48px + var(--safe-top)); min-height: 0; }
+    /* The first-run tour is desktop/tablet only; headerTourSeen stays unset, so it still greets on a wider viewport. */
     [data-notice="tour"] { display: none; }
   }
 
@@ -3067,10 +2952,7 @@
     header { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .status-area { gap: var(--sp-2); margin-left: auto; }
     .update-badge .ub-icon { display: none; }
-    .view-options-btn { margin-left: 0; padding: 0 var(--sp-2); }
     .health-beacon, .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
-    .hosts-btn, .autosync-btn { gap: var(--sp-2); }
-    .pending-count { gap: var(--sp-1); padding-left: var(--sp-2); padding-right: var(--sp-2); }
   }
   @media (max-width: 389px) {
     .brand { display: none; }
@@ -3315,7 +3197,6 @@
     .sk-spin,
     .sk-bar,
     .btn[aria-busy="true"]::before,
-    .ht-lbl,
     .btn[data-hook-active],
     .hooks-badge[data-hook-active],
     .hook-phase .hk-dot,

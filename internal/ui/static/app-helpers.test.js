@@ -2979,13 +2979,39 @@ test('matchRanges keeps indices right where lowercasing changes the length', () 
 
 test('the header labels are human words in sentence case (design concept Q1)', () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  const label = (id) => {
-    const m = html.match(new RegExp('id="' + id + '"[\\s\\S]*?<span>([^<]*)</span>'));
+  const word = (id) => {
+    const m = html.match(
+      new RegExp('id="' + id + '"[\\s\\S]*?class="(?:hdr-word|vo-name)">([^<]*)</span>'),
+    );
     assert.ok(m, id);
     return m[1];
   };
-  assert.equal(label('autosync-btn'), 'Autosync');
-  assert.equal(label('theme-toggle'), 'Light');
+  assert.equal(word('hosts-btn'), 'Hosts');
+  assert.equal(word('stack-search-btn'), 'Find');
+  assert.equal(word('more-btn'), 'More');
+  assert.equal(word('autosync-btn'), 'Autosync');
+});
+
+test('autosyncRowState: no state before a snapshot, the global switch, the waiting count', () => {
+  assert.equal(h.autosyncRowState(null, 0), '');
+  assert.equal(h.autosyncRowState(undefined, 3), '');
+  assert.equal(h.autosyncRowState({ global: true }, 0), 'On');
+  assert.equal(h.autosyncRowState({ global: true }, 1), 'On · 1 waiting');
+  assert.equal(h.autosyncRowState({ global: false }, 0), 'Paused');
+  assert.equal(h.autosyncRowState({ global: false }, 12), 'Paused · 12 waiting');
+});
+
+test('appearanceRow names the other scheme and the one in use', () => {
+  assert.deepEqual(h.appearanceRow(true), { label: 'Dark appearance', state: 'Now: light' });
+  assert.deepEqual(h.appearanceRow(false), { label: 'Light appearance', state: 'Now: dark' });
+});
+
+test('exactTimesState shows the newest time in the chosen form, or the state alone', () => {
+  const ts = new Date(Date.now() - 2 * 86400 * 1000).toISOString();
+  assert.equal(h.exactTimesState(false, ts), 'Off: 2d ago');
+  assert.equal(h.exactTimesState(true, ts), 'On: ' + h.timeLabelPair(ts, true).text);
+  assert.equal(h.exactTimesState(false, ''), 'Off');
+  assert.equal(h.exactTimesState(true, ''), 'On');
 });
 
 test('the retry button shows one progress form, capitalised', () => {

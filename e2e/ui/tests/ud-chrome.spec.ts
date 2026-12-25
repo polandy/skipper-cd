@@ -860,7 +860,7 @@ test.describe('header: Hosts, Find and More', () => {
     for (const view of ['deploys', 'stacks', 'logs', 'now']) {
       await page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`).click();
       await more(page).click();
-      await expect(popover(page).locator('.vo-label:visible')).toHaveText([
+      await expect(popover(page).locator('.vo-name:visible')).toHaveText([
         'Autosync',
         'Light appearance',
         'Exact times',
@@ -917,10 +917,10 @@ test.describe('header: Hosts, Find and More', () => {
     await page.goto(`${skipper.baseURL}/`);
     await more(page).click();
     const row = page.getByTestId('theme-toggle');
-    await expect(row.locator('.vo-label')).toHaveText('Light appearance');
+    await expect(row.locator('.vo-name')).toHaveText('Light appearance');
     await row.click();
     await expect(page.locator('html')).toHaveClass(/\blight\b/);
-    await expect(row.locator('.vo-label')).toHaveText('Dark appearance');
+    await expect(row.locator('.vo-name')).toHaveText('Dark appearance');
     await expect(row.locator('.vo-state')).toHaveText('Now: light');
     await expect(popover(page)).toBeVisible();
   });
@@ -971,7 +971,7 @@ test.describe('header: Hosts, Find and More', () => {
             .filter((el) => el.getClientRects().length > 0)
             .filter((el) => {
               const r = el.getBoundingClientRect();
-              return r.left < 0 || r.right > window.innerWidth || el.scrollWidth > el.clientWidth + 1 && el.matches('.vo-label, .vo-state');
+              return r.left < 0 || r.right > window.innerWidth || el.scrollWidth > el.clientWidth + 1 && el.matches('.vo-name, .vo-state');
             })
             .map((el) => el.className.toString()),
         );
@@ -980,7 +980,7 @@ test.describe('header: Hosts, Find and More', () => {
           await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
         ).toBe(0);
         // Above the sheet is outside it: a tap there closes it.
-        await page.mouse.click(width / 2, box.y / 2);
+        await page.mouse.click(1, box!.y / 2);
         await expect(popover(page)).toBeHidden();
       }
     });

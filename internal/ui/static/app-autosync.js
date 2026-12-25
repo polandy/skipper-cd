@@ -4,6 +4,9 @@ App.autosync = (function () {
   const S = App.state;
 
   const asBtn = document.getElementById('autosync-btn');
+  const asStateEl = document.getElementById('autosync-state');
+  // More holds the Autosync row, so it carries the count and takes the drawer's focus back.
+  const moreBtn = document.getElementById('more-btn');
   const asCountEl = document.getElementById('autosync-count');
   const asDrawer = document.getElementById('autosync-drawer');
   const asSub = document.getElementById('autosync-sub');
@@ -91,8 +94,8 @@ App.autosync = (function () {
     const entry = (S.rosterSnap || []).find(function (e) {
       return e.name === stack;
     });
-    // The dialog closes the drawer, so the focus returns to its button.
-    asBtn.focus();
+    // The dialog closes the drawer, so the focus returns to More.
+    moreBtn.focus();
     App.chrome.confirm(resumeStackConfirm(entry, pending), function () {
       resumeStack(stack);
     });
@@ -154,16 +157,13 @@ App.autosync = (function () {
 
   function renderAutosyncBtn() {
     const count = S.queueSnap.count || 0;
-    asBtn.classList.toggle('has-pending', count > 0);
+    moreBtn.classList.toggle('has-pending', count > 0);
     asBtn.classList.toggle('paused', anyPaused());
+    asStateEl.textContent = autosyncRowState(S.autosyncSnap, count);
     if (S.autosyncSnap) asBtn.dataset.global = String(S.autosyncSnap.global);
     asCountEl.textContent = count;
-    const label =
-      count > 0
-        ? `${count} stack${count === 1 ? '' : 's'} queued — autosync paused`
-        : 'Autosync — all in sync';
-    asBtn.title = label;
-    asBtn.setAttribute('aria-label', label);
+    moreBtn.title =
+      count > 0 ? `${count} stack${count === 1 ? '' : 's'} queued — autosync paused` : 'More';
   }
 
   function renderSub() {
@@ -281,7 +281,7 @@ App.autosync = (function () {
     asDrawer.dataset.settled = 'false';
     // Always open at the top: a leftover scroll offset would hide the global switch.
     if (open) asDrawer.scrollTop = 0;
-    App.chrome.manageSurfaceFocus(asDrawer, asBtn, open);
+    App.chrome.manageSurfaceFocus(asDrawer, moreBtn, open);
   }
 
   // Compact record of where a stray click landed vs. the switch it should have hit; `loading` fonts mark a mid-shift layout. Synchronous reads, so they can't perturb the race (T8).
@@ -334,18 +334,12 @@ App.autosync = (function () {
     asBtn.addEventListener('click', function () {
       setDrawer(!asDrawer.classList.contains('open'));
     });
-    asBtn.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        asBtn.click();
-      }
-    });
 
     asGlobalSw.addEventListener('click', function () {
       if (!S.autosyncSnap) return;
-      // The dialog closes the drawer, so the focus returns to its button.
-      if (S.autosyncSnap.global) askPauseAll(asBtn);
-      else resumeAll(asBtn);
+      // The dialog closes the drawer, so the focus returns to More.
+      if (S.autosyncSnap.global) askPauseAll(moreBtn);
+      else resumeAll(moreBtn);
     });
     asGlobalSw.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -395,7 +389,7 @@ App.autosync = (function () {
       close: function () {
         setDrawer(false);
       },
-      within: [asDrawer, asBtn],
+      within: [asDrawer, asBtn, moreBtn],
     });
 
     renderAutosync();

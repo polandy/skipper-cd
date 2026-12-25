@@ -375,20 +375,16 @@ App.chrome = (function () {
   }
 
   // Follows the OS until a choice is saved; flips dark/light only within the server-configured palette (ui_theme).
-  const themeToggles = [document.getElementById('theme-toggle')].concat(
-    Array.from(document.querySelectorAll('.vo-theme')),
-  );
+  const themeToggle = document.getElementById('theme-toggle');
   // The pre-paint script already resolved saved choice vs. OS preference.
   let lightTheme = document.documentElement.classList.contains('light');
 
   function applyTheme() {
     document.documentElement.classList.toggle('light', lightTheme);
-    themeToggles.forEach(function (btn) {
-      btn.classList.toggle('active', lightTheme);
-      const label = lightTheme ? 'Switch to dark theme' : 'Switch to light theme';
-      btn.title = label;
-      btn.setAttribute('aria-label', label);
-    });
+    const row = appearanceRow(lightTheme);
+    themeToggle.classList.toggle('active', lightTheme);
+    document.getElementById('appearance-label').textContent = row.label;
+    document.getElementById('appearance-state').textContent = row.state;
   }
 
   const viewButtons = document.querySelectorAll('#view-toggle button');
@@ -458,17 +454,16 @@ App.chrome = (function () {
     badge.textContent = pill;
   }
 
-  // The view tabs only navigate; the options button toggles the popover.
-  const viewSwitch = document.getElementById('view-switch');
+  // "More": the one control over every setting of this browser or instance.
   const viewOptions = document.getElementById('view-options');
-  const viewOptionsBtn = document.getElementById('view-options-btn');
+  const moreBtn = document.getElementById('more-btn');
 
   function setViewOptions(open) {
     if (open) closeOtherSurfaces(viewOptions);
     viewOptions.classList.toggle('open', open);
-    viewOptionsBtn.setAttribute('aria-expanded', String(open));
-    // Focus first option on open, back to the options button on keyboard close (T2.7).
-    manageSurfaceFocus(viewOptions, viewOptionsBtn, open);
+    moreBtn.setAttribute('aria-expanded', String(open));
+    // Focus first option on open, back to More on keyboard close (T2.7).
+    manageSurfaceFocus(viewOptions, moreBtn, open);
   }
 
   // Switch to targetView, then scroll to and flash the stack's newest row; does nothing past the switch if the view has no row.
@@ -721,12 +716,10 @@ App.chrome = (function () {
       renderAttentionBadge();
     }, 30000);
 
-    themeToggles.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        lightTheme = !lightTheme;
-        store.set('colorScheme', lightTheme ? 'light' : 'dark');
-        applyTheme();
-      });
+    themeToggle.addEventListener('click', function () {
+      lightTheme = !lightTheme;
+      store.set('colorScheme', lightTheme ? 'light' : 'dark');
+      applyTheme();
     });
     if (window.matchMedia) {
       window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', function (e) {
@@ -848,7 +841,7 @@ App.chrome = (function () {
       });
     });
 
-    viewOptionsBtn.addEventListener('click', function () {
+    moreBtn.addEventListener('click', function () {
       setViewOptions(!viewOptions.classList.contains('open'));
     });
 
@@ -934,7 +927,7 @@ App.chrome = (function () {
       close: function () {
         setViewOptions(false);
       },
-      within: [viewSwitch], // wraps the options button and its popover
+      within: [viewOptions, moreBtn],
     });
 
     fetch('/api/version')
@@ -949,6 +942,7 @@ App.chrome = (function () {
         const head = d.branch && d.branch !== 'main' ? d.branch : base;
         const text = d.commit ? head + ' · ' + d.commit : head;
         el.textContent = text;
+        document.getElementById('manual-version').textContent = text;
         // The label may be clipped or hidden below 1000px, so the identity also rides the logo tooltip/tap-tip.
         el.title = text;
         const icon = document.querySelector('.brand-icon');

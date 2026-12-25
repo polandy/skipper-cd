@@ -32,6 +32,26 @@ function timeLabelPair(ts, absolute) {
   return absolute ? { text: abs, title: rel } : { text: rel, title: abs };
 }
 
+// The Autosync row's state in More; empty before the first snapshot. Paused means the global switch is off.
+function autosyncRowState(snap, waiting) {
+  if (!snap) return '';
+  const state = snap.global ? 'On' : 'Paused';
+  return waiting > 0 ? `${state} · ${waiting} waiting` : state;
+}
+
+// The appearance row names the scheme it switches to, and the one in use.
+function appearanceRow(light) {
+  return light
+    ? { label: 'Dark appearance', state: 'Now: light' }
+    : { label: 'Light appearance', state: 'Now: dark' };
+}
+
+// The Exact times row's example; ts is the newest deploy of this host, empty without one.
+function exactTimesState(absolute, ts) {
+  const state = absolute ? 'On' : 'Off';
+  return ts ? `${state}: ${timeLabelPair(ts, absolute).text}` : state;
+}
+
 // Only for a real past deploy, never while one is in flight or for a parked stack.
 function rosterLastDeploy(entry, deploying) {
   const shown = !entry.disabled && !deploying && !!entry.last_status;
@@ -3976,5 +3996,8 @@ if (typeof module !== 'undefined' && module.exports) {
     PUSH_CHIPS,
     PUSH_KIND,
     answerChips,
+    autosyncRowState,
+    appearanceRow,
+    exactTimesState,
   };
 }

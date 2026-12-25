@@ -442,10 +442,7 @@ App.deploys = (function () {
     refoldDeploys();
   }
 
-  const timeModeBtns = [
-    document.getElementById('time-mode'),
-    document.getElementById('roster-time-mode'),
-  ];
+  const timeModeBtn = document.getElementById('time-mode');
 
   function setTimeCell(cell, ts) {
     const t = timeLabelPair(ts, S.absoluteTime);
@@ -454,16 +451,21 @@ App.deploys = (function () {
   }
 
   function applyTimeMode() {
-    timeModeBtns.forEach(function (btn) {
-      if (!btn) return;
-      btn.classList.toggle('active', S.absoluteTime);
-      btn.title = S.absoluteTime ? 'Switch to relative time' : 'Switch to absolute time';
-    });
+    timeModeBtn.classList.toggle('active', S.absoluteTime);
+    timeModeBtn.setAttribute('aria-checked', String(S.absoluteTime));
+    renderTimeExample();
     tbody.querySelectorAll('.cell-time').forEach(function (cell) {
       const ts = cell.dataset.ts;
       if (!ts) return;
       setTimeCell(cell, ts);
     });
+  }
+
+  function renderTimeExample() {
+    const newest = loadedDeploys().reduce(function (max, d) {
+      return !d.host && (!max || Date.parse(d.ts) > Date.parse(max)) ? d.ts : max;
+    }, '');
+    document.getElementById('time-example').textContent = exactTimesState(S.absoluteTime, newest);
   }
 
   // Collapses the column when off (an empty one keeps taking width) and fills/empties rendered cells from the stash so the toggle is live.
@@ -640,16 +642,15 @@ App.deploys = (function () {
       within: [runDrawer, deployStatus],
     });
 
-    timeModeBtns.forEach(function (btn) {
-      if (!btn) return;
-      btn.addEventListener('click', function () {
-        S.absoluteTime = !S.absoluteTime;
-        store.set('timeMode', S.absoluteTime ? 'absolute' : 'relative');
-        applyTimeMode();
-        // Not in applyTimeMode: its setup-time call runs before the roster block initializes (TDZ).
-        if (App.chrome.activeView() === 'stacks') App.roster.renderRoster();
-      });
+    timeModeBtn.addEventListener('click', function () {
+      S.absoluteTime = !S.absoluteTime;
+      store.set('timeMode', S.absoluteTime ? 'absolute' : 'relative');
+      applyTimeMode();
+      // Not in applyTimeMode: its setup-time call runs before the roster block initializes (TDZ).
+      if (App.chrome.activeView() === 'stacks') App.roster.renderRoster();
     });
+    // Deploys arrive and age while the page is open.
+    document.getElementById('more-btn').addEventListener('click', renderTimeExample);
 
     applyTimeMode();
 
