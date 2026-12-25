@@ -1,6 +1,10 @@
 package updatenotes
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/polandy/skipper-cd/internal/redact"
+)
 
 // carry moves into r, a new build of an update, what was added to its stored record old.
 func carry(old Record, r *Record) {
@@ -21,27 +25,29 @@ func carryReading(old Record, r *Record) {
 	if len(releases) == 0 {
 		releases = notAbove(old.Releases, r.Target)
 	}
-	// The URL tells the releases of two sources apart.
-	read := map[string]bool{}
+	// The URL tells the releases of two sources apart; stored ones are masked.
+	stored := map[string]ReleaseRef{}
 	for _, release := range old.Releases {
-		read[release.URL] = release.Read
+		stored[release.URL] = release
 	}
 	listed := map[string]bool{}
-	allKnown := true
+	allSeen := true
 	for i := range releases {
-		url := releases[i].URL
-		wasRead, known := read[url]
-		releases[i].Read = wasRead
-		listed[url], allKnown = true, allKnown && known
+		url := redact.FreeText(releases[i].URL)
+		was, found := stored[url]
+		releases[i].Read, releases[i].Unseen = was.Read, !found || was.Unseen
+		listed[url], allSeen = true, allSeen && !releases[i].Unseen
 	}
+	// A dropped statement names no release, so it may be about one that is gone.
+	gone := slices.ContainsFunc(old.Releases, func(release ReleaseRef) bool { return !listed[release.URL] })
 	var steps []Step
 	for _, s := range old.Steps {
 		if s.Origin == OriginNotes && listed[s.URL] {
 			steps = append(steps, s)
 		}
 	}
-	// A verdict without a step says nothing about a release or a target it did not see.
-	sameSpan := r.Target == old.Target && allKnown
+	// A verdict without a step holds only for the target and the releases the reading saw.
+	sameSpan := r.Target == old.Target && allSeen && (!gone || len(old.Dropped) == 0)
 	if !sameSpan && len(steps) == 0 {
 		return
 	}
