@@ -421,7 +421,7 @@ A group is also unfolded, without storing anything, when:
 - it holds the row of the open detail, or the row a jump or [deep link](#cross-view-stack-jump) targets; it then stays open for this visit (until a reload) or until the reader folds it. Folding the group of the open detail closes the detail first.
 - a text or a chip narrows the list: every group is shown unfolded, and its heading is `aria-disabled` — a click does nothing, since a fold would have no visible effect.
 
-A heading keeps the keyboard focus across re-renders; when its group has no row left, the focus moves to the chosen [state chip](#stacks-view).
+A heading keeps the keyboard focus across re-renders; when its group has no row left, the focus moves to the chosen [state chip](#stacks-view) without scrolling the page.
 
 Chips and search filter the rows, and a group left without rows disappears, folded or not; the [count line and the no-match state](#stacks-view) are unchanged. Hosts deselected in the [Hosts drawer](#multi-host-federated-ui) contribute no rows. An empty roster shows the empty state, no selects and no headings.
 
