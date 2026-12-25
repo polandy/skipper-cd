@@ -1,7 +1,8 @@
 import { test, expect } from '../fixtures/test';
 import type { Locator, Page } from '@playwright/test';
+import { coversViewport } from '../fixtures/stack-detail';
 
-// Maske BF: the detail panel beside the list on a wide screen (UBF1-UBF9, ADR-0073). See
+// Maske BF: the detail panel beside the list on a wide screen (UBF1-UBF8, ADR-0073). See
 // docs/dev/e2e-tests.md §4.59 and internal/ui/UI_SPEC.md "Detail placement".
 
 const WIDE = { width: 1280, height: 800 };
@@ -25,10 +26,6 @@ async function besideList(page: Page, stack: string, row: Locator): Promise<bool
   return !!p && !!r && p.x >= r.x + r.width;
 }
 
-async function nextSibling(row: Locator): Promise<string | null> {
-  return row.evaluate((r) => r.nextElementSibling?.getAttribute('data-testid') ?? null);
-}
-
 test.describe('Maske BF: the detail panel beside the list', () => {
   test.use({ startOptions: { stacks: ['web', 'api'] } });
 
@@ -50,16 +47,19 @@ test.describe('Maske BF: the detail panel beside the list', () => {
     await expect(row.locator('[data-testid="time-cell"]')).toBeVisible();
   });
 
-  // UBF2 — narrower: the detail stays inline right after its row.
-  test('UBF2: at 1100 px the deploy detail opens under its row', async ({ page, skipper }) => {
+  // UBF2 — below 1200 px the detail is a page over the list, with Back.
+  test('UBF2: at 1100 px the deploy detail opens as a page with Back', async ({ page, skipper }) => {
     await page.setViewportSize(NARROW);
     await page.goto(`${skipper.baseURL}/`);
     const row = deployRow(page, 'web');
     await row.locator('.stack-name').click();
-    await expect(panel(page, 'web')).toBeVisible();
-    expect(await nextSibling(row)).toBe('detail-panel');
-    await expect(sidePanels(page, 'deploys')).toHaveCount(0);
-    await expect(row.locator('[data-testid="time-cell"]')).toBeVisible();
+    await expect(sidePanels(page, 'deploys')).toHaveCount(1);
+    expect(await coversViewport(page, 'web')).toBe(true);
+    await expect(panel(page, 'web').locator('[data-testid="detail-close"]')).toBeHidden();
+
+    await panel(page, 'web').locator('[data-testid="detail-back"]').click();
+    await expect(panel(page, 'web')).toHaveCount(0);
+    await expect(row.locator('.row-toggle')).toBeFocused();
   });
 
   // UBF3 — the Stacks view follows the same placement.
@@ -77,20 +77,32 @@ test.describe('Maske BF: the detail panel beside the list', () => {
   });
 
   // UBF4 — a resize across the breakpoint moves the open detail, never closes it.
-  test('UBF4: a resize moves the open detail between side and inline', async ({ page, skipper }) => {
+  test('UBF4: a resize moves the open detail between column and page', async ({ page, skipper }) => {
     await page.setViewportSize(WIDE);
     await page.goto(`${skipper.baseURL}/`);
     const row = deployRow(page, 'web');
     await row.locator('.stack-name').click();
     await expect(sidePanels(page, 'deploys')).toHaveCount(1);
+    expect(await coversViewport(page, 'web')).toBe(false);
 
     await page.setViewportSize(NARROW);
-    await expect(sidePanels(page, 'deploys')).toHaveCount(0);
-    expect(await nextSibling(row)).toBe('detail-panel');
+    await expect(panel(page, 'web')).toBeFocused();
+    expect(await coversViewport(page, 'web')).toBe(true);
     await expect(row).toHaveClass(/audit-open/);
+    for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }]) {
+      await page.setViewportSize(size);
+      const sideways = await page.evaluate(() => {
+        const root = document.documentElement;
+        const past = [...document.querySelectorAll<HTMLElement>('.detail-side .dp-head *')].filter(
+          (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > root.clientWidth + 0.5,
+        );
+        return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+      });
+      expect(sideways, `deploy page at ${size.width}`).toEqual({ page: 0, past: [] });
+    }
 
     await page.setViewportSize(WIDE);
-    await expect(sidePanels(page, 'deploys')).toHaveCount(1);
+    expect(await coversViewport(page, 'web')).toBe(false);
     await expect(row).toHaveClass(/audit-open/);
   });
 
@@ -112,41 +124,27 @@ test.describe('Maske BF: the detail panel beside the list', () => {
     await expect(sidePanels(page, 'stacks').and(panel(page, 'web'))).toHaveCount(1);
   });
 
-  // UBF6 — a detail hidden with its filtered-out row stays hidden in the side column until the filter clears.
-  test('UBF6: a detail filtered out inline shows in the side column once the filter clears', async ({
+  // UBF6 — a detail hidden with its filtered-out row stays hidden below 1200 px until the filter clears.
+  test('UBF6: a filtered-out detail stays hidden on the page width until the filter clears', async ({
     page,
     skipper,
   }) => {
-    await page.setViewportSize(NARROW);
+    await page.setViewportSize(WIDE);
     await page.goto(`${skipper.baseURL}/`);
     await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
     await rosterRow(page, 'api').click();
-    await expect(panel(page, 'api')).toBeVisible();
-
     await page.locator('[data-testid="roster-filter"]').fill('web');
     await expect(panel(page, 'api')).toBeHidden();
 
-    await page.setViewportSize(WIDE);
-    await expect(sidePanels(page, 'stacks')).toHaveCount(1);
+    await page.setViewportSize(NARROW);
+    await expect(rosterRow(page, 'web')).toBeVisible();
     await expect(panel(page, 'api')).toBeHidden();
 
     await page.locator('[data-testid="roster-filter"]').fill('');
     await expect(panel(page, 'api')).toBeVisible();
-    expect(await besideList(page, 'api', rosterRow(page, 'api'))).toBe(true);
+    expect(await coversViewport(page, 'api')).toBe(true);
   });
 });
-
-// coversViewport reports whether the sheet spans the viewport above the header.
-async function coversViewport(page: Page, stack: string): Promise<boolean> {
-  return page.evaluate((sel) => {
-    const p = document.querySelector(sel);
-    const sheet = p?.closest('[data-testid="detail-side"]');
-    if (!sheet) return false;
-    const b = sheet.getBoundingClientRect();
-    const top = document.elementFromPoint(innerWidth / 2, 10);
-    return b.x === 0 && b.y === 0 && b.width === innerWidth && b.height === innerHeight && sheet.contains(top);
-  }, `[data-testid="detail-panel"][data-stack="${stack}"]`);
-}
 
 test.describe('Maske BF: the detail panel as a phone sheet', () => {
   test.use({ startOptions: { stacks: MANY } });
@@ -168,7 +166,7 @@ test.describe('Maske BF: the detail panel as a phone sheet', () => {
     await page.mouse.wheel(0, -4000);
     expect(await page.evaluate(() => scrollY)).toBe(scrolled);
 
-    await panel(page, 's12').locator('[data-testid="detail-close"]').click();
+    await panel(page, 's12').locator('[data-testid="detail-back"]').click();
     await expect(panel(page, 's12')).toHaveCount(0);
     await expect(row).toBeInViewport();
     expect(await page.evaluate(() => scrollY)).toBe(scrolled);
@@ -188,22 +186,5 @@ test.describe('Maske BF: the detail panel as a phone sheet', () => {
     await page.keyboard.press('Escape');
     await expect(panel(page, 's01')).toHaveCount(0);
     await expect(toggle).toBeFocused();
-  });
-
-  // UBF9 — widening moves the sheet under its row, narrowing restores it, without closing.
-  test('UBF9: a resize moves the open detail between sheet and inline', async ({ page, skipper }) => {
-    await page.setViewportSize(PHONE);
-    await page.goto(`${skipper.baseURL}/`);
-    const row = deployRow(page, 's01');
-    await row.locator('.stack-name').click();
-    await expect(sidePanels(page, 'deploys')).toHaveCount(1);
-
-    await page.setViewportSize(NARROW);
-    await expect(sidePanels(page, 'deploys')).toHaveCount(0);
-    expect(await nextSibling(row)).toBe('detail-panel');
-
-    await page.setViewportSize(PHONE);
-    await expect(sidePanels(page, 'deploys')).toHaveCount(1);
-    expect(await coversViewport(page, 's01')).toBe(true);
   });
 });

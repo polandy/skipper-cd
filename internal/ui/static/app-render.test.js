@@ -1983,7 +1983,7 @@ test('detailHeadHTML names the stack and lays its actions out app → logs → h
   assert.match(html, /^<div class="dp-head">/);
   assert.match(html, /<span class="dp-name" title="web">web<\/span><HOST>/);
   const actions = [...html.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(actions, ['app', 'logs', 'hooks', 'jump', 'close']);
+  assert.deepEqual(actions, ['back', 'app', 'logs', 'hooks', 'jump', 'close']);
   assert.match(html, /href="https:\/\/web\.example\.org"[^>]*>[\s\S]*Open app/);
   assert.match(html, /data-clog-stack="web" data-clog-service=""/);
   assert.match(
@@ -1996,7 +1996,7 @@ test('detailHeadHTML names the stack and lays its actions out app → logs → h
 test("detailHeadHTML shows only the actions that apply, and routes a peer's logs through its host", () => {
   const bare = r.detailHeadHTML({ stack: 'web', host: '', links: [], logs: false, hooks: null });
   const actions = [...bare.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(actions, ['close']);
+  assert.deepEqual(actions, ['back', 'close']);
   const peer = r.detailHeadHTML({ stack: 'web', host: '', logHost: 'nuc', logs: true });
   assert.match(peer, /data-clog-host="nuc"/);
   const hooksOpen = r.detailHeadHTML({
@@ -2015,7 +2015,7 @@ test('detailHeadHTML offers a Rollout action for a stack that declares one', () 
     rollout: { services: ['web', 'api'] },
   });
   const actions = [...html.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(actions, ['logs', 'hooks', 'rollout', 'close']);
+  assert.deepEqual(actions, ['back', 'logs', 'hooks', 'rollout', 'close']);
   assert.match(
     html,
     /data-action="rollout"[^>]*aria-pressed="false"[\s\S]*<span class="dp-n">2<\/span>/,
@@ -2046,18 +2046,88 @@ test('rolloutCount counts the services and tolerates an absent rollout', () => {
   assert.equal(r.rolloutCount({}), 0);
 });
 
-test('detailHeadHTML turns several app links into a popover button', () => {
-  const html = r.detailHeadHTML({ stack: 'web', links: ['a.example.org', 'b.example.org'] });
+const headActions = (html) => [...html.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
+const ownHead = (extra) => r.detailHeadHTML({ stack: 'web', autosync: 'on', jump: true, ...extra });
+
+test('detailHeadHTML: one app address is a link in a new tab', () => {
+  const html = ownHead({ links: ['web.example.org'] });
   assert.match(
     html,
-    /<button type="button" class="btn" data-variant="secondary" data-action="app"[\s\S]*2 apps/,
+    /<a class="btn"[^>]*data-testid="detail-open-app"[^>]*target="_blank" rel="noopener"[^>]*href="https:\/\/web\.example\.org"><svg[\s\S]*?<span class="btn-lbl">Open app</,
   );
-  assert.match(html, /<div class="link-pop" data-testid="app-link-pop">/);
+  assert.doesNotMatch(html, /link-pop/);
+  assert.deepEqual(headActions(html), ['back', 'app', 'autosync', 'jump', 'close']);
+});
+
+test('detailHeadHTML: three app addresses open a list under one Open app button', () => {
+  const html = ownHead({ links: ['a.example.org', 'b.example.org', 'c.example.org'] });
+  assert.match(html, /<button[^>]*data-testid="detail-open-app"[\s\S]*?<span class="btn-lbl">Open app</);
+  assert.match(
+    html,
+    /data-testid="app-link-pop"><p>This stack answers under more than one address\.<\/p>/,
+  );
+  const hrefs = [...html.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener">/g)];
+  assert.deepEqual(
+    hrefs.map((m) => m[1]),
+    ['https://a.example.org', 'https://b.example.org', 'https://c.example.org'],
+  );
+});
+
+test('detailHeadHTML: without an app address there is no Open app', () => {
+  const html = ownHead({ links: [] });
+  assert.doesNotMatch(html, /detail-open-app/);
+  assert.deepEqual(headActions(html), ['back', 'autosync', 'jump', 'close']);
+});
+
+test('detailHeadHTML: Back and Close carry their word', () => {
+  const html = ownHead({});
+  assert.match(html, /data-testid="detail-back"[^>]*><svg[\s\S]*?<span class="btn-lbl">Back</);
+  assert.match(html, /data-testid="detail-close"[^>]*><svg[\s\S]*?<span class="btn-lbl">Close</);
+  assert.ok(html.indexOf('detail-back') < html.indexOf('dp-title'));
+});
+
+test('detailHeadHTML: Pause while autosync is on, Resume while off, both words reserve the width', () => {
+  const on = ownHead({});
+  assert.match(on, /data-testid="detail-pause" data-enabled="true" aria-label="Pause"/);
+  assert.match(on, /data-swap><span>Pause<\/span><span aria-hidden="true">Resume<\/span>/);
+  const off = ownHead({ autosync: 'off' });
+  assert.match(off, /data-testid="detail-pause" data-enabled="false" aria-label="Resume"/);
+  assert.match(off, /data-swap><span>Resume<\/span><span aria-hidden="true">Pause<\/span>/);
+  assert.doesNotMatch(ownHead({ autosync: '' }), /detail-pause/);
+});
+
+test("detailHeadHTML: a peer's stack has the notice and no Pause", () => {
+  const html = r.detailHeadHTML({
+    stack: 'web',
+    peer: { self: 'host-a', name: 'host-b', url: 'https://b.example.org' },
+  });
+  assert.doesNotMatch(html, /detail-pause/);
+  assert.match(
+    html,
+    /<div class="notice"[^>]*data-testid="peer-notice"[\s\S]*Seen through host-a\. Reading works from here; to retry or pause, open that host\./,
+  );
+  assert.match(
+    html,
+    /<a class="btn"[^>]*target="_blank" rel="noopener"[^>]*href="https:\/\/b\.example\.org">[\s\S]*?Open host-b</,
+  );
+  const unlinked = r.detailHeadHTML({
+    stack: 'web',
+    peer: { self: 'host-a', name: 'host-b', url: 'javascript:alert(1)' },
+  });
+  assert.match(unlinked, /peer-notice/);
+  assert.doesNotMatch(unlinked, /javascript:|Open host-b/);
 });
 
 test('detailHeadHTML escapes a repo-controlled stack name', () => {
-  const html = r.detailHeadHTML({ stack: XSS, logs: true });
+  const html = r.detailHeadHTML({
+    stack: XSS,
+    logs: true,
+    autosync: 'on',
+    links: [XSS, XSS],
+    peer: { self: XSS, name: XSS, url: 'https://b.example.org' },
+  });
   assert.doesNotMatch(html, /<img/);
+  assert.match(html, /class="dp-name"/);
 });
 
 test('verdictHTML renders one toned line per verdict, with its action', () => {
@@ -2262,7 +2332,7 @@ test('detailHeadHTML carries a badge and meta, and jumps to the view it is given
   assert.match(html, /web<\/span><BADGE><span class="dp-meta">5m ago · 4s<\/span>/);
   assert.match(html, /data-jump-view="stacks" data-jump-stack="web"[\s\S]*Show in Stacks/);
   const actions = [...html.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(actions, ['logs', 'jump', 'close']);
+  assert.deepEqual(actions, ['back', 'logs', 'jump', 'close']);
 });
 
 test('deployPanelHTML: head, then the verdict before facts, tabs and the pane', () => {
