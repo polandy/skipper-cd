@@ -600,6 +600,12 @@ App.clog = (function () {
   );
 
   return {
+    // Like toggle, but never closes the log it names.
+    show: function (button) {
+      const d = button.dataset;
+      const named = [d.clogHost || '', d.clogStack, d.clogService || ''].join('\n');
+      if (key !== named) this.toggle(button);
+    },
     toggle: function (button) {
       open(
         button,

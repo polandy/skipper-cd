@@ -1428,6 +1428,8 @@ e2e — and reads as a state word like the disabled row.
 - **UR39 — Phone list.** At 390 px there is no header; the state word stands
   right of the name on line one, health and time on line two, no badge and no
   commit.
+- **UR45 — Unchanged cells stay.** A health poll that changes `web` leaves
+  `api`'s health pill the same element.
 - **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
   long image tag leave nothing scrolling sideways or past the viewport.
 - **UR41 — Update in a word.** The registry stub's newer tag reads `minor 1.5.0`
@@ -2610,11 +2612,11 @@ peer cases take their own. Behaviour-only (no snapshot).
 
 - **UBC1 — The default tab answers the state.** A healthy stack opens on
   Containers (`aria-selected`, `health-panel`), a parked one on Triggers
-  (`watched-panel`, the `parked` verdict). Verified to fail with
+  (`watched-panel`, the verdict `data-state=parked`). Verified to fail with
   `stackDefaultTab` returning History for a healthy stack.
 - **UBC2 — A held stack opens on History.** After a rollback holds `web`
   (`STUB_DOCKER_FAIL_NTH_UP: '2'`), its panel opens on History with the
-  `audit-panel`, and the `held` verdict line (tone `rollback`) carries
+  `audit-panel`, and the verdict (`rolled back`, tone `warn`) carries
   `Retry once…`.
 - **UBC3 — One order for the head.** `web`'s actions read app link · Logs ·
   Hooks (`1+1`) · Show in Deploys · close, in DOM order, once the app-link
@@ -2625,17 +2627,17 @@ peer cases take their own. Behaviour-only (no snapshot).
   no tab selected); a second click hands back the tab it came from, and
   choosing a tab while the pane is open leaves it.
 - **UBC5 — Tabs, verdict and facts.** A healthy `api` reads the `ok` verdict
-  (`Its service is healthy.`) and the facts `Running · Last deploy · Health ·
-  Hooks` with `1 of 1 healthy`. History and Triggers each replace the one pane.
+  (`Healthy. It runs what Git asks for.`) and the facts `Git and running ·
+  Health · Last deploy` with `1 of 1 healthy`. History and Triggers each replace
+  the one pane.
 - **UBC6 — Close, and one at a time.** Opening a second row replaces the open
   panel (one `detail-panel`); `detail-close` removes it and the row's
   `audit-open`.
-- **UBC7 — Phone.** At 448 px the four facts sit in two columns of two
-  (asserted by bounding box: equal tops per pair, aligned left edges), the head
-  actions drop their labels, and every action and fact stays inside the
-  viewport.
+- **UBC7 — Phone.** At 448 px Git and running spans the row and Health and
+  Last deploy share the next one (bounding boxes), the head actions drop their
+  labels, and every action and fact stays inside the viewport.
 - **UBC8 — A peer's panel is read-only.** A held peer stack's
-  `detail-panel.peer-panel` shows the `held` verdict (the positive signal) with
+  `detail-panel.peer-panel` shows the `rolled back` verdict (the positive signal) with
   no `retry-btn` and no `jump-btn`, and keeps its close button.
 - **UBC9 — The ARIA tabs pattern.** Each tab names the pane it controls
   (`aria-controls`) and the pane is labelled by the selected tab
@@ -2674,6 +2676,29 @@ peer cases take their own. Behaviour-only (no snapshot).
   the top inset and left of the right one, and full-screen logs pad by all
   four. At 1280×900 the side column sticks below the top inset, ends above the
   bottom one and stays left of the right one.
+- **UBC17 — Healthy.** An `api` with seeded health says `Healthy. It runs what
+  Git asks for.`, without headings or button.
+- **UBC18 — Unhealthy.** Three headings and one button; **Open the logs** opens
+  the `clog-panel`. No sideways scroll at 360×800, 390×844 and 1194×834 (tab
+  strips and tab panes scroll on their own).
+- **UBC19 — Held.** The one button is `Retry once…` and Git and running says
+  `waiting`; the same no-sideways-scroll check.
+- **UBC20 — Three facts at 390 px.** Git and running is as wide as the facts
+  grid.
+- **UBC21 — One box.** Git and running has the same width and height for a
+  healthy, a paused and a held stack.
+- **UBC22 — Resume.** With health polling off, pausing `web` turns the open
+  panel `paused`; **Resume** in the verdict resumes it without a dialog.
+- **UBC23 — Resume with a change.** **Resume…** opens the confirm dialog;
+  confirming deploys the waiting change.
+- **UBC24 — Lost host.** A dropped peer's open panel gains the `stack-lost`
+  notice with the time of its last answer.
+- **UBC25 — Upcoming.** With `api` open and `web`'s `up` held, a run over both
+  turns the panel `waiting` (`Next in the deploy that is running now.`).
+- **UBC26 — Log stays open.** With the log opened from the head, **Open the
+  logs** leaves it open.
+- **UBC27 — Focus.** A health change that rewrites the verdict keeps the focus
+  on **Open the logs**.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3358,6 +3383,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR42** | the list beside an open detail has two lines and no header | `ur-roster.spec.ts` |
 | **UR43** | badge, absolute time and commit are uncut at 1000 px | `ur-roster.spec.ts` |
 | **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
+| **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3558,7 +3584,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC4** | Logs opens the log panel; Hooks toggles the hooks pane | `ubc-stack-detail.spec.ts` |
 | **UBC5** | the tabs switch the pane; verdict and facts read the stack | `ubc-stack-detail.spec.ts` |
 | **UBC6** | the close button closes; one panel at a time | `ubc-stack-detail.spec.ts` |
-| **UBC7** | the facts sit in two columns and the actions drop their labels | `ubc-stack-detail.spec.ts` |
+| **UBC7** | the facts sit under Git and running and the actions drop their labels | `ubc-stack-detail.spec.ts` |
 | **UBC8** | a peer panel shows the hold without retry or jump | `ubc-stack-detail.spec.ts` |
 | **UBC9** | the arrow keys switch tabs and the pane names its tab | `ubc-stack-detail.spec.ts` |
 | **UBC10** | the Hooks pane is named and the strip stays reachable | `ubc-stack-detail.spec.ts` |
@@ -3568,6 +3594,17 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC14** | a peer link opens once the peer row arrives | `ubc-stack-detail.spec.ts` |
 | **UBC15** | header and sheet keep clear of the safe areas | `ubc-stack-detail.spec.ts` |
 | **UBC16** | every surface keeps clear of the left, right, top and bottom insets | `ubc-stack-detail.spec.ts` |
+| **UBC17** | a healthy stack says Healthy. It runs what Git asks for. | `ubc-stack-detail.spec.ts` |
+| **UBC18** | an unhealthy stack shows the three headings and Open the logs opens its log | `ubc-stack-detail.spec.ts` |
+| **UBC19** | a held stack offers Retry once… and Git and running says waiting | `ubc-stack-detail.spec.ts` |
+| **UBC20** | the facts are three and Git and running spans the row at 390 px | `ubc-stack-detail.spec.ts` |
+| **UBC21** | Git and running has the same box for a healthy, a held and a paused stack | `ubc-stack-detail.spec.ts` |
+| **UBC22** | Resume in the verdict resumes a paused stack with nothing waiting | `ubc-stack-detail.spec.ts` |
+| **UBC23** | Resume… asks first when a change waits, then deploys it | `ubc-stack-detail.spec.ts` |
+| **UBC24** | a peer panel says since when its host has not been reachable | `ubc-stack-detail.spec.ts` |
+| **UBC25** | the open panel follows the upcoming list of a running deploy | `ubc-stack-detail.spec.ts` |
+| **UBC26** | Open the logs keeps a log open that the head already opened | `ubc-stack-detail.spec.ts` |
+| **UBC27** | the focus stays on the verdict’s button when the panel is rebuilt | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

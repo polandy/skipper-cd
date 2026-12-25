@@ -1612,21 +1612,104 @@ function verdictHTML(lines, stack, opts) {
   return `<div class="dp-verdict" data-testid="detail-verdict">${body}</div>`;
 }
 
-function factsHTML(facts) {
+// A fact with `raw` is already a whole cell.
+function factsHTML(facts, layout) {
   const cells = facts
     .map(function (f) {
+      if (f.raw) return f.raw;
       return `<div class="dp-fact${f.wide ? ' dp-fact-wide' : ''}"><div class="eyebrow">${escapeHtml(f.label)}</div><div class="dp-fv">${f.html}</div></div>`;
     })
     .join('');
-  return `<div class="dp-facts" data-testid="detail-facts">${cells}</div>`;
+  const variant = layout ? ` data-layout="${layout}"` : '';
+  return `<div class="dp-facts"${variant} data-testid="detail-facts">${cells}</div>`;
 }
 
-// o: repoBase, nowMs (keeps it pure).
-function stackFactsHTML(entry, health, updates, o) {
-  const running = rosterVersionInnerHTML(entry.name, health, updates) || '—';
+const VERDICT_PARTS = Object.freeze([
+  ['sentence', 'What happened'],
+  ['cost', 'What it costs'],
+  ['todo', 'What to do'],
+]);
+
+function lostHostHTML(lost) {
+  if (!lost) return '';
+  const at = Number.isNaN(lost.seenMs) ? '' : ', at ' + clockTime(lost.seenMs);
+  return noticeHTML(
+    `${lost.host} is not reachable. This is what it reported last${at}. It may have changed since.`,
+    { tone: 'warn', testid: 'stack-lost' },
+  );
+}
+
+// The one main action of a story; 'diff' has no view to open yet.
+function verdictActionHTML(m) {
+  const stack = escapeAttr(m.stack);
+  switch (m.story.action) {
+    case 'retry':
+      return btnHTML(RETRY_LABEL, {
+        tone: 'warn',
+        attrs: ` data-action="verdict-retry" data-testid="retry-btn" data-retry-stack="${stack}"`,
+      });
+    case 'logs':
+      return btnHTML('Open the logs', {
+        attrs: ` data-action="verdict-logs" data-clog-stack="${stack}" data-clog-service="" data-testid="verdict-logs"`,
+      });
+    case 'resume':
+      return btnHTML(m.pending ? 'Resume…' : 'Resume', {
+        attrs: ` data-action="verdict-resume" data-stack="${stack}" data-testid="verdict-resume"`,
+      });
+    default:
+      return '';
+  }
+}
+
+// m: stack, state (stackState), story (stackStory), pending (a waiting change), peer (read-only), lost ({host, seenMs} or null).
+function stackVerdictHTML(m) {
+  const { state, story } = m;
+  const text = (s) => `<div class="dp-v-text">${escapeHtml(s)}</div>`;
+  const body =
+    story.cost || story.todo
+      ? VERDICT_PARTS.filter(([key]) => story[key])
+          .map(
+            ([key, heading]) =>
+              `<div class="dp-v-part"><div class="eyebrow">${heading}</div>${text(story[key])}</div>`,
+          )
+          .join('')
+      : text(story.sentence);
+  const action = m.peer ? '' : verdictActionHTML(m);
+  const msg =
+    action && story.action === 'retry'
+      ? '<div class="dp-v-msg" data-testid="retry-msg"></div>'
+      : '';
+  const tone = escapeAttr(state.tone);
+  return (
+    lostHostHTML(m.lost) +
+    `<div class="dp-verdict" data-testid="stack-verdict" data-state="${escapeAttr(state.word)}" data-tone="${tone}">` +
+    `<div class="dp-v" data-tone="${tone}">` +
+    `<span class="badge" data-tone="${tone}" data-testid="stack-state">${escapeHtml(state.word)}</span>` +
+    `<div class="dp-v-body">${body}${msg}</div>` +
+    action +
+    '</div></div>'
+  );
+}
+
+// A resting on-demand service is how the stack is meant to be, so it counts as healthy.
+function healthFactText(health) {
+  const services = (health && health.services) || [];
+  if (!services.length) {
+    return health && health.status === HEALTH.STOPPED ? 'no containers' : 'not known';
+  }
+  const healthy = services.filter(function (s) {
+    const cls = healthClass(s);
+    return cls === HEALTH.HEALTHY || (s.on_demand && cls === HEALTH.STOPPED);
+  }).length;
+  return healthy + ' of ' + services.length + ' healthy';
+}
+
+// fact is gitRunningFact's; o: repoBase, nowMs (keeps it pure).
+function stackFactsHTML(entry, health, fact, o) {
   let last = 'never';
   if (entry.last_at) {
     last =
+      (entry.last_status ? badgeHTML(entry.last_status) : '') +
       escapeHtml(phaseDuration(o.nowMs - new Date(entry.last_at).getTime()) + ' ago') +
       (entry.last_commit
         ? ' · ' +
@@ -1639,31 +1722,14 @@ function stackFactsHTML(entry, health, updates, o) {
       outcomeStripHTML(entry.recent, o.nowMs) +
       lastIncidentHTML(entry.last_incident, o.nowMs);
   }
-  // On-demand services are stopped on purpose; counted apart from the healthy count.
-  const services = (health && health.services) || [];
-  const onDemand = services.filter(function (s) {
-    return s.on_demand;
-  }).length;
-  const healthy = services.filter(function (s) {
-    return !s.on_demand && healthClass(s) === HEALTH.HEALTHY;
-  }).length;
-  const healthText = services.length
-    ? healthy +
-      ' of ' +
-      (services.length - onDemand) +
-      ' healthy' +
-      (onDemand ? ' · ' + onDemand + ' on-demand' : '')
-    : '—';
-  const hooks = entry.hooks || {};
-  const hooksText = hookCount(hooks)
-    ? (hooks.pre_deploy || []).length + ' pre · ' + (hooks.post_deploy || []).length + ' post'
-    : 'none';
-  return factsHTML([
-    { label: 'Running', html: running },
-    { label: 'Last deploy', html: last },
-    { label: 'Health', html: escapeHtml(healthText) },
-    { label: 'Hooks', html: escapeHtml(hooksText) },
-  ]);
+  return factsHTML(
+    [
+      { raw: gitRunningFactHTML(fact, { diff: false }) },
+      { label: 'Health', html: escapeHtml(healthFactText(health)) },
+      { label: 'Last deploy', html: last },
+    ],
+    'stack',
+  );
 }
 
 // A count turns red when the tab holds a problem; a tab without one shows a red "!". Only the selected tab (else the first) is in the Tab order.
@@ -2323,6 +2389,7 @@ if (typeof module !== 'undefined' && module.exports) {
     tabsHTML,
     tabPaneHTML,
     stackFactsHTML,
+    stackVerdictHTML,
     rosterGroupHeadHTML,
     nowHeadHTML,
     nowGroupHTML,
