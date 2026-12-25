@@ -4,7 +4,7 @@ import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC27). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC36). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -84,8 +84,8 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     },
   });
 
-  // UBC1 — opens on the tab that answers the stack's state: Containers when healthy, Triggers when parked.
-  test('UBC1: a healthy stack opens on Containers, a parked one on Triggers', async ({ page, skipper }) => {
+  // UBC1 — opens on the tab that answers the stack's state: Containers when healthy, Setup when parked.
+  test('UBC1: a healthy stack opens on Containers, a parked one on Setup', async ({ page, skipper }) => {
     await openStacks(page, skipper);
 
     await rosterRow(page, 'api').click();
@@ -94,7 +94,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(panel(page, 'api').locator('[data-testid="health-panel"]')).toBeVisible();
 
     await rosterRow(page, 'wip').click();
-    await expect(panel(page, 'wip')).toHaveAttribute('data-tab', 'triggers');
+    await expect(panel(page, 'wip')).toHaveAttribute('data-tab', 'setup');
     await expect(panel(page, 'wip').locator('[data-testid="watched-panel"]')).toBeVisible();
     await expect(verdict(panel(page, 'wip'))).toHaveAttribute('data-state', 'parked');
   });
@@ -106,47 +106,11 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await rosterRow(page, 'web').click();
     // The app link needs a detection poll; reading earlier compares a half-built head.
     await expect(panel(page, 'web').locator('[data-testid="app-link-btn"]')).toBeVisible();
-    expect(await headActions(page, 'web')).toEqual([
-      'app-link-btn',
-      'clog-btn',
-      'hooks-badge',
-      'jump-btn',
-      'detail-close',
-    ]);
-    await expect(panel(page, 'web').locator('[data-testid="hooks-badge"]')).toContainText('1+1');
+    expect(await headActions(page, 'web')).toEqual(['app-link-btn', 'jump-btn', 'detail-close']);
 
     await rosterRow(page, 'api').click();
     await expect(panel(page, 'api')).toBeVisible();
-    expect(await headActions(page, 'api')).toEqual(['clog-btn', 'jump-btn', 'detail-close']);
-  });
-
-  // UBC4 — Logs opens the live log panel; Hooks replaces the tab and hands it back; choosing a tab leaves the pane.
-  test('UBC4: Logs opens the log panel; Hooks toggles the hooks pane', async ({ page, skipper }) => {
-    await openStacks(page, skipper);
-    await rosterRow(page, 'web').click();
-    const p = panel(page, 'web');
-    await expect(p).toHaveAttribute('data-tab', 'containers');
-
-    await p.locator('.dp-actions [data-testid="clog-btn"]').click();
-    await expect(page.locator('[data-testid="clog-panel"]')).toBeVisible();
-    await expect(page.locator('[data-testid="clog-panel"]')).toContainText('web');
-
-    const hooks = p.locator('[data-testid="hooks-badge"]');
-    await hooks.click();
-    await expect(p).toHaveAttribute('data-tab', 'hooks');
-    await expect(p.locator('[data-testid="hooks-badge"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(p.locator('[data-testid="hooks-panel"]')).toContainText('starting backup');
-    await expect(p.locator('[data-testid="detail-tab"][aria-selected="true"]')).toHaveCount(0);
-
-    await p.locator('[data-testid="hooks-badge"]').click();
-    await expect(p).toHaveAttribute('data-tab', 'containers');
-    await expect(p.locator('[data-testid="hooks-badge"]')).toHaveAttribute('aria-pressed', 'false');
-
-    await p.locator('[data-testid="hooks-badge"]').click();
-    await expect(p).toHaveAttribute('data-tab', 'hooks');
-    await tab(page, 'web', 'triggers').click();
-    await expect(p).toHaveAttribute('data-tab', 'triggers');
-    await expect(p.locator('[data-testid="hooks-panel"]')).toHaveCount(0);
+    expect(await headActions(page, 'api')).toEqual(['jump-btn', 'detail-close']);
   });
 
   // UBC5 — the tabs switch the one pane; the verdict says fine and the facts carry four labels.
@@ -170,7 +134,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(p.locator('[data-testid="audit-panel"]')).toBeVisible();
     await expect(p.locator('[data-testid="health-panel"]')).toHaveCount(0);
 
-    await tab(page, 'api', 'triggers').click();
+    await tab(page, 'api', 'setup').click();
     await expect(p.locator('[data-testid="watched-panel"]')).toBeVisible();
     await expect(p.locator('[data-testid="audit-panel"]')).toHaveCount(0);
   });
@@ -211,27 +175,15 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await expect(p.locator('[data-testid="audit-panel"]')).toBeVisible();
 
     await page.keyboard.press('End');
-    await expect(tab(page, 'api', 'triggers')).toBeFocused();
+    await expect(tab(page, 'api', 'setup')).toBeFocused();
     await expect(p.locator('[data-testid="watched-panel"]')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // wraps to the first tab
     await expect(tab(page, 'api', 'containers')).toBeFocused();
     await page.keyboard.press('ArrowLeft'); // and back to the last
-    await expect(tab(page, 'api', 'triggers')).toBeFocused();
+    await expect(tab(page, 'api', 'setup')).toBeFocused();
     await page.keyboard.press('Home');
     await expect(tab(page, 'api', 'containers')).toBeFocused();
     await expect(p.locator('[data-testid="health-panel"]')).toBeVisible();
-  });
-
-  // UBC10 — the Hooks pane selects no tab: it takes its own name and the first tab stays the Tab stop.
-  test('UBC10: the Hooks pane is named and the strip stays reachable', async ({ page, skipper }) => {
-    await openStacks(page, skipper);
-    await rosterRow(page, 'web').click();
-    const p = panel(page, 'web');
-    await p.locator('[data-testid="hooks-badge"]').click();
-    await expect(p).toHaveAttribute('data-tab', 'hooks');
-    await expect(p.locator('[role="tabpanel"]')).toHaveAttribute('aria-label', 'Hooks');
-    await expect(p.locator('[data-testid="detail-tab"][tabindex="0"]')).toHaveCount(1);
-    await expect(p.locator('[data-testid="detail-tab"]').first()).toHaveAttribute('tabindex', '0');
   });
 
   // UBC11 — Space on the stack name opens, Escape closes; the close button returns focus to the toggle.
@@ -301,7 +253,7 @@ test.describe('Maske BC: the deep link', () => {
 
     // An edited hash opens the new stack; an unknown tab falls back to the default and leaves the hash.
     await page.evaluate(() => (location.hash = '#stacks/wip?tab=nope'));
-    await expect(panel(page, 'wip')).toHaveAttribute('data-tab', 'triggers');
+    await expect(panel(page, 'wip')).toHaveAttribute('data-tab', 'setup');
     await expect(page).toHaveURL(`${root}#stacks/wip`);
   });
 });
@@ -541,20 +493,9 @@ test.describe('Maske BC: the verdict and the facts', () => {
       await expect(headings(p)).toHaveText(['What happened', 'What it costs', 'What to do']);
       await expect(verdict(p).locator('.btn')).toHaveCount(1);
       await verdict(p).getByRole('button', { name: 'Open the logs' }).click();
-      await expect(page.locator('[data-testid="clog-panel"]')).toContainText('web');
+      await expect(p).toHaveAttribute('data-tab', 'logs');
+      await expect(p.locator('[data-testid="clog-panel"]')).toContainText('web');
       await expectNoSidewaysScroll(page);
-    });
-
-    test('UBC26: Open the logs keeps a log open that the head already opened', async ({ page, skipper }) => {
-      await openStacks(page, skipper);
-      await rosterRow(page, 'web').click();
-      const p = panel(page, 'web');
-      const head = p.locator('.dp-actions [data-testid="clog-btn"]');
-      await head.click();
-      await expect(head).toHaveClass(/\bon\b/);
-      await verdict(p).getByRole('button', { name: 'Open the logs' }).click();
-      await expect(head).toHaveClass(/\bon\b/);
-      await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(1);
     });
 
     test('UBC27: the focus stays on the verdict’s button when the panel is rebuilt', async ({ page, skipper }) => {
@@ -732,5 +673,183 @@ test.describe('Maske BC: the verdict and the facts', () => {
       await expect(verdict(p)).toContainText('Next in the deploy that is running now.');
       skipper.release();
     });
+  });
+});
+
+// UBC28-UBC36 — the four tabs, the Setup rows and the log embedded in the Logs tab.
+const SETUP_CONFIG = `stacks:
+  web:
+    depends_on: [db]
+    hooks:
+      pre_deploy:
+        - "echo starting backup"
+`;
+const TWO_SERVICES = [
+  { Service: 'app', State: 'running', Health: 'healthy' },
+  { Service: 'worker', State: 'running', Health: 'healthy' },
+];
+
+// Records every container-log stream the page opens, so a test can ask whether it was closed.
+async function watchLogStreams(page: Page) {
+  await page.addInitScript(() => {
+    const opened: EventSource[] = [];
+    (window as unknown as { logStreams: EventSource[] }).logStreams = opened;
+    window.EventSource = class extends EventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        if (String(url).includes('/container-logs/')) opened.push(this);
+      }
+    };
+  });
+}
+const logStreamStates = (page: Page) =>
+  page.evaluate(() => (window as unknown as { logStreams: EventSource[] }).logStreams.map((s) => s.readyState));
+
+const setupRow = (p: Locator, id: string) => p.locator(`[data-testid="setup-row"][data-row="${id}"]`);
+
+test.describe('Maske BC: the Logs and Setup tabs', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web', 'db'],
+      discovery: { repoConfig: SETUP_CONFIG },
+      selfHeal: true,
+      healthPoll: 1,
+      initialHealth: { web: TWO_SERVICES, db: [] },
+    },
+  });
+
+  test('UBC28: four tabs in order', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    for (const stack of ['web', 'db']) {
+      await rosterRow(page, stack).click();
+      await expect(panel(page, stack).locator('[data-testid="detail-tab"]')).toHaveText([
+        /^Containers/,
+        'History',
+        'Logs',
+        'Setup',
+      ]);
+    }
+  });
+
+  test('UBC29: Setup states hooks, rollback and self-heal in words', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await tab(page, 'web', 'setup').click();
+    await expect(setupRow(p, 'pre_deploy').locator('[data-testid="hooks-cmd"]')).toHaveText('$ echo starting backup');
+    await expect(setupRow(p, 'post_deploy').locator('dd')).toHaveText('Nothing runs after a deploy.');
+    await expect(setupRow(p, 'rollback').locator('dd')).toHaveText(
+      'skipper puts the old version back and holds the change.',
+    );
+    await expect(setupRow(p, 'self_heal').locator('dd')).toHaveText(
+      'On: skipper corrects the stack when it stays unhealthy.',
+    );
+    await expect(setupRow(p, 'rollout').locator('dd')).toHaveText('Off: containers are replaced in place.');
+    await expect(setupRow(p, 'depends_on').locator('dd')).toHaveText('db');
+    await expect(p).toContainText('All of this except the pause is set in Git, not here.');
+  });
+
+  test('UBC30: the Autosync switch in Setup pauses the stack', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await tab(page, 'web', 'setup').click();
+    const sw = p.getByRole('switch', { name: 'Autosync for web' });
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await expect(setupRow(p, 'autosync')).toContainText('On: pushes deploy by themselves');
+
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await expect(setupRow(p, 'autosync')).toContainText('Paused: pushes wait');
+    await expect(verdict(p)).toHaveAttribute('data-state', 'paused');
+
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('UBC31: the Logs tab shows the stack’s log and leaving it stops the stream', async ({ page, skipper }) => {
+    await watchLogStreams(page);
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await tab(page, 'web', 'logs').click();
+    await expect(p.locator('[data-testid="clog-panel"]')).toContainText('web · all services');
+    await expect(p.locator('[data-testid="clog-body"]')).toContainText('listening on :8080');
+    await expect(page).toHaveURL(`${skipper.baseURL}/#stacks/web?tab=logs`);
+
+    await tab(page, 'web', 'history').click();
+    await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(0);
+    expect(await logStreamStates(page)).toEqual([2]); // EventSource.CLOSED
+
+    await tab(page, 'web', 'logs').click();
+    await expect(p.locator('[data-testid="clog-panel"]')).toHaveCount(1);
+    await p.locator('[data-testid="detail-close"]').click();
+    await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(0);
+    expect(await logStreamStates(page)).toEqual([2, 2]);
+  });
+
+  test('UBC32: a container’s Logs button opens the Logs tab with that service selected', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await p.locator('[data-testid="health-service"]').filter({ hasText: 'worker' }).locator('[data-testid="clog-btn"]').click();
+    await expect(p).toHaveAttribute('data-tab', 'logs');
+    await expect(p.locator('[data-testid="clog-panel"] .clog-scope')).toHaveText('· web / worker');
+    await expect(p.locator('.clog-chip[data-svc="worker"]')).toHaveClass(/\bactive\b/);
+  });
+
+  test('UBC33: an old link with ?tab=rollout opens Setup', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/#stacks/web?tab=rollout`);
+    await expect(panel(page, 'web')).toHaveAttribute('data-tab', 'setup');
+    await expect(setupRow(panel(page, 'web'), 'rollout')).toBeVisible();
+  });
+
+  test('UBC34: Setup fits at 320 px', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    const tabs = p.locator('[data-testid="detail-tab"]');
+    const boxes = () => tabs.evaluateAll((els) => els.map((e) => JSON.stringify(e.getBoundingClientRect())));
+    const before = await boxes();
+    await tab(page, 'web', 'setup').click();
+    await expect(setupRow(p, 'triggers')).toBeVisible();
+    expect(await boxes()).toEqual(before);
+    const over = await page.evaluate(() => {
+      const doc = document.documentElement;
+      return {
+        page: doc.scrollWidth - doc.clientWidth,
+        past: [...document.querySelectorAll('[data-testid="detail-panel"] *')]
+          .filter((el) => !el.closest('.visually-hidden') && el.getBoundingClientRect().right > doc.clientWidth + 0.5)
+          .map((el) => el.className),
+        clipped: [...document.querySelectorAll('.dp-tab')]
+          .filter((el) => el.scrollWidth > el.clientWidth)
+          .map((el) => el.textContent),
+      };
+    });
+    expect(over).toEqual({ page: 0, past: [], clipped: [] });
+    await expectNoSidewaysScroll(page);
+  });
+
+  test('UBC35: a stack without containers has no log to read', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'db').click();
+    await tab(page, 'db', 'logs').click();
+    await expect(panel(page, 'db').locator('[data-testid="logs-tab"]')).toHaveText('No container to read a log from.');
+    await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(0);
+  });
+
+  test('UBC36: on a phone closing the log returns to Containers', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await tab(page, 'web', 'logs').click();
+    const log = page.locator('[data-testid="clog-panel"]');
+    await expect(log).toHaveClass(/clog-fullscreen/);
+    await log.locator('[data-clog="fs"]').click();
+    await expect(log).toHaveCount(0);
+    await expect(p).toHaveAttribute('data-tab', 'containers');
+    await expect(tab(page, 'web', 'containers')).toBeFocused();
   });
 });

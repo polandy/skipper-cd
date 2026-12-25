@@ -89,7 +89,7 @@ test('UAL3: deploy-history and deploy-detail SHAs link to the same forge', async
   expectForgeCommitHref(await auditSha.getAttribute('href'));
 
   // Change detection: the SHA in the lead prose links too, leaving the sentence untouched.
-  await page.locator('[data-testid="detail-tab"][data-tab="triggers"]').click();
+  await page.locator('[data-testid="detail-tab"][data-tab="setup"]').click();
   const lead = page.locator('[data-testid="watched-lead"]');
   await expect(lead).toContainText(/^Unchanged since [0-9a-f]{7}\./);
   const leadSha = lead.locator('a.sha-link');

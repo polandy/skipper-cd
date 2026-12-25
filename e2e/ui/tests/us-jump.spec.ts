@@ -81,7 +81,7 @@ test.describe('cross-view jump', () => {
     await expect(page.locator('[data-testid="deploys-table"]')).toBeVisible();
     await expect(deployPanel(page, 'api')).toBeVisible();
     await expect(detailPanel(page, 'api')).toHaveCount(1);
-    await expect(detailPanel(page, 'api')).toHaveAttribute('data-tab', 'triggers');
+    await expect(detailPanel(page, 'api')).toHaveAttribute('data-tab', 'setup');
     await stacksBtn(page).click();
     await expect(detailPanel(page, 'api')).toBeVisible();
   });

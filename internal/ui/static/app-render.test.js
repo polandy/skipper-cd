@@ -561,12 +561,6 @@ test('clogBtnHTML tags a peer host so the stream routes through the proxy', () =
   assert.match(r.clogBtnHTML('web', 'app', 'nuc'), /data-clog-host="nuc"/);
 });
 
-test('hookCount sums pre- and post-deploy commands, tolerating absent groups', () => {
-  assert.equal(r.hookCount({ pre_deploy: ['a', 'b'], post_deploy: ['c'] }), 3);
-  assert.equal(r.hookCount({ post_deploy: ['c'] }), 1);
-  assert.equal(r.hookCount({}), 0);
-});
-
 test('hostChipHTML renders the monogram chip with the supplied colour slot', () => {
   const html = r.hostChipHTML('nuc', 3);
   assert.match(html, /^<span class="host-chip" data-size="inline" role="button" tabindex="-1"/);
@@ -1067,7 +1061,7 @@ test('watchedPanelHTML counts the settings entry in the lead', () => {
 test('watchedPanelHTML drops the list when nothing is watched', () => {
   const html = r.watchedPanelHTML({}, 'b');
   assert.ok(!html.includes('wp-files'), `unexpected list: ${html}`);
-  assert.match(html, /class="wp-head"/);
+  assert.match(html, /data-testid="watched-lead">Nothing tracked yet/);
 });
 
 test('watchedPanelHTML escapes the watched file names', () => {
@@ -1949,79 +1943,29 @@ test('tableRowHTML makes the stack name the one keyboard toggle of either row ki
   }
 });
 
-test('detailHeadHTML names the stack and lays its actions out app → logs → hooks → jump → close', () => {
+test('detailHeadHTML names the stack and lays its actions out app → logs → jump → close', () => {
   const html = r.detailHeadHTML({
     stack: 'web',
     host: '<HOST>',
     links: ['web.example.org'],
     logs: true,
-    hooks: { pre_deploy: ['a', 'b'], post_deploy: ['c'] },
     jump: true,
   });
   assert.match(html, /^<div class="dp-head">/);
   assert.match(html, /<span class="dp-name" title="web">web<\/span><HOST>/);
   const actions = [...html.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(actions, ['app', 'logs', 'hooks', 'jump', 'close']);
+  assert.deepEqual(actions, ['app', 'logs', 'jump', 'close']);
   assert.match(html, /href="https:\/\/web\.example\.org"[^>]*>[\s\S]*Open app/);
   assert.match(html, /data-clog-stack="web" data-clog-service=""/);
-  assert.match(
-    html,
-    /data-action="hooks"[^>]*aria-pressed="false"[\s\S]*<span class="dp-n">2\+1<\/span>/,
-  );
   assert.match(html, /data-jump-view="deploys" data-jump-stack="web"[\s\S]*Show in Deploys/);
 });
 
 test("detailHeadHTML shows only the actions that apply, and routes a peer's logs through its host", () => {
-  const bare = r.detailHeadHTML({ stack: 'web', host: '', links: [], logs: false, hooks: null });
+  const bare = r.detailHeadHTML({ stack: 'web', host: '', links: [], logs: false });
   const actions = [...bare.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
   assert.deepEqual(actions, ['close']);
   const peer = r.detailHeadHTML({ stack: 'web', host: '', logHost: 'nuc', logs: true });
   assert.match(peer, /data-clog-host="nuc"/);
-  const hooksOpen = r.detailHeadHTML({
-    stack: 'web',
-    hooks: { pre_deploy: ['a'] },
-    hooksOpen: true,
-  });
-  assert.match(hooksOpen, /data-action="hooks"[^>]*aria-pressed="true"/);
-});
-
-test('detailHeadHTML offers a Rollout action for a stack that declares one', () => {
-  const html = r.detailHeadHTML({
-    stack: 'web',
-    logs: true,
-    hooks: { pre_deploy: ['a'] },
-    rollout: { services: ['web', 'api'] },
-  });
-  const actions = [...html.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(actions, ['logs', 'hooks', 'rollout', 'close']);
-  assert.match(
-    html,
-    /data-action="rollout"[^>]*aria-pressed="false"[\s\S]*<span class="dp-n">2<\/span>/,
-  );
-});
-
-test('detailHeadHTML omits an empty rollout and marks the open pane pressed', () => {
-  const none = r.detailHeadHTML({ stack: 'web', rollout: { services: [] } });
-  assert.ok(!none.includes('data-action="rollout"'), 'an empty rollout must not render');
-  const open = r.detailHeadHTML({
-    stack: 'web',
-    rollout: { services: ['web'] },
-    rolloutOpen: true,
-  });
-  assert.match(open, /data-action="rollout"[^>]*aria-pressed="true"/);
-});
-
-test('rolloutPanelHTML lists the rolled services and escapes them', () => {
-  const html = r.rolloutPanelHTML('web', { services: ['web', '<b>api'] });
-  assert.match(html, /class="eyebrow">rollout services</);
-  const names = [...html.matchAll(/data-testid="rollout-service">([^<]*)</g)].map((m) => m[1]);
-  assert.deepEqual(names, ['web', '&lt;b&gt;api']);
-});
-
-test('rolloutCount counts the services and tolerates an absent rollout', () => {
-  assert.equal(r.rolloutCount({ services: ['a', 'b'] }), 2);
-  assert.equal(r.rolloutCount(null), 0);
-  assert.equal(r.rolloutCount({}), 0);
 });
 
 test('detailHeadHTML turns several app links into a popover button', () => {
@@ -2159,16 +2103,8 @@ test('tabsHTML keeps the first tab reachable when no strip tab is selected', () 
 test('tabPaneHTML is labelled by the selected tab', () => {
   const tabs = [{ id: 'history', label: 'History', count: null }];
   assert.equal(
-    r.tabPaneHTML(tabs, 'history', 'sd', 'Hooks'),
+    r.tabPaneHTML(tabs, 'history', 'sd'),
     '<div class="dp-pane" role="tabpanel" id="sd-pane" tabindex="0" aria-labelledby="sd-tab-history"></div>',
-  );
-});
-
-test('tabPaneHTML names a pane no strip tab selects by its label', () => {
-  const tabs = [{ id: 'history', label: 'History', count: null }];
-  assert.equal(
-    r.tabPaneHTML(tabs, 'hooks', 'sd', 'Hooks'),
-    '<div class="dp-pane" role="tabpanel" id="sd-pane" tabindex="0" aria-label="Hooks"></div>',
   );
 });
 
@@ -2753,8 +2689,6 @@ test('every button a renderer emits is a .btn', () => {
       stack: 'web',
       links: ['a.example', 'b.example'],
       logs: true,
-      hooks: { pre_deploy: ['a'] },
-      rollout: { services: ['web'] },
       jump: true,
     }),
     r.detailHeadHTML({ stack: 'web', links: ['a.example'] }),
@@ -3811,5 +3745,43 @@ describe('findResultsHTML', () => {
     const html = r.findResultsHTML(found({ deploys: [deploy] }), opts({ loading: true }));
     assert.doesNotMatch(html, /Loading/);
     assert.match(html, /data-find="deploy"/);
+  });
+});
+
+describe('setupHTML', () => {
+  const entry = {
+    name: 'web',
+    hooks: { pre_deploy: ['echo <b>&"x"'] },
+    rollback: 'always',
+    rollout: { services: ['<i>app', 'api'] },
+    watched: ['web/docker-compose.yml'],
+  };
+  const render = (e, on, self) => r.setupHTML(e.name, h.setupRows(e, on, self), 'https://git');
+
+  test('escapes hook commands and service names', () => {
+    const html = render(entry, true, true);
+    assert.ok(html.includes('echo &lt;b&gt;&amp;"x"'), html);
+    assert.ok(html.includes('&lt;i&gt;app'), html);
+    assert.ok(!html.includes('<b>') && !html.includes('<i>'), html);
+  });
+
+  test('offers the switch only for an own stack', () => {
+    const own = render(entry, false, true);
+    assert.match(own, /role="switch" aria-checked="false"[^>]*data-stack="web"/);
+    assert.match(own, /A pause set here lasts until skipper restarts\./);
+    for (const html of [
+      render(entry, true, false),
+      render({ name: 'w', disabled: true }, true, true),
+    ]) {
+      assert.match(html, /data-row="autosync"/);
+      assert.doesNotMatch(html, /role="switch"/);
+      assert.doesNotMatch(html, /A pause set here/);
+    }
+  });
+
+  test('closes with the footer and lists what triggers a deploy', () => {
+    const html = render(entry, true, true);
+    assert.match(html, /All of this except the pause is set in Git, not here\./);
+    assert.match(html, /data-testid="watched-file">web\/docker-compose\.yml</);
   });
 });
