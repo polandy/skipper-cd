@@ -189,6 +189,19 @@ func (r *RepoReader) show(ctx context.Context, commitSHA, relPath string) ([]byt
 	return output, nil
 }
 
+// DirAtCommit returns where the commit holds the directory dir, with its links followed as in FilesAtCommit.
+func (r *RepoReader) DirAtCommit(ctx context.Context, commitSHA, dir string) (string, error) {
+	relPath, err := filepath.Rel(r.repoDir, dir)
+	if err != nil {
+		return "", fmt.Errorf("make relative path: %w", err)
+	}
+	resolved, err := r.resolveLinks(ctx, commitSHA, relPath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(r.repoDir, resolved), nil
+}
+
 // FilesAtCommit returns those of filePaths that exist at the commit, in the given order, following linked directories; an unknown commit is an error.
 // A directory linked to one Git does not hold is an *UnheldLinkError.
 func (r *RepoReader) FilesAtCommit(ctx context.Context, commitSHA string, filePaths []string) ([]string, error) {

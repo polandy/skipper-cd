@@ -182,9 +182,6 @@ func (f *fakeCommitReader) FilesAtCommit(_ context.Context, commitSHA string, fi
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
-	if err, ok := f.listUnheld[commitSHA]; ok {
-		return nil, err
-	}
 	return slices.DeleteFunc(slices.Clone(filePaths), func(p string) bool {
 		_, ok := f.files[commitSHA+":"+p]
 		return !ok

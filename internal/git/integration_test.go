@@ -598,6 +598,18 @@ func TestIntegration_FilesAtCommitFollowsLinkedDirectories(t *testing.T) {
 		t.Errorf("at HEAD = %q, %v, want %q", got, err, through)
 	}
 
+	for dir, want := range map[string]string{"stack": "stack", "stack/dir": "shared", "stack/absent": "stack/absent"} {
+		held, err := r.DirAtCommit(context.Background(), "HEAD", filepath.Join(repo, dir))
+		if err != nil || held != filepath.Join(repo, want) {
+			t.Errorf("DirAtCommit(%s) = %q, %v, want %s", dir, held, err, want)
+		}
+	}
+	var out interface{ UnheldTarget() string }
+	_, err = r.DirAtCommit(context.Background(), "HEAD", filepath.Join(repo, "stack/hostdir"))
+	if !errors.As(err, &out) || out.UnheldTarget() != host {
+		t.Errorf("DirAtCommit(stack/hostdir) err = %v, want the unheld directory %s", err, host)
+	}
+
 	_, err = r.FilesAtCommit(context.Background(), "HEAD", []string{filepath.Join(repo, "stack/hostdir/override.yml")})
 	var unheld interface{ UnheldTarget() string }
 	if !errors.As(err, &unheld) || unheld.UnheldTarget() != host {
@@ -606,5 +618,48 @@ func TestIntegration_FilesAtCommitFollowsLinkedDirectories(t *testing.T) {
 	_, err = r.FilesAtCommit(context.Background(), "HEAD", []string{filepath.Join(repo, "stack/dirloop/override.yml")})
 	if err == nil || !strings.Contains(err.Error(), "too many levels of symbolic links") {
 		t.Errorf("err = %v, want the link loop", err)
+	}
+}
+
+func TestIntegration_RollbackLeavesOutAnOverrideBehindALinkOutOfGitThatTheChangeAdded(t *testing.T) {
+	requireGit(t)
+	const (
+		oldCompose = "services:\n  app:\n    image: nginx:1.25\n"
+		newCompose = "services:\n  app:\n    image: nginx:1.26\n"
+	)
+	repo := makeOriginRepo(t)
+	stacks := filepath.Join(repo, "stacks")
+	app := filepath.Join(stacks, "app")
+	host := t.TempDir()
+	writeFile(t, filepath.Join(host, "docker-compose.yml"), newCompose)
+	writeFile(t, filepath.Join(host, "docker-compose.override.yml"), "services:\n  app:\n    labels: [host]\n")
+	if err := os.MkdirAll(app, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	commit := func() {
+		runGit(t, repo, "add", "-A")
+		runGit(t, repo, "commit", "-m", "change")
+	}
+	docker := &upRecorder{failUp: 2, failure: errors.New("new version broke")}
+	d := deploy.New(deploy.Config{Runner: docker, CommitReader: NewRepoReader(repo, time.Minute, nil), RepoDir: repo, StateDir: t.TempDir()})
+	cfg := &config.Config{StacksBaseDir: stacks, Stacks: []config.Stack{{Name: "app"}}}
+
+	writeFile(t, filepath.Join(app, "docker-compose.yml"), oldCompose)
+	commit()
+	d.DeployAllStacks(context.Background(), cfg)
+	if err := os.RemoveAll(app); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(host, app); err != nil {
+		t.Fatal(err)
+	}
+	commit()
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if len(docker.ups) != 3 {
+		t.Fatalf("ups = %q, want the first deploy, the failed one and the restoring one", docker.ups)
+	}
+	if got, want := docker.ups[2], []string{oldCompose}; !slices.Equal(got, want) {
+		t.Errorf("rollback applied %q, want %q", got, want)
 	}
 }

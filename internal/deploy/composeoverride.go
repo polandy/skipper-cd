@@ -23,30 +23,21 @@ var overrideFileNames = []string{
 // overrideAtCommit returns the override a deploy of the commit auto-loads, "" for none: a temp copy, or the file itself when Git does not hold it.
 func (d *Deployer) overrideAtCommit(ctx context.Context, run stackRun, commit string) (path string, cleanup func(), err error) {
 	noCleanup := func() {}
-	paths := overridePaths(filepath.Dir(run.composePath))
+	dir := filepath.Dir(run.composePath)
+	paths := overridePaths(dir)
 
-	var atCommit, atHead []string
+	var atCommit, addedSince []string
 	if d.inClone(run.composePath) {
-		var link unheldLink
-		// An error is not "absent": the restore would remove the override's services.
-		atCommit, err = d.commitReader.FilesAtCommit(ctx, commit, paths)
-		switch {
-		case errors.As(err, &link):
-			paths = overridePaths(link.UnheldTarget()) // the linked directory, used as it is
-		case err != nil:
-			return "", nil, fmt.Errorf("look for a compose override at the base commit: %w", err)
-		default:
-			if atHead, err = d.commitReader.FilesAtCommit(ctx, "HEAD", paths); err != nil && !errors.As(err, &link) {
-				return "", nil, fmt.Errorf("look for a compose override in the clone: %w", err)
-			}
+		if atCommit, paths, addedSince, err = d.overridesInClone(ctx, commit, dir); err != nil {
+			return "", nil, err
 		}
 	}
 	for _, path := range paths {
 		if slices.Contains(atCommit, path) {
 			return d.composeFileAtCommit(ctx, "skipper-restored-override-*.yml", commit, path)
 		}
-		if slices.Contains(atHead, path) {
-			continue // added since the commit
+		if slices.Contains(addedSince, path) {
+			continue
 		}
 		_, err := os.Stat(path)
 		if err == nil {
@@ -57,6 +48,34 @@ func (d *Deployer) overrideAtCommit(ctx context.Context, run stackRun, commit st
 		}
 	}
 	return "", noCleanup, nil
+}
+
+// overridesInClone looks in the directory the commit reaches dir's files in: paths are the candidates, addedSince those the commit did not load from disk.
+func (d *Deployer) overridesInClone(ctx context.Context, commit, dir string) (atCommit, paths, addedSince []string, err error) {
+	var link unheldLink
+	held, err := d.commitReader.DirAtCommit(ctx, commit, dir)
+	if errors.As(err, &link) {
+		return nil, overridePaths(link.UnheldTarget()), nil, nil // the linked directory, used as it is
+	}
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("look for a compose override at the base commit: %w", err)
+	}
+	paths = overridePaths(held)
+	// An error is not "absent": the restore would remove the override's services.
+	if atCommit, err = d.commitReader.FilesAtCommit(ctx, commit, paths); err != nil {
+		return nil, nil, nil, fmt.Errorf("look for a compose override at the base commit: %w", err)
+	}
+	now, err := d.commitReader.DirAtCommit(ctx, "HEAD", held)
+	switch {
+	case errors.As(err, &link) || (err == nil && now != held):
+		return atCommit, paths, paths, nil // the change linked the directory away: nothing on disk there is the old version's
+	case err != nil:
+		return nil, nil, nil, fmt.Errorf("look for a compose override in the clone: %w", err)
+	}
+	if addedSince, err = d.commitReader.FilesAtCommit(ctx, "HEAD", paths); err != nil {
+		return nil, nil, nil, fmt.Errorf("look for a compose override in the clone: %w", err)
+	}
+	return atCommit, paths, addedSince, nil
 }
 
 func overridePaths(dir string) []string {
