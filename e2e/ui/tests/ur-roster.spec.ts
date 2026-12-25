@@ -1165,7 +1165,15 @@ test.describe('Changed on host', () => {
       { width: 1194, height: 834 },
     ]) {
       await page.setViewportSize(size);
-      await expect(chip(page, 'changed')).toBeVisible();
+      // Below 1000 px the chip is in the Filter sheet.
+      if (size.width < 1000) {
+        await expect(chip(page, 'changed')).toBeHidden();
+        await page.locator('[data-testid="filter-open"][data-view="stacks"]').click();
+        await expect(page.locator('[data-testid="filter-sheet-chips"] [data-chip="changed"]')).toBeVisible();
+        await page.getByTestId('filter-done').click();
+      } else {
+        await expect(chip(page, 'changed')).toBeVisible();
+      }
       const over = await page.evaluate(() => {
         const doc = document.documentElement;
         return {
