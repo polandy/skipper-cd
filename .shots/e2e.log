@@ -1,0 +1,783 @@
+cd e2e/ui && npm ci && npx playwright test
+
+added 102 packages, and audited 103 packages in 2s
+
+30 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+Running 603 tests using 2 workers
+
+  ✓    1 [chromium] › tests/ua-deploys.spec.ts:48:3 › UA2: status badges › success (2.3s)
+  ✓    2 [chromium] › tests/ua-deploys.spec.ts:16:1 › UA1: deploy row transitions deploying → success in place (2.8s)
+  ✓    3 [chromium] › tests/ua-deploys.spec.ts:55:3 › UA2: status badges › deploying (2.4s)
+  ✓    4 [chromium] › tests/ua-deploys.spec.ts:70:3 › UA2: status badges › queued (2.6s)
+  ✓    5 [chromium] › tests/ua-deploys.spec.ts:87:5 › UA2: status badges › rolled_back › rolled_back (2.7s)
+  ✓    6 [chromium] › tests/ua-deploys.spec.ts:110:5 › UA2: status badges › rolled_back_unhealthy › rolled_back_unhealthy (3.3s)
+  ✓    7 [chromium] › tests/ua-deploys.spec.ts:131:5 › UA2: status badges › failed › failed (2.1s)
+  ✓    8 [chromium] › tests/ua-deploys.spec.ts:145:1 › UA3: skipped deploys never render a row (2.5s)
+  ✓    9 [chromium] › tests/ua-deploys.spec.ts:179:3 › UA4: time mode › toggling switches Time cells relative ↔ absolute (2.9s)
+  ✓   11 [chromium] › tests/ua-deploys.spec.ts:235:3 › UA5: stack icon + monogram fallback › a resolvable icon renders an image; a 404 falls back to the monogram (2.3s)
+  ✓   10 [chromium] › tests/ua-deploys.spec.ts:197:3 › UA4: time mode › the toggle choice persists across reload, both directions (4.6s)
+  ✓   12 [chromium] › tests/ua-deploys.spec.ts:265:3 › UA7: row detail › clicking the row toggles the deploy detail on its Changes tab (2.5s)
+  ✓   13 [chromium] › tests/ua-deploys.spec.ts:295:3 › UA8: diff panel › clicking the row fetches diffs and renders a coloured diff panel (3.3s)
+  ✓   14 [chromium] › tests/ua-deploys.spec.ts:342:3 › UA9: error detail › a failed deploy’s detail shows the cause before the diff and the output (2.5s)
+  ✓   15 [chromium] › tests/ua-deploys.spec.ts:367:3 › UA10: empty state › a UI with no deploy events shows the empty-state placeholder and no table (2.4s)
+  ✓   16 [chromium] › tests/ua-deploys.spec.ts:383:1 › UA11: the queued row is replaced when autosync resumes (5.4s)
+  ✓   17 [chromium] › tests/ua-deploys.spec.ts:412:3 › UA12: queued row diff › a paused stack’s queued row expands the pending diff (4.5s)
+  ✓   18 [chromium] › tests/ua-deploys.spec.ts:446:3 › UA13: deploy detail tabs by keyboard › the arrow keys switch the deploy detail tabs (2.4s)
+  ✓   19 [chromium] › tests/ua-deploys.spec.ts:475:3 › UA14: deploy row detail by keyboard › Enter opens the deploy detail and Escape closes it (2.6s)
+  ✓   20 [chromium] › tests/uaa-a11y.spec.ts:16:1 › UAA1: keyboard focus paints a visible ring on the focused control (2.1s)
+  ✓   21 [chromium] › tests/uaa-a11y.spec.ts:36:1 › UAA2: opening a drawer moves focus in and Escape returns it to the opener (2.8s)
+  ✓   22 [chromium] › tests/uaa-a11y.spec.ts:58:1 › UAA3: terminal deploy outcomes are announced live, not from history (3.4s)
+  ✓   23 [chromium] › tests/uaa-a11y.spec.ts:80:1 › UAA6: a drawer closes from its close button and returns focus (2.5s)
+  ✓   24 [chromium] › tests/uaa-a11y.spec.ts:98:1 › UAA8: every detail head action carries an aria-label (2.4s)
+  ✓   25 [chromium] › tests/uaa-a11y.spec.ts:121:3 › UAA7: touch targets › detail actions, tabs and the drawer close are 44px tall (3.0s)
+  ✓   26 [chromium] › tests/uaa-a11y.spec.ts:174:3 › host operability (multi-host) › UAA4: host rows are keyboard-operable checkboxes with aria-checked (2.8s)
+  ✓   27 [chromium] › tests/uaa-a11y.spec.ts:196:3 › host operability (multi-host) › UAA5: the host chip filters from the keyboard (2.9s)
+  ✓   28 [chromium] › tests/uac-view-caret.spec.ts:16:1 › UAC1: the active view shows the bar; inactive views show none; tabs carry no popover cue (2.5s)
+  ✓   29 [chromium] › tests/uac-view-caret.spec.ts:30:1 › UAC2: Logs and Stacks both show the bar and More (2.7s)
+  ✓   30 [chromium] › tests/uac-view-caret.spec.ts:45:1 › UAC3: aria-expanded on More follows the popover (2.5s)
+  ✓   31 [chromium] › tests/uac-view-caret.spec.ts:62:1 › UAC4: switching views closes the popover and resets aria-expanded (2.5s)
+  ✓   32 [chromium] › tests/uac-view-caret.spec.ts:74:1 › UAC5: the hidden view title follows the active view (2.6s)
+  ✓   33 [chromium] › tests/uae-roster-identity.spec.ts:31:3 › UAE7: phone — an over-long name ellipsises instead of taking a line › the name clips on line one, beside the state word (2.4s)
+  ✓   34 [chromium] › tests/uaf-status-icons.spec.ts:48:3 › UAF: status badges carry icons; worst states are solid › UAF1: the success badge carries a leading icon and keeps its text (2.0s)
+  ✓   35 [chromium] › tests/uaf-status-icons.spec.ts:73:5 › UAF: status badges carry icons; worst states are solid › after a heal › UAF2: the healed badge also leads with an icon (3.2s)
+  ✓   36 [chromium] › tests/uaf-status-icons.spec.ts:85:3 › UAF: status badges carry icons; worst states are solid › UAF3: heal_exhausted is a two-line chip with a warning icon (3.2s)
+  ✓   38 [chromium] › tests/uah-feedback-states.spec.ts:31:3 › UAH1: loading skeleton yields to the empty state › skeleton shows while connecting, then "No deploys yet." (2.0s)
+  ✓   37 [chromium] › tests/uaf-status-icons.spec.ts:97:3 › UAF: status badges carry icons; worst states are solid › UAF4: the heal_exhausted fill is opaque while a dim badge is translucent (3.2s)
+  ✓   39 [chromium] › tests/uah-feedback-states.spec.ts:57:3 › UAH2: loading skeleton yields to the deploy table › skeleton shows while connecting, then the rows appear (2.0s)
+  ✓   40 [chromium] › tests/uah-feedback-states.spec.ts:81:3 › UAH3: audit history load-error + retry › a failed history fetch shows a retryable error, then loads (3.4s)
+  ✓   41 [chromium] › tests/uah-feedback-states.spec.ts:101:3 › UAH4: diff load-error + retry › a failed diff fetch shows a retryable error, then the diff (3.2s)
+  ✓   42 [chromium] › tests/uah-feedback-states.spec.ts:149:3 › UAH5: peer-diff load-error + retry › an unreachable peer shows a retryable error, then the peer diff (2.7s)
+  ✓   43 [chromium] › tests/uah-feedback-states.spec.ts:172:3 › UAH6: non-404 audit failure is a load-error › a 403 on the history fetch shows the retryable error (2.8s)
+  ✓   44 [chromium] › tests/uah-feedback-states.spec.ts:186:3 › UAH7: blocked localStorage still renders the app › the deploy table paints with a throwing localStorage (1.8s)
+  ✓   45 [chromium] › tests/uah-feedback-states.spec.ts:204:3 › UAH8: no_icon stack skips the icon request › the flagged stack is never requested, the unflagged one is (2.0s)
+  ✓   46 [chromium] › tests/uai-changed-services.spec.ts:18:3 › UAI1: tag bump › the row names the service and its old→new tag (2.9s)
+  ✓   47 [chromium] › tests/uai-changed-services.spec.ts:48:3 › UAI2: service always labelled › a lone stack-named service still shows its service label (3.0s)
+  ✓   48 [chromium] › tests/uai-changed-services.spec.ts:68:3 › UAI3: one chip plus a count › four changed services render one chip and +3; the detail lists all four (3.3s)
+  ✓   49 [chromium] › tests/uai-changed-services.spec.ts:94:3 › UAI4: digest-only rebuild › a same-tag digest change shows a rebuilt marker, not raw digests (3.4s)
+  ✓   50 [chromium] › tests/uai-changed-services.spec.ts:115:3 › UAI5: responsive › the Change cell opens the phone row's second line, beside the result (2.7s)
+  ✓   51 [chromium] › tests/uai-changed-services.spec.ts:152:3 › UAI7: tablet › Change keeps the first line while When drops its duration (3.4s)
+  ✓   52 [chromium] › tests/uai-changed-services.spec.ts:191:3 › UAI8: no column setting › the Changes column shows without any setting (4.0s)
+  ✓   53 [chromium] › tests/uaj-change-detection.spec.ts:29:1 › UAJ1: a deployed stack shows what is watched and since which commit (3.7s)
+  ✓   54 [chromium] › tests/uaj-change-detection.spec.ts:63:1 › UAJ1b: after a deployed change the lead names the commit (3.9s)
+  ✓   55 [chromium] › tests/uaj-change-detection.spec.ts:81:1 › UAJ2: a parked stack reports that nothing is watched (2.5s)
+  ✓   56 [chromium] › tests/uaj-change-detection.spec.ts:92:1 › UAJ3: the panel hides with its row under an active filter (2.4s)
+  ✓   57 [chromium] › tests/uak-service-versions.spec.ts:46:1 › UAK1: a roster row shows its lead service version and a count for the rest (2.8s)
+  ✓   58 [chromium] › tests/uak-service-versions.spec.ts:74:1 › UAK2: a stack with no lead service shows only its service count (2.5s)
+  ✓   59 [chromium] › tests/uak-service-versions.spec.ts:83:1 › UAK3: the containers panel shows every service version (3.4s)
+  ✓   60 [chromium] › tests/uak-service-versions.spec.ts:105:1 › UAK4: a snapshot carrying no images shows no version at all (2.9s)
+  ✓   61 [chromium] › tests/uak-service-versions.spec.ts:118:1 › UAK5: a new image on the next poll updates the cell without dropping a panel (3.2s)
+  ✓   62 [chromium] › tests/uak-service-versions.spec.ts:135:1 › UAK6: the version takes line two under the name (2.7s)
+  ✓   63 [chromium] › tests/ual-commit-links.spec.ts:43:1 › UAL1: the roster detail links to the commit on the forge (3.0s)
+  ✓   64 [chromium] › tests/ual-commit-links.spec.ts:63:1 › UAL2: the commit in a roster row is text and opens the detail (3.1s)
+  ✓   66 [chromium] › tests/ual-commit-links.spec.ts:125:3 › peer commits › UAL4: a peer stack links its commit to the peer own forge (2.3s)
+  ✓   65 [chromium] › tests/ual-commit-links.spec.ts:74:1 › UAL3: deploy-history and deploy-detail SHAs link to the same forge (4.3s)
+  ✓   67 [chromium] › tests/ual-commit-links.spec.ts:139:3 › no forge configured › UAL5: without a forge the SHA stays plain text (2.8s)
+  ✓   68 [chromium] › tests/uam-autosync-write-failure.spec.ts:18:3 › UAM: a refused autosync write is announced › UAM1: a 5xx leaves the switch on server state and says why (2.8s)
+  ✓   69 [chromium] › tests/uam-autosync-write-failure.spec.ts:50:3 › UAM: a refused autosync write is announced › UAM2: a request that never arrives is announced too (2.7s)
+  ✓   71 [chromium] › tests/uao-update-check.spec.ts:124:1 › UAO1: a roster row names a newer tag in its Update cell (2.8s)
+  ✓   70 [chromium] › tests/uan-font-fallback.spec.ts:31:3 › UAN1: font-swap layout stability › the autosync drawer lays out identically with webfonts blocked and loaded (4.4s)
+  ✓   72 [chromium] › tests/uao-update-check.spec.ts:133:1 › UAO2: the containers panel carries per-service markers and the head summary (3.2s)
+  ✓   73 [chromium] › tests/uao-update-check.spec.ts:147:1 › UAO3: a republished tag reads as rebuilt (3.0s)
+  ✓   74 [chromium] › tests/uao-update-check.spec.ts:154:1 › UAO4: an up-to-date stack shows no marker and no head summary (3.3s)
+  ✓   75 [chromium] › tests/uao-update-check.spec.ts:167:1 › UAO5: a minor update leads and the major version is a second, dimmed fact (3.3s)
+  ✓   76 [chromium] › tests/uao-update-check.spec.ts:182:1 › UAO6: a failed check is named in the panel head (3.6s)
+  ✓   77 [chromium] › tests/uap-stream-offline.spec.ts:92:3 › UAP: an unreachable deploy stream › UAP1: stops promising a connection and offers a retry (4.9s)
+  ✓   79 [chromium] › tests/uap-stream-offline.spec.ts:137:3 › UAP: an unreachable deploy stream › UAP3: a reachable server never shows the notice (1.9s)
+  ✓   78 [chromium] › tests/uap-stream-offline.spec.ts:113:3 › UAP: an unreachable deploy stream › UAP2: the retry reconnects in place, with no reload (5.5s)
+  ✓   80 [chromium] › tests/uap-stream-offline.spec.ts:145:3 › UAP: an unreachable deploy stream › UAP4: a lost connection shows the banner with the time and hides it on reconnect (5.5s)
+  ✓   81 [chromium] › tests/uap-stream-offline.spec.ts:159:3 › UAP: an unreachable deploy stream › UAP20: the banner appears empty and is filled afterwards, on every loss (5.8s)
+  ✓   82 [chromium] › tests/uap-stream-offline.spec.ts:188:3 › UAP: an unreachable deploy stream › UAP6: a failed first load says skipper did not answer (4.4s)
+  ✓   83 [chromium] › tests/uap-stream-offline.spec.ts:199:3 › UAP: an unreachable deploy stream › UAP9: the autosync switches and Resume do nothing while offline and say so (4.4s)
+  ✓   84 [chromium] › tests/uap-stream-offline.spec.ts:227:3 › UAP: an unreachable deploy stream › UAP10: offline and deploying show both lines, inside the page (5.2s)
+  ✓   85 [chromium] › tests/uap-stream-offline.spec.ts:272:3 › UAP: a held change while offline › UAP5: Retry once does nothing while offline and says so (3.3s)
+  ✓   86 [chromium] › tests/uap-stream-offline.spec.ts:304:3 › UAP7: a status line moves nothing at 744 px (5.7s)
+  ✓   87 [chromium] › tests/uap-stream-offline.spec.ts:304:3 › UAP8: a status line moves nothing at 390 px (5.8s)
+  ✓   88 [chromium] › tests/uap-stream-offline.spec.ts:352:3 › UAP: the toast over a phone surface › UAP11: the offline toast lies over the open autosync drawer (4.3s)
+  ✓   89 [chromium] › tests/uap-stream-offline.spec.ts:369:3 › UAP: the toast over a phone surface › UAP12: a toast lies over the More sheet (3.9s)
+  ✓   91 [chromium] › tests/uap-stream-offline.spec.ts:406:5 › UAP: offline with a held change › UAP13: the offline toast lies over the phone detail sheet in stacks (4.0s)
+  ✓   90 [chromium] › tests/uap-stream-offline.spec.ts:384:3 › UAP: the toast over a phone surface › UAP21: a toast over a fullscreen log leaves the lines underneath (5.4s)
+  ✓   92 [chromium] › tests/uap-stream-offline.spec.ts:406:5 › UAP: offline with a held change › UAP14: the offline toast lies over the phone detail sheet in deploys (3.9s)
+  ✓   93 [chromium] › tests/uap-stream-offline.spec.ts:427:3 › UAP: offline with a held change › UAP15: a retry confirmed after the connection dropped sends nothing (4.3s)
+  ✓   94 [chromium] › tests/uap-stream-offline.spec.ts:443:3 › UAP: offline around a confirm dialog › UAP16: Pause all confirmed after the connection dropped sends nothing (4.0s)
+  ✓   95 [chromium] › tests/uap-stream-offline.spec.ts:457:3 › UAP: offline around a confirm dialog › UAP17: Resume all confirmed after the connection dropped sends nothing (3.4s)
+  ✓   96 [chromium] › tests/uap-stream-offline.spec.ts:470:3 › UAP: offline around a confirm dialog › UAP18: resuming a stack with a waiting change asks nothing while offline (3.9s)
+  ✓   97 [chromium] › tests/uap-stream-offline.spec.ts:483:3 › UAP: offline around a confirm dialog › UAP19: a stack resume confirmed after the connection dropped sends nothing (4.4s)
+  ✓   98 [chromium] › tests/uaq-rollback-visibility.spec.ts:38:3 › Maske AQ: rollback visibility after the fact › UAQ1: the retry's detail pairs the success with its rollback (5.0s)
+  ✓   99 [chromium] › tests/uaq-rollback-visibility.spec.ts:60:3 › Maske AQ: rollback visibility after the fact › UAQ2: answer chips narrow the deploy log and Esc selects All again (4.9s)
+  ✓  100 [chromium] › tests/uaq-rollback-visibility.spec.ts:94:3 › Maske AQ: rollback visibility after the fact › UAQ4: outcome strip and last-incident line in the detail panel (3.8s)
+  ✓  101 [chromium] › tests/uaq-rollback-visibility.spec.ts:121:3 › Maske AQ: rollback visibility after the fact › UAQ7: a deploying stack keeps its open panel and outcome strip (3.8s)
+  ✓  103 [chromium] › tests/uaq-rollback-visibility.spec.ts:190:3 › Maske AQ: the answer chips beside a failed deploy › UAQ8: Problems leaves the failed deploy and counts it (3.0s)
+  ✓  102 [chromium] › tests/uaq-rollback-visibility.spec.ts:148:3 › Maske AQ: rollback visibility after the fact › UAQ5: the errors chip keeps the rollback outcome line (5.3s)
+  ✓  104 [chromium] › tests/uaq-rollback-visibility.spec.ts:199:3 › Maske AQ: the answer chips beside a failed deploy › UAQ9: a filter without match offers Show all (3.1s)
+  ✓  105 [chromium] › tests/uaq-rollback-visibility.spec.ts:215:3 › Maske AQ: the answer chips beside a failed deploy › UAQ10: a chip with count 0 is hidden (3.2s)
+  ✓  106 [chromium] › tests/uaq-rollback-visibility.spec.ts:244:5 › Maske AQ: the answer chips beside a failed deploy › UAQ11: at 320 px the answer chips keep the page from scrolling sideways (2.8s)
+  ✓  107 [chromium] › tests/uaq-rollback-visibility.spec.ts:244:5 › Maske AQ: the answer chips beside a failed deploy › UAQ11: at 360 px the answer chips keep the page from scrolling sideways (2.6s)
+  ✓  108 [chromium] › tests/uaq-rollback-visibility.spec.ts:244:5 › Maske AQ: the answer chips beside a failed deploy › UAQ11: at 390 px the answer chips keep the page from scrolling sideways (2.3s)
+  ✓  109 [chromium] › tests/uaq-rollback-visibility.spec.ts:244:5 › Maske AQ: the answer chips beside a failed deploy › UAQ11: at 1194 px the answer chips keep the page from scrolling sideways (2.4s)
+  ✓  110 [chromium] › tests/uaq-rollback-visibility.spec.ts:266:3 › Maske AQ: the answer chips follow the events › UAQ12: a deploy event leaves the scroll position with a chip focused (2.7s)
+  ✓  111 [chromium] › tests/uaq-rollback-visibility.spec.ts:292:3 › Maske AQ: the answer chips follow the events › UAQ13: a drained queued row leaves the Waiting chip and its note (2.8s)
+  ✓  112 [chromium] › tests/uar-logs-fit.spec.ts:64:5 › Maske AR: the Logs view fits the display › UAR1: tablet › a wide diff scrolls inside the pane, not off the screen (2.8s)
+  ✓  113 [chromium] › tests/uar-logs-fit.spec.ts:74:5 › Maske AR: the Logs view fits the display › UAR2: phone › a wide diff scrolls inside the pane, not off the screen (3.1s)
+  ✓  114 [chromium] › tests/uar-logs-fit.spec.ts:87:5 › Maske AR: the Logs view fits the display › UAR3: one chrome row › live and the tools live in the filter row and there is no title bar (3.0s)
+  ✓  115 [chromium] › tests/uar-logs-fit.spec.ts:122:5 › Maske AR: the Logs view fits the display › UAR4: fullscreen covers the header › fullscreen paints over the header and Esc gives it back (3.7s)
+  ✓  116 [chromium] › tests/uar-logs-fit.spec.ts:142:5 › Maske AR: the Logs view fits the display › UAR4: fullscreen covers the header › switching views drops fullscreen and reveals the new view (3.8s)
+  ✓  117 [chromium] › tests/uar-logs-fit.spec.ts:188:7 › Maske AR: the Logs view fits the display › UAR5: the header never scrolls sideways › phone › every control fits without horizontal scroll (3.4s)
+  ✓  118 [chromium] › tests/uas-roster-phone-align.spec.ts:100:3 › Maske AS: the Stacks row lines up on a phone › UAS1: state word and last deploy share the row right edge (5.4s)
+  ✓  119 [chromium] › tests/uas-roster-phone-align.spec.ts:122:3 › Maske AS: the Stacks row lines up on a phone › UAS2: the version cell keeps its width beside the last deploy (5.3s)
+  ✓  120 [chromium] › tests/uas-roster-phone-align.spec.ts:150:3 › Maske AS: the Stacks row lines up on a phone › UAS4: the deploy row status cell shares the same right edge (5.0s)
+  ✓  121 [chromium] › tests/uas-roster-phone-align.spec.ts:175:3 › Maske AS: the Stacks row lines up on a phone › UAS5: returning to the Deploys view does not replay a row's entrance (5.3s)
+  ✓  122 [chromium] › tests/uas-roster-phone-align.spec.ts:208:3 › Maske AS: a long version chip keeps its change whole › UAS3: the label gives way and the change tokens stay on one line (3.5s)
+  ✓  123 [chromium] › tests/uat-removed-stack.spec.ts:45:1 › UAT1: a removed stack lands in the deploy history and shows in the Stacks orphans group (3.7s)
+  ✓  124 [chromium] › tests/uat-removed-stack.spec.ts:76:1 › UAT2: the removal is recorded once, not on every later sync (4.5s)
+  ✓  125 [chromium] › tests/uau-repeated-failure.spec.ts:25:1 › UAU1: a repeated failure collapses into one row that counts it (5.9s)
+  ✓  126 [chromium] › tests/uau-repeated-failure.spec.ts:58:1 › UAU2: the collapsed count survives a reload (5.0s)
+  ✓  128 [chromium] › tests/uav-updates-filter.spec.ts:102:1 › UAV1: the header badge counts the stacks an update is waiting on (3.2s)
+  ✓  127 [chromium] › tests/uau-repeated-failure.spec.ts:79:1 › UAU3: the deploy-history panel marks the repeat too (5.6s)
+  ✓  129 [chromium] › tests/uav-updates-filter.spec.ts:119:1 › UAV2: the badge opens the Stacks view filtered to the stacks with updates (3.2s)
+  ✓  130 [chromium] › tests/uav-updates-filter.spec.ts:140:1 › UAV3: a second activation clears the filter and keeps the search field (3.7s)
+  ✓  131 [chromium] › tests/uav-updates-filter.spec.ts:157:1 › UAV4: every row the filter leaves standing carries a visible update marker (3.6s)
+  ✓  132 [chromium] › tests/uav-updates-filter.spec.ts:178:1 › UAV5: the chip combines with the name query, and Esc clears both (3.9s)
+  ✓  133 [chromium] › tests/uav-updates-filter.spec.ts:213:1 › UAV6: the chip works beside a focused search field, and the badge follows its state (4.7s)
+  ✓  134 [chromium] › tests/uav-updates-filter.spec.ts:251:3 › with no update check running › UAV7: the badge occupies no space when nothing has an update (3.3s)
+  ✓  136 [chromium] › tests/uax-change-attribution.spec.ts:53:3 › UAX1: a change with no new image › the row names the container the compose change reached (3.6s)
+  ✓  135 [chromium] › tests/uaw-surface-exclusive.spec.ts:47:3 › UAW3: the hosts and autosync drawers never sit open together › whichever drawer opens second replaces the first (3.9s)
+  ✓  138 [chromium] › tests/uax-change-attribution.spec.ts:95:3 › UAX3: an image bump grows no second chip › the version chip stands alone on a bump row (3.4s)
+  ✓  137 [chromium] › tests/uax-change-attribution.spec.ts:77:3 › UAX2: a project-wide input › a changed env file reads stack-wide, not as a service (4.0s)
+  ✓  139 [chromium] › tests/uax-change-attribution.spec.ts:114:3 › UAX4: the panel attributes each file › the diff file header names the services that file reached (3.8s)
+  ✓  140 [chromium] › tests/uay-project-dir-sync.spec.ts:22:1 › UAY1: a working fast-forward reports nothing (3.4s)
+  ✓  142 [chromium] › tests/uay-project-dir-sync.spec.ts:71:1 › UAY3: a standing refusal is reported once (3.9s)
+  ✓  141 [chromium] › tests/uay-project-dir-sync.spec.ts:43:1 › UAY2: a dirty checkout is reported without blocking the deploys (4.0s)
+  ✓  143 [chromium] › tests/uay-project-dir-sync.spec.ts:96:1 › UAY4: the phase row detail carries no container-logs or jump action (3.8s)
+  ✓  144 [chromium] › tests/uaz-held-change.spec.ts:57:3 › Maske AZ: held change › UAZ1: the held chip names the failure and retry releases it (5.5s)
+  ✓  145 [chromium] › tests/uaz-held-change.spec.ts:85:3 › Maske AZ: held change › UAZ2: a refused retry shows why and re-enables the button (6.3s)
+  ✓  146 [chromium] › tests/uaz-held-change.spec.ts:128:3 › Maske AZ: held change › UAZ6: the deploy detail offers the retry and drops the sentence once released (5.7s)
+  ✓  147 [chromium] › tests/uaz-held-change.spec.ts:163:3 › Maske AZ: the retry asks first › UAZ8: the dialog names the commit and the policy (4.2s)
+  ✓  148 [chromium] › tests/uaz-held-change.spec.ts:190:3 › Maske AZ: the retry asks first › UAZ9: Cancel sends nothing (6.0s)
+  ✓  149 [chromium] › tests/uaz-held-change.spec.ts:216:3 › Maske AZ: the retry asks first › UAZ10: Escape closes the dialog, the detail stays open and focus returns to the button (4.0s)
+  ✓  150 [chromium] › tests/uaz-held-change.spec.ts:235:3 › Maske AZ: the retry asks first › UAZ11: the retry in the Deploys detail asks too (4.5s)
+  ✓  151 [chromium] › tests/uaz-held-change.spec.ts:269:5 › Maske AZ: the retry asks first › live panel › UAZ13: the retry follows the button a snapshot rebuilt (6.9s)
+  ✓  152 [chromium] › tests/uaz-held-change.spec.ts:321:5 › Maske AZ: the retry asks first › with peers › UAZ14: the dialog names the host on a multi-host instance (4.3s)
+  ✓  154 [chromium] › tests/uaz-held-change.spec.ts:393:3 › Maske AZ: an old hold on the Now page › UAZ7: a hold older than a day stays on the Now page (3.6s)
+  ✓  153 [chromium] › tests/uaz-held-change.spec.ts:337:5 › Maske AZ: the retry asks first › phone › UAZ12: at 390 px the dialog is a bottom sheet inside the screen (4.8s)
+  ✓  155 [chromium] › tests/uaz-held-change.spec.ts:424:3 › Maske AZ: a revert releases the hold › UAZ3: a pushed revert releases the held chip (4.4s)
+  ✓  156 [chromium] › tests/uaz-held-change.spec.ts:448:3 › Maske AZ: a revert whose converge fails › UAZ4: a failed converge keeps the held chip (4.9s)
+  ✓  157 [chromium] › tests/uaz-held-change.spec.ts:484:3 › Maske AZ: a failing post_deploy hook › UAZ5: a failing post_deploy hook holds the change (3.8s)
+  ✓  158 [chromium] › tests/ub-logs.spec.ts:27:3 › UB1: view toggle › switches deploys↔logs and persists across reload (4.4s)
+  ✓  159 [chromium] › tests/ub-logs.spec.ts:67:3 › UB2: log lines + level badges › renders replayed lines with the correct level badge per level (2.9s)
+  ✓  160 [chromium] › tests/ub-logs.spec.ts:103:3 › UB5: log-line prefixes › renders a stack-prefix on deploy lines and a cmd-prefix (no badge) on child output (3.2s)
+  ✓  161 [chromium] › tests/ub-logs.spec.ts:129:3 › UB6: diff pill in logs › clicking a deploy line pill expands the diff panel below it (6.2s)
+  ✓  162 [chromium] › tests/ub-logs.spec.ts:163:1 › UB7: log stream reconnects after a fatal error and resumes live lines (6.8s)
+  ✓  163 [chromium] › tests/ub-logs.spec.ts:196:3 › UB8: Logs view panel controls (no popover) › search/wrap/fullscreen work inline without a popover (5.6s)
+  ✓  164 [chromium] › tests/ub-logs.spec.ts:249:3 › UB9: Logs view live/pause pill › pausing freezes the pane; unpausing catches up everything buffered meanwhile (4.0s)
+  ✓  165 [chromium] › tests/ub-logs.spec.ts:289:3 › UB10: Logs view live/pause pill — keyboard › Enter and Space toggle pause just like a click (3.5s)
+  ✓  166 [chromium] › tests/ub-logs.spec.ts:361:3 › UB11: identical lines › identical lines fold into one with a count (4.0s)
+  ✓  167 [chromium] › tests/ub-logs.spec.ts:381:3 › UB11: identical lines › a different line in between ends the fold (3.7s)
+  ✓  168 [chromium] › tests/ub-logs.spec.ts:396:3 › UB11: identical lines › a filter that hides the line in between folds across it (3.6s)
+  ✓  169 [chromium] › tests/ub-logs.spec.ts:416:3 › UB12: filtering while paused › a filter change keeps the paused pane frozen (3.7s)
+  ✓  170 [chromium] › tests/ub-logs.spec.ts:457:3 › UB13: stack prefix focus › filtering by keyboard keeps the focus on the prefix (3.2s)
+  ✓  171 [chromium] › tests/ub-logs.spec.ts:484:5 › UB14: a folded line fits the display › nothing scrolls sideways at 360x800 (3.2s)
+  ✓  172 [chromium] › tests/ub-logs.spec.ts:484:5 › UB14: a folded line fits the display › nothing scrolls sideways at 390x844 (3.2s)
+  ✓  173 [chromium] › tests/ub-logs.spec.ts:484:5 › UB14: a folded line fits the display › nothing scrolls sideways at 1194x834 (3.0s)
+  ✓  174 [chromium] › tests/ub-logs.spec.ts:513:3 › UB15: live arrivals into a fold › a live repeat folds across a line the filter hides (3.7s)
+  ✓  175 [chromium] › tests/ub-logs.spec.ts:524:3 › UB15: live arrivals into a fold › the new-lines pill counts folded arrivals (5.2s)
+  ✓  176 [chromium] › tests/ub-logs.spec.ts:553:3 › UB16: diff panel across a re-render › an open panel survives a filter change (5.9s)
+  ✓  177 [chromium] › tests/ub-logs.spec.ts:563:3 › UB16: diff panel across a re-render › Retry after a filter change opens the panel (6.6s)
+  ✓  179 [chromium] › tests/ub-logs.spec.ts:618:3 › UB18: a fresh browser › a fresh browser opens on Problems (4.0s)
+  ✓  178 [chromium] › tests/ub-logs.spec.ts:581:3 › UB17: loading older lines › keeps the rendered lines (8.8s)
+  ✓  181 [chromium] › tests/ub-logs.spec.ts:683:3 › UB19: an empty result › a search without a hit shows it until the search is cleared (4.2s)
+  ✓  180 [chromium] › tests/ub-logs.spec.ts:647:3 › UB19: an empty result › Show everything reveals the lines and is remembered after a reload (6.8s)
+  ✓  182 [chromium] › tests/ub-logs.spec.ts:698:3 › UB20: a stored choice › a stored choice wins (5.0s)
+  ✓  183 [chromium] › tests/ub-logs.spec.ts:722:3 › UB21: the hook log on a fresh browser › the view filter does not hide its lines (3.2s)
+  ✓  184 [chromium] › tests/ub-logs.spec.ts:753:3 › UB22: an old problem › stays on screen behind a burst of routine lines, also after a repaint (9.1s)
+  ✓  186 [chromium] › tests/ub-logs.spec.ts:794:3 › UB24: an empty buffer › keeps the loading state whatever the filters say (4.2s)
+  ✓  185 [chromium] › tests/ub-logs.spec.ts:773:3 › UB22: an old problem › is loaded at the top behind routine lines (14.0s)
+  ✓  187 [chromium] › tests/ub-logs.spec.ts:821:5 › UB23: the empty result fits the display › nothing scrolls sideways at 360x800 (3.5s)
+  ✓  188 [chromium] › tests/ub-logs.spec.ts:821:5 › UB23: the empty result fits the display › nothing scrolls sideways at 390x844 (3.9s)
+  ✓  189 [chromium] › tests/ub-logs.spec.ts:821:5 › UB23: the empty result fits the display › nothing scrolls sideways at 1194x834 (4.0s)
+  ✓  190 [chromium] › tests/ub-logs.spec.ts:847:3 › UB25: one control for the live log › there is no follow switch (3.5s)
+  ✓  191 [chromium] › tests/ub-logs.spec.ts:862:3 › UB26: a live log at the end › a live log at the end follows new lines (5.4s)
+  ✓  192 [chromium] › tests/ub-logs.spec.ts:872:3 › UB27: a reader further up › scrolled up, new lines do not move the view and the pill counts them (4.9s)
+  ✓  193 [chromium] › tests/ub-logs.spec.ts:887:3 › UB28: back to the end › the pill jumps to the end and following resumes (4.7s)
+  ✓  194 [chromium] › tests/ub-logs.spec.ts:903:3 › UB28: back to the end › scrolling to the end by hand clears the pill (4.4s)
+  ✓  195 [chromium] › tests/ub-logs.spec.ts:915:3 › UB29: the end survives a layout change › a search keeps a reader at the end there (4.8s)
+  ✓  196 [chromium] › tests/ub-logs.spec.ts:925:3 › UB29: the end survives a layout change › leaving full screen starts at the end (4.7s)
+  ✓  197 [chromium] › tests/ub-logs.spec.ts:935:3 › UB29: the end survives a layout change › a filter change leaves a reader further up in place (4.5s)
+  ✓  198 [chromium] › tests/ub-logs.spec.ts:943:3 › UB29: the end survives a layout change › a filter that empties the pane hides the pill (4.8s)
+  ✓  199 [chromium] › tests/ub-logs.spec.ts:959:3 › UB30: a resized window › a reader at the end stays there (3.4s)
+  ✓  200 [chromium] › tests/ub-logs.spec.ts:976:3 › UB30: a resized window › a reader further up stays put (3.3s)
+  ✓  201 [chromium] › tests/ub-logs.spec.ts:986:3 › UB30: a resized window › a line arriving in the same frame as a resize is followed (4.0s)
+  ✓  202 [chromium] › tests/ub-logs.spec.ts:1025:3 › UB31: wrap at the end › turning wrap on keeps a reader at the end there (3.9s)
+  ✓  204 [chromium] › tests/ubb-csp.spec.ts:20:3 › Maske BB: the app under its CSP › UBB1: headers are set and no view trips the policy (4.2s)
+  ✓  203 [chromium] › tests/uba-backoff-change.spec.ts:32:3 › Maske BA: backoff before a hold › UBA1: backoff names the attempts and the next try, then turns into held (5.3s)
+  ✓  205 [chromium] › tests/ubc-stack-detail.spec.ts:88:3 › Maske BC: the Stacks detail panel › UBC1: a healthy stack opens on Containers, a parked one on Setup (3.1s)
+  ✘  206 [chromium] › tests/ubc-stack-detail.spec.ts:103:3 › Maske BC: the Stacks detail panel › UBC3: the head actions keep their order, absent when they do not apply (3.1s)
+  ✓  207 [chromium] › tests/ubc-stack-detail.spec.ts:117:3 › Maske BC: the Stacks detail panel › UBC5: the tabs switch the pane; verdict and facts read the stack (3.2s)
+  ✓  208 [chromium] › tests/ubc-stack-detail.spec.ts:143:3 › Maske BC: the Stacks detail panel › UBC6: the close button closes; one panel at a time (4.0s)
+  ✓  209 [chromium] › tests/ubc-stack-detail.spec.ts:158:3 › Maske BC: the Stacks detail panel › UBC9: the arrow keys switch tabs and the pane names its tab (4.4s)
+  ✓  210 [chromium] › tests/ubc-stack-detail.spec.ts:190:3 › Maske BC: the Stacks detail panel › UBC11: a row opens by keyboard and Escape closes it (3.9s)
+  ✓  211 [chromium] › tests/ubc-stack-detail.spec.ts:225:3 › Maske BC: the deep link › UBC12: the hash follows the open detail and its tab (4.6s)
+  ✓  212 [chromium] › tests/ubc-stack-detail.spec.ts:247:3 › Maske BC: the deep link › UBC13: loading a link opens the stack it names (3.9s)
+  ✓  213 [chromium] › tests/ubc-stack-detail.spec.ts:265:3 › Maske BC: a held stack › UBC2: a held stack opens on History with its retry (6.6s)
+  ✓  214 [chromium] › tests/ubc-stack-detail.spec.ts:293:3 › Maske BC: the detail panel on a phone › UBC7: the facts sit under Git and running and the actions drop their labels (6.1s)
+  ✓  215 [chromium] › tests/ubc-stack-detail.spec.ts:322:3 › Maske BC: the detail panel on a phone › UBC15: header and sheet keep clear of the safe areas (9.3s)
+  ✓  216 [chromium] › tests/ubc-stack-detail.spec.ts:369:3 › Maske BC: the safe areas in landscape › UBC16: every surface keeps clear of the left, right, top and bottom insets (8.8s)
+  ✓  218 [chromium] › tests/ubc-stack-detail.spec.ts:461:3 › Maske BC: a peer stack › UBC14: a peer link opens once the peer row arrives (4.8s)
+  ✓  217 [chromium] › tests/ubc-stack-detail.spec.ts:448:3 › Maske BC: a peer stack › UBC8: a peer panel shows the hold without retry or jump (6.1s)
+  ✓  219 [chromium] › tests/ubc-stack-detail.spec.ts:475:5 › Maske BC: the verdict and the facts › healthy › UBC17: a healthy stack says Healthy. It runs what Git asks for. (5.0s)
+  ✓  220 [chromium] › tests/ubc-stack-detail.spec.ts:488:5 › Maske BC: the verdict and the facts › unhealthy › UBC18: an unhealthy stack shows the three headings and Open the logs opens its log (6.6s)
+  ✓  221 [chromium] › tests/ubc-stack-detail.spec.ts:501:5 › Maske BC: the verdict and the facts › unhealthy › UBC27: the focus stays on the verdict’s button when the panel is rebuilt (6.0s)
+  ✓  222 [chromium] › tests/ubc-stack-detail.spec.ts:516:5 › Maske BC: the verdict and the facts › held › UBC19: a held stack offers Retry once… and Git and running says waiting (8.0s)
+  ✓  223 [chromium] › tests/ubc-stack-detail.spec.ts:539:5 › Maske BC: the verdict and the facts › the facts › UBC20: the facts are three and Git and running spans the row at 390 px (5.8s)
+  ✓  225 [chromium] › tests/ubc-stack-detail.spec.ts:601:5 › Maske BC: the verdict and the facts › a paused stack without a health poll › UBC22: Resume in the verdict resumes a paused stack with nothing waiting (6.3s)
+  ✓  224 [chromium] › tests/ubc-stack-detail.spec.ts:560:5 › Maske BC: the verdict and the facts › the box › UBC21: Git and running has the same box for a healthy, a held and a paused stack (9.2s)
+  ✓  227 [chromium] › tests/ubc-stack-detail.spec.ts:642:5 › Maske BC: the verdict and the facts › a lost host › UBC24: a peer panel says since when its host has not been reachable (5.6s)
+  ✓  226 [chromium] › tests/ubc-stack-detail.spec.ts:612:5 › Maske BC: the verdict and the facts › a paused stack without a health poll › UBC23: Resume… asks first when a change waits, then deploys it (7.1s)
+  ✓  228 [chromium] › tests/ubc-stack-detail.spec.ts:660:5 › Maske BC: the verdict and the facts › a run in front of the open stack › UBC25: the open panel follows the upcoming list of a running deploy (6.0s)
+  ✓  229 [chromium] › tests/ubc-stack-detail.spec.ts:721:3 › Maske BC: the Logs and Setup tabs › UBC28: four tabs in order (6.4s)
+  ✓  230 [chromium] › tests/ubc-stack-detail.spec.ts:734:3 › Maske BC: the Logs and Setup tabs › UBC29: Setup states hooks, rollback and self-heal in words (6.7s)
+  ✓  231 [chromium] › tests/ubc-stack-detail.spec.ts:752:3 › Maske BC: the Logs and Setup tabs › UBC30: the Autosync switch in Setup pauses the stack (7.8s)
+  ✓  232 [chromium] › tests/ubc-stack-detail.spec.ts:770:3 › Maske BC: the Logs and Setup tabs › UBC31: the Logs tab shows the stack’s log and leaving it stops the stream (7.4s)
+  ✓  233 [chromium] › tests/ubc-stack-detail.spec.ts:791:3 › Maske BC: the Logs and Setup tabs › UBC32: a container’s Logs button opens the Logs tab with that service selected (6.9s)
+  ✓  234 [chromium] › tests/ubc-stack-detail.spec.ts:801:3 › Maske BC: the Logs and Setup tabs › UBC33: an old link with ?tab=rollout opens Setup (4.7s)
+  ✓  235 [chromium] › tests/ubc-stack-detail.spec.ts:807:3 › Maske BC: the Logs and Setup tabs › UBC34: Setup fits at 320 px (7.3s)
+  ✓  236 [chromium] › tests/ubc-stack-detail.spec.ts:834:3 › Maske BC: the Logs and Setup tabs › UBC35: a stack without containers has no log to read (6.5s)
+  ✓  237 [chromium] › tests/ubc-stack-detail.spec.ts:842:3 › Maske BC: the Logs and Setup tabs › UBC36: on a phone closing the log returns to Containers (6.8s)
+  ✓  239 [chromium] › tests/ubd-deploy-fold.spec.ts:51:1 › UBD2: rows sit under a Today separator (3.4s)
+  ✓  238 [chromium] › tests/ubd-deploy-fold.spec.ts:27:1 › UBD1: six routine deploys fold into the newest row plus a fold line (10.5s)
+  ✓  240 [chromium] › tests/ubd-deploy-fold.spec.ts:58:1 › UBD3: a name filter that hides the rows takes the fold line with them (7.5s)
+  ✓  241 [chromium] › tests/ube-rollout-phase.spec.ts:53:3 › UBE1: rolling sub-label while a service is cut over › the label shows in both views and clears when the cutover ends (7.8s)
+  ✓  242 [chromium] › tests/ube-rollout-phase.spec.ts:102:3 › UBE2: a failed cutover leaves no label › the row settles as rolled_back with no rollout-phase (4.7s)
+  ✓  243 [chromium] › tests/ubf-side-panel.spec.ts:36:3 › Maske BF: the detail panel beside the list › UBF1: at 1280 px the deploy detail opens beside the list (4.3s)
+  ✓  244 [chromium] › tests/ubf-side-panel.spec.ts:54:3 › Maske BF: the detail panel beside the list › UBF2: at 1100 px the deploy detail opens under its row (4.9s)
+  ✓  245 [chromium] › tests/ubf-side-panel.spec.ts:66:3 › Maske BF: the detail panel beside the list › UBF3: at 1280 px the Stacks detail opens beside the roster (5.0s)
+  ✓  246 [chromium] › tests/ubf-side-panel.spec.ts:80:3 › Maske BF: the detail panel beside the list › UBF4: a resize moves the open detail between side and inline (4.9s)
+  ✓  247 [chromium] › tests/ubf-side-panel.spec.ts:98:3 › Maske BF: the detail panel beside the list › UBF5: Jump and Escape work from the side panel (6.2s)
+  ✓  248 [chromium] › tests/ubf-side-panel.spec.ts:116:3 › Maske BF: the detail panel beside the list › UBF6: a detail filtered out inline shows in the side column once the filter clears (5.5s)
+  ✓  249 [chromium] › tests/ubf-side-panel.spec.ts:155:3 › Maske BF: the detail panel as a phone sheet › UBF7: on a phone the Stacks detail is a sheet and close keeps the scroll (6.0s)
+  ✓  250 [chromium] › tests/ubf-side-panel.spec.ts:178:3 › Maske BF: the detail panel as a phone sheet › UBF8: on a phone the deploy sheet takes the focus and closes on Escape (4.8s)
+  ✓  252 [chromium] › tests/ubg-detail-live.spec.ts:35:3 › Maske BG: an open detail follows the live state › UBG1: the open Containers tab shows a health change (3.1s)
+  ✓  251 [chromium] › tests/ubf-side-panel.spec.ts:194:3 › Maske BF: the detail panel as a phone sheet › UBF9: a resize moves the open detail between sheet and inline (3.7s)
+  ✓  253 [chromium] › tests/ubg-detail-live.spec.ts:51:3 › Maske BG: an open detail follows the live state › UBG3: a live re-render keeps the focused tab focused (4.2s)
+  ✓  254 [chromium] › tests/ubg-detail-live.spec.ts:65:3 › Maske BG: an open detail follows the live state › UBG4: a live re-render keeps the open container log (4.3s)
+  ✓  255 [chromium] › tests/ubg-detail-live.spec.ts:92:3 › Maske BG: the deploy detail follows the live state › UBG2: the open deploy detail picks up a health change (3.3s)
+  ✓  256 [chromium] › tests/ubh-reconnect-rows.spec.ts:62:1 › UBH1: a stream reopened with a full replay keeps one row per deploy (6.1s)
+  ✓  257 [chromium] › tests/ubh-reconnect-rows.spec.ts:89:1 › UBH2: a stream the page reopens itself resumes after the newest id it saw (6.3s)
+  ✓  258 [chromium] › tests/ubi-contrast-tablet.spec.ts:44:3 › UBI1: dark theme has no colour-contrast violation (4.7s)
+  ✓  260 [chromium] › tests/ubi-contrast-tablet.spec.ts:61:1 › UBI2: the long version stays readable on line two at 820 px (4.2s)
+  ✓  259 [chromium] › tests/ubi-contrast-tablet.spec.ts:44:3 › UBI1: light theme has no colour-contrast violation (8.5s)
+  ✓  261 [chromium] › tests/ubi-contrast-tablet.spec.ts:114:1 › UBI3: every visible text uses a type-scale size and weight (6.8s)
+  ✓  262 [chromium] › tests/ubi-contrast-tablet.spec.ts:167:3 › design-system buttons › UBI4: every visible button is a .btn or a named other component (7.8s)
+  ✓  263 [chromium] › tests/ubi-contrast-tablet.spec.ts:191:3 › design-system buttons › UBI6: Retry and More take the global accent focus ring (5.3s)
+  ✓  264 [chromium] › tests/ubi-contrast-tablet.spec.ts:215:5 › design-system buttons › touch › UBI5: free-standing buttons are 44px and dense ones keep a 24px hit area on touch (5.6s)
+  ✓  265 [chromium] › tests/ubi-contrast-tablet.spec.ts:254:3 › design-system eyebrow, host chip and icons › UBI9: every visible eyebrow has the one computed style (5.6s)
+  ✓  266 [chromium] › tests/ubi-contrast-tablet.spec.ts:273:3 › design-system eyebrow, host chip and icons › UBI10: one host chip mix in both sizes, and registry icons (5.4s)
+  ✓  267 [chromium] › tests/ubi-contrast-tablet.spec.ts:338:3 › design-system notices › UBI7: every visible notice has one anatomy and only the bar, the pause banner and the offline line are live (6.4s)
+  ✓  268 [chromium] › tests/ubi-contrast-tablet.spec.ts:357:5 › design-system notices › theme picker › UBI8: a due theme notice shows alone and its dismiss empties the bar (5.1s)
+  ✓  269 [chromium] › tests/ubi-contrast-tablet.spec.ts:381:1 › UBI11: a Stacks group heading is 27 px tall, and whole pixels when its note wraps (7.5s)
+  ✓  270 [chromium] › tests/ubj-stack-groups.spec.ts:38:1 › UBJ1: groups by state by default, trouble first (5.1s)
+  ✓  271 [chromium] › tests/ubj-stack-groups.spec.ts:45:1 › UBJ2: group by host shows one heading per host and no Host column (4.9s)
+  ✓  272 [chromium] › tests/ubj-stack-groups.spec.ts:55:1 › UBJ3: a chip filter removes empty groups (5.3s)
+  ✓  273 [chromium] › tests/ubj-stack-groups.spec.ts:64:1 › UBJ4: Nothing gives one flat list (5.6s)
+  ✓  274 [chromium] › tests/ubj-stack-groups.spec.ts:73:1 › UBJ5: the choice survives a reload (7.0s)
+  ✓  275 [chromium] › tests/ubj-stack-groups.spec.ts:81:1 › UBJ6: at 320 px headings and selects fit (8.3s)
+  ✓  276 [chromium] › tests/ubj-stack-groups.spec.ts:127:1 › UBJ8: a peers refresh under an open panel keeps every row in its group (7.5s)
+  ✓  277 [chromium] › tests/ubj-stack-groups.spec.ts:136:1 › UBJ9: an unselected host contributes no rows and no heading (7.3s)
+  ✓  278 [chromium] › tests/ubj-stack-groups.spec.ts:149:1 › UBJ10: a peers refresh under an open own panel keeps every row in its group (6.2s)
+  ✓  279 [chromium] › tests/ubj-stack-groups.spec.ts:163:1 › UBJ11: a folded group stays folded after a reload (6.8s)
+  ✓  280 [chromium] › tests/ubj-stack-groups.spec.ts:177:1 › UBJ12: Parked or not deployed yet starts folded, and stays open once opened (6.6s)
+  ✓  282 [chromium] › tests/ubj-stack-groups.spec.ts:202:1 › UBJ14: a chip or a search shows every group unfolded (6.7s)
+  ✓  281 [chromium] › tests/ubj-stack-groups.spec.ts:188:1 › UBJ13: a deep link unfolds the group of its stack for the visit only (7.7s)
+  ✓  283 [chromium] › tests/ubj-stack-groups.spec.ts:221:1 › UBJ15: a folded group still counts its rows (5.6s)
+  ✓  284 [chromium] › tests/ubj-stack-groups.spec.ts:229:1 › UBJ16: Last known is hidden at count 0 and counts the rows of a lost host (6.6s)
+  ✓  285 [chromium] › tests/ubj-stack-groups.spec.ts:240:1 › UBJ17: folding the group of the open detail closes it (6.2s)
+  ✓  286 [chromium] › tests/ubj-stack-groups.spec.ts:249:1 › UBJ18: Show in Stacks unfolds the group of its target (6.7s)
+  ✓  287 [chromium] › tests/ubj-stack-groups.spec.ts:267:1 › UBJ19: a focused heading keeps the focus across peers and stacks snapshots (8.1s)
+  ✓  288 [chromium] › tests/ubj-stack-groups.spec.ts:277:1 › UBJ21: Escape that folds the focused row away leaves the focus on its heading (6.2s)
+  ✓  289 [chromium] › tests/ubj-stack-groups.spec.ts:306:3 › with a peer update › UBJ22: the update badge counts a folded row (4.4s)
+  ✓  290 [chromium] › tests/ubj-stack-groups.spec.ts:317:1 › UBJ23: a jump that lifts the host filter unfolds the group of its target (6.9s)
+  ✓  291 [chromium] › tests/ubj-stack-groups.spec.ts:339:3 › with a held hook › UBJ24: folding a group closes the hook log opened from its row (5.3s)
+  ✓  292 [chromium] › tests/ubj-stack-groups.spec.ts:375:3 › one host › UBJ7: a health poll changes the word but not the group, the next choice regroups (7.4s)
+  ✓  293 [chromium] › tests/ubj-stack-groups.spec.ts:388:3 › one host › UBJ20: a focused row that a snapshot moves into a folded group leaves the focus on its heading (7.3s)
+  ✓  294 [chromium] › tests/ubj-stack-groups.spec.ts:399:3 › one host › UBJ25: a focused heading whose group empties hands the focus to the chosen chip without scrolling (6.5s)
+  ✓  295 [chromium] › tests/ubk-now.spec.ts:46:3 › one healthy stack › UBK1: a fresh browser opens on Now (4.5s)
+  ✓  297 [chromium] › tests/ubk-now.spec.ts:74:3 › one healthy stack › UBK3: a deep link to a stack still opens Stacks (4.9s)
+  ✓  296 [chromium] › tests/ubk-now.spec.ts:59:3 › one healthy stack › UBK2: a stored view wins over the default, an unknown one does not (6.9s)
+  ✓  298 [chromium] › tests/ubk-now.spec.ts:82:3 › one healthy stack › UBK4: before the first snapshot the page is loading (4.3s)
+  ✓  300 [chromium] › tests/ubk-now.spec.ts:98:3 › one healthy stack › UBK6: a lost connection keeps the page and says from when it is (4.6s)
+  ✓  299 [chromium] › tests/ubk-now.spec.ts:90:3 › one healthy stack › UBK5: a failing first connection shows the load error instead of the loading state (10.1s)
+  ✓  301 [chromium] › tests/ubk-now.spec.ts:109:3 › one healthy stack › UBK26: a page that lost its connection on another day adds the date (3.7s)
+  ✓  302 [chromium] › tests/ubk-now.spec.ts:121:3 › one healthy stack › UBK7: while another view is up the DOM is left alone, and switching back renders (5.0s)
+  ✓  303 [chromium] › tests/ubk-now.spec.ts:134:3 › one healthy stack › UBK8: an orphaned project is Worth a look and a tap shows it in Stacks, unfolded (6.2s)
+  ✓  304 [chromium] › tests/ubk-now.spec.ts:172:3 › one unhealthy stack of two › UBK9: an unhealthy stack is listed under Needs you and the headline counts it (4.6s)
+  ✓  305 [chromium] › tests/ubk-now.spec.ts:182:3 › one unhealthy stack of two › UBK10: a tap on an entry opens that stack (5.4s)
+  ✓  306 [chromium] › tests/ubk-now.spec.ts:192:3 › one unhealthy stack of two › UBK11: a focused entry keeps the focus across a re-render (5.7s)
+  ✓  307 [chromium] › tests/ubk-now.spec.ts:202:3 › one unhealthy stack of two › UBK12: the headline follows live (6.0s)
+  ✓  308 [chromium] › tests/ubk-now.spec.ts:216:3 › a paused stack › UBK13: a paused stack with a waiting change is under Waiting (4.8s)
+  ✓  309 [chromium] › tests/ubk-now.spec.ts:230:3 › a paused stack › UBK14: a running deploy is in the headline (5.2s)
+  ✓  310 [chromium] › tests/ubk-now.spec.ts:247:3 › a healthy stack that differs › UBK15: it is listed under Worth a look and the Now tab shows no count (4.6s)
+  ✓  311 [chromium] › tests/ubk-now.spec.ts:277:3 › a queued stack without a deploy record › UBK28: with unhealthy containers it is under Needs you (5.0s)
+  ✓  312 [chromium] › tests/ubk-now.spec.ts:333:3 › with peers › UBK16: the card names every host and leads to the list (4.4s)
+  ✓  313 [chromium] › tests/ubk-now.spec.ts:345:3 › with peers › UBK17: a tap on a peer's entry opens that host's stack (4.3s)
+  ✓  314 [chromium] › tests/ubk-now.spec.ts:354:3 › with peers › UBK18: the Hosts drawer selection does not filter the page (5.4s)
+  ✓  316 [chromium] › tests/ubk-now.spec.ts:385:3 › no stack › UBK19: no stack: the empty state (4.0s)
+  ✓  315 [chromium] › tests/ubk-now.spec.ts:366:3 › with peers › UBK21: a tap opens a stack the Hosts drawer hides (6.0s)
+  ✓  317 [chromium] › tests/ubk-now.spec.ts:420:5 › a long stack name › UBK20: nothing scrolls sideways at 320x700 with a 40 character stack name (4.6s)
+  ✓  318 [chromium] › tests/ubk-now.spec.ts:420:5 › a long stack name › UBK20: nothing scrolls sideways at 360x800 with a 40 character stack name (4.9s)
+  ✓  319 [chromium] › tests/ubk-now.spec.ts:420:5 › a long stack name › UBK20: nothing scrolls sideways at 390x844 with a 40 character stack name (5.3s)
+  ✓  320 [chromium] › tests/ubk-now.spec.ts:420:5 › a long stack name › UBK20: nothing scrolls sideways at 1194x834 with a 40 character stack name (4.9s)
+  ✓  321 [chromium] › tests/ubk-now.spec.ts:441:3 › on a phone › UBK22: Now keeps the light theme toggle in reach (5.2s)
+  ✓  322 [chromium] › tests/ubk-now.spec.ts:455:3 › with the theme switcher › UBK24: More on Now is the same as on every view, palette included (5.7s)
+  ✓  323 [chromium] › tests/ubk-now.spec.ts:471:3 › the entry height › UBK25: an entry on one line is still at least 56px high (4.3s)
+  ✓  324 [chromium] › tests/ubk-now.spec.ts:513:3 › every header control lit › UBK23: the lit header fits at every width (9.2s)
+  ✓  325 [chromium] › tests/ubk-now.spec.ts:523:3 › every header control lit › UBK27: the lit header clips no wordmark (7.9s)
+  ✓  327 [chromium] › tests/ubl-find.spec.ts:55:1 › UBL2: typing a name lists the stack and a tap opens it (5.1s)
+  ✓  326 [chromium] › tests/ubl-find.spec.ts:41:1 › UBL1: Find is in the header on every view (7.7s)
+  ✓  329 [chromium] › tests/ubl-find.spec.ts:95:1 › UBL4: no match shows the hint with the typed text (5.3s)
+  ✓  328 [chromium] › tests/ubl-find.spec.ts:71:1 › UBL3: typing a commit id lists the deploy and a tap shows Activity filtered to it (6.4s)
+  ✓  330 [chromium] › tests/ubl-find.spec.ts:104:1 › UBL5: Escape and the close button close it and return focus (6.1s)
+  ✓  331 [chromium] › tests/ubl-find.spec.ts:116:1 › UBL6: arrow down and Enter open the first result (6.0s)
+  ✓  332 [chromium] › tests/ubl-find.spec.ts:144:5 › UBL7: narrow and touch widths › at 320 px nothing scrolls sideways (5.3s)
+  ✓  333 [chromium] › tests/ubl-find.spec.ts:144:5 › UBL7: narrow and touch widths › at 360 px nothing scrolls sideways (5.7s)
+  ✓  334 [chromium] › tests/ubl-find.spec.ts:144:5 › UBL7: narrow and touch widths › at 390 px nothing scrolls sideways (6.6s)
+  ✓  335 [chromium] › tests/ubl-find.spec.ts:144:5 › UBL7: narrow and touch widths › at 1194 px nothing scrolls sideways (6.1s)
+  ✓  336 [chromium] › tests/ubl-find.spec.ts:164:1 › UBL12: a click on the backdrop closes it and returns focus (4.3s)
+  ✓  337 [chromium] › tests/ubl-find.spec.ts:171:1 › UBL13: Enter in the field opens the first result (5.1s)
+  ✓  338 [chromium] › tests/ubl-find.spec.ts:182:1 › UBL14: an open dialog lists a deploy when its event arrives (6.1s)
+  ✓  339 [chromium] › tests/ubl-find.spec.ts:253:3 › with a peer › UBL8: a peer's stack result opens the stack of that host (5.9s)
+  ✓  341 [chromium] › tests/ubl-find.spec.ts:290:3 › with a peer › UBL10: the Stacks search matches a host name (5.2s)
+  ✓  340 [chromium] › tests/ubl-find.spec.ts:267:3 › with a peer › UBL9: All matches shows every one in Stacks, hidden hosts included (7.9s)
+  ✓  343 [chromium] › tests/uc-autosync.spec.ts:12:3 › UC1: header state › the header control mirrors global autosync from the SSE event, across reload (5.1s)
+  ✓  342 [chromium] › tests/ubl-find.spec.ts:298:3 › with a peer › UBL11: a deploy result drops the answer chip and the host filter hiding it (7.4s)
+  ✓  344 [chromium] › tests/uc-autosync.spec.ts:36:3 › UC2: pending pill › the pending pill shows the queued count while paused and hides on drain (5.8s)
+  ✓  345 [chromium] › tests/uc-autosync.spec.ts:95:3 › UC3: drawer open/close › clicking opens the drawer; Esc and an outside click close it (6.4s)
+  ✓  347 [chromium] › tests/uc-autosync.spec.ts:150:3 › UC5: per-stack switch › toggling posts stack scope and the state survives a drawer reopen (6.5s)
+  ✓  346 [chromium] › tests/uc-autosync.spec.ts:124:3 › UC4: global switch › toggling posts global scope and the header mirrors it, across reload (8.3s)
+  ✓  349 [chromium] › tests/uc-autosync.spec.ts:211:3 › UC8: enable drains, disable does not › enabling runs the queued deploy; disabling runs none (6.0s)
+  ✓  348 [chromium] › tests/uc-autosync.spec.ts:174:3 › UC6: queued list › queued stacks render in order with position, reason, file count, and wait (6.6s)
+  ✓  350 [chromium] › tests/uc-autosync.spec.ts:231:3 › UC9: queued row + cause › a paused change renders a queued badge + cause line, superseded on resume (5.4s)
+  ✓  351 [chromium] › tests/uc-autosync.spec.ts:259:3 › UC10: re-enable does not pin › pausing then resuming a stack leaves no sticky override (7.2s)
+  ✓  352 [chromium] › tests/uc-autosync.spec.ts:280:3 › UC11: UI pause does not survive a global cycle › a stack paused via the UI resumes after global off then on (7.5s)
+  ✓  353 [chromium] › tests/uc-autosync.spec.ts:302:3 › UC13: a late snapshot never overwrites a newer one › a delayed POST response is dropped when newer state already landed (6.7s)
+  ✓  354 [chromium] › tests/uc-autosync.spec.ts:346:3 › UC14: the drawer waits for server state › the global switch is inert until the first snapshot, then takes the click (6.7s)
+  ✓  355 [chromium] › tests/uc-autosync.spec.ts:383:3 › UC15: a re-render keeps the switch nodes › an unrelated snapshot patches the list without replacing the switch (6.5s)
+  ✓  357 [chromium] › tests/uc-autosync.spec.ts:454:3 › UC17: restart note and pause origin › the note names the restart limit; chips say paused in config vs paused here (5.5s)
+  ✓  356 [chromium] › tests/uc-autosync.spec.ts:416:3 › UC16: the drawer opens at its top › focus lands on the global switch without scrolling the drawer (10.6s)
+  ✓  358 [chromium] › tests/uc-autosync.spec.ts:475:3 › UC18: pausing asks first › cancel writes nothing; confirm writes once and shows the banner (7.7s)
+  ✓  359 [chromium] › tests/uc-autosync.spec.ts:509:3 › UC19: the banner is on every view › a pause from elsewhere shows on Deploys, Stacks and Logs and survives a reload (6.6s)
+  ✓  360 [chromium] › tests/uc-autosync.spec.ts:530:3 › UC20: resume without a waiting change › the banner button resumes without a dialog and the banner goes (4.7s)
+  ✓  361 [chromium] › tests/uc-autosync.spec.ts:548:3 › UC21: resume with a waiting change › the dialog names the stack; confirm deploys and the banner goes (6.5s)
+  ✓  362 [chromium] › tests/uc-autosync.spec.ts:594:7 › UC22: the banner fits narrow screens › 320x640 › no view scrolls sideways or has an element past the viewport (5.7s)
+  ✓  363 [chromium] › tests/uc-autosync.spec.ts:594:7 › UC22: the banner fits narrow screens › 360x800 › no view scrolls sideways or has an element past the viewport (5.8s)
+  ✓  364 [chromium] › tests/uc-autosync.spec.ts:594:7 › UC22: the banner fits narrow screens › 390x844 › no view scrolls sideways or has an element past the viewport (5.9s)
+  ✓  365 [chromium] › tests/uc-autosync.spec.ts:594:7 › UC22: the banner fits narrow screens › 1194x834 › no view scrolls sideways or has an element past the viewport (5.1s)
+  ✓  366 [chromium] › tests/uc-autosync.spec.ts:639:3 › UC23: a stack paused by itself stays out of resume all › pause all then resume all asks nothing and web stays queued (7.1s)
+  ✓  367 [chromium] › tests/uc-autosync.spec.ts:660:3 › UC24: a collapsed stack pause is named by resume all › the stale queue reason does not hide the stack (4.3s)
+  ✓  369 [chromium] › tests/uc-autosync.spec.ts:709:3 › UC26: the banner stands beside a bar notice › the theme notice and the pause banner are both visible (2.0s)
+  ✓  368 [chromium] › tests/uc-autosync.spec.ts:687:3 › UC25: the host is named when there are peers › banner after load and dialog title say on host-a (3.0s)
+  ✓  370 [chromium] › tests/uc-autosync.spec.ts:731:3 › UC27: pausing a stack can be undone › pausing a stack shows Undo, Undo resumes it (3.8s)
+  ✓  371 [chromium] › tests/uc-autosync.spec.ts:763:3 › UC28: resuming a stack with a waiting change › resuming a stack with a waiting change asks (5.2s)
+  ✓  372 [chromium] › tests/uc-autosync.spec.ts:801:3 › UC29: resuming a stack without a waiting change › resuming without a waiting change is immediate (2.8s)
+  ✓  373 [chromium] › tests/uc-autosync.spec.ts:819:3 › UC30: a failed stack write › a refused write says so (3.3s)
+  ✓  374 [chromium] › tests/uc-autosync.spec.ts:856:7 › UC31: the toast fits narrow screens › 320x640 › the toast fits at 320 px (2.6s)
+  ✓  375 [chromium] › tests/uc-autosync.spec.ts:856:7 › UC31: the toast fits narrow screens › 360x800 › the toast fits at 360 px (2.9s)
+  ✓  376 [chromium] › tests/uc-autosync.spec.ts:856:7 › UC31: the toast fits narrow screens › 390x844 › the toast fits at 390 px (3.2s)
+  ✓  377 [chromium] › tests/uc-autosync.spec.ts:856:7 › UC31: the toast fits narrow screens › 1194x834 › the toast fits at 1194 px (3.7s)
+  ✓  378 [chromium] › tests/uc-autosync.spec.ts:885:3 › UC32: the toast closes by itself › a toast goes after 8 s, a replacement starts them again (3.7s)
+  ✓  379 [chromium] › tests/uc-autosync.spec.ts:904:3 › UC33: Undo after a change arrived › Undo deploys a change that arrived meanwhile without asking (4.7s)
+  ✓  380 [chromium] › tests/uc-autosync.spec.ts:926:3 › UC34: the whole list › the autosync list has no filter and lists every stack (4.7s)
+  ✓  381 [chromium] › tests/ud-chrome.spec.ts:27:1 › UD5: header shows the deployed build identity (4.8s)
+  ✓  382 [chromium] › tests/ud-chrome.spec.ts:45:3 › UD4: responsive ≤700px › compact header fits, wordmark drops, and tapping a row opens its detail (4.8s)
+  ✓  383 [chromium] › tests/ud-chrome.spec.ts:149:3 › Maske D: the narrowest phone › UD16: nothing scrolls sideways at 320 px (8.8s)
+  ✓  385 [chromium] › tests/ud-chrome.spec.ts:223:3 › Maske D: named tabs › UD18: four named tabs in the header at 1440 px (1.7s)
+  ✓  386 [chromium] › tests/ud-chrome.spec.ts:239:3 › Maske D: named tabs › UD19: the tabs move to the bottom when the window narrows and back (1.5s)
+  ✓  387 [chromium] › tests/ud-chrome.spec.ts:269:3 › Maske D: named tabs › UD20: a bottom bar at 390 px (2.1s)
+  ✘  384 [chromium] › tests/ud-chrome.spec.ts:181:3 › Maske D: the narrowest phone › UD17: the detail can be closed at 320 px (13.7s)
+  ✓  388 [chromium] › tests/ud-chrome.spec.ts:302:5 › Maske D: named tabs › twelve stacks › UD21: the bar covers no last row, log line or toast (5.4s)
+  ✓  389 [chromium] › tests/ud-chrome.spec.ts:339:5 › Maske D: named tabs › an unhealthy stack › UD22: the Now tab counts stacks that need you (4.8s)
+  ✓  391 [chromium] › tests/ud-chrome.spec.ts:388:5 › Maske D: named tabs › at 320 px › UD23: at 320 px the four items fit (3.5s)
+  ✓  390 [chromium] › tests/ud-chrome.spec.ts:362:5 › Maske D: named tabs › an unhealthy stack › UD24: loading and a lost connection leave the tabs alone (5.5s)
+  ✓  393 [chromium] › tests/ud-chrome.spec.ts:434:1 › UD9: the theme toggle glyph shows a moon in dark and a sun in light (3.5s)
+  ✓  392 [chromium] › tests/ud-chrome.spec.ts:408:1 › UD8: settings live in More, opened from its own button, not the tab (4.6s)
+  ✓  394 [chromium] › tests/ud-chrome.spec.ts:451:1 › UD15: the connection state reads in lower case beside the worded controls (3.0s)
+  ✓  395 [chromium] › tests/ud-chrome.spec.ts:458:1 › UD1: theme toggle switches dark<->light, persists, and applies before paint (5.5s)
+  ✓  396 [chromium] › tests/ud-chrome.spec.ts:498:3 › UD13: light/dark follows the OS until a choice is saved › an unsaved choice follows the OS, a saved one wins (4.5s)
+  ✓  397 [chromium] › tests/ud-chrome.spec.ts:536:1 › UD14: on mobile More carries the light/dark row (3.4s)
+  ✓  399 [chromium] › tests/ud-chrome.spec.ts:607:3 › theme switcher enabled › UD6b: theme mismatch notice auto-hides a few seconds after it appears (2.7s)
+  ✓  398 [chromium] › tests/ud-chrome.spec.ts:556:3 › theme switcher enabled › UD6: theme picker switches live, persists a local override, and surfaces a mismatch notice (5.2s)
+  ✓  400 [chromium] › tests/ud-chrome.spec.ts:629:1 › UD7: with the switcher off, the picker is hidden and a saved override is ignored (3.2s)
+  ✓  401 [chromium] › tests/ud-chrome.spec.ts:657:1 › UD2: connection indicator tracks connected→reconnecting→connected (5.2s)
+  ✓  403 [chromium] › tests/ud-chrome.spec.ts:696:1 › UD12: a state change published while the stream connects still reaches the UI (1.3s)
+  ✓  402 [chromium] › tests/ud-chrome.spec.ts:674:1 › UD10: indicator recovers after a fatal (non-200) stream error the browser will not retry (4.9s)
+  ✓  404 [chromium] › tests/ud-chrome.spec.ts:736:1 › UD3: the deploy line names the active stack while held, idle otherwise (1.9s)
+  ✓  406 [chromium] › tests/ud-chrome.spec.ts:809:5 › header: Hosts, Find and More › with a peer › UD25: the header's right side holds Hosts, Find and More with words at 1440 px (2.4s)
+  ✓  405 [chromium] › tests/ud-chrome.spec.ts:767:3 › UD11: tap-tip opt-in on non-header controls › a non-header glyph flashes on touch, stays silent on mouse, and auto-hides (3.2s)
+  ✓  408 [chromium] › tests/ud-chrome.spec.ts:866:5 › header: Hosts, Find and More › with a peer › UD31: More and the other pop-outs replace each other (2.5s)
+  ✓  407 [chromium] › tests/ud-chrome.spec.ts:833:7 › header: Hosts, Find and More › with a peer › during a run over long stack names › UD35: during a run no header control leaves the screen (4.4s)
+  ✓  409 [chromium] › tests/ud-chrome.spec.ts:883:3 › header: Hosts, Find and More › UD34: without a peer the header's right side holds Find and More (2.2s)
+  ✓  410 [chromium] › tests/ud-chrome.spec.ts:890:3 › header: Hosts, Find and More › UD36: a fresh browser sees no tour (2.2s)
+  ✓  411 [chromium] › tests/ud-chrome.spec.ts:897:3 › header: Hosts, Find and More › UD26: More lists autosync, appearance, exact times and the manual (4.4s)
+  ✓  412 [chromium] › tests/ud-chrome.spec.ts:928:3 › header: Hosts, Find and More › UD27: Autosync in More opens the drawer and shows the waiting count (3.6s)
+  ✓  413 [chromium] › tests/ud-chrome.spec.ts:956:3 › header: Hosts, Find and More › UD28: the appearance row switches the scheme and its text (2.3s)
+  ✓  414 [chromium] › tests/ud-chrome.spec.ts:968:3 › header: Hosts, Find and More › UD29: Exact times switches every time on the page (3.2s)
+  ✓  415 [chromium] › tests/ud-chrome.spec.ts:992:3 › header: Hosts, Find and More › UD32: before the first snapshot the rows carry no state they do not know (2.7s)
+  ✓  416 [chromium] › tests/ud-chrome.spec.ts:1004:3 › header: Hosts, Find and More › UD33: at 1194x834 More stays on screen (2.3s)
+  ✓  417 [chromium] › tests/ud-chrome.spec.ts:1023:5 › header: Hosts, Find and More › on a phone › UD30: More is a bottom sheet at 390 px and fits at 320 px (3.0s)
+  ✓  419 [chromium] › tests/ue-pwa.spec.ts:97:3 › notice priority › UE3: the update notice outranks a due theme notice (2.9s)
+  ✓  418 [chromium] › tests/ue-pwa.spec.ts:74:1 › UE1: the update banner reloads onto the new version (4.3s)
+  ✓  420 [chromium] › tests/uf-upcoming.spec.ts:25:1 › UF2: See the run opens the panel with the ordered run (3.7s)
+  ✓  421 [chromium] › tests/ue-pwa.spec.ts:84:1 › UE2: dismissing the banner keeps the current version (3.0s)
+  ✓  423 [chromium] › tests/uf-upcoming.spec.ts:71:1 › UF5: no deploy, no line (2.9s)
+  ✓  422 [chromium] › tests/uf-upcoming.spec.ts:46:1 › UF4: a running deploy shows the line with the stack and what is next, and See the run opens the panel (4.3s)
+  ✓  424 [chromium] › tests/uf-upcoming.spec.ts:85:3 › UF6: a long text does not change the line's height at 1194 px (3.2s)
+  ✓  425 [chromium] › tests/uf-upcoming.spec.ts:85:3 › UF6: a long text does not change the line's height at 390 px (3.5s)
+  ✓  426 [chromium] › tests/uf-upcoming.spec.ts:104:1 › UF7: the line stays up while only upcoming stacks are left (3.0s)
+  ✓  427 [chromium] › tests/ug-search.spec.ts:20:1 › UG1: typing lands in the filter, narrows the rows, and Esc leaves the field (3.8s)
+  ✓  428 [chromium] › tests/ug-search.spec.ts:49:1 › UG2: a non-matching query shows the empty note (3.8s)
+  ✓  429 [chromium] › tests/ug-search.spec.ts:81:1 › UG4: a deploy row shows its commit id without being opened (8.2s)
+  ✓  430 [chromium] › tests/ug-search.spec.ts:114:1 › UG5: typing the first 7 characters of a commit leaves exactly that deploy (6.7s)
+  ✓  432 [chromium] › tests/ug-search.spec.ts:138:1 › UG7: the search placeholder is not clipped on a narrow phone (5.4s)
+  ✓  431 [chromium] › tests/ug-search.spec.ts:128:1 › UG6: an unknown commit id shows the no-match state (5.9s)
+  ✓  434 [chromium] › tests/ug-search.spec.ts:191:3 › with a peer › UG8: a commit id finds the deploy of a peer (4.4s)
+  ✓  433 [chromium] › tests/ug-search.spec.ts:161:1 › UG9: beside a chip-only count the narrow placeholder is not drawn (5.9s)
+  ✓  435 [chromium] › tests/uh-health.spec.ts:20:3 › UH1: health pill per stack › renders the rolled-up status as a coloured pill on each stack (5.8s)
+  ✓  436 [chromium] › tests/uh-health.spec.ts:37:3 › UH2: per-service panel › the Containers tab lists every service and closes with the detail (7.0s)
+  ✓  437 [chromium] › tests/uh-health.spec.ts:60:3 › UH3: deploy rows carry no health pill › the pill stays on the Stacks row when a deploy prepends a row (6.0s)
+  ✓  438 [chromium] › tests/uh-health.spec.ts:93:3 › UH5: on-demand container reads stopped, not unhealthy › the stack rolls up healthy and the panel labels the idle service (6.8s)
+  ✓  439 [chromium] › tests/uh-health.spec.ts:120:3 › UH4: status history (health watch) › a transition grows a timeline with a deploy-correlated commit chip (11.3s)
+  ✓  440 [chromium] › tests/uh-health.spec.ts:165:3 › UH7: routine start folds away, raw list behind the toggle › a restart cycle folds into "up in"; the toggle swaps in all phases (10.3s)
+  ✓  442 [chromium] › tests/uh-health.spec.ts:265:3 › UH8-UH10: the newest success of an unhealthy stack is marked › UH9: an older deploy of the same stack keeps its plain badge (9.3s)
+  ✓  441 [chromium] › tests/uh-health.spec.ts:241:3 › UH8-UH10: the newest success of an unhealthy stack is marked › UH8: a successful deploy of an unhealthy stack reads deployed, not healthy (11.7s)
+  ✓  444 [chromium] › tests/uh-health.spec.ts:307:3 › UH12: a newer deploy takes the marking over › the new row is marked and the older one reads plain (7.2s)
+  ✘  443 [chromium] › tests/uh-health.spec.ts:274:3 › UH8-UH10: the newest success of an unhealthy stack is marked › UH10: the marking goes when the stack is healthy again (8.0s)
+  ✓  445 [chromium] › tests/uh-health.spec.ts:344:3 › UH11: peer rows are marked from the peer health › the peer deploy and Stacks rows read deployed, not healthy (5.3s)
+  ✓  446 [chromium] › tests/ui-diff-commit.spec.ts:36:3 › UI2: row binding › the row is marked open while its detail shows and it clears on close (8.2s)
+  ✓  447 [chromium] › tests/ui-diff-commit.spec.ts:16:3 › UI1: commit facts › the Commit fact shows the short SHA and subject (9.0s)
+  ✓  448 [chromium] › tests/ui-diff-commit.spec.ts:57:3 › UI3: multi-commit range › a Commits tab lists the range; the newest commit heads the facts (8.0s)
+  ✓  449 [chromium] › tests/uj-rollback-error.spec.ts:27:3 › Maske J: rolled-back deploy detail › UJ1: the detail opens on click for its row (9.1s)
+  ✓  450 [chromium] › tests/uj-rollback-error.spec.ts:38:3 › Maske J: rolled-back deploy detail › UJ2: the rollback verdict comes before the diff, in one panel (10.0s)
+  ✓  451 [chromium] › tests/uk-selfheal.spec.ts:26:3 › UK1: self-heal restores a degraded stack › an unhealthy stack gets a corrective redeploy and a healed row (8.5s)
+  ✓  452 [chromium] › tests/uk-selfheal.spec.ts:58:3 › UK2: self-heal gives up after repeated failures › a stack that stays unhealthy exhausts self-heal into heal_exhausted (9.9s)
+  ✓  453 [chromium] › tests/uk-selfheal.spec.ts:92:3 › UK3: a stack that keeps healing says so › the second heal adds the heal note to the Stacks row (14.2s)
+  ✓  454 [chromium] › tests/ul-panel-exclusive.spec.ts:11:3 › UL2: a panel on another row closes the open one › opening the second row panel closes the first (9.0s)
+  ✓  455 [chromium] › tests/um-audit.spec.ts:23:3 › UM1: per-stack deploy history › opens on the Stacks detail and lists past deploys (10.8s)
+  ✓  456 [chromium] › tests/um-audit.spec.ts:47:3 › UM5: routine outcomes fold, verbatim list behind the toggle › a run of successes becomes one summary line the toggle unfolds (16.6s)
+  ✓  457 [chromium] › tests/um-audit.spec.ts:89:3 › UM6: a short history keeps every row and offers no toggle › two deploys render as two rows (8.2s)
+  ✓  459 [chromium] › tests/um-audit.spec.ts:166:3 › an opened history entry › UM8: an entry opens and shows what changed (10.2s)
+  ✓  458 [chromium] › tests/um-audit.spec.ts:109:3 › UM7: a repeated failure is one counted record, split by cause › the repeats collapse into one record while a differently-worded failure stays its own (12.5s)
+  ✓  460 [chromium] › tests/um-audit.spec.ts:186:3 › an opened history entry › UM10: only one entry is open at a time (8.9s)
+  ✓  462 [chromium] › tests/um-audit.spec.ts:205:3 › an opened history entry › UM13: an opened entry stays open when a deploy refreshes the tab (8.6s)
+  ✘  461 [chromium] › tests/um-audit.spec.ts:197:3 › an opened history entry › UM12: the stack head has no jump to the deploy list (16.6s)
+  ✓  463 [chromium] › tests/um-audit.spec.ts:220:3 › an opened history entry › UM14: the diff says when it failed to load or is gone (8.1s)
+  ✓  465 [chromium] › tests/um-audit.spec.ts:263:3 › an opened history entry › UM18: an event kept without a diff says so (6.6s)
+  ✓  464 [chromium] › tests/um-audit.spec.ts:237:3 › an opened history entry › UM17: a diff of two files expands per file and stays expanded (10.0s)
+  ✓  466 [chromium] › tests/um-audit.spec.ts:276:5 › an opened history entry › UM15: an opened entry fits 360x800 (6.7s)
+  ✓  467 [chromium] › tests/um-audit.spec.ts:276:5 › an opened history entry › UM15: an opened entry fits 390x844 (7.2s)
+  ✓  468 [chromium] › tests/um-audit.spec.ts:276:5 › an opened history entry › UM15: an opened entry fits 1194x834 (7.3s)
+  ✓  469 [chromium] › tests/um-audit.spec.ts:300:3 › a failed deploy in the history › UM9: a failed deploy shows its output (6.3s)
+  ✓  471 [chromium] › tests/um-audit.spec.ts:363:3 › a peer history entry › UM16: it opens with the diff and commits of its host (8.9s)
+  ✓  470 [chromium] › tests/um-audit.spec.ts:313:3 › folded successes › UM11: unfold on a tap, and each opens (11.9s)
+  ✓  472 [chromium] › tests/um-audit.spec.ts:373:3 › a peer history entry › UM19: a peer event kept without a diff says so (6.3s)
+  ✓  473 [chromium] › tests/um-audit.spec.ts:399:3 › a healed history entry › UM20: it says why skipper stepped in (8.3s)
+  ✓  474 [chromium] › tests/un-heal-detail.spec.ts:34:3 › UN1: a healed row opens the drift detail › the row opens the detail explaining the heal and listing the drifted service (8.4s)
+  ✓  475 [chromium] › tests/uo-discovery.spec.ts:15:3 › UO1: parked stacks › are rows of the folded group, not of Deploys (6.0s)
+  ✓  476 [chromium] › tests/uo-discovery.spec.ts:39:3 › UO2: leftover repo config › failed _config row explains the repo skipper.yaml is no longer read (6.3s)
+  ✓  477 [chromium] › tests/up-blocked.spec.ts:17:3 › UP1: blocked row renders the dependency reason as text › a failed dependency blocks the stack; name and reason stay literal (7.1s)
+  ✓  478 [chromium] › tests/up-blocked.spec.ts:51:3 › UP2: the cause line sits under the stack name › the name stays whole above its cause at every width (7.6s)
+  ✓  479 [chromium] › tests/uq-orphans.spec.ts:79:1 › UQ1: lists orphaned + unmanaged projects, expandable to containers and data-safety facts (6.8s)
+  ✓  480 [chromium] › tests/uq-orphans.spec.ts:127:1 › UQ4: orphans live in the Stacks view only, the path relative to the repo (5.2s)
+  ✓  481 [chromium] › tests/uq-orphans.spec.ts:150:1 › UQ2: the stack search scans orphans — matches auto-expand, non-matches hide, counts follow (6.8s)
+  ✓  482 [chromium] › tests/uq-orphans.spec.ts:190:1 › UQ3: a manually expanded orphan stays open across an orphan-data refresh (5.4s)
+  ✓  483 [chromium] › tests/uq-orphans.spec.ts:212:1 › UQ5: an orphaned project names its removal command, an unmanaged one none (7.2s)
+  ✓  484 [chromium] › tests/uq-orphans.spec.ts:272:1 › UQ13: a not yet detected list leaves a folded group folded (7.4s)
+  ✓  485 [chromium] › tests/uq-orphans.spec.ts:326:1 › UQ6: the empty note follows orphan hits that go and come (6.0s)
+  ✓  486 [chromium] › tests/uq-orphans.spec.ts:362:1 › UQ7: orphans are the last group with the heading and note (6.9s)
+  ✓  487 [chromium] › tests/uq-orphans.spec.ts:394:1 › UQ8: the group folds and stays folded after a reload (6.7s)
+  ✓  488 [chromium] › tests/uq-orphans.spec.ts:417:1 › UQ10: an unmanaged project shows no command (5.4s)
+  ✓  489 [chromium] › tests/uq-orphans.spec.ts:441:1 › UQ11: a new orphaned project unfolds the folded group (6.9s)
+  ✓  490 [chromium] › tests/uq-orphans.spec.ts:480:3 › with a peer › UQ9: an orphaned project explains the removal and names the host (5.2s)
+  ✓  491 [chromium] › tests/uq-orphans.spec.ts:497:3 › with a peer › UQ12: the group follows this host's selection (5.7s)
+  ✓  492 [chromium] › tests/ur-roster.spec.ts:35:1 › UR1: lists the full set as an aligned table and replaces the deploy table (5.8s)
+  ✓  493 [chromium] › tests/ur-roster.spec.ts:64:1 › UR2: clicking a row shows the stack containers and deploy history (7.0s)
+  ✓  494 [chromium] › tests/ur-roster.spec.ts:98:1 › UR3: typing filters the roster and shows the empty note on no match (7.6s)
+  ✓  495 [chromium] › tests/ur-roster.spec.ts:137:1 › UR5: the time-mode toggle switches roster times to absolute (6.5s)
+  ✓  496 [chromium] › tests/ur-roster.spec.ts:152:1 › UR6: an open panel survives a roster republish and carries the new data (8.6s)
+  ✓  497 [chromium] › tests/ur-roster.spec.ts:183:1 › three deployed stacks › UR7: arrow keys, Home and End move focus between rows on both views (6.5s)
+  ✓  498 [chromium] › tests/ur-roster.spec.ts:235:3 › state chips with one unhealthy stack › UR46: a health poll leaves the scroll position with a state chip focused (6.7s)
+  ✓  499 [chromium] › tests/ur-roster.spec.ts:256:3 › state chips with one unhealthy stack › UR45: a health poll leaves an unchanged row’s health pill in place (5.2s)
+  ✓  500 [chromium] › tests/ur-roster.spec.ts:267:3 › state chips with one unhealthy stack › UR8: chips show counts and hide empty ones (4.3s)
+  ✓  501 [chromium] › tests/ur-roster.spec.ts:277:3 › state chips with one unhealthy stack › UR9: Needs you leaves the unhealthy stack (5.7s)
+  ✓  502 [chromium] › tests/ur-roster.spec.ts:300:3 › state chips with one unhealthy stack › UR10: a chip without match offers Show all stacks (5.8s)
+  ✓  503 [chromium] › tests/ur-roster.spec.ts:317:3 › state chips with one unhealthy stack › UR11: arrow keys, Home and End move the chip choice (7.0s)
+  ✓  504 [chromium] › tests/ur-roster.spec.ts:353:1 › UR12: an open row leaves the chip filter only when its detail closes (6.5s)
+  ✓  505 [chromium] › tests/ur-roster.spec.ts:385:3 › state chips on touch screens › UR13: the chips fit every viewport without sideways scrolling (6.0s)
+  ✓  506 [chromium] › tests/ur-roster.spec.ts:414:1 › UR14: the search field is visible without any action (5.0s)
+  ✓  507 [chromium] › tests/ur-roster.spec.ts:436:3 › search by image › UR15: the search finds a stack by its image tag (4.8s)
+  ✓  508 [chromium] › tests/ur-roster.spec.ts:462:3 › sort choice › UR16: Sort by Name orders the rows and survives a reload (7.3s)
+  ✓  509 [chromium] › tests/ur-roster.spec.ts:484:1 › UR17: at 320 px the bar does not widen the page (5.4s)
+  ✓  510 [chromium] › tests/ur-roster.spec.ts:526:3 › sort with a peer › UR18: sorting stays inside each host block (4.9s)
+  ✓  511 [chromium] › tests/ur-roster.spec.ts:556:3 › search on a peer row › UR21: the search finds a peer stack by its image tag (4.7s)
+  ✓  512 [chromium] › tests/ur-roster.spec.ts:568:1 › UR22: an unknown stored sort value falls back to Trouble first (5.8s)
+  ✓  513 [chromium] › tests/ur-roster.spec.ts:580:3 › a running deploy without health polls › UR24: a running deploy moves its stack to Waiting and back (5.7s)
+  ✓  514 [chromium] › tests/ur-roster.spec.ts:598:3 › a running deploy without health polls › UR35: the state words follow a running deploy (6.2s)
+  ✓  515 [chromium] › tests/ur-roster.spec.ts:620:1 › UR25: keyboard focus stays on its row when the roster is rebuilt (6.3s)
+  ✓  517 [chromium] › tests/ur-roster.spec.ts:664:3 › search bar on touch screens › UR20: the search field, clear button and selects are 44px high (6.6s)
+  ✓  516 [chromium] › tests/ur-roster.spec.ts:634:1 › UR23: typing changes neither the field width nor the select position (7.5s)
+  ✓  518 [chromium] › tests/ur-roster.spec.ts:693:3 › empty roster › UR19: an empty roster shows the empty state and no search bar (4.7s)
+  ✓  519 [chromium] › tests/ur-roster.spec.ts:713:1 › UR26: a healthy row shows one word and a count (5.7s)
+  ✓  520 [chromium] › tests/ur-roster.spec.ts:724:1 › UR27: an unhealthy row shows a sentence (6.7s)
+  ✓  521 [chromium] › tests/ur-roster.spec.ts:735:1 › UR28: the word follows the health live (7.2s)
+  ✓  523 [chromium] › tests/ur-roster.spec.ts:762:1 › UR30: pausing a stack turns its word to paused (5.2s)
+  ✓  522 [chromium] › tests/ur-roster.spec.ts:746:1 › UR29: a tap on the commit id opens the detail and leaves the page (7.2s)
+  ✓  524 [chromium] › tests/ur-roster.spec.ts:802:3 › rows of a peer › UR31: a peer that is not reachable reads last known (5.0s)
+  ✓  525 [chromium] › tests/ur-roster.spec.ts:823:3 › rows of a peer › UR32: a row that differs from Git carries a mark and keeps its height (6.1s)
+  ✓  526 [chromium] › tests/ur-roster.spec.ts:837:3 › rows of a peer › UR33: a long sentence wraps and nothing scrolls sideways (6.1s)
+  ✓  527 [chromium] › tests/ur-roster.spec.ts:875:3 › rows on touch screens › UR34: a row is at least 56px high on a touch screen (5.5s)
+  ✓  528 [chromium] › tests/ur-roster.spec.ts:912:3 › seven columns › UR36: seven named columns at 1440 px (6.9s)
+  ✓  529 [chromium] › tests/ur-roster.spec.ts:929:3 › seven columns › UR37: the Host column goes when one host is selected (6.7s)
+  ✓  530 [chromium] › tests/ur-roster.spec.ts:942:3 › seven columns › UR42: the list beside an open detail has two lines and no header (6.1s)
+  ✓  531 [chromium] › tests/ur-roster.spec.ts:962:3 › the desktop row › UR38: a healthy row is one line of 40 px at 1440 px, without a Host column (5.9s)
+  ✓  532 [chromium] › tests/ur-roster.spec.ts:978:3 › the phone list › UR39: two lines and no header at 390 px (5.4s)
+  ✓  533 [chromium] › tests/ur-roster.spec.ts:1014:3 › the narrowest phone › UR40: nothing scrolls sideways at 320 px with a long stack name and image tag (5.5s)
+  ✓  534 [chromium] › tests/ur-roster.spec.ts:1049:3 › an update on a row › UR41: an update shows its size in a word (6.2s)
+  ✓  535 [chromium] › tests/ur-roster.spec.ts:1077:3 › a rolled back row in the narrowest table › UR43: badge, absolute time and commit are fully readable at 1000 px (9.8s)
+  ✓  536 [chromium] › tests/ur-roster.spec.ts:1117:3 › a running hook in the narrowest table › UR44: the running hook phase stays inside its cell at 1000 px (5.3s)
+  ✓  537 [chromium] › tests/us-jump.spec.ts:27:3 › cross-view jump › US1: Deploys -> Stacks jump lands on and flashes the roster row (8.3s)
+  ✓  538 [chromium] › tests/us-jump.spec.ts:48:5 › cross-view jump › with a failing rebuild › US2: Now -> Activity lands on the newest row and clears a leftover filter (7.7s)
+  ✓  539 [chromium] › tests/us-jump.spec.ts:71:3 › cross-view jump › US3: the jump leaves the panel it sits in open (7.7s)
+  ✓  540 [chromium] › tests/us-jump.spec.ts:82:3 › cross-view jump › US5: a leftover filter does not hide the landing row (8.0s)
+  ✓  541 [chromium] › tests/ut-container-logs.spec.ts:45:3 › UT1: per-stack log panel › opens a live panel from the detail and streams the backlog (6.6s)
+  ✓  542 [chromium] › tests/ut-container-logs.spec.ts:68:3 › UT2: per-container log panel › a service line opens its single-service log (7.2s)
+  ✓  543 [chromium] › tests/ut-container-logs.spec.ts:90:3 › UT3: single log open › opening a second log closes the first (8.3s)
+  ✓  544 [chromium] › tests/ut-container-logs.spec.ts:107:3 › UT4: in-log type-to-search › typing filters the open log to matching lines (7.4s)
+  ✓  546 [chromium] › tests/ut-container-logs.spec.ts:162:3 › UT8: a refused stream › reads as closed, and the live pill stops claiming otherwise (7.8s)
+  ✓  545 [chromium] › tests/ut-container-logs.spec.ts:130:3 › UT7: per-service filter › filter chips narrow the stream to one or several services (8.8s)
+  ✓  547 [chromium] › tests/ut-container-logs.spec.ts:192:3 › UT9: a log opens wrapped › the wrap button starts pressed and a 400 character line stays inside (8.6s)
+  ✓  548 [chromium] › tests/ut-container-logs.spec.ts:232:3 › UT10: on a phone the log opens full screen › closing returns to the stack and the focus to the Logs button (8.8s)
+  ✓  549 [chromium] › tests/ut-container-logs.spec.ts:249:3 › UT10: on a phone the log opens full screen › one Escape right after opening closes the log and keeps the stack open (7.0s)
+  ✓  550 [chromium] › tests/ut-container-logs.spec.ts:260:3 › UT10: on a phone the log opens full screen › turning the device does not change what the button does (6.4s)
+  ✓  551 [chromium] › tests/ut-container-logs.spec.ts:267:3 › UT10: on a phone the log opens full screen › Escape leaves an open search first, then closes in one press (6.8s)
+  ✓  552 [chromium] › tests/ut-container-logs.spec.ts:282:3 › UT10: on a phone the log opens full screen › the head stays put and the last line clears the foot (6.5s)
+  ✓  554 [chromium] › tests/ut-container-logs.spec.ts:332:3 › UT12: the open log does not widen the page › at 320 px and up no element leaves the viewport (8.0s)
+  ✓  553 [chromium] › tests/ut-container-logs.spec.ts:308:3 › UT11: controls are at least 44 px on touch › each head control measures at least 44 by 44 (9.8s)
+  ✓  555 [chromium] › tests/ut-container-logs.spec.ts:359:3 › UT14: the inline log on a touch tablet › at 1194x834 it stays inline and no element leaves the viewport (6.5s)
+  ✓  556 [chromium] › tests/ut-container-logs.spec.ts:385:3 › UT13: the hook log on a phone › opens full screen and one press closes it (5.9s)
+  ✓  558 [chromium] › tests/uu-hooks.spec.ts:54:3 › UU2: hook output attributed in the log › the echo hook output shows with a [web] prefix in the log (5.9s)
+  ✓  557 [chromium] › tests/uu-hooks.spec.ts:31:3 › UU1: hooks in Setup › Setup lists the commands of each phase (6.8s)
+  ✓  559 [chromium] › tests/uu-hooks.spec.ts:73:3 › UU3: running-hook phase + inline log › the phase shows and the console icon opens an inline log panel (4.9s)
+  ✓  560 [chromium] › tests/uu-hooks.spec.ts:97:3 › UU4: running phase in the Stacks roster › the roster row shows the same phase while a hook runs (6.2s)
+  ✓  561 [chromium] › tests/uu-hooks.spec.ts:149:3 › UU5: rollout in Setup › Setup names the rolled services (6.0s)
+  ✓  562 [chromium] › tests/uv-multi-host.spec.ts:52:1 › UV1: merged deploy feed shows peer rows with host dots (5.5s)
+  ✓  563 [chromium] › tests/uv-multi-host.spec.ts:82:1 › UV2: clicking a host dot filters to that host and toggles back (5.5s)
+  ✓  564 [chromium] › tests/uv-multi-host.spec.ts:99:1 › UV3: the Hosts drawer multi-select filters the feed (5.5s)
+  ✓  566 [chromium] › tests/uv-multi-host.spec.ts:133:1 › UV4: an unreachable peer shows the offline banner and a down dot (5.1s)
+  ✓  565 [chromium] › tests/uv-multi-host.spec.ts:115:1 › UV12: a host row click spanning a deploy event still toggles the host (6.1s)
+  ✓  568 [chromium] › tests/uv-multi-host.spec.ts:180:1 › UV6: clicking a peer row opens a read-only detail with the peer diff inline (5.5s)
+  ✓  567 [chromium] › tests/uv-multi-host.spec.ts:156:1 › UV5: the merged roster shows peer stacks, read-only (6.3s)
+  ✓  570 [chromium] › tests/uv-multi-host.spec.ts:228:1 › UV8: a Hosts drawer choice updates the Stacks chips and count line (6.9s)
+  ✓  569 [chromium] › tests/uv-multi-host.spec.ts:202:1 › UV7: the host filter persists across a reload (9.1s)
+  ✓  571 [chromium] › tests/uv-multi-host.spec.ts:273:3 › a peer that drops after its first answer › UV9: a lost host leaves the state chips and the update badge (6.7s)
+  ✓  572 [chromium] › tests/uv-multi-host.spec.ts:291:3 › a peer that drops after its first answer › UV11: an own Stacks row keeps one host tag and no host button across peers snapshots (6.5s)
+  ✓  574 [chromium] › tests/uw-nixos.spec.ts:13:1 › UW1: the _nixos detail has no jump or container-logs action (4.6s)
+  ✓  573 [chromium] › tests/uv-multi-host.spec.ts:309:3 › a peer that drops after its first answer › UV10: keyboard focus stays on a peer row when the peers snapshot rebuilds it (6.2s)
+  ✓  576 [chromium] › tests/ux-peer-health.spec.ts:78:1 › UX2: peer roster rows show an inline health pill; the panel carries the app-link (6.1s)
+  ✓  575 [chromium] › tests/uw-nixos.spec.ts:24:1 › UW2: clicking the _nixos row opens a panel, never nothing (7.5s)
+  ✓  577 [chromium] › tests/ux-peer-health.spec.ts:97:1 › UX3: a peer deploy detail shows its containers in Stacks (6.2s)
+  ✓  578 [chromium] › tests/ux-peer-health.spec.ts:118:1 › UX4: peer containers show the healthwatch timeline (6.6s)
+  ✓  579 [chromium] › tests/ux-peer-health.spec.ts:138:1 › UX5: the Now page lists a peer stack with its host (6.4s)
+  ✓  580 [chromium] › tests/ux-peer-health.spec.ts:168:1 › UX6: an unhealthy peer stack leads its host group (6.7s)
+  ✓  581 [chromium] › tests/ux-peer-health.spec.ts:193:1 › UX7: an open peer panel keeps the peer rows where they are (5.5s)
+  ✓  582 [chromium] › tests/ux-peer-health.spec.ts:232:3 › own stacks sharing the peer names › UX8: a Now entry lands on the row of its host, lifting a filter that hides it (7.5s)
+  ✓  583 [chromium] › tests/ux-peer-health.spec.ts:257:3 › own stacks sharing the peer names › UX9: a peer detail jumps to Stacks without touching the host filter (5.7s)
+  ✓  584 [chromium] › tests/ux-peer-health.spec.ts:272:1 › UX10: a peers refresh keeps the flash on the rebuilt peer row (4.9s)
+  ✓  585 [chromium] › tests/ux-peer-health.spec.ts:297:1 › UX11: a peers poll between mouse down and up does not lose the click (6.5s)
+  ✓  586 [chromium] › tests/ux-peer-health.spec.ts:371:3 › peer ages › UX12: peer ages advance without a peer change, in place (7.1s)
+  ✓  587 [chromium] › tests/ux-peer-health.spec.ts:437:3 › expanded peer histories › UX13: an expanded history keeps its label and list across a clock tick (7.5s)
+  ✓  588 [chromium] › tests/ux-peer-health.spec.ts:468:1 › UX14: a lost peer group heading keeps ageing (5.4s)
+  ✓  589 [chromium] › tests/uy-peer-logs.spec.ts:48:1 › UY1: a peer container log button streams the peer log through the proxy (6.9s)
+  ✓  590 [chromium] › tests/uy-peer-logs.spec.ts:66:1 › UY2: leaving the Logs tab closes the peer log (6.8s)
+  ✓  591 [chromium] › tests/uy-peer-logs.spec.ts:82:1 › UY3: the peer log panel survives the peers poll rebuilding its row (7.4s)
+  ✓  592 [chromium] › tests/uz-unhealthy-visibility.spec.ts:27:3 › UZ2: a Now entry jumps to the stack › the Now entry opens the unhealthy stack (6.1s)
+  ✓  593 [chromium] › tests/uz-unhealthy-visibility.spec.ts:50:3 › UZ3: cross-view presence and recovery › the tab count survives a view switch and goes on recovery (6.5s)
+  ✓  594 [chromium] › tests/uz-unhealthy-visibility.spec.ts:77:3 › UZ4: Stacks roster floats unhealthy first › the unhealthy roster row sorts first and its Now entry jumps to it (8.5s)
+  ✓  595 [chromium] › tests/uz-unhealthy-visibility.spec.ts:134:3 › Maske Z: roster order after a reload › UZ5: the first health snapshot sorts the roster once (6.7s)
+  ✓  596 [chromium] › tests/uz-unhealthy-visibility.spec.ts:154:3 › Maske Z: roster order after a reload › UZ6: an open panel keeps the rows where they are (5.1s)
+  ✓  597 [chromium] › tests/uz-unhealthy-visibility.spec.ts:168:3 › Maske Z: roster order after an idle period › UZ7: a stale replayed health snapshot does not use up the sort (4.9s)
+  ✓  598 [chromium] › tests/uz-unhealthy-visibility.spec.ts:213:3 › Maske Z: the Now page announces › UZ11: an unhealthy stack is announced by the Now tab and the Now page only (4.9s)
+  ✓  599 [chromium] › tests/uz-unhealthy-visibility.spec.ts:226:3 › Maske Z: the Now page announces › UZ13: the Deploys view has no band above the list (4.6s)
+  ✓  600 [chromium] › tests/uz-unhealthy-visibility.spec.ts:262:3 › Maske Z: a peer is announced the same way › UZ12: an unhealthy stack of a peer is announced the same way (4.6s)
+  ✓  602 [chromium] › tests/uz-unhealthy-visibility.spec.ts:328:3 › Maske Z: a stack left out by its configuration › UZ15: a stack left out by its configuration needs you until it loads (5.2s)
+  ✓  601 [chromium] › tests/uz-unhealthy-visibility.spec.ts:283:3 › Maske Z: a failed system phase › UZ14: a failed NixOS rebuild needs you until a rebuild succeeds (7.3s)
+  ✓  603 [chromium] › tests/uz-unhealthy-visibility.spec.ts:359:3 › Maske Z: a peer with a failed system phase › UZ16: a peer's failed system phase is listed under its host (3.9s)
+
+
+  1) [chromium] › tests/ubc-stack-detail.spec.ts:103:3 › Maske BC: the Stacks detail panel › UBC3: the head actions keep their order, absent when they do not apply 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 0
+    + Received  + 1
+
+      Array [
+        "app-link-btn",
+    +   "jump-btn",
+        "detail-close",
+      ]
+
+      107 |     // The app link needs a detection poll; reading earlier compares a half-built head.
+      108 |     await expect(panel(page, 'web').locator('[data-testid="app-link-btn"]')).toBeVisible();
+    > 109 |     expect(await headActions(page, 'web')).toEqual(['app-link-btn', 'detail-close']);
+          |                                            ^
+      110 |
+      111 |     await rosterRow(page, 'api').click();
+      112 |     await expect(panel(page, 'api')).toBeVisible();
+        at /home/worker/dev/worktrees/skipper-cd-133-logs-and-setup-are/e2e/ui/tests/ubc-stack-detail.spec.ts:109:44
+
+    attachment #1: skipper-output (text/plain) ─────────────────────────────────────────────────────
+    14:58:01  ▲ config warning  msg=the web UI is open to every host that can reach port 33205: it has no login, and listen_address and allowed_hosts are both empty — anyone on the network can read it and pause autosync; set listen_address: 127.0.0.1 behind a reverse proxy or authenticating gateway, or ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: ui-notes (text/plain) ───────────────────────────────────────────────────────────
+    2026-12-25T13:58:02.304Z fonts: settled
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ubc-stack-detail-Maske-BC--0c8bb-sent-when-they-do-not-apply-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ubc-stack-detail-Maske-BC--0c8bb-sent-when-they-do-not-apply-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ubc-stack-detail-Maske-BC--0c8bb-sent-when-they-do-not-apply-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › tests/ud-chrome.spec.ts:181:3 › Maske D: the narrowest phone › UD17: the detail can be closed at 320 px 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+    -   "actions": false,
+    +   "actions": true,
+        "misplaced": Array [],
+      }
+
+    Call Log:
+    - Timeout 10000ms exceeded while waiting on the predicate
+
+      194 |       .toBe(true);
+      195 |     // A stack without logs, hooks or links has no action beside close.
+    > 196 |     await expect.poll(() => misplacedActions(panel)).toEqual({ actions: false, misplaced: [] });
+          |                                                      ^
+      197 |     await close.click();
+      198 |     await expect(panel).toHaveCount(0);
+      199 |     await expect(page.locator(`[data-testid="roster-row"][data-stack="${LONG_STACK}"]`)).toBeVisible();
+        at /home/worker/dev/worktrees/skipper-cd-133-logs-and-setup-are/e2e/ui/tests/ud-chrome.spec.ts:196:54
+
+    attachment #1: skipper-output (text/plain) ─────────────────────────────────────────────────────
+    15:06:41  ▲ config warning  msg=the web UI is open to every host that can reach port 39187: it has no login, and listen_address and allowed_hosts are both empty — anyone on the network can read it and pause autosync; set listen_address: 127.0.0.1 behind a reverse proxy or authenticating gateway, or ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: ui-notes (text/plain) ───────────────────────────────────────────────────────────
+    2026-12-25T14:06:42.664Z fonts: settled
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/ud-chrome-Maske-D-the-narr-48ef3-ail-can-be-closed-at-320-px-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/ud-chrome-Maske-D-the-narr-48ef3-ail-can-be-closed-at-320-px-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/ud-chrome-Maske-D-the-narr-48ef3-ail-can-be-closed-at-320-px-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › tests/uh-health.spec.ts:274:3 › UH8-UH10: the newest success of an unhealthy stack is marked › UH10: the marking goes when the stack is healthy again 
+
+    Error: expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 1
+    Received:    5
+
+      286 |     await expect(newest).toHaveText('success');
+      287 |     // The marking takes no more room than the plain word, so its neighbours stay put.
+    > 288 |     expect(Math.abs((await width()) - markedWidth)).toBeLessThanOrEqual(1);
+          |                                                     ^
+      289 |   });
+      290 | });
+      291 |
+        at /home/worker/dev/worktrees/skipper-cd-133-logs-and-setup-are/e2e/ui/tests/uh-health.spec.ts:288:53
+
+    attachment #1: skipper-output (text/plain) ─────────────────────────────────────────────────────
+    15:09:05  ▲ config warning  msg=the web UI is open to every host that can reach port 40171: it has no login, and listen_address and allowed_hosts are both empty — anyone on the network can read it and pause autosync; set listen_address: 127.0.0.1 behind a reverse proxy or authenticating gateway, or ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: ui-notes (text/plain) ───────────────────────────────────────────────────────────
+    2026-12-25T14:09:06.105Z fonts: settled
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/uh-health-UH8-UH10-the-new-4cb34--the-stack-is-healthy-again-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/uh-health-UH8-UH10-the-new-4cb34--the-stack-is-healthy-again-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/uh-health-UH8-UH10-the-new-4cb34--the-stack-is-healthy-again-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium] › tests/um-audit.spec.ts:197:3 › an opened history entry › UM12: the stack head has no jump to the deploy list 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-testid="stacks-view"] [data-testid="detail-panel"] .dp-head').locator('[data-testid="jump-btn"]')
+    Expected: 0
+    Received: 1
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-testid="stacks-view"] [data-testid="detail-panel"] .dp-head').locator('[data-testid="jump-btn"]') with timeout 10000ms
+      - waiting for locator('[data-testid="stacks-view"] [data-testid="detail-panel"] .dp-head').locator('[data-testid="jump-btn"]')
+        23 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      200 |     const head = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"] .dp-head');
+      201 |     await expect(head.locator('[data-testid="detail-close"]')).toBeVisible();
+    > 202 |     await expect(head.locator('[data-testid="jump-btn"]')).toHaveCount(0);
+          |                                                            ^
+      203 |   });
+      204 |
+      205 |   test('UM13: an opened entry stays open when a deploy refreshes the tab', async ({ page, skipper }) => {
+        at /home/worker/dev/worktrees/skipper-cd-133-logs-and-setup-are/e2e/ui/tests/um-audit.spec.ts:202:60
+
+    attachment #1: skipper-output (text/plain) ─────────────────────────────────────────────────────
+    15:10:33  ▲ config warning  msg=the web UI is open to every host that can reach port 41861: it has no login, and listen_address and allowed_hosts are both empty — anyone on the network can read it and pause autosync; set listen_address: 127.0.0.1 behind a reverse proxy or authenticating gateway, or ...
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: ui-notes (text/plain) ───────────────────────────────────────────────────────────
+    2026-12-25T14:10:34.833Z fonts: settled
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/um-audit-an-opened-history-7a885--no-jump-to-the-deploy-list-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/um-audit-an-opened-history-7a885--no-jump-to-the-deploy-list-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/um-audit-an-opened-history-7a885--no-jump-to-the-deploy-list-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    [chromium] › tests/ubc-stack-detail.spec.ts:103:3 › Maske BC: the Stacks detail panel › UBC3: the head actions keep their order, absent when they do not apply 
+    [chromium] › tests/ud-chrome.spec.ts:181:3 › Maske D: the narrowest phone › UD17: the detail can be closed at 320 px 
+    [chromium] › tests/uh-health.spec.ts:274:3 › UH8-UH10: the newest success of an unhealthy stack is marked › UH10: the marking goes when the stack is healthy again 
+    [chromium] › tests/um-audit.spec.ts:197:3 › an opened history entry › UM12: the stack head has no jump to the deploy list 
+  599 passed (27.3m)
+make: *** [Makefile:81: e2e-ui] Error 1
