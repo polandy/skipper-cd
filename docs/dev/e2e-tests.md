@@ -2730,7 +2730,8 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBC38 — Modal page.** At 390 px the column is an `aria-modal` dialog and
   Shift+Tab and Tab stay in it; at 1280 px it is neither.
 - **UBC39 — The log stays.** An open container log stays through Pause and
-  through a queue change that re-renders the panel.
+  Resume, each rendered by the POST response alone (the write is answered in the
+  browser, so no event follows), and through a queue change.
 - **UBC40 — Resume keeps its focus.** The head re-renders while the `Resume
   web?` dialog is open; Cancel focuses the new button.
 - **UBC41 — Focus across a rebuild.** A `stacks` snapshot rebuilds the list and
@@ -3639,7 +3640,6 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC4** | Logs opens the log panel; Hooks toggles the hooks pane | `ubc-stack-detail.spec.ts` |
 | **UBC5** | the tabs switch the pane; verdict and facts read the stack | `ubc-stack-detail.spec.ts` |
 | **UBC6** | the close button closes; one panel at a time | `ubc-stack-detail.spec.ts` |
-| **UBC7** | the facts sit under Git and running and the actions drop their labels | `ubc-stack-detail.spec.ts` |
 | **UBC7** | the facts sit under Git and running and the actions keep their words | `ubc-stack-detail.spec.ts` |
 | **UBC8** | a peer panel shows the hold without retry or jump | `ubc-stack-detail.spec.ts` |
 | **UBC9** | the arrow keys switch tabs and the pane names its tab | `ubc-stack-detail.spec.ts` |
@@ -3672,7 +3672,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC36** | Resume in the head asks when a change waits | `ubc-stack-detail.spec.ts` |
 | **UBC37** | Show in the other view leaves no history entry behind | `ubc-stack-detail.spec.ts` |
 | **UBC38** | the page is modal and Tab stays in it | `ubc-stack-detail.spec.ts` |
-| **UBC39** | an open log stays through Pause and a queue change | `ubc-stack-detail.spec.ts` |
+| **UBC39** | an open log stays through Pause, Resume and a queue change | `ubc-stack-detail.spec.ts` |
 | **UBC40** | Cancel returns to Resume after the head re-rendered | `ubc-stack-detail.spec.ts` |
 | **UBC41** | a list rebuild keeps the focus on the head action | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |

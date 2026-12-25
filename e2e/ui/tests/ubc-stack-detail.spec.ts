@@ -613,7 +613,7 @@ test.describe('Maske BC: the page and its head', () => {
     await expect(sheet).not.toHaveAttribute('role', 'dialog');
   });
 
-  test('UBC39: an open log stays through Pause and a queue change', async ({ page, skipper }) => {
+  test('UBC39: an open log stays through Pause, Resume and a queue change', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
@@ -633,15 +633,30 @@ test.describe('Maske BC: the page and its head', () => {
     });
     const renders = () => page.evaluate(() => (window as unknown as { logAfterRender: boolean[] }).logAfterRender);
 
-    await p.locator('[data-testid="detail-pause"]').click();
-    await expect(p.locator('[data-testid="detail-pause"]')).toHaveAccessibleName('Resume');
+    // The write is answered here, so the server publishes nothing and only the POST response renders the panel.
+    await page.route('**/api/autosync', async (route) => {
+      const { enabled } = route.request().postDataJSON() as { enabled: boolean };
+      const snap = await (await page.request.get(`${skipper.baseURL}/api/autosync`)).json();
+      for (const s of snap.stacks) if (s.name === 'web') s.effective = enabled;
+      await route.fulfill({ json: snap });
+    });
+    const button = p.locator('[data-testid="detail-pause"]');
+    for (const word of ['Resume', 'Pause']) {
+      const before = (await renders()).length;
+      await button.click();
+      await expect(button).toHaveAccessibleName(word);
+      expect((await renders()).length).toBeGreaterThan(before);
+      expect(await renders()).not.toContain(false);
+    }
+    await page.unroute('**/api/autosync');
 
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    await expect(button).toHaveAccessibleName('Resume');
     await mark(p.locator('.dp-head'));
     skipper.setStackImage('web', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
     await expect(p.locator('.dp-head[data-before]')).toHaveCount(0);
-    expect((await renders()).length).toBeGreaterThan(0);
     expect(await renders()).not.toContain(false);
     await expect(log).toBeVisible();
   });
