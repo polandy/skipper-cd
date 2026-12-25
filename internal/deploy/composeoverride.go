@@ -41,11 +41,7 @@ func (d *Deployer) overrideAtCommit(ctx context.Context, run stackRun, commit st
 	}
 	for _, path := range paths {
 		if slices.Contains(atCommit, path) {
-			content, err := d.commitReader.FileAtCommit(ctx, commit, path)
-			if err != nil {
-				return "", nil, fmt.Errorf("retrieve old compose override: %w", err)
-			}
-			return writeRestoredCompose("skipper-restored-override-*.yml", content)
+			return d.composeFileAtCommit(ctx, "skipper-restored-override-*.yml", commit, path)
 		}
 		if slices.Contains(atHead, path) {
 			continue // added since the commit

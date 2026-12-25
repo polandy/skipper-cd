@@ -169,12 +169,19 @@ func (r *RepoReader) HeadCommitSHA(ctx context.Context) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
-// FileAtCommit returns the contents of a file at a specific git commit.
+// FileAtCommit returns the contents of a file at a specific git commit, following symlinks; a link to a file Git does not hold is an *UnheldLinkError.
 func (r *RepoReader) FileAtCommit(ctx context.Context, commitSHA, filePath string) ([]byte, error) {
 	relPath, err := filepath.Rel(r.repoDir, filePath)
 	if err != nil {
 		return nil, fmt.Errorf("make relative path: %w", err)
 	}
+	if relPath, err = r.followLinks(ctx, commitSHA, relPath); err != nil {
+		return nil, err
+	}
+	return r.show(ctx, commitSHA, relPath)
+}
+
+func (r *RepoReader) show(ctx context.Context, commitSHA, relPath string) ([]byte, error) {
 	output, err := r.runner.Output(ctx, "", "git", "-C", r.repoDir, "show", commitSHA+":"+relPath)
 	if err != nil {
 		return nil, fmt.Errorf("git show %s:%s: %w", commitSHA, relPath, err)

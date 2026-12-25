@@ -25,6 +25,7 @@ type CommitReader interface {
 	HeadCommitSHA(ctx context.Context) (string, error)
 	DiffSinceCommit(ctx context.Context, fromSHA, filePath string) (string, error)
 	CommitsSinceCommit(ctx context.Context, fromSHA string, filePaths []string) ([]events.CommitInfo, error)
+	// FileAtCommit follows symlinks; one that leads to a file Git does not hold is an unheldLink error.
 	FileAtCommit(ctx context.Context, commitSHA, filePath string) ([]byte, error)
 	// FilesAtCommit returns those of the paths that exist at the commit, so "absent" is not mistaken for a git failure.
 	FilesAtCommit(ctx context.Context, commitSHA string, filePaths []string) ([]string, error)

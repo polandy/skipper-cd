@@ -466,14 +466,27 @@ func TestIntegration_FileAtCommitFailsOnALinkWithoutContent(t *testing.T) {
 	r := NewRepoReader(repo, time.Minute, nil)
 
 	for name, want := range map[string]string{
-		"stack/later.yml": "git show " + base + ":shared/later.yml",
-		"stack/loop.yml":  "too many levels of symbolic links",
-		"stack/todir.yml": "is a directory",
+		"stack/absent.yml": "git show " + base + ":stack/absent.yml",
+		"stack/later.yml":  "git show " + base + ":shared/later.yml",
+		"stack/loop.yml":   "too many levels of symbolic links",
+		"stack/todir.yml":  "is a directory",
 	} {
 		content, err := r.FileAtCommit(context.Background(), base, filepath.Join(repo, name))
 		var unheld interface{ UnheldTarget() string }
 		if err == nil || errors.As(err, &unheld) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: content = %q, err = %v, want an error containing %q", name, content, err, want)
 		}
+	}
+}
+
+func TestIntegration_FileAtCommitReportsAnUnknownCommit(t *testing.T) {
+	requireGit(t)
+	repo := makeOriginRepo(t)
+	r := NewRepoReader(repo, time.Minute, nil)
+
+	_, err := r.FileAtCommit(context.Background(), strings.Repeat("0", 40), filepath.Join(repo, "docker-compose.yml"))
+
+	if err == nil || !strings.Contains(err.Error(), "git ls-tree") {
+		t.Errorf("err = %v, want git's failure to list an unknown commit", err)
 	}
 }
