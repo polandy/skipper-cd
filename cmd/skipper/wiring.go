@@ -54,19 +54,29 @@ func (v stackViews) managed() orphans.Managed {
 		ActiveDirs:   map[string]bool{},
 		DisabledDirs: map[string]bool{},
 		StateDirs:    v.deployer.get().CurrentProjectDirs(),
+		MovedDirs:    map[string]string{},
 	}
 	active := map[string]bool{}
 	for _, s := range v.effective() {
 		active[s.Name] = true
-		m.ActiveDirs[stackProjectDir(v.cfg, s)] = true
+		// Cleaned like compose cleans the working_dir label.
+		dir := filepath.Clean(stackProjectDir(v.cfg, s))
+		m.ActiveDirs[dir] = true
+		if repoDir := filepath.Join(v.cfg.StacksBaseDir, s.Name); repoDir != dir {
+			m.MovedDirs[repoDir] = dir
+		}
+	}
+	for name, dir := range m.StateDirs {
+		m.StateDirs[name] = filepath.Clean(dir)
 	}
 	// A discovered directory that is disabled or fails its entry checks is paused or broken, not gone.
 	for _, name := range v.deployer.get().CurrentDiscoveredStacks() {
+		if active[name] {
+			continue
+		}
 		m.DisabledDirs[filepath.Join(v.cfg.StacksBaseDir, name)] = true
-		if !active[name] {
-			for _, dir := range v.inactiveProjectDirs(name, m.StateDirs) {
-				m.DisabledDirs[dir] = true
-			}
+		for _, dir := range v.inactiveProjectDirs(name, m.StateDirs) {
+			m.DisabledDirs[filepath.Clean(dir)] = true
 		}
 	}
 	return m

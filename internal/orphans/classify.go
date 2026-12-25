@@ -4,6 +4,7 @@ package orphans
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -72,17 +73,27 @@ type Managed struct {
 	DisabledDirs map[string]bool
 	// StateDirs maps recorded stack name to its last project dir, catching orphans outside BaseDir.
 	StateDirs map[string]string
+	// MovedDirs maps an active stack's repo dir to its differing project dir.
+	MovedDirs map[string]string
 }
 
 // Classify returns orphaned and unmanaged projects plus stale state-only orphans, sorted by name.
 func Classify(projects []Project, m Managed) Snapshot {
 	running := make(map[string]bool, len(projects))
+	namesIn := map[string][]string{}
+	for _, p := range projects {
+		namesIn[p.WorkingDir] = append(namesIn[p.WorkingDir], p.Name)
+	}
 	managed := managedNames(m.ActiveDirs, m.DisabledDirs)
 	orphans := []Orphan{} // never nil: null on the wire means "not detected yet"
 	for _, p := range projects {
 		running[p.WorkingDir] = true
 		if m.ActiveDirs[p.WorkingDir] || m.DisabledDirs[p.WorkingDir] {
 			continue // managed — active or parked row
+		}
+		// Compose keeps the old label on containers it does not recreate, so only another project makes these leftovers.
+		if dir, moved := m.MovedDirs[p.WorkingDir]; moved && !slices.ContainsFunc(namesIn[dir], func(n string) bool { return n != p.Name }) {
+			continue
 		}
 		formerly := underDir(p.WorkingDir, m.BaseDir) || matchesStateDir(p.WorkingDir, m.StateDirs)
 		o := Orphan{
@@ -103,7 +114,8 @@ func Classify(projects []Project, m Managed) Snapshot {
 	}
 
 	for name, dir := range m.StateDirs {
-		if m.ActiveDirs[dir] || m.DisabledDirs[dir] || running[dir] {
+		_, moved := m.MovedDirs[dir]
+		if m.ActiveDirs[dir] || m.DisabledDirs[dir] || moved || running[dir] {
 			continue
 		}
 		orphans = append(orphans, Orphan{
