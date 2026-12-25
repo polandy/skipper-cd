@@ -932,6 +932,21 @@ test.describe('Maske BC: the difference view', () => {
     });
   });
 
+  test.describe('changes that partly stay', () => {
+    const limits = { service: 'app', kind: 'limits', deployed: 'memory 512 MiB', running: 'unlimited', stays: true };
+    test.use({
+      startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } },
+      rosterPatch: { web: { deviation: { ...DEVIATION, items: [...DEVIATION.items, limits] } } },
+    });
+
+    test('UBC38: the verdict does not promise that a deploy puts every difference back', async ({ page, skipper }) => {
+      const p = await openStack(page, skipper, 'web');
+      await expect(verdict(p)).toContainText('but some changes stay until their container is recreated.');
+      await expect(verdict(p)).toContainText('To drop them, recreate their containers on the host');
+      await expectNoSidewaysScroll(page);
+    });
+  });
+
   test.describe('both', () => {
     test.use({
       startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } },
