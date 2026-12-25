@@ -97,6 +97,8 @@ App.detail = (function () {
     const then = afterBack;
     afterBack = null;
     if (!then && ((e.state && e.state.detail) || parseStackDeepLink(location.hash))) return;
+    // The difference view belongs to the page that Back leaves.
+    App.panels.closeDifference();
     close(App.chrome.activeView());
     if (then) then();
   }
