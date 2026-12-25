@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -25,6 +26,12 @@ import (
 type noopRunner struct{}
 
 func (noopRunner) Run(context.Context, string, []string, string, ...string) error { return nil }
+
+type failingRunner struct{}
+
+func (failingRunner) Run(context.Context, string, []string, string, ...string) error {
+	return errors.New("compose failed")
+}
 
 func ptr[T any](v T) *T { return &v }
 
@@ -122,6 +129,87 @@ func TestStackViews_ManagedCountsDiscoveredButInactiveDirsAsManaged(t *testing.T
 
 	if !m.DisabledDirs[filepath.Join(stacksDir, "broken")] {
 		t.Errorf("a discovered stack that fails its checks must stay managed, not become an orphan: %v", m.DisabledDirs)
+	}
+}
+
+func TestStackViews_ManagedReportsContainersLeftInTheRepoDirAsOrphaned(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// projectDir and base build the config from the media stack's repo dir and a dir outside the repo.
+		projectDir func(repo, other string) string
+		base       func(other string) string
+		disabled   bool
+		// failingMove deploys without the override first, then fails the deploy that applies it.
+		failingMove bool
+		// inRepoDir and elsewhere say which projects run: "media" in the repo dir, "jellyfin" in the other dir.
+		inRepoDir, elsewhere bool
+		wantOrphaned         bool
+	}{
+		{name: "moved by project_directory", projectDir: func(_, other string) string { return other }, inRepoDir: true, elsewhere: true, wantOrphaned: true},
+		{name: "moved by project_directory_base", base: filepath.Dir, inRepoDir: true, elsewhere: true, wantOrphaned: true},
+		{name: "same project keeps its old label", projectDir: func(_, other string) string { return other }, inRepoDir: true},
+		{name: "move not deployed yet", projectDir: func(_, other string) string { return other }, failingMove: true, inRepoDir: true},
+		{name: "move not deployed yet and nothing running", projectDir: func(_, other string) string { return other }, failingMove: true},
+		{name: "no override", inRepoDir: true},
+		{name: "project_directory is the repo dir", projectDir: func(repo, _ string) string { return repo }, inRepoDir: true},
+		{name: "project_directory is the repo dir with a trailing slash", projectDir: func(repo, _ string) string { return repo + "/" }, inRepoDir: true},
+		{name: "disabled stack with project_directory", projectDir: func(_, other string) string { return other }, disabled: true, inRepoDir: true, elsewhere: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir := t.TempDir()
+			stacksDir := filepath.Join(repoDir, "stacks")
+			mediaDir := filepath.Join(stacksDir, "media")
+			other := filepath.Join(t.TempDir(), "media")
+			if err := os.MkdirAll(mediaDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(mediaDir, "docker-compose.yml"), []byte("services:\n  a:\n    image: x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			entry := config.Stack{Name: "media", Disabled: tc.disabled}
+			if tc.projectDir != nil {
+				entry.ProjectDirectory = tc.projectDir(mediaDir, other)
+			}
+			cfg := &config.Config{StackDiscovery: true, RepoDir: repoDir, StacksBaseDir: stacksDir, StateDir: t.TempDir(), Stacks: []config.Stack{entry}}
+			if tc.base != nil {
+				cfg.ProjectDirectoryBase = tc.base(other)
+			}
+			var runner command.Runner = noopRunner{}
+			if tc.failingMove {
+				before := *cfg
+				before.Stacks = []config.Stack{{Name: "media"}}
+				deploy.New(deploy.Config{StateDir: cfg.StateDir, Runner: noopRunner{}, RepoDir: repoDir}).DeployAllStacks(context.Background(), &before)
+				runner = failingRunner{}
+			}
+			d := deploy.New(deploy.Config{StateDir: cfg.StateDir, Runner: runner, RepoDir: repoDir})
+			d.DeployAllStacks(context.Background(), cfg)
+			ref := &deployerRef{}
+			ref.set(d)
+
+			m := stackViews{cfg: cfg, deployer: ref}.managed()
+			if tc.failingMove && m.StateDirs["media"] != mediaDir {
+				t.Fatalf("recorded dir = %q, want the repo dir still recorded", m.StateDirs["media"])
+			}
+			var projects []orphans.Project
+			if tc.inRepoDir {
+				projects = append(projects, orphans.Project{Name: "media", WorkingDir: mediaDir})
+			}
+			if tc.elsewhere {
+				projects = append(projects, orphans.Project{Name: "jellyfin", WorkingDir: other})
+			}
+
+			var got []string
+			for _, o := range orphans.Classify(projects, m).Orphans {
+				got = append(got, fmt.Sprintf("%s %s %s", o.Class, o.Project, o.WorkingDir))
+			}
+			var want []string
+			if tc.wantOrphaned {
+				want = []string{fmt.Sprintf("%s media %s", orphans.Orphaned, mediaDir)}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("orphans = %q, want %q (managed: %+v)", got, want, m)
+			}
+		})
 	}
 }
 
