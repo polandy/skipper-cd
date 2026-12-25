@@ -43,7 +43,6 @@ test.use({
 });
 
 const hostsBtn = (page: Page) => page.locator('[data-testid="hosts-btn"]');
-const drawer = (page: Page) => page.locator('[data-testid="hosts-drawer"]');
 const table = (page: Page) => page.locator('[data-testid="deploys-table"]');
 const rowsFor = (page: Page, host: string) => page.locator(`[data-testid="deploy-row"][data-host="${host}"]`);
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
@@ -124,7 +123,7 @@ test('UV12: a host row click spanning a deploy event still toggles the host', as
   const before = await rowsFor(page, 'host-b').first().elementHandle();
   skipper.setStackImage('web', '1.26');
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-  await expect.poll(() => before!.evaluate((n) => n.isConnected)).toBe(false);
+  await expect.poll(() => before.evaluate((n) => n.isConnected)).toBe(false);
   await page.mouse.up();
 
   await expect(page.locator('#hosts-count')).toHaveText('2/3');
