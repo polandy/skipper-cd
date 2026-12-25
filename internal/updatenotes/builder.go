@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/imageref"
@@ -22,6 +23,40 @@ const (
 const whyNoSource = "No release notes found for this image. skipper tried the image's source label and its list of " +
 	"known images. Name a source with release_notes in the stack's entry in Git."
 
+// waits are the rate limits met, by host asked; builds and readings share them.
+type waits struct {
+	mu     sync.Mutex
+	byHost map[string]relnotes.RateLimitedError
+}
+
+func (w *waits) of(host string) (relnotes.RateLimitedError, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	limited, ok := w.byHost[host]
+	return limited, ok
+}
+
+// note records err if it is a rate limit.
+func (w *waits) note(host string, err error) {
+	var limited relnotes.RateLimitedError
+	if !errors.As(err, &limited) {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.byHost == nil {
+		w.byHost = map[string]relnotes.RateLimitedError{}
+	}
+	w.byHost[host] = limited
+}
+
+// expire drops the waits that have passed, and those without a time.
+func (w *waits) expire(now time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	maps.DeleteFunc(w.byHost, func(_ string, limited relnotes.RateLimitedError) bool { return !limited.Until.After(now) })
+}
+
 // Target is one update to describe, with what skipper knows locally.
 type Target struct {
 	Update
@@ -36,19 +71,18 @@ type Notes interface {
 	Page(ctx context.Context, src relnotes.Source, version string) (relnotes.Release, error)
 }
 
-// Builder keeps one record per available update; Build is not safe for concurrent use.
+// Builder keeps one record per available update and fetches its notes; Build is not safe for concurrent use.
 type Builder struct {
 	notes   Notes
 	store   *Store
 	sources bool
 	now     func() time.Time
-	waiting map[string]relnotes.RateLimitedError // by host asked
+	waits   waits
 }
 
 // NewBuilder returns a Builder; with sources false it fetches nothing.
 func NewBuilder(notes Notes, store *Store, sources bool, now func() time.Time) *Builder {
-	return &Builder{notes: notes, store: store, sources: sources, now: now,
-		waiting: map[string]relnotes.RateLimitedError{}}
+	return &Builder{notes: notes, store: store, sources: sources, now: now}
 }
 
 // Build brings the store in line with targets: new records, refreshed ones, gone ones removed.
@@ -60,7 +94,7 @@ func (b *Builder) Build(ctx context.Context, targets []Target) error {
 	}
 	writeErr := b.store.Keep(keys)
 	// A wait without a time ends with the run that met it.
-	maps.DeleteFunc(b.waiting, func(_ string, w relnotes.RateLimitedError) bool { return !w.Until.After(b.now()) })
+	b.waits.expire(b.now())
 
 	fetches := 0
 	for _, t := range b.longestUnasked(targets) {
@@ -74,7 +108,7 @@ func (b *Builder) Build(ctx context.Context, targets []Target) error {
 		var wait relnotes.RateLimitedError
 		var waits bool
 		if src != nil {
-			wait, waits = b.waiting[src.APIHost()]
+			wait, waits = b.waits.of(src.APIHost())
 		}
 		switch {
 		case src == nil:
@@ -165,10 +199,7 @@ func (b *Builder) fetch(ctx context.Context, r *Record, src relnotes.Source, fac
 		span, listed = relnotes.Span(all, r.Running, r.Target)
 	}
 	if err != nil {
-		var limited relnotes.RateLimitedError
-		if errors.As(err, &limited) {
-			b.waiting[src.APIHost()] = limited
-		}
+		b.waits.note(src.APIHost(), err)
 		b.failed(r, src, err)
 		return
 	}
@@ -253,4 +284,39 @@ func keptTicks(done []string, steps []Step) []string {
 	return slices.DeleteFunc(done, func(id string) bool {
 		return !slices.ContainsFunc(steps, func(s Step) bool { return s.ID == id })
 	})
+}
+
+// Texts fetches the release notes of an update again, for a reading; it is safe beside Build.
+func (b *Builder) Texts(ctx context.Context, t Target) ([]Note, error) {
+	src, ok := sourceOf(t)
+	if !ok {
+		return nil, fmt.Errorf("no release notes source for %s", t.Image)
+	}
+	// A wait without a time stays until the next Build drops it.
+	if wait, ok := b.waits.of(src.APIHost()); ok && (wait.Until.IsZero() || wait.Until.After(b.now())) {
+		return nil, fmt.Errorf("fetch release notes: %w", wait)
+	}
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+
+	var span []relnotes.Release
+	var err error
+	if src.Kind == relnotes.KindPage {
+		var page relnotes.Release
+		page, err = b.notes.Page(ctx, src, pageVersion(t.Target))
+		span = []relnotes.Release{page}
+	} else {
+		var all []relnotes.Release
+		all, err = b.notes.Releases(ctx, src)
+		span, _ = relnotes.Span(all, t.Running, t.Target)
+	}
+	if err != nil {
+		b.waits.note(src.APIHost(), err)
+		return nil, fmt.Errorf("fetch release notes: %w", err)
+	}
+	var out []Note
+	for _, r := range span {
+		out = append(out, Note{Tag: r.Tag, URL: r.URL, Text: r.Text, LinkOnly: r.LinkOnly, Cut: r.Cut})
+	}
+	return out, nil
 }

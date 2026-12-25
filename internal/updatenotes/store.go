@@ -90,6 +90,21 @@ func (s *Store) Merge(r Record, merge func(old Record, r *Record)) error {
 	return s.save()
 }
 
+// Update changes the stored record of a service in one step; without one it does nothing.
+func (s *Store) Update(stack, service string, change func(*Record)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := Key(stack, service)
+	stored, ok := s.records[key]
+	if !ok {
+		return nil
+	}
+	r := stored.mapText(keep)
+	change(&r)
+	s.records[key] = r.mapText(redact.FreeText)
+	return s.save()
+}
+
 // Keep drops every record whose key is not in keys.
 func (s *Store) Keep(keys map[string]bool) error {
 	s.mu.Lock()

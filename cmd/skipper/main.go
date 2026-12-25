@@ -232,6 +232,7 @@ func main() {
 			return updChecker.Snapshot()
 		},
 	}
+	notes.startReader(signalCtx, &loops, asPublisher.publishStacks)
 	var check *deviationCheck
 	if deviations != nil {
 		check = &deviationCheck{
