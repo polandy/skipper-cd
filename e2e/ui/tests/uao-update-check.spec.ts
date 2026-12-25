@@ -206,6 +206,10 @@ test('UAO6: a failed check is named in the panel head', async ({ page, skipper }
   expect(await overflow(page), 'longest head text').toEqual({ page: 0, past: [] });
 });
 
+const running = (service: string, image: string) => [
+  { Service: service, Name: `${service}-1`, Image: `{{registry}}/${image}`, State: 'running', Health: 'healthy' },
+];
+
 const updatesTab = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="updates"]');
 const view = (page: Page) => page.getByTestId('updates-view');
 const group = (page: Page, key: string) => view(page).locator(`[data-group="${key}"]`);
@@ -334,7 +338,18 @@ test('UAO16: See updates on the stack page opens the first entry of that stack',
   await openStacks(page, skipper.baseURL);
   await expect(updateWord(page, 'db')).toBeVisible();
   await row(page, 'db').click();
-  await page.locator('[data-testid="health-panel"]').getByRole('button', { name: 'See updates' }).click();
+  const see = page.locator('[data-testid="health-panel"]').getByRole('button', { name: 'See updates' });
+  await expect(see).toBeVisible();
+  for (const size of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(page.getByTestId('roster-list')).toHaveClass(size.width < 1000 ? /two-line/ : /^(?!.*two-line)/);
+    expect(await overflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+  }
+  await see.click();
   await expect(view(page)).toBeVisible();
   await expect(line(page, 'small', 'db')).toHaveAttribute('aria-expanded', 'true');
   await expect(line(page, 'major', 'db')).toHaveAttribute('aria-expanded', 'false');
@@ -346,6 +361,7 @@ test.describe('one patch update', () => {
       stacks: ['gitea'],
       healthPoll: 1,
       initialCompose: { gitea: 'services:\n  server:\n    image: {{registry}}/gitea/gitea:1.22.3\n' },
+      initialHealth: { gitea: running('server', 'gitea/gitea:1.22.3') },
       updateCheck: { tags: { 'gitea/gitea': ['1.22.3', '1.22.6'] }, digest: UPSTREAM_DIGEST },
     },
   });
@@ -354,11 +370,11 @@ test.describe('one patch update', () => {
   test('UAO7: Updates is the fifth tab and counts the updates', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(page.getByTestId('tab-updates')).toHaveText('1');
-    await expect(page.locator('[data-testid="view-toggle"] button')).toHaveText([
+    await expect(page.locator('[data-testid="view-toggle"] .vt-lbl')).toHaveText([
       'Now',
       'Stacks',
       'Activity',
-      /Updates$/,
+      'Updates',
       'Log',
     ]);
     await expect(updatesTab(page)).toHaveAccessibleName('Updates, 1 available');
@@ -376,6 +392,7 @@ test.describe('nothing to update', () => {
       stacks: ['plain'],
       healthPoll: 1,
       initialCompose: { plain: 'services:\n  app:\n    image: {{registry}}/plain:1.0.0\n' },
+      initialHealth: { plain: running('app', 'plain:1.0.0') },
       updateCheck: {
         tags: { plain: ['1.0.0'] },
         digest: UPSTREAM_DIGEST,
@@ -404,6 +421,7 @@ test.describe('a lost host and a long tag', () => {
       hostName: 'host-a',
       healthPoll: 1,
       initialCompose: { long: `services:\n  app:\n    image: {{registry}}/long:${LONG_TAG}\n` },
+      initialHealth: { long: running('app', `long:${LONG_TAG}`) },
       updateCheck: {
         tags: { long: [LONG_TAG, LONG_TAG.replace('1.0.0', '1.0.1')] },
         digest: UPSTREAM_DIGEST,

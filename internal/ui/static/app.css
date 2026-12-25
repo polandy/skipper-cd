@@ -2127,7 +2127,9 @@
   body.view-updates #deploy-table, body.view-updates #empty-state, body.view-updates #loading-state { display: none !important; }
   .up-head, .up-lost, .up-group-note { font-size: var(--fs-sm); color: var(--text-muted); }
   .up-group { display: flex; flex-direction: column; gap: var(--sp-3); }
-  .up-entry { min-width: 0; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+  /* A re-render must not replay the notice's entry animation. */
+  #updates-view .notice { animation: none; }
+  .up-entry { min-width: 0; font-size: var(--fs-md); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-md); }
   div.up-entry:not(:has(> .up-line)) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
   .up-line {
     display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-4);

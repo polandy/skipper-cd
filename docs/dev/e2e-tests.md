@@ -2196,7 +2196,8 @@ The Updates view cases count five updates: `gitea`, `proxy` and `db` under
   390×844 and 1194×834: every tab word fits its tab and nothing reaches past the
   viewport (no allowlist).
 - **UAO16 — From the stack page.** `See updates` in the containers panel opens
-  the stack's first entry.
+  the stack's first entry; the panel with the button does not reach past
+  360×800, 390×844 or 1194×834.
 - **UAO17 — Lost host.** The host is named under the groups, the open entry stays
   open, and a long tag wraps at 320 px.
 

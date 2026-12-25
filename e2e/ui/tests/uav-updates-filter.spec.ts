@@ -77,8 +77,6 @@ test.use({
 });
 
 const chip = (page: Page) => page.locator('[data-testid="roster-update-chip"]');
-const allChip = (page: Page) =>
-  page.locator('[data-testid="roster-chips"] [data-chip="all"]');
 const emptyLine = (page: Page, cls: string) =>
   page.locator(`[data-testid="roster-filter-empty"] .${cls}`);
 const filterWrap = (page: Page) =>
