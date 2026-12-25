@@ -458,7 +458,6 @@ App.roster = (function () {
     refreshFilter();
     if (focused) restoreFocus(focused);
     App.stream.applyRunPhase();
-    App.chrome.renderUpdateBadge();
     openPendingLink();
   }
 
@@ -1189,13 +1188,6 @@ App.roster = (function () {
     syncDeepLink();
   }
 
-  // Skips rows a host filter hides or a lost host left behind, so the badge and chip promise the same.
-  function countRosterUpdates() {
-    return allRows.filter(function (row) {
-      return row.matches('[data-updates="1"]:not(.host-hidden):not(.peer-stale)');
-    }).length;
-  }
-
   function severalHosts() {
     return !!(S.peersSnap && S.peersSnap.peers && S.peersSnap.peers.length);
   }
@@ -1282,7 +1274,6 @@ App.roster = (function () {
       allRows.length ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '',
       rosterChip,
     );
-    App.chrome.renderUpdateBadge();
     App.chrome.refreshFind();
     detail.relayout();
   }
@@ -1309,12 +1300,6 @@ App.roster = (function () {
     chooseChip('all');
     if (rosterList.querySelector('.roster-row.host-hidden:not(.filtered-out)'))
       App.hosts.showAllHosts();
-  }
-
-  // The update badge's landing (UI_SPEC.md "Updates filter"): Has update chosen, query cleared.
-  function presetRosterUpdateFilter() {
-    rosterFilter.value = '';
-    chooseChip('update');
   }
 
   // The sheet's reset; the search text stays.
@@ -1406,10 +1391,6 @@ App.roster = (function () {
   }
 
   // Kept as calls so the chrome never reads this view's elements or state.
-  function updateFilterPresetActive() {
-    return updatePresetActive(rosterChip === 'update', rosterFilter.value);
-  }
-
   function openDifferenceFrom(btn) {
     const panel = btn.closest('.detail-panel');
     const host = panel.classList.contains('peer-panel') ? panel.dataset.host : '';
@@ -1442,6 +1423,12 @@ App.roster = (function () {
             act,
           );
           break;
+        case 'see-updates': {
+          const panel = act.closest('.detail-panel');
+          const host = panel.classList.contains('peer-panel') ? panel.dataset.host : '';
+          App.updates.openStack(panel.dataset.stack, host);
+          break;
+        }
         case 'verdict-diff':
           openDifferenceFrom(act);
           break;
@@ -1602,10 +1589,7 @@ App.roster = (function () {
     refreshRosterStates,
     refreshRosterRow,
     clearRosterFilter,
-    presetRosterUpdateFilter,
-    countRosterUpdates,
     showMatches,
-    updateFilterPresetActive,
     init,
   };
 })();

@@ -7,6 +7,32 @@ const globals = require('globals');
 module.exports = [
   js.configs.recommended,
   {
+    files: ['app-updates.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        ...globals.browser,
+        App: 'readonly',
+        escapeHtml: 'readonly',
+        formatTime: 'readonly',
+        buildHostList: 'readonly',
+        nowHostLost: 'readonly',
+        assignHostColors: 'readonly',
+        updatesModel: 'readonly',
+        tabUpdates: 'readonly',
+        updatesCount: 'readonly',
+        updateKey: 'readonly',
+        firstUpdateKey: 'readonly',
+        updateHeadHTML: 'readonly',
+        updateGroupHTML: 'readonly',
+        nowLoadingHTML: 'readonly',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { caughtErrorsIgnorePattern: '^_' }],
+    },
+  },
+  {
     files: ['app-now.js'],
     languageOptions: {
       sourceType: 'script',
@@ -86,7 +112,6 @@ module.exports = [
         store: 'readonly',
         makeSurfaceRegistry: 'readonly',
         formatTime: 'readonly',
-        updateBadgeLabel: 'readonly',
         findResults: 'readonly',
         findResultsHTML: 'readonly',
       },
@@ -230,7 +255,6 @@ module.exports = [
         emptyStateHTML: 'readonly',
         store: 'readonly',
         stackHasUpdate: 'readonly',
-        updatePresetActive: 'readonly',
         STACK_TAB: 'readonly',
         detailHeadHTML: 'readonly',
         rosterNoteHTML: 'readonly',

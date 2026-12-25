@@ -1522,7 +1522,7 @@ test('rosterVersionInnerHTML marks the lead chip when its service has an update'
 });
 
 test('rosterVersionInnerHTML shows the updated service even when it is not the lead', () => {
-  // The badge counts stacks, so the cell steps off the lead to show which service moved.
+  // The chip counts stacks, so the cell steps off the lead to show which service moved.
   const health = {
     services: [
       { name: 'immich-server', image: 'ghcr.io/immich-app/immich-server:v1.135.3' },

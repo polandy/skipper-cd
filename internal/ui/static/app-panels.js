@@ -539,6 +539,9 @@ App.panels = (function () {
       `<span class="hp-head-label">Health</span>` +
       `<span class="hp-head-who">${escapeHtml(stack)}</span>` +
       updMeta +
+      (Object.keys(upd).length
+        ? btnHTML('See updates', { size: 'sm', attrs: ' data-action="see-updates"' })
+        : '') +
       `<span class="hp-head-pill"><span class="hdot"></span>${escapeHtml(status)}</span>` +
       `</div>`;
     const svcs = (h && h.services) || [];

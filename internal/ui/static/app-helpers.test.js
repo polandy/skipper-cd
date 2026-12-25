@@ -1444,20 +1444,6 @@ test('stackHasUpdate is true only for a non-empty update map', () => {
   assert.equal(h.stackHasUpdate(undefined), false);
 });
 
-test('updateBadgeLabel counts stacks and pluralises', () => {
-  assert.equal(h.updateBadgeLabel(1), '1 stack has an update available');
-  assert.equal(h.updateBadgeLabel(4), '4 stacks have an update available');
-});
-
-test('updatePresetActive holds only while updates-only is the whole filter', () => {
-  assert.equal(h.updatePresetActive(true, ''), true);
-  assert.equal(h.updatePresetActive(true, '   '), true);
-  assert.equal(h.updatePresetActive(true, 'immich'), false); // narrowed since
-  assert.equal(h.updatePresetActive(false, ''), false);
-});
-
-const logEntry = (level, msg, attrs) => ({ time: '2026-08-02T14:31:04Z', level, msg, attrs });
-
 test('logKind separates child-process output, the deploy lifecycle and everything else', () => {
   assert.equal(
     logKindOf('INFO', 'Container app-1  Recreated', { cmd: 'docker', stream: 'stdout' }),
@@ -1471,6 +1457,8 @@ test('logKind separates child-process output, the deploy lifecycle and everythin
   assert.equal(logKindOf('INFO', 'web UI enabled', {}), 'plain');
   assert.equal(logKindOf('WARN', 'peer unreachable', { peer: 'argoneon' }), 'plain');
 });
+
+const logEntry = (level, msg, attrs) => ({ time: '2026-08-02T14:31:04Z', level, msg, attrs });
 
 test('a running self-heal counts as deploy and is narrated', () => {
   // The message HealStack logs (internal/deploy/heal.go).

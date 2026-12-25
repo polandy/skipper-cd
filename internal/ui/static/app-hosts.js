@@ -271,7 +271,6 @@ App.hosts = (function () {
     hostHideRows(tbody);
     App.detail.relayout();
     App.deploys.scheduleRefold();
-    App.chrome.renderUpdateBadge();
 
     const staleSel = (S.peersSnap.peers || []).filter(function (p) {
       return isHostSelected(p.name) && (p.stale || !p.reachable);
