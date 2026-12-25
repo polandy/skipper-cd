@@ -943,6 +943,11 @@ export class Skipper {
     return gitAs(this.author, this.projectDirBase, "rev-parse", "HEAD").trim();
   }
 
+  /** originHead is the origin's newest commit: the id the next deploy of a push carries. */
+  originHead(): string {
+    return gitAs(this.author, this.origin, "rev-parse", "HEAD").trim();
+  }
+
   /** sendWebhook posts a correctly signed push payload for ref, returning the status. */
   async sendWebhook(ref: string): Promise<number> {
     const body = JSON.stringify({ ref });

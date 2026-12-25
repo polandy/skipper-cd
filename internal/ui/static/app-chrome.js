@@ -257,21 +257,121 @@ App.chrome = (function () {
     document.getElementById('toast-close').addEventListener('click', hideToast);
   }
 
-  const SEARCH_LABEL_STACKS = 'Search stacks';
-  const SEARCH_LABEL_LOG = 'Search in log';
+  // Find (UI_SPEC.md "Find"): answers from the data already in the browser.
+  const findDialog = document.getElementById('find-dialog');
+  const findInput = document.getElementById('find-input');
+  const findList = document.getElementById('find-results');
+  let findShown = findResults('', [], []);
+  let findHTML = '';
+  let findChosen = false;
 
-  // Always-visible search trigger (T3.11): opens the bar for the active view, in-log search on Logs; hidden on mobile via CSS.
-  function syncStackSearchBtn() {
-    const onLogs = activeView === 'logs';
-    // The Stacks field is always there, so the button only focuses it and has no open state.
-    const onStacks = activeView === 'stacks';
-    const open = !onStacks && (onLogs ? App.logs.logSearchIsOpen() : App.deploys.filterRevealed());
-    stackSearchBtn.classList.toggle('active', open);
-    if (onStacks) stackSearchBtn.removeAttribute('aria-expanded');
-    else stackSearchBtn.setAttribute('aria-expanded', String(open));
-    const label = onLogs ? SEARCH_LABEL_LOG : SEARCH_LABEL_STACKS;
-    stackSearchBtn.title = label;
-    stackSearchBtn.setAttribute('aria-label', label);
+  function findHit(button) {
+    const list = findShown[button.dataset.find === 'deploy' ? 'deploys' : 'stacks'];
+    return list[Number(button.dataset.i)];
+  }
+
+  // What names a result across a rebuild, where its position may have moved.
+  function findKey(button) {
+    const kind = button.dataset.find;
+    if (kind === 'all') return kind;
+    const hit = findHit(button);
+    return [kind, hit.host, hit.entry ? hit.entry.name : hit.stack, hit.commit, hit.ts].join(' ');
+  }
+
+  // Runs on every keystroke and data change while open; unchanged markup is left alone.
+  function refreshFind() {
+    if (!findDialog.open) return;
+    const several = !!(S.peersSnap && S.peersSnap.peers && S.peersSnap.peers.length);
+    const rows = App.roster.modelRows().map(function (r) {
+      return several ? r : { ...r, host: '' }; // a lone host is named nowhere
+    });
+    const q = findInput.value.trim();
+    const held = findList.contains(document.activeElement) ? findKey(document.activeElement) : null;
+    findShown = findResults(q, rows, App.deploys.loadedDeploys());
+    const html = findResultsHTML(findShown, {
+      q,
+      loading: !S.rosterKnown,
+      absolute: S.absoluteTime,
+      multiHost: several,
+      hostTag: App.hosts.hostTag,
+    });
+    if (html === findHTML) return;
+    findHTML = html;
+    findList.innerHTML = html;
+    const buttons = Array.from(findList.querySelectorAll('[data-find]'));
+    buttons.forEach(function (button) {
+      if (button.dataset.find === 'stack')
+        App.panels.populateIcon(button.querySelector('.stack-icon'), findHit(button).entry.name);
+    });
+    if (held === null) return;
+    const again = buttons.find(function (button) {
+      return findKey(button) === held;
+    });
+    (again || findInput).focus();
+  }
+
+  function openFind() {
+    closeOtherSurfaces(findDialog);
+    findInput.value = '';
+    findChosen = false;
+    findDialog.showModal();
+    refreshFind();
+    findInput.focus();
+  }
+
+  function chooseFind(button) {
+    const kind = button.dataset.find;
+    const q = findInput.value.trim();
+    const hit = kind === 'all' ? null : findHit(button);
+    findChosen = true;
+    findDialog.close();
+    if (kind === 'all') App.roster.showMatches(q);
+    else if (kind === 'stack')
+      App.roster.openStack({ stack: hit.entry.name, host: hit.self ? '' : hit.host, tab: '' });
+    else {
+      switchView('deploys');
+      App.deploys.showCommit(hit);
+    }
+  }
+
+  // Arrows walk input and results without wrapping; Enter in the input takes the first.
+  function findKeydown(e) {
+    // The document's Escape and type-to-search handlers must not see keys typed into the dialog.
+    e.stopPropagation();
+    const buttons = Array.from(findList.querySelectorAll('[data-find]'));
+    const at = buttons.indexOf(document.activeElement);
+    const inInput = document.activeElement === findInput;
+    if (e.key === 'ArrowDown' && (inInput || at !== -1)) {
+      e.preventDefault();
+      if (buttons.length) buttons[Math.min(at + 1, buttons.length - 1)].focus();
+    } else if (e.key === 'ArrowUp' && at !== -1) {
+      e.preventDefault();
+      (at === 0 ? findInput : buttons[at - 1]).focus();
+    } else if (e.key === 'Enter' && inInput) {
+      e.preventDefault();
+      if (buttons.length) chooseFind(buttons[0]);
+    }
+  }
+
+  function initFind() {
+    stackSearchBtn.addEventListener('click', openFind);
+    findInput.addEventListener('input', refreshFind);
+    findDialog.addEventListener('keydown', findKeydown);
+    findDialog.addEventListener('click', function (e) {
+      // The content fills the dialog, so a click on the element itself is the backdrop.
+      if (e.target === findDialog) findDialog.close();
+      const button = e.target.closest('[data-find]');
+      if (button) chooseFind(button);
+    });
+    document.getElementById('find-close').addEventListener('click', function () {
+      findDialog.close();
+    });
+    findDialog.addEventListener('close', function () {
+      if (findDialog.open) return; // reopened before this event arrived
+      findList.textContent = '';
+      findHTML = '';
+      if (!findChosen) stackSearchBtn.focus();
+    });
   }
 
   // Follows the OS until a choice is saved; flips dark/light only within the server-configured palette (ui_theme).
@@ -319,7 +419,6 @@ App.chrome = (function () {
     if (activeView === 'now') App.now.render();
     App.roster.syncDeepLink(); // the hash names a Stacks selection only while Stacks is up
     renderUpdateBadge(); // its .active state is view-dependent (Stacks only)
-    syncStackSearchBtn(); // the trigger is view-aware + logs-hidden (T3.11)
   }
 
   // One nav node: in the header from 1000 px, else at the end of body (the header would contain a fixed bar).
@@ -378,7 +477,7 @@ App.chrome = (function () {
   function jumpToStack(targetView, stack, host) {
     switchView(targetView);
     if (targetView === 'stacks') App.roster.clearRosterFilter();
-    else App.deploys.clearDeployFilter(true);
+    else App.deploys.clearDeployFilter();
     const esc = function (s) {
       return window.CSS && CSS.escape ? CSS.escape(s) : s;
     };
@@ -622,17 +721,6 @@ App.chrome = (function () {
       renderAttentionBadge();
     }, 30000);
 
-    stackSearchBtn.addEventListener('click', function () {
-      if (activeView === 'deploys') {
-        if (App.deploys.filterRevealed()) App.deploys.clearDeployFilter(true);
-        else App.deploys.openFilter();
-      } else if (activeView === 'stacks') {
-        App.roster.openFilter();
-      } else if (activeView === 'logs') {
-        App.logs.logSearchToggle();
-      }
-    });
-
     themeToggles.forEach(function (btn) {
       btn.addEventListener('click', function () {
         lightTheme = !lightTheme;
@@ -767,7 +855,7 @@ App.chrome = (function () {
     function activateIncidentPreset() {
       // If its own preset is still the whole filter, a second activation removes it.
       if (activeView === 'deploys' && App.deploys.incidentPresetIsActive(BAD_OUTCOME_STATUSES)) {
-        App.deploys.clearDeployFilter(true);
+        App.deploys.clearDeployFilter();
         return;
       }
       if (activeView !== 'deploys') {
@@ -824,6 +912,7 @@ App.chrome = (function () {
     });
 
     initConfirm();
+    initFind();
     initToast();
 
     registerSurface({
@@ -926,7 +1015,7 @@ App.chrome = (function () {
     trapFocus,
     confirm: confirmAction,
     toast: showToast,
-    syncStackSearchBtn,
+    refreshFind,
     applyView,
     setViewOptions,
     jumpToStack,

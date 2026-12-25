@@ -3673,3 +3673,98 @@ describe('what an update needs', () => {
     );
   });
 });
+
+describe('findResultsHTML', () => {
+  const stack = (name, extra) => ({
+    host: 'alpha',
+    self: true,
+    entry: { name },
+    state: { word: 'healthy', tone: 'ok' },
+    ...extra,
+  });
+  const deploy = {
+    stack: 'web',
+    host: 'alpha',
+    commit: 'abcdef1234567890',
+    status: 'failed',
+    ts: '2026-01-01T00:00:00Z',
+  };
+  const opts = (extra) => ({
+    q: 'w',
+    loading: false,
+    absolute: false,
+    multiHost: false,
+    hostTag: (name) => `<i class="tag">${name}</i>`,
+    ...extra,
+  });
+  const found = (extra) => ({ stacks: [], deploys: [], moreStacks: 0, ...extra });
+  const count = (html, part) => html.split(part).length - 1;
+
+  test('both sections, a button per result', () => {
+    const html = r.findResultsHTML(found({ stacks: [stack('web')], deploys: [deploy] }), opts());
+    assert.match(html, />Stacks<\/h3>/);
+    assert.match(html, />Deploys<\/h3>/);
+    assert.match(html, /data-find="stack" data-i="0"/);
+    assert.match(html, /data-find="deploy" data-i="0"/);
+    assert.match(html, /data-testid="stack-icon"/);
+    assert.match(html, />healthy<\/span>/);
+    assert.match(html, /data-status="failed"/);
+    assert.match(html, />abcdef1<\/span>/);
+    assert.doesNotMatch(html, /abcdef12/);
+    assert.doesNotMatch(html, /class="tag"/);
+    assert.doesNotMatch(html, /data-find="all"/);
+  });
+
+  test('several hosts tag each stack', () => {
+    const html = r.findResultsHTML(found({ stacks: [stack('web')] }), opts({ multiHost: true }));
+    assert.match(html, /<i class="tag">alpha<\/i>/);
+  });
+
+  test('an empty section is left out', () => {
+    const onlyStacks = r.findResultsHTML(found({ stacks: [stack('web')] }), opts());
+    assert.equal(count(onlyStacks, '<section'), 1);
+    assert.doesNotMatch(onlyStacks, /Deploys/);
+    const onlyDeploys = r.findResultsHTML(found({ deploys: [deploy] }), opts());
+    assert.equal(count(onlyDeploys, '<section'), 1);
+    assert.doesNotMatch(onlyDeploys, />Stacks</);
+  });
+
+  test('more stacks end in a button counting all of them', () => {
+    const stacks = Array.from({ length: 8 }, (_, i) => stack(`w${i}`));
+    const html = r.findResultsHTML(found({ stacks, moreStacks: 12 }), opts());
+    assert.match(html, /data-find="all"[^>]*>All 20 matches in Stacks<\/button><\/section>/);
+  });
+
+  test('names and the query are escaped', () => {
+    const html = r.findResultsHTML(
+      found({ stacks: [stack('<img>')], deploys: [{ ...deploy, stack: '<b>' }] }),
+      opts(),
+    );
+    assert.doesNotMatch(html, /<img>|<b>/);
+    assert.match(html, /&lt;img&gt;/);
+    assert.match(html, /&lt;b&gt;/);
+    assert.match(r.findResultsHTML(found(), opts({ q: '<i>' })), /&lt;i&gt;/);
+  });
+
+  const HINT = 'Type a stack name or at least 4 characters of a commit id.';
+
+  test('no query shows the hint, no result names the query', () => {
+    assert.equal(r.findResultsHTML(found(), opts({ q: '' })), r.emptyHTML('none', HINT));
+    assert.equal(
+      r.findResultsHTML(found(), opts({ q: 'zzz' })),
+      r.emptyHTML('none', `Nothing found for “zzz”. ${HINT}`),
+    );
+  });
+
+  test('before the first snapshot the hint says so, but results still show', () => {
+    for (const q of ['', 'zzz']) {
+      assert.equal(
+        r.findResultsHTML(found(), opts({ q, loading: true })),
+        r.emptyHTML('loading', 'Loading the state of your stacks…'),
+      );
+    }
+    const html = r.findResultsHTML(found({ deploys: [deploy] }), opts({ loading: true }));
+    assert.doesNotMatch(html, /Loading/);
+    assert.match(html, /data-find="deploy"/);
+  });
+});
