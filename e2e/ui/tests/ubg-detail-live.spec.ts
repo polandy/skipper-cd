@@ -61,7 +61,7 @@ test.describe('Maske BG: an open detail follows the live state', () => {
     await expect(tab).toBeFocused();
   });
 
-  // UBG4 — a re-render keeps an open container log open under its new button.
+  // UBG4 — a re-render keeps an open container log open in the Logs tab.
   test('UBG4: a live re-render keeps the open container log', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await openStackDetail(page, 'web', 'containers');
@@ -72,7 +72,7 @@ test.describe('Maske BG: an open detail follows the live state', () => {
     await expect(log).toBeVisible();
 
     skipper.setStackHealth('web', degraded);
-    await expect(hp).toHaveAttribute('data-health', 'unhealthy');
+    await expect(panel(page, 'web').locator('[data-testid="stack-verdict"]')).toHaveAttribute('data-state', 'not healthy');
     await expect(log).toBeVisible();
     await expect(panel(page, 'web').locator('[data-testid="clog-panel"]')).toHaveCount(1);
   });
