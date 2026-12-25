@@ -11,7 +11,7 @@
 @font-face{font-family:'JetBrains Mono Fallback Ubuntu';src:local('Ubuntu Mono');font-weight:400 600;size-adjust:120%;ascent-override:85%;descent-override:25%;line-gap-override:0%}
 @font-face{font-family:'JetBrains Mono Fallback DejaVu';src:local('DejaVu Sans Mono');font-weight:400 600;size-adjust:99.6594%;ascent-override:102.3486%;descent-override:30.1025%;line-gap-override:0%}
 @font-face{font-family:'JetBrains Mono Fallback Liberation';src:local('Liberation Mono'),local('Courier New');font-weight:400 600;size-adjust:99.9837%;ascent-override:102.0166%;descent-override:30.0049%;line-gap-override:0%}
-  /* Theme palettes: the server bakes ui_theme into <html data-theme>; the header toggle only flips .light on top. Each block defines the same raw slots; bare :root (Catppuccin dark) is the fallback if data-theme is missing. */
+  /* Theme palettes: the server bakes ui_theme into <html data-theme>; the appearance row in More only flips .light on top. Each block defines the same raw slots; bare :root (Catppuccin dark) is the fallback if data-theme is missing. */
   :root {
     --crust: #11111b; --mantle: #181825; --base: #1e1e2e; --surface0: #313244;
     --overlay1: #8b90a8; --overlay2: #9399b2; --subtext0: #a6adc8; --text: #cdd6f4;
