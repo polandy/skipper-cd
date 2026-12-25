@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.1](https://github.com/polandy/skipper-cd/compare/v0.44.0...v0.44.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** a re-render no longer drops a click on a Hosts drawer row ([#697](https://github.com/polandy/skipper-cd/issues/697)) ([a84a47d](https://github.com/polandy/skipper-cd/commit/a84a47d4b381abb716bddbf7ba92a84fbb88dca8))
+
 ## [0.44.0](https://github.com/polandy/skipper-cd/compare/v0.43.0...v0.44.0) (2026-12-25)
 
 
