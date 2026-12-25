@@ -5,8 +5,8 @@ Date: 2026-07-14
 
 ## Context
 
-The header [deploy indicator](../../../internal/ui/UI_SPEC.md) shows only the
-*active* deploy — the ship glyph plus the currently-deploying stack name. During
+The UI learns of a deploy from the `deploying` events, which name only the
+*active* stack. During
 a multi-stack run there is no signal for what deploys **next**, even though the
 run's order is fixed once it starts.
 
@@ -23,7 +23,7 @@ work of the **active run**.
 ## Decision
 
 Compute the run's deploy set upfront and stream it to the UI as a new SSE state
-snapshot; render it as a look-ahead trail and a read-only panel.
+snapshot; render it on the deploy line and in a read-only panel.
 
 ### An upfront planning pass
 
@@ -55,22 +55,22 @@ there is no second, potentially-disagreeing source for "who is deploying".
 
 ### UI surface
 
-The [deploy indicator](../../../internal/ui/UI_SPEC.md) gains a dimmed trail
-(`→ a · b · +N`, capped) after the active name, collapsing to a compact `+N`
-count chip on mobile. Clicking the indicator opens a read-only **run panel**
+The [deploy line](../../../internal/ui/UI_SPEC.md#status-lines) names the next
+stacks after the active one (`Next: a, b, c and N more`) and stays up while the
+list is not empty. Its **See the run** button opens a read-only **run panel**
 styled like the autosync drawer, listing the active deploy (ship badge) and the
 upcoming stacks in order. Read-only fits skipper-cd's viz-only scope — the panel
 shows the run, it does not trigger or reorder it.
 
 ## Consequences
 
-- The header answers "what's next?" during a run without the operator watching
+- The UI answers "what's next?" during a run without the operator watching
   the table scroll.
 - The extra work is one hashing pass per run, gated on the UI being enabled; the
   deploy path is otherwise untouched, so the invariants around change detection
   and ordering are unaffected.
 - The plan is a look-ahead, not a contract: if a planned stack somehow fails to
   deploy (e.g. a hash error at deploy time that did not occur at plan time), the
-  trail briefly lists a stack that then does not emit a `deploying` event. This
+  line briefly lists a stack that then does not emit a `deploying` event. This
   is transient and self-correcting on the next snapshot, and cannot happen under
   normal operation (identical inputs under the lock).

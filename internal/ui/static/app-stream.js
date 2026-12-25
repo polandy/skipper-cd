@@ -36,8 +36,12 @@ App.stream = (function () {
   // Written once per loss: the banner is a live region and its text holds while it is up.
   function showOfflineBanner() {
     if (!initialStateIsSettled() || !offlineBanner.hidden) return;
-    offlineBannerText.textContent = `No connection to skipper. You see the state of ${clockTime(S.lastStreamAt)}. Trying again every few seconds; actions are off until then.`;
+    const text = `No connection to skipper. You see the state of ${clockTime(S.lastStreamAt)}. Trying again every few seconds; actions are off until then.`;
     offlineBanner.hidden = false;
+    // Filled a task later: a live region announces a change, not what it appears with.
+    setTimeout(function () {
+      if (!offlineBanner.hidden) offlineBannerText.textContent = text;
+    }, 0);
   }
 
   function deployingCells(stack) {
@@ -241,6 +245,7 @@ App.stream = (function () {
       eventsReconnect.reset();
       clearOfflineNotice();
       offlineBanner.hidden = true;
+      offlineBannerText.textContent = '';
       setConnState('connected');
       App.now.render();
     };

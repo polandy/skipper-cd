@@ -331,6 +331,10 @@ test.describe('UAP: the toast over a phone surface', () => {
     await expect(toastText(page)).toHaveText(OFFLINE_TOAST);
     await expectToastOnTop(page);
     await expect(page.getByTestId('autosync-drawer')).toHaveClass(/\bopen\b/);
+    // The lines stay underneath: out of sight while the toast is up over the drawer, back after it.
+    await expect(offlineBanner(page)).toHaveCSS('opacity', '0');
+    await page.locator('#toast-close').click();
+    await expect(offlineBanner(page)).toHaveCSS('opacity', '1');
   });
 
   test('UAP12: a toast lies over the More sheet', async ({ page, skipper }) => {
@@ -370,6 +374,7 @@ test.describe('UAP: offline with a held change', () => {
       await retry.click();
       await expect(toastText(page)).toHaveText(OFFLINE_TOAST);
       await expectToastOnTop(page);
+      await expect(offlineBanner(page)).toHaveCSS('opacity', '0');
     });
   }
 

@@ -1007,6 +1007,9 @@ nothing is faked. Behaviour-only (no snapshot), like Maske E.
 - **UF5 — No deploy, no line.** Asserted after the first Stacks row rendered.
 - **UF6 — One height.** At 1194 and 390 px a very long text leaves the line's
   height as it was and widens nothing.
+- **UF7 — Between two stacks.** A routed stream that sends `upcoming` alone, the
+  moment a real run cannot hold: the line is up and reads
+  `skipper is deploying. Next: db.`
 
 ### 4.8 UI — Maske G: Deploys stack search
 
@@ -2190,8 +2193,16 @@ driven purely by its own retry — the path under test. Flipping the stub back t
 - **UAP9 — Switches offline.** Resume, the global switch and a stack switch only
   show the toast; no POST is recorded.
 - **UAP10 — Both lines.** Offline during a held deploy, on every view at
-  360×800, 390×844 and 1194×834: banner above the line, nothing past the
-  viewport, no sideways scroll.
+  320×640, 360×800, 390×844 and 1194×834: banner above the line, nothing past the
+  viewport, no sideways scroll, and `main`'s bottom padding holds both lines.
+- **UAP11 / UAP12 — Toast over a surface** at 375×667: over the autosync drawer
+  and over More, no sampled point of the toast is covered. The clock is paused,
+  so the toast cannot expire.
+- **UAP13 / UAP14 — Toast over the phone sheet** in Stacks and Activity: the
+  same for the offline answer to **Retry once**.
+- **UAP15–UAP17, UAP19 — Lost behind a dialog.** Retry, Pause all, Resume all
+  and a stack resume, confirmed after the stream dropped: the toast, and no POST.
+- **UAP18 — Waiting change offline.** Switching its stack on opens no dialog.
 
 Each case awaits the notice or the table itself, never a wall-clock delay: the
 notice is rendered on the failure that crosses the threshold, so the assertion
@@ -3243,6 +3254,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UF4** | a running deploy shows the line with the stack and what is next, and See the run opens the panel | `uf-upcoming.spec.ts` |
 | **UF5** | no deploy, no line | `uf-upcoming.spec.ts` |
 | **UF6** | a long text does not change the line's height | `uf-upcoming.spec.ts` |
+| **UF7** | the line stays up while only upcoming stacks are left | `uf-upcoming.spec.ts` |
 | **UG1** | typing lands in the filter, narrows the rows, and Esc leaves the field | `ug-search.spec.ts` |
 | **UG2** | a non-matching query shows the empty note | `ug-search.spec.ts` |
 | **UG4** | a deploy row shows its commit id without being opened | `ug-search.spec.ts` |
@@ -3467,6 +3479,15 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAP8** | a status line moves nothing at 390 px | `uap-stream-offline.spec.ts` |
 | **UAP9** | the autosync switches and Resume do nothing while offline and say so | `uap-stream-offline.spec.ts` |
 | **UAP10** | offline and deploying show both lines, inside the page | `uap-stream-offline.spec.ts` |
+| **UAP11** | the offline toast lies over the open autosync drawer | `uap-stream-offline.spec.ts` |
+| **UAP12** | a toast lies over the More sheet | `uap-stream-offline.spec.ts` |
+| **UAP13** | the offline toast lies over the phone detail sheet in stacks | `uap-stream-offline.spec.ts` |
+| **UAP14** | the offline toast lies over the phone detail sheet in deploys | `uap-stream-offline.spec.ts` |
+| **UAP15** | a retry confirmed after the connection dropped sends nothing | `uap-stream-offline.spec.ts` |
+| **UAP16** | Pause all confirmed after the connection dropped sends nothing | `uap-stream-offline.spec.ts` |
+| **UAP17** | Resume all confirmed after the connection dropped sends nothing | `uap-stream-offline.spec.ts` |
+| **UAP18** | resuming a stack with a waiting change asks nothing while offline | `uap-stream-offline.spec.ts` |
+| **UAP19** | a stack resume confirmed after the connection dropped sends nothing | `uap-stream-offline.spec.ts` |
 | **UAQ1** | the retry's detail pairs the success with its rollback | `uaq-rollback-visibility.spec.ts` |
 | **UAQ2** | status chips narrow the deploy log and Esc clears them | `uaq-rollback-visibility.spec.ts` |
 | **UAQ4** | outcome strip and last-incident line in the detail panel | `uaq-rollback-visibility.spec.ts` |

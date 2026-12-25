@@ -377,6 +377,7 @@ Pulse keyframes keep their names (`breathe` 2s, `hpulse` 1.4s, `spin` 0.8s,
 | header | `--z-header: 100` |
 | phone sheet | `--z-sheet: 250` |
 | notice / banner | `--z-notice: 300` |
+| a showing toast, over drawers and sheets | `--z-toast: 310` |
 
 ### Accessibility floor
 

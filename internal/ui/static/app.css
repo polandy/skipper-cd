@@ -206,7 +206,7 @@
     /* What the notch, status bar and home indicator cover in an installed app; 0 in a browser tab. */
     --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px);
-    --z-row: 1; --z-sticky: 5; --z-pop: 30; --z-drawer: 300; --z-header: 100; --z-sheet: 250; --z-notice: 300;
+    --z-row: 1; --z-sticky: 5; --z-pop: 30; --z-drawer: 300; --z-header: 100; --z-sheet: 250; --z-notice: 300; --z-toast: 310;
     /* == tokens end == */
   }
 
@@ -922,6 +922,9 @@
     pointer-events: none;
   }
   .status-lines > * { pointer-events: auto; }
+  /* A toast answers a tap inside a surface, so it rises over it; the lines, which belong underneath, step out. */
+  .status-lines:has(> .toast:not([hidden])) { z-index: var(--z-toast); }
+  body:has(.drawer.open, .view-options.open) .status-lines:has(> .toast:not([hidden])) > .notice { opacity: 0; pointer-events: none; }
   /* Opaque under the tone's tint: the line lies over the page. */
   .notice[data-place="line"] { background: linear-gradient(var(--nt-dim), var(--nt-dim)), var(--bg-raised); box-shadow: var(--shadow-3); }
   /* One height whatever its text. */
@@ -2670,6 +2673,8 @@
     /* The sheet sits in main, whose stacking context is below the header's. */
     body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open) main,
     body.view-stacks:has(#stacks-view .side-open) main { z-index: var(--z-notice); }
+    body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open) .status-lines:has(> .toast:not([hidden])) > .notice,
+    body.view-stacks:has(#stacks-view .side-open) .status-lines:has(> .toast:not([hidden])) > .notice { opacity: 0; pointer-events: none; }
   }
 
   /* Tablet: Deploys drops When's duration and keeps Change before the status, so the stack NAME stays whole. */
