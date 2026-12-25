@@ -1034,7 +1034,7 @@ stacks:
 
 These settings say where the release notes of an update are found and, optionally, which language model reads them. skipper validates them at startup.
 
-After every [update check](#update-check) skipper keeps one record per available update: what its own rules say and, with `sources` on, the releases between the running and the new version, fetched from the source's host. `GET /api/v1/update-notes/<stack>/<service>` returns a record; this address needs `ui_enabled`. The model is not asked yet.
+After every [update check](#update-check) skipper keeps one record per available update: what its own rules say and, with `sources` on, the releases between the running and the new version, fetched from the source's host. One check makes at most 40 such requests; the services asked longest ago come first, the rest follow with later checks. A host that limits the request rate is left alone for the rest of that check and until the time it names. `GET /api/v1/update-notes/<stack>/<service>` returns a record; this address needs `ui_enabled`. The model is not asked yet.
 
 ```yaml
 update_notes:

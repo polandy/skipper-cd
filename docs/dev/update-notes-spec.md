@@ -112,6 +112,15 @@ With release lists switched off nothing is fetched and steps 2 to 4 are skipped.
   update, else it gets a new record without releases: `not_read`, or with what
   [a kept reading](#kept-across-a-rebuild) gives. Both are fetched by a later
   run.
+- The requests go to the services asked longest ago first, never-asked ones
+  before all, ties by stack and service. The time of the last request
+  (`tried_at` in the state file) stays with the service when its versions
+  change. So no target, however often it fails, keeps another from being asked.
+- A host that answered with a rate limit is not asked again in the same run,
+  and in later runs not before the time it named. This is kept in memory: a
+  restarted skipper asks once again. A skipped target uses none of the 40
+  requests. It keeps its old record of the same update, else it gets the record
+  of the `RateLimitedError` below, or what a kept reading gives.
 - A run that is cancelled stores nothing about the fetch it cut off.
 
 ### The state file
@@ -364,11 +373,11 @@ has the earlier releases and the state of that section instead.
 | Failure | State | `why` |
 |---|---|---|
 | `ErrNotFound` | with rule steps `todo`, else `no_notes` | The release list of `<host>/<owner>/<repo>` was not found. (a page source names the host only) |
-| `RateLimitedError` | `no_notes` | `<host>` asks to wait until `<HH:MM>`. skipper tries again with the next update check. (without a time, "until …" is left out) |
+| `RateLimitedError` | `no_notes` | `<host>` asks to wait until `<HH:MM>`. skipper asks again after that. (without a time: `<host>` asks to wait. skipper tries again with a later update check.) |
 | any other error | `no_notes` | The release notes could not be fetched: `<error>`. |
 
 The last two also apply to an update with rule steps: the steps stay in the
-record, and the fetch is tried again by the next run.
+record, and the fetch is tried again by a later run.
 
 ### The span
 
