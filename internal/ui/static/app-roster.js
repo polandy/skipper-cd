@@ -900,7 +900,7 @@ App.roster = (function () {
       entry: c.entry,
       repoBase: c.peer ? c.peer.base : S.repoWebURL,
       peer: peer ? { host: host, url: peer.url } : null,
-      ctx: { host: name, self: !host, fmt: STATE_FMT, nowMs: Date.now() },
+      ctx: { host: name, fmt: STATE_FMT, nowMs: Date.now() },
       opener: () =>
         testid &&
         document.querySelector(

@@ -848,7 +848,6 @@ test.describe('Maske BC: the difference view', () => {
     });
   });
 
-  // Without a health poll the default tab is settled when the link opens.
   test('UBC37: a link with diff=1 opens no view when nothing differs', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/#stacks/web?diff=1`);
     await expect(panel(page, 'web')).toBeVisible();
@@ -856,6 +855,7 @@ test.describe('Maske BC: the difference view', () => {
     await expect(dialog(page)).toBeHidden();
   });
 
+  // Without a health poll the default tab is settled when the link opens.
   test.describe('a link to the view', () => {
     test.use({ startOptions: { stacks: ['web'] }, rosterPatch: { web: { pending_change: PENDING } } });
 
@@ -871,12 +871,14 @@ test.describe('Maske BC: the difference view', () => {
     });
 
     test('UBC36: a late answer for a closed view is dropped', async ({ page, skipper }) => {
-      // Counts parsed answers one frame later, after the UI's own handlers ran.
+      // Marks a parsed pending answer one frame later, after the UI's own handlers ran.
       await page.addInitScript(() => {
         const json = Reflect.get(Response.prototype, 'json') as () => Promise<unknown>;
         Response.prototype.json = async function (this: Response) {
           const data: unknown = await json.call(this);
-          requestAnimationFrame(() => document.body.setAttribute('data-parsed', '1'));
+          if (this.url.endsWith('/pending')) {
+            requestAnimationFrame(() => document.body.setAttribute('data-parsed', '1'));
+          }
           return data;
         };
       });

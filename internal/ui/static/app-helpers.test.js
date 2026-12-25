@@ -5965,7 +5965,6 @@ test('keptEntry closes an entry whose record is gone', () => {
 describe('differenceModel', () => {
   const ctx = {
     host: 'atlas',
-    self: true,
     fmt: { clock: () => '10:00', ago: (ms) => 'ago ' + ms },
     nowMs: 0,
   };
@@ -6228,8 +6227,8 @@ describe('the deep link of the open difference view', () => {
 });
 
 describe('differences that stay', () => {
-  const ctx = { host: 'atlas', self: true, fmt: { ago: () => '' }, nowMs: 0 };
-  const item = (stays) => ({ service: stays ? 'a' : 'b', kind: 'limits', stays });
+  const ctx = { host: 'atlas', fmt: { ago: () => '' }, nowMs: 0 };
+  const item = (stays, i = 0) => ({ service: 's' + i, kind: 'limits', stays });
   const entry = (...stays) => ({ deviation: { items: stays.map(item) } });
   const pending = { kind: 'paused' };
   const sentence = (e) => h.differenceModel(e, null, ctx).sentence;

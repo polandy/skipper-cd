@@ -464,9 +464,14 @@ const PUT_BACK = Object.freeze({
     both: 'Applying the change also puts back what was changed on the host, but ' + SOME_STAY,
     point: 'It also replaces what was changed on the host; ' + SOME_STAY,
   },
-  all: {
+  one: {
     off: 'a deploy of this stack does not necessarily put it back: it stays until the container is recreated.',
     both: 'Applying the change does not necessarily put back what was changed on the host: it stays until the container is recreated.',
+    point: '',
+  },
+  all: {
+    off: 'a deploy of this stack does not necessarily put them back: they stay until their container is recreated.',
+    both: 'Applying the change does not necessarily put back what was changed on the host: those changes stay until their container is recreated.',
     point: '',
   },
 });
@@ -474,7 +479,9 @@ const PUT_BACK = Object.freeze({
 function putBack(entry) {
   const items = entry.deviation.items;
   const staying = items.filter((i) => i.stays).length;
-  return PUT_BACK[!staying ? 'none' : staying < items.length ? 'some' : 'all'];
+  if (!staying) return PUT_BACK.none;
+  if (staying < items.length) return PUT_BACK.some;
+  return PUT_BACK[staying === 1 ? 'one' : 'all'];
 }
 
 function hostChangePoints(entry) {
@@ -3386,10 +3393,10 @@ function differenceRunning(deviation, fmt, nowMs) {
   };
 }
 
-// The difference view: detail is the pending endpoint's answer or null; ctx is {host, self, fmt, nowMs}.
+// The difference view: detail is the pending endpoint's answer or null; ctx is {host, fmt, nowMs}.
 function differenceModel(entry, detail, ctx) {
   return Object.assign(differenceSentence(entry, ctx.host), {
-    git: entry.pending_change ? differenceGit(entry.pending_change, ctx.self && detail) : null,
+    git: entry.pending_change ? differenceGit(entry.pending_change, detail) : null,
     running: hasDeviation(entry) ? differenceRunning(entry.deviation, ctx.fmt, ctx.nowMs) : null,
   });
 }
