@@ -1,6 +1,6 @@
 # skipper-cd Web UI — Specification
 
-Single-page application served at `/` when `ui_enabled: true`. No external JS dependencies. The app is a set of plain-script `static/app-*.js` files, loaded in the fixed order of the `appScripts` table in `static.go` (which renders the `index.html` tags, the service-worker shell and the routes) and served same-origin by `ScriptHandler` (ADR-0035s); its pure, DOM-free helpers (time/duration formatting, health/level classification, diff-line classing, …) are extracted into `static/app-helpers.js`, loaded first so the app files call them as globals — and exercised in isolation by a `node --test` unit layer (`app-helpers.test.js`, `make ui-unit`) with no build step (ADR-0035). `static/app-state.js` (loaded after the pure layers, before the views) defines the `App` namespace the app's files share instead of a common closure: `App.state` is the store of every SSE snapshot the views read (`rosterSnap`, `healthSnap`, `peersSnap`, `selfHost`, `repoWebURL`, the display mode `absoluteTime`, …) and `App.resolve` the per-host resolvers over it (`healthMapFor`, `repoWebURLFor`, …); the stream dispatcher writes the store, everything else only reads it. The views are cut by this shape — `static/app-chrome.js` (the app chrome: announcements, the surface registry and focus management, header Find dialog, theme, view switching and cross-view jump, the update badge and the tab count, tap-tips, PWA prompt, `App.chrome`; wired first so every view can register its surfaces), `static/app-clog.js` (the container-logs panel, `App.clog`), `static/app-autosync.js` (the autosync control + drawer, `App.autosync`) `static/app-logs.js` (the Logs view, `App.logs`) `static/app-panels.js` (the row detail panels and the affordances that open them — app-link popover, icons — shared by every view, `App.panels`) `static/app-detail.js` (the [detail selection](#expandable-panels): which row of a view has its detail open and on which pane, the shared health/history/hooks panes, `App.detail`) `static/app-hosts.js` (the multi-host surface: peer rows, host chips, Hosts drawer and filter, `App.hosts`; the dispatcher stores a peers snapshot, then calls `App.hosts.applyPeers()`) `static/app-roster.js` (the Stacks view: roster, peer roster rows, row card, stack search, `App.roster`) and `static/app-deploys.js` (the Deploys view: table and rows, skeleton/empty states, run drawer, deploy-event ingest, time/version/filter controls, row-click delegation, `App.deploys`) — and `static/app-stream.js` (loaded last) is the SSE stream: the `/api/events` connection, the dispatcher that applies each state snapshot to the store and the views, the offline notice and the wake-up, `App.stream`; at its bottom sits the bootstrap, the one ordered sequence of `init()` calls that starts the app (each `init()` registers a view's document-level listeners, so the order decides who sees a key first). The pure HTML-string renderers — status badges and chips, commit links and the diff panel's commit header, the roster row cells, the autosync drawer rows, … — live in `static/app-render.js`, loaded right after the helpers and unit-tested the same way (`app-render.test.js`); a renderer that needs app state takes it as a parameter (the repo base URL, the clock) rather than reading a global, which is what lets it run under `node`. The stylesheet lives in `static/app.css`, linked from `index.html`'s `<head>` and served same-origin (`AppCSSHandler`), so `index.html` stays the app-shell markup only (ADR-0035s). Real-time deployment events via SSE (`/api/events`); real-time log lines via SSE (`/api/logs`). The `/api/events` stream also carries `autosync` and `queue` events that drive the autosync controls and the queue drawer live (see [Autosync](#autosync)), and a `health` snapshot that drives the per-stack [Stack health](#stack-health) pill.
+Single-page application served at `/` when `ui_enabled: true`. No external JS dependencies. The app is a set of plain-script `static/app-*.js` files, loaded in the fixed order of the `appScripts` table in `static.go` (which renders the `index.html` tags, the service-worker shell and the routes) and served same-origin by `ScriptHandler` (ADR-0035s); its pure, DOM-free helpers (time/duration formatting, health/level classification, diff-line classing, …) are extracted into `static/app-helpers.js`, loaded first so the app files call them as globals — and exercised in isolation by a `node --test` unit layer (`app-helpers.test.js`, `make ui-unit`) with no build step (ADR-0035). `static/app-state.js` (loaded after the pure layers, before the views) defines the `App` namespace the app's files share instead of a common closure: `App.state` is the store of every SSE snapshot the views read (`rosterSnap`, `healthSnap`, `peersSnap`, `selfHost`, `repoWebURL`, the display mode `absoluteTime`, …) and `App.resolve` the per-host resolvers over it (`healthMapFor`, `repoWebURLFor`, …); the stream dispatcher writes the store, everything else only reads it. The views are cut by this shape — `static/app-chrome.js` (the app chrome: announcements, the surface registry and focus management, header Find dialog, theme, view switching and cross-view jump, the update badge and the tab count, tap-tips, PWA prompt, `App.chrome`; wired first so every view can register its surfaces), `static/app-clog.js` (the container-logs panel, `App.clog`), `static/app-autosync.js` (the autosync control + drawer, `App.autosync`) `static/app-logs.js` (the Logs view, `App.logs`) `static/app-panels.js` (the row detail panels and the affordances that open them — app-link popover, icons — shared by every view, `App.panels`) `static/app-detail.js` (the [detail selection](#expandable-panels): which row of a view has its detail open and on which pane, the shared health/history/hooks panes, `App.detail`) `static/app-hosts.js` (the multi-host surface: peer rows, host chips, Hosts drawer and filter, `App.hosts`; the dispatcher stores a peers snapshot, then calls `App.hosts.applyPeers()`) `static/app-roster.js` (the Stacks view: roster, peer roster rows, row card, stack search, `App.roster`) and `static/app-deploys.js` (the Deploys view: the pushes list, table and rows, skeleton/empty states, run drawer, deploy-event ingest, time/version/filter controls, row-click delegation, `App.deploys`) — and `static/app-stream.js` (loaded last) is the SSE stream: the `/api/events` connection, the dispatcher that applies each state snapshot to the store and the views, the offline notice and the wake-up, `App.stream`; at its bottom sits the bootstrap, the one ordered sequence of `init()` calls that starts the app (each `init()` registers a view's document-level listeners, so the order decides who sees a key first). The pure HTML-string renderers — status badges and chips, commit links and the diff panel's commit header, the roster row cells, the autosync drawer rows, … — live in `static/app-render.js`, loaded right after the helpers and unit-tested the same way (`app-render.test.js`); a renderer that needs app state takes it as a parameter (the repo base URL, the clock) rather than reading a global, which is what lets it run under `node`. The stylesheet lives in `static/app.css`, linked from `index.html`'s `<head>` and served same-origin (`AppCSSHandler`), so `index.html` stays the app-shell markup only (ADR-0035s). Real-time deployment events via SSE (`/api/events`); real-time log lines via SSE (`/api/logs`). The `/api/events` stream also carries `autosync` and `queue` events that drive the autosync controls and the queue drawer live (see [Autosync](#autosync)), and a `health` snapshot that drives the per-stack [Stack health](#stack-health) pill.
 
 ---
 
@@ -106,6 +106,15 @@ The theme picker is **opt-in**: it renders only when `ui_theme_switcher: true`. 
 ---
 
 ## Deploy table
+
+The Activity view shows the same deploys two ways, chosen with the **Show** select
+(`activity-mode`) above the list: [`Pushes`](#activity-pushes), the default, and
+`Single deploys`, one row per stack and deploy, which the rest of this section
+describes. The choice is stored in the browser (`activityMode`; any other value
+counts as `pushes`). The select shows on every Activity state, the skeleton and the
+empty placeholder included. Every switch is stored, also the two the app makes
+itself: a tap on a [push entry](#activity-pushes) and a
+[jump from Now](#cross-view-stack-jump) both switch to `Single deploys`.
 
 4-column grid (`minmax(0,1.25fr) 120px minmax(0,1fr) minmax(0,0.9fr)`): **Stack · Result · Change · When** — the Stacks table ([Stacks view](#stacks-view)) shares its row frame, so the two views read as one look. The columns live in the `--row-cols` variable on `#deploy-table` (the roster sets its own on `#stacks-view`) so the header and the rows stay in lockstep; the [tablet layout](#responsive--tablet--1000-px) narrows the tracks (When drops its duration). Like a roster row, a deploy row carries **no controls**: a click anywhere on it opens its [detail panel](#expandable-panels), where the actions (Logs, Show in Stacks) live.
 
@@ -231,7 +240,7 @@ The [stack detail panel](#stack-detail-panel)'s **History** tab holds a per-stac
 
 A deploy's [detail](#expandable-panels) carries **Show in Stacks** (`data-testid="jump-btn"`) in its head: it switches to the [Stacks view](#stacks-view) and lands on that same stack there. The Stacks detail has no jump the other way; its [History](#deploy-history) tab holds each deploy's output and diff. The rows themselves carry no controls. The reserved pseudo-stacks (`_nixos`, `_config`, `_project_dir` — `isPseudoStack`) have **no** jump (they are not in the Stacks roster, so there is nowhere to land) and **no** [container logs](#container-logs) (they are not compose projects).
 
-Landing behaviour is direction-dependent: a jump to **Stacks** lands on *the* roster row (inventory, one row per stack); a jump to **Activity** (from a [Now](#now-view) entry) lands on the stack's *newest* row, since the deploy table is a log. A jump lands on the row of the same host as where it started, never on a same-named stack of another host, and it lifts a [host filter](#multi-host-federated-ui) only when that hides the landing row. The landing row scrolls into view (`scrollIntoView({block:'center'})`) and flashes an accent tint + left bar for ~1.8s (`.jump-target`, `@media (prefers-reduced-motion: reduce)` skips the animation but keeps the tint) — a temporary highlight, not a persisted state like `health-open`/`audit-open`. A peers refresh that rebuilds the peer rows keeps a running flash on the new row. The button always renders; when the target view has no row for that stack (e.g. jumping to a stack that has never deployed), the jump degrades to a plain view switch with nothing to land on.
+Landing behaviour is direction-dependent: a jump to **Stacks** lands on *the* roster row (inventory, one row per stack); a jump to **Activity** (from a [Now](#now-view) entry) switches to `Single deploys` and lands on the stack's *newest* row, since the deploy table is a log. A jump lands on the row of the same host as where it started, never on a same-named stack of another host, and it lifts a [host filter](#multi-host-federated-ui) only when that hides the landing row. The landing row scrolls into view (`scrollIntoView({block:'center'})`) and flashes an accent tint + left bar for ~1.8s (`.jump-target`, `@media (prefers-reduced-motion: reduce)` skips the animation but keeps the tint) — a temporary highlight, not a persisted state like `health-open`/`audit-open`. A peers refresh that rebuilds the peer rows keeps a running flash on the new row. The button always renders; when the target view has no row for that stack (e.g. jumping to a stack that has never deployed), the jump degrades to a plain view switch with nothing to land on.
 
 The jump also **clears the target view's own [search filter](#deploys-filter)** before landing: a leftover query from before the jump could otherwise leave the landing row `.filtered-out` (hidden), switched to but invisible with no indication why.
 
@@ -357,13 +366,21 @@ Every persisted preference goes through the `store` helper (`app-helpers.js`: `g
 A **type-to-search** filter over the deploy rows by stack name or commit id (placeholder `Search stack or commit id`, accessible name `Filter deploys by stack or commit id`), reusing the [Autosync drawer](#autosync)'s filter styling (magnifier + input + `×` clear). The field (`data-testid="deploy-filter"`) is always shown above the table. **Type-to-search**: any printable key while the Activity view is active (with at least one row rendered) focuses it and seeds the first character (this is why the old single-key `i` icon-refresh hotkey was removed — see [Stack icons](#stack-icons)). [Find](#find) fills it when a deploy result is opened.
 
 - **Narrow screens** — up to 400 px the placeholder is set one size smaller and the empty field gives up the room reserved for the count and `×`, so the placeholder is not cut off. With an answer chip other than `All` chosen the count takes that room and the placeholder is not shown.
+- **Pushes** — in [`Pushes`](#activity-pushes) the search matches the stack name of
+  any item of an entry, or by the same commit rule its head or any item's commit;
+  the count is `shown/total` entries.
 - **Matching** — case-insensitive substring on the stack name, or, for a query of at least 4 characters that are all hex digits, a prefix of the row's commit id. A shorter or non-hex query matches names only. The commit is the newest one of the deploy's change, carried on the event (`commit`; a peer record's `commit_sha`), so no detail has to be opened; a row without one (a self-heal, or a deploy with no base commit to compare against, such as the first run) matches by name only. Below 700 px the rows do not print the commit id, but the search still matches it. Only the loaded rows are searched; the server is not asked. Non-matching rows are hidden (`filtered-out`), and a detail panel trailing a hidden row is hidden with it. A small `shown/total` count sits in the field; an all-hidden result shows the [filtered empty state](#empty-and-loading-states) (`data-testid="deploy-filter-empty"`): with `All` chosen it names the query and offers **Clear filters**, with another [answer chip](#answer-filter) it reads `Nothing in this filter` and offers **Show all**.
 - **Live rows** — the filter re-applies as new deploy events arrive, so a freshly deploying stack obeys the active query.
 - **Dismissing** — `Esc` clears a non-empty field and selects the `All` chip (first press), then leaves the field (second press); nothing is hidden. The query is purely client-side — no request, no persistence.
 
 ### Answer filter
 
-The deploy table is an event log, so a bad outcome sinks below every later event. The [filter bar](#deploys-filter) therefore carries, under the input, the **answer chips** (`data-testid="answer-chips"`): `All` · `Problems` · `Waiting` · `Live` · `Self-heal` · `Removed` · `Nothing to deploy`, one choice, each with the count of rows under it (`answerChipsHTML`, the Stacks view's chip idiom: a radio group with one tab stop, arrow keys move the choice). `statusChips(status)` maps a row's status to its chips:
+The deploy table is an event log, so a bad outcome sinks below every later event. The [filter bar](#deploys-filter) therefore carries, under the input, the **answer chips** (`data-testid="answer-chips"`): `All` · `Problems` · `Waiting` · `Live` · `Self-heal` · `Removed` · `Nothing to deploy`, one choice, each with the count of rows under it (`answerChipsHTML`, the Stacks view's chip idiom: a radio group with one tab stop, arrow keys move the choice). In [`Pushes`](#activity-pushes) the chips count and
+filter entries by their answer (`answerChips`); the counts cover the entries of the
+selected hosts, whatever the query hides. Switching the [mode](#deploy-table) keeps
+the chosen chip unless its count in the other mode is zero, then `All` is chosen.
+
+In `Single deploys`, `statusChips(status)` maps a row's status to its chips:
 
 | Chip | Row status |
 |---|---|
@@ -374,7 +391,7 @@ The deploy table is an event log, so a bad outcome sinks below every later event
 | `Removed` | `removed` |
 | `Nothing to deploy` | `skipped` |
 
-`All` counts every row, a status outside the table included. `skipped` and `held` are never rows, so `Nothing to deploy` is always hidden. A chip with count 0 is hidden unless it is `All` or the chosen one. A screen reader hears a chip as "`<label>`, `<n>` entries". The counts cover all rows, whatever the query or the host filter hides.
+`All` counts every row, a status outside the table included. `skipped` and `held` are never rows, so `Nothing to deploy` is hidden there. A chip with count 0 is hidden unless it is `All` or the chosen one. A screen reader hears a chip as "`<label>`, `<n>` entries". The counts cover all rows, whatever the query or the host filter hides.
 
 - **Combining** — chip and name query narrow independently; a row shows only when it passes both. The `shown/total` count covers the combined result.
 - **Without match** — with a chip other than `All` and no row to show (also when its last row has left), the note reads `Nothing in this filter` and **Show all** selects `All` and clears the search.
@@ -547,11 +564,35 @@ this is on screen. States, wording and copy text:
 
 ### Activity: pushes
 
-Pure functions for an Activity view that lists pushes; apart from the chip row
-(`answerChipsHTML`, used by the [answer filter](#answer-filter)) nothing calls
-them yet, so no push entry is on screen. Answers, chips, entry layout and wording:
-`docs/dev/ui-design-concept.md`, "Pushes and answers". The layout (56 px, the two
-lines, the ellipsis) has no style rule yet; it comes with the view.
+In the `Pushes` mode of the [Activity view](#deploy-table) the line `One entry per
+push, newest first.` heads a list of one entry per push, each with one answer to
+"is it live?". Answers, chips, entry layout and wording:
+`docs/dev/ui-design-concept.md`, "Pushes and answers".
+
+- **Feeds.** This host's deploy events and each selected peer's deploys, merged by
+  time, with [day separators](#day-separators-and-folding). The [host
+  selection](#multi-host-federated-ui) filters this host too. The page keeps the
+  events it received by id (`storePushEvent`): a superseding event removes the one
+  it replaces, `held` is not kept, of `skipped` only the first per head, and beyond
+  500 events the oldest go.
+- **Queue.** Until the first `queue` snapshot, and for a peer, a waiting item is
+  kept whether or not the queue lists it.
+- **Live.** The list follows deploy, queue, health and peers updates, rebuilt once
+  per microtask and only while it is shown: a running push reads `Deploying` and
+  changes its answer in place, a health change turns `Live` into `Deployed, not
+  healthy` and back. An unchanged entry is not replaced, and a focused one keeps
+  the focus (found by `data-push`; if it left the list, the chosen chip takes it).
+- **Tap.** A push switches to `Single deploys` with the chip `All` and an empty
+  search, unfolds a [fold](#day-separators-and-folding) over the row of its first
+  stack, scrolls to it and flashes it. A push that changed nothing has no rows and
+  is not a button. A self-heal opens that stack in the [Stacks view](#stacks-view).
+  A removal switches to Stacks and, when this host's stack still runs, unfolds and
+  scrolls to [Running, but not in Git](#orphans).
+- **Search and chips.** See [Deploys filter](#deploys-filter) and
+  [Answer filter](#answer-filter).
+- **States.** With no entry: [`No push yet`](#empty-and-loading-states). Under a
+  list with entries: `skipper keeps a limited number of recent deploys here. Older
+  outcomes are in each stack’s History.`
 
 - `app-helpers.js`: `pushesFrom(events, host, waiting)` returns entries
   `{id, host, run, head, at, items, kind}`, newest first. `id` is
@@ -569,13 +610,16 @@ lines, the ellipsis) has no style rule yet; it comes with the view.
     `skipped` events, so such an entry is gone after a reload.
   - A waiting item is dropped when a newer change of its stack overtakes it or
     the stack left the queue (`waiting` null: queue not known, kept).
-- `pushEventFromRecord(rec)` shapes an audit record for `pushesFrom`. A peer sends
+- `pushEventFromRecord(rec, fallbackId)` shapes an audit record for `pushesFrom`
+  (the fallback id for a record that carries none). A peer sends
   only terminal outcomes, so its push never reads Deploying or Not live yet.
 - `newestDeploys(events)`, `pushAnswer(entry, healthByStack, newestByStack)`,
-  `answerChips(answer)`, and the tables `PUSH_ANSWER`, `PUSH_CHIPS`, `PUSH_KIND`.
+  `answerChips(answer)`, `answerChipCounts(answers)`,
+  `keptAnswerChip(chip, counts)`, `pushMatchesQuery(entry, q)`, and the tables `PUSH_ANSWER`, `PUSH_CHIPS`, `PUSH_KIND`.
 - `app-render.js`: `pushEntryHTML(entry, answer, opts)`
   (`data-testid="push-entry"`, `data-push`, `data-answer`) and
-  `answerChipsHTML(counts, active)`.
+  `answerChipsHTML(counts, active)`. An entry's stack names wrap onto further
+  lines; none is cut off.
 
 ### Updates filter
 
@@ -773,7 +817,7 @@ Besides `deploy` events, the stream carries named **state snapshots** — `autos
 
 ### Empty and loading states
 
-One component, `emptyHTML(kind, text, sub, action)` (`app-render.js`; the words live in `EMPTY_STATES` in `app-helpers.js`): `<div class="empty" data-kind="none|filtered|loading">` with a sans main line (`.empty-main`), an optional muted sub-line saying where content comes from (`.empty-sub`) and, in the filtered kind, a link button (`data-empty-action`): **Clear filters**, **Show all** in Deploys under an [answer chip](#answer-filter), **Show all stacks** in the [Stacks view](#stacks-view), or **Show everything** in the [Logs view](#quick-filters). Only a quoted filter value is set in mono (`.empty-q`). A main line ends in a full stop, except the heading-like `The list is empty` and `Nothing in this filter`. The Stacks view and the Autosync drawer's stack list say `The list is empty` / `Every stack skipper finds in your deploy repo appears here, on every host, healthy or not.`; before the first `stacks` snapshot the Stacks view says `Loading the state of your stacks…`. The loading kind shows a spinner and its line ends in `…` ("Loading history…", "Awaiting log output…"); a loading state never reads as an empty one. The filtered line of a Deploys search with the `All` chip is built by `filterEmptyText`: "Nothing matches “zzz”."; under another chip it is `EMPTY_STATES.deploysNoMatch`. The Stacks one is built by `rosterNoMatch`: "No stack matches.". The Logs pane is the exception: its line is the fixed `EMPTY_STATES.logNoMatch`, "No line matches.", as its chips and search field already show the filter. Where it appears: Deploys (page placeholder, filter), Stacks (set, filter), the Autosync drawer (queue, stack list), the history and containers panels, the Logs pane, the Run panel ("Nothing deploying."). The static slots in `index.html` carry the same markup as `emptyHTML` (a unit test compares them).
+One component, `emptyHTML(kind, text, sub, action)` (`app-render.js`; the words live in `EMPTY_STATES` in `app-helpers.js`): `<div class="empty" data-kind="none|filtered|loading">` with a sans main line (`.empty-main`), an optional muted sub-line saying where content comes from (`.empty-sub`) and, in the filtered kind, a link button (`data-empty-action`): **Clear filters**, **Show all** in Deploys under an [answer chip](#answer-filter), **Show all stacks** in the [Stacks view](#stacks-view), or **Show everything** in the [Logs view](#quick-filters). Only a quoted filter value is set in mono (`.empty-q`). A main line ends in a full stop, except the heading-like `The list is empty`, `Nothing in this filter` and `No push yet`. Activity's [`Pushes`](#activity-pushes) list without an entry reads `No push yet` / `Every push to the deploy repo appears here with one answer: is it live?`, on the page placeholder before any deploy and in the list's place otherwise; a filter without match reads `Nothing in this filter` with **Show all** there too, which also clears the search. Loading shows the skeleton in both modes. The Stacks view and the Autosync drawer's stack list say `The list is empty` / `Every stack skipper finds in your deploy repo appears here, on every host, healthy or not.`; before the first `stacks` snapshot the Stacks view says `Loading the state of your stacks…`. The loading kind shows a spinner and its line ends in `…` ("Loading history…", "Awaiting log output…"); a loading state never reads as an empty one. The filtered line of a Deploys search with the `All` chip is built by `filterEmptyText`: "Nothing matches “zzz”."; under another chip it is `EMPTY_STATES.deploysNoMatch`. The Stacks one is built by `rosterNoMatch`: "No stack matches.". The Logs pane is the exception: its line is the fixed `EMPTY_STATES.logNoMatch`, "No line matches.", as its chips and search field already show the filter. Where it appears: Deploys (page placeholder, filter), Stacks (set, filter), the Autosync drawer (queue, stack list), the history and containers panels, the Logs pane, the Run panel ("Nothing deploying."). The static slots in `index.html` carry the same markup as `emptyHTML` (a unit test compares them).
 
 ### Buttons
 
@@ -1195,6 +1239,10 @@ assert on.
 | `diff-panel` | Diff panel | In the deploy detail's Changes tab, or under a log line |
 | `deploy-output` | The deploy detail's Output tab | The error text; `.clamped` beyond 6 lines |
 | `heal-drift` | The deploy detail's Drift tab | One `li` per drifted service |
+| `activity-mode` | The **Show** select of Activity | `pushes` or `deploys` |
+| `push-list` | The list of push entries | Shown in the `Pushes` mode |
+| `push-entry` | One push | `data-push` = entry id, `data-answer`; a `div` for a push that changed nothing |
+| `push-empty` | Empty state of the pushes list | `No push yet` or `Nothing in this filter` |
 | `deploy-filter-wrap` | The filter bar container | Always shown on Activity |
 | `deploy-filter` | Deploys filter input | Always shown; typing on the view lands in it |
 | `deploy-filter-clear` | Deploys filter clear (`×`) button | Shown only when the field is non-empty |

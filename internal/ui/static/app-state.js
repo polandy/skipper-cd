@@ -8,6 +8,7 @@ window.App = {
     autosyncVersion: null, // version of the applied snapshot
     queueSnap: { count: 0, pending: [] }, // GET /api/queue shape
     queueByStack: {}, // stack name -> pending item
+    queueKnown: false, // the first queue snapshot arrived
 
     // Stacks that deploy after the current one, in deploy order.
     upcomingSnap: [],

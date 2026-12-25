@@ -196,6 +196,10 @@ binary):
 - **Start view.** A fresh browser opens on Now, so the fixture seeds
   `localStorage.activeView` with the option `startView` (default `deploys`),
   only when the key is missing; `startView: null` seeds nothing.
+- **Activity mode.** Activity opens on Pushes, so the fixture seeds
+  `localStorage.activityMode` with the option `activityMode` (default `deploys`,
+  the list of rows), only when the key is missing; `activityMode: null` seeds
+  nothing.
 - **Failure attachments.** A failed test attaches the instance's stdout/stderr
   (`skipper-output`) *and* the UI's own diagnostics (`ui-notes`, read from
   `window.__uiNotes`). Both are collected **after** the test finishes, never
@@ -3015,6 +3019,30 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
 
   Then review the changed PNGs before committing.
 
+### 4.67 UI — Maske BN: Activity lists pushes
+
+`ubn-pushes.spec.ts` sets `activityMode: 'pushes'`. Behaviour-only (no snapshot). The store, search and chip rules are unit-tested in `app-helpers.test.js`.
+
+- **UBN1 — One push, one entry.** Two stacks changed by one webhook make one new entry naming both and the head, answered `Live`, under the line `One entry per push, newest first.`, with the limit note below.
+- **UBN2 — A failed stack.** A failing `up` makes the push `Not live`.
+- **UBN3 — A running push.** While `up` is held the entry reads `Deploying`; released it reads `Live`.
+- **UBN4 — Problems.** The chip counts the failed push and leaves it alone.
+- **UBN5 — Phones.** An entry with five stacks: at 320, 360, 390 and 1194 px nothing scrolls sideways and nothing passes the viewport.
+- **UBN6 — Filter without match.** `Nothing in this filter`; **Show all** clears the search and selects `All`.
+- **UBN7 — Tap on a push.** `Single deploys` is chosen, chip `All`, empty search, the row of the first stack flashes.
+- **UBN8 — A waiting push.** A paused stack's push reads `Not live yet`; resumed, the same focused entry reads `Live`.
+- **UBN9 — The mode is stored.** `Single deploys` survives a reload.
+- **UBN10 — Health.** An unhealthy stack turns its push to `Deployed, not healthy` and back.
+- **UBN11 — No push.** With no stack the page reads `No push yet` and its sub line; `Single deploys` reads `No deploys yet.`.
+- **UBN12 — Search by head.** The head's 7 characters leave that push, counted `1/2`.
+- **UBN13 — Nothing to deploy.** A push that changes no stack is no button; its chip resets to `All` in `Single deploys`.
+- **UBN14 — Folded row.** A tap on an older push unfolds the fold over its row.
+- **UBN15 — Jump from Now.** A failed phase on Now lands on its row in `Single deploys`.
+- **UBN16 — Removal.** A removal's entry leads to Stacks with the folded orphan group unfolded and in view.
+- **UBN17 — Self-heal.** A heal's entry opens that stack.
+- **UBN18 — Two hosts.** A peer's push is listed with its host tag, leaves with the host selection (as this host's does) and leads to its row.
+- **UBN19 — Focus leaves with its entry.** A focused entry that drops out of the chosen chip hands the focus to the chip.
+
 ### 4.57 UI — Maske BD: day separators and the fold of routine deploys
 
 The Deploys list stays flat; a day separator opens each local day and three or
@@ -3974,6 +4002,25 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBM15** | keys typed in the sheet change neither the chip nor the search text | `ubm-filter-sheet.spec.ts` |
 | **UBM16** | at 744x1133 the sheet spans the width at the bottom edge | `ubm-filter-sheet.spec.ts` |
 | **UBM17** | crossing 1000 px keeps the focus and moves the tab stop | `ubm-filter-sheet.spec.ts` |
+| **UBN1** | one push to two stacks is one entry reading Live | `ubn-pushes.spec.ts` |
+| **UBN2** | a failed stack makes the push Not live | `ubn-pushes.spec.ts` |
+| **UBN3** | a running push reads Deploying and settles | `ubn-pushes.spec.ts` |
+| **UBN4** | Problems leaves the failed push and counts it | `ubn-pushes.spec.ts` |
+| **UBN5** | an entry with five stacks fits | `ubn-pushes.spec.ts` |
+| **UBN6** | a filter without match offers Show all | `ubn-pushes.spec.ts` |
+| **UBN7** | a tap on a push shows its deploys | `ubn-pushes.spec.ts` |
+| **UBN8** | a resumed stack turns its push to Live | `ubn-pushes.spec.ts` |
+| **UBN9** | the mode survives a reload | `ubn-pushes.spec.ts` |
+| **UBN10** | an unhealthy stack turns its push | `ubn-pushes.spec.ts` |
+| **UBN11** | no push: the empty state | `ubn-pushes.spec.ts` |
+| **UBN12** | the search finds a push by its head | `ubn-pushes.spec.ts` |
+| **UBN13** | a push that changes no stack is not a button | `ubn-pushes.spec.ts` |
+| **UBN14** | a tap unfolds the fold that hides the row | `ubn-pushes.spec.ts` |
+| **UBN15** | a Now failure lands on its row | `ubn-pushes.spec.ts` |
+| **UBN16** | a removal leads to the group of what still runs | `ubn-pushes.spec.ts` |
+| **UBN17** | a tap on a heal opens that stack | `ubn-pushes.spec.ts` |
+| **UBN18** | a peer’s push is listed, filtered and tapped | `ubn-pushes.spec.ts` |
+| **UBN19** | a focused entry leaving the chip hands it the focus | `ubn-pushes.spec.ts` |
 
 ### 6.3 Known gaps
 
