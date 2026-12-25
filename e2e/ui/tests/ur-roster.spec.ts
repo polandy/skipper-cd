@@ -270,7 +270,7 @@ test.describe('state chips with one unhealthy stack', () => {
     skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy', Image: 'nginx:1.27' }]);
     await expect(version).toContainText('1.27');
     // Held, not marked: a mark would itself make the cell differ from a fresh render.
-    const chipNode = (await version.locator('.tag-delta').elementHandle())!;
+    const chipNode = await version.locator('.tag-delta').elementHandle();
 
     skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'unhealthy' }]);
     await expect(row(page, 'web')).toHaveAttribute('data-health', 'unhealthy');

@@ -792,7 +792,12 @@ App.roster = (function () {
       if (verCell)
         replaceIfChanged(
           verCell,
-          rosterVersionInnerHTML(row.dataset.stack, h, stackUpdatesFor(row.dataset.stack, ''), true),
+          rosterVersionInnerHTML(
+            row.dataset.stack,
+            h,
+            stackUpdatesFor(row.dataset.stack, ''),
+            true,
+          ),
         );
       patchLastDeployBadge(row);
       // No re-sort, so a row never jumps out from under an open panel.
