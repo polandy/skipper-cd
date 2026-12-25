@@ -912,19 +912,13 @@ test.describe('UB28: back to the end', () => {
 });
 
 test.describe('UB29: the end survives a layout change', () => {
-  test('a search and a quick filter keep a reader at the end there', async ({ page, skipper }) => {
+  test('a search keeps a reader at the end there', async ({ page, skipper }) => {
     await openScrollingLogs(page, skipper);
 
     await page.locator('[data-testid="log-search"]').click();
     await page.locator('[data-testid="log-filter"]').fill('no such line');
     await expect(page.locator('#log-filter-count')).toHaveText('0 hits');
     await page.locator('[data-testid="log-search"]').click();
-    await expect(allLines(page).last()).toBeInViewport();
-
-    // No errors: the pane empties, then fills again.
-    await page.locator('[data-testid="log-sev-ERROR"]').click();
-    await expect(page.locator('[data-testid="log-show-all"]')).toBeVisible();
-    await page.locator('[data-testid="log-sev-ALL"]').click();
     await expect(allLines(page).last()).toBeInViewport();
   });
 
@@ -944,5 +938,73 @@ test.describe('UB29: the end survives a layout change', () => {
 
     await page.locator('[data-testid="log-sev-ALL"]').click();
     expect(await scrollTop(page)).toBe(0);
+  });
+
+  test('a filter that empties the pane hides the pill', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+    await scrollToTop(page);
+    expect(await skipper.sendWebhook('refs/heads/parked')).toBe(200);
+    await expect(newPill(page)).toBeVisible();
+
+    await page.locator('[data-testid="log-sev-ERROR"]').click();
+    await expect(page.locator('[data-testid="log-show-all"]')).toBeVisible();
+    await expect(newPill(page)).toBeHidden();
+  });
+});
+
+test.describe('UB30: a resized window', () => {
+  const line = (page: Page, ref: string) =>
+    allLines(page).filter({ hasText: `refs/heads/${ref}` });
+
+  test('a reader at the end stays there', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+
+    // Shorter only, then a phone and its rotation, which re-wraps the lines.
+    for (const size of [
+      { width: 1280, height: 400 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size);
+      await expect(allLines(page).last()).toBeInViewport();
+    }
+    expect(await skipper.sendWebhook('refs/heads/resized')).toBe(200);
+    await expect(line(page, 'resized')).toBeInViewport();
+    await expect(newPill(page)).toBeHidden();
+  });
+
+  test('a reader further up stays put', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+    await scrollToTop(page);
+
+    await page.setViewportSize({ width: 1280, height: 400 });
+    expect(await skipper.sendWebhook('refs/heads/parked')).toBe(200);
+    await expect(newPill(page)).toHaveText('↓ 1 new line');
+    expect(await scrollTop(page)).toBe(0);
+  });
+});
+
+test.describe('UB31: wrap at the end', () => {
+  test('turning wrap on keeps a reader at the end there', async ({ page, skipper }) => {
+    // Line breaks in an attribute show only with wrap on.
+    const body = Array.from({ length: 60 }, (_, i) => {
+      const entry = { id: i + 1, time: new Date(i * 1000).toISOString(), level: 'INFO' };
+      const attrs = { output: 'one\ntwo\nthree' };
+      return `id: ${i + 1}\nevent: log\ndata: ${JSON.stringify({ ...entry, msg: `line ${i + 1}`, attrs })}\n\n`;
+    }).join('');
+    // The long retry keeps the ended stream from replaying within the test.
+    await page.route('**/api/logs', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: `retry: 3600000\n\n${body}` }),
+    );
+    await page.goto(`${skipper.baseURL}/`);
+    await openLogsView(page);
+    await expect(allLines(page).last()).toContainText('line 60');
+    await expect(allLines(page).last()).toBeInViewport();
+    const height = () => page.locator('#log-pane').evaluate((p) => p.scrollHeight);
+    const unwrapped = await height();
+
+    await page.locator('[data-testid="log-wrap"]').click();
+    expect(await height()).toBeGreaterThan(unwrapped + 100);
+    await expect(allLines(page).last()).toBeInViewport();
   });
 });
