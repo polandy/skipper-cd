@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -61,5 +62,32 @@ func TestRollback_UsesTheTargetsOfEnvLinksGitDoesNotHold(t *testing.T) {
 		if !slices.Contains(upEnvs[1], want) {
 			t.Errorf("restoring up lacks %s (targets %s, %s)", want, envTarget, varsTarget)
 		}
+	}
+}
+
+func TestRollback_LooksForTheOverrideInADirectoryGitDoesNotHold(t *testing.T) {
+	f := newOverrideFixture(t)
+	hostDir := t.TempDir()
+	target := filepath.Join(hostDir, "docker-compose.override.yml")
+	writeFile(t, target, oldOverride)
+	f.cr.listUnheld = map[string]error{"old-sha": unheldTarget(hostDir)}
+	f.checkedOut(t, "docker-compose.override.yml", newOverride)
+
+	f.rollBack(t)
+
+	if len(f.files) != 2 || f.files[1] != target {
+		t.Fatalf("-f files = %q, want the restored compose file and %s", f.files, target)
+	}
+}
+
+func TestNetworksAt_ReadsTheTargetOfALinkGitDoesNotHold(t *testing.T) {
+	f := newOverrideFixture(t)
+	f.linkOut(t, "docker-compose.yml", composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
+	run := stackRun{composePath: filepath.Join(f.stackDir, "docker-compose.yml")}
+
+	got, err := f.d.networksAt(context.Background(), run, "old-sha")
+
+	if err != nil || len(got["default"]) != 1 {
+		t.Fatalf("networks = %v, err = %v, want the target's default network", got, err)
 	}
 }

@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/command"
+	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/deploy"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -488,5 +490,121 @@ func TestIntegration_FileAtCommitReportsAnUnknownCommit(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "git ls-tree") {
 		t.Errorf("err = %v, want git's failure to list an unknown commit", err)
+	}
+}
+
+// upRecorder stands in for docker: it records what every up applies and fails the one numbered failUp.
+type upRecorder struct {
+	ups     [][]string // per up, the contents of its -f files
+	failUp  int
+	failure error
+}
+
+func (u *upRecorder) Run(_ context.Context, _ string, _ []string, _ string, args ...string) error {
+	if !slices.Contains(args, "up") {
+		return nil
+	}
+	var applied []string
+	for i, arg := range args {
+		if arg == "-f" {
+			content, err := os.ReadFile(args[i+1])
+			if err != nil {
+				return err
+			}
+			applied = append(applied, string(content))
+		}
+	}
+	u.ups = append(u.ups, applied)
+	if len(u.ups) == u.failUp {
+		return u.failure
+	}
+	return nil
+}
+
+func TestIntegration_RollbackBehindALinkedStackDirectoryAppliesTheBaseOverride(t *testing.T) {
+	requireGit(t)
+	const (
+		oldCompose  = "services:\n  app:\n    image: nginx:1.25\n"
+		newCompose  = "services:\n  app:\n    image: nginx:1.26\n"
+		oldOverride = "services:\n  app:\n    labels: [v=1]\n"
+		newOverride = "services:\n  app:\n    labels: [v=2]\n"
+	)
+	for name, tc := range map[string]struct {
+		base string // the override at the base commit, "" for none
+		want []string
+	}{
+		"changed by the failed version": {base: oldOverride, want: []string{oldCompose, oldOverride}},
+		"added by the failed version":   {want: []string{oldCompose}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := makeOriginRepo(t)
+			shared := filepath.Join(repo, "shared", "app")
+			stacks := filepath.Join(repo, "stacks")
+			for _, dir := range []string{shared, stacks} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink("../shared/app", filepath.Join(stacks, "app")); err != nil {
+				t.Fatal(err)
+			}
+			commit := func(compose, override string) {
+				writeFile(t, filepath.Join(shared, "docker-compose.yml"), compose)
+				if override != "" {
+					writeFile(t, filepath.Join(shared, "docker-compose.override.yml"), override)
+				}
+				runGit(t, repo, "add", ".")
+				runGit(t, repo, "commit", "-m", "change")
+			}
+			docker := &upRecorder{failUp: 2, failure: errors.New("new version broke")}
+			d := deploy.New(deploy.Config{Runner: docker, CommitReader: NewRepoReader(repo, time.Minute, nil), RepoDir: repo, StateDir: t.TempDir()})
+			cfg := &config.Config{StacksBaseDir: stacks, Stacks: []config.Stack{{Name: "app"}}}
+
+			commit(oldCompose, tc.base)
+			d.DeployAllStacks(context.Background(), cfg)
+			commit(newCompose, newOverride)
+			d.DeployAllStacks(context.Background(), cfg)
+
+			if len(docker.ups) != 3 {
+				t.Fatalf("ups = %q, want the first deploy, the failed one and the restoring one", docker.ups)
+			}
+			if got := docker.ups[2]; !slices.Equal(got, tc.want) {
+				t.Errorf("rollback applied %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIntegration_FilesAtCommitFollowsLinkedDirectories(t *testing.T) {
+	requireGit(t)
+	host := t.TempDir()
+	repo, base := symlinkRepo(t, "/etc/skipper/host.yml")
+	for link, target := range map[string]string{"stack/hostdir": host, "stack/dirloop": "dirloop"} {
+		if err := os.Symlink(target, filepath.Join(repo, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGit(t, repo, "add", "stack")
+	runGit(t, repo, "commit", "-m", "link directories")
+	r := NewRepoReader(repo, time.Minute, nil)
+
+	through := []string{filepath.Join(repo, "stack/dir/override.yml"), filepath.Join(repo, "stack/dir/later.yml")}
+	got, err := r.FilesAtCommit(context.Background(), base, through)
+	if err != nil || !slices.Equal(got, through[:1]) {
+		t.Errorf("at the base commit = %q, %v, want %q", got, err, through[:1])
+	}
+	got, err = r.FilesAtCommit(context.Background(), "HEAD", through)
+	if err != nil || !slices.Equal(got, through) {
+		t.Errorf("at HEAD = %q, %v, want %q", got, err, through)
+	}
+
+	_, err = r.FilesAtCommit(context.Background(), "HEAD", []string{filepath.Join(repo, "stack/hostdir/override.yml")})
+	var unheld interface{ UnheldTarget() string }
+	if !errors.As(err, &unheld) || unheld.UnheldTarget() != host {
+		t.Errorf("err = %v, want the unheld directory %s", err, host)
+	}
+	_, err = r.FilesAtCommit(context.Background(), "HEAD", []string{filepath.Join(repo, "stack/dirloop/override.yml")})
+	if err == nil || !strings.Contains(err.Error(), "too many levels of symbolic links") {
+		t.Errorf("err = %v, want the link loop", err)
 	}
 }
