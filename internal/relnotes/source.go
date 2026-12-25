@@ -28,13 +28,22 @@ type Source struct {
 }
 
 const (
-	hostGitHub  = "github.com"
-	hostGitLab  = "gitlab.com"
-	ghcrPrefix  = "ghcr.io/"
-	giteaPrefix = "gitea+"
+	hostGitHub    = "github.com"
+	githubAPIHost = "api.github.com"
+	hostGitLab    = "gitlab.com"
+	ghcrPrefix    = "ghcr.io/"
+	giteaPrefix   = "gitea+"
 	// versionPlaceholder stands for the version in a page address.
 	versionPlaceholder = "{version}"
 )
+
+// APIHost is the host that the requests for s go to.
+func (s Source) APIHost() string {
+	if s.Kind == KindGitHub {
+		return githubAPIHost
+	}
+	return s.Host
+}
 
 // kindByHost names the forges a label may point to.
 var kindByHost = map[string]Kind{

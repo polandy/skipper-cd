@@ -33,7 +33,7 @@ type Doer interface {
 }
 
 const (
-	githubAPI  = "https://api.github.com"
+	githubAPI  = "https://" + githubAPIHost
 	userAgent  = "skipper-cd"
 	acceptJSON = "application/json"
 	maxPages   = 3
