@@ -2682,6 +2682,17 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBC25 — Resume asks.** With a change waiting for `web`, Resume opens the
   `Resume web?` dialog; Cancel leaves it paused with the focus back on the
   button, confirming resumes it.
+- **UBC26 — Jump leaves no entry.** At 390 px **Show in Deploys** closes the
+  stack page with its history entry; **Show in Stacks** from a deploy page opens
+  a stack page that one browser Back closes.
+- **UBC27 — Modal page.** At 390 px the column is an `aria-modal` dialog and
+  Shift+Tab and Tab stay in it; at 1280 px it is neither.
+- **UBC28 — The log stays.** An open container log stays through Pause and
+  through a queue change that re-renders the panel.
+- **UBC29 — Resume keeps its focus.** The head re-renders while the `Resume
+  web?` dialog is open; Cancel focuses the new button.
+- **UBC30 — Focus across a rebuild.** A `stacks` snapshot rebuilds the list and
+  the panel; the focus stays on Pause.
 - **UBC18 — Beside the list.** At 1440 px the panel sits right of the row with
   **Close** and no Back; editing the hash in place still swaps the open stack.
 - **UBC19 — Pause in the head.** Pause shows the paused toast with Undo; the
@@ -3597,6 +3608,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC23** | at 320 px the head fits and Back is reachable | `ubc-stack-detail.spec.ts` |
 | **UBC24** | a peer’s stack shows the notice and no Pause | `ubc-stack-detail.spec.ts` |
 | **UBC25** | Resume in the head asks when a change waits | `ubc-stack-detail.spec.ts` |
+| **UBC26** | Show in the other view leaves no history entry behind | `ubc-stack-detail.spec.ts` |
+| **UBC27** | the page is modal and Tab stays in it | `ubc-stack-detail.spec.ts` |
+| **UBC28** | an open log stays through Pause and a queue change | `ubc-stack-detail.spec.ts` |
+| **UBC29** | Cancel returns to Resume after the head re-rendered | `ubc-stack-detail.spec.ts` |
+| **UBC30** | a list rebuild keeps the focus on the head action | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
