@@ -41,9 +41,10 @@ Every open log offers the same controls:
   ([UI_SPEC, Container logs](../../internal/ui/UI_SPEC.md#container-logs)).
 - **Backlog selector** — 50 / 200 / 1000 (default 200, hard cap 1000).
 
-The existing "Logs" view (skipper's own process logs) gains the same
-fullscreen + search + line-wrap; it already has auto-scroll and oldest-first.
-One control set across all log surfaces.
+The existing "Logs" view (skipper's own process logs) has the same fullscreen,
+search and line-wrap, oldest first. It has no auto-scroll switch: it follows the
+newest line while the reader is at the end
+([UI_SPEC, Auto-scroll and arriving lines](../../internal/ui/UI_SPEC.md#auto-scroll-and-arriving-lines)).
 
 ## HTTP surface (only when `ui_enabled: true`)
 

@@ -345,7 +345,6 @@ App.stream = (function () {
   App.now.init();
   stream.init();
   logs.renderLogQuickChips(); // paint the persisted filter before the first lines land
-  logs.applyFollow();
   roster.followDeepLink();
   chrome.applyView();
   stream.connect();

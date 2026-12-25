@@ -92,7 +92,7 @@ test.describe('Maske AR: the Logs view fits the display', () => {
       await openLogsView(page);
 
       await expect(logView(page).locator('.clog-head')).toHaveCount(0);
-      for (const id of ['logs-live', 'log-wrap', 'follow-logs', 'log-fs']) {
+      for (const id of ['logs-live', 'log-wrap', 'log-fs']) {
         await expect(quickBar(page).locator(`[data-testid="${id}"]`)).toBeVisible();
       }
       await expect(quickBar(page).locator('[data-testid="log-search"]')).toBeVisible();
