@@ -1606,6 +1606,7 @@ function retryingStory(c, state, fmt) {
       ? NOTHING_RUNS
       : 'Until then the old version keeps running.',
     'Nothing yet. If the third try fails, the change is held.',
+    RETRY_ACTION,
   );
 }
 
@@ -2785,134 +2786,6 @@ function verdictLine(kind, tone, head, text, sub, action) {
   return { kind, tone, head, text, sub: sub || '', action: action || null };
 }
 
-function stackVerdict(entry, health, updates) {
-  if (entry.disabled) {
-    return [
-      verdictLine(
-        'parked',
-        'muted',
-        'Parked.',
-        'disabled: true in the host config — skipper neither watches nor deploys this stack.',
-      ),
-    ];
-  }
-  const lines = [];
-  const outcome = entry.held ? heldVerdict(entry.held) : outcomeVerdict(entry);
-  if (outcome) lines.push(outcome);
-  const services = ((health && health.services) || []).filter(function (s) {
-    return s && s.name;
-  });
-  const byClass = function (cls) {
-    return services.filter(function (s) {
-      return healthClass(s) === cls && !(cls === HEALTH.STOPPED && s.on_demand);
-    });
-  };
-  byClass(HEALTH.UNHEALTHY).forEach(function (s) {
-    lines.push(
-      verdictLine(
-        'unhealthy',
-        'danger',
-        s.name + ' is unhealthy.',
-        'Its container reports ' +
-          (s.health === HEALTH.UNHEALTHY ? 'a failing healthcheck' : s.state) +
-          '.',
-        '',
-        { kind: 'logs', service: s.name },
-      ),
-    );
-  });
-  const stopped = byClass(HEALTH.STOPPED);
-  if (stopped.length) {
-    lines.push(verdictLine('stopped', 'muted', 'Stopped:', serviceNames(stopped) + '.'));
-  }
-  const starting = byClass(HEALTH.STARTING);
-  if (starting.length) {
-    lines.push(verdictLine('starting', 'muted', 'Starting:', serviceNames(starting) + '.'));
-  }
-  const updated = Object.keys(updates || {}).sort();
-  if (updated.length) {
-    lines.push(
-      verdictLine('update', 'warn', 'Update available', 'for ' + updated.join(', ') + '.'),
-    );
-  }
-  if (!lines.length) lines.push(settledVerdict(entry, byClass(HEALTH.HEALTHY).length));
-  return lines;
-}
-
-function serviceNames(services) {
-  return services
-    .map(function (s) {
-      return s.name;
-    })
-    .sort()
-    .join(', ');
-}
-
-// ADR-0062/0064.
-function heldVerdict(held) {
-  const commit = held.commit ? 'Commit ' + shortSHA(held.commit) : 'The change';
-  const retry = { kind: 'retry' };
-  if (held.retry_at) {
-    const tries = held.attempts === 1 ? '1 attempt' : held.attempts + ' attempts';
-    return verdictLine(
-      'backoff',
-      'warn',
-      commit + ' failed before it started',
-      '(' + tries + ' so far).',
-      'Next attempt ' + fullTime(held.retry_at) + '; if it keeps failing, it is held.',
-      retry,
-    );
-  }
-  let tone = 'danger';
-  let text;
-  if (held.attempts) {
-    text = 'failed ' + held.attempts + ' times before it started and is held.';
-  } else if (held.status === STATUS.ROLLED_BACK) {
-    tone = 'rollback';
-    text = 'failed and was rolled back; the previous version is running.';
-  } else if (held.status === STATUS.ROLLED_BACK_UNHEALTHY) {
-    text = 'failed and was rolled back, but the restored version is unhealthy too.';
-  } else {
-    text = 'failed after it started and was not rolled back.';
-  }
-  return verdictLine('held', tone, commit, text, HELD_RELEASE, retry);
-}
-
-function outcomeVerdict(entry) {
-  const status = entry.last_status;
-  if (!status) {
-    return verdictLine('never', 'muted', 'Never deployed.', 'The next sync deploys it.');
-  }
-  if (AUDIT_BAD_STATUSES.indexOf(status) === -1) return null;
-  const commit = entry.last_commit ? ' at ' + shortSHA(entry.last_commit) : '';
-  const text = {
-    failed: 'The last deploy' + commit + ' failed.',
-    rolled_back: 'The last deploy' + commit + ' failed and was rolled back.',
-    rolled_back_unhealthy:
-      'The last deploy' + commit + ' was rolled back, but the restored version is unhealthy.',
-    heal_exhausted: 'Self-heal gave up: the containers kept drifting.',
-  }[status];
-  return verdictLine('failed', status === STATUS.ROLLED_BACK ? 'rollback' : 'danger', '', text);
-}
-
-function settledVerdict(entry, healthy) {
-  const since =
-    UNCHANGED_SINCE + (entry.last_commit ? shortSHA(entry.last_commit) : 'the last deploy') + '.';
-  if (entry.last_status === STATUS.HEALED) {
-    return verdictLine(
-      'healed',
-      'ok',
-      'Self-healed.',
-      'skipper brought drifted containers back to the deployed version.',
-      since,
-    );
-  }
-  let head = 'Last deploy succeeded.';
-  if (healthy === 1) head = 'Its service is healthy.';
-  else if (healthy) head = 'All ' + healthy + ' services healthy.';
-  return verdictLine('ok', 'ok', head, '', since);
-}
-
 const DEPLOY_TAB = Object.freeze({
   changes: 'changes',
   drift: 'drift',
@@ -3807,7 +3680,6 @@ if (typeof module !== 'undefined' && module.exports) {
     detailTabClick,
     STACK_TAB,
     stackDefaultTab,
-    stackVerdict,
     DEPLOY_TAB,
     deployFailure,
     deployRowCause,

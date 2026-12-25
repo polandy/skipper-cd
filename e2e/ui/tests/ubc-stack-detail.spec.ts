@@ -498,7 +498,7 @@ test.describe('Maske BC: a peer stack', () => {
     await page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="cache"]').click();
 
     const p = page.locator('[data-testid="detail-panel"].peer-panel[data-host="host-b"][data-stack="cache"]');
-    await expect(p.locator('[data-testid="stack-verdict"]')).toContainText('held');
+    await expect(verdict(p)).toHaveAttribute('data-state', 'rolled back');
     await expect(p.locator('[data-testid="retry-btn"]')).toHaveCount(0);
     await expect(p.locator('[data-testid="jump-btn"]')).toHaveCount(0);
     await expect(p.locator('[data-testid="detail-close"]')).toBeVisible();
@@ -509,7 +509,7 @@ test.describe('Maske BC: a peer stack', () => {
   test('UBC14: a peer link opens once the peer row arrives', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/#stacks/host-b/cache`);
     const p = page.locator('[data-testid="detail-panel"].peer-panel[data-host="host-b"][data-stack="cache"]');
-    await expect(p.locator('[data-testid="stack-verdict"]')).toContainText('held');
+    await expect(verdict(p)).toHaveAttribute('data-state', 'rolled back');
     await expect(page).toHaveURL(`${skipper.baseURL}/#stacks/host-b/cache`);
   });
 });
@@ -602,7 +602,7 @@ test.describe('Maske BC: the verdict and the facts', () => {
       await expect(verdict(api)).toHaveAttribute('data-state', 'healthy');
       const size = async (p: Locator) => {
         const b = (await gitRunning(p).boundingBox())!;
-        return { width: b.width, height: b.height };
+        return { width: Math.round(b.width), height: Math.round(b.height) };
       };
       const healthy = await size(api);
 

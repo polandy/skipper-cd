@@ -71,12 +71,19 @@ App.roster = (function () {
     return host ? hostTag(host) : '';
   }
 
+  // An unchanged node stays, so a poll drops no click on a cell.
+  function patchCell(cell, html) {
+    const fresh = cell.cloneNode(false);
+    fresh.innerHTML = html;
+    detail.patchInPlace(cell, fresh);
+  }
+
   // Rewrites the state word, count and second line in place; a row never moves.
   function patchRowState(row, entry, host) {
     const s = rowState(entry, host);
-    row.querySelector('.roster-state').innerHTML = rosterStateCellHTML(s.summary);
-    row.querySelector('.roster-health').innerHTML = rosterHealthHTML(s.health);
-    row.querySelector('.roster-note').innerHTML = rosterNoteHTML(entry, s.summary, s.sentence);
+    patchCell(row.querySelector('.roster-state'), rosterStateCellHTML(s.summary));
+    patchCell(row.querySelector('.roster-health'), rosterHealthHTML(s.health));
+    patchCell(row.querySelector('.roster-note'), rosterNoteHTML(entry, s.summary, s.sentence));
   }
 
   function ownRows() {
@@ -98,6 +105,14 @@ App.roster = (function () {
       });
       if (entry) patchRowState(row, entry, '');
     });
+    refreshOpenDetail();
+  }
+
+  // The verdict follows what the rows follow: autosync, queue, upcoming and deploy events.
+  function refreshOpenDetail(stack) {
+    detail.refresh(stack);
+    App.clog.reattach();
+    App.stream.applyRunPhase();
   }
 
   // Unchanged polls rebuild no peer row, so its ages are patched on the clock tick.
@@ -826,6 +841,7 @@ App.roster = (function () {
     }
     if (!entry) return null;
     return {
+      input: stateInput(entry, host),
       stack: stack,
       host: host,
       entry: entry,
@@ -903,14 +919,27 @@ App.roster = (function () {
     panel.querySelector('.dp-pane').appendChild(body || paneBody(c, tab));
   }
 
+  function lostHost(c) {
+    if (!c.input.hostLost) return null;
+    const p = S.peersSnap.peers.find(function (x) {
+      return x.name === c.host;
+    });
+    return { host: c.host, seenMs: Date.parse(p.last_seen) };
+  }
+
   function fillPanel(panel, c, tabs, tab, body) {
+    const state = stackState(c.input, STATE_FMT);
     panel.innerHTML =
       '<div class="dp-head"></div>' +
-      verdictHTML(stackVerdict(c.entry, c.health, c.updates), c.stack, {
-        canRetry: !c.peer,
-        logHost: c.host,
+      stackVerdictHTML({
+        stack: c.stack,
+        state: state,
+        story: stackStory(c.input, state, STATE_FMT),
+        pending: c.input.pending,
+        peer: !!c.peer,
+        lost: lostHost(c),
       }) +
-      stackFactsHTML(c.entry, c.health, c.updates, {
+      stackFactsHTML(c.entry, c.health, gitRunningFact(c.input, state), {
         repoBase: c.peer ? c.peer.base : S.repoWebURL,
         nowMs: Date.now(),
       }) +
@@ -926,6 +955,11 @@ App.roster = (function () {
       c.updates,
       appLinksMapFor(c.host)[c.stack] || [],
       tab,
+      c.input.pending,
+      c.input.autosyncOn,
+      c.input.deploying,
+      c.input.upcoming,
+      c.input.hostLost,
     ]);
   }
 
@@ -1270,7 +1304,7 @@ App.roster = (function () {
       const health = liveHealthStatusFor(name, '');
       cell.innerHTML = rosterStatusHTML(entry, App.deploys.isDeploying(name), health);
     }
-    App.stream.applyRunPhase();
+    refreshOpenDetail(name);
     refreshFilter();
   }
 
@@ -1319,7 +1353,17 @@ App.roster = (function () {
       App.clog.openHookLog(hookLog, hookLog.dataset.hookLog);
       return;
     }
-    // Retry a held change (ADR-0062), the held verdict's action.
+    const resume = e.target.closest('[data-verdict-action="resume"]');
+    if (resume) {
+      App.autosync.askResumeStack(resume.dataset.stack, resume);
+      return;
+    }
+    const logs = e.target.closest('[data-verdict-action="logs"]');
+    if (logs) {
+      App.clog.toggle(logs);
+      return;
+    }
+    // Retry a held change (ADR-0062), the verdict's action.
     const retryB = e.target.closest('[data-retry-stack]');
     if (retryB) {
       askRetry(retryB);

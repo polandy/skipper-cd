@@ -2272,15 +2272,16 @@ describe('stackVerdictHTML', () => {
       ...extra,
     });
   };
-  const headings = (html) =>
-    [...html.matchAll(/<div class="eyebrow">([^<]*)</g)].map((m) => m[1]);
-  const buttons = (html) =>
-    [...html.matchAll(/<span class="btn-lbl">([^<]*)</g)].map((m) => m[1]);
+  const headings = (html) => [...html.matchAll(/<div class="eyebrow">([^<]*)</g)].map((m) => m[1]);
+  const buttons = (html) => [...html.matchAll(/<span class="btn-lbl">([^<]*)</g)].map((m) => m[1]);
   const held = { status: 'rolled_back', commit: 'a'.repeat(40) };
 
   test('a healthy stack is one sentence without headings or button', () => {
     const html = render(base);
-    assert.match(html, /class="dp-verdict" data-testid="stack-verdict" data-state="healthy" data-tone="ok"/);
+    assert.match(
+      html,
+      /class="dp-verdict" data-testid="stack-verdict" data-state="healthy" data-tone="ok"/,
+    );
     assert.match(html, /<div class="dp-v" data-tone="ok">/);
     assert.match(html, /data-testid="stack-state">healthy</);
     assert.match(html, /Healthy\. It runs what Git asks for\./);
@@ -2306,7 +2307,10 @@ describe('stackVerdictHTML', () => {
   test('a paused stack offers Resume, with an ellipsis when a change waits', () => {
     const idle = render(base, { autosyncOn: false });
     assert.deepEqual(buttons(idle), ['Resume']);
-    assert.match(idle, /data-verdict-action="resume" data-stack="web" data-testid="verdict-resume"/);
+    assert.match(
+      idle,
+      /data-verdict-action="resume" data-stack="web" data-testid="verdict-resume"/,
+    );
     const waiting = render(base, { autosyncOn: false, pending: { since: '1970-01-01T00:00:00Z' } });
     assert.deepEqual(buttons(waiting), ['Resume…']);
     assert.doesNotMatch(idle, /retry-msg/);
@@ -2343,13 +2347,24 @@ describe('stackVerdictHTML', () => {
 
   test('a lost host says so above the verdict, with the time when it is known', () => {
     const seen = new Date(2026, 7, 5, 9, 7).getTime();
-    const html = render(base, { hostLost: true }, { peer: true, lost: { host: 'host-b', seenMs: seen } });
+    const html = render(
+      base,
+      { hostLost: true },
+      { peer: true, lost: { host: 'host-b', seenMs: seen } },
+    );
     assert.match(
       html,
       /data-testid="stack-lost"[\s\S]*host-b is not reachable\. This is what it reported last, at 09:07\. It may have changed since\.[\s\S]*data-testid="stack-verdict"/,
     );
-    const never = render(base, { hostLost: true }, { peer: true, lost: { host: 'host-b', seenMs: NaN } });
-    assert.match(never, /host-b is not reachable\. This is what it reported last\. It may have changed since\./);
+    const never = render(
+      base,
+      { hostLost: true },
+      { peer: true, lost: { host: 'host-b', seenMs: NaN } },
+    );
+    assert.match(
+      never,
+      /host-b is not reachable\. This is what it reported last\. It may have changed since\./,
+    );
   });
 
   test('text from the repo and a peer is escaped', () => {
