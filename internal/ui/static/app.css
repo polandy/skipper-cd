@@ -2266,7 +2266,7 @@
   #log-pane .log-stack:hover { background: var(--accent-dim); }
   #log-pane .log-stack:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-  /* Shown only while auto-scroll is off, so a reader of history is told what arrived instead of being yanked to the tail. */
+  /* Shown only while the reader is further up, so they are told what arrived instead of being yanked to the end. */
   .clog-newpill {
     position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: var(--z-row);
     font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;

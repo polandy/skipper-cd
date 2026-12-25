@@ -912,22 +912,19 @@ test.describe('UB28: back to the end', () => {
 });
 
 test.describe('UB29: the end survives a layout change', () => {
-  // A phone, where wrapping makes the pane much taller.
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test('wrap and search keep a reader at the end there', async ({ page, skipper }) => {
+  test('a search and a quick filter keep a reader at the end there', async ({ page, skipper }) => {
     await openScrollingLogs(page, skipper);
-    const height = () => page.locator('#log-pane').evaluate((p) => p.scrollHeight);
-    const unwrapped = await height();
-
-    await page.locator('[data-testid="log-wrap"]').click();
-    expect(await height()).toBeGreaterThan(unwrapped + 100);
-    await expect(allLines(page).last()).toBeInViewport();
 
     await page.locator('[data-testid="log-search"]').click();
     await page.locator('[data-testid="log-filter"]').fill('no such line');
     await expect(page.locator('#log-filter-count')).toHaveText('0 hits');
     await page.locator('[data-testid="log-search"]').click();
+    await expect(allLines(page).last()).toBeInViewport();
+
+    // No errors: the pane empties, then fills again.
+    await page.locator('[data-testid="log-sev-ERROR"]').click();
+    await expect(page.locator('[data-testid="log-show-all"]')).toBeVisible();
+    await page.locator('[data-testid="log-sev-ALL"]').click();
     await expect(allLines(page).last()).toBeInViewport();
   });
 

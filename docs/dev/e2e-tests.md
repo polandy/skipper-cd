@@ -34,8 +34,7 @@ asserting **behaviour + visual snapshots**.
 > stack-free, event-free instance), **UD5** (header version label from
 > `/api/version`), **UB1** (deploys↔logs view toggle + persistence), **UB2**
 > (log lines + INFO/WARN/ERROR level badges), **UB3** (sort toggle
-> newest↔oldest + persistence), **UB4** (follow toggle autoscroll +
-> persistence), **UB5** (stack-prefix on deploy lines + `[docker]`
+> newest↔oldest + persistence), **UB5** (stack-prefix on deploy lines + `[docker]`
 > cmd-prefix on captured child output), **UB6** (diff pill on `deploy
 > complete` lines expanding the diff panel below the line), and **UB7** (log
 > stream recovers from a fatal error via the page's own backoff retry) passing, plus **UC1**
@@ -274,7 +273,7 @@ these, never on text/CSS. Minimum set:
   `stack-icon`, and a `time-cell`/`duration-cell` marker for snapshot masking.
 - Logs: `logs-panel`, `logs-live`, `logs-stat`, `log-line` (+ `data-level`),
   `level-badge`, `stack-prefix`, `cmd-prefix`, `diff-pill`, `log-search`,
-  `log-wrap`, `follow-logs`, `log-fs`.
+  `log-wrap`, `log-fs`.
 - Autosync: `autosync-btn`, `pending-pill`, `autosync-drawer`, `global-switch`,
   `stack-switch` (+ `data-stack`), `queue-item` (+ `wait-cell` for masking).
 - Chrome: `view-toggle`, `more-btn`, `view-options` (the More popover, +
@@ -588,13 +587,6 @@ UI suite reuses.
   webhook adds a WARN. DEBUG is out of scope — the default slog handler filters
   below INFO and skipper has no log-level toggle, so it can never reach the ring.
   (No snapshot — real log output is nondeterministic; see §5.)
-- **UB4 — Follow toggle.** Following (the default) pins the pane to the newest
-  edge when a fresh line streams in; unfollowing leaves the scroll position
-  alone. Driven against the real backend: the ring is filled so the pane
-  overflows, then live lines (pushes to other branches, each with its own ref so
-  they do not fold) are streamed and the pane
-  is asserted to snap to `scrollTop 0` only while following. Persists
-  (`localStorage followLogs`).
 - **UB5 — Prefixes.** A structured deploy line with a `stack` attr renders the
   accent `stack-prefix` next to its level badge; a child-process line
   (`cmd`+`stream`) renders the muted `cmd-prefix` and no level badge. Both come
@@ -654,8 +646,8 @@ UI suite reuses.
   is wholly in view, the document does not scroll sideways and no element of the
   Logs view ends past the viewport (only an inline diff scrolls, in its block).
 - **UB15 — Live arrivals into a fold.** With the `Problems` chip on, a repeat folds
-  across the hidden info line and the grown row moves behind it; with follow off,
-  the new-lines pill counts folded arrivals.
+  across the hidden info line and the grown row moves behind it; scrolled to the
+  top, the new-lines pill counts folded arrivals.
 - **UB16 — Diff panel across a re-render.** An open diff panel survives a filter
   change, and `Retry` on a failed diff load still opens it after one.
 - **UB17 — Loading older lines.** With a stubbed stream of 600 lines, scrolling
@@ -677,6 +669,18 @@ UI suite reuses.
   `Show everything` button is wholly in view and nothing scrolls sideways.
 - **UB24 — An empty buffer.** With an empty stream, a filter and a search keep
   the loading state and never show `No line matches.`.
+- **UB25 — No follow switch.** The filter row's tools are search, wrap and full
+  screen, nothing else.
+- **UB26 — At the end, the log follows.** With an overflowing pane, a deploy's
+  newest line is in view and no new-lines pill shows. (UB4, the follow switch, is
+  retired.)
+- **UB27 — Further up, the view stays.** Scrolled to the top, a deploy's lines
+  are counted in the pill and `scrollTop` does not change.
+- **UB28 — Back to the end.** The pill jumps to the end and following resumes;
+  scrolling to the end by hand hides the pill.
+- **UB29 — The end survives a layout change.** A reader at the end stays there
+  through a search and a quick filter; leaving full screen starts at the end; a
+  filter change further up does not move the view.
 
 ### 4.4 UI — Maske C: Autosync-Drawer
 
@@ -2250,7 +2254,7 @@ same report reshaped ([UI_SPEC](../../internal/ui/UI_SPEC.md#log-view)):
 - **UAR2 — Phone (390x844).** The same guarantee where the chrome row wraps,
   with the header's Find and the panel's own `log-search` tool both shown.
 - **UAR3 — One chrome row.** The panel has no `clog-head`; the live pill and the
-  wrap/auto-scroll/fullscreen tools sit in the filter row, and pausing from
+  wrap/fullscreen tools sit in the filter row, and pausing from
   there still reports paused in the footer. `log-search` is among the tools.
 - **UAR4 — Fullscreen covers the header.** With fullscreen on, the element
   painted at the top-centre of the viewport is the panel (not the header), its
@@ -3143,7 +3147,6 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UA14** | deploy row detail by keyboard | `ua-deploys.spec.ts` |
 | **UB1** | view toggle | `ub-logs.spec.ts` |
 | **UB2** | log lines + level badges | `ub-logs.spec.ts` |
-| **UB4** | follow toggle | `ub-logs.spec.ts` |
 | **UB5** | log-line prefixes | `ub-logs.spec.ts` |
 | **UB6** | diff pill in logs | `ub-logs.spec.ts` |
 | **UB7** | log stream reconnects after a fatal error and resumes live lines | `ub-logs.spec.ts` |
@@ -3164,6 +3167,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UB22** | an old warning stays behind a burst of routine lines | `ub-logs.spec.ts` |
 | **UB23** | the empty log result fits phone and tablet | `ub-logs.spec.ts` |
 | **UB24** | an empty log buffer keeps the loading state | `ub-logs.spec.ts` |
+| **UB25** | there is no follow switch | `ub-logs.spec.ts` |
+| **UB26** | a live log at the end follows new lines | `ub-logs.spec.ts` |
+| **UB27** | scrolled up, new lines do not move the view and the pill counts them | `ub-logs.spec.ts` |
+| **UB28** | the pill jumps to the end and following resumes | `ub-logs.spec.ts` |
+| **UB29** | the end survives search, filters and leaving full screen | `ub-logs.spec.ts` |
 | **UC1** | header state | `uc-autosync.spec.ts` |
 | **UC2** | pending pill | `uc-autosync.spec.ts` |
 | **UC3** | drawer open/close | `uc-autosync.spec.ts` |

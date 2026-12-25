@@ -1,4 +1,4 @@
-// app-logs.js — the Logs view (skipper log stream, bounded buffer with sliding window, quick filters, "N new lines" pill, follow mode, inline search/wrap/fullscreen), attached as App.logs (ADR-0035).
+// app-logs.js — the Logs view (skipper log stream, bounded buffer with sliding window, quick filters, "N new lines" pill, inline search/wrap/fullscreen), attached as App.logs (ADR-0035).
 // The stream connects lazily on first activation and stays open; the connection indicator stays bound to /api/events.
 // Loads before the stream: App.chrome, App.panels and App.stream are read at call time; init()/initControls() order keeps listener registration order.
 App.logs = (function () {
@@ -9,7 +9,6 @@ App.logs = (function () {
   let exitLogFullscreen = function () {};
 
   const logPane = document.getElementById('log-pane');
-  const followBtn = document.getElementById('follow-logs');
 
   // Bounded client-side buffer (the backend replays at most its own ring on connect) with a sliding render window, chronological with the newest line at the bottom like `journalctl -f`; the window starts at logPageSize and grows by it on each scroll to the top edge.
   const logPageSize = 500;
@@ -25,13 +24,12 @@ App.logs = (function () {
   }
   let logVisible = logPageSize; // number of newest shown rows currently rendered
   let pausedView = null; // the view as it was when paused, for a render during the pause
-  let followLogs = store.get('followLogs') !== 'false';
   let logSource = null;
 
   // Severity threshold + kind set + stack set, persisted per browser so a narrowed view survives reload and PWA relaunch.
   const LOG_FILTERS_KEY = 'logQuickFilters';
   let logFilters = parseLogFilters(store.get(LOG_FILTERS_KEY));
-  // Lines that arrived while auto-scroll was off, so the pill can offer a jump without moving the viewport.
+  // Lines that arrived while the reader was further up, so the pill can offer a jump without moving the viewport.
   let pendingLogLines = 0;
 
   function renderLogLine(entry, count, first) {
@@ -97,6 +95,14 @@ App.logs = (function () {
       !!logPane.querySelector('.log-line:not(.log-out):not(.clog-out)');
   }
 
+  // One line height of slack, so a pane a pixel off the bottom still reads as at the end.
+  const SCROLL_EDGE_PX = 40;
+
+  function logAtEnd() {
+    return logPane.scrollHeight - logPane.scrollTop - logPane.clientHeight <= SCROLL_EDGE_PX;
+  }
+
+  // Never smooth: a line arriving mid-scroll would find the pane not at the end.
   function scrollToNewest() {
     logPane.scrollTop = logPane.scrollHeight;
     clearPendingLines();
@@ -162,14 +168,23 @@ App.logs = (function () {
     logStackSep.hidden = logFilters.stacks.length === 0;
   }
 
-  // One entry point for every filter change; following the tail keeps following it.
+  // For a change that re-lays out the pane: a reader at the end stays there.
+  function keepAtEnd(change) {
+    const atEnd = logAtEnd();
+    change();
+    if (atEnd) scrollToNewest();
+    else if (logAtEnd()) clearPendingLines();
+  }
+
+  // One entry point for every filter change.
   function setLogFilters(next) {
-    logFilters = next;
-    persistLogFilters();
-    renderLogQuickChips();
-    // A filter change decides what folds, so the window is rendered again.
-    repaintLogWindow();
-    if (followLogs) scrollToNewest();
+    keepAtEnd(function () {
+      logFilters = next;
+      persistLogFilters();
+      renderLogQuickChips();
+      // A filter change decides what folds, so the window is rendered again.
+      repaintLogWindow();
+    });
   }
 
   function toggleLogStackFilter(name) {
@@ -190,19 +205,6 @@ App.logs = (function () {
   function clearPendingLines() {
     pendingLogLines = 0;
     logNewPill.hidden = true;
-  }
-
-  // The one place follow changes. keepScroll is for the scroll handler itself: re-jumping from inside a scroll event would fight the user.
-  function setFollowLogs(on, opts) {
-    if (followLogs === on) return;
-    followLogs = on;
-    store.set('followLogs', String(followLogs));
-    if (opts && opts.keepScroll) {
-      followBtn.setAttribute('aria-pressed', String(followLogs));
-      clearPendingLines();
-      return;
-    }
-    applyFollow();
   }
 
   // The diff/files panel (or load error) opened below a line, if any.
@@ -343,6 +345,7 @@ App.logs = (function () {
   }
 
   function appendNewestToDom(entry) {
+    const atEnd = logAtEnd();
     const empty = logPane.querySelector('#log-empty');
     if (empty) empty.remove();
     const visible = logQuickVisible(entry, logFilters);
@@ -352,7 +355,7 @@ App.logs = (function () {
     }
     logSearchApply();
     syncNoMatch();
-    if (followLogs) {
+    if (atEnd) {
       scrollToNewest();
     } else if (visible) {
       // Reading history: don't move the viewport, but count lines that survive the quick filters (offering a jump to hidden arrivals is worse than silence).
@@ -388,9 +391,6 @@ App.logs = (function () {
     logsStat.className = 'clog-stat' + (cls ? ' ' + cls : '');
   }
 
-  // One line height of slack, so a pane a pixel off the bottom still reads as at the tail.
-  const SCROLL_EDGE_PX = 40;
-
   // Like /api/events, EventSource gives up for good on a fatal error (non-2xx / bad content-type, readyState CLOSED); this stream has no connection indicator, so recover silently with our own capped backoff.
   const logsReconnect = makeReconnector(
     function () {
@@ -418,12 +418,6 @@ App.logs = (function () {
         logsReconnect.schedule();
       }
     };
-  }
-
-  function applyFollow() {
-    followBtn.setAttribute('aria-pressed', String(followLogs));
-    if (followLogs) scrollToNewest();
-    else clearPendingLines(); // the pill only speaks for an armed-then-disarmed follow
   }
 
   // Drops a stream a tab suspension killed even when Logs is inactive: connectLogs treats a non-null handle as connected, so a dead one would leave the view silent. Reconnecting stays view-gated (applyView connects on arrival).
@@ -519,9 +513,7 @@ App.logs = (function () {
       toggleLogStackFilter(prefix.dataset.stack);
     });
 
-    logNewPill.addEventListener('click', function () {
-      setFollowLogs(true);
-    });
+    logNewPill.addEventListener('click', scrollToNewest);
 
     logsLive.addEventListener('click', function () {
       logsPaused = !logsPaused;
@@ -545,18 +537,11 @@ App.logs = (function () {
 
     logPane.addEventListener('scroll', function () {
       if (logPane.scrollTop <= SCROLL_EDGE_PX) loadMoreLogs();
-      const atTail =
-        logPane.scrollTop + logPane.clientHeight >= logPane.scrollHeight - SCROLL_EDGE_PX;
-      // Scrolling away from the tail disengages follow (else every line yanks the viewport back); scrolling back re-arms it.
-      if (atTail !== followLogs) setFollowLogs(atTail, { keepScroll: true });
-    });
-
-    followBtn.addEventListener('click', function () {
-      setFollowLogs(!followLogs);
+      if (logAtEnd()) clearPendingLines();
     });
   }
 
-  // The view is one big clog-panel with search/wrap/auto-scroll/fullscreen inline in its header; fullscreen fills below the header so it stays reachable.
+  // The view is one big clog-panel with search/wrap/fullscreen inline in its header; fullscreen fills below the header so it stays reachable.
   function initControls() {
     const view = document.getElementById('log-view');
     const wrapBtn = document.getElementById('log-wrap');
@@ -614,7 +599,7 @@ App.logs = (function () {
     }
     function clearLogFilter(hide) {
       input.value = '';
-      applyLogSearch();
+      keepAtEnd(applyLogSearch);
       if (hide) {
         revealLogFilter(false);
         input.blur();
@@ -627,7 +612,9 @@ App.logs = (function () {
       if (wrap.classList.contains('revealed') && input.value.trim()) applyLogSearch();
     };
 
-    input.addEventListener('input', applyLogSearch);
+    input.addEventListener('input', function () {
+      keepAtEnd(applyLogSearch);
+    });
     input.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
@@ -655,9 +642,12 @@ App.logs = (function () {
       wrapBtn.setAttribute('aria-pressed', String(logPane.classList.toggle('wrap')));
     });
 
+    // Leaving full screen starts at the end.
     function setLogFullscreen(on) {
+      const left = !on && view.classList.contains('clog-fullscreen');
       view.classList.toggle('clog-fullscreen', on);
       fsBtn.setAttribute('aria-pressed', String(on));
+      if (left) scrollToNewest();
     }
     exitLogFullscreen = function () {
       setLogFullscreen(false);
@@ -694,7 +684,7 @@ App.logs = (function () {
         revealLogFilter(true);
         input.focus();
         input.value += e.key;
-        applyLogSearch();
+        keepAtEnd(applyLogSearch);
         e.preventDefault();
       }
     });
@@ -707,7 +697,6 @@ App.logs = (function () {
     connectLogs,
     resume,
     renderLogQuickChips,
-    applyFollow,
     // Bound by initControls, so wrapped rather than captured at return.
     exitLogFullscreen: function () {
       exitLogFullscreen();
