@@ -2705,6 +2705,7 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK26 — A time from another day carries its date.** After skipper stops and a day passes the sub line ends `as of 23 Dec <HH:MM>`.
 - **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the captions up it is hidden at 1001 and 1079 px, and shown unclipped at 1080, 1101
   and 1200 px.
+- **UBK28 — A queued stack without a deploy record.** Next in a held deploy, with no `last_status` (dropped from the roster entry in the page) and unhealthy containers, it reads `waiting` and is under Needs you, not under Waiting.
 
 ### 4.65 UI — Maske BL: Find
 
