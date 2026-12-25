@@ -16,18 +16,37 @@ const (
 	maxLinkHops = 40
 )
 
-// UnheldLinkError reports a symlink that leads to a file Git does not hold, outside the clone or untracked in it.
+// UnheldLinkError reports a symlink that leads to a file or directory Git does not hold, outside the clone or untracked in it.
 type UnheldLinkError struct{ Path, Target string }
 
 func (e *UnheldLinkError) Error() string {
 	return fmt.Sprintf("%s links to %s, which git does not hold", e.Path, e.Target)
 }
 
-// UnheldTarget is the file on disk the link leads to.
+// UnheldTarget is the path on disk the link leads to.
 func (e *UnheldLinkError) UnheldTarget() string { return e.Target }
 
-// followLinks returns the path the commit holds the content of relPath at, following linked files and directories.
+// followLinks returns the path the commit holds the content of the file relPath at.
 func (r *RepoReader) followLinks(ctx context.Context, commitSHA, relPath string) (string, error) {
+	resolved, err := r.resolveLinks(ctx, commitSHA, relPath)
+	if err != nil || resolved == relPath {
+		return resolved, err
+	}
+	mode, err := r.modeAtCommit(ctx, commitSHA, resolved)
+	if err != nil {
+		return "", err
+	}
+	if mode == treeMode || resolved == "" {
+		return "", fmt.Errorf("%s at %s links to %q, which is a directory", relPath, commitSHA, resolved)
+	}
+	return resolved, nil
+}
+
+// resolveLinks returns relPath with every symlinked file or directory in it followed, as of the commit.
+func (r *RepoReader) resolveLinks(ctx context.Context, commitSHA, relPath string) (string, error) {
+	if !filepath.IsLocal(relPath) {
+		return relPath, nil // outside the clone: git reports it
+	}
 	mode, err := r.modeAtCommit(ctx, commitSHA, relPath)
 	if err != nil || (mode != "" && mode != symlinkMode) {
 		return relPath, err // git has no entries below a link, so no part of this path is one
@@ -75,12 +94,6 @@ func (r *RepoReader) followLinks(ctx context.Context, commitSHA, relPath string)
 		default:
 			resolved = next
 		}
-	}
-	if mode, err = r.modeAtCommit(ctx, commitSHA, resolved); err != nil {
-		return "", err
-	}
-	if mode == treeMode || resolved == "" {
-		return "", fmt.Errorf("%s at %s links to %q, which is a directory", relPath, commitSHA, resolved)
 	}
 	return resolved, nil
 }

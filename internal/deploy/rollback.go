@@ -165,7 +165,7 @@ func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string)
 	return restored, func() { cleanup(); overrideCleanup() }, nil
 }
 
-// unheldLink is a CommitReader's error for a symlink that leads to a file Git does not hold.
+// unheldLink is a CommitReader's error for a symlink that leads to a path Git does not hold.
 type unheldLink interface {
 	error
 	UnheldTarget() string

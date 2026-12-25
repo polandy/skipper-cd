@@ -377,7 +377,7 @@ A rollback applies the stack as of the commit it last ran successfully:
 - the override file Docker Compose loads by itself (`docker-compose.override.yml`, `compose.override.yml`, or either with `.yaml`), when the stack has no `project_directory`. An override that Git does not track is used as it is now; one that the failed change added is left out. With a `project_directory`, neither a deploy nor a rollback loads an override file.
 - every `env_files` entry and the `vars_file` that lie inside the repo clone, read from that commit. The clone itself stays at the newest commit; the old contents go to private temporary files that are removed after the rollback.
 
-If one of these files is a symlink, the rollback reads the file it pointed to in that commit. A link that leads outside the clone, or to a file Git does not track, has no history: that file is used as it is now.
+If one of these files is a symlink, or lies in a symlinked directory, the rollback reads the file the link led to in that commit. A link that leads outside the clone, or to a file Git does not track, has no history: that file is used as it is now.
 
 Services that only the failed version declared are removed. After a failed [zero-downtime rollout](#zero-downtime-rollout), rolled services whose old container still serves are left alone.
 
