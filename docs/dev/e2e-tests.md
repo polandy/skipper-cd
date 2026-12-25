@@ -2750,6 +2750,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   web?` dialog is open; Cancel focuses the new button.
 - **UBC41 — Focus across a rebuild.** A `stacks` snapshot rebuilds the list and
   the panel; the focus stays on Pause.
+- **UBC42 — Focus across a links redraw.** A late app-address snapshot redraws
+  the head; the focus stays on Pause.
+- **UBC43 — Focus across a rebuild of the page.** At 390 px a list rebuild
+  reopens the page; the focus stays on Pause, not on the page itself.
 - **UBC29 — Beside the list.** At 1440 px the panel sits right of the row with
   **Close** and no Back; editing the hash in place still swaps the open stack.
 - **UBC30 — Pause in the head.** Pause shows the paused toast with Undo; the
@@ -3701,6 +3705,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC39** | an open log stays through Pause, Resume and a queue change | `ubc-stack-detail.spec.ts` |
 | **UBC40** | Cancel returns to Resume after the head re-rendered | `ubc-stack-detail.spec.ts` |
 | **UBC41** | a list rebuild keeps the focus on the head action | `ubc-stack-detail.spec.ts` |
+| **UBC42** | a late links snapshot keeps the focus on Pause | `ubc-stack-detail.spec.ts` |
+| **UBC43** | a late roster snapshot keeps the focus on Pause on the page | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

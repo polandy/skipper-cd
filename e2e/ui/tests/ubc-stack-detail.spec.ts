@@ -548,6 +548,35 @@ test.describe('Maske BC: the page and its head', () => {
     await expect(button).toHaveAccessibleName('Pause');
   });
 
+  for (const [id, width, redraw] of [
+    ['UBC42', 1440, 'links'],
+    ['UBC43', 390, 'roster'],
+  ] as const) {
+    test(`${id}: a redraw by a late ${redraw} snapshot keeps the focus on Pause`, async ({ page, skipper }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openStacks(page, skipper);
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      await expect(p.locator('[data-testid="detail-open-app"]')).toBeVisible();
+      const button = p.locator('[data-testid="detail-pause"]');
+      await button.focus();
+
+      // The snapshot is replayed by hand, so it lands after the focus for certain.
+      await page.evaluate((kind) => {
+        const { App } = window as unknown as {
+          App: {
+            state: { appLinksSnap: Record<string, string[]> };
+            roster: { updateAppLinks(): void; renderRoster(): void };
+          };
+        };
+        if (kind === 'roster') return App.roster.renderRoster();
+        App.state.appLinksSnap = { web: App.state.appLinksSnap.web.slice(0, 1) };
+        App.roster.updateAppLinks();
+      }, redraw);
+      await expect(button).toBeFocused();
+    });
+  }
+
   test('UBC36: Resume in the head asks when a change waits', async ({ page, skipper }) => {
     expect(await skipper.postAutosync('web', false)).toBe(200);
     skipper.setStackImage('web', '1.26');
