@@ -1646,15 +1646,15 @@ function verdictActionHTML(m) {
     case 'retry':
       return btnHTML(RETRY_LABEL, {
         tone: 'warn',
-        attrs: ` data-testid="retry-btn" data-retry-stack="${stack}"`,
+        attrs: ` data-action="verdict-retry" data-testid="retry-btn" data-retry-stack="${stack}"`,
       });
     case 'logs':
       return btnHTML('Open the logs', {
-        attrs: ` data-verdict-action="logs" data-clog-stack="${stack}" data-clog-service="" data-testid="verdict-logs"`,
+        attrs: ` data-action="verdict-logs" data-clog-stack="${stack}" data-clog-service="" data-testid="verdict-logs"`,
       });
     case 'resume':
       return btnHTML(m.pending ? 'Resume…' : 'Resume', {
-        attrs: ` data-verdict-action="resume" data-stack="${stack}" data-testid="verdict-resume"`,
+        attrs: ` data-action="verdict-resume" data-stack="${stack}" data-testid="verdict-resume"`,
       });
     default:
       return '';
@@ -1694,7 +1694,9 @@ function stackVerdictHTML(m) {
 // A resting on-demand service is how the stack is meant to be, so it counts as healthy.
 function healthFactText(health) {
   const services = (health && health.services) || [];
-  if (!services.length) return 'not known';
+  if (!services.length) {
+    return health && health.status === HEALTH.STOPPED ? 'no containers' : 'not known';
+  }
   const healthy = services.filter(function (s) {
     const cls = healthClass(s);
     return cls === HEALTH.HEALTHY || (s.on_demand && cls === HEALTH.STOPPED);

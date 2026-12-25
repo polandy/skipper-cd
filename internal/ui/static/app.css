@@ -2656,7 +2656,7 @@
     /* The list's open row is the binding; the inline accent bar would repeat it. */
     .detail-side .detail-panel { box-shadow: none; }
     /* The side column's actions are icon buttons; aria-label and title carry the name. */
-    .detail-side .btn[data-action] .btn-lbl { display: none; }
+    .detail-side .dp-actions .btn[data-action] .btn-lbl { display: none; }
   }
 
   /* On a phone the column is a full-screen sheet; the page underneath is locked so closing finds the list where it was. */
@@ -2764,7 +2764,7 @@
     .dp-meta { flex-basis: 100%; }
     .dp-verdict, .dp-facts, .dp-tabs { margin-left: var(--sp-5); margin-right: var(--sp-5); }
     .detail-panel > .notice[data-testid="stack-lost"] { margin-left: var(--sp-5); margin-right: var(--sp-5); }
-    .btn[data-action] .btn-lbl { display: none; }
+    .dp-actions .btn[data-action] .btn-lbl { display: none; }
 
     /* Containers panel: the version chip can't ellipsize (a half-shown tag is worse than none), so it moves to a second line under its service. */
     .health-panel.has-versions .hp-svc {

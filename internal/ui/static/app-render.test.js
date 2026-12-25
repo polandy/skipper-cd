@@ -2307,7 +2307,10 @@ describe('stackVerdictHTML', () => {
   test('a held stack offers Retry once… with its message line', () => {
     const html = render({ ...base, last_status: 'rolled_back', held });
     assert.deepEqual(buttons(html), ['Retry once…']);
-    assert.match(html, /data-action="verdict-retry" data-testid="retry-btn" data-retry-stack="web"/);
+    assert.match(
+      html,
+      /data-action="verdict-retry" data-testid="retry-btn" data-retry-stack="web"/,
+    );
     assert.match(html, /data-testid="retry-msg"/);
   });
 

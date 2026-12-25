@@ -1336,6 +1336,16 @@ App.roster = (function () {
         case 'logs':
           App.clog.toggle(act);
           break;
+        case 'verdict-logs':
+          App.clog.show(act);
+          break;
+        case 'verdict-resume':
+          App.autosync.askResumeStack(act.dataset.stack, act);
+          break;
+        // Retry a held change (ADR-0062).
+        case 'verdict-retry':
+          askRetry(act);
+          break;
         case 'app':
           // A single link is an anchor that navigates on its own.
           if (act.tagName === 'BUTTON') toggleAppLinkPopover(act.closest('.link-wrap'));
@@ -1351,22 +1361,6 @@ App.roster = (function () {
     const hookLog = e.target.closest('.hook-log-btn');
     if (hookLog) {
       App.clog.openHookLog(hookLog, hookLog.dataset.hookLog);
-      return;
-    }
-    const resume = e.target.closest('[data-verdict-action="resume"]');
-    if (resume) {
-      App.autosync.askResumeStack(resume.dataset.stack, resume);
-      return;
-    }
-    const logs = e.target.closest('[data-verdict-action="logs"]');
-    if (logs) {
-      App.clog.toggle(logs);
-      return;
-    }
-    // Retry a held change (ADR-0062), the verdict's action.
-    const retryB = e.target.closest('[data-retry-stack]');
-    if (retryB) {
-      askRetry(retryB);
       return;
     }
     // Container logs of one service, on a Containers tab line (ADR-0037).
