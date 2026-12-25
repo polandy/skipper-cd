@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -773,6 +774,40 @@ func TestStandingFailures_SeededNixOSFailureEndsWhenNothingIsLeftToRebuild(t *te
 
 			if got := d.StandingFailures(); !slices.Equal(got, tc.want) {
 				t.Errorf("after an unchanged run in %s: StandingFailures = %v, want %v", repoDir, got, tc.want)
+			}
+		})
+	}
+}
+
+// A phase that aborts before the rebuild stands too: it failed, though nothing was switched.
+func TestStandingFailures_ListsAPhaseThatCouldNotMeasureTheSystem(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		breakIt func(d *Deployer, cfg *config.Config, runner *recordingRunner)
+	}{
+		{name: "the nix files cannot be hashed", breakIt: func(d *Deployer, _ *config.Config, _ *recordingRunner) {
+			d.repoDir = filepath.Join(d.repoDir, "gone")
+		}},
+		{name: "the system derivation cannot be evaluated", breakIt: func(_ *Deployer, cfg *config.Config, runner *recordingRunner) {
+			cfg.NixOSRebuild.ChangeDetection = config.NixOSChangeDetectionDerivation
+			runner.outputFn = func(int, []string) ([]byte, error) { return nil, errors.New("evaluation failed") }
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &recordingRunner{}
+			d, cfg, _, _, published := standingEnv(t, runner)
+			tc.breakIt(d, cfg, runner)
+
+			d.DeployAllStacks(context.Background(), cfg)
+
+			if got := d.StandingFailures(); !slices.Equal(got, []string{NixosStateKey}) {
+				t.Fatalf("StandingFailures = %v, want [_nixos]", got)
+			}
+			if want := [][]string{{NixosStateKey}}; !slices.EqualFunc(*published, want, slices.Equal[[]string]) {
+				t.Errorf("published %v, want %v", *published, want)
+			}
+			if nixosRebuildCalled(runner.calls) {
+				t.Error("no rebuild must be dispatched when the system could not be measured")
 			}
 		})
 	}
