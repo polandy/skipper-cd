@@ -502,7 +502,7 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
   - a changed source of a `type: image` volume.
 - `SKIPPER_IMAGE_CHANGES` holds newlines and can hold shell characters from the compose file: quote it (`"$SKIPPER_IMAGE_CHANGES"`) and never `eval` it.
 
-In the web UI, a stack with hooks shows a **hook badge** on its row (in both the Activity and Stacks views) with a `pre+post` count — click it to see the configured commands. While a deploy runs a hook, the row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
+In the web UI, the hook commands of a stack are listed on its **Setup** tab. While a deploy runs a hook, the stack's row shows which one is running (`pre_deploy hook 1/2`); the logs icon there opens the hook's live output in a log panel, inline on the same page.
 
 ### Backup before an update
 

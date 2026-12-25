@@ -91,6 +91,7 @@ test.describe('Maske D: the narrowest phone', () => {
         ],
       },
       updateCheck: { tags: { old: ['1.0.0', '1.1.0'] }, digest: PHONE_REGISTRY_DIGEST },
+      appLinks: { old: ['old.e2e.test'] },
     },
   });
 
@@ -202,6 +203,7 @@ test.describe('Maske D: the narrowest phone', () => {
     await expect(page.locator('[data-testid="update-check-meta"]')).toBeVisible();
     await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
     const old = page.locator('[data-testid="detail-panel"][data-stack="old"]');
+    await expect(old.locator('[data-testid="detail-open-app"]')).toBeVisible();
     await expect.poll(() => misplacedActions(old)).toEqual({ actions: true, misplaced: [] });
   });
 });

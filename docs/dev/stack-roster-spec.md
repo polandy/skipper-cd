@@ -244,11 +244,11 @@ Only what is specific to the roster is listed here.
 
 ### Row interactions (parity with the deploys view)
 
-- **No inline actions.** A row is one tap target; logs, app link, hooks and the
+- **No inline actions.** A row is one tap target; pause, app link and the
   cross-view jump are in the stack's detail. The one exception is the logs button
   of a running hook's phase, the way to the live hook output.
 - **Click a row → the stack's detail.** Its containers, deploy history
-  (ADR-0033) and triggers, beside the list or as a page
+  (ADR-0033), log and setup, beside the list or as a page
   ([UI_SPEC](../../internal/ui/UI_SPEC.md#stack-detail-panel), ADR-0073). One
   stack open at a time; a full re-render (new snapshot, view switch, time-mode
   toggle) keeps it open with the new data.

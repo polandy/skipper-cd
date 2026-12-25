@@ -2030,38 +2030,6 @@ test('detailMatchesRow finds the selected row again after a rebuild', () => {
   assert.equal(h.detailMatchesRow(null, { stack: 'web' }), false);
 });
 
-test('detailTabClick switches between the hooks and rollout pseudo-tabs', () => {
-  const { hooks, rollout } = h.DETAIL_TAB;
-  const { history, triggers } = h.STACK_TAB;
-  assert.deepEqual(h.detailTabClick(history, '', hooks, true), { want: hooks, lastTab: history });
-  assert.deepEqual(h.detailTabClick(hooks, history, rollout, true), {
-    want: rollout,
-    lastTab: history,
-  });
-  assert.deepEqual(h.detailTabClick(rollout, history, hooks, true), {
-    want: hooks,
-    lastTab: history,
-  });
-  assert.deepEqual(h.detailTabClick(rollout, history, rollout, true), {
-    want: history,
-    lastTab: history,
-  });
-  assert.deepEqual(h.detailTabClick(triggers, history, history, false), {
-    want: history,
-    lastTab: triggers,
-  });
-  assert.deepEqual(h.detailTabClick(hooks, history, triggers, false), {
-    want: triggers,
-    lastTab: history,
-  });
-});
-
-test('PSEUDO_TAB_LABEL labels exactly the head-action panes', () => {
-  assert.deepEqual(h.PSEUDO_TAB_LABEL, { hooks: 'Hooks', rollout: 'Rollout' });
-  for (const tab of Object.values(h.STACK_TAB))
-    assert.equal(h.PSEUDO_TAB_LABEL[tab], undefined, tab);
-});
-
 test('stackDeepLink names a local or peer stack and its tab', () => {
   assert.equal(h.stackDeepLink({ host: '', stack: 'web' }), '#stacks/web');
   assert.equal(
@@ -2076,8 +2044,8 @@ test('parseStackDeepLink reads back what stackDeepLink writes', () => {
     { host: '', stack: 'web', tab: '' },
     { host: 'nuc', stack: 'web', tab: '' },
     { host: '', stack: 'web', tab: 'containers' },
-    { host: 'host-b', stack: 'a b/c', tab: 'hooks' },
-    { host: '', stack: 'web', tab: 'rollout' },
+    { host: 'host-b', stack: 'a b/c', tab: 'setup' },
+    { host: '', stack: 'web', tab: 'logs' },
   ];
   for (const link of links) assert.deepEqual(h.parseStackDeepLink(h.stackDeepLink(link)), link);
 });
@@ -2100,8 +2068,8 @@ test('parseStackDeepLink rejects any other hash', () => {
 
 test('stackDefaultTab opens where the row needs attention', () => {
   const cases = [
-    [{ name: 'a', disabled: true, last_status: 'success' }, 'triggers'],
-    [{ name: 'a' }, 'triggers'],
+    [{ name: 'a', disabled: true, last_status: 'success' }, 'setup'],
+    [{ name: 'a' }, 'setup'],
     [{ name: 'a', last_status: 'success', held: { status: 'failed' } }, 'history'],
     [{ name: 'a', last_status: 'failed' }, 'history'],
     [{ name: 'a', last_status: 'rolled_back' }, 'history'],
@@ -2117,28 +2085,26 @@ test('stackDefaultTab opens where the row needs attention', () => {
 const svc = (name, state, health, extra) =>
   Object.assign({ name, state, health: health || '' }, extra);
 
-test('stackTabs counts containers, history and triggers, red where they hold a problem', () => {
-  const entry = {
-    name: 'a',
-    last_status: 'success',
-    recent: [{ status: 'success' }, { status: 'failed' }],
-    watched: ['a/docker-compose.yml', 'a/.env'],
-  };
+test('stackTabs is always the same four, red where containers or history hold a problem', () => {
+  const entry = { name: 'a', last_status: 'success', watched: ['a/.env'] };
   const health = { services: [svc('web', 'running'), svc('db', 'running', 'unhealthy')] };
   assert.deepEqual(h.stackTabs(entry, health), [
     { id: 'containers', label: 'Containers', count: 2, bad: true },
     { id: 'history', label: 'History', count: null, bad: false },
-    { id: 'triggers', label: 'Triggers', count: 2, bad: false },
+    { id: 'logs', label: 'Logs', count: null, bad: false },
+    { id: 'setup', label: 'Setup', count: null, bad: false },
   ]);
 });
 
-test('stackTabs marks history red for a held or failed stack and drops containers without health', () => {
+test('stackTabs keeps all four without health and marks a held stack\u2019s history', () => {
   const tabs = h.stackTabs({ name: 'a', last_status: 'failed', held: { status: 'failed' } }, null);
   assert.deepEqual(
     tabs.map((t) => [t.id, t.count, t.bad]),
     [
+      ['containers', null, false],
       ['history', null, true],
-      ['triggers', 0, false],
+      ['logs', null, false],
+      ['setup', null, false],
     ],
   );
 });
@@ -2741,7 +2707,7 @@ test('activeNotice picks the highest-priority due notice, or none', () => {
 
 test('every registry icon is <group>-<meaning> on a 24 viewBox, stroke 2, aria-hidden', () => {
   const names = Object.keys(h.ICONS);
-  assert.ok(names.length >= 30, 'the registry is not empty');
+  assert.ok(names.length >= 28, 'the registry is not empty');
   for (const name of names) {
     assert.match(name, /^[a-z]+-[a-z_]+$/, `${name} is <group>-<meaning>`);
     const svg = h.iconHTML(name);
@@ -5990,6 +5956,120 @@ describe('findResults', () => {
     assert.deepEqual(names(found), ['alpha/cafe-api']);
     assert.equal(found.deploys[0].stack, 'web');
   });
+});
+
+describe('setupRows', () => {
+  const full = {
+    name: 'web',
+    hooks: { pre_deploy: ['backup'], post_deploy: ['verify', 'notify'] },
+    rollback: 'always',
+    self_heal: true,
+    rollout: { services: ['app', 'api'] },
+    depends_on: ['db', 'proxy'],
+    watched: ['web/docker-compose.yml'],
+  };
+  const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
+
+  test('lists every row in order with its label', () => {
+    assert.deepEqual(
+      h.setupRows(full, true, true).map((r) => [r.id, r.label]),
+      [
+        ['autosync', 'Autosync'],
+        ['pre_deploy', 'Before a deploy'],
+        ['post_deploy', 'After a deploy'],
+        ['rollback', 'If a new version fails'],
+        ['self_heal', 'Self-heal'],
+        ['rollout', 'Rollout without downtime'],
+        ['depends_on', 'Waits for'],
+        ['triggers', 'What triggers a deploy'],
+      ],
+    );
+  });
+
+  test('states a stack with everything set', () => {
+    const rows = byId(h.setupRows(full, true, true));
+    assert.deepEqual(rows.autosync, {
+      id: 'autosync',
+      label: 'Autosync',
+      text: 'On: pushes deploy by themselves',
+      on: true,
+      switchable: true,
+      note: 'A pause set here lasts until skipper restarts.',
+    });
+    assert.deepEqual(rows.pre_deploy.commands, ['backup']);
+    assert.deepEqual(rows.post_deploy.commands, ['verify', 'notify']);
+    assert.equal(rows.self_heal.text, 'On: skipper corrects the stack when it stays unhealthy.');
+    assert.deepEqual(rows.rollout.services, ['app', 'api']);
+    assert.equal(rows.depends_on.text, 'db, proxy');
+    assert.equal(rows.triggers.entry, full);
+  });
+
+  test('says what is absent for a stack with nothing set', () => {
+    const rows = byId(h.setupRows({ name: 'a', rollback: 'always' }, false, true));
+    assert.equal(rows.autosync.text, 'Paused: pushes wait');
+    assert.equal(rows.autosync.on, false);
+    assert.equal(rows.pre_deploy.text, 'Nothing runs before a deploy.');
+    assert.equal(rows.post_deploy.text, 'Nothing runs after a deploy.');
+    assert.equal(rows.self_heal.text, 'Off: skipper reports it and leaves it alone.');
+    assert.equal(rows.rollout.text, 'Off: containers are replaced in place.');
+    assert.equal(rows.depends_on.text, 'No other stack.');
+  });
+
+  test('words each rollback policy, and an unrecognised one as not known', () => {
+    const text = (rollback) => byId(h.setupRows({ name: 'a', rollback }, true, true)).rollback.text;
+    assert.equal(text('always'), 'skipper puts the old version back and holds the change.');
+    assert.equal(
+      text('never'),
+      'The new version stays running; skipper does not roll this stack back.',
+    );
+    assert.equal(
+      text('patch_only'),
+      'skipper puts the old version back only for a patch update; otherwise the new version stays running.',
+    );
+    assert.equal(text('toString'), 'not known');
+  });
+
+  test('gives a peer its autosync as text without a switch, and not known when unheard of', () => {
+    const on = byId(h.setupRows(full, true, false)).autosync;
+    assert.deepEqual(
+      [on.text, on.switchable, on.note],
+      ['On: pushes deploy by themselves', false, ''],
+    );
+    assert.equal(byId(h.setupRows(full, false, false)).autosync.text, 'Paused: pushes wait');
+    assert.equal(byId(h.setupRows(full, null, false)).autosync.text, 'not known');
+  });
+
+  test('reads a parked stack as parked, without a switch', () => {
+    const rows = byId(h.setupRows({ name: 'wip', disabled: true }, true, true));
+    assert.equal(rows.autosync.text, 'Parked in Git (disabled: true).');
+    assert.equal(rows.autosync.switchable, false);
+    assert.equal(rows.autosync.note, '');
+    for (const id of [
+      'pre_deploy',
+      'post_deploy',
+      'rollback',
+      'self_heal',
+      'rollout',
+      'depends_on',
+    ]) {
+      assert.equal(rows[id].text, 'not known', id);
+    }
+  });
+
+  test('shows not known for what an older peer does not send', () => {
+    const rows = byId(h.setupRows({ name: 'a' }, null, false));
+    for (const id of ['rollback', 'self_heal', 'depends_on']) {
+      assert.equal(rows[id].text, 'not known', id);
+    }
+    assert.equal(rows.pre_deploy.text, 'Nothing runs before a deploy.');
+  });
+});
+
+test('parseStackDeepLink opens Setup for the links of the retired tabs', () => {
+  for (const old of ['triggers', 'hooks', 'rollout']) {
+    assert.equal(h.parseStackDeepLink('#stacks/web?tab=' + old).tab, 'setup', old);
+  }
+  assert.equal(h.parseStackDeepLink('#stacks/web?tab=logs').tab, 'logs');
 });
 
 test('historyEntryKey names a record by its event id, else its time', () => {

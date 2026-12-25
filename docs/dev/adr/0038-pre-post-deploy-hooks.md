@@ -127,11 +127,8 @@ hooks in the web UI, read-only, **reusing existing components rather than adding
 new ones** (per `docs/dev/ui-design-concept.md`). Decided on a clickable
 mockup and the live `make ui-preview` (2026-07-19):
 
-1. A **hooks badge** on the stack cell (newest deploy row + roster row) — a
-   fishing-hook glyph (distinct from the container-logs console icon) showing the
-   split `pre+post` count, with a two-line tooltip and the header's touch tap-tip
-   bubble. Its bound panel lists the configured commands; commands ride **inline**
-   on the `stacks` roster snapshot, so it opens with no fetch and no new endpoint.
+1. The configured commands on the stack's **Setup** tab; they ride **inline**
+   on the `stacks` roster snapshot, so it needs no fetch and no new endpoint.
 2. A **running-hook phase** sub-label shown identically on the deploying row in
    **both** the Deploys table and the Stacks roster, driven by a new lightweight
    `hookrun` SSE snapshot published by `runHooks` (UI-sink-gated, like `upcoming`).

@@ -160,7 +160,7 @@ test('UR6: an open panel survives a roster republish and carries the new data', 
   const apiRow = row(page, 'api');
   await apiRow.click();
   const panel = page.locator('[data-testid="detail-panel"]');
-  await panel.locator('[data-testid="detail-tab"][data-tab="triggers"]').click();
+  await panel.locator('[data-testid="detail-tab"][data-tab="setup"]').click();
   const watched = page.locator('[data-testid="watched-panel"]');
   await expect(watched).toHaveCount(1);
   // The startup deploy has no prior commit to diff, so the lead names the deploy itself.
@@ -173,7 +173,7 @@ test('UR6: an open panel survives a roster republish and carries the new data', 
   await expect(watched).toHaveCount(1);
   await expect(apiRow).toHaveClass(/audit-open/);
   await expect(panel).toHaveAttribute('data-stack', 'api');
-  await expect(panel).toHaveAttribute('data-tab', 'triggers');
+  await expect(panel).toHaveAttribute('data-tab', 'setup');
 });
 
 // UR7 — arrow keys move focus between the row controls of the list, on Stacks and on Deploys.
