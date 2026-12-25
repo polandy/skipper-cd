@@ -1,4 +1,4 @@
-// app-panels.js — bound row panels (diff, files, heal, deploy history ADR-0033, containers/health ADR-0027/0031, hooks ADR-0038, watched files) plus the app-link popover and stack icon that open them (docs/dev/ui-design-concept.md).
+// app-panels.js — bound row panels (diff, files, heal, deploy history ADR-0033, containers/health ADR-0027/0031, setup, logs tab) plus the app-link popover and stack icon that open them (docs/dev/ui-design-concept.md).
 // Attached as App.panels (ADR-0035); loads before every view and reads only the store and per-host resolvers.
 App.panels = (function () {
   const S = App.state;
@@ -92,50 +92,6 @@ App.panels = (function () {
       .catch(function () {
         callback(null, null, true);
       });
-  }
-
-  function hooksFor(stack) {
-    const e = S.rosterSnap.find(function (r) {
-      return r.name === stack;
-    });
-    return e && e.hooks ? e.hooks : null;
-  }
-  function rolloutFor(stack) {
-    const e = S.rosterSnap.find(function (r) {
-      return r.name === stack;
-    });
-    return e && e.rollout ? e.rollout : null;
-  }
-  // hooks is optional: a peer's panel passes the peer's roster entry hooks.
-  function createHooksPanel(stack, hooks) {
-    hooks = hooks || hooksFor(stack) || {};
-    const group = function (title, cmds) {
-      if (!cmds || !cmds.length) return '';
-      const lines = cmds
-        .map(function (c) {
-          return `<div class="hooks-cmd" data-testid="hooks-cmd"><span class="hk-prompt">$</span> ${escapeHtml(c)}</div>`;
-        })
-        .join('');
-      return `<div class="hooks-group"><div class="hk-title">${title}<span class="hk-num">${cmds.length}</span></div>${lines}</div>`;
-    };
-    const panel = document.createElement('div');
-    panel.className = 'hooks-panel bound';
-    panel.dataset.testid = 'hooks-panel';
-    panel.innerHTML =
-      `<div class="hooks-head"><span class="hk-stack">${escapeHtml(stack)}</span><span class="eyebrow">deploy hooks</span></div>` +
-      group('pre_deploy', hooks.pre_deploy) +
-      group('post_deploy', hooks.post_deploy);
-    return panel;
-  }
-
-  // The services a zero-downtime rollout cuts over (ADR-0040); rollout is optional like hooks.
-  function createRolloutPanel(stack, rollout) {
-    rollout = rollout || rolloutFor(stack) || {};
-    const panel = document.createElement('div');
-    panel.className = 'rollout-panel bound';
-    panel.dataset.testid = 'rollout-panel';
-    panel.innerHTML = rolloutPanelHTML(stack, rollout);
-    return panel;
   }
 
   function hookPhaseNode(hr) {
@@ -239,18 +195,21 @@ App.panels = (function () {
     return el;
   }
 
-  // Change-detection panel: the input files whose hashes decide a redeploy, and the commit nothing changed since. Data rides the `stacks` snapshot (no fetch); a peer passes {entry, base}.
-  function createWatchedPanel(stack, peer) {
-    const entry = peer
-      ? peer.entry
-      : S.rosterSnap.find(function (r) {
-          return r.name === stack;
-        }) || {};
+  // The Logs tab: the slot App.clog.mount fills, or why there is nothing to read.
+  function createLogsPanel(stack, host, hasContainers) {
     const el = document.createElement('div');
-    el.className = 'watched-panel';
-    el.dataset.testid = 'watched-panel';
-    el.dataset.watchedFor = stack;
-    el.innerHTML = watchedPanelHTML(entry, peer ? peer.base : S.repoWebURL);
+    el.dataset.testid = 'logs-tab';
+    el.innerHTML = hasContainers
+      ? `<div data-clog-slot data-clog-stack="${escapeAttr(stack)}" data-clog-host="${escapeAttr(host)}"></div>`
+      : emptyHTML('none', 'No container to read a log from.');
+    return el;
+  }
+
+  // The Setup tab; data rides the `stacks` snapshot (no fetch).
+  function createSetupPanel(stack, rows, base) {
+    const el = document.createElement('div');
+    el.className = 'dp-setup';
+    el.innerHTML = setupHTML(stack, rows, base === undefined ? S.repoWebURL : base);
     return el;
   }
 
@@ -396,14 +355,13 @@ App.panels = (function () {
     renderDiffPanel,
     createLoadError,
     fetchDiffs,
-    createHooksPanel,
-    createRolloutPanel,
     hookPhaseNode,
     rolloutPhaseNode,
     populateIcon,
     flushPendingIcons,
     createAuditPanel,
-    createWatchedPanel,
+    createLogsPanel,
+    createSetupPanel,
     createHealthPanel,
     init,
   };

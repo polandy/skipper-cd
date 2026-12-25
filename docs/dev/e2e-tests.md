@@ -1353,7 +1353,7 @@ e2e — and reads as a state word like the disabled row.
 - **UR5 — Shared time mode.** More's `Exact times` switch (the
   shared `timeMode`) switches the roster's relative times to absolute.
 - **UR6 — An open panel survives a republish.** A `stacks` snapshot lands after
-  every run and rebuilds the roster. With a row's panel open on its Triggers tab,
+  every run and rebuilds the roster. With a row's panel open on its Setup tab,
   the panel comes back on the same row and tab carrying the **new** snapshot —
   asserted end to end: the
   change-detection lead reads `Unchanged since the last deploy.` before a push
@@ -1490,8 +1490,8 @@ multi-service subset keep `<stack>-1  | `). Behaviour-only (no snapshot).
   merged view keeps the `web-1` service prefix) and shows the `clog-live` pill;
   clicking the action again closes it.
 - **UT2 — Per-container panel.** On the Containers tab of the stack's Stacks
-  detail, clicking a `health-service` line's `clog-btn` opens that one service's
-  log (scope `web / app`, no compose prefix).
+  detail, clicking a `health-service` line's `clog-btn` switches to the Logs tab
+  with that one service's log (scope `web / app`, no compose prefix).
 - **UT3 — Single log open.** Opening a second log (another stack's detail
   action) closes the first — at most one `clog-panel` exists at a time.
 - **UT4 — In-log type-to-search.** With a log open, typing routes into its search
@@ -1539,7 +1539,7 @@ multi-service subset keep `<stack>-1  | `). Behaviour-only (no snapshot).
 
 ### 4.22 UI — Maske U: Deploy hooks (ADR-0038)
 
-The hooks UI surface: the per-stack **hooks badge** + command panel, the hook
+The hooks UI surface: the hook commands on the **Setup tab**, the hook
 output attributed in the log, and the **running-hook phase** + inline hook log.
 Boots in **discovery mode** with a host-config override that declares hooks for
 `web` — harmless `echo`s (they succeed and their stdout is attributed to the
@@ -1549,37 +1549,30 @@ running-hook cases, so the phase stays observable until the test calls
 (§4.7), just for a hook command instead of `compose up`. The running-hook
 masks use `readiness: 'listening'` so the page loads while the deploy is
 parked in the held hook. No real docker — hooks run via real `sh -c`.
-Behaviour-only: the visual-snapshot masks configure no hooks, so the badge/phase
-never appear in a baseline (and the status cell only stacks `:has(.hook-phase)`),
+Behaviour-only: the visual-snapshot masks configure no hooks, so the phase
+never appears in a baseline (and the status cell only stacks `:has(.hook-phase)`),
 so no baseline shifts and no new snapshot is added.
 
-- **UU1 — Badge + panel.** The `hooks-badge` is an action in the head of a
-  stack's Stacks detail: `api` (no hooks) has none; `web`'s shows the split
-  `2+1` count and a `pre-deploy hooks: 2` title. Clicking opens the
-  `hooks-panel` listing the three `hooks-cmd` lines verbatim; clicking again
-  closes it.
+- **UU1 — Hooks in Setup.** `web`'s Setup tab lists the two `pre_deploy` and the
+  one `post_deploy` command verbatim; `api` (no hooks) reads that nothing runs
+  before or after a deploy.
 - **UU2 — Log attribution.** In the Logs view, filtering to `web` shows the
   hook's `echo` output as a `log-line` with a `[web]` `stack-prefix` — the
   attribution that lets the hook log filter by stack.
 - **UU3 — Running phase + inline log.** With the held hook in flight, the
-  deploying `web` row shows the `hook-phase` (`pre_deploy hook …`) and no
-  `hooks-badge` (the pulse rides the Stacks detail, UU4). The phase's logs icon opens the
+  deploying `web` row shows the `hook-phase` (`pre_deploy hook …`) and carries no
+  hooks control (the pulse rides the Stacks detail, UU4). The phase's logs icon opens the
   container-logs panel **in skipper mode** inline (the `deploys-table` stays
   visible — no page jump), streaming the stack-filtered `/api/logs` (the
   `clog-body` shows the hook output). The test calls `releaseHook()` once done
   so the deploy settles before teardown.
 - **UU4 — Phase in the roster.** The same running-hook phase renders on the
-  Stacks `roster-row` for `web`, identical to the Deploys view. The row carries
-  no hooks control; once its detail panel opens, the panel's `hooks-badge`
-  action carries the pulse (`data-hook-active`) at once — a panel opened
-  mid-hook must not wait for the next hookrun frame.
-- **UU5 — Hooks ↔ Rollout pseudo-tabs.** `web` declares hooks and a
-  `rollout` (its compose is rollout-eligible), so its head carries both
-  actions. From the Triggers tab, `hooks-badge` opens the `hooks-panel`;
-  `rollout-badge` then swaps it for the `rollout-panel` (`aria-pressed` moves
-  with it, the hash reads `?tab=rollout`); a second `rollout-badge` click
-  returns to Triggers, not to Hooks. Loading `#stacks/web?tab=rollout` opens
-  the rollout pane directly.
+  Stacks `roster-row` for `web`, identical to the Deploys view. Once its detail
+  panel opens, the **Setup** tab carries the pulse (`data-hook-active`) at once —
+  a panel opened mid-hook must not wait for the next hookrun frame — and on it
+  the **Before a deploy** row pulses and shows the phase with its logs icon.
+- **UU5 — Rollout in Setup.** A stack with a `rollout` block: its Setup row reads
+  `On for` the rolled services.
 
 ### 4.23 UI — Maske V: Multi-host federated UI (ADR-0048)
 
@@ -1730,11 +1723,11 @@ forward. Behaviour-only.
 - **UY1 — Peer container log streams through the proxy.** Opening a peer row's
   containers (**Show in Stacks** from its deploy detail) and clicking a container's `clog-btn` opens the live `clog-panel`; its `clog-body`
   fills with the peer's log lines, forwarded frame-by-frame through the proxy.
-- **UY2 — Toggle closed.** A second click on the same peer `clog-btn` closes the
-  panel, like a local container log.
+- **UY2 — Leaving closes.** Leaving the Logs tab closes the peer log, like a
+  local one.
 - **UY3 — Survives the peers poll.** A peers poll that changes a health status
-  rebuilds the open peer panel; the open `clog-panel` moves into the rebuilt panel, still streaming and
-  with its `clog-btn` still marked on, instead of vanishing with the old one.
+  rebuilds the open peer panel; the open `clog-panel` moves into the rebuilt panel, still streaming,
+  instead of vanishing with the old one.
 
 ### 4.27 UI — Maske Z: Unhealthy-stack visibility (ADR-0027 extension)
 
@@ -2005,13 +1998,13 @@ token logic are covered by the `app-helpers` unit layer (`rosterVersion` /
 
 skipper redeploys a stack only when one of its hashed inputs changes
 (Invariant 2), so the most common operator question is not "what happened" but
-**"why did nothing happen"**. The Triggers tab of a roster row's detail panel
+**"why did nothing happen"**. The Setup tab of a roster row's detail panel
 (§4.56) answers it in place: which inputs are watched, and the commit nothing has changed since. See
 [Change detection](../../internal/ui/UI_SPEC.md#change-detection). Data rides the
 `stacks` snapshot, so there is no fetch and no loading state.
 
 - **UAJ1 — Watched inputs + since-commit.** Opening a cleanly deployed stack
-  with no health data opens its panel on the Triggers tab (`data-tab=triggers`,
+  with no health data opens its panel on the Setup tab (`data-tab=setup`,
   no `audit-panel` beside it — one tab at a time); `watched-panel` leads with
   `Unchanged since <7-char sha>.`,
   and lists the stack's compose file **repo-relative** (the path the operator
@@ -2061,7 +2054,7 @@ cell to link there.
   row's detail like any other click on the row.
 - **UAL3 — Panels, prose and the diff header too.** The deploy-history rows
   (`.ar-sha`, History tab), the diff panel's commit header (`commit-sha`) and the
-  change-detection lead's (Triggers tab) `Unchanged since <sha>` link the same way: one helper
+  change-detection lead's (Setup tab) `Unchanged since <sha>` link the same way: one helper
   renders every SHA, so they either all link or none do. The lead is prose, so
   the assertion also pins the sentence around the link.
 - **UAL4 — A peer links to its own forge.** A peer stack's detail uses the
@@ -2622,30 +2615,26 @@ script. Behaviour-only (no snapshot).
 
 A roster row carries no controls: clicking it opens one `detail-panel` under it
 — head (name and actions), verdict, facts, and one tab of Containers · History ·
-Triggers ([UI_SPEC](../../internal/ui/UI_SPEC.md#stack-detail-panel)). The main
+Logs · Setup ([UI_SPEC](../../internal/ui/UI_SPEC.md#stack-detail-panel)). The main
 instance boots discovery mode with a hooks-declaring `web` (with an app link),
 a plain `api` (both with seeded health) and a parked `wip`; the held, phone and
 peer cases take their own. Behaviour-only (no snapshot).
 
 - **UBC1 — The default tab answers the state.** A healthy stack opens on
-  Containers (`aria-selected`, `health-panel`), a parked one on Triggers
+  Containers (`aria-selected`, `health-panel`), a parked one on Setup
   (`watched-panel`, the verdict `data-state=parked`). Verified to fail with
   `stackDefaultTab` returning History for a healthy stack.
 - **UBC2 — A held stack opens on History.** After a rollback holds `web`
   (`STUB_DOCKER_FAIL_NTH_UP: '2'`), its panel opens on History with the
   `audit-panel`, and the verdict (`rolled back`, tone `warn`) carries
   `Retry once…`.
-- **UBC3 — One order for the head.** `web`'s actions read app link · Logs ·
-  Hooks (`1+1`) · Show in Deploys · close, in DOM order, once the app-link
-  poll has landed (the positive signal the comparison waits on); `api`'s read
-  Logs · Show in Deploys · close — an action that does not apply is absent.
-- **UBC4 — Logs and Hooks from the head.** Logs opens the `clog-panel`. Hooks
-  swaps the pane for the `hooks-panel` (`data-tab=hooks`, `aria-pressed=true`,
-  no tab selected); a second click hands back the tab it came from, and
-  choosing a tab while the pane is open leaves it.
+- **UBC3 — One order for the head.** `web`'s actions read app link · Show in
+  Deploys · close, in DOM order, once the app-link poll has landed (the positive
+  signal the comparison waits on); `api`'s read Show in Deploys · close — an
+  action that does not apply is absent.
 - **UBC5 — Tabs, verdict and facts.** A healthy `api` reads the `ok` verdict
   (`Healthy. It runs what Git asks for.`) and the facts `Git and running ·
-  Health · Last deploy` with `1 of 1 healthy`. History and Triggers each replace
+  Health · Last deploy` with `1 of 1 healthy`. History and Setup each replace
   the one pane.
 - **UBC6 — Close, and one at a time.** Opening a second row replaces the open
   panel (one `detail-panel`); `detail-close` removes it and the row's
@@ -2661,9 +2650,6 @@ peer cases take their own. Behaviour-only (no snapshot).
   (`aria-labelledby`); only the selected tab has `tabindex=0`. ArrowRight,
   End, ArrowLeft and Home move both selection and focus, wrapping at the ends,
   and the pane follows. Verified to fail without the panel's keydown handler.
-- **UBC10 — The Hooks pane is named.** With the head's Hooks pane open no tab is
-  selected, so the pane carries `aria-label="Hooks"` and the first tab stays the
-  strip's one Tab stop.
 - **UBC11 — A row by keyboard.** Space on `api`'s `.row-toggle` opens its
   panel and sets `aria-expanded=true`; Escape from a tab closes it, resets
   `aria-expanded` and focuses the toggle; Enter reopens it and the close button
@@ -2673,7 +2659,7 @@ peer cases take their own. Behaviour-only (no snapshot).
   the hash and coming back restores it with the kept panel; closing clears it.
 - **UBC13 — A link opens its stack.** Loading `/#stacks/api?tab=history` lands
   on the Stacks view with `api`'s panel on History; editing the hash to
-  `#stacks/wip?tab=nope` opens `wip` on its default Triggers tab and the hash
+  `#stacks/wip?tab=nope` opens `wip` on its default Setup tab and the hash
   drops the unknown tab. Verified to fail without the bootstrap's
   `followDeepLink` and without the `replaceState` write.
 - **UBC14 — A peer link waits for its row.** Loading `/#stacks/host-b/cache`
@@ -2695,8 +2681,8 @@ peer cases take their own. Behaviour-only (no snapshot).
   bottom one and stays left of the right one.
 - **UBC17 — Healthy.** An `api` with seeded health says `Healthy. It runs what
   Git asks for.`, without headings or button.
-- **UBC18 — Unhealthy.** Three headings and one button; **Open the logs** opens
-  the `clog-panel`. No sideways scroll at 360×800, 390×844 and 1194×834 (tab
+- **UBC18 — Unhealthy.** Three headings and one button; **Open the logs**
+  switches to the Logs tab, which holds the `clog-panel`. No sideways scroll at 360×800, 390×844 and 1194×834 (tab
   strips and tab panes scroll on their own).
 - **UBC19 — Held.** The one button is `Retry once…` and Git and running says
   `waiting`; the same no-sideways-scroll check.
@@ -2712,10 +2698,30 @@ peer cases take their own. Behaviour-only (no snapshot).
   notice with the time of its last answer.
 - **UBC25 — Upcoming.** With `api` open and `web`'s `up` held, a run over both
   turns the panel `waiting` (`Next in the deploy that is running now.`).
-- **UBC26 — Log stays open.** With the log opened from the head, **Open the
-  logs** leaves it open.
 - **UBC27 — Focus.** A health change that rewrites the verdict keeps the focus
   on **Open the logs**.
+- **UBC28 — Four tabs.** `web` (with containers) and `db` (without) both read
+  Containers · History · Logs · Setup, in that order.
+- **UBC29 — Setup in words.** `web` declares a `pre_deploy` hook and
+  `depends_on: [db]`, self-heal is on: the rows name the command, `Nothing runs
+  after a deploy.`, the rollback and self-heal sentences, `Off: containers are
+  replaced in place.`, `db`, and the footer says the settings live in Git.
+- **UBC30 — Autosync from Setup.** The switch reads on; a click pauses the stack
+  (`aria-checked=false`, `Paused: pushes wait`, the verdict `paused`), a second
+  click resumes it.
+- **UBC31 — The Logs tab.** It shows `web · all services` with the backlog and
+  writes `?tab=logs`; choosing History removes the panel and closes its
+  `EventSource` (`readyState` 2, the positive signal), and so does closing the
+  detail.
+- **UBC32 — A container's Logs button** on the Containers tab switches to the
+  Logs tab with that one service selected.
+- **UBC33 — Old links.** `#stacks/web?tab=rollout` opens the Setup tab.
+- **UBC34 — 320 px.** Selecting Setup moves no tab, no tab label is clipped and
+  nothing scrolls sideways or reaches past the viewport.
+- **UBC35 — No containers.** The Logs tab of `db` reads `No container to read a
+  log from.` and no `clog-panel` exists.
+- **UBC36 — Phone.** At 390 px the Logs tab opens its log full screen; closing
+  it returns to the Containers tab, which holds the focus.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -2874,7 +2880,7 @@ the table, so the label stays observable with no wall-clock race. Behaviour-only
 
 - **UBE1 — The label names the rolled service in both views.** A pushed bump
   with a `starting` canary shows `rolling app` on the deploy row and, after a
-  switch to Stacks, on the roster row; once the canary reads `healthy` the
+  switch to Stacks, on the roster row and on the open stack's Setup row; once the canary reads `healthy` the
   label is gone and the deploy settles as `success`.
 - **UBE2 — A failed cutover leaves no label.** A canary that stays `unhealthy`
   (`health_timeout_seconds: 1`) ends as a `rolled_back` row with no
@@ -3419,11 +3425,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UT12** | the open log does not widen the page | `ut-container-logs.spec.ts` |
 | **UT13** | the hook log on a phone | `ut-container-logs.spec.ts` |
 | **UT14** | the inline log on a touch tablet | `ut-container-logs.spec.ts` |
-| **UU1** | hooks badge + panel | `uu-hooks.spec.ts` |
+| **UU1** | hook commands on the Setup tab | `uu-hooks.spec.ts` |
 | **UU2** | hook output attributed in the log | `uu-hooks.spec.ts` |
 | **UU3** | running-hook phase + inline log | `uu-hooks.spec.ts` |
 | **UU4** | running phase in the Stacks roster | `uu-hooks.spec.ts` |
-| **UU5** | hooks and rollout head actions switch panes; `?tab=rollout` deep link | `uu-hooks.spec.ts` |
+| **UU5** | rolled services on the Setup tab | `uu-hooks.spec.ts` |
 | **UV1** | merged deploy feed shows peer rows with host dots | `uv-multi-host.spec.ts` |
 | **UV2** | clicking a host dot filters to that host and toggles back | `uv-multi-host.spec.ts` |
 | **UV3** | the Hosts drawer multi-select filters the feed | `uv-multi-host.spec.ts` |
@@ -3452,7 +3458,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UX13** | an expanded peer history keeps its label and list across the tick | `ux-peer-health.spec.ts` |
 | **UX14** | a lost peer's group heading keeps ageing | `ux-peer-health.spec.ts` |
 | **UY1** | a peer container log button streams the peer log through the proxy | `uy-peer-logs.spec.ts` |
-| **UY2** | clicking the peer container log button again closes the panel | `uy-peer-logs.spec.ts` |
+| **UY2** | leaving the Logs tab closes the peer log | `uy-peer-logs.spec.ts` |
 | **UY3** | the peer log panel survives the peers poll rebuilding its row | `uy-peer-logs.spec.ts` |
 | **UZ2** | a Now entry jumps to the stack | `uz-unhealthy-visibility.spec.ts` |
 | **UZ3** | cross-view presence and recovery | `uz-unhealthy-visibility.spec.ts` |
@@ -3602,16 +3608,14 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAZ14** | the dialog names the host on a multi-host instance | `uaz-held-change.spec.ts` |
 | **UBA1** | backoff names the attempts and the next try, then turns into held | `uba-backoff-change.spec.ts` |
 | **UBB1** | headers are set and no view trips the policy | `ubb-csp.spec.ts` |
-| **UBC1** | a healthy stack opens on Containers, a parked one on Triggers | `ubc-stack-detail.spec.ts` |
+| **UBC1** | a healthy stack opens on Containers, a parked one on Setup | `ubc-stack-detail.spec.ts` |
 | **UBC2** | a held stack opens on History with its retry | `ubc-stack-detail.spec.ts` |
 | **UBC3** | the head actions keep their order, absent when they do not apply | `ubc-stack-detail.spec.ts` |
-| **UBC4** | Logs opens the log panel; Hooks toggles the hooks pane | `ubc-stack-detail.spec.ts` |
 | **UBC5** | the tabs switch the pane; verdict and facts read the stack | `ubc-stack-detail.spec.ts` |
 | **UBC6** | the close button closes; one panel at a time | `ubc-stack-detail.spec.ts` |
 | **UBC7** | the facts sit under Git and running and the actions drop their labels | `ubc-stack-detail.spec.ts` |
 | **UBC8** | a peer panel shows the hold without retry or jump | `ubc-stack-detail.spec.ts` |
 | **UBC9** | the arrow keys switch tabs and the pane names its tab | `ubc-stack-detail.spec.ts` |
-| **UBC10** | the Hooks pane is named and the strip stays reachable | `ubc-stack-detail.spec.ts` |
 | **UBC11** | a row opens by keyboard and Escape closes it | `ubc-stack-detail.spec.ts` |
 | **UBC12** | the hash follows the open detail and its tab | `ubc-stack-detail.spec.ts` |
 | **UBC13** | loading a link opens the stack it names | `ubc-stack-detail.spec.ts` |
@@ -3627,8 +3631,16 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC23** | Resume… asks first when a change waits, then deploys it | `ubc-stack-detail.spec.ts` |
 | **UBC24** | a peer panel says since when its host has not been reachable | `ubc-stack-detail.spec.ts` |
 | **UBC25** | the open panel follows the upcoming list of a running deploy | `ubc-stack-detail.spec.ts` |
-| **UBC26** | Open the logs keeps a log open that the head already opened | `ubc-stack-detail.spec.ts` |
 | **UBC27** | the focus stays on the verdict’s button when the panel is rebuilt | `ubc-stack-detail.spec.ts` |
+| **UBC28** | four tabs in order | `ubc-stack-detail.spec.ts` |
+| **UBC29** | Setup states hooks, rollback and self-heal in words | `ubc-stack-detail.spec.ts` |
+| **UBC30** | the Autosync switch in Setup pauses the stack | `ubc-stack-detail.spec.ts` |
+| **UBC31** | the Logs tab shows the stack’s log and leaving it stops the stream | `ubc-stack-detail.spec.ts` |
+| **UBC32** | a container’s Logs button opens the Logs tab with that service selected | `ubc-stack-detail.spec.ts` |
+| **UBC33** | an old link with ?tab=rollout opens Setup | `ubc-stack-detail.spec.ts` |
+| **UBC34** | Setup fits at 320 px | `ubc-stack-detail.spec.ts` |
+| **UBC35** | a stack without containers has no log to read | `ubc-stack-detail.spec.ts` |
+| **UBC36** | on a phone closing the log returns to Containers | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

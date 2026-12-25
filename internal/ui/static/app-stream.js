@@ -77,27 +77,35 @@ App.stream = (function () {
     document.querySelectorAll('[data-hook-active]').forEach(function (b) {
       b.removeAttribute('data-hook-active');
     });
+    // The Setup rows of the open own stack carry the live sub-state too.
+    const setupRow = function (stack, row) {
+      return document.querySelector(
+        `#stacks-view .detail-panel:not(.peer-panel)[data-stack="${CSS.escape(stack)}"] [data-row="${CSS.escape(row)}"] dd`,
+      );
+    };
     const rr = S.rolloutRunSnap;
     if (rr && rr.stack) {
       deployingCells(rr.stack).forEach(function (cell) {
         cell.appendChild(rolloutPhaseNode(rr));
       });
+      const row = isDeploying(rr.stack) && setupRow(rr.stack, 'rollout');
+      if (row) row.appendChild(rolloutPhaseNode(rr));
     }
     const hr = S.hookRunSnap;
     if (!hr || !hr.stack) return;
     deployingCells(hr.stack).forEach(function (cell) {
       cell.appendChild(hookPhaseNode(hr));
     });
-    // The roster row has no hooks control; the pulse rides the open detail's Hooks action.
-    const sv = document.getElementById('stacks-view');
-    if (sv && isDeploying(hr.stack)) {
-      const rb = Array.from(
-        sv.querySelectorAll('.detail-panel:not(.peer-panel) [data-action="hooks"]'),
-      ).find(function (x) {
-        return x.dataset.hooksStack === hr.stack;
-      });
-      if (rb) rb.dataset.hookActive = '1';
-    }
+    // The roster row has no hooks control; the pulse rides the open detail's Setup tab and row.
+    if (!isDeploying(hr.stack)) return;
+    const tab = document.querySelector(
+      `#stacks-view .detail-panel:not(.peer-panel)[data-stack="${CSS.escape(hr.stack)}"] .dp-tab[data-tab="setup"]`,
+    );
+    if (tab) tab.dataset.hookActive = '1';
+    const row = setupRow(hr.stack, hr.phase);
+    if (!row) return;
+    row.appendChild(hookPhaseNode(hr));
+    row.closest('[data-row]').dataset.hookActive = '1';
   }
 
   function refreshDetail(stack) {

@@ -461,17 +461,6 @@ function clogBtnHTML(stack, service, host) {
   return `<button class="clog-btn" type="button" data-testid="clog-btn" data-clog-stack="${escapeAttr(stack)}" data-clog-service="${escapeAttr(service || '')}"${hostAttr}${tapTipAttr(label)} aria-label="${escapeAttr(label)}">${CLOG_ICON}</button>`;
 }
 
-const HOOK_ICON = iconHTML('action-hook');
-function hookCount(hooks) {
-  return (hooks.pre_deploy || []).length + (hooks.post_deploy || []).length;
-}
-
-const ROLLOUT_ICON = iconHTML('action-rollout');
-// Services a stack's zero-downtime rollout cuts over (ADR-0040); 0 when it declares none.
-function rolloutCount(rollout) {
-  return rollout && rollout.services ? rollout.services.length : 0;
-}
-
 const ROW_KIND = Object.freeze({ deploy: 'deploy', roster: 'roster' });
 
 // deploy model: host, stack, cause, ts, absolute, version, state, durationMs, commit, repoBase.
@@ -991,9 +980,54 @@ function watchedPanelHTML(entry, repoBase) {
     );
   }
   return (
-    `<div class="wp-head"><span class="wp-label">Change detection</span></div>` +
     `<div class="wp-lead" data-testid="watched-lead">${watchedLeadHTML(entry, items.length, repoBase)}</div>` +
     (items.length ? `<ul class="wp-files">${items.join('')}</ul>` : '')
+  );
+}
+
+function setupValueHTML(row, stack, repoBase) {
+  if (row.id === 'autosync') {
+    const sw = row.switchable
+      ? `<button type="button" class="sw${row.on ? ' on' : ''}" role="switch" aria-checked="${row.on}" aria-label="Autosync for ${escapeAttr(stack)}" data-action="setup-autosync" data-testid="setup-autosync" data-stack="${escapeAttr(stack)}"></button>`
+      : '';
+    const note = row.note ? `<div class="dp-setup-note">${row.note}</div>` : '';
+    return `<div class="dp-setup-sw">${sw}<span>${row.text}</span></div>${note}`;
+  }
+  if (row.commands) {
+    return row.commands
+      .map(function (c) {
+        return `<div class="hooks-cmd" data-testid="hooks-cmd"><span class="hk-prompt">$</span> ${escapeHtml(c)}</div>`;
+      })
+      .join('');
+  }
+  if (row.services) {
+    const names = row.services
+      .map(function (s) {
+        return `<span data-testid="rollout-service">${escapeHtml(s)}</span>`;
+      })
+      .join(', ');
+    return `On for ${names}`;
+  }
+  if (row.id === 'triggers') {
+    return `<div class="watched-panel" data-testid="watched-panel" data-watched-for="${escapeAttr(stack)}">${watchedPanelHTML(row.entry, repoBase)}</div>`;
+  }
+  return escapeHtml(row.text);
+}
+
+// The Setup tab; rows are setupRows'.
+function setupHTML(stack, rows, repoBase) {
+  const items = rows
+    .map(function (row) {
+      return (
+        `<div class="dp-setup-row" data-testid="setup-row" data-row="${row.id}">` +
+        `<dt class="eyebrow">${row.label}</dt>` +
+        `<dd>${setupValueHTML(row, stack, repoBase)}</dd></div>`
+      );
+    })
+    .join('');
+  return (
+    `<dl>${items}</dl>` +
+    '<p class="dp-setup-foot">All of this except the pause is set in Git, not here.</p>'
   );
 }
 
@@ -1287,20 +1321,6 @@ function clogSvcsHTML(services, selected) {
 const CLOSE_ICON = iconHTML('action-close');
 const JUMP_ICON = iconHTML('action-jump');
 
-// Rollout panel (ADR-0040); reuses the hooks panel's bound frame; the DOM wrapper is createRolloutPanel (app-panels.js).
-function rolloutPanelHTML(stack, rollout) {
-  const services = (rollout && rollout.services) || [];
-  const lines = services
-    .map(function (s) {
-      return `<div class="hooks-cmd" data-testid="rollout-service">${escapeHtml(s)}</div>`;
-    })
-    .join('');
-  return (
-    `<div class="hooks-head"><span class="hk-stack">${escapeHtml(stack)}</span><span class="eyebrow">rollout services</span></div>` +
-    `<div class="hooks-group"><div class="hk-title">services<span class="hk-num">${services.length}</span></div>${lines}</div>`
-  );
-}
-
 // The Now page's pieces; the model is nowModel's.
 function nowHeadHTML(model) {
   if (!model.headline) return '';
@@ -1467,8 +1487,8 @@ function detailAppLinkHTML(links) {
 
 const JUMP_LABEL = Object.freeze({ deploys: 'Show in Deploys', stacks: 'Show in Stacks' });
 
-// Head: icon, name, host chip, badge, meta, then actions in the order Open app · Logs · Hooks · Rollout · Show in … · close.
-// m: stack, host, badge, meta, links, logs, logHost (peer name, streams via the primary's proxy), hooks, hooksOpen, rollout, rolloutOpen, jump, jumpView (default deploys).
+// Head: icon, name, host chip, badge, meta, then actions in the order Open app · Logs · Show in … · close.
+// m: stack, host, badge, meta, links, logs, logHost (peer name, streams via the primary's proxy), jump, jumpView (default deploys).
 function detailHeadHTML(m) {
   const stack = escapeAttr(m.stack);
   let actions = detailAppLinkHTML(m.links);
@@ -1480,29 +1500,6 @@ function detailHeadHTML(m) {
       ` data-clog-stack="${stack}" data-clog-service=""${host}${titleAttr('Container logs of every service')}`,
       CLOG_ICON,
       'Logs',
-    );
-  }
-  if (m.hooks && hookCount(m.hooks) > 0) {
-    const pre = (m.hooks.pre_deploy || []).length,
-      post = (m.hooks.post_deploy || []).length;
-    actions += headActionHTML(
-      'hooks',
-      'hooks-badge',
-      ` data-hooks-stack="${stack}" aria-pressed="${m.hooksOpen ? 'true' : 'false'}"${titleAttr(`pre-deploy hooks: ${pre}, post-deploy hooks: ${post}`)}`,
-      HOOK_ICON,
-      'Hooks',
-      `<span class="dp-n">${pre}+${post}</span>`,
-    );
-  }
-  if (rolloutCount(m.rollout) > 0) {
-    const n = rolloutCount(m.rollout);
-    actions += headActionHTML(
-      'rollout',
-      'rollout-badge',
-      ` aria-pressed="${m.rolloutOpen ? 'true' : 'false'}"${titleAttr(n + ' rollout service' + (n === 1 ? '' : 's'))}`,
-      ROLLOUT_ICON,
-      'Rollout',
-      `<span class="dp-n">${n}</span>`,
     );
   }
   if (m.jump) {
@@ -1723,15 +1720,9 @@ function tabsHTML(tabs, active, idBase) {
   return `<div class="dp-tabs" role="tablist">${btns}</div>`;
 }
 
-function tabPaneHTML(tabs, active, idBase, label) {
+function tabPaneHTML(tabs, active, idBase) {
   if (!tabs.length) return '<div class="dp-pane"></div>';
-  const inStrip = tabs.some(function (t) {
-    return t.id === active;
-  });
-  const name = inStrip
-    ? `aria-labelledby="${escapeAttr(idBase + '-tab-' + active)}"`
-    : `aria-label="${escapeAttr(label || '')}"`;
-  return `<div class="dp-pane" role="tabpanel" id="${escapeAttr(idBase)}-pane" tabindex="0" ${name}></div>`;
+  return `<div class="dp-pane" role="tabpanel" id="${escapeAttr(idBase)}-pane" tabindex="0" aria-labelledby="${escapeAttr(idBase + '-tab-' + active)}"></div>`;
 }
 
 const DEPLOY_OUTPUT_LINES = 6;
@@ -2306,8 +2297,6 @@ if (typeof module !== 'undefined' && module.exports) {
     healthHistoryHTML,
     healthStripHTML,
     clogBtnHTML,
-    hookCount,
-    rolloutCount,
     hostChipHTML,
     hostTagHTML,
     rosterVersionInnerHTML,
@@ -2337,12 +2326,12 @@ if (typeof module !== 'undefined' && module.exports) {
     SHIP_ICON,
     watchedLeadHTML,
     watchedPanelHTML,
+    setupHTML,
     filesPanelHTML,
     diffContentHTML,
     diffPanelHTML,
     hookPhaseHTML,
     rolloutPhaseHTML,
-    rolloutPanelHTML,
     logLineHTML,
     logDiffBlockHTML,
     auditRowsHTML,

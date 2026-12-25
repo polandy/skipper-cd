@@ -8,10 +8,9 @@ App.roster = (function () {
     closeAppLinkPopover,
     populateIcon,
     createAuditPanel,
-    createWatchedPanel,
     createHealthPanel,
-    createHooksPanel,
-    createRolloutPanel,
+    createLogsPanel,
+    createSetupPanel,
   } = App.panels;
   const { hostChip, hostTag, hostChipKeydown, applyHostFilter, toggleHostFilterTo } = App.hosts;
   const detail = App.detail;
@@ -767,7 +766,7 @@ App.roster = (function () {
     if (!panel || panel.dataset.links === linksKey(panel.dataset.stack, '')) return;
     const c = detailContext(panel.dataset.stack, '');
     if (!c) return;
-    renderHead(panel, c, panel.dataset.tab);
+    renderHead(panel, c);
     App.stream.applyRunPhase();
   }
 
@@ -855,33 +854,27 @@ App.roster = (function () {
     return JSON.stringify(appLinksMapFor(host)[stack] || []);
   }
 
-  // Falls back to the stack's default tab, else Triggers (always there).
-  function resolveTab(c, tabs, want) {
-    const offered = function (t) {
-      return (
-        (t === DETAIL_TAB.hooks && hookCount(c.entry.hooks || {}) > 0) ||
-        (t === DETAIL_TAB.rollout && rolloutCount(c.entry.rollout || {}) > 0) ||
-        tabs.some(function (x) {
-          return x.id === t;
-        })
-      );
-    };
-    if (want && offered(want)) return want;
-    const def = stackDefaultTab(c.entry);
-    return offered(def) ? def : STACK_TAB.triggers;
+  function hasContainers(c) {
+    return !!(c.health && c.health.services && c.health.services.length);
   }
 
-  function renderHead(panel, c, tab) {
+  // Falls back to the stack's default tab; a Containers default without containers gives Setup.
+  function resolveTab(c, tabs, want) {
+    if (
+      tabs.some(function (x) {
+        return x.id === want;
+      })
+    )
+      return want;
+    const def = stackDefaultTab(c.entry);
+    return def === STACK_TAB.containers && !hasContainers(c) ? STACK_TAB.setup : def;
+  }
+
+  function renderHead(panel, c) {
     panel.querySelector('.dp-head').outerHTML = detailHeadHTML({
       stack: c.stack,
       host: hostChip(c.host || S.selfHost),
       links: c.entry.disabled ? [] : appLinksMapFor(c.host)[c.stack],
-      logs: !!(c.health && c.health.services && c.health.services.length),
-      logHost: c.host,
-      hooks: c.entry.hooks,
-      hooksOpen: tab === DETAIL_TAB.hooks,
-      rollout: c.entry.rollout,
-      rolloutOpen: tab === DETAIL_TAB.rollout,
       jump: !c.peer,
     });
     panel.dataset.links = linksKey(c.stack, c.host);
@@ -894,28 +887,25 @@ App.roster = (function () {
         return createHealthPanel(c.stack, c.host || undefined);
       case STACK_TAB.history:
         return createAuditPanel(c.stack, c.peer);
-      case DETAIL_TAB.hooks:
-        return createHooksPanel(c.stack, c.peer ? c.entry.hooks : undefined);
-      case DETAIL_TAB.rollout:
-        return createRolloutPanel(c.stack, c.peer ? c.entry.rollout : undefined);
+      case STACK_TAB.logs:
+        return createLogsPanel(c.stack, c.host, hasContainers(c));
       default:
-        return createWatchedPanel(c.stack, c.peer);
+        return createSetupPanel(
+          c.stack,
+          setupRows(c.entry, c.peer ? null : c.input.autosyncOn, !c.peer),
+          c.peer ? c.peer.base : undefined,
+        );
     }
   }
 
   const STACK_DETAIL_ID = 'stack-detail';
 
-  // Hooks and Rollout are pseudo-tabs toggled by the head's actions; body, when given, is kept instead of rebuilt.
+  // body, when given, is kept instead of rebuilt.
   function showTab(panel, c, tabs, tab, body) {
     panel.dataset.tab = tab;
-    renderHead(panel, c, tab);
+    renderHead(panel, c);
     panel.querySelector('.dp-tabs').outerHTML = tabsHTML(tabs, tab, STACK_DETAIL_ID);
-    panel.querySelector('.dp-pane').outerHTML = tabPaneHTML(
-      tabs,
-      tab,
-      STACK_DETAIL_ID,
-      PSEUDO_TAB_LABEL[tab],
-    );
+    panel.querySelector('.dp-pane').outerHTML = tabPaneHTML(tabs, tab, STACK_DETAIL_ID);
     panel.querySelector('.dp-pane').appendChild(body || paneBody(c, tab));
   }
 
@@ -966,6 +956,9 @@ App.roster = (function () {
   // opts.tab survives the rebuild a new snapshot triggers.
   detail.registerPane(DETAIL_TAB.overview, {
     openClass: 'audit-open',
+    onClose: function () {
+      App.clog.closeTab();
+    },
     build: function (row, slot, opts) {
       const host = row.classList.contains('peer-row') ? row.dataset.host : '';
       let c = detailContext(row.dataset.stack, host);
@@ -984,6 +977,7 @@ App.roster = (function () {
         const fresh = document.createElement('div');
         fillPanel(fresh, c, tabs, opts.tab);
         detail.patchInPlace(panel, fresh);
+        syncLog();
       });
       // The History pane keeps its fetched records across a live re-render.
       slot.onRefresh(function () {
@@ -993,34 +987,63 @@ App.roster = (function () {
         const tab = resolveTab(fresh, freshTabs, opts.tab);
         const next = panelInputs(fresh, tab);
         if (next === inputs) return;
+        // The History records and an open log survive a live re-render.
+        const kept = panel.querySelector('.dp-pane').firstElementChild;
         const keep =
-          tab === opts.tab && tab === STACK_TAB.history
-            ? panel.querySelector('.dp-pane').firstElementChild
+          tab === opts.tab &&
+          (tab === STACK_TAB.history ||
+            (tab === STACK_TAB.logs &&
+              !!kept.querySelector('[data-clog-slot]') === hasContainers(fresh)))
+            ? kept
             : null;
         c = fresh;
         tabs = freshTabs;
         opts.tab = tab;
         inputs = next;
         fillPanel(panel, c, tabs, tab, keep);
+        syncLog();
       });
-      panel.addEventListener('click', function (e) {
-        const tabBtn = e.target.closest('.dp-tab');
-        const paneBtn = e.target.closest('[data-action="hooks"], [data-action="rollout"]');
-        if (!tabBtn && !paneBtn) return;
-        const clicked = tabBtn ? tabBtn.dataset.tab : paneBtn.dataset.action;
-        const step = detailTabClick(opts.tab, opts.lastTab, clicked, !tabBtn);
-        const next = resolveTab(c, tabs, step.want);
-        opts.lastTab = step.lastTab;
-        opts.tab = next;
-        inputs = panelInputs(c, next);
-        showTab(panel, c, tabs, next);
+      // The Logs tab's log follows the tab: opened with it, closed with any other.
+      function syncLog() {
+        const slotEl = panel.querySelector('[data-clog-slot]');
+        if (!slotEl || App.chrome.activeView() !== VIEW) return App.clog.closeTab();
+        App.clog.mount(slotEl, opts.logService || '', leaveLog);
+      }
+      function selectTab(tab, service) {
+        if (tab === opts.tab && tab === STACK_TAB.logs) return;
+        opts.logService = service || '';
+        opts.tab = tab;
+        inputs = panelInputs(c, tab);
+        showTab(panel, c, tabs, tab);
+        syncLog();
         App.stream.applyRunPhase();
         syncDeepLink();
+      }
+      // A phone closed the full-screen log.
+      function leaveLog() {
+        selectTab(STACK_TAB.containers);
+        panel.querySelector('.dp-tab[data-tab="' + STACK_TAB.containers + '"]').focus();
+      }
+      panel.addEventListener('click', function (e) {
+        const tabBtn = e.target.closest('.dp-tab');
+        const logBtn = e.target.closest('.hp-svc .clog-btn, [data-action="verdict-logs"]');
+        const sw = e.target.closest('[data-action="setup-autosync"]');
+        if (sw) {
+          e.stopPropagation();
+          if (sw.classList.contains('on')) App.autosync.pauseStack(sw.dataset.stack);
+          else App.autosync.askResumeStack(sw.dataset.stack, sw);
+        } else if (logBtn) {
+          e.stopPropagation();
+          selectTab(STACK_TAB.logs, logBtn.dataset.clogService);
+        } else if (tabBtn) {
+          selectTab(tabBtn.dataset.tab);
+        }
       });
       panel.addEventListener('keydown', function (e) {
         detail.tabKeydown(panel, e);
       });
       slot.set(panel);
+      syncLog();
       App.stream.applyRunPhase();
     },
   });
@@ -1333,12 +1356,6 @@ App.roster = (function () {
         case 'close':
           detail.close(VIEW);
           break;
-        case 'logs':
-          App.clog.toggle(act);
-          break;
-        case 'verdict-logs':
-          App.clog.show(act);
-          break;
         case 'verdict-resume':
           App.autosync.askResumeStack(act.dataset.stack, act);
           break;
@@ -1361,12 +1378,6 @@ App.roster = (function () {
     const hookLog = e.target.closest('.hook-log-btn');
     if (hookLog) {
       App.clog.openHookLog(hookLog, hookLog.dataset.hookLog);
-      return;
-    }
-    // Container logs of one service, on a Containers tab line (ADR-0037).
-    const clogB = e.target.closest('.clog-btn');
-    if (clogB) {
-      App.clog.toggle(clogB);
       return;
     }
     const head = e.target.closest('.roster-group-head');

@@ -43,7 +43,7 @@ in the panel than in the row, otherwise it is shown twice.
 **One look and feel across every view.** All pages share the same design
 concept, achieved by **reusing the same components with the same CSS** rather
 than building parallel ones. A new feature that needs a "badge" uses the badge
-pattern (health pill / hooks badge), a "panel below a row" uses the variant-A
+pattern (health pill), a "panel below a row" uses the variant-A
 [bound panel](#expand--bound-panels), a "log" uses the container-logs panel
 component, a touch hint uses the `.tap-tip` bubble on any control marked
 `data-taptip` (deliberately opt-in, not every titled element — see
@@ -51,9 +51,9 @@ component, a touch hint uses the `.tap-tip` bubble on any control marked
 shared status/health [tokens](#tokens). Reach for an existing
 [component](#components) and its CSS before adding anything new;
 duplicated-but-slightly-different styling is the thing this document exists to
-prevent. (Example: deploy hooks (ADR-0038) added a badge, a bound panel, and a
-log *without* new component CSS — the badge mirrors the health pill, the panel
-is variant A, and the log is the container-logs panel in a second mode.)
+prevent. (Example: deploy hooks (ADR-0038) state their commands on the stack's
+Setup tab and show a running hook's output in the container-logs panel in a
+second mode.)
 
 Five principles, specific to a tool that observes and reports (not a control
 panel) and is read by operators between a terminal and a phone:
@@ -192,8 +192,9 @@ directly below it. The open row and its trailing panels read as **one card**:
 In the **Stacks** roster a row opens one **detail panel** instead of a stack of
 cards: a head (identity + the stack's actions as labelled buttons, in a fixed
 order), the **verdict** (state word, what happened, what it costs, what to do, at most one action),
-a **facts** strip, and **tabs** — Containers · History · Triggers — whose panes
-are the same health, history and change-detection panels without their own card
+a **facts** strip, and **tabs** — Containers · History · Logs · Setup, always
+these four — whose panes are the health panel, the history panel, the embedded
+container log and the stack's setup in words, without their own card
 chrome. Answer first, evidence below: the panel opens on the tab that explains
 the row's state. See `internal/ui/UI_SPEC.md` § Stack detail panel. The three
 blocks (verdict · facts · tabs) are the three reading levels of the
