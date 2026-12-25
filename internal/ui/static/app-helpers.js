@@ -2220,8 +2220,7 @@ function nowRow(row) {
   if (word !== 'retrying' && word !== 'waiting') return row;
   const health = stateHealth(row.input.health);
   // Stopped before a first deploy is not down.
-  const stoppedDown =
-    health === HEALTH.STOPPED && (word === 'retrying' || !!row.entry.last_status);
+  const stoppedDown = health === HEALTH.STOPPED && (word === 'retrying' || !!row.entry.last_status);
   if (health !== HEALTH.UNHEALTHY && !stoppedDown) return row;
   return { ...row, state: { ...row.state, cat: 'need' } };
 }
