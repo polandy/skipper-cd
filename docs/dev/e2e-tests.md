@@ -1630,6 +1630,8 @@ unit-tested (`app-helpers.test.js`).
   focus when the peers snapshot rebuilds it.
 - **UV11 — Own rows keep their host tag.** After each peers snapshot an own
   Stacks row has exactly one host tag and no host button.
+- **UV12 — A click spanning a deploy event.** A deploy event that re-renders the
+  Hosts drawer between press and release of a host row still toggles that host.
 
 ### 4.24 UI — Maske W: `_nixos` rebuild row (ADR-0025)
 
@@ -3381,6 +3383,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV9** | a lost host leaves the state chips and the update badge | `uv-multi-host.spec.ts` |
 | **UV10** | keyboard focus stays on a peer row when the peers snapshot rebuilds it | `uv-multi-host.spec.ts` |
 | **UV11** | an own Stacks row keeps one host tag and no host button across peers snapshots | `uv-multi-host.spec.ts` |
+| **UV12** | a host row click spanning a deploy event still toggles the host | `uv-multi-host.spec.ts` |
 | **UW1** | the _nixos detail has no jump or container-logs action | `uw-nixos.spec.ts` |
 | **UW2** | clicking the _nixos row opens a panel, never nothing | `uw-nixos.spec.ts` |
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |

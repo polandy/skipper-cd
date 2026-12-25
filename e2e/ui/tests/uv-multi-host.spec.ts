@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/test';
+import { openHostsDrawer } from '../fixtures/hosts-drawer';
 import type { Page } from '@playwright/test';
 
 // Maske V: multi-host federated UI (UV1-UV11; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
@@ -47,13 +48,6 @@ const table = (page: Page) => page.locator('[data-testid="deploys-table"]');
 const rowsFor = (page: Page, host: string) => page.locator(`[data-testid="deploy-row"][data-host="${host}"]`);
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const rosterFor = (page: Page, host: string) => page.locator(`[data-testid="roster-row"][data-host="${host}"]`);
-
-/** openHostsDrawer opens the Hosts drawer and waits for data-settled: earlier a click can land on the row above (UI_SPEC.md, T8). */
-async function openHostsDrawer(page: Page) {
-  await hostsBtn(page).click();
-  await expect(drawer(page)).toHaveClass(/\bopen\b/);
-  await expect(drawer(page)).toHaveAttribute('data-settled', 'true');
-}
 
 // UV1 — the merged feed interleaves peer deploys, each row tagged with its host's colour dot.
 test('UV1: merged deploy feed shows peer rows with host dots', async ({ page, skipper }) => {
@@ -177,7 +171,7 @@ test('UV5: the merged roster shows peer stacks, read-only', async ({ page, skipp
   await expect(gitea.locator('[data-testid="clog-btn"]')).toHaveCount(0);
 
   // The host filter reaches the roster: deselect host-a in the Hosts drawer.
-  await hostsBtn(page).click();
+  await openHostsDrawer(page);
   await page.locator('[data-testid="host-row"][data-host="host-a"]').click();
   await expect(rosterFor(page, 'host-a').first()).toBeHidden();
   await expect(gitea).toBeVisible();
