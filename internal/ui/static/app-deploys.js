@@ -863,7 +863,7 @@ App.deploys = (function () {
         if (tabBtn) {
           opts.tab = tabBtn.dataset.tab;
           d.expanded = false;
-          render();
+          detail.keepTabFocus(panel, render);
           return;
         }
         if (e.target.closest('[data-action="output-more"]')) {

@@ -1116,7 +1116,8 @@ Behaviour-only (no snapshot).
   `detail-close` closes it and clears the row.
 - **UI3 — Multi-commit range.** Two commits before a single deploy put the
   newest (`bump web to 1.27`) in the Commit fact and add a Commits tab counting
-  `2`, whose `diff-commit-list` lists both commits.
+  `2`, whose `diff-commit-list` lists both commits. Enter on the Commits tab and Space on the Changes
+  tab keep the focus on the pressed tab.
 
 ### 4.11 UI — Maske J: rolled-back deploy detail
 
@@ -2673,6 +2674,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   (`aria-labelledby`); only the selected tab has `tabindex=0`. ArrowRight,
   End, ArrowLeft and Home move both selection and focus, wrapping at the ends,
   and the pane follows. Verified to fail without the panel's keydown handler.
+- **UBC72 — Enter and Space keep the tab focus.** Pressing either on the
+  selected tab, or on another tab (as a screen reader does), redraws the tab
+  strip with the focus on that tab; on a phone ArrowRight onto Logs leaves the
+  focus in the full-screen log. Verified to fail without the focus restore.
 - **UBC11 — A row by keyboard.** Space on `api`'s `.row-toggle` opens its
   panel and sets `aria-expanded=true`; Escape from a tab closes it, resets
   `aria-expanded` and focuses the toggle; Enter reopens it and the close button
@@ -3801,6 +3806,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC69** | Setup says the comparison is on | `ubc-stack-detail.spec.ts` |
 | **UBC70** | a missing service shows without any container | `ubc-stack-detail.spec.ts` |
 | **UBC71** | a live refresh leaves the focus on the page | `ubc-stack-detail.spec.ts` |
+| **UBC72** | Enter and Space on a detail tab keep the focus on it | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

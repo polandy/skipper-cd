@@ -5,7 +5,7 @@ import { coversViewport } from '../fixtures/stack-detail';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC71). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC72). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -199,6 +199,13 @@ test.describe('Maske BC: the Stacks detail panel', () => {
       await expect(tab(page, 'api', id)).toHaveAttribute('aria-selected', 'true');
       await expect(tab(page, 'api', id)).toBeFocused();
     }
+    // On a phone the log covers the page, so the arrow keys leave the focus in it, not behind it.
+    await tab(page, 'api', 'history').click();
+    await tab(page, 'api', 'history').focus();
+    await page.keyboard.press('ArrowRight');
+    const closeLog = page.locator('.clog-fullscreen [data-clog="fs"]');
+    await expect(closeLog).toBeFocused();
+    await closeLog.click();
     await expectNoSidewaysScroll(page);
   });
 
