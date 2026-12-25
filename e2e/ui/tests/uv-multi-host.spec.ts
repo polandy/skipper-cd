@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/test';
+import { openHostsDrawer } from '../fixtures/hosts-drawer';
 import type { Page } from '@playwright/test';
 
 // Maske V: multi-host federated UI (UV1-UV11; docs/dev/multi-host-spec.md, ADR-0048). See docs/dev/e2e-tests.md §4.23.
@@ -42,18 +43,10 @@ test.use({
 });
 
 const hostsBtn = (page: Page) => page.locator('[data-testid="hosts-btn"]');
-const drawer = (page: Page) => page.locator('[data-testid="hosts-drawer"]');
 const table = (page: Page) => page.locator('[data-testid="deploys-table"]');
 const rowsFor = (page: Page, host: string) => page.locator(`[data-testid="deploy-row"][data-host="${host}"]`);
 const stacksBtn = (page: Page) => page.locator('[data-testid="view-toggle"] button[data-view="stacks"]');
 const rosterFor = (page: Page, host: string) => page.locator(`[data-testid="roster-row"][data-host="${host}"]`);
-
-/** openHostsDrawer opens the Hosts drawer and waits for data-settled: earlier a click can land on the row above (UI_SPEC.md, T8). */
-async function openHostsDrawer(page: Page) {
-  await hostsBtn(page).click();
-  await expect(drawer(page)).toHaveClass(/\bopen\b/);
-  await expect(drawer(page)).toHaveAttribute('data-settled', 'true');
-}
 
 // UV1 — the merged feed interleaves peer deploys, each row tagged with its host's colour dot.
 test('UV1: merged deploy feed shows peer rows with host dots', async ({ page, skipper }) => {
@@ -118,6 +111,24 @@ test('UV3: the Hosts drawer multi-select filters the feed', async ({ page, skipp
   await expect(rowsFor(page, 'host-b').first()).toBeVisible();
 });
 
+// UV12 — a deploy event re-renders the drawer between press and release; the click still counts.
+test('UV12: a host row click spanning a deploy event still toggles the host', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(rowsFor(page, 'host-b')).toHaveCount(2);
+  await openHostsDrawer(page);
+  const row = page.locator('[data-testid="host-row"][data-host="host-b"]');
+  await row.hover();
+  await page.mouse.down();
+  // The merged peer rows are rebuilt in the same task as the drawer, so a detached one proves the re-render.
+  const before = await rowsFor(page, 'host-b').first().elementHandle();
+  skipper.setStackImage('web', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect.poll(() => before.evaluate((n) => n.isConnected)).toBe(false);
+  await page.mouse.up();
+
+  await expect(page.locator('#hosts-count')).toHaveText('2/3');
+});
+
 // UV4 — an unreachable peer is flagged, not blanked: offline control, stale banner, drawer row reads down.
 test('UV4: an unreachable peer shows the offline banner and a down dot', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
@@ -159,7 +170,7 @@ test('UV5: the merged roster shows peer stacks, read-only', async ({ page, skipp
   await expect(gitea.locator('[data-testid="clog-btn"]')).toHaveCount(0);
 
   // The host filter reaches the roster: deselect host-a in the Hosts drawer.
-  await hostsBtn(page).click();
+  await openHostsDrawer(page);
   await page.locator('[data-testid="host-row"][data-host="host-a"]').click();
   await expect(rosterFor(page, 'host-a').first()).toBeHidden();
   await expect(gitea).toBeVisible();

@@ -152,8 +152,7 @@ App.hosts = (function () {
       : 'Filter the merged view by host.';
 
     const list = document.getElementById('hosts-list');
-    list.innerHTML = '';
-    hosts.forEach(function (h) {
+    const rows = hosts.map(function (h) {
       const reach = hostReachability(h);
       const row = document.createElement('div');
       row.className = 'host-row' + (isHostSelected(h.name) ? ' selected' : '');
@@ -204,8 +203,19 @@ App.hosts = (function () {
         '<span class="host-link-slot">' +
         link +
         '</span>';
-      list.appendChild(row);
+      return row;
     });
+    syncHostRows(list, rows);
+  }
+
+  // An unchanged row stays in place: replacing it under a pressed pointer drops the click.
+  function syncHostRows(list, rows) {
+    rows.forEach(function (row, i) {
+      const current = list.children[i];
+      if (!current) list.appendChild(row);
+      else if (!current.isEqualNode(row)) current.replaceWith(row);
+    });
+    while (list.children.length > rows.length) list.lastElementChild.remove();
   }
 
   // The hosts whose rows the Stacks view groups, this host first.
