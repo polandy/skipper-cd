@@ -295,14 +295,14 @@ test.describe('with a peer', () => {
     await expect(rosterRows(page, 'host-b')).toHaveCount(PEER_STACKS.length);
   });
 
-  test('UBL11: a deploy result drops the status chips and the host filter hiding it', async ({
+  test('UBL11: a deploy result drops the answer chip and the host filter hiding it', async ({
     page,
     skipper,
   }) => {
     await load(page, skipper);
     await viewBtn(page, 'deploys').click();
     const target = page.locator('[data-testid="deploy-row"][data-host="host-b"][data-stack="s2"]');
-    await page.locator('.status-chip[data-status="failed"]').click();
+    await page.locator('[data-testid="answer-chips"] [data-chip="problems"]').click();
     await expect(target).toBeHidden();
     await hideHostB(page);
 
@@ -311,7 +311,9 @@ test.describe('with a peer', () => {
     await deployHits(page).click();
 
     await expect(target).toBeVisible();
-    await expect(page.locator('.status-chip.active')).toHaveCount(0);
+    await expect(
+      page.locator('[data-testid="answer-chips"] [data-chip="all"]'),
+    ).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('#hosts-count')).toHaveText('2/2');
   });
 });

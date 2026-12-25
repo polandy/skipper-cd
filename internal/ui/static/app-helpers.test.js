@@ -5183,6 +5183,41 @@ describe('pushAnswer', () => {
     );
   });
 
+  test('statusChips names the answer chips of every deploy status', () => {
+    const want = {
+      failed: ['all', 'problems'],
+      rolled_back: ['all', 'problems'],
+      rolled_back_unhealthy: ['all', 'problems'],
+      heal_exhausted: ['all', 'problems', 'selfheal'],
+      queued: ['all', 'waiting'],
+      blocked: ['all', 'waiting'],
+      deploying: ['all', 'waiting'],
+      success: ['all', 'live'],
+      healed: ['all', 'selfheal'],
+      removed: ['all', 'removed'],
+      skipped: ['all', 'nothing'],
+      held: ['all'],
+      no_such_status: ['all'],
+      constructor: ['all'],
+    };
+    Object.entries(want).forEach(([status, chips]) =>
+      assert.deepEqual(h.statusChips(status), chips, status),
+    );
+  });
+
+  test('statusChipCounts counts every row under each of its chips', () => {
+    assert.deepEqual(h.statusChipCounts(['heal_exhausted', 'failed', 'success', 'held']), {
+      all: 4,
+      problems: 2,
+      waiting: 0,
+      live: 1,
+      selfheal: 1,
+      removed: 0,
+      nothing: 0,
+    });
+    assert.equal(h.statusChipCounts([]).all, 0);
+  });
+
   test('every chip an answer names exists', () => {
     assert.deepEqual(
       h.PUSH_CHIPS.map((c) => c.join(':')),

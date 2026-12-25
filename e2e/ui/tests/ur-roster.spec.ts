@@ -232,6 +232,27 @@ test.describe('state chips with one unhealthy stack', () => {
   }
 
   // A poll that rewrote every row's cells would leave a measurement or a click on a detached pill.
+  test('UR46: a health poll leaves the scroll position with a state chip focused', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 240 });
+    await openStacks(page, skipper.baseURL);
+    const before = await chip(page, 'need').innerText();
+    await page.evaluate(() => {
+      document.documentElement.style.overflowAnchor = 'none';
+      document.body.style.overflowAnchor = 'none';
+    });
+    await chip(page, 'all').click();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(chip(page, 'all')).not.toBeInViewport();
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(0);
+
+    skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'unhealthy' }]);
+    await expect(chip(page, 'need')).not.toHaveText(before, { useInnerText: true });
+
+    expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    await expect(chip(page, 'all')).toBeFocused();
+  });
+
   test('UR45: a health poll leaves an unchanged row\u2019s health pill in place', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);
     const pill = row(page, 'api').getByTestId('health-pill');

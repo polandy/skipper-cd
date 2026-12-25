@@ -1038,7 +1038,7 @@ its query state is read from `deploy-filter-wrap`.
   placeholder.
 - **UG8 — Peer commit.** Typing the first 7 characters of a peer record's
   `commit_sha` leaves exactly that peer's row.
-- **UG9 — Chip-only count.** At 360px with a status chip active and an empty
+- **UG9 — Chip-only count.** At 360px with an answer chip chosen and an empty
   field, the field's pixels equal those of a field without a placeholder.
 
 ### 4.9 UI — Maske H: Stack health (ADR-0027)
@@ -1448,6 +1448,9 @@ e2e — and reads as a state word like the disabled row.
   commit.
 - **UR45 — Unchanged cells stay.** A health poll that changes `web` leaves
   `api`'s health pill the same element.
+- **UR46 — Refocused state chip.** With a chip focused and the page scrolled
+  down, a health poll rewrites the counts; the scroll position and the focus
+  stay.
 - **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
   long image tag leave nothing scrolling sideways or past the viewport.
 - **UR41 — Update in a word.** The registry stub's newer tag reads `minor 1.5.0`
@@ -2247,10 +2250,10 @@ surface keeps the rollback readable
   carries the rollback's event id and flashes the rollback's own row
   (`.jump-target`). The pairing reads in both directions instead of the
   success papering over the rollback.
-- **UAQ2 — Status filter.** The Deploys filter bar's status chips carry
-  per-status counts, narrow the log to the selected statuses (`1/3` count) and
-  clear together with the query on Escape, also when the chip click lands from a
-  focused input.
+- **UAQ2 — Answer filter.** The Deploys filter bar's answer chips carry
+  counts, one is chosen at a time, `Problems` narrows the log to the rollback
+  (`1/3` count), the arrow keys move the choice, and Escape selects `All`
+  again, also when the chip click lands from a focused input.
 - **UAQ4 — Detail panel.** The Last deploy fact of the stack's detail panel
   (`detail-facts`) shows the outcome strip (oldest → newest: success,
   rolled_back, success) and the last-incident line naming the rollback the
@@ -2268,6 +2271,20 @@ not pinned) is covered at the unit layer on both sides (`internal/logbuf`,
   through the per-row live refresh (no `stacks` snapshot rebuilds it while the
   deploy is in flight); the panel stays open with its outcome strip and
   last-incident line. The refresh rewrites only the row's status cell.
+- **UAQ8 — Problems.** With one failed and one successful deploy, `Problems`
+  counts 1 and leaves only the failed row.
+- **UAQ9 — Filter without match.** A chosen chip with a query that matches no
+  row shows `Nothing in this filter`; `Show all` selects `All` and clears the
+  search.
+- **UAQ10 — Empty chips.** Only the chips that count a row show, `All` first.
+- **UAQ11 — No sideways scrolling.** At 320, 360, 390 and 1194 px neither the
+  chips with rows nor the no-match state scroll the page or reach past the
+  viewport; no element is allowed to.
+- **UAQ12 — Refocus.** With a chip focused and the page scrolled down, a deploy
+  event rewrites the counts; the scroll position and the focus stay.
+- **UAQ13 — Drained queued row.** With `Waiting` chosen, reverting the queued
+  change drains its row: `Waiting` counts 0, `All` loses the row and the list
+  reads `Nothing in this filter`.
 
 ### 4.45 UI — Maske AR: the Logs view fits the display
 
@@ -2756,7 +2773,7 @@ One header control opens a dialog that finds a stack or a commit and leads there
   shows all n, resetting a chosen chip and a host filter that hides them.
 - **UBL10 — Host names in the Stacks search.** With a peer, a host name leaves only
   that host's rows.
-- **UBL11 — A hidden deploy.** Its result drops the status chips and the host
+- **UBL11 — A hidden deploy.** Its result drops the answer chip and the host
   filter that hide it.
 - **UBL12 — Backdrop.** A click beside the dialog closes it and Find has focus.
 - **UBL13 — `Enter` in the field.** Opens the first result.
@@ -3066,7 +3083,7 @@ A folded group's rows are not in the page.
   lifts the filter and still unfolds the target's group.
 - **UBJ24 — Hook log.** Folding a group closes the hook log opened from its row.
 - **UBJ25 — Group gone.** A snapshot empties the focused heading's group; the
-  chosen chip gets the focus.
+  chosen chip gets the focus, and the page keeps its scroll position (390x240).
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -3396,6 +3413,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR43** | badge, absolute time and commit are uncut at 1000 px | `ur-roster.spec.ts` |
 | **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
 | **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
+| **UR46** | a health poll leaves the scroll position with a state chip focused | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US5** | a leftover filter does not hide the landing row | `us-jump.spec.ts` |
 | **UT1** | per-stack log panel | `ut-container-logs.spec.ts` |
@@ -3536,10 +3554,16 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAP20** | the banner appears empty and is filled afterwards, on every loss | `uap-stream-offline.spec.ts` |
 | **UAP21** | a toast over a fullscreen log leaves the lines underneath | `uap-stream-offline.spec.ts` |
 | **UAQ1** | the retry's detail pairs the success with its rollback | `uaq-rollback-visibility.spec.ts` |
-| **UAQ2** | status chips narrow the deploy log and Esc clears them | `uaq-rollback-visibility.spec.ts` |
+| **UAQ2** | answer chips narrow the deploy log and Esc selects All again | `uaq-rollback-visibility.spec.ts` |
 | **UAQ4** | outcome strip and last-incident line in the detail panel | `uaq-rollback-visibility.spec.ts` |
 | **UAQ5** | the `Errors` chip keeps the rollback outcome line | `uaq-rollback-visibility.spec.ts` |
 | **UAQ7** | a deploying stack keeps its open panel and outcome strip | `uaq-rollback-visibility.spec.ts` |
+| **UAQ8** | Problems leaves the failed deploy and counts it | `uaq-rollback-visibility.spec.ts` |
+| **UAQ9** | a filter without match offers Show all | `uaq-rollback-visibility.spec.ts` |
+| **UAQ10** | a chip with count 0 is hidden | `uaq-rollback-visibility.spec.ts` |
+| **UAQ11** | at phone and tablet widths the answer chips keep the page from scrolling sideways | `uaq-rollback-visibility.spec.ts` |
+| **UAQ12** | a deploy event leaves the scroll position with a chip focused | `uaq-rollback-visibility.spec.ts` |
+| **UAQ13** | a drained queued row leaves the Waiting chip and its note | `uaq-rollback-visibility.spec.ts` |
 | **UAR1** | tablet | `uar-logs-fit.spec.ts` |
 | **UAR2** | phone | `uar-logs-fit.spec.ts` |
 | **UAR3** | one chrome row | `uar-logs-fit.spec.ts` |
@@ -3669,7 +3693,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBJ22** | the update badge counts a folded row | `ubj-stack-groups.spec.ts` |
 | **UBJ23** | a jump that lifts the host filter unfolds the group of its target | `ubj-stack-groups.spec.ts` |
 | **UBJ24** | folding a group closes the hook log opened from its row | `ubj-stack-groups.spec.ts` |
-| **UBJ25** | a focused heading whose group empties hands the focus to the chosen chip | `ubj-stack-groups.spec.ts` |
+| **UBJ25** | a focused heading whose group empties hands the focus to the chosen chip without scrolling | `ubj-stack-groups.spec.ts` |
 | **UBK1** | a fresh browser opens on Now | `ubk-now.spec.ts` |
 | **UBK2** | a stored view wins over the default | `ubk-now.spec.ts` |
 | **UBK3** | a stack deep link opens Stacks | `ubk-now.spec.ts` |
@@ -3707,7 +3731,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBL8** | a peer's stack result opens the stack of that host | `ubl-find.spec.ts` |
 | **UBL9** | All matches shows every one in Stacks, hidden hosts included | `ubl-find.spec.ts` |
 | **UBL10** | the Stacks search matches a host name | `ubl-find.spec.ts` |
-| **UBL11** | a deploy result drops the status chips and the host filter hiding it | `ubl-find.spec.ts` |
+| **UBL11** | a deploy result drops the answer chip and the host filter hiding it | `ubl-find.spec.ts` |
 | **UBL12** | a click on the backdrop closes it and returns focus | `ubl-find.spec.ts` |
 | **UBL13** | Enter in the field opens the first result | `ubl-find.spec.ts` |
 | **UBL14** | an open dialog lists a deploy when its event arrives | `ubl-find.spec.ts` |

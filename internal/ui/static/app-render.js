@@ -756,39 +756,6 @@ function lastIncidentHTML(incident, nowMs) {
   return `<span class="last-incident" data-testid="last-incident"${titleAttr(fullTime(incident.at))}>${glyph} ${escapeHtml(outcomeLabel(incident.status))} · ${escapeHtml(age)} ago</span>`;
 }
 
-// Chip order, worst first; an unknown status sorts alphabetically after these.
-const DEPLOY_STATUS_ORDER = [
-  STATUS.FAILED,
-  STATUS.ROLLED_BACK_UNHEALTHY,
-  STATUS.ROLLED_BACK,
-  STATUS.HEAL_EXHAUSTED,
-  STATUS.HEALED,
-  STATUS.SUCCESS,
-  STATUS.DEPLOYING,
-  STATUS.QUEUED,
-  STATUS.BLOCKED,
-  STATUS.REMOVED,
-];
-
-// Status-filter chips (UI_SPEC.md "Status filter"): counts maps status to row count, active is the selected set; an active status that aged out still renders at 0 so it stays clearable.
-function deployStatusChipsHTML(counts, active) {
-  const known = DEPLOY_STATUS_ORDER.filter(function (s) {
-    return counts[s] !== undefined;
-  });
-  const rest = Object.keys(counts)
-    .filter(function (s) {
-      return DEPLOY_STATUS_ORDER.indexOf(s) === -1;
-    })
-    .sort();
-  return known
-    .concat(rest)
-    .map(function (s) {
-      const on = active.indexOf(s) !== -1;
-      return `<button type="button" class="clog-chip status-chip${on ? ' active' : ''}" data-status="${escapeAttr(s)}" aria-pressed="${on}">${escapeHtml(outcomeLabel(s))}<span class="sc-count">${counts[s]}</span></button>`;
-    })
-    .join('');
-}
-
 // The Stacks view's single-choice chip row (UI_SPEC.md "Stacks view"): counts by chip id; a zero chip shows only when it is All or active.
 function rosterChipsHTML(counts, active, chips = ROSTER_CHIPS, noun = ['stack', 'stacks']) {
   return chips
@@ -981,7 +948,7 @@ function emptyHTML(kind, text, sub, action) {
 // emptyHTML for a named EMPTY_STATES entry.
 function emptyStateHTML(name) {
   const e = EMPTY_STATES[name];
-  return emptyHTML(e.kind, e.text, e.sub);
+  return emptyHTML(e.kind, e.text, e.sub, e.action);
 }
 
 function runListHTML(active, up) {
@@ -2405,8 +2372,6 @@ if (typeof module !== 'undefined' && module.exports) {
     outcomeStripHTML,
     lastIncidentHTML,
     repeatNoteHTML,
-    DEPLOY_STATUS_ORDER,
-    deployStatusChipsHTML,
     autosyncDetailHTML,
     autosyncPosText,
     autosyncReasonChipHTML,

@@ -576,15 +576,15 @@
 
   /* One status bar rule driven by data-status. The gutter belongs to the exceptions: success stays silent at rest (answers only hover) so the rows worth finding don't compete with a green line; the badge carries it in words. `healed` is rare, so its green bar stays. */
   /* The one status colour map (--st) for elements carrying data-status; set on those only, never a container, so nothing inherits a foreign status. `removed` colours only the row bar. */
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip):is([data-status="success"], [data-status="healed"])
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge):is([data-status="success"], [data-status="healed"])
     { --st: var(--success); --st-text: var(--success-text); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip):is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"])
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge):is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"])
     { --st: var(--danger); --st-text: var(--danger-text); --st-dim: var(--danger-dim); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip)[data-status="rolled_back"]
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge)[data-status="rolled_back"]
     { --st: var(--rollback); --st-text: var(--rollback-text); --st-dim: var(--rollback-dim); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip):is([data-status="queued"], [data-status="blocked"])
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge):is([data-status="queued"], [data-status="blocked"])
     { --st: var(--queued); --st-text: var(--queued-text); }
-  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge, .status-chip)[data-status="deploying"]
+  :is(.event-row, .audit-row, .audit-panel .ar-fold, .outcome-dot, .badge)[data-status="deploying"]
     { --st: var(--accent); --st-text: var(--accent-text); }
   .badge[data-status="removed"] { --st-text: var(--rollback-text); }
   .event-row[data-status="removed"] { --st: color-mix(in srgb, var(--rollback) 55%, transparent); }
@@ -1875,10 +1875,9 @@
   .deploy-filter { margin-bottom: var(--sp-4); }
   .deploy-filter .stack-filter { padding-right: calc(var(--sp-8) * 2); }
 
-  /* Status filter (UI_SPEC.md): reuses the log quick-filter chip family; an active chip carries its own status hue so a narrowed log doesn't read as broken. */
+  /* Answer filter (UI_SPEC.md) and the Stacks chips: the log quick-filter chip family. */
   .status-filter { display: none; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 var(--sp-1) var(--sp-4); }
-  #deploy-filter-wrap + .status-filter:not(:empty) { display: flex; }
-  #roster-chips:not(:empty) { display: flex; }
+  #answer-chips:not(:empty), #roster-chips:not(:empty) { display: flex; }
   .clog-chip[data-chip] .sc-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
   .clog-chip.active[data-chip] { color: var(--text); }
   .roster-count { margin: 0 var(--sp-1) var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
@@ -1908,11 +1907,6 @@
     .roster-bar .stack-filter-wrap { flex: 1 1 0; }
     .roster-bar .roster-count, .roster-bar .roster-count:empty { display: block; flex: 0 0 25ch; }
     .roster-bar #roster-chips { order: 1; flex-basis: 100%; }
-  }
-  .status-chip .sc-count { margin-left: var(--sp-3); font-weight: 600; opacity: 0.72; }
-  .status-chip.active:is([data-status="failed"], [data-status="rolled_back_unhealthy"], [data-status="heal_exhausted"], [data-status="rolled_back"], [data-status="success"], [data-status="healed"], [data-status="queued"], [data-status="blocked"]) {
-    color: var(--st-text); background: color-mix(in srgb, var(--st) 12%, transparent);
-    border-color: color-mix(in srgb, var(--st) 40%, transparent);
   }
   .stack-filter-count { position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
     font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); pointer-events: none; }
