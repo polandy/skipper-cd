@@ -99,8 +99,8 @@ stack's detail panel, tinted in the rolled-up status.
 
 **Deploy rows carry no pill.** The deploy table is an event log, while health is one
 *current* value per stack; a pill there would read as the health of that past
-deploy. An unhealthy stack is instead lifted out of the log by the attention beacon
-in the header and the attention band above the table. The one exception is its newest
+deploy. An unhealthy stack is instead listed on the Now page and counted on its tab,
+the one place that announces it. The one exception is its newest
 successful deploy, whose badge reads "deployed, not healthy" while the stack is
 `unhealthy`: a plain `success` there would contradict what runs now.
 

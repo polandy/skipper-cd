@@ -1015,92 +1015,6 @@ function runListHTML(active, up) {
   return rows.length ? rows.join('') : emptyStateHTML('runNone');
 }
 
-const WARN_ICON = iconHTML('health-warn');
-
-function beaconPopHTML(att, incidentN, held) {
-  const holds = held || [];
-  const incidents =
-    incidentN > 0
-      ? '<button type="button" class="beacon-item beacon-incident" data-testid="incident-item" data-action="incidents">' +
-        '<span class="bi-ico" aria-hidden="true">↺</span>' +
-        '<span class="bi-name">' +
-        escapeHtml(incidentBadgeLabel(incidentN)) +
-        '</span></button>'
-      : '';
-  return (
-    '<div class="bp-head">' +
-    escapeHtml(attentionSummary(att.length, incidentN, holds.length)) +
-    '</div>' +
-    att
-      .map(function (a) {
-        return (
-          '<button type="button" class="beacon-item" data-testid="health-beacon-item" data-stack="' +
-          escapeAttr(a.stack) +
-          '" data-host="' +
-          escapeAttr(a.host || '') +
-          '">' +
-          '<span class="bi-dot" data-health="' +
-          escapeAttr(a.status) +
-          '"></span>' +
-          '<span class="bi-name">' +
-          escapeHtml(a.stack) +
-          '</span>' +
-          (a.hostTag || '') +
-          '</button>'
-        );
-      })
-      .join('') +
-    holds
-      .map(function (stack) {
-        return (
-          '<button type="button" class="beacon-item" data-testid="held-item" data-stack="' +
-          escapeAttr(stack) +
-          '"><span class="bi-ico" aria-hidden="true"></span><span class="bi-name">' +
-          escapeHtml(stack) +
-          '</span><span class="held-chip">' +
-          statusIcon(STATUS.HELD) +
-          'held</span></button>'
-        );
-      })
-      .join('') +
-    incidents
-  );
-}
-
-// The caller fills the empty .stack-icon spans (icons load asynchronously).
-function attentionBandHTML(att) {
-  return (
-    '<div class="att-head">' +
-    WARN_ICON +
-    '<span class="att-title">Needs attention</span>' +
-    '<span class="att-count">' +
-    att.length +
-    '</span></div>' +
-    att
-      .map(function (a) {
-        return (
-          '<button type="button" class="attention-row" data-testid="attention-row" data-stack="' +
-          escapeAttr(a.stack) +
-          '" data-host="' +
-          escapeAttr(a.host || '') +
-          '">' +
-          '<span class="stack-icon" data-testid="stack-icon"></span>' +
-          '<span class="att-name">' +
-          escapeHtml(a.stack) +
-          '</span>' +
-          (a.hostTag || '') +
-          '<span class="health-pill att-pill" data-health="' +
-          escapeAttr(a.status) +
-          '"><span class="hdot"></span><span class="hlabel">' +
-          escapeHtml(a.status) +
-          '</span></span>' +
-          '</button>'
-        );
-      })
-      .join('')
-  );
-}
-
 // Links the commit the lead names: only the SHA token watchedSummary produced is swapped, after escaping (`[0-9a-f]{7}` survives it); other phrasings stay plain text (UNCHANGED_SINCE).
 function watchedLeadHTML(entry, fileCount, repoBase) {
   const text = escapeHtml(
@@ -2409,9 +2323,6 @@ if (typeof module !== 'undefined' && module.exports) {
     emptyHTML,
     emptyStateHTML,
     SHIP_ICON,
-    beaconPopHTML,
-    attentionBandHTML,
-    WARN_ICON,
     watchedLeadHTML,
     watchedPanelHTML,
     filesPanelHTML,

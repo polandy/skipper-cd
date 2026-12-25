@@ -665,8 +665,6 @@ const ICONS = Object.freeze({
   'meta-commit': '<circle cx="12" cy="12" r="3.2"/><path d="M12 3v5.8M12 15.2V21"/>',
   'run-ship':
     '<path d="M4 13h16l-2 4H6z"/><rect x="7.5" y="8" width="3.5" height="4" rx="0.5" stroke-width="1.7"/><rect x="13" y="8" width="3.5" height="4" rx="0.5" stroke-width="1.7"/><path d="M3 20q2-1.6 4 0t4 0 4 0 4 0"/>',
-  'health-warn':
-    '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h16.9a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
   'notice-info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>',
   'notice-warn':
     '<path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
@@ -762,29 +760,6 @@ function logFilterSeverity(entry) {
   return entry.level;
 }
 
-// Mirrors the server's incidents_24h; re-filtered on the relative-time tick so the badge ages out between republishes.
-const INCIDENT_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-function recentIncidentCount(incidents, nowMs) {
-  return (incidents || []).filter(function (i) {
-    return i && i.at && nowMs - new Date(i.at).getTime() < INCIDENT_WINDOW_MS;
-  }).length;
-}
-
-function incidentBadgeLabel(n) {
-  return n + (n === 1 ? ' rollback/failure' : ' rollbacks/failures') + ' in the last 24h';
-}
-
-// The badge toggles on this: a second click clears, a since-changed selection is re-applied.
-function incidentPresetActive(statusFilter, nameQuery, preset) {
-  if (nameQuery) return false;
-  const cur = statusFilter || [];
-  if (cur.length !== preset.length) return false;
-  return preset.every(function (s) {
-    return cur.indexOf(s) !== -1;
-  });
-}
-
 // Whether a stack's update map (service → {latest, rebuilt}, ADR-0054) advertises anything; drives the updates-only filter and header badge.
 function stackHasUpdate(updates) {
   return !!(updates && Object.keys(updates).length > 0);
@@ -795,7 +770,7 @@ function updateBadgeLabel(n) {
   return n + (n === 1 ? ' stack has' : ' stacks have') + ' an update available';
 }
 
-// Toggles like the incident badge.
+// True while the update badge's own preset is the whole filter, so a second click clears it.
 function updatePresetActive(updatesOnly, nameQuery) {
   return !!updatesOnly && !(nameQuery || '').trim();
 }
@@ -1278,61 +1253,6 @@ function healthClass(s) {
   if (s.health === HEALTH.STARTING || s.state === 'created') return HEALTH.STARTING;
   if (s.health === HEALTH.HEALTHY || s.state === 'running') return HEALTH.HEALTHY;
   return HEALTH.STOPPED;
-}
-
-// Only 'unhealthy' needs attention; snapshot-driven, so it shows even when the deploy row aged out of the event log.
-// Own stacks first, then each live peer's with its host; an unreachable or stale peer's last-known health raises nothing.
-function attentionStacks(healthSnap, peersSnap) {
-  function unhealthy(snap, host) {
-    return Object.keys(snap || {})
-      .filter(function (stack) {
-        return snap[stack] && snap[stack].status === HEALTH.UNHEALTHY;
-      })
-      .sort()
-      .map(function (stack) {
-        const entry = { stack: stack, status: snap[stack].status };
-        if (host) entry.host = host;
-        return entry;
-      });
-  }
-  const live = ((peersSnap && peersSnap.peers) || []).filter(function (p) {
-    return p.reachable && !p.stale;
-  });
-  return live.reduce(
-    function (all, p) {
-      return all.concat(unhealthy(p.state && p.state.health && p.state.health.stacks, p.name));
-    },
-    unhealthy(healthSnap, ''),
-  );
-}
-
-// heldStacks names the stacks whose hold outlived the incident window; a younger hold is already counted as its incident.
-function heldStacks(rosterSnap, nowMs) {
-  return (rosterSnap || [])
-    .filter(function (e) {
-      return (
-        !e.disabled &&
-        e.held &&
-        !e.held.retry_at &&
-        nowMs - new Date(e.held.since).getTime() >= INCIDENT_WINDOW_MS
-      );
-    })
-    .map(function (e) {
-      return e.name;
-    });
-}
-
-function attentionLabel(n) {
-  return n === 1 ? '1 stack unhealthy' : n + ' stacks unhealthy';
-}
-
-// The header badge's text: unhealthy now, held longer than 24h and bad outcomes of the last 24h; empty when none.
-function attentionSummary(unhealthyN, incidentN, heldN) {
-  const parts = [];
-  if (unhealthyN > 0) parts.push(attentionLabel(unhealthyN));
-  if (heldN > 0) parts.push(heldN === 1 ? '1 stack held' : heldN + ' stacks held');
-  if (incidentN > 0) parts.push(incidentBadgeLabel(incidentN));
-  return parts.join(' · ');
 }
 
 // docs/dev/ui-design-concept.md "Stack states"; STATE_CATS is in rank order, trouble first.
@@ -3900,10 +3820,6 @@ if (typeof module !== 'undefined' && module.exports) {
     AUDIT_FOLD_NOUN,
     repeatNote,
     healthClass,
-    attentionStacks,
-    attentionLabel,
-    heldStacks,
-    attentionSummary,
     STATE_WORDS,
     STATE_CATS,
     COMPARE_WORDS,
@@ -3977,13 +3893,9 @@ if (typeof module !== 'undefined' && module.exports) {
     foldLogLines,
     logWindowRows,
     logWindowDrop,
-    INCIDENT_WINDOW_MS,
-    recentIncidentCount,
-    incidentBadgeLabel,
     stackHasUpdate,
     updateBadgeLabel,
     updatePresetActive,
-    incidentPresetActive,
     deployBadgeHealth,
     newestTerminalDeploys,
     liveStackHealthStatus,

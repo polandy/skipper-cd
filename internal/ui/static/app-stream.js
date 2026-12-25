@@ -4,7 +4,7 @@ App.stream = (function () {
   // S is the store every view reads and only this dispatcher writes.
   const S = App.state;
   const chrome = App.chrome;
-  const { armAnnounceGate, renderAttentionBadge, renderHealthAttention } = chrome;
+  const { armAnnounceGate } = chrome;
   const autosync = App.autosync;
   const logs = App.logs;
   const roster = App.roster;
@@ -145,7 +145,6 @@ App.stream = (function () {
         S.healthSnap = (d && d.stacks) || {};
         updateRosterHealth(!!(d && d.stale));
         deploys.refreshBadgeHealth();
-        renderHealthAttention();
         roster.refreshFilter();
         refreshDetail();
         break;
@@ -159,9 +158,7 @@ App.stream = (function () {
         S.repoWebURL = (d && d.repo_web_url) || '';
         deploys.relinkRowCommits();
         S.updatesSnap = (d && d.updates) || null;
-        S.incidentsSnap = (d && d.incidents_24h) || [];
         renderRoster();
-        renderAttentionBadge();
         refreshDetail();
         break;
       case 'app_links':

@@ -27,7 +27,6 @@ window.App = {
     updatesSnap: null,
 
     // Bad audit records of the last 24h; the badge re-filters on the time tick so the count ages out.
-    incidentsSnap: [],
 
     // Forge browse URL or ''; local set only, a peer's SHAs use that peer's own (may be another forge).
     repoWebURL: '',

@@ -148,8 +148,8 @@ test.describe('Maske D: the narrowest phone', () => {
 
   test('UD16: nothing scrolls sideways at 320 px', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
-    const beacon = page.locator('[data-testid="health-beacon"]');
-    await expect(beacon).toBeVisible();
+    const need = page.getByTestId('tab-need');
+    await expect(need).toBeVisible();
     await expectNoSidewaysScroll(page, [
       { width: 360, height: 800 },
       { width: 390, height: 844 },
@@ -168,7 +168,7 @@ test.describe('Maske D: the narrowest phone', () => {
     skipper.setStackImage('web', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await expect(page.locator('[data-testid="deploy-count"]')).toHaveText('+1');
-    await expect(beacon).toBeVisible();
+    await expect(need).toBeVisible();
     await expect(page.locator('[data-testid="update-badge"]')).toBeVisible();
     await expect(page.locator('[data-testid="hosts-btn"]')).toBeVisible();
     await expectNoSidewaysScroll(page, [
@@ -792,7 +792,7 @@ test.describe('header: Hosts, Find and More', () => {
   const controls = (page: import('@playwright/test').Page) =>
     page.evaluate(() =>
       Array.from(document.querySelectorAll('header .status-area button, header .status-area [role="button"]'))
-        .filter((el) => !el.closest('.view-options, .beacon-pop') && el.getClientRects().length > 0)
+        .filter((el) => !el.closest('.view-options') && el.getClientRects().length > 0)
         .map((el) => el.getAttribute('data-testid'))
         .filter((id) => id !== 'deploy-indicator'),
     );
@@ -835,7 +835,7 @@ test.describe('header: Hosts, Find and More', () => {
       }) => {
         await page.goto(`${skipper.baseURL}/`);
         await expect(page.getByTestId('hosts-btn')).toBeVisible();
-        await expect(page.getByTestId('health-beacon')).toBeVisible();
+        await expect(page.getByTestId('tab-need')).toBeVisible();
         skipper.hold();
         for (const name of STACKS) skipper.setStackImage(name, '1.26');
         expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);

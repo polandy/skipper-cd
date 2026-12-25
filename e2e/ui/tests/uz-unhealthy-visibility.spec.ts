@@ -1,53 +1,18 @@
 import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 
-// Maske Z: unhealthy-stack visibility, the header beacon and Deploys attention band (UZ1-UZ10, ADR-0027 extension). See docs/dev/e2e-tests.md §4.27.
-// Both read attentionStacks() over the live health snapshot (`healthPoll: 1`, ps output scripted via the stub); hidden when nothing is unhealthy, so no baseline changes.
+// Maske Z: unhealthy-stack visibility on the Now tab, the Now page and the Stacks rows (ADR-0027). See docs/dev/e2e-tests.md §4.27.
+// Live health comes from `healthPoll: 1`, with ps output scripted via the stub.
 
-const beacon = (page: Page) => page.locator('[data-testid="health-beacon"]');
-const beaconCount = (page: Page) => page.locator('[data-testid="health-beacon-count"]');
-const beaconPop = (page: Page) => page.locator('[data-testid="health-beacon-pop"]');
-const band = (page: Page) => page.locator('[data-testid="attention-band"]');
-const bandRows = (page: Page) => page.locator('[data-testid="attention-row"]');
 const deployRow = (page: Page, stack: string) =>
   page.locator(`[data-testid="deploy-row"][data-stack="${stack}"]`);
 const viewBtn = (page: Page, view: string) =>
   page.locator(`[data-testid="view-toggle"] button[data-view="${view}"]`);
+const tabNeed = (page: Page) => page.getByTestId('tab-need');
+const needGroup = (page: Page) => page.locator('[data-testid="now-group"][data-group="need"]');
 
-// UZ1 — two unhealthy stacks give a pulsing beacon count of 2 and a popover listing exactly those; a healthy stack adds nothing.
-test.describe('UZ1: header beacon counts unhealthy stacks', () => {
-  test.use({
-    startOptions: {
-      stacks: ['web', 'api', 'worker'],
-      healthPoll: 1,
-      initialHealth: {
-        web: [{ Service: 'app', State: 'running', Health: 'healthy' }],
-        api: [{ Service: 'app', State: 'running', Health: 'unhealthy' }],
-        worker: [{ Service: 'app', State: 'restarting', Health: 'unhealthy' }],
-      },
-    },
-  });
-
-  test('the beacon shows the count and lists the unhealthy stacks', async ({ page, skipper }) => {
-    await page.goto(`${skipper.baseURL}/`);
-
-    await expect(beacon(page)).toBeVisible();
-    await expect(beaconCount(page)).toHaveText('2');
-    await expect(beacon(page)).toHaveAttribute('aria-label', 'Attention 2: 2 stacks unhealthy');
-
-    await expect(beaconPop(page)).toBeHidden();
-    await beacon(page).click();
-    await expect(beaconPop(page)).toBeVisible();
-    const items = beaconPop(page).locator('[data-testid="health-beacon-item"]');
-    await expect(items).toHaveCount(2);
-    await expect(items.filter({ hasText: 'api' })).toHaveCount(1);
-    await expect(items.filter({ hasText: 'worker' })).toHaveCount(1);
-    await expect(items.filter({ hasText: 'web' })).toHaveCount(0);
-  });
-});
-
-// UZ2 — the attention band lists the unhealthy stack above the log; a click jumps to its newest deploy row (like the compass button).
-test.describe('UZ2: attention band jumps to the stack', () => {
+// UZ2 — a tap on the unhealthy stack's Now entry opens that stack.
+test.describe('UZ2: a Now entry jumps to the stack', () => {
   test.use({
     startOptions: {
       stacks: ['web', 'api'],
@@ -59,26 +24,17 @@ test.describe('UZ2: attention band jumps to the stack', () => {
     },
   });
 
-  test('the band lists the unhealthy stack and lands on its newest deploy row', async ({
-    page,
-    skipper,
-  }) => {
+  test('the Now entry opens the unhealthy stack', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
+    await viewBtn(page, 'now').click();
+    await needGroup(page).locator('[data-testid="now-entry"][data-stack="api"]').click();
 
-    await expect(band(page)).toBeVisible();
-    await expect(bandRows(page)).toHaveCount(1);
-    const apiRow = bandRows(page).filter({ hasText: 'api' });
-    await expect(apiRow).toHaveCount(1);
-    await expect(apiRow.locator('.health-pill')).toHaveAttribute('data-health', 'unhealthy');
-
-    await apiRow.click();
-    const target = deployRow(page, 'api');
-    await expect(target).toHaveClass(/jump-target/);
-    await expect(target).not.toHaveClass(/jump-target/, { timeout: 3000 });
+    await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
+    await expect(page.locator('[data-testid="detail-panel"][data-stack="api"]')).toBeVisible();
   });
 });
 
-// UZ3 — the beacon lives in the header (every view), the band in Deploys; both vanish once the last unhealthy stack recovers.
+// UZ3 — the Now tab's count shows on every view and goes once the last unhealthy stack recovers.
 test.describe('UZ3: cross-view presence and recovery', () => {
   test.use({
     startOptions: {
@@ -91,27 +47,20 @@ test.describe('UZ3: cross-view presence and recovery', () => {
     },
   });
 
-  test('the beacon survives a view switch; recovery hides beacon and band', async ({
-    page,
-    skipper,
-  }) => {
+  test('the tab count survives a view switch and goes on recovery', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
-    await expect(beacon(page)).toBeVisible();
-    await expect(band(page)).toBeVisible();
+    await expect(tabNeed(page)).toHaveText('1');
 
     await viewBtn(page, 'stacks').click();
     await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
-    await expect(beacon(page)).toBeVisible();
-    await expect(band(page)).toBeHidden();
+    await expect(tabNeed(page)).toHaveText('1');
 
-    await viewBtn(page, 'deploys').click();
     skipper.setStackHealth('api', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
-    await expect(beacon(page)).toBeHidden();
-    await expect(band(page)).toBeHidden();
+    await expect(tabNeed(page)).toHaveCount(0);
   });
 });
 
-// UZ4 — Stacks has no band: the roster floats the unhealthy stack to the top (stable sort) and a beacon jump lands on its row.
+// UZ4 — the roster floats the unhealthy stack to the top (stable sort) and marks it; a jump from its Now entry lands on its row.
 test.describe('UZ4: Stacks roster floats unhealthy first', () => {
   test.use({
     startOptions: {
@@ -125,7 +74,7 @@ test.describe('UZ4: Stacks roster floats unhealthy first', () => {
     },
   });
 
-  test('the unhealthy roster row sorts first and the beacon jumps within Stacks', async ({
+  test('the unhealthy roster row sorts first and its Now entry jumps to it', async ({
     page,
     skipper,
   }) => {
@@ -146,11 +95,9 @@ test.describe('UZ4: Stacks roster floats unhealthy first', () => {
       'unhealthy',
     );
 
-    // The beacon is present in Stacks too; its jump lands on the roster row.
-    await expect(beacon(page)).toBeVisible();
-    await beacon(page).click();
-    await beaconPop(page).locator('[data-testid="health-beacon-item"]').filter({ hasText: 'omega' }).click();
-    await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible(); // stayed in Stacks
+    await viewBtn(page, 'now').click();
+    await needGroup(page).locator('[data-testid="now-entry"][data-stack="omega"]').click();
+    await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
     const target = page.locator('[data-testid="roster-row"][data-stack="omega"]');
     await expect(target).toHaveClass(/jump-target/);
     await expect(target).not.toHaveClass(/jump-target/, { timeout: 3000 });
@@ -250,105 +197,7 @@ test.describe('Maske Z: roster order after an idle period', () => {
   });
 });
 
-// UZ8 — the popover lies inside the screen on a phone; the page does not scroll sideways with it open.
-test.describe('Maske Z: the popover on a phone', () => {
-  test.use({
-    hasTouch: true,
-    startOptions: {
-      stacks: ['web', 'api'],
-      healthPoll: 1,
-      initialHealth: {
-        web: [{ Service: 'app', State: 'running', Health: 'healthy' }],
-        api: [{ Service: 'app', State: 'running', Health: 'unhealthy' }],
-      },
-    },
-  });
-
-  test('UZ8: the attention popover stays inside the screen', async ({ page, skipper }) => {
-    // `scrolls` marks the sizes whose header is known to fit; 320 px is the header's own concern.
-    for (const size of [
-      { width: 412, height: 800, scrolls: false },
-      { width: 320, height: 640, scrolls: false },
-      { width: 744, height: 1133, scrolls: false },
-      { width: 360, height: 800, scrolls: true },
-      { width: 390, height: 844, scrolls: true },
-      { width: 1194, height: 834, scrolls: true },
-    ]) {
-      const at = `${size.width}x${size.height}`;
-      await page.setViewportSize(size);
-      await page.goto(`${skipper.baseURL}/`);
-      await beacon(page).tap();
-      const first = beaconPop(page).locator('[data-testid="health-beacon-item"]').first();
-      await expect(first, at).toBeVisible();
-      await expect(first, at).toContainText('api');
-
-      const box = (await beaconPop(page).boundingBox())!;
-      const width = await page.evaluate(() => window.innerWidth);
-      expect(box.x, at).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width, at).toBeLessThanOrEqual(width);
-      if (!size.scrolls) continue;
-      const overflow = await page.evaluate(() => {
-        const root = document.documentElement;
-        const past = Array.from(document.body.querySelectorAll('*')).filter(
-          (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
-        );
-        return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
-      });
-      expect(overflow, at).toEqual({ page: 0, past: [] });
-    }
-  });
-});
-
-// UZ9 — more entries than the screen is high: the popover ends above the fold and scrolls inside itself.
-test.describe('Maske Z: a long popover on a phone', () => {
-  const stacks = Array.from({ length: 24 }, (_, i) => `stack-${String(i + 1).padStart(2, '0')}`);
-  test.use({
-    viewport: { width: 320, height: 640 },
-    startOptions: {
-      stacks,
-      healthPoll: 1,
-      initialHealth: Object.fromEntries(
-        stacks.map((s) => [s, [{ Service: 'app', State: 'running', Health: 'unhealthy' }]]),
-      ),
-    },
-  });
-
-  test('UZ9: a long popover scrolls inside itself', async ({ page, skipper }) => {
-    await page.goto(`${skipper.baseURL}/`);
-    await expect(beaconCount(page)).toHaveText('24');
-    await beacon(page).click();
-    const items = beaconPop(page).locator('[data-testid="health-beacon-item"]');
-    await expect(items).toHaveCount(24);
-
-    const box = (await beaconPop(page).boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(640);
-
-    await expect(items.last()).not.toBeInViewport();
-    // The popover, not an item: every health snapshot replaces the items.
-    await beaconPop(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await expect(items.last()).toBeInViewport();
-    skipper.setStackHealth('stack-01', [{ Service: 'app', State: 'running', Health: 'healthy' }]);
-    await expect(items).toHaveCount(23);
-    await expect(items.last()).toBeInViewport();
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  });
-
-  test('UZ10: a long popover ends above the bottom safe area', async ({ page, skipper }) => {
-    await page.goto(`${skipper.baseURL}/`);
-    await page.evaluate(() => document.documentElement.style.setProperty('--safe-bottom', '34px'));
-    await expect(beaconCount(page)).toHaveText('24');
-    await beacon(page).click();
-    await expect(beaconPop(page).locator('[data-testid="health-beacon-item"]')).toHaveCount(24);
-
-    const box = (await beaconPop(page).boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(640 - 34);
-  });
-});
-
-const tabNeed = (page: Page) => page.getByTestId('tab-need');
-const needGroup = (page: Page) => page.locator('[data-testid="now-group"][data-group="need"]');
-
-// UZ11 — the Now tab's count and the Now page are the one announcement.
+// UZ11 and UZ13 — the Now tab's count and the Now page are the one announcement.
 test.describe('Maske Z: the Now page announces', () => {
   test.use({
     startOptions: {
@@ -383,6 +232,7 @@ test.describe('Maske Z: the Now page announces', () => {
   });
 });
 
+// UZ12 — the same for a peer's stack.
 test.describe('Maske Z: a peer is announced the same way', () => {
   test.use({
     startOptions: {

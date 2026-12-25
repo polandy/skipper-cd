@@ -893,43 +893,16 @@
   .health-pill:hover { background: color-mix(in srgb, var(--hc) 16%, transparent); }
   .health-pill .hdot { width: 6px; height: 6px; border-radius: 50%; background: var(--hc); flex-shrink: 0; }
   /* The one health colour map (--hc) for every element carrying data-health. */
-  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="healthy"] { --hc: var(--h-healthy); }
-  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
-  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="starting"] { --hc: var(--h-starting); }
-  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="stopped"] { --hc: var(--h-stopped); }
-  :is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="unknown"] { --hc: var(--h-unknown); }
+  :is(.health-pill, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="healthy"] { --hc: var(--h-healthy); }
+  :is(.health-pill, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="unhealthy"] { --hc: var(--h-unhealthy); }
+  :is(.health-pill, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="starting"] { --hc: var(--h-starting); }
+  :is(.health-pill, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="stopped"] { --hc: var(--h-stopped); }
+  :is(.health-pill, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health="unknown"] { --hc: var(--h-unknown); }
   .health-pill[data-health="healthy"] { color: var(--text-secondary); }
   .health-pill[data-health="unknown"] { color: var(--text-muted); }
   .health-pill[data-health="starting"] .hdot,
   .health-pill[data-health="unhealthy"] .hdot { animation: hpulse 1.4s ease-in-out infinite; }
   @keyframes hpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-
-  /* Live-health attention surface (ADR-0027 extension): header beacon + Deploys attention band, in the --danger tier. */
-  .health-beacon-wrap { position: relative; display: flex; align-items: center; }
-  /* Collapse when the beacon is hidden so an empty flex slot adds no gap. */
-  .health-beacon-wrap[hidden] { display: none; }
-
-  .health-beacon[hidden], .attention-band[hidden] { display: none; }
-  .health-beacon {
-    display: inline-flex; align-items: center; gap: var(--sp-3); cursor: pointer;
-    font: inherit; font-size: var(--fs-sm); font-weight: 600; font-family: var(--font-mono);
-    color: var(--danger-text); background: var(--danger-dim);
-    border: 0;
-    border-radius: var(--r-pill); padding: var(--sp-2) var(--sp-5) var(--sp-2) var(--sp-4);
-    transition: background var(--dur-base);
-  }
-  .health-beacon:hover { background: color-mix(in srgb, var(--danger) 20%, transparent); }
-  .health-beacon:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
-  .health-beacon .hb-icon { display: grid; place-items: center; width: 14px; height: 14px; }
-  .health-beacon .hb-dot {
-    width: 6px; height: 6px; border-radius: 50%; background: var(--danger);
-    animation: hpulse 1.4s ease-in-out infinite;
-  }
-
-  /* One Attention badge: the label word shows from 1200px; below it the pulsing dot and the count carry it. */
-  .health-beacon .hb-lbl { display: none; }
-  @media (min-width: 1200px) { .health-beacon .hb-lbl { display: inline; } }
-  .beacon-item .bi-ico { width: 7px; text-align: center; color: var(--rollback-text); font-size: var(--fs-md); line-height: 1; }
 
   /* Update badge (UI_SPEC.md "Updates filter"): a pill in the queued amber; counts STACKS (the rows that come back) and is a filter, never a trigger. */
   .update-badge {
@@ -953,59 +926,6 @@
   /* The component's display beats the UA [hidden] rule; hide at zero explicitly or an empty 42px pill shows. */
   .update-badge[hidden] { display: none; }
 
-  .beacon-pop {
-    position: absolute; top: calc(100% + 8px); right: 0; min-width: 220px;
-    background: var(--bg-base); border: 1px solid var(--border-lit);
-    border-radius: var(--r-md); padding: var(--sp-3); z-index: var(--z-pop);
-    box-shadow: var(--shadow-1);
-    display: none;
-  }
-  .beacon-pop.open { display: block; }
-  .beacon-pop .bp-head {
-    font-family: var(--font-mono); font-size: var(--fs-2xs); letter-spacing: var(--track-eyebrow);
-    text-transform: uppercase; color: var(--text-muted); padding: var(--sp-2) var(--sp-4) var(--sp-3);
-  }
-  .beacon-item {
-    display: flex; align-items: center; gap: var(--sp-4); width: 100%; cursor: pointer;
-    font: inherit; text-align: left; background: none; border: 0;
-    border-radius: var(--r-md); padding: var(--sp-4); color: var(--text-primary);
-  }
-  .beacon-item:hover { background: var(--bg-raised); }
-  .beacon-item:focus-visible { outline: 2px solid var(--danger); outline-offset: -2px; }
-  .beacon-item .bi-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hc); }
-  .beacon-item .bi-name { font-weight: 600; font-size: var(--fs-md); }
-
-  /* Attention band: inside #deploy-table so it hides with the view. */
-  .attention-band {
-    margin: 0 0 var(--sp-4); border-radius: var(--r-sheet); overflow: hidden;
-    background: color-mix(in srgb, var(--danger) 7%, var(--bg-base));
-    border: 1px solid color-mix(in srgb, var(--danger) 26%, transparent);
-  }
-  .attention-band .att-head {
-    display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5);
-    color: var(--danger-text); font-weight: 600; font-size: var(--fs-md);
-    border-bottom: 1px solid color-mix(in srgb, var(--danger) 16%, transparent);
-  }
-  .attention-band .att-head svg { width: 15px; height: 15px; flex-shrink: 0; }
-  .attention-band .att-title { color: var(--text-primary); }
-  .attention-band .att-count {
-    margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-xs);
-    color: var(--danger-text); background: var(--danger-dim);
-    border: 1px solid color-mix(in srgb, var(--danger) 26%, transparent);
-    border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-4);
-  }
-  .attention-row {
-    display: flex; align-items: center; gap: var(--sp-4); width: 100%; cursor: pointer;
-    font: inherit; text-align: left; background: none; border: 0;
-    padding: var(--sp-4) var(--sp-5); color: var(--text-primary);
-    border-top: 1px solid color-mix(in srgb, var(--danger) 10%, transparent);
-  }
-  .attention-row:first-of-type { border-top: 0; }
-  .attention-row:hover { background: color-mix(in srgb, var(--danger) 8%, transparent); }
-  .attention-row:focus-visible { outline: 2px solid var(--danger); outline-offset: -2px; }
-  .attention-row .stack-icon { flex-shrink: 0; }
-  .attention-row .att-name { font-weight: 600; font-size: var(--fs-md); }
-  .attention-row .att-pill { margin-left: auto; cursor: inherit; }
 
   /* Variant A: open row and panel share a health-coloured (--hc) left bar and tint, so the panel always reads as tied to its row. */
 
@@ -2870,13 +2790,6 @@
     .health-panel .hp-head-check { white-space: normal; }
     header { padding: var(--safe-top) var(--sp-4) 0; height: calc(48px + var(--safe-top)); }
 
-    /* Fixed counts from the header (its backdrop-filter), so the popover spans the screen below it. */
-    .beacon-pop {
-      position: fixed; left: var(--sp-4); right: var(--sp-4); min-width: 0; overflow-y: auto;
-      max-height: calc(100vh - 48px - var(--safe-top) - var(--safe-bottom) - 24px);
-      max-height: calc(100dvh - 48px - var(--safe-top) - var(--safe-bottom) - 24px);
-    }
-
     /* On a phone the message and the dim attrs blob can't share one row (a vertical ribbon), so the row wraps: attrs take their own full-width line; a message that doesn't fit wraps too (min-width). Nothing is dropped (UI_SPEC §Responsive). */
     .log-line .log-msg { min-width: 14ch; }
     .log-line .log-attrs { flex: 1 0 100%; padding-left: var(--sp-5); }
@@ -2896,9 +2809,7 @@
     .view-options.open { animation: none; }
     /* Hosts compacts to its glyph plus the red dot (state, not decoration); the count and chevron restate what the drawer says. */
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
-    /* Attention chips compact to one token + count so the badges fit the 48px row side by side. */
-    .health-beacon { padding: var(--sp-1) var(--sp-4); gap: var(--sp-2); font-size: var(--fs-xs); }
-    .health-beacon .hb-icon { display: none; }
+    /* The update badge compacts to one token + count so it fits the 48px row. */
     .update-badge { padding: var(--sp-1) var(--sp-4); gap: var(--sp-2); font-size: var(--fs-xs); }
     /* The deploying stack name and look-ahead trail drop (still in title/aria, UI_SPEC §Responsive); the trail collapses to the +N count chip. */
     .deploy-status.active .ds-active,
@@ -2956,7 +2867,7 @@
     header { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .status-area { gap: var(--sp-2); margin-left: auto; }
     .update-badge .ub-icon { display: none; }
-    .health-beacon, .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+    .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
   }
   @media (max-width: 389px) {
     .brand { display: none; }
@@ -3183,7 +3094,6 @@
   @media (prefers-reduced-motion: reduce) {
     :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; --dur-enter: 0ms; }
     .health-pill .hdot,
-    .health-beacon .hb-dot,
     .indicator-dot.warn,
     .indicator-dot.err,
     .deploy-status.active .deploy-dot,

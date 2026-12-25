@@ -229,7 +229,6 @@ test('the health map is one grouped rule over every health surface', () => {
   assert.ok(m, 'no grouped :is(...)[data-health="healthy"] { --hc } rule');
   for (const sel of [
     '.health-pill',
-    '.bi-dot',
     '.health-panel',
     '.hp-status',
     '.hp-phase',
