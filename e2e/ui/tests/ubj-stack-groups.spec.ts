@@ -90,9 +90,11 @@ test('UBJ6: at 320 px headings and selects fit', async ({ page, skipper }) => {
       { width: 1194, height: 834 },
     ]) {
       await page.setViewportSize(size);
+      // Below 1000 px the selects are in the Filter sheet.
+      if (size.width < 1000) await page.locator('[data-testid="filter-open"][data-view="stacks"]').click();
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
-        const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
+        const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *, #filter-dialog *')]
           .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
           .map((e) => e.className || e.tagName);
         const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
@@ -111,6 +113,7 @@ test('UBJ6: at 320 px headings and selects fit', async ({ page, skipper }) => {
         expect(fit.sameLine, `${size.width}px`).toBe(true);
         expect(fit.widths, `${size.width}px`).toBeLessThan(1);
       }
+      if (size.width < 1000) await page.getByTestId('filter-done').click();
     }
   }
 });
