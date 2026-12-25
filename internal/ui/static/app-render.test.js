@@ -2329,7 +2329,7 @@ test('stackFactsHTML gives a stack Git and running, its health and its last depl
   const html = r.stackFactsHTML(entry, health, fact, { repoBase: '', nowMs: now });
   const labels = [...html.matchAll(/<(?:div|span) class="eyebrow">([^<]*)</g)].map((m) => m[1]);
   assert.deepEqual(labels, ['Git and running', 'Health', 'Last deploy']);
-  assert.ok(html.includes(r.gitRunningFactHTML(fact, { diff: false })));
+  assert.ok(html.includes(r.gitRunningFactHTML(fact, { diff: true })));
   assert.doesNotMatch(html, /git-running-diff/);
   assert.match(html, /data-status="success"[\s\S]*1h ago · /);
   assert.match(html, /data-testid="outcome-strip"/);
@@ -2442,9 +2442,9 @@ describe('stackVerdictHTML', () => {
     assert.deepEqual(headings(partial), ['What happened', 'What it costs']);
   });
 
-  test('a difference offers no button in this view', () => {
+  test('a difference offers the button that opens it', () => {
     const entry = { ...base, deviation: { items: [{ service: 'app', kind: 'image' }] } };
-    assert.deepEqual(buttons(render(entry)), []);
+    assert.deepEqual(buttons(render(entry)), ['See the difference']);
   });
 
   test('a peer stack shows no button', () => {
@@ -3929,4 +3929,142 @@ describe('findResultsHTML', () => {
     assert.doesNotMatch(html, /Loading/);
     assert.match(html, /data-find="deploy"/);
   });
+});
+
+describe('differenceHTML', () => {
+  const git = {
+    count: 1,
+    files: [{ file: 'web/.env', kind: 'env', services: ['app'] }],
+    diffs: { 'web/.env': '-TOKEN\n+API_KEY' },
+    commits: null,
+    base: '9b1e0d3ffffff',
+    commit: '4f2a9c1',
+    imageChanges: [{ service: 'app', old: 'app:1.0', new: 'app:1.1' }],
+  };
+  const running = {
+    since: '5m ago',
+    items: [
+      {
+        service: '<db>',
+        word: 'other image',
+        minus: 'skipper deployed pg:1',
+        plus: 'runs pg:0',
+        context: '',
+        note: 'The next deploy of this stack puts it back.',
+      },
+    ],
+  };
+  const model = { lead: 'Both.', sentence: 'Two <things> differ.', git, running };
+
+  test('ready shows the sentence, the diff and the running containers', () => {
+    const html = r.differenceHTML(model, 'ready');
+    assert.match(html, /<b>Both\.<\/b> Two &lt;things&gt; differ\./);
+    assert.match(html, /In Git, not running yet · 1 file</);
+    assert.match(html, /Compared with 9b1e0d3, the version skipper deployed last\./);
+    assert.ok(html.includes(r.diffPanelHTML(git.diffs, null, { fileChanges: git.files }, '')));
+    assert.match(html, /Running, not in Git · 1 difference · first seen 5m ago</);
+    assert.match(html, /<span class="diff-line diff-del">- skipper deployed pg:1<\/span>/);
+    assert.match(html, /<span class="diff-line diff-add">\+ runs pg:0<\/span>/);
+    assert.match(html, /class="badge"[^>]*>other image</);
+  });
+
+  test('a service name is escaped', () => {
+    const html = r.differenceHTML(model, 'ready');
+    assert.ok(html.includes('&lt;db&gt;'));
+    assert.ok(!html.includes('<db>'));
+  });
+
+  test('an env diff passes through as it comes', () => {
+    const html = r.differenceHTML(model, 'ready');
+    assert.match(html, /<span class="diff-line diff-del">-TOKEN<\/span>/);
+    assert.match(html, /<span class="diff-line diff-add">\+API_KEY<\/span>/);
+  });
+
+  test('loading and gone say so in place of the diff', () => {
+    for (const [state, words] of [
+      ['loading', 'Loading what would change…'],
+      ['gone', 'The change is no longer waiting.'],
+    ]) {
+      const html = r.differenceHTML(model, state);
+      assert.ok(html.includes(`data-state="${state}">${words}</div>`), state);
+      assert.match(html, /In Git, not running yet</);
+      assert.ok(!html.includes('diff-panel'), state);
+      assert.match(html, /Running, not in Git/);
+    }
+  });
+
+  test('a change that is gone is not announced as waiting', () => {
+    assert.ok(!r.differenceHTML(model, 'gone').includes('diff-sentence'));
+    assert.ok(r.differenceHTML(model, 'loading').includes('diff-sentence'));
+  });
+
+  test('error leaves an empty slot for the load error', () => {
+    const html = r.differenceHTML(model, 'error');
+    assert.match(html, /data-testid="diff-state" data-state="error"><\/div>/);
+    assert.ok(!html.includes('diff-panel'));
+  });
+
+  test('plural headings, context line and no first seen', () => {
+    const two = {
+      since: '',
+      items: [
+        {
+          ...running.items[0],
+          minus: 'no container exists',
+          plus: '',
+          context: 'skipper deployed x',
+        },
+        running.items[0],
+      ],
+    };
+    const html = r.differenceHTML(
+      { ...model, git: { ...git, count: 2, base: '' }, running: two },
+      'ready',
+    );
+    assert.match(html, /In Git, not running yet · 2 files</);
+    assert.match(html, /Running, not in Git · 2 differences</);
+    assert.match(html, /<span class="diff-line">\s+skipper deployed x<\/span>/);
+    assert.ok(!html.includes('first seen'));
+    assert.ok(!html.includes('Compared with'));
+  });
+
+  test('without files there is no count and no diff panel', () => {
+    const html = r.differenceHTML(
+      { ...model, git: { ...git, count: 0, files: [], diffs: {} }, running: null },
+      'ready',
+    );
+    assert.match(html, /In Git, not running yet</);
+    assert.ok(!html.includes('diff-panel'));
+    assert.ok(!html.includes('diff-running'));
+  });
+
+  test('a peer lists the image changes and links to the peer', () => {
+    const m = { ...model, git: { commit: 'c', imageChanges: git.imageChanges }, running: null };
+    const html = r.differenceHTML(m, 'ready', { peer: { host: 'b<', url: 'https://b.example' } });
+    assert.match(html, /app 1\.0 → 1\.1/);
+    assert.match(html, /To read the files, open b&lt;\./);
+    assert.match(html, /href="https:\/\/b\.example"/);
+    assert.ok(!html.includes('diff-panel'));
+    for (const url of ['', 'javascript:alert(1)']) {
+      const none = r.differenceHTML(m, 'ready', { peer: { host: 'b', url } });
+      assert.ok(!none.includes('<a '), url);
+    }
+  });
+
+  test('nothing differs renders nothing', () => {
+    assert.equal(r.differenceHTML({ sentence: '', git: null, running: null }, 'ready'), '');
+  });
+});
+
+test('the diff story has its button, but not on a peer', () => {
+  const m = {
+    stack: 'web',
+    state: { word: 'healthy', tone: 'ok' },
+    story: { sentence: 's', cost: '', todo: '', action: 'diff' },
+  };
+  assert.match(
+    r.stackVerdictHTML(m),
+    /data-testid="verdict-diff"[^>]*><span class="btn-lbl">See the difference</,
+  );
+  assert.ok(!r.stackVerdictHTML({ ...m, peer: true }).includes('verdict-diff'));
 });

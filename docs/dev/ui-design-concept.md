@@ -558,7 +558,7 @@ the texts of its state unless the word is `healthy`.
 
 One fact that compares version with version: what Git asks for and what runs,
 each as a version plus commit. `gitRunningFact` (`app-helpers.js`) computes it
-and `gitRunningFactHTML` (`app-render.js`) draws it. The stack page shows it, without the difference button.
+and `gitRunningFactHTML` (`app-render.js`) draws it. The stack page shows it; its button opens one view for both kinds of difference ([UI_SPEC](../../internal/ui/UI_SPEC.md#difference-view)).
 
 Its word is the `compare` word above:
 

@@ -10,6 +10,7 @@ export const test = base.extend<{
   seedLogFilters: boolean;
   seedParkedOpen: boolean;
   startView: string | null;
+  rosterPatch: Record<string, object> | null;
 }>({
   // A Chromium per test, not per worker: a browser crash (headless-shell SEGV after ~60 contexts, CI run 46882819751) then fails only the running test, never the worker's next ones.
   // The browser is not the `browser` fixture: that one is worker-scoped; contexts made on this one still get the config's `use` options and tracing.
@@ -33,7 +34,11 @@ export const test = base.extend<{
   // The stored view, seeded only when missing; null opens the app's own default (Now).
   startView: ['deploys', { option: true }],
 
-  page: async ({ page, seedLogFilters, seedParkedOpen, startView }, use) => {
+  // Fields laid over this host's roster entries in every `stacks` event, by stack name.
+  rosterPatch: [null, { option: true }],
+
+  page: async ({ page, seedLogFilters, seedParkedOpen, startView, rosterPatch }, use) => {
+    if (rosterPatch) await page.addInitScript(patchRoster, rosterPatch);
     if (startView !== null) {
       await page.addInitScript((view) => {
         if (localStorage.getItem('activeView') === null) localStorage.setItem('activeView', view);
@@ -87,6 +92,22 @@ export const test = base.extend<{
     }
   },
 });
+
+function patchRoster(patch: Record<string, object>): void {
+  const add = Reflect.get<EventSource, 'addEventListener'>(EventSource.prototype, 'addEventListener');
+  EventSource.prototype.addEventListener = function (
+    this: EventSource,
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+  ) {
+    const patched = (e: Event) => {
+      const data = JSON.parse((e as MessageEvent).data);
+      data.roster = data.roster.map((r: { name: string }) => ({ ...r, ...patch[r.name] }));
+      (listener as EventListener)(new MessageEvent(type, { data: JSON.stringify(data) }));
+    };
+    return add.call(this, type, type === 'stacks' ? patched : listener);
+  };
+}
 
 // attachUINotes is best-effort: the page may already be closed, and losing the notes must not turn a failure into a second one.
 async function attachUINotes(

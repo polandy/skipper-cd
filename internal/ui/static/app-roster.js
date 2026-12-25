@@ -888,6 +888,29 @@ App.roster = (function () {
     populateIcon(panel.querySelector('.dp-head .stack-icon'), c.stack);
   }
 
+  // testid names the button that opened it; a rebuilt panel has a successor.
+  function showDifference(stack, host, testid) {
+    const c = detailContext(stack, host);
+    if (!c || !gitRunningFact(c.input, stackState(c.input, STATE_FMT)).canDiff) return;
+    const name = severalHosts() ? host || S.selfHost : '';
+    const peer = host && S.peersSnap.peers.find((p) => p.name === host);
+    App.panels.openDifference({
+      stack: stack,
+      host: host,
+      entry: c.entry,
+      repoBase: c.peer ? c.peer.base : S.repoWebURL,
+      peer: peer ? { host: host, url: peer.url } : null,
+      ctx: { host: name, fmt: STATE_FMT, nowMs: Date.now() },
+      opener: () =>
+        testid &&
+        document.querySelector(
+          `.detail-panel[data-stack="${CSS.escape(stack)}"][data-host="${CSS.escape(host || S.selfHost)}"] [data-testid="${testid}"]`,
+        ),
+      onClose: syncDeepLink,
+    });
+    syncDeepLink();
+  }
+
   function paneBody(c, tab) {
     switch (tab) {
       case STACK_TAB.containers:
@@ -1058,7 +1081,10 @@ App.roster = (function () {
       const c = detailContext(row.dataset.stack, host);
       const tab = panel.dataset.tab;
       const pinned = c && tab !== resolveTab(c, stackTabs(c.entry, c.health));
-      hash = stackDeepLink({ host: host, stack: row.dataset.stack, tab: pinned ? tab : '' });
+      const shown = App.panels.differenceShown();
+      const link = { host: host, stack: row.dataset.stack, tab: pinned ? tab : '' };
+      if (shown && shown.stack === row.dataset.stack && shown.host === host) link.diff = true;
+      hash = stackDeepLink(link);
     }
     if (hash === location.hash) return;
     history.replaceState(history.state, '', hash || location.pathname + location.search);
@@ -1086,6 +1112,8 @@ App.roster = (function () {
     if (row.classList.contains('host-hidden')) App.hosts.showAllHosts();
     showDetail(link.stack, link.host, link.tab || undefined);
     App.chrome.flashRow(row);
+    if (link.diff) showDifference(link.stack, link.host, '');
+    else App.panels.closeDifference();
     syncDeepLink();
   }
 
@@ -1316,6 +1344,13 @@ App.roster = (function () {
     return updatePresetActive(rosterChip === 'update', rosterFilter.value);
   }
 
+  function openDifferenceFrom(btn) {
+    const panel = btn.closest('.detail-panel');
+    const host = panel.classList.contains('peer-panel') ? panel.dataset.host : '';
+    btn.focus(); // Safari does not focus a clicked button
+    showDifference(panel.dataset.stack, host, btn.dataset.testid);
+  }
+
   function onListClick(e) {
     if (e.target.closest('.sha-link')) return;
 
@@ -1332,6 +1367,9 @@ App.roster = (function () {
       switch (act.dataset.action) {
         case 'close':
           detail.close(VIEW);
+          break;
+        case 'verdict-diff':
+          openDifferenceFrom(act);
           break;
         case 'logs':
           App.clog.toggle(act);
@@ -1355,6 +1393,11 @@ App.roster = (function () {
     }
     if (e.target.closest('.link-pop a')) {
       closeAppLinkPopover();
+      return;
+    }
+    const fromFact = e.target.closest('[data-testid="git-running-diff"]');
+    if (fromFact) {
+      openDifferenceFrom(fromFact);
       return;
     }
     // Hook-log icon: a .clog-btn, so match it before the container-logs handler.
