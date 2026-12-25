@@ -753,6 +753,29 @@ test('waitedSince renders one coarse unit per magnitude', () => {
   assert.equal(h.waitedSince(ago(3 * 86400000), now), '3d');
 });
 
+test('runLine names the one deploying stack', () => {
+  assert.equal(h.runLine(['web'], []), 'skipper is deploying web.');
+});
+
+test('runLine joins two deploying stacks with "and", and more with commas', () => {
+  assert.equal(h.runLine(['web', 'db'], []), 'skipper is deploying web and db.');
+  assert.equal(h.runLine(['web', 'db', 'api'], []), 'skipper is deploying web, db and api.');
+});
+
+test('runLine names up to three stacks still to come and counts the rest', () => {
+  assert.equal(h.runLine(['web'], ['a']), 'skipper is deploying web. Next: a.');
+  assert.equal(h.runLine(['web'], ['a', 'b', 'c']), 'skipper is deploying web. Next: a, b, c.');
+  assert.equal(
+    h.runLine(['web'], ['a', 'b', 'c', 'd', 'e']),
+    'skipper is deploying web. Next: a, b, c and 2 more.',
+  );
+});
+
+test('runLine stays up between two stacks of a run and is empty without one', () => {
+  assert.equal(h.runLine([], ['a', 'b']), 'skipper is deploying. Next: a, b.');
+  assert.equal(h.runLine([], []), '');
+});
+
 test('deployStatusLabel spells out what the header trail shows as chips', () => {
   assert.equal(h.deployStatusLabel([], []), 'idle');
   assert.equal(h.deployStatusLabel([], ['db']), 'idle');
