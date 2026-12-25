@@ -344,3 +344,80 @@ test.describe('Maske Z: a long popover on a phone', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(640 - 34);
   });
 });
+
+const tabNeed = (page: Page) => page.getByTestId('tab-need');
+const needGroup = (page: Page) => page.locator('[data-testid="now-group"][data-group="need"]');
+
+// UZ11 — the Now tab's count and the Now page are the one announcement.
+test.describe('Maske Z: the Now page announces', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web', 'api'],
+      healthPoll: 1,
+      initialHealth: {
+        web: [{ Service: 'app', State: 'running', Health: 'healthy' }],
+        api: [{ Service: 'app', State: 'running', Health: 'unhealthy' }],
+      },
+    },
+  });
+
+  test('UZ11: an unhealthy stack is announced by the Now tab and the Now page only', async ({
+    page,
+    skipper,
+  }) => {
+    await page.goto(`${skipper.baseURL}/`);
+
+    await expect(tabNeed(page)).toHaveText('1');
+    await expect(page.locator('header [data-testid*="beacon"]')).toHaveCount(0);
+    await viewBtn(page, 'now').click();
+    await expect(needGroup(page).getByTestId('now-entry')).toHaveCount(1);
+    await expect(needGroup(page).getByTestId('now-entry')).toHaveAttribute('data-stack', 'api');
+  });
+
+  test('UZ13: the Deploys view has no band above the list', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+
+    await expect(deployRow(page, 'api')).toBeVisible();
+    await expect(tabNeed(page)).toHaveText('1');
+    await expect(page.locator('#deploy-table [data-testid*="attention"]')).toHaveCount(0);
+  });
+});
+
+test.describe('Maske Z: a peer is announced the same way', () => {
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      healthPoll: 1,
+      initialHealth: { api: [{ Service: 'app', State: 'running', Health: 'healthy' }] },
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: { roster: [{ name: 'postgres', disabled: false, last_status: 'success' }], disabled: [] },
+            health: {
+              stacks: {
+                postgres: {
+                  status: 'unhealthy',
+                  services: [{ name: 'db', state: 'restarting', status: 'unhealthy' }],
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  test('UZ12: an unhealthy stack of a peer is announced the same way', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+
+    await expect(tabNeed(page)).toHaveText('1');
+    await expect(page.locator('header [data-testid*="beacon"]')).toHaveCount(0);
+    await viewBtn(page, 'now').click();
+    const entry = needGroup(page).getByTestId('now-entry');
+    await expect(entry).toHaveCount(1);
+    await expect(entry).toHaveAttribute('data-stack', 'postgres');
+    await expect(entry).toHaveAttribute('data-host', 'host-b');
+  });
+});
