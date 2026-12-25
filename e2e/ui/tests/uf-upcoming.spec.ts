@@ -87,7 +87,8 @@ for (const viewport of [
     await page.goto(`${skipper.baseURL}/`);
     await heldRun(page, skipper);
 
-    const height = () => line(page).evaluate((el) => el.getBoundingClientRect().height);
+    // The layout height: the slide-in transform does not touch it.
+    const height = () => line(page).evaluate((el) => (el as HTMLElement).offsetHeight);
     const short = await height();
     // The text is the only thing under test; a real run cannot produce names this long.
     await line(page).locator('.notice-text').evaluate((el) => {
@@ -98,3 +99,18 @@ for (const viewport of [
     skipper.release();
   });
 }
+
+// UF7 — A stream that sends `upcoming` alone: the moment between two stacks of a run, which a real run cannot hold.
+test('UF7: the line stays up while only upcoming stacks are left', async ({ page, skipper }) => {
+  await page.route('**/api/events**', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      // The long retry keeps the ended stream from reconnecting during the test.
+      body: 'retry: 3600000\n\nevent: upcoming\ndata: {"upcoming":["db"]}\n\n',
+    }),
+  );
+  await page.goto(`${skipper.baseURL}/`);
+
+  await expect(line(page)).toHaveAttribute('data-state', 'deploying');
+  await expect(line(page).locator('.notice-text')).toHaveText('skipper is deploying. Next: db.');
+});
