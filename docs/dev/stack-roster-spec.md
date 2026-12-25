@@ -280,8 +280,8 @@ A chip shows the category of the
 | `idle` | `Not deployed` |
 | `stale` | `Last known` |
 
-`All` cuts across the categories, and so does `Has update`, which leaves out
-`stale`. The chips follow every deploy event of the local stacks. The stacks
+`All` cuts across the categories, and so do `Has update` and `Changed on host`
+(compare word `different`), which leave out `stale`. The chips follow every deploy event of the local stacks. The stacks
 still ahead in a run move to `Waiting` with the next event or snapshot after
 the `upcoming` list arrives.
 
