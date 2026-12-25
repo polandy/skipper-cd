@@ -248,7 +248,7 @@ Compose projects running on the host that the discovered stack set no longer acc
 
 **Folding.** The group is unfolded by default and folds like the others, stored under one id (`all:orphans`) for every grouping mode. A project that turns `orphaned` after the page first received the list unfolds it once, without storing that; the first detected list after a load counts as already seen. Before the first detection `orphans` is `null`, not `[]`, and counts as no list. The count takes the `removed` colour while an `orphaned` project is present. The matching [`removed`](#status-badges) row in the deploy table says when a stack left.
 
-Each entry carries a class tag — `orphaned` (a removed stack) or dashed-muted `unmanaged` (never deployed by skipper) — the project name, its path — relative to the repo clone when it lies under it (`repo_path`), else the absolute `working_dir` — and the container count (`orphanMeta`) or `state only` for a stale `state.yaml` entry with nothing running. In the two-line (narrow) list the path takes a line of its own and wraps.
+Each entry carries a class tag — `orphaned` (a removed stack, or the project a moved stack left behind) or dashed-muted `unmanaged` (never deployed by skipper) — the project name, its path — relative to the repo clone when it lies under it (`repo_path`), else the absolute `working_dir` — and the container count (`orphanMeta`) or `state only` for a stale `state.yaml` entry with nothing running. In the two-line (narrow) list the path takes a line of its own and wraps.
 
 Every entry is an **expandable button** (`aria-expanded`, a leading caret). Opened, it shows the `config` compose file and the `volumes` compose created (tagged `never removed`), then the explanation (`orphanExplanation`):
 

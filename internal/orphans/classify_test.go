@@ -219,3 +219,17 @@ func TestClassify_StateOnlyOrphanCarriesRepoPath(t *testing.T) {
 		t.Fatalf("got %+v, want one state-only orphan with repo path stacks/old", got.Orphans)
 	}
 }
+
+func TestClassify_MovedStackKeepsItsOwnProjectAcrossBothDirs(t *testing.T) {
+	m := Managed{
+		BaseDir:    "/repo/stacks",
+		ActiveDirs: map[string]bool{"/opt/media": true},
+		MovedDirs:  map[string]string{"/repo/stacks/media": "/opt/media"},
+	}
+	// Partly recreated: the first container still carries the repo dir.
+	projects := parseProjects([]byte("media\t/repo/stacks/media\nmedia\t/opt/media\n"))
+
+	if got := Classify(projects, m).Orphans; len(got) != 0 {
+		t.Errorf("orphans = %+v, want none: it is the stack's own project", got)
+	}
+}
