@@ -646,8 +646,11 @@ test('UR23: typing changes neither the field width nor the select position', asy
     page.evaluate(() => {
       const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
       // Below 1000 px the selects are in the sheet; the Filter button is what stands beside the field's chips.
-      const beside = window.innerWidth < 1000 ? 'filter-open' : 'roster-sort';
-      return { width: el('roster-filter').offsetWidth, left: el(beside).offsetLeft };
+      const beside =
+        window.innerWidth < 1000
+          ? document.querySelector<HTMLElement>('[data-testid="filter-open"][data-view="stacks"]')!
+          : el('roster-sort');
+      return { width: el('roster-filter').offsetWidth, shown: beside.checkVisibility(), left: beside.offsetLeft };
     });
   for (const size of [
     { width: 390, height: 844 },
@@ -658,6 +661,7 @@ test('UR23: typing changes neither the field width nor the select position', asy
     await input(page).fill('');
     await expect(clear).toBeHidden();
     const empty = await layout();
+    expect(empty.shown, `${size.width}px`).toBe(true);
     await input(page).fill('a');
     await expect(clear).toBeVisible();
     await expect(countLine(page)).not.toHaveText('');

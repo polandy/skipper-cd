@@ -311,3 +311,64 @@ test('UBM13: at 320 px two-digit counts leave the Filter button inside the row',
   });
   expect(over).toEqual({ row: 0, past: false, narrow: false });
 });
+
+test.describe('a coarse pointer', () => {
+  test.use({ hasTouch: true });
+
+  test('UBM14: on a touch screen the row and the Filter button are 44 px high', async ({ page, skipper }) => {
+    await seed(page, skipper);
+    expect(await height(page, row(page))).toBe(44);
+    expect(await height(page, filterBtn(page))).toBe(44);
+  });
+});
+
+test('UBM15: keys typed in the sheet change neither the chip nor the search text', async ({ page, skipper }) => {
+  await seed(page, skipper);
+  const search = page.getByTestId('roster-filter');
+  await search.fill('w');
+  await filterBtn(page).click();
+  await sheetChip(page, 'update').click();
+
+  await page.keyboard.press('e');
+  await expect(search).toHaveValue('w');
+  await page.keyboard.press('Escape');
+
+  await expect(sheet(page)).toBeHidden();
+  await expect(search).toHaveValue('w');
+  await expect(rowChip(page, 'update')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('UBM16: at 744x1133 the sheet spans the width at the bottom edge', async ({ page, skipper }) => {
+  await page.setViewportSize({ width: 744, height: 1133 });
+  await seed(page, skipper);
+  await filterBtn(page).click();
+  await expect(sheet(page)).toBeVisible();
+  const box = (await sheet(page).boundingBox())!;
+  expect([box.x, box.width, box.y + box.height]).toEqual([0, 744, 1133]);
+});
+
+test('UBM17: crossing 1000 px keeps the focus and moves the tab stop', async ({ page, skipper }) => {
+  await seed(page, skipper);
+  const narrow = { width: 412, height: 915 };
+  const wide = { width: 1280, height: 900 };
+  await filterBtn(page).click();
+  await sheetChip(page, 'update').click();
+
+  // The open sheet closes: the focus goes to the chosen chip, not to the hidden button.
+  await page.setViewportSize(wide);
+  await expect(rowChip(page, 'update')).toBeFocused();
+  await expect(rowChip(page, 'update')).toHaveAttribute('tabindex', '0');
+
+  // A focused chip the row hides hands the focus to All.
+  await page.setViewportSize(narrow);
+  await expect(rowChip(page, 'all')).toBeFocused();
+  await expect(rowChip(page, 'all')).toHaveAttribute('tabindex', '0');
+  await expect(page.locator('#roster-chips [tabindex="0"]')).toHaveCount(1);
+
+  // A focused select that moves into the sheet hands it to the row.
+  await page.setViewportSize(wide);
+  await expect(rowChip(page, 'update')).toHaveAttribute('tabindex', '0');
+  await sort(page).focus();
+  await page.setViewportSize(narrow);
+  await expect(rowChip(page, 'all')).toBeFocused();
+});
