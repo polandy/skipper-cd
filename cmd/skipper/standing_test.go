@@ -25,7 +25,7 @@ func auditedNixOS(t *testing.T, outcomes ...events.DeployEvent) *audit.Log {
 	return audit.NewLog(dir)
 }
 
-func TestSeedStandingFailures_RestoresAFailedRebuildFromTheAuditLog(t *testing.T) {
+func TestNewDeployer_RestoresAFailedRebuildFromTheAuditLog(t *testing.T) {
 	failed := events.DeployEvent{Status: events.StatusFailed, Error: "nixos-rebuild switch failed"}
 	units := events.DeployEvent{Status: events.StatusFailed, Error: (&nixos.UnitsFailedError{Unit: "rebuild.service"}).Error()}
 	success := events.DeployEvent{Status: events.StatusSuccess}
@@ -51,11 +51,18 @@ func TestSeedStandingFailures_RestoresAFailedRebuildFromTheAuditLog(t *testing.T
 				StateDir:     t.TempDir(),
 				NixOSRebuild: &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles},
 			}
+			ref := &deployerRef{}
+			var published []string
 			// No nix file in the repo dir: a run finds nothing to rebuild.
-			d := deploy.New(deploy.Config{StateDir: cfg.StateDir, Runner: noopRunner{}, RepoDir: t.TempDir()})
+			d := newDeployer(ref, deploy.Config{
+				StateDir: cfg.StateDir, Runner: noopRunner{}, RepoDir: t.TempDir(),
+				// Reads through ref, as the stacks snapshot does.
+				StackSetSink: func() { published = ref.get().StandingFailures() },
+			}, cfg, auditedNixOS(t, tc.outcomes...))
 
-			seedStandingFailures(d, cfg, auditedNixOS(t, tc.outcomes...))
-
+			if !slices.Equal(published, tc.seeded) {
+				t.Errorf("published at the restart: %v, want %v", published, tc.seeded)
+			}
 			if got := d.StandingFailures(); !slices.Equal(got, tc.seeded) {
 				t.Fatalf("after the restart: StandingFailures = %v, want %v", got, tc.seeded)
 			}

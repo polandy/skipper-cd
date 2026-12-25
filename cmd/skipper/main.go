@@ -262,7 +262,7 @@ func main() {
 		slog.Error("failed to build update checker", "err", err)
 		os.Exit(1) //nolint:gocritic // exitAfterDefer: as above — only stop() is pending, nothing is serving yet
 	}
-	deployer := deploy.New(deploy.Config{
+	deployer := newDeployer(ref, deploy.Config{
 		Runner:           command.NewShellRunnerWithSink(timeout, sink),
 		Secrets:          secrets,
 		Outputter:        command.NewShellRunner(timeout),
@@ -310,9 +310,7 @@ func main() {
 		RunPlanSink:    uiw.runPlanSink,
 		HookRunSink:    uiw.hookRunSink,
 		RolloutRunSink: uiw.rolloutRunSink,
-	})
-	ref.set(deployer)
-	seedStandingFailures(deployer, cfg, auditLog)
+	}, cfg, auditLog)
 
 	// Started only now: a snapshot may trigger a self-heal through the deployer.
 	if hl.poller != nil {
@@ -494,12 +492,26 @@ func startServer(name, addr string, h http.Handler, fail chan<- error) *http.Ser
 	return srv
 }
 
+// newDeployer builds the deployer, registers it in ref and restores what stood before the restart.
+func newDeployer(ref *deployerRef, wiring deploy.Config, cfg *config.Config, auditLog *audit.Log) *deploy.Deployer {
+	deployer := deploy.New(wiring)
+	ref.set(deployer) // first: the seed publishes a snapshot, which reads through ref
+	seedStandingFailures(deployer, cfg, auditLog)
+	return deployer
+}
+
 // seedStandingFailures restores a failed rebuild, which a backing-off or failed-units run would not report again (ADR-0027).
 func seedStandingFailures(deployer *deploy.Deployer, cfg *config.Config, auditLog *audit.Log) {
 	if !cfg.NixOSRebuild.IsEnabled() {
 		return
 	}
-	if records := auditLog.Stack(deploy.NixosStateKey, 1); len(records) > 0 && records[0].Status == events.StatusFailed {
-		deployer.SeedNixOSFailure(records[0].Error)
+	// Every failure since the last success: failed units outlive a later plain failure.
+	for _, record := range auditLog.Stack(deploy.NixosStateKey, 0) {
+		if record.Status == events.StatusSuccess {
+			return
+		}
+		if record.Status == events.StatusFailed {
+			deployer.SeedNixOSFailure(record.Error)
+		}
 	}
 }
