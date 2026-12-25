@@ -1024,6 +1024,11 @@ test.describe('header: Hosts, Find and More', () => {
         expect([box.x, box.width, box.y + box.height]).toEqual([0, width, height]);
         expect(box.y).toBeGreaterThanOrEqual(0);
         await expect(popover(page).locator('[data-theme-choice]:visible')).toHaveCount(6);
+        const heights = await popover(page)
+          .locator('.vo-row, [data-theme-choice]')
+          .evaluateAll((rows) => rows.map((el) => el.getBoundingClientRect().height));
+        expect(heights).toHaveLength(11);
+        expect(heights.filter((h) => h < 44)).toEqual([]);
         const outside = await page.evaluate(() =>
           Array.from(document.querySelectorAll('.view-options *'))
             .filter((el) => el.getClientRects().length > 0)
