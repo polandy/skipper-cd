@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.44.0](https://github.com/polandy/skipper-cd/compare/v0.43.0...v0.44.0) (2026-12-25)
+
+
+### Features
+
+* **notify:** an update message says how big the step is and what skipper’s rules say ([#683](https://github.com/polandy/skipper-cd/issues/683)) ([f31045d](https://github.com/polandy/skipper-cd/commit/f31045d20cd59e2f1f33f546d031c19a9cfacba5))
+* **ui:** Find looks for a stack or a commit from every page ([#684](https://github.com/polandy/skipper-cd/issues/684)) ([33a4ae2](https://github.com/polandy/skipper-cd/commit/33a4ae2cca0a6dd5af009dfbb545b35cc8df3cf3))
+* **ui:** named tabs in the header and a bottom bar on small screens ([#679](https://github.com/polandy/skipper-cd/issues/679)) ([f474b4b](https://github.com/polandy/skipper-cd/commit/f474b4b6cc953504b6142452ed4f2642b9149ae0))
+* **ui:** the header keeps three named controls: Hosts, Find and More ([#693](https://github.com/polandy/skipper-cd/issues/693)) ([8dd14a8](https://github.com/polandy/skipper-cd/commit/8dd14a854e0db05c0e04083426e59ed4bfd0e491))
+
+
+### Bug Fixes
+
+* **deploy:** follow symlinks when a rollback reads files at the base commit ([#690](https://github.com/polandy/skipper-cd/issues/690)) ([434c6bd](https://github.com/polandy/skipper-cd/commit/434c6bdc5f321b675e31ded777f75be334dee9c1))
+* **deploy:** leave out an override behind a directory link the failed change added ([#692](https://github.com/polandy/skipper-cd/issues/692)) ([b3da179](https://github.com/polandy/skipper-cd/commit/b3da17998c5bb9532570aeca511ca5c4cdd2496b))
+* **orphans:** flag the project a moved stack left in its repo dir ([#691](https://github.com/polandy/skipper-cd/issues/691)) ([d152cd2](https://github.com/polandy/skipper-cd/commit/d152cd2b9141374940357898aa9da1dc5ca4c973))
+* **ui:** list a queued never-deployed stack with unhealthy containers under Needs you ([#689](https://github.com/polandy/skipper-cd/issues/689)) ([767e192](https://github.com/polandy/skipper-cd/commit/767e1928101e4fe41bd78e260d69546da448d4aa))
+* **updatenotes:** a rebuild keeps the reading of the notes and its ticks ([#687](https://github.com/polandy/skipper-cd/issues/687)) ([86bd5fd](https://github.com/polandy/skipper-cd/commit/86bd5fdc8f2e40be153ce01f7b979c05c5fd41a3))
+* **updatenotes:** leave a rate-limited host alone and let owed fetches take turns ([#688](https://github.com/polandy/skipper-cd/issues/688)) ([41da789](https://github.com/polandy/skipper-cd/commit/41da789496374093cdff2bfcf48d702d17e21e2e))
+
 ## [0.43.0](https://github.com/polandy/skipper-cd/compare/v0.42.0...v0.43.0) (2026-12-24)
 
 
