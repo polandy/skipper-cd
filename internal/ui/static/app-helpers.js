@@ -546,6 +546,7 @@ function pauseBannerText(snap, host) {
 // Every empty and loading state's words, one place (P3). Main line is a sentence; loading ends in …
 const EMPTY_STATES = Object.freeze({
   deploysNone: { kind: 'none', text: 'No deploys yet.', sub: 'Deploys land here as you push.' },
+  deploysNoMatch: { kind: 'filtered', text: 'Nothing in this filter', action: 'Show all' },
   stacksNone: {
     kind: 'none',
     text: 'The list is empty',
@@ -615,12 +616,9 @@ function rosterNoMatch(query) {
   };
 }
 
-// The filtered empty state's main line: names the typed query (quoted) and the active chips.
-function filterEmptyText(query, chips) {
-  const parts = [];
-  if (query) parts.push('“' + query + '”');
-  if (chips.length) parts.push(chips.join(' or '));
-  return 'Nothing matches' + (parts.length ? ' ' + parts.join(' and ') : '') + '.';
+// The words for a search that matches no row while no answer chip narrows.
+function filterEmptyText(query) {
+  return query ? 'Nothing matches “' + query + '”.' : 'Nothing matches.';
 }
 
 // The phone breakpoint; keep in step with the 700px media queries in app.css.
@@ -3658,6 +3656,36 @@ function answerChips(answer) {
   return ['all'].concat(answer.chips);
 }
 
+const STATUS_CHIPS = new Map([
+  [STATUS.FAILED, ['problems']],
+  [STATUS.ROLLED_BACK, ['problems']],
+  [STATUS.ROLLED_BACK_UNHEALTHY, ['problems']],
+  [STATUS.HEAL_EXHAUSTED, ['problems', 'selfheal']],
+  [STATUS.QUEUED, ['waiting']],
+  [STATUS.BLOCKED, ['waiting']],
+  [STATUS.DEPLOYING, ['waiting']],
+  [STATUS.SUCCESS, ['live']],
+  [STATUS.HEALED, ['selfheal']],
+  [STATUS.REMOVED, ['removed']],
+  [STATUS.SKIPPED, ['nothing']],
+]);
+
+// The answer chips a deploy row of this status counts under and is filtered by.
+function statusChips(status) {
+  return ['all'].concat(STATUS_CHIPS.get(status) || []);
+}
+
+// Rows per chip id, from the rows' statuses.
+function statusChipCounts(statuses) {
+  const counts = Object.fromEntries(PUSH_CHIPS.map((c) => [c[0], 0]));
+  statuses.forEach(function (status) {
+    statusChips(status).forEach(function (chip) {
+      counts[chip]++;
+    });
+  });
+  return counts;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   // Exported although internal so the unit layer can test the fiddly ones (parseImageRef, …) directly.
   module.exports = {
@@ -3844,6 +3872,8 @@ if (typeof module !== 'undefined' && module.exports) {
     PUSH_CHIPS,
     PUSH_KIND,
     answerChips,
+    statusChips,
+    statusChipCounts,
     autosyncRowState,
     appearanceRow,
     exactTimesState,

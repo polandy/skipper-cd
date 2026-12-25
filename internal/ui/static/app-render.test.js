@@ -1622,28 +1622,6 @@ test('lastIncidentHTML names the papered-over outcome with its age', () => {
   assert.equal(r.lastIncidentHTML(null, now), '');
 });
 
-test('deployStatusChipsHTML renders one chip per present status, worst first, with counts', () => {
-  const html = r.deployStatusChipsHTML({ success: 5, failed: 1, rolled_back: 2 }, ['failed']);
-  const order = [...html.matchAll(/data-status="([a-z_]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ['failed', 'rolled_back', 'success']);
-  assert.match(
-    html,
-    /class="clog-chip status-chip active" data-status="failed" aria-pressed="true"/,
-  );
-  assert.match(html, /rolled back<span class="sc-count">2<\/span>/);
-  assert.match(html, /data-status="success" aria-pressed="false"/);
-});
-
-test('deployStatusChipsHTML keeps an active status at count 0 so the narrowing stays clearable', () => {
-  const html = r.deployStatusChipsHTML({ rolled_back: 0, success: 3 }, ['rolled_back']);
-  assert.match(html, /data-status="rolled_back"[^>]*aria-pressed="true"/);
-  assert.match(html, /<span class="sc-count">0<\/span>/);
-});
-
-test('deployStatusChipsHTML renders nothing for no rows', () => {
-  assert.equal(r.deployStatusChipsHTML({}, []), '');
-});
-
 function auditHistory() {
   const recs = [
     {
@@ -2763,20 +2741,24 @@ test('every empty state is a sentence, loading ends in …, no ASCII ellipsis or
       assert.doesNotMatch(line, banned, line);
     }
     if (e.kind === 'loading') assert.ok(e.text.endsWith('…'), e.text);
-    else if (e !== EMPTY_STATES.stacksNone && e !== EMPTY_STATES.nowEmpty)
+    else if (
+      ![EMPTY_STATES.stacksNone, EMPTY_STATES.nowEmpty, EMPTY_STATES.deploysNoMatch].includes(e)
+    )
       assert.ok(e.text.endsWith('.'), e.text); // a heading, not a sentence
     if (e.sub) assert.ok(e.sub.endsWith('.'), e.sub);
   }
 });
 
-test('filterEmptyText names the active filter, quoting only a typed query', () => {
-  assert.equal(filterEmptyText('zzz', []), 'Nothing matches “zzz”.');
-  assert.equal(filterEmptyText('', ['failed']), 'Nothing matches failed.');
-  assert.equal(
-    filterEmptyText('web', ['failed', 'held']),
-    'Nothing matches “web” and failed or held.',
-  );
-  assert.equal(filterEmptyText('', []), 'Nothing matches.');
+test('filterEmptyText quotes the typed query', () => {
+  assert.equal(filterEmptyText('zzz'), 'Nothing matches “zzz”.');
+  assert.equal(filterEmptyText(''), 'Nothing matches.');
+});
+
+test('the deploy filter without match offers Show all', () => {
+  const html = r.emptyStateHTML('deploysNoMatch');
+  assert.match(html, /data-kind="filtered"/);
+  assert.match(html, /<p class="empty-main">Nothing in this filter<\/p>/);
+  assert.match(html, /data-empty-action>Show all<\/button>/);
 });
 
 test('the static empty slots in index.html carry exactly the emptyHTML markup', () => {

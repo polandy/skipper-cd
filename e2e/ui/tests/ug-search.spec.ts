@@ -167,7 +167,7 @@ test('UG9: beside a chip-only count the narrow placeholder is not drawn', async 
   await expect(rows(page)).toHaveCount(3);
   await page.keyboard.type('a');
   await input(page).fill('');
-  await page.locator('[data-testid="deploy-status-filter"] button').first().click();
+  await page.locator('[data-testid="answer-chips"] [data-chip="live"]').click();
   await expect(page.locator('#deploy-filter-count')).toHaveText('3/3');
 
   const drawn = await input(page).screenshot({ animations: 'disabled' });

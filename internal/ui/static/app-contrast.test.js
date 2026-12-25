@@ -245,11 +245,11 @@ test('no status colour class .badge-<status> remains in the stylesheet', () => {
   assert.deepEqual(left, []);
 });
 
-test('badge, status chip and event row take --st from the one status map', () => {
+test('badge and event row take --st from the one status map', () => {
   const map = css.match(/\{\s*--st:\s*var\(--danger\);\s*--st-text/);
   assert.ok(map, 'the danger group of the map sets --st and --st-text together');
   const sel = css.match(/([^{}]*)\{\s*--st:\s*var\(--danger\)/)[1];
-  for (const c of ['.badge', '.status-chip', '.event-row'])
+  for (const c of ['.badge', '.event-row'])
     assert.ok(sel.includes(c), `${c} not in the status map`);
 });
 

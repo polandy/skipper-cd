@@ -670,7 +670,7 @@ App.roster = (function () {
     );
     // A group that lost its last row has no heading left.
     if (head) head.focus({ preventScroll: true });
-    else focusChosenChip();
+    else focusChosenChip({ preventScroll: true });
   }
 
   function focusHeadOf(row) {
@@ -1141,12 +1141,12 @@ App.roster = (function () {
     if (html === chipsHTML) return;
     const focused = rosterChipsEl.contains(document.activeElement);
     rosterChipsEl.innerHTML = chipsHTML = html;
-    if (focused) focusChosenChip();
+    if (focused) focusChosenChip({ preventScroll: true });
   }
 
-  function focusChosenChip() {
+  function focusChosenChip(options) {
     const chosen = rosterChipsEl.querySelector('[aria-checked="true"]');
-    if (chosen) chosen.focus();
+    if (chosen) chosen.focus(options);
   }
 
   // keepOpenRow: a data refresh never hides the row whose detail is being read; a choice of the viewer does.
