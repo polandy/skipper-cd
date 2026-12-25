@@ -2217,9 +2217,11 @@ function nowCounts(rows) {
 // A retry or the running deploy's queue does not make a stack without a healthy container wait.
 function nowRow(row) {
   const word = row.state.word;
-  const waits = word === 'retrying' || (word === 'waiting' && !!row.entry.last_status);
-  const health = waits && stateHealth(row.input.health);
-  if (health !== HEALTH.STOPPED && health !== HEALTH.UNHEALTHY) return row;
+  if (word !== 'retrying' && word !== 'waiting') return row;
+  const health = stateHealth(row.input.health);
+  // Stopped before a first deploy is not down.
+  const stoppedDown = health === HEALTH.STOPPED && (word === 'retrying' || !!row.entry.last_status);
+  if (health !== HEALTH.UNHEALTHY && !stoppedDown) return row;
   return { ...row, state: { ...row.state, cat: 'need' } };
 }
 

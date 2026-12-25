@@ -562,6 +562,8 @@ content is `nowModel` (`app-helpers.js`), drawn by `nowHeadHTML`, `nowGroupHTML`
 `nowHostsCardHTML`, `nowEmptyHTML` and `nowLoadingHTML` (`app-render.js`).
 Wording and rules:
 [`docs/dev/ui-design-concept.md`](../../docs/dev/ui-design-concept.md#now).
+A `waiting` or `retrying` stack whose containers are down is listed under
+`Needs you`, not `Waiting` (the concept has the exact rule).
 
 **Content**, top to bottom: headline and sub line; the groups `Needs you`,
 `Waiting`, `Worth a look`; the card “All stacks” (its title counts stacks and

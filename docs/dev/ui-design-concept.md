@@ -607,9 +607,10 @@ A row of category `stale` is counted and listed nowhere. In the categories `ok`
 and `look`, `healthy` counts the word `healthy` and `health not known` the word
 `deployed`; `changed` counts `compare` `different` in any category.
 
-A stack of word `retrying`, or `waiting` in the running deploy after an earlier
-deploy, whose health is `unhealthy` or `stopped`, counts and is listed as
-`need`: nothing may claim it is not down. A `deploying` stack stays `wait`.
+A stack of word `retrying` or `waiting` whose health is `unhealthy` or
+`stopped` counts and is listed as `need`: nothing may claim it is not down. The
+one exception is a `waiting` stack that is `stopped` and was never deployed: it
+waits for its first deploy and stays `wait`. A `deploying` stack stays `wait`.
 
 The headline is the first row that matches:
 

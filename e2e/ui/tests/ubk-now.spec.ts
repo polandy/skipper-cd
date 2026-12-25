@@ -266,6 +266,42 @@ test.describe('a healthy stack that differs', () => {
   });
 });
 
+test.describe('a queued stack without a deploy record', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web', 'api'],
+      healthPoll: 1,
+      initialHealth: { web: HEALTHY, api: RESTARTING },
+    },
+  });
+
+  test('UBK28: with unhealthy containers it is under Needs you', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(headline(page)).toHaveText('1 stack needs you');
+    skipper.hold();
+    skipper.setStackImage('web', '1.26');
+    skipper.setStackImage('api', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(entry(page, 'api').getByTestId('stack-state')).toHaveText('waiting');
+
+    // The harness deploys every stack at start, so the record is dropped from the roster entry in the page.
+    await page.evaluate(() => {
+      type Shell = {
+        state: { rosterSnap: { name: string; last_status?: string }[] };
+        now: { render(): void };
+      };
+      const shell = (window as unknown as { App: Shell }).App;
+      delete shell.state.rosterSnap.find((s) => s.name === 'api')?.last_status;
+      shell.now.render();
+    });
+
+    await expect(group(page, 'need').getByTestId('now-entry')).toHaveAttribute('data-stack', 'api');
+    await expect(entry(page, 'api').getByTestId('stack-state')).toHaveText('waiting');
+    await expect(group(page, 'wait').locator('[data-stack="api"]')).toHaveCount(0);
+    skipper.release();
+  });
+});
+
 test.describe('with peers', () => {
   const peerHealthy = { status: 'healthy', services: [{ name: 'app', state: 'running', status: 'healthy' }] };
   test.use({
