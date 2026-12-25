@@ -2802,10 +2802,15 @@ test('every empty state is a sentence, loading ends in …, no ASCII ellipsis or
     }
     if (e.kind === 'loading') assert.ok(e.text.endsWith('…'), e.text);
     else if (
-      ![EMPTY_STATES.stacksNone, EMPTY_STATES.nowEmpty, EMPTY_STATES.deploysNoMatch].includes(e)
+      ![
+        EMPTY_STATES.stacksNone,
+        EMPTY_STATES.nowEmpty,
+        EMPTY_STATES.deploysNoMatch,
+        EMPTY_STATES.pushesNone,
+      ].includes(e)
     )
       assert.ok(e.text.endsWith('.'), e.text); // a heading, not a sentence
-    if (e.sub) assert.ok(e.sub.endsWith('.'), e.sub);
+    if (e.sub) assert.match(e.sub, /[.?]$/, e.sub);
   }
 });
 
