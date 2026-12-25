@@ -2756,6 +2756,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   first answer is held: it stays on loading when that one arrives.
 - **UBC37 — Nothing differs.** `#stacks/web?diff=1` opens the stack, no view,
   and `diff=1` leaves the hash.
+- **UBC38 — Changes that stay.** With one difference a deploy puts back and one
+  that stays, the verdict says some changes stay until their container is
+  recreated, and neither it nor the panel scrolls sideways at 360×800, 390×844
+  and 1194×834.
 
 UBC28 also toggles a file by keyboard and measures the full-width sheet at
 690 px; UBC34 checks the gone state has no sentence and the backdrop closes.
@@ -2763,7 +2767,7 @@ UBC28 also toggles a file by keyboard and measures the full-width sheet at
 The cases UBC28–UBC37 lay `pending_change` and `deviation` over the roster entry
 in the page (the fixture's `rosterPatch`).
 
-- **UBC38 — A page with Back.** At 1000 px a tapped row opens a page covering
+- **UBC55 — A page with Back.** At 1000 px a tapped row opens a page covering
   the viewport and the header, which takes the focus; it has **Back** (at least
   44 px high) and no Close. Back closes it, focuses the row's toggle and leaves
   the URL without a hash.
@@ -3735,7 +3739,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC35** | the link of an open view opens it again and drops diff=1 on close | `ubc-stack-detail.spec.ts` |
 | **UBC36** | a late answer for a closed view is dropped | `ubc-stack-detail.spec.ts` |
 | **UBC37** | a link with diff=1 opens no view when nothing differs | `ubc-stack-detail.spec.ts` |
-| **UBC38** | at 1000 px a stack opens as a full page with Back | `ubc-stack-detail.spec.ts` |
+| **UBC38** | the verdict does not promise that a deploy puts every difference back | `ubc-stack-detail.spec.ts` |
 | **UBC39** | at 1440 px it opens beside the list with Close | `ubc-stack-detail.spec.ts` |
 | **UBC40** | Pause in the head pauses the stack and offers Undo | `ubc-stack-detail.spec.ts` |
 | **UBC41** | Open app lists several addresses | `ubc-stack-detail.spec.ts` |
@@ -3752,6 +3756,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC52** | a late links snapshot keeps the focus on Pause | `ubc-stack-detail.spec.ts` |
 | **UBC53** | a late roster snapshot keeps the focus on Pause on the page | `ubc-stack-detail.spec.ts` |
 | **UBC54** | browser Back takes the difference view with the page | `ubc-stack-detail.spec.ts` |
+| **UBC55** | at 1000 px a stack opens as a full page with Back | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

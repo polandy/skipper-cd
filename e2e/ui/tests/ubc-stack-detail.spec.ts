@@ -465,7 +465,7 @@ test.describe('Maske BC: the safe areas in landscape', () => {
   });
 });
 
-// UBC38-UBC44, UBC46-UBC54 — two placements (page with Back, column with Close), the head's actions and the history.
+// UBC39-UBC44, UBC46-UBC53, UBC55 — two placements (page with Back, column with Close), the head's actions and the history.
 test.describe('Maske BC: the page and its head', () => {
   test.use({
     startOptions: {
@@ -479,7 +479,7 @@ test.describe('Maske BC: the page and its head', () => {
 
   const home = (skipper: { baseURL: string }) => `${skipper.baseURL}/`;
 
-  test('UBC38: at 1000 px a stack opens as a full page with Back', async ({ page, skipper }) => {
+  test('UBC55: at 1000 px a stack opens as a full page with Back', async ({ page, skipper }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -1295,6 +1295,21 @@ test.describe('Maske BC: the difference view', () => {
       await expect(dialog(page)).toBeHidden();
       await expect(open).toBeFocused();
       await expect(p).toBeVisible();
+    });
+  });
+
+  test.describe('changes that partly stay', () => {
+    const limits = { service: 'app', kind: 'limits', deployed: 'memory 512 MiB', running: 'unlimited', stays: true };
+    test.use({
+      startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } },
+      rosterPatch: { web: { deviation: { ...DEVIATION, items: [...DEVIATION.items, limits] } } },
+    });
+
+    test('UBC38: the verdict does not promise that a deploy puts every difference back', async ({ page, skipper }) => {
+      const p = await openStack(page, skipper, 'web');
+      await expect(verdict(p)).toContainText('but some changes stay until their container is recreated.');
+      await expect(verdict(p)).toContainText('To drop them, recreate their containers on the host');
+      await expectNoSidewaysScroll(page);
     });
   });
 

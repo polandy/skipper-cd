@@ -455,21 +455,31 @@ const SOME_STAY = 'some changes stay until their container is recreated.';
 // What a deploy does to the host changes, by how many of them it cannot put back (`stays`).
 const PUT_BACK = Object.freeze({
   none: {
+    cost: 'The next deploy of this stack puts the deployed version back without asking.',
+    todo: 'To keep the change, put it into Git. To drop it, do nothing',
     off: 'the next deploy of this stack puts the deployed version back.',
     both: 'Applying the change also puts back what was changed on the host.',
     point: 'It also replaces what was changed on the host.',
   },
   some: {
+    cost:
+      'The next deploy of this stack puts the deployed version back without asking, but ' +
+      SOME_STAY,
+    todo: 'To keep the changes, put them into Git. To drop them, recreate their containers on the host',
     off: 'the next deploy of this stack puts the deployed version back, but ' + SOME_STAY,
     both: 'Applying the change also puts back what was changed on the host, but ' + SOME_STAY,
     point: 'It also replaces what was changed on the host; ' + SOME_STAY,
   },
   one: {
+    cost: 'A deploy of this stack does not necessarily put it back: it stays until the container is recreated.',
+    todo: 'To keep the change, put it into Git. To drop it, recreate the container on the host',
     off: 'a deploy of this stack does not necessarily put it back: it stays until the container is recreated.',
     both: 'Applying the change does not necessarily put back what was changed on the host: it stays until the container is recreated.',
     point: '',
   },
   all: {
+    cost: 'A deploy of this stack does not necessarily put them back: they stay until their container is recreated.',
+    todo: 'To keep the changes, put them into Git. To drop them, recreate their containers on the host',
     off: 'a deploy of this stack does not necessarily put them back: they stay until their container is recreated.',
     both: 'Applying the change does not necessarily put back what was changed on the host: those changes stay until their container is recreated.',
     point: '',
@@ -1517,10 +1527,11 @@ function healthyStory(c, state) {
   const count = deviationServices(entry);
   const what =
     count === 1 ? '“' + entry.deviation.items[0].service + '” differs' : count + ' services differ';
+  const back = putBack(entry);
   return storyOf(
     'Healthy, but ' + what + ' from what skipper deployed.',
-    'Git no longer says what runs here. The next deploy of this stack puts the deployed version back without asking.',
-    'To keep the change, put it into Git. To drop it, do nothing: skipper corrects nothing by itself.',
+    'Git no longer says what runs here. ' + back.cost,
+    back.todo + ': skipper corrects nothing by itself.',
     DIFF_ACTION,
   );
 }
