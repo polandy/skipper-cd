@@ -8,6 +8,7 @@ App.roster = (function () {
     closeAppLinkPopover,
     populateIcon,
     createAuditPanel,
+    historyView,
     createHealthPanel,
     createLogsPanel,
     createSetupPanel,
@@ -875,7 +876,6 @@ App.roster = (function () {
       stack: c.stack,
       host: hostChip(c.host || S.selfHost),
       links: c.entry.disabled ? [] : appLinksMapFor(c.host)[c.stack],
-      jump: !c.peer,
     });
     panel.dataset.links = linksKey(c.stack, c.host);
     populateIcon(panel.querySelector('.dp-head .stack-icon'), c.stack);
@@ -886,7 +886,7 @@ App.roster = (function () {
       case STACK_TAB.containers:
         return createHealthPanel(c.stack, c.host || undefined);
       case STACK_TAB.history:
-        return createAuditPanel(c.stack, c.peer);
+        return createAuditPanel(c.stack, c.peer, c.history, c.host);
       case STACK_TAB.logs:
         return createLogsPanel(c.stack, c.host, hasContainers(c));
       default:
@@ -963,6 +963,8 @@ App.roster = (function () {
       const host = row.classList.contains('peer-row') ? row.dataset.host : '';
       let c = detailContext(row.dataset.stack, host);
       if (!c) return;
+      opts.history = opts.history || historyView();
+      c.history = opts.history;
       let tabs = stackTabs(c.entry, c.health);
       const panel = document.createElement('div');
       panel.className = 'detail-panel' + (host ? ' peer-panel' : '');
@@ -997,6 +999,7 @@ App.roster = (function () {
             ? kept
             : null;
         c = fresh;
+        c.history = opts.history;
         tabs = freshTabs;
         opts.tab = tab;
         inputs = next;
@@ -1350,9 +1353,6 @@ App.roster = (function () {
     const act = e.target.closest('[data-action]');
     if (act) {
       switch (act.dataset.action) {
-        case 'jump':
-          App.chrome.jumpToStack(act.dataset.jumpView, act.dataset.jumpStack);
-          break;
         case 'close':
           detail.close(VIEW);
           break;

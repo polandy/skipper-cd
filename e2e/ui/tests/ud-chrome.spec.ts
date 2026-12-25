@@ -91,6 +91,7 @@ test.describe('Maske D: the narrowest phone', () => {
         ],
       },
       updateCheck: { tags: { old: ['1.0.0', '1.1.0'] }, digest: PHONE_REGISTRY_DIGEST },
+      appLinks: { old: ['old.e2e.test'] },
     },
   });
 
@@ -192,7 +193,8 @@ test.describe('Maske D: the narrowest phone', () => {
         return box !== null && box.x >= 0 && box.x + box.width <= 320;
       })
       .toBe(true);
-    await expect.poll(() => misplacedActions(panel)).toEqual({ actions: true, misplaced: [] });
+    // A stack without links has no action beside close.
+    await expect.poll(() => misplacedActions(panel)).toEqual({ actions: false, misplaced: [] });
     await close.click();
     await expect(panel).toHaveCount(0);
     await expect(page.locator(`[data-testid="roster-row"][data-stack="${LONG_STACK}"]`)).toBeVisible();
@@ -202,6 +204,7 @@ test.describe('Maske D: the narrowest phone', () => {
     await expect(page.locator('[data-testid="update-check-meta"]')).toBeVisible();
     await expect.poll(() => overflow(page)).toEqual({ width: 320, page: 0, past: [] });
     const old = page.locator('[data-testid="detail-panel"][data-stack="old"]');
+    await expect(old.locator('[data-testid="app-link-btn"]')).toBeVisible();
     await expect.poll(() => misplacedActions(old)).toEqual({ actions: true, misplaced: [] });
   });
 });

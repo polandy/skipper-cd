@@ -1081,11 +1081,12 @@ exists or tempts.
 | Verb | Variant | Where | Progress form |
 |---|---|---|---|
 | Retry | secondary · warn | verdict of a held or retrying stack, warn notice | Retrying… |
+| Try again | secondary · warn | the failed diff of an opened history entry | Retrying… |
 | Reload | primary | update notice (the one primary button) | – |
 | Open app | secondary | panel actions | – |
 | Logs · Hooks · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
 | Release notes · Copy new tag · Open stack | secondary | an opened update entry; a plain update line has Open stack only | – |
-| Show in Stacks · Show in Deploys | ghost | panel actions | – |
+| Show in Stacks | ghost | panel actions | – |
 | Close | ghost, small | panel action bar (ADR-0073) | – |
 | `×` (Dismiss / Close) | dismiss | notice (`aria-label="Dismiss"`) · drawer (`aria-label="Close"`) | – |
 | Clear filters · Clear search | link | filtered empty state | – |

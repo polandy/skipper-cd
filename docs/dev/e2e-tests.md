@@ -868,10 +868,10 @@ UI suite reuses.
   (pending count, running deploy with one more stack queued, update badge) and
   repeats the check at 1000×800 and 320×640.
 - **UD17 — The detail can be closed at 320 px.** A 40-character stack's sheet has
-  its close button inside the screen and nothing past the edge, and its other
-  head actions sit below the title, clear of the close button; a click closes it
-  and the row is visible again. A stack with an update then opens with nothing
-  past the edge and the same action placement.
+  its close button inside the screen and nothing past the edge, and no other
+  head action (it has no logs, hooks or links); a click closes it and the row is
+  visible again. A stack with an update then opens with nothing past the edge,
+  and its head actions sit below the title, clear of the close button.
 - **UD18 — Four named tabs at 1440 px.** `view-toggle` is the `nav` "Views"
   inside the header, its buttons read "Now", "Stacks", "Activity", "Log" with
   every word visible; the active one alone has `aria-current="page"`, and the
@@ -1175,40 +1175,66 @@ never split across two panels. Behaviour-only (no snapshot).
 ### 4.14 UI — Maske M: per-stack deploy history (ADR-0033)
 
 The History tab of a stack's Stacks detail lists the stack's durable terminal
-deploy outcomes, fetched from `/api/audit`. The harness runs the real
-backend, so the records come from real deploys: the startup deploy plus a
-webhook image bump give two `success` records. Behaviour-only (no snapshot).
-UM5/UM6 cover the panel's fold — runs of routine outcomes collapse into one
-summary line, with the verbatim list behind a toggle (UI_SPEC "Deploy history").
+deploy outcomes, fetched from `/api/audit`, one button per deploy
+(`history-entry`) that opens in place. The harness runs the real backend, so
+the records come from real deploys. Behaviour-only (no snapshot).
 
 - **UM1 — History tab content.** The History tab of `web`'s Stacks detail shows
-  the `audit-panel` with two `audit-row`s, newest first, each
-  `data-status="success"` and carrying the deployed commit's short SHA; closing
-  the detail removes it.
+  the hint line and two closed `history-entry` buttons, newest first, each
+  `data-status="success"`, with the 7 character commit, `1 file` and at least
+  44 px high; closing the detail removes the panel.
 - **UM2–UM4 — retired.** They pinned the deploy-row `history-btn` (newest row
   only, exclusion with the deploy detail, a queued row's orphaned panel); the
   history lives only in the Stacks detail now.
 - **UM5 — Routine outcomes fold.** Five deploys of `web` (startup plus four
   image bumps, awaited through `/api/audit`): the panel shows the newest record
-  as one `audit-row` and the four older ones as a single `audit-fold` line
-  (`4 more successful deploys since …`, three `audit-fold-commit` chips). The
+  as one `history-entry` and the four older ones as a single `audit-fold` line
+  (`4 more successful deploys, folded because nothing went wrong`). The
   `audit-fold-toggle` (`all 5 deploys` ⇄ `fold routine outcomes`) swaps in the
-  verbatim `.ap-raw` list of five rows, flips `aria-expanded`, and its
+  verbatim `.ap-raw` list of five entries, flips `aria-expanded`, and its
   `aria-controls` target is visible; clicking again folds back.
 - **UM6 — Nothing to fold, no control.** With only two records the panel renders
-  both as `audit-row`s and carries neither an `audit-fold` line nor the toggle —
-  the fold must not appear on stacks where it collapsed nothing.
+  both as entries and carries neither an `audit-fold` line nor the toggle — the
+  fold must not appear on stacks where it collapsed nothing.
 - **UM7 — A repeated failure is one counted record, split by cause.** With
   `STUB_DOCKER_FAIL_ON: up` every deploy fails, so the failing startup deploy
   plus three failing bumps give four *attempts*. Since ADR-0056 the repeats
-  collapse where the records are stored, so the panel holds **two** rows, both
-  with their `.ar-err` line: the startup failure (no previous commit to restore,
-  so it fails with its own message — a different cause is a separate incident)
-  and the run of three, whose row carries `repeat-note` `×3`. No `audit-fold`
-  appears: there is nothing left for the display-time fold to do. The loop
-  settles on **occurrences**, not record count — once repeats collapse the
-  record count stops growing, so counting records would let the next push land
-  mid-run and be coalesced away (Invariant 7).
+  collapse where the records are stored, so the panel holds **two** entries: the
+  startup failure (no previous commit to restore, so it fails with its own
+  message — a different cause is a separate incident) and the run of three,
+  whose entry reads `tried 3×`. No `audit-fold` appears: there is nothing left
+  for the display-time fold to do. The loop settles on **occurrences**, not
+  record count — once repeats collapse the record count stops growing, so
+  counting records would let the next push land mid-run and be coalesced away
+  (Invariant 7).
+- **UM8 — An entry opens and shows what changed.** Opening the newest entry
+  shows `What changed · 1 file` with the added `nginx:1.26` line and no
+  `Output`; closing and reopening it makes no second diff request.
+- **UM9 — A failed deploy shows its output.** With every `up` failing, the
+  opened entry's `history-output` names `docker compose up`.
+- **UM10 — One entry open at a time.** Opening a second entry closes the first.
+- **UM11 — Folded successes unfold.** A tap on the fold line shows the whole
+  list, focuses the newest entry of the run, and that entry opens with its diff.
+- **UM12 — No jump to the deploy list.** A rendered Stacks detail head has no
+  `jump-btn`.
+- **UM13 — The opened entry survives a refresh.** A further deploy rebuilds the
+  tab with three entries; the one that was open is still open with its diff.
+- **UM14 — Diff load states.** A 500 reads `Could not load what changed.` with
+  `Try again`; a 404 on the retry reads `The diff of this deploy is no longer
+  kept. The commit is on the forge.`
+- **UM15 — Fits narrow screens.** At 360x800, 390x844 and 1194x834 an opened
+  entry causes no sideways scroll and nothing in the panel reaches past the
+  viewport; the diff's code lines are exempt, they scroll inside their block.
+- **UM16 — A peer's entry.** Opening it asks the primary's peer proxy, once, and
+  shows the peer's diff and commit.
+- **UM17 — A diff of two files.** Each file opens and closes on its header, and
+  stays as it was when the entry is closed and reopened.
+- **UM18 — A kept event without a diff.** The startup deploy's entry reads `No
+  diff recorded.`
+- **UM19 — The same on a peer.** A peer answering without diffs reads `No diff
+  recorded.`
+- **UM20 — A heal says why.** The healed entry lists the drifted service and its
+  state under `Why skipper stepped in`.
 
 ### 4.15 UI — Maske N: self-heal row detail (ADR-0029)
 
@@ -1446,35 +1472,24 @@ e2e — and reads as a state word like the disabled row.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
-The compass jump button — in the head of a row's detail panel, in both views
-(§4.56) — that switches between the Deploys and Stacks views and lands on that
-stack's row there (`internal/ui/UI_SPEC.md#cross-view-stack-jump`). Two
-`test.describe` blocks: the default two-stack boot (`api`, `web`) for the
-landing/regression cases, and a discovery+disabled boot (mirroring Maske O/R's
-`wip` fixture) for the no-landing-target case. Behaviour-only (no snapshot).
+The compass jump button in the head of a deploy detail (§4.56) switches to the
+Stacks view and lands on that stack's row there
+(`internal/ui/UI_SPEC.md#cross-view-stack-jump`), on the default two-stack boot
+(`api`, `web`). Behaviour-only (no snapshot).
 
 - **US1 — Deploys → Stacks.** Clicking the jump button in a deploy row's detail
   switches to the Stacks view; the (sole) roster row for that stack is visible,
   briefly carries `.jump-target`, which clears again on its own, and has its
   detail open.
-- **US2 — Stacks → Deploys lands on the newest row.** With two deploys of the
-  same stack (two rows, newest first), jumping from the roster flashes
-  `.jump-target` on the first (newest) row only — never the older one.
-  Where the roster view is *inventory* (one row per stack), the deploy table
-  is a *log*, so "the stack's row" is ambiguous there and the newest wins.
-- **US3 — The jump leaves the panel it sits in open.** A jump only switches
-  views: the deploy detail it was clicked in is still there, and the roster
-  detail panel stays open on its tab (`data-tab=triggers`) on the way back to
-  Stacks.
-- **US4 — No landing target.** A parked (`disabled: true`) stack has a roster
-  row and a jump button in its detail panel, but no deploy row (it has never deployed). Jumping
-  from it still switches to the Deploys view; there is simply nothing to land
-  on or flash.
-- **US5 — A leftover filter in the target view doesn't hide the landing row.**
-  Checked in both directions: filter the target view down to a *different*
-  stack, leave it filtered, switch views by hand (not by jumping), then jump
-  to the filtered-out stack from the other view. The jump clears the stale
-  filter so the landing row is actually visible, not `.filtered-out`.
+- **US2 — Now → Activity.** A failure entry on Now lands on the stack's newest
+  deploy row, not an older one, and clears a leftover deploy filter.
+- **US3 — The jump leaves the panel open.** The deploy detail it started from is
+  still open on return to Activity.
+- **US4 — retired.** It started from the jump in the Stacks detail head, which
+  is gone.
+- **US5 — A leftover filter doesn't hide the landing row.** The roster is
+  filtered to a *different* stack and left that way; jumping from a deploy row
+  clears the stale filter, so the landing row is visible, not `.filtered-out`.
 
 ### 4.21 UI — Maske T: Container logs (ADR-0037)
 
@@ -2052,8 +2067,8 @@ cell to link there.
   since the UI is a live SSE stream that navigating away would cost.
 - **UAL2 — The row's SHA is text.** It is a `<span>`, and clicking it opens the
   row's detail like any other click on the row.
-- **UAL3 — Panels, prose and the diff header too.** The deploy-history rows
-  (`.ar-sha`, History tab), the diff panel's commit header (`commit-sha`) and the
+- **UAL3 — Panels, prose and the diff header too.** An opened deploy-history
+  entry's `Commit on the forge` link (History tab), the diff panel's commit header (`commit-sha`) and the
   change-detection lead's (Setup tab) `Unchanged since <sha>` link the same way: one helper
   renders every SHA, so they either all link or none do. The lead is prose, so
   the assertion also pins the sentence around the link.
@@ -2394,7 +2409,7 @@ what repeats here is a new change failing the same way. Behaviour-only
   counted row.
 - **UAU3 — The stack's durable history reads the same.** The deploy-history panel
   — the store the flood used to empty — holds one record for the run, carrying
-  the same marker, rather than one row per attempt.
+  the count as `tried 2×`, rather than one row per attempt.
 
 ### 4.49 UI — Maske AV: the Stacks view's updates filter (ADR-0054)
 
@@ -2628,10 +2643,10 @@ peer cases take their own. Behaviour-only (no snapshot).
   (`STUB_DOCKER_FAIL_NTH_UP: '2'`), its panel opens on History with the
   `audit-panel`, and the verdict (`rolled back`, tone `warn`) carries
   `Retry once…`.
-- **UBC3 — One order for the head.** `web`'s actions read app link · Show in
-  Deploys · close, in DOM order, once the app-link poll has landed (the positive
-  signal the comparison waits on); `api`'s read Show in Deploys · close — an
-  action that does not apply is absent.
+- **UBC3 — One order for the head.** `web`'s actions read app link · close, in
+  DOM order, once the app-link poll has landed (the positive signal the
+  comparison waits on); `api`'s read close — an action that does not apply is
+  absent.
 - **UBC5 — Tabs, verdict and facts.** A healthy `api` reads the `ok` verdict
   (`Healthy. It runs what Git asks for.`) and the facts `Git and running ·
   Health · Last deploy` with `1 of 1 healthy`. History and Setup each replace
@@ -3345,6 +3360,19 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UM5** | routine outcomes fold, verbatim list behind the toggle | `um-audit.spec.ts` |
 | **UM6** | a short history keeps every row and offers no toggle | `um-audit.spec.ts` |
 | **UM7** | a repeated failure is one counted record, split by cause | `um-audit.spec.ts` |
+| **UM8** | an entry opens and shows what changed | `um-audit.spec.ts` |
+| **UM9** | a failed deploy shows its output | `um-audit.spec.ts` |
+| **UM10** | only one entry is open at a time | `um-audit.spec.ts` |
+| **UM11** | folded successes unfold | `um-audit.spec.ts` |
+| **UM12** | the stack head has no jump to the deploy list | `um-audit.spec.ts` |
+| **UM13** | an opened entry stays open across a refresh | `um-audit.spec.ts` |
+| **UM14** | the diff says when it failed to load or is gone | `um-audit.spec.ts` |
+| **UM15** | an opened entry fits narrow screens | `um-audit.spec.ts` |
+| **UM16** | a peer entry opens with the diff of its host | `um-audit.spec.ts` |
+| **UM17** | a diff of two files expands per file | `um-audit.spec.ts` |
+| **UM18** | a kept event without a diff says so | `um-audit.spec.ts` |
+| **UM19** | a peer event without a diff says so | `um-audit.spec.ts` |
+| **UM20** | a healed entry says why skipper stepped in | `um-audit.spec.ts` |
 | **UN1** | a healed row opens the drift detail | `un-heal-detail.spec.ts` |
 | **UO1** | parked stacks are rows of the folded group | `uo-discovery.spec.ts` |
 | **UO2** | leftover repo config | `uo-discovery.spec.ts` |
@@ -3409,10 +3437,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
 | **UR46** | a health poll leaves the scroll position with a state chip focused | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
-| **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
+| **US2** | Now -> Activity lands on the newest row and clears a leftover filter | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
-| **US4** | jump with no landing target | `us-jump.spec.ts` |
-| **US5** | a leftover filter in the target view does not hide the landing row | `us-jump.spec.ts` |
+| **US5** | a leftover filter does not hide the landing row | `us-jump.spec.ts` |
 | **UT1** | per-stack log panel | `ut-container-logs.spec.ts` |
 | **UT2** | per-container log panel | `ut-container-logs.spec.ts` |
 | **UT3** | single log open | `ut-container-logs.spec.ts` |

@@ -84,7 +84,8 @@ test('UAL3: deploy-history and deploy-detail SHAs link to the same forge', async
   await stacksBtn(page).click();
   await row(page, 'api').locator('.roster-name').click();
   await page.locator('[data-testid="detail-tab"][data-tab="history"]').click();
-  const auditSha = page.locator('[data-testid="audit-row"] .ar-sha').first();
+  await page.locator('[data-testid="history-entry"]').first().click();
+  const auditSha = page.locator('[data-testid="history-detail"]').getByRole('link', { name: 'Commit on the forge' });
   await expect(auditSha).toBeVisible();
   expectForgeCommitHref(await auditSha.getAttribute('href'));
 

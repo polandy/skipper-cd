@@ -106,11 +106,11 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await rosterRow(page, 'web').click();
     // The app link needs a detection poll; reading earlier compares a half-built head.
     await expect(panel(page, 'web').locator('[data-testid="app-link-btn"]')).toBeVisible();
-    expect(await headActions(page, 'web')).toEqual(['app-link-btn', 'jump-btn', 'detail-close']);
+    expect(await headActions(page, 'web')).toEqual(['app-link-btn', 'detail-close']);
 
     await rosterRow(page, 'api').click();
     await expect(panel(page, 'api')).toBeVisible();
-    expect(await headActions(page, 'api')).toEqual(['jump-btn', 'detail-close']);
+    expect(await headActions(page, 'api')).toEqual(['detail-close']);
   });
 
   // UBC5 — the tabs switch the one pane; the verdict says fine and the facts carry four labels.
@@ -287,7 +287,7 @@ test.describe('Maske BC: a held stack', () => {
 test.describe('Maske BC: the detail panel on a phone', () => {
   test.use({
     viewport: { width: 448, height: 900 }, // Pixel 9 Pro, portrait
-    startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY } },
+    startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY }, appLinks: { api: ['api.e2e.test'] } },
   });
 
   test('UBC7: the facts sit under Git and running and the actions drop their labels', async ({ page, skipper }) => {
@@ -309,6 +309,7 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     expect(facts[1].x).toBe(facts[0].x);
     expect(facts[2].right).toBe(facts[0].right);
 
+    await expect(p.locator('[data-testid="app-link-btn"]')).toBeVisible();
     await expect(p.locator('.dp-actions .btn-lbl').first()).toBeHidden();
     const vw = page.viewportSize()!.width;
     const rights = await p
