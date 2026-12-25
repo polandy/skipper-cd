@@ -2534,6 +2534,16 @@ const AUDIT_FOLD_NOUN = {
   heal_exhausted: 'identical self-heal failures',
 };
 
+// A History record's identity across a refresh.
+function historyEntryKey(rec) {
+  return String(rec.id || rec.timestamp);
+}
+
+// The key of the entry that stays open over records, '' once its record is gone.
+function keptEntry(key, records) {
+  return records.some((rec) => historyEntryKey(rec) === key) ? key : '';
+}
+
 // ADR-0056: a standing failure is stored once with its occurrence count; null when it happened once.
 function repeatNote(rec) {
   const count = (rec && rec.repeat_count) || 0;
@@ -3867,6 +3877,8 @@ if (typeof module !== 'undefined' && module.exports) {
     AUDIT_FOLD_MIN,
     AUDIT_FOLD_INCIDENT_MIN,
     foldAuditRecords,
+    historyEntryKey,
+    keptEntry,
     foldDeployRows,
     deployFoldLabel,
     deployDayKey,

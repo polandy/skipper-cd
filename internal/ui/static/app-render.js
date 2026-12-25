@@ -1187,51 +1187,95 @@ function logDiffBlockHTML(diff) {
   );
 }
 
-// Deploy-history rows of one stack; absolute picks the leading timestamp. Routine runs are folded (foldAuditRecords) like the health timeline, with the verbatim list behind a toggle; opts.id is its page-unique aria-controls slug.
-function auditRowsHTML(records, repoBase, absolute, opts) {
+const HISTORY_HINT = 'Tap a deploy for its output and what changed.';
+const HISTORY_DIFF_TEXT = Object.freeze({
+  loading: 'Loading what changed…',
+  gone: 'The diff of this deploy is no longer kept. The commit is on the forge.',
+});
+
+// The diff block of an opened entry; an error leaves it empty for the caller's notice and its Retry.
+function historyDiffHTML(diff, repoBase) {
+  if (diff.state !== 'ok') return escapeHtml(HISTORY_DIFF_TEXT[diff.state] || '');
+  if (!Object.keys(diff.diffs).length) return 'No diff recorded.';
+  return `<div class="diff-panel" data-testid="diff-panel">${diffPanelHTML(diff.diffs, null, null, repoBase)}</div>`;
+}
+
+function historySectionHTML(title, body) {
+  return `<div class="ar-section"><div class="eyebrow">${escapeHtml(title)}</div>${body}</div>`;
+}
+
+// The opened body of one History entry; o: repoBase, drift, diff ({state, diffs, commits}, absent when there is none to fetch).
+function historyDetailHTML(rec, o) {
+  const parts = [];
+  const healed = rec.status === STATUS.HEALED || rec.status === STATUS.HEAL_EXHAUSTED;
+  if (healed && o.drift && o.drift.length) {
+    parts.push(historySectionHTML('Why skipper stepped in', driftListHTML(o.drift)));
+  }
+  if (rec.error) {
+    const cause = deployFailure(rec.error).cause;
+    const lead =
+      cause && cause !== rec.error ? `<div class="ar-cause">${escapeHtml(cause)}</div>` : '';
+    parts.push(
+      historySectionHTML(
+        'Output',
+        `${lead}<pre class="dp-output" tabindex="0" data-testid="history-output">${escapeHtml(rec.error)}</pre>`,
+      ),
+    );
+  }
+  if (o.diff) {
+    const n = rec.changed_files;
+    parts.push(
+      historySectionHTML(
+        `What changed · ${n} file${n === 1 ? '' : 's'}`,
+        `<div class="ar-diff" data-testid="history-diff" data-state="${o.diff.state}">${historyDiffHTML(o.diff, o.repoBase)}</div>`,
+      ),
+    );
+  }
+  const commits = (o.diff && o.diff.commits) || [];
+  if (commits.length) {
+    parts.push(commitListHTML(commits, o.repoBase, true));
+  } else if (rec.commit_sha) {
+    parts.push(`<span class="ar-commit">${escapeHtml(shortSHA(rec.commit_sha))}</span>`);
+  }
+  const href = commitURL(o.repoBase, rec.commit_sha || (commits[0] && commits[0].sha));
+  if (href) {
+    parts.push(
+      `<a class="sha-link ar-forge" href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">Commit on the forge</a>`,
+    );
+  }
+  return parts.join('');
+}
+
+// History entries of one stack; absolute picks the leading timestamp. Routine runs are folded (foldAuditRecords) like the health timeline, with the verbatim list behind a toggle; opts.id is its page-unique aria-controls slug.
+function auditRowsHTML(records, absolute, opts) {
   const o = opts || {};
   const time = function (ts) {
     return absolute ? fullTime(ts) : formatTime(ts);
   };
 
   const foldLine = function (run) {
-    const noun = AUDIT_FOLD_NOUN[run.status] || auditStatusLabel(run.status);
-    const what =
-      AUDIT_BAD_STATUSES.indexOf(run.status) === -1
-        ? 'routine outcomes'
-        : 'identical repeats of the failure above';
-    const oldest = run.records[run.records.length - 1];
-    const files = run.records.reduce(function (sum, rec) {
-      return sum + (rec.changed_files || 0);
-    }, 0);
-    const commits = run.records
-      .map(function (rec) {
-        return rec.commit_sha;
-      })
-      .filter(Boolean);
-    const rest = commits.length - FOLD_COMMIT_CHIPS_MAX;
-    const chips =
-      commits
-        .slice(0, FOLD_COMMIT_CHIPS_MAX)
-        .map(function (sha) {
-          return commitLinkHTML(sha, {
-            cls: 'hp-commit',
-            base: repoBase,
-            testid: 'audit-fold-commit',
-            title: 'deployed in one of these runs',
-          });
-        })
-        .join('') + (rest > 0 ? `<span class="hp-commit">+${rest}</span>` : '');
+    const bad = AUDIT_BAD_STATUSES.indexOf(run.status) !== -1;
+    const what = bad ? 'identical repeats of the failure above' : 'routine outcomes';
+    let text;
+    if (run.status === STATUS.SUCCESS) {
+      text = 'more successful deploys, folded because nothing went wrong';
+    } else {
+      const noun = AUDIT_FOLD_NOUN[run.status] || auditStatusLabel(run.status);
+      const oldest = run.records[run.records.length - 1];
+      const files = run.records.reduce(function (sum, rec) {
+        return sum + (rec.changed_files || 0);
+      }, 0);
+      text =
+        `more ${noun} since ${time(oldest.timestamp)}` +
+        (files ? ' · ' + files + ' file' + (files > 1 ? 's' : '') : '');
+    }
     return (
-      `<div class="hp-phase hp-fold ar-fold" data-testid="audit-fold" data-status="${escapeAttr(run.status)}" ` +
-      titleAttr(`${what}, folded — the full history is one click away`) +
+      `<button type="button" class="hp-phase hp-fold ar-fold" data-testid="audit-fold" data-status="${escapeAttr(run.status)}" data-first="${escapeAttr(historyEntryKey(run.records[0]))}" aria-expanded="false"` +
+      titleAttr(`${what}, folded`) +
       '>' +
       `<span class="hp-fold-glyph">↻</span>` +
-      `<span><span class="hp-count">${run.records.length}</span> more ` +
-      `${escapeHtml(noun)} since ${escapeHtml(time(oldest.timestamp))}` +
-      `${files ? escapeHtml(' · ' + files + ' file' + (files > 1 ? 's' : '')) : ''}</span>` +
-      chips +
-      `</div>`
+      `<span><span class="hp-count">${run.records.length}</span> ${escapeHtml(text)}</span>` +
+      `</button>`
     );
   };
 
@@ -1240,27 +1284,28 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
       .map(function (r) {
         const abs = fullTime(r.timestamp),
           rel = formatTime(r.timestamp);
-        const sha = r.commit_sha
-          ? commitLinkHTML(r.commit_sha, { cls: 'ar-sha', base: repoBase, title: r.commit_sha })
-          : '<span class="ar-sha">—</span>';
-        const files = r.changed_files
-          ? escapeHtml(r.changed_files + ' file' + (r.changed_files > 1 ? 's' : ''))
-          : '—';
-        // The repeat marker rides the error cell so the grid keeps its columns.
-        const rep = repeatNoteHTML(r);
-        const err =
-          r.error || rep
-            ? `<span class="ar-err"${tapTipAttr(r.error)}>${rep}${escapeHtml(r.error || '')}</span>`
+        const tried =
+          r.repeat_count >= 2
+            ? `<span class="ar-tried" data-testid="repeat-note">tried ${r.repeat_count}×</span>`
             : '';
+        const sha = r.commit_sha
+          ? `<span class="ar-sha">${escapeHtml(shortSHA(r.commit_sha))}</span>`
+          : '';
+        const dur = r.duration_ms
+          ? `<span class="ar-dur">${escapeHtml(formatDuration(r.duration_ms))}</span>`
+          : '';
+        const files = r.changed_files
+          ? `<span class="ar-files">${r.changed_files} file${r.changed_files > 1 ? 's' : ''}</span>`
+          : '';
         return (
-          `<div class="audit-row"${withTestid ? ' data-testid="audit-row"' : ''} data-status="${escapeAttr(r.status)}">` +
-          `<span class="ar-time" data-ts="${escapeAttr(r.timestamp)}"${titleAttr(absolute ? rel : abs)}>${escapeHtml(absolute ? abs : rel)}</span>` +
+          `<button type="button" class="audit-row"${withTestid ? ' data-testid="history-entry"' : ''} aria-expanded="false" data-status="${escapeAttr(r.status)}" data-entry="${escapeAttr(historyEntryKey(r))}">` +
           `<span class="ar-status">${badgeHTML(r.status)}</span>` +
-          `<span class="ar-dur">${escapeHtml(formatDuration(r.duration_ms))}</span>` +
+          tried +
+          `<span class="ar-time" data-ts="${escapeAttr(r.timestamp)}"${titleAttr(absolute ? rel : abs)}>${escapeHtml(absolute ? abs : rel)}</span>` +
           sha +
-          `<span class="ar-files">${files}</span>` +
-          err +
-          `</div>`
+          dur +
+          files +
+          `</button>`
         );
       })
       .join('');
@@ -1272,17 +1317,20 @@ function auditRowsHTML(records, repoBase, absolute, opts) {
       return it.kind === 'run' ? foldLine(it) : rows([it.record], true);
     })
     .join('');
+  if (!items.length) return '';
+  const hint = `<p class="ar-hint">${HISTORY_HINT}</p>`;
   if (
     !items.some(function (it) {
       return it.kind === 'run';
     })
   ) {
-    return folded;
+    return hint + folded;
   }
   // aria-controls needs a document-unique id (several histories can be open), which only the caller can guarantee.
   const rawID = o.id ? `ap-raw-${o.id}` : '';
   const controls = rawID ? ` aria-controls="${escapeAttr(rawID)}"` : '';
   return (
+    hint +
     `<div class="ap-history"><div class="ap-folded">${folded}</div>` +
     foldToggleHTML(
       'audit-fold-toggle',
@@ -2315,6 +2363,7 @@ if (typeof module !== 'undefined' && module.exports) {
     logLineHTML,
     logDiffBlockHTML,
     auditRowsHTML,
+    historyDetailHTML,
     clogSvcsHTML,
     detailHeadHTML,
     btnHTML,
