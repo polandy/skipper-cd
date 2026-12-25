@@ -2752,6 +2752,14 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBC35 — The link.** `#stacks/web?diff=1` opens the view; closing it drops
   `diff=1` from the hash.
 
+- **UBC36 — A late answer.** The view is closed and opened again while the
+  first answer is held: it stays on loading when that one arrives.
+- **UBC37 — Nothing differs.** `#stacks/web?diff=1` opens the stack, no view,
+  and `diff=1` leaves the hash.
+
+UBC28 also toggles a file by keyboard and measures the full-width sheet at
+690 px; UBC34 checks the gone state has no sentence and the backdrop closes.
+
 The cases from UBC28 lay `pending_change` and `deviation` over the roster entry
 in the page (the fixture's `rosterPatch`).
 
@@ -3687,6 +3695,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC33** | a peer’s stack lists the image change and fetches nothing | `ubc-stack-detail.spec.ts` |
 | **UBC34** | a failed load offers Try again, and a change that is gone says so | `ubc-stack-detail.spec.ts` |
 | **UBC35** | the link of an open view opens it again and drops diff=1 on close | `ubc-stack-detail.spec.ts` |
+| **UBC36** | a late answer for a closed view is dropped | `ubc-stack-detail.spec.ts` |
+| **UBC37** | a link with diff=1 opens no view when nothing differs | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

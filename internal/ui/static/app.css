@@ -2390,7 +2390,8 @@
   }
 
   /* Difference view: the confirm dialog, wider; head and foot stay, the body scrolls. */
-  .confirm[data-kind="difference"] { width: 680px; max-height: 90%; overflow: hidden; }
+  .confirm[data-kind="difference"] { max-height: 90%; overflow: hidden; }
+  @media (min-width: 701px) { .confirm[data-kind="difference"] { width: 680px; } }
   .confirm[data-kind="difference"][open] { display: flex; flex-direction: column; }
   .confirm[data-kind="difference"] .confirm-box { min-height: 0; }
   .df-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }

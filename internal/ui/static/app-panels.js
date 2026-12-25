@@ -146,6 +146,11 @@ App.panels = (function () {
       repoBase: view.repoBase,
       peer: view.peer,
     });
+    diffBody.querySelectorAll('.diff-file-header').forEach(function (h) {
+      h.tabIndex = 0;
+      h.setAttribute('role', 'button');
+      h.setAttribute('aria-expanded', String(h.classList.contains('expanded')));
+    });
   }
 
   // An answer for a view that was closed or replaced meanwhile is dropped.
@@ -186,11 +191,18 @@ App.panels = (function () {
     // As the confirm dialog: the document's key handlers must not see keys typed here.
     diffDialog.addEventListener('keydown', function (e) {
       e.stopPropagation();
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.diff-file-header')) {
+        e.preventDefault();
+        e.target.click();
+      }
     });
     diffDialog.addEventListener('click', function (e) {
       // The content fills the dialog, so a click on the element itself is the backdrop.
       if (e.target === diffDialog) diffDialog.close();
-      else App.logs.handleDiffToggle(e.target);
+      else if (App.logs.handleDiffToggle(e.target)) {
+        const header = e.target.closest('.diff-file-header');
+        if (header) header.setAttribute('aria-expanded', header.matches('.expanded'));
+      }
     });
     document.getElementById('diff-close').addEventListener('click', closeDifference);
     document.getElementById('diff-done').addEventListener('click', closeDifference);

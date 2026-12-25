@@ -451,8 +451,35 @@ function deployPoints(entry) {
 
 const NO_UNDO_POINT = 'It cannot be undone from here. To go back, revert the commit in Git.';
 
+const SOME_STAY = 'some changes stay until their container is recreated.';
+// What a deploy does to the host changes, by how many of them it cannot put back (`stays`).
+const PUT_BACK = Object.freeze({
+  none: {
+    off: 'the next deploy of this stack puts the deployed version back.',
+    both: 'Applying the change also puts back what was changed on the host.',
+    point: 'It also replaces what was changed on the host.',
+  },
+  some: {
+    off: 'the next deploy of this stack puts the deployed version back, but ' + SOME_STAY,
+    both: 'Applying the change also puts back what was changed on the host, but ' + SOME_STAY,
+    point: 'It also replaces what was changed on the host; ' + SOME_STAY,
+  },
+  all: {
+    off: 'a deploy of this stack does not necessarily put it back: it stays until the container is recreated.',
+    both: 'Applying the change does not necessarily put back what was changed on the host: it stays until the container is recreated.',
+    point: '',
+  },
+});
+
+function putBack(entry) {
+  const items = entry.deviation.items;
+  const staying = items.filter((i) => i.stays).length;
+  return PUT_BACK[!staying ? 'none' : staying < items.length ? 'some' : 'all'];
+}
+
 function hostChangePoints(entry) {
-  return hasDeviation(entry) ? ['It also replaces what was changed on the host.'] : [];
+  const point = hasDeviation(entry) && putBack(entry).point;
+  return point ? [point] : [];
 }
 
 // `nginx:1.27` → `1.27`; full refs when the tags alone would not tell the two apart.
@@ -3287,7 +3314,8 @@ function differenceSentence(entry, host) {
       sentence:
         'Git is ahead by one change that is not applied yet, and the running containers were changed on the host.' +
         next +
-        ' Applying the change also puts back what was changed on the host.',
+        ' ' +
+        putBack(entry).both,
     };
   }
   if (change) {
@@ -3302,7 +3330,9 @@ function differenceSentence(entry, host) {
       (count === 1 ? '1 service was' : count + ' services were') +
       ' changed on ' +
       (host || 'the host') +
-      '. skipper corrects nothing by itself; the next deploy of this stack puts the deployed version back. To keep the change, put it into Git.',
+      '. skipper corrects nothing by itself; ' +
+      putBack(entry).off +
+      ' To keep the change, put it into Git.',
   };
 }
 
@@ -3359,7 +3389,7 @@ function differenceRunning(deviation, fmt, nowMs) {
 // The difference view: detail is the pending endpoint's answer or null; ctx is {host, self, fmt, nowMs}.
 function differenceModel(entry, detail, ctx) {
   return Object.assign(differenceSentence(entry, ctx.host), {
-    git: entry.pending_change ? differenceGit(entry.pending_change, detail) : null,
+    git: entry.pending_change ? differenceGit(entry.pending_change, ctx.self && detail) : null,
     running: hasDeviation(entry) ? differenceRunning(entry.deviation, ctx.fmt, ctx.nowMs) : null,
   });
 }

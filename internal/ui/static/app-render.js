@@ -2057,7 +2057,10 @@ function differenceRunningHTML(running) {
 function differenceHTML(model, state, opts) {
   if (!model.sentence) return '';
   return (
-    `<p class="df-sentence" data-testid="diff-sentence"><b>${escapeHtml(model.lead)}</b> ${escapeHtml(model.sentence)}</p>` +
+    // A change that is gone leaves nothing the sentence could claim.
+    (state === 'gone'
+      ? ''
+      : `<p class="df-sentence" data-testid="diff-sentence"><b>${escapeHtml(model.lead)}</b> ${escapeHtml(model.sentence)}</p>`) +
     (model.git ? differenceGitHTML(model.git, state, opts || {}) : '') +
     (model.running ? differenceRunningHTML(model.running) : '')
   );
