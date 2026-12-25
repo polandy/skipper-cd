@@ -818,6 +818,7 @@ App.chrome = (function () {
       }
       App.roster.tickPeerRows();
       App.now.render();
+      App.updates.render();
       App.detail.tick();
     }, 30000);
 

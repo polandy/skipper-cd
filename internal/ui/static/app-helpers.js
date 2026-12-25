@@ -843,12 +843,11 @@ function logFilterSeverity(entry) {
   return entry.level;
 }
 
-// Whether a stack's update map (service → {latest, rebuilt}, ADR-0054) advertises anything; drives the updates-only filter and header badge.
+// Whether a stack's update map (service → {latest, rebuilt}, ADR-0054) advertises anything; drives the updates-only filter.
 function stackHasUpdate(updates) {
   return !!(updates && Object.keys(updates).length > 0);
 }
 
-// Counts STACKS, not services: the badge lands on a filtered row list.
 // Pinned entries older than the ring's first (IDs are monotonic), then the ring; mirrors internal/logbuf's replay merge.
 function mergeLogView(pinned, ring) {
   if (!pinned.length) return ring;

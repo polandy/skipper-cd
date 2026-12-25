@@ -2202,6 +2202,18 @@ The Updates view cases count five updates: `gitea`, `proxy` and `db` under
   360×800, 390×844 or 1194×834.
 - **UAO17 — Lost host.** The host is named under the groups, the open entry stays
   open, and a long tag wraps at 320 px.
+- **UAO18 — Times advance.** On an open view `checked …` moves on with the clock
+  (`page.clock`), with no new snapshot.
+- **UAO19 — Loading.** Before the first snapshot the view reads `Loading the
+  state of your stacks…`.
+- **UAO20 — Load error.** A failing first connection leaves the view empty under
+  the load error.
+- **UAO21 — Hosts filter.** Deselecting a peer leaves its entry and the tab's
+  count.
+- **UAO22 — Peer: Open stack.** It opens the peer's stack page.
+- **UAO23 — Peer: See updates.** From the peer's stack page it opens that host's
+  entry.
+- **UAO24 — Focus.** A focused entry keeps the focus when its version changes.
 
 The markers arrive via the post-deploy nudge (the check re-runs when a deploy
 changed what runs), an SSE republish after startup — every case awaits the
@@ -3729,6 +3741,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAO15** | five tabs fit at 320 px | `uao-update-check.spec.ts` |
 | **UAO16** | See updates on the stack page opens the first entry of that stack | `uao-update-check.spec.ts` |
 | **UAO17** | an unreachable host is named and the open entry stays open | `uao-update-check.spec.ts` |
+| **UAO18** | the time of the last check advances on an open view | `uao-update-check.spec.ts` |
+| **UAO19** | before the first snapshot the view is loading | `uao-update-check.spec.ts` |
+| **UAO20** | the load error replaces the loading state | `uao-update-check.spec.ts` |
+| **UAO21** | deselecting a host leaves its updates and the count | `uao-update-check.spec.ts` |
+| **UAO22** | Open stack opens a peer stack's page | `uao-update-check.spec.ts` |
+| **UAO23** | See updates on a peer stack opens its entry | `uao-update-check.spec.ts` |
+| **UAO24** | a focused entry keeps the focus when its version changes | `uao-update-check.spec.ts` |
 | **UAP1** | stops promising a connection and offers a retry | `uap-stream-offline.spec.ts` |
 | **UAP2** | the retry reconnects in place, with no reload | `uap-stream-offline.spec.ts` |
 | **UAP3** | a reachable server never shows the notice | `uap-stream-offline.spec.ts` |

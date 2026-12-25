@@ -75,7 +75,8 @@ App.updates = (function () {
       entry && entry.dataset.host,
       entry && entry.dataset.stack,
       entry && entry.dataset.service,
-      el.textContent,
+      // An entry line's text moves with the versions it names.
+      el.classList.contains('up-line') ? '' : el.textContent,
     ].join('\n');
   }
 
