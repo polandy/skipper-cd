@@ -263,6 +263,23 @@ test.describe('state chips with one unhealthy stack', () => {
     await expect(pill).toHaveAttribute('data-e2e-same', '1');
   });
 
+  // UR49 — a press on a version cell must not lose its click to a poll.
+  test('UR49: a health poll leaves an unchanged row\u2019s version chip in place', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    const version = row(page, 'api').getByTestId('roster-version');
+    skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy', Image: 'nginx:1.27' }]);
+    await expect(version).toContainText('1.27');
+    // Held, not marked: a mark would itself make the cell differ from a fresh render.
+    const chipNode = await version.locator('.tag-delta').elementHandle();
+
+    skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'unhealthy' }]);
+    await expect(row(page, 'web')).toHaveAttribute('data-health', 'unhealthy');
+    expect(await chipNode.evaluate((el) => el.isConnected)).toBe(true);
+
+    skipper.setStackHealth('api', [{ Service: 'api', State: 'running', Health: 'unhealthy', Image: 'nginx:1.28' }]);
+    await expect(version).toContainText('1.28');
+  });
+
   // UR8 — every chip carries its count; a chip with nothing to show is absent.
   test('UR8: chips show counts and hide empty ones', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);
