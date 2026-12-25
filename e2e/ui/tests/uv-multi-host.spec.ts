@@ -118,6 +118,24 @@ test('UV3: the Hosts drawer multi-select filters the feed', async ({ page, skipp
   await expect(rowsFor(page, 'host-b').first()).toBeVisible();
 });
 
+// UV12 — a deploy event re-renders the drawer between press and release; the click still counts.
+test('UV12: a host row click spanning a deploy event still toggles the host', async ({ page, skipper }) => {
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(rowsFor(page, 'host-b')).toHaveCount(2);
+  await openHostsDrawer(page);
+  const row = page.locator('[data-testid="host-row"][data-host="host-b"]');
+  await row.hover();
+  await page.mouse.down();
+  // The merged peer rows are rebuilt in the same task as the drawer, so a detached one proves the re-render.
+  const before = await rowsFor(page, 'host-b').first().elementHandle();
+  skipper.setStackImage('web', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect.poll(() => before!.evaluate((n) => n.isConnected)).toBe(false);
+  await page.mouse.up();
+
+  await expect(page.locator('#hosts-count')).toHaveText('2/3');
+});
+
 // UV4 — an unreachable peer is flagged, not blanked: offline control, stale banner, drawer row reads down.
 test('UV4: an unreachable peer shows the offline banner and a down dot', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
