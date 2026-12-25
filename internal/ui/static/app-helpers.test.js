@@ -6002,6 +6002,9 @@ describe('setupRows', () => {
     assert.equal(rows.autosync.text, 'Parked in Git (disabled: true).');
     assert.equal(rows.autosync.switchable, false);
     assert.equal(rows.autosync.note, '');
+    for (const id of ['pre_deploy', 'post_deploy', 'rollback', 'self_heal', 'rollout', 'depends_on']) {
+      assert.equal(rows[id].text, 'not known', id);
+    }
   });
 
   test('shows not known for what an older peer does not send', () => {

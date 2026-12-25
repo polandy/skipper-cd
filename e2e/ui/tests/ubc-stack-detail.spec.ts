@@ -4,7 +4,7 @@ import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC36). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC38). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -789,6 +789,19 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     expect(await logStreamStates(page)).toEqual([2, 2]);
   });
 
+  test('UBC37: Escape leaves the embedded log open', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    await tab(page, 'web', 'logs').click();
+    const log = panel(page, 'web').locator('[data-testid="clog-panel"]');
+    await log.locator('[data-clog="wrap"]').focus();
+
+    // The key handlers run before press() returns.
+    await page.keyboard.press('Escape');
+
+    await expect(log).toHaveCount(1);
+  });
+
   test('UBC32: a container’s Logs button opens the Logs tab with that service selected', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -852,5 +865,16 @@ test.describe('Maske BC: the Logs and Setup tabs', () => {
     await expect(log).toHaveCount(0);
     await expect(p).toHaveAttribute('data-tab', 'containers');
     await expect(tab(page, 'web', 'containers')).toBeFocused();
+  });
+});
+
+test.describe('Maske BC: the Logs tab before the first health poll', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('UBC38: the Logs tab does not claim there is no container', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    await tab(page, 'web', 'logs').click();
+    await expect(panel(page, 'web').locator('[data-testid="logs-tab"]')).toHaveText('Container state not known yet.');
   });
 });
