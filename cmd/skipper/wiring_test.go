@@ -144,12 +144,23 @@ func TestStackViews_ManagedReportsContainersLeftInTheRepoDirAsOrphaned(t *testin
 		// inRepoDir and elsewhere say which projects run: "media" in the repo dir, "jellyfin" in the other dir.
 		inRepoDir, elsewhere bool
 		wantOrphaned         bool
+		// neighbour adds a second stack, "other", whose project_directory is the other dir.
+		neighbour *config.Stack
+		// neighbourLeaving records the neighbour in the other dir, then fails its move away from it.
+		neighbourLeaving bool
+		// atOther runs "media" in the other dir.
+		atOther bool
 	}{
 		{name: "moved by project_directory", projectDir: func(_, other string) string { return other }, inRepoDir: true, elsewhere: true, wantOrphaned: true},
 		{name: "moved by project_directory_base", base: filepath.Dir, inRepoDir: true, elsewhere: true, wantOrphaned: true},
 		{name: "same project keeps its old label", projectDir: func(_, other string) string { return other }, inRepoDir: true},
 		{name: "move not deployed yet", projectDir: func(_, other string) string { return other }, failingMove: true, inRepoDir: true},
 		{name: "move not deployed yet and nothing running", projectDir: func(_, other string) string { return other }, failingMove: true},
+		{name: "project dir shared with another stack", projectDir: func(_, other string) string { return other }, neighbour: &config.Stack{Name: "other"}, inRepoDir: true, elsewhere: true},
+		{name: "project dir shared with a disabled stack", projectDir: func(_, other string) string { return other }, neighbour: &config.Stack{Name: "other", Disabled: true}, inRepoDir: true, elsewhere: true},
+		{name: "project dir another stack has not left yet", projectDir: func(_, other string) string { return other }, neighbour: &config.Stack{Name: "other"}, neighbourLeaving: true, inRepoDir: true, elsewhere: true},
+		{name: "unclean outside project_directory", projectDir: func(_, other string) string { return other + "/" }, atOther: true},
+		{name: "unclean project_directory of a disabled stack", projectDir: func(_, other string) string { return other + "/" }, disabled: true, atOther: true},
 		{name: "no override", inRepoDir: true},
 		{name: "project_directory is the repo dir", projectDir: func(repo, _ string) string { return repo }, inRepoDir: true},
 		{name: "project_directory is the repo dir with a trailing slash", projectDir: func(repo, _ string) string { return repo + "/" }, inRepoDir: true},
@@ -174,11 +185,28 @@ func TestStackViews_ManagedReportsContainersLeftInTheRepoDirAsOrphaned(t *testin
 			if tc.base != nil {
 				cfg.ProjectDirectoryBase = tc.base(other)
 			}
+			if tc.neighbour != nil {
+				neighbour := *tc.neighbour
+				neighbour.ProjectDirectory = other
+				cfg.Stacks = append(cfg.Stacks, neighbour)
+				dir := filepath.Join(stacksDir, neighbour.Name)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "docker-compose.yml"), []byte("services:\n  a:\n    image: x\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			var runner command.Runner = noopRunner{}
 			if tc.failingMove {
 				before := *cfg
 				before.Stacks = []config.Stack{{Name: "media"}}
 				deploy.New(deploy.Config{StateDir: cfg.StateDir, Runner: noopRunner{}, RepoDir: repoDir}).DeployAllStacks(context.Background(), &before)
+				runner = failingRunner{}
+			}
+			if tc.neighbourLeaving {
+				deploy.New(deploy.Config{StateDir: cfg.StateDir, Runner: noopRunner{}, RepoDir: repoDir}).DeployAllStacks(context.Background(), cfg)
+				cfg.Stacks[1].ProjectDirectory = filepath.Join(t.TempDir(), "other")
 				runner = failingRunner{}
 			}
 			d := deploy.New(deploy.Config{StateDir: cfg.StateDir, Runner: runner, RepoDir: repoDir})
@@ -196,6 +224,10 @@ func TestStackViews_ManagedReportsContainersLeftInTheRepoDirAsOrphaned(t *testin
 			}
 			if tc.elsewhere {
 				projects = append(projects, orphans.Project{Name: "jellyfin", WorkingDir: other})
+			}
+
+			if tc.atOther {
+				projects = append(projects, orphans.Project{Name: "media", WorkingDir: other})
 			}
 
 			var got []string
