@@ -6226,3 +6226,54 @@ describe('the deep link of the open difference view', () => {
       assert.equal(h.parseStackDeepLink(hash), null, hash);
   });
 });
+
+describe('differences that stay', () => {
+  const ctx = { host: 'atlas', self: true, fmt: { ago: () => '' }, nowMs: 0 };
+  const item = (stays) => ({ service: stays ? 'a' : 'b', kind: 'limits', stays });
+  const entry = (...stays) => ({ deviation: { items: stays.map(item) } });
+  const pending = { kind: 'paused' };
+  const sentence = (e) => h.differenceModel(e, null, ctx).sentence;
+  const points = (e) => [
+    h.resumeStackConfirm(e, { stack: 'web' }).points,
+    h.retryConfirm({ name: 'web', ...e }, '').points,
+  ];
+  const off = (tail) =>
+    `Git and the last deploy agree, but 2 services were changed on atlas. skipper corrects nothing by itself; ${tail} To keep the change, put it into Git.`;
+  const both = (tail) =>
+    `Git is ahead by one change that is not applied yet, and the running containers were changed on the host. It deploys when you resume. ${tail}`;
+  const someStay = 'some changes stay until their container is recreated.';
+
+  test('all stay: no promise that a deploy puts them back', () => {
+    assert.equal(
+      sentence({ deviation: { items: [item(true)] } }),
+      'Git and the last deploy agree, but 1 service was changed on atlas. skipper corrects nothing by itself; a deploy of this stack does not necessarily put it back: it stays until the container is recreated. To keep the change, put it into Git.',
+    );
+    assert.equal(
+      sentence({ pending_change: pending, ...entry(true, true) }),
+      both(
+        'Applying the change does not necessarily put back what was changed on the host: it stays until the container is recreated.',
+      ),
+    );
+    for (const p of points(entry(true, true)))
+      assert.ok(!p.some((x) => x.includes('replaces')), p.join());
+  });
+
+  test('some stay: each text says so', () => {
+    assert.equal(
+      sentence(entry(true, false)),
+      off(`the next deploy of this stack puts the deployed version back, but ${someStay}`),
+    );
+    assert.equal(
+      sentence({ pending_change: pending, ...entry(false, true) }),
+      both(`Applying the change also puts back what was changed on the host, but ${someStay}`),
+    );
+    for (const p of points(entry(true, false)))
+      assert.equal(p.at(-2), `It also replaces what was changed on the host; ${someStay}`);
+  });
+});
+
+test('a peer model ignores a record', () => {
+  const ctx = { host: 'b', self: false, fmt: {}, nowMs: 0 };
+  const m = h.differenceModel({ pending_change: { kind: 'paused' } }, { base: 'abc' }, ctx);
+  assert.deepEqual(m.git, { commit: '', imageChanges: [] });
+});

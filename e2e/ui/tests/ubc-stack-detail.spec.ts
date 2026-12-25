@@ -812,9 +812,14 @@ test.describe('Maske BC: the difference view', () => {
         'Compared with 9b1e0d3, the version skipper deployed last.',
       );
       const envFile = d.locator('.diff-file-section', { hasText: '.env' });
-      await envFile.locator('.diff-file-header').click();
+      const header = envFile.locator('.diff-file-header');
+      await expect(header).toHaveAttribute('aria-expanded', 'false');
+      await header.press('Enter');
+      await expect(header).toHaveAttribute('aria-expanded', 'true');
       await expect(envFile.locator('.diff-add')).toHaveText('+API_KEY');
       await expectNothingPast(page);
+      await page.setViewportSize({ width: 690, height: 900 });
+      expect((await d.boundingBox())!.width).toBe(690);
       await d.locator('[data-testid="diff-done"]').click();
       await expect(d).toBeHidden();
     });
@@ -837,10 +842,20 @@ test.describe('Maske BC: the difference view', () => {
       status = 404;
       await open.click();
       await expect(d.locator('[data-testid="diff-state"]')).toHaveText('The change is no longer waiting.');
+      await expect(d.locator('[data-testid="diff-sentence"]')).toHaveCount(0);
+      await page.mouse.click(5, 5); // the backdrop
+      await expect(d).toBeHidden();
     });
   });
 
   // Without a health poll the default tab is settled when the link opens.
+  test('UBC37: a link with diff=1 opens no view when nothing differs', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/#stacks/web?diff=1`);
+    await expect(panel(page, 'web')).toBeVisible();
+    await expect(page).toHaveURL(`${skipper.baseURL}/#stacks/web`);
+    await expect(dialog(page)).toBeHidden();
+  });
+
   test.describe('a link to the view', () => {
     test.use({ startOptions: { stacks: ['web'] }, rosterPatch: { web: { pending_change: PENDING } } });
 
@@ -853,6 +868,36 @@ test.describe('Maske BC: the difference view', () => {
       await expect(dialog(page)).toBeHidden();
       await expect(page).toHaveURL(`${skipper.baseURL}/#stacks/web`);
       await expect(panel(page, 'web')).toBeVisible();
+    });
+
+    test('UBC36: a late answer for a closed view is dropped', async ({ page, skipper }) => {
+      // Counts parsed answers one frame later, after the UI's own handlers ran.
+      await page.addInitScript(() => {
+        const json = Reflect.get(Response.prototype, 'json') as () => Promise<unknown>;
+        Response.prototype.json = async function (this: Response) {
+          const data: unknown = await json.call(this);
+          requestAnimationFrame(() => document.body.setAttribute('data-parsed', '1'));
+          return data;
+        };
+      });
+      const held: (() => Promise<void>)[] = [];
+      await page.route('**/api/v1/stacks/*/pending', (route) => {
+        held.push(() => route.fulfill({ json: RECORD }));
+      });
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(page.locator('[data-testid="deploy-row"]').first()).toBeAttached();
+      await stacksBtn(page).click();
+      await rosterRow(page, 'web').click();
+      const open = panel(page, 'web').locator('[data-testid="git-running-diff"]');
+      await open.click();
+      await page.keyboard.press('Escape');
+      await open.click();
+      await expect.poll(() => held.length).toBe(2);
+      await held[0]();
+      await expect(page.locator('body[data-parsed]')).toBeAttached();
+      await expect(dialog(page).locator('[data-testid="diff-state"]')).toHaveAttribute('data-state', 'loading');
+      await held[1]();
+      await expect(dialog(page).locator('[data-testid="diff-panel"]')).toBeVisible();
     });
   });
 

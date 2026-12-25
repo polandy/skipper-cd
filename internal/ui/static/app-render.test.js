@@ -3993,6 +3993,11 @@ describe('differenceHTML', () => {
     }
   });
 
+  test('a change that is gone is not announced as waiting', () => {
+    assert.ok(!r.differenceHTML(model, 'gone').includes('diff-sentence'));
+    assert.ok(r.differenceHTML(model, 'loading').includes('diff-sentence'));
+  });
+
   test('error leaves an empty slot for the load error', () => {
     const html = r.differenceHTML(model, 'error');
     assert.match(html, /data-testid="diff-state" data-state="error"><\/div>/);
