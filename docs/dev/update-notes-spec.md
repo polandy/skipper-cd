@@ -117,7 +117,8 @@ With release lists switched off nothing is fetched and steps 2 to 4 are skipped.
   (`tried_at` in the state file) stays with the service when its versions
   change. So no target, however often it fails, keeps another from being asked.
 - A host that answered with a rate limit is not asked again in the same run,
-  and in later runs not before the time it named. This is kept in memory: a
+  and in later runs not before the time it named; [a reading](#a-reading) keeps
+  to the same wait. This is kept in memory: a
   restarted skipper asks once again. A skipped target uses none of the 40
   requests. It keeps its old record of the same update, else it gets the record
   of the `RateLimitedError` below, or what a kept reading gives.
@@ -640,7 +641,7 @@ one request to the model in flight. It holds each update at most once.
   release is `unseen` since and it is not `offline`.
 - **Retry**: an update the model did not answer for is queued again after the
   next build, also with `read_ahead: "off"` and when read ahead would not pick
-  it. This list is kept in memory; after a restart read ahead picks up the
+  it. Cancel drops the update from this list. The list is kept in memory; after a restart read ahead picks up the
   `offline` records it selects. Nothing is retried before the next build.
 
 A record without releases is never read.
@@ -652,7 +653,10 @@ A record without releases is never read.
    stored record.
 2. The release list or version page is fetched again from the record's source
    (the text of a note is not stored), with the 15 s of a
-   [fetch](#fetch-failures), and the stack's names are collected again.
+   [fetch](#fetch-failures), and the stack's names are collected again. This
+   request is not one of a build's 40. A rate-limited host is not asked before
+   the time it named (without a time: not before the next build), and a limit a
+   reading meets holds for builds too.
 3. [`Read`](#the-reading), with 10 minutes for the whole reading and
    `update_notes.timeout_seconds` for each request. The client follows no
    redirect to another host.
@@ -662,10 +666,11 @@ A record without releases is never read.
 | answered | the record is stored with the steps, `model` and `read_at`; ticks made meanwhile stay |
 | no connection, unknown model, request or reading out of time | steps stay; `state` is `offline`, or `todo` when there are steps; `why` is "The model did not answer at `<HH:MM>` (`<cause>`). skipper tries again with the next update check." with the cause `no connection`, `it does not know the model <name>` or `no answer within <n> s` |
 | cancelled, by a person or by shutdown | the record stays as it was; read ahead may pick it again after the next build |
-| the notes cannot be fetched | the record stays as it was; logs `update notes not read` |
+| the notes cannot be fetched, or their host asked to wait | the record stays as it was; logs `update notes not read`; a retry the model is owed stays owed |
 
 A result for another image, running or target version than the stored record now
-has is dropped. Each ended reading but a failed fetch is counted
+has is dropped. When the record was rebuilt during the reading, the reading is
+[carried](#kept-across-a-rebuild) into the new record. Each ended reading but a failed fetch is counted
 (`skipper_update_notes_reads_total`, `skipper_update_notes_read_seconds`) and
 logged as `update notes read` with `stack`, `service`, `state`, `seconds`,
 `kept` and `dropped`; never the prompt or a quote.

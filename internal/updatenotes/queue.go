@@ -11,7 +11,6 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/llm"
 	"github.com/polandy/skipper-cd/internal/metrics"
-	"github.com/polandy/skipper-cd/internal/relnotes"
 )
 
 const (
@@ -114,6 +113,7 @@ func (q *Queue) Cancel(stack, service string) bool {
 	defer q.mu.Unlock()
 	key := ref{stack, service}
 	found := q.unqueue(key)
+	delete(q.unanswered, key)
 	if r := q.running; r != nil && r.ref == key && !r.cancelled {
 		r.cancelled, found = true, true
 		r.cancel()
@@ -245,8 +245,10 @@ func (q *Queue) ask(ctx context.Context, r *reading, rec Record) (Record, error)
 func (q *Queue) settle(ctx context.Context, r *reading, rec, out Record, err error) (result string, ended bool) {
 	q.mu.Lock()
 	cancelled := r.cancelled
-	// Set again below when the model does not answer.
-	delete(q.unanswered, r.ref)
+	// A failed fetch keeps the retry owed.
+	if cancelled || err == nil {
+		delete(q.unanswered, r.ref)
+	}
 	q.mu.Unlock()
 	var cause string
 	switch {
@@ -254,12 +256,7 @@ func (q *Queue) settle(ctx context.Context, r *reading, rec, out Record, err err
 		return resultCancelled, true
 	case err == nil:
 		out.Model = q.c.ModelName
-		q.update(rec, func(current *Record) {
-			done := current.Done
-			out.BuiltAt, out.TriedAt, out.FetchOwed = current.BuiltAt, current.TriedAt, current.FetchOwed
-			*current = out
-			current.Done = keptTicks(done, out.Steps)
-		})
+		q.update(rec, func(current *Record) { takeReading(current, rec, out) })
 		return string(out.State), true
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		cause = noAnswerWithin(readBudget)
@@ -286,6 +283,20 @@ func (q *Queue) settle(ctx context.Context, r *reading, rec, out Record, err err
 	return resultOffline, true
 }
 
+// takeReading puts out, the reading of read, into the stored record and keeps its ticks.
+func takeReading(current *Record, read, out Record) {
+	next := out
+	// A rebuild meanwhile may list other releases: keep its record and carry the reading into it.
+	if !current.BuiltAt.Equal(read.BuiltAt) {
+		next = withoutReading(*current)
+		next.State, next.Why = stateOfRules(next), ""
+		next.ReadAt, next.Model, next.Seconds = time.Time{}, "", 0
+		carry(out, &next)
+	}
+	next.Done = keptTicks(slices.Clone(current.Done), next.Steps)
+	*current = next
+}
+
 func noAnswerWithin(d time.Duration) string {
 	return fmt.Sprintf("no answer within %d s", int(d.Seconds()))
 }
@@ -300,34 +311,4 @@ func (q *Queue) update(read Record, change func(*Record)) {
 	if err != nil {
 		slog.Error("update notes not saved", "stack", read.Stack, "service", read.Service, "err", err)
 	}
-}
-
-// Texts fetches the release notes of an update again, for a reading.
-func Texts(ctx context.Context, notes Notes, t Target) ([]Note, error) {
-	src, ok := sourceOf(t)
-	if !ok {
-		return nil, fmt.Errorf("no release notes source for %s", t.Image)
-	}
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-
-	var span []relnotes.Release
-	var err error
-	if src.Kind == relnotes.KindPage {
-		var page relnotes.Release
-		page, err = notes.Page(ctx, src, pageVersion(t.Target))
-		span = []relnotes.Release{page}
-	} else {
-		var all []relnotes.Release
-		all, err = notes.Releases(ctx, src)
-		span, _ = relnotes.Span(all, t.Running, t.Target)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("fetch release notes: %w", err)
-	}
-	var out []Note
-	for _, r := range span {
-		out = append(out, Note{Tag: r.Tag, URL: r.URL, Text: r.Text, LinkOnly: r.LinkOnly, Cut: r.Cut})
-	}
-	return out, nil
 }

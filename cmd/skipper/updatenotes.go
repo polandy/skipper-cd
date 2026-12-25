@@ -36,20 +36,20 @@ const (
 
 type noteBuilder interface {
 	Build(ctx context.Context, targets []updatenotes.Target) error
+	Texts(ctx context.Context, t updatenotes.Target) ([]updatenotes.Note, error)
 }
 
 // updateNotes keeps the update records in line with the update check; a nil one is the feature switched off.
 type updateNotes struct {
-	cfg      *config.Config
-	stacks   func() []config.Stack
-	pending  func() bool // the stack set is not discovered yet
-	running  func() map[string]map[string]string
-	label    notify.ImageSource
-	store    *updatenotes.Store
-	builder  noteBuilder
-	blind    atomic.Bool
-	releases updatenotes.Notes
-	queue    *updatenotes.Queue // nil without a model
+	cfg     *config.Config
+	stacks  func() []config.Stack
+	pending func() bool // the stack set is not discovered yet
+	running func() map[string]map[string]string
+	label   notify.ImageSource
+	store   *updatenotes.Store
+	builder noteBuilder
+	blind   atomic.Bool
+	queue   *updatenotes.Queue // nil without a model
 }
 
 func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef) *updateNotes {
@@ -59,14 +59,13 @@ func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration
 	store := updatenotes.OpenStore(filepath.Join(stateDir, updateNotesStateFile))
 	client := relnotes.New(newReleaseNotesHTTPClient())
 	return &updateNotes{
-		releases: client,
-		cfg:      cfg,
-		stacks:   views.effective,
-		pending:  views.discoveryPending,
-		running:  func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
-		label:    notify.DockerImageSource(command.NewShellRunner(timeout)),
-		store:    store,
-		builder:  updatenotes.NewBuilder(client, store, cfg.UpdateNotesSources(), time.Now),
+		cfg:     cfg,
+		stacks:  views.effective,
+		pending: views.discoveryPending,
+		running: func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
+		label:   notify.DockerImageSource(command.NewShellRunner(timeout)),
+		store:   store,
+		builder: updatenotes.NewBuilder(client, store, cfg.UpdateNotesSources(), time.Now),
 	}
 }
 
@@ -108,7 +107,7 @@ func (n *updateNotes) textsOf(ctx context.Context, rec updatenotes.Record) ([]up
 	if len(targets) == 0 {
 		return nil, updatenotes.Facts{}, fmt.Errorf("%s has no running image", updatenotes.Key(rec.Stack, rec.Service))
 	}
-	notes, err := updatenotes.Texts(ctx, n.releases, targets[0])
+	notes, err := n.builder.Texts(ctx, targets[0])
 	return notes, targets[0].Facts, err
 }
 
