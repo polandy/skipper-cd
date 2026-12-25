@@ -387,7 +387,10 @@ test('UBI11: a Stacks group heading is 27 px tall, and whole pixels when its not
   for (const width of [390, 820, 1194]) {
     await page.setViewportSize({ width, height: 844 });
     for (const by of ['state', 'host']) {
+      // Below 1000 px the select is in the Filter sheet.
+      if (width < 1000) await page.locator('[data-testid="filter-open"][data-view="stacks"]').click();
       await page.getByTestId('roster-group').selectOption(by);
+      if (width < 1000) await page.getByTestId('filter-done').click();
       await expect(note).toHaveCount(by === 'host' ? 1 : 0);
       expect(await heights(), `${by} ${width}px`).toEqual([27, 27]);
     }

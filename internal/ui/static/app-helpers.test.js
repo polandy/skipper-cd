@@ -6324,3 +6324,35 @@ describe('differences that stay', () => {
       assert.equal(p.at(-2), `It also replaces what was changed on the host; ${someStay}`);
   });
 });
+
+describe('filterButtonLabel', () => {
+  const label = h.filterButtonLabel;
+
+  test('nothing set reads Filter', () => {
+    assert.equal(label('stacks', 'All', false, 0), 'Filter');
+  });
+
+  test('a secondary chip is named', () => {
+    assert.equal(label('stacks', 'Has update', true, 0), 'Filter: Has update');
+  });
+
+  test('a primary chip with 1 and with 2 extras counts them', () => {
+    assert.equal(label('stacks', 'Needs you', false, 1), 'Filter +1');
+    assert.equal(label('stacks', 'All', false, 2), 'Filter +2');
+  });
+
+  test('a secondary chip with 2 extras has both', () => {
+    assert.equal(label('stacks', 'Has update', true, 2), 'Filter: Has update +2');
+  });
+
+  test('Activity never has extras', () => {
+    assert.equal(label('activity', 'All', false, 2), 'Filter');
+    assert.equal(label('activity', 'Live', true, 1), 'Filter: Live');
+  });
+});
+
+test('isSecondaryChip keeps the three chips of each list in the row', () => {
+  const secondary = (table) => table.map((c) => c[0]).filter(h.isSecondaryChip);
+  assert.deepEqual(secondary(h.ROSTER_CHIPS), ['ok', 'update', 'idle', 'stale']);
+  assert.deepEqual(secondary(h.PUSH_CHIPS), ['live', 'selfheal', 'removed', 'nothing']);
+});

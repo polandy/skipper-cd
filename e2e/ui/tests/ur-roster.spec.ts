@@ -228,7 +228,7 @@ test.describe('state chips with one unhealthy stack', () => {
     await page.goto(`${baseURL}/`);
     await stacksBtn(page).click();
     await expect(chip(page, 'need')).toBeVisible();
-    await expect(chip(page, 'ok')).toBeVisible();
+    await expect(chip(page, 'ok')).toBeAttached(); // the row hides it below 1000 px
   }
 
   // A poll that rewrote every row's cells would leave a measurement or a click on a detached pill.
@@ -392,20 +392,23 @@ test.describe('state chips on touch screens', () => {
       { width: 1194, height: 834 },
     ]) {
       await page.setViewportSize(size);
+      // Below 1000 px the other chips are in the Filter sheet; wider, the resize closes it.
+      if (size.width < 1000) await page.locator('[data-testid="filter-open"][data-view="stacks"]').click();
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
-        const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
+        const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *, #filter-dialog *')]
           .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
           .map((e) => e.className || e.tagName);
-        const heights = [...document.querySelectorAll<HTMLElement>('#roster-chips [role="radio"]')].map(
-          (e) => e.offsetHeight,
-        );
+        const heights = [...document.querySelectorAll<HTMLElement>('#roster-chips [role="radio"], #filter-sheet-chips [role="radio"]')]
+          .filter((e) => e.checkVisibility())
+          .map((e) => e.offsetHeight);
         return { overflow: root.scrollWidth - root.clientWidth, past, heights };
       });
       expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
       expect(fit.past, `${size.width}px`).toEqual([]);
       expect(fit.heights.length, `${size.width}px`).toBeGreaterThanOrEqual(3);
       for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);
+      if (size.width < 1000) await page.getByTestId('filter-done').click();
     }
   });
 });
@@ -494,9 +497,11 @@ test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }
   ]) {
     await page.setViewportSize(size);
     await input(page).fill('a');
+    // Below 1000 px the selects are in the Filter sheet, under the field.
+    if (size.width < 1000) await page.locator('[data-testid="filter-open"][data-view="stacks"]').click();
     const fit = await page.evaluate(() => {
       const root = document.documentElement;
-      const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *')]
+      const past = [...document.querySelectorAll<HTMLElement>('#stacks-view *, #filter-dialog *')]
         .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > root.clientWidth + 0.5)
         .map((e) => e.className || e.tagName);
       const heights = ['roster-filter', 'roster-sort', 'roster-group'].map(
@@ -510,6 +515,7 @@ test('UR17: at 320 px the bar does not widen the page', async ({ page, skipper }
     expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
     expect(fit.past, `${size.width}px`).toEqual([]);
     if (size.width <= 700) for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(40);
+    if (size.width < 1000) await page.getByTestId('filter-done').click();
   }
 });
 
@@ -639,7 +645,9 @@ test('UR23: typing changes neither the field width nor the select position', asy
   const layout = () =>
     page.evaluate(() => {
       const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
-      return { width: el('roster-filter').offsetWidth, sort: el('roster-sort').offsetLeft };
+      // Below 1000 px the selects are in the sheet; the Filter button is what stands beside the field's chips.
+      const beside = window.innerWidth < 1000 ? 'filter-open' : 'roster-sort';
+      return { width: el('roster-filter').offsetWidth, left: el(beside).offsetLeft };
     });
   for (const size of [
     { width: 390, height: 844 },
@@ -673,6 +681,7 @@ test.describe('search bar on touch screens', () => {
       { width: 1194, height: 834 },
     ]) {
       await page.setViewportSize(size);
+      if (size.width < 1000) await page.locator('[data-testid="filter-open"][data-view="stacks"]').click();
       const fit = await page.evaluate(() => {
         const root = document.documentElement;
         const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
@@ -682,6 +691,7 @@ test.describe('search bar on touch screens', () => {
       for (const h of fit.heights) expect(h, `${size.width}px`).toBeGreaterThanOrEqual(44);
       expect(fit.clearWidth, `${size.width}px`).toBeGreaterThanOrEqual(44);
       expect(fit.overflow, `${size.width}px`).toBeLessThanOrEqual(0);
+      if (size.width < 1000) await page.getByTestId('filter-done').click();
     }
   });
 });
