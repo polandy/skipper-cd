@@ -396,13 +396,22 @@ test.describe('one host', () => {
     await expect(head(page, 'healthy')).toBeFocused();
   });
 
-  test('UBJ25: a focused heading whose group empties hands the focus to the chosen chip', async ({ page, skipper }) => {
+  test('UBJ25: a focused heading whose group empties hands the focus to the chosen chip without scrolling', async ({ page, skipper }) => {
     await openOwnStacks(page, skipper.baseURL);
+    await page.setViewportSize({ width: 390, height: 240 });
     await head(page, 'need').focus();
     skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'healthy' }]);
     await expect(row(page, 'web').getByTestId('stack-state')).toHaveText('healthy');
+    const y = await chip(page, 'all').evaluate((el) => {
+      document.documentElement.style.overflowAnchor = 'none';
+      document.body.style.overflowAnchor = 'none';
+      window.scrollTo(0, window.scrollY + el.getBoundingClientRect().bottom + 1);
+      return window.scrollY;
+    });
+    await expect(chip(page, 'all')).not.toBeInViewport();
     await rebuilt(page, skipper);
     await expect(head(page, 'need')).toHaveCount(0);
     await expect(chip(page, 'all')).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(y);
   });
 });

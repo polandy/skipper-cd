@@ -3080,7 +3080,7 @@ A folded group's rows are not in the page.
   lifts the filter and still unfolds the target's group.
 - **UBJ24 — Hook log.** Folding a group closes the hook log opened from its row.
 - **UBJ25 — Group gone.** A snapshot empties the focused heading's group; the
-  chosen chip gets the focus.
+  chosen chip gets the focus, and the page keeps its scroll position (390x240).
 
 ### 5.1 Docs screenshots — rendered, never committed
 
@@ -3684,7 +3684,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBJ22** | the update badge counts a folded row | `ubj-stack-groups.spec.ts` |
 | **UBJ23** | a jump that lifts the host filter unfolds the group of its target | `ubj-stack-groups.spec.ts` |
 | **UBJ24** | folding a group closes the hook log opened from its row | `ubj-stack-groups.spec.ts` |
-| **UBJ25** | a focused heading whose group empties hands the focus to the chosen chip | `ubj-stack-groups.spec.ts` |
+| **UBJ25** | a focused heading whose group empties hands the focus to the chosen chip without scrolling | `ubj-stack-groups.spec.ts` |
 | **UBK1** | a fresh browser opens on Now | `ubk-now.spec.ts` |
 | **UBK2** | a stored view wins over the default | `ubk-now.spec.ts` |
 | **UBK3** | a stack deep link opens Stacks | `ubk-now.spec.ts` |

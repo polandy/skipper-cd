@@ -670,7 +670,7 @@ App.roster = (function () {
     );
     // A group that lost its last row has no heading left.
     if (head) head.focus({ preventScroll: true });
-    else focusChosenChip();
+    else focusChosenChip({ preventScroll: true });
   }
 
   function focusHeadOf(row) {
