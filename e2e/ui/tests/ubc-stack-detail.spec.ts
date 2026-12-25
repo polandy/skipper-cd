@@ -443,7 +443,10 @@ test.describe('Maske BC: the page and its head', () => {
     await expect(p.locator('[data-testid="detail-close"]')).toBeHidden();
     const back = p.locator('[data-testid="detail-back"]');
     await expect(back).toHaveText('Back');
-    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // A live refresh replaces the head, so the button is found and used in one task.
+    const backSelector = '[data-testid="detail-panel"][data-stack="web"] [data-testid="detail-back"]';
+    const height = await page.evaluate((s) => document.querySelector(s)!.getBoundingClientRect().height, backSelector);
+    expect(height).toBeGreaterThanOrEqual(44);
 
     await back.click();
     await expect(panel(page, 'web')).toHaveCount(0);
@@ -452,10 +455,12 @@ test.describe('Maske BC: the page and its head', () => {
 
     // Two presses in one task take one history entry, never the app with it.
     await rosterRow(page, 'web').click();
-    await back.evaluate((b: HTMLButtonElement) => {
+    await expect(back).toBeVisible();
+    await page.evaluate((s) => {
+      const b = document.querySelector<HTMLButtonElement>(s)!;
       b.click();
       b.click();
-    });
+    }, backSelector);
     await expect(panel(page, 'web')).toHaveCount(0);
     await expect(page).toHaveURL(home(skipper));
   });
