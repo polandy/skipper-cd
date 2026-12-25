@@ -2913,6 +2913,12 @@ The Stacks and Activity lists on a small screen, at 412x915 unless said.
   and the arrow keys move among the shown chips.
 - **UBM13 — Two-digit counts.** At 320 px the Filter button stays inside the row,
   at least 64 px wide.
+- **UBM14 — Touch.** On a coarse pointer the row and the Filter button are 44 px high.
+- **UBM15 — Keys.** A letter and `Esc` typed in the sheet leave the chosen chip and
+  the search text as they are.
+- **UBM16 — Tablet.** At 744x1133 the sheet spans the width at the bottom edge.
+- **UBM17 — Crossing with focus.** The focus goes from the closing sheet to the
+  chosen chip, and from a hidden chip or a moved select to the row's tab stop.
 
 ## 5. Visual snapshot strategy
 
@@ -3921,6 +3927,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBM11** | the sheet and the row follow a count update | `ubm-filter-sheet.spec.ts` |
 | **UBM12** | with a chosen chip the row hides, the arrow keys stay on the shown ones | `ubm-filter-sheet.spec.ts` |
 | **UBM13** | at 320 px two-digit counts leave the Filter button inside the row | `ubm-filter-sheet.spec.ts` |
+| **UBM14** | on a touch screen the row and the Filter button are 44 px high | `ubm-filter-sheet.spec.ts` |
+| **UBM15** | keys typed in the sheet change neither the chip nor the search text | `ubm-filter-sheet.spec.ts` |
+| **UBM16** | at 744x1133 the sheet spans the width at the bottom edge | `ubm-filter-sheet.spec.ts` |
+| **UBM17** | crossing 1000 px keeps the focus and moves the tab stop | `ubm-filter-sheet.spec.ts` |
 
 ### 6.3 Known gaps
 

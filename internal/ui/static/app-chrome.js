@@ -332,7 +332,19 @@ App.chrome = (function () {
     button.addEventListener('click', function () {
       openFilterSheet(group);
     });
-    onCompactFilters(placeTabStop);
+    // The browser blurs a chip the row hides before the media query reports the change.
+    let hidFocus = false;
+    row.addEventListener('focusin', function () {
+      hidFocus = false;
+    });
+    row.addEventListener('focusout', function (e) {
+      hidFocus = !e.relatedTarget && !e.target.getClientRects().length;
+    });
+    onCompactFilters(function () {
+      placeTabStop();
+      if (hidFocus && document.activeElement === document.body) focusTabStop(row);
+      hidFocus = false;
+    });
     return group;
   }
 
@@ -375,7 +387,11 @@ App.chrome = (function () {
       sheetChips.innerHTML = '';
     });
     onCompactFilters(function (compact) {
-      if (!compact && filterDialog.open) filterDialog.close();
+      if (compact || !filterDialog.open) return;
+      const group = sheetGroup;
+      filterDialog.close();
+      // The close restored the focus to the Filter button, which is hidden now.
+      group.focusChosen({ preventScroll: true });
     });
   }
 

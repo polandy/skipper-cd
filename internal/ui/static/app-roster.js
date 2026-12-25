@@ -773,8 +773,10 @@ App.roster = (function () {
   // The selects exist once: the sheet holds them while there is one chip row.
   function placeSelects(compact) {
     const selects = document.getElementById('roster-selects');
+    const focused = selects.contains(document.activeElement);
     if (compact) document.getElementById('filter-sheet-selects').appendChild(selects);
     else rosterBar.insertBefore(selects, document.getElementById('roster-chip-row'));
+    if (focused) rosterChips.focusChosen({ preventScroll: true });
   }
   App.chrome.onCompactFilters(placeSelects);
   placeSelects(App.chrome.compactFilters());
