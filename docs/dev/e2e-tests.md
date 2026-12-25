@@ -1038,7 +1038,7 @@ its query state is read from `deploy-filter-wrap`.
   placeholder.
 - **UG8 — Peer commit.** Typing the first 7 characters of a peer record's
   `commit_sha` leaves exactly that peer's row.
-- **UG9 — Chip-only count.** At 360px with a status chip active and an empty
+- **UG9 — Chip-only count.** At 360px with an answer chip chosen and an empty
   field, the field's pixels equal those of a field without a placeholder.
 
 ### 4.9 UI — Maske H: Stack health (ADR-0027)

@@ -485,11 +485,11 @@ App.deploys = (function () {
     if (html === chipsHTML) return;
     const focused = answerChipsEl.contains(document.activeElement);
     answerChipsEl.innerHTML = chipsHTML = html;
-    if (focused) focusChosenChip();
+    if (focused) focusChosenChip({ preventScroll: true });
   }
 
-  function focusChosenChip() {
-    answerChipsEl.querySelector('[aria-checked="true"]').focus();
+  function focusChosenChip(options) {
+    answerChipsEl.querySelector('[aria-checked="true"]').focus(options);
   }
 
   function chooseAnswerChip(chip) {
