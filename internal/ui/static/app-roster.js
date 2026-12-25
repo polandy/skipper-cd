@@ -807,17 +807,27 @@ App.roster = (function () {
       const verCell = row.querySelector('.col-version');
       // Versions ride the health snapshot; on connect the roster arrives first.
       if (verCell)
-        verCell.innerHTML = rosterVersionInnerHTML(
-          row.dataset.stack,
-          h,
-          stackUpdatesFor(row.dataset.stack, ''),
-          true,
+        replaceIfChanged(
+          verCell,
+          rosterVersionInnerHTML(
+            row.dataset.stack,
+            h,
+            stackUpdatesFor(row.dataset.stack, ''),
+            true,
+          ),
         );
       patchLastDeployBadge(row);
       // No re-sort, so a row never jumps out from under an open panel.
       if (h && h.status) row.dataset.health = h.status;
       else row.removeAttribute('data-health');
     });
+  }
+
+  // A node replaced under a pressed pointer loses the click.
+  function replaceIfChanged(el, html) {
+    const next = el.cloneNode(false);
+    next.innerHTML = html;
+    if (next.innerHTML !== el.innerHTML) el.replaceChildren(...next.childNodes);
   }
 
   // Only the badge is replaced: the cell also holds a running hook's phase.
