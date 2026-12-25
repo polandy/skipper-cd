@@ -79,85 +79,6 @@ test.describe('UB2: log lines + level badges', () => {
   });
 });
 
-// UB4 — following pins the pane to the newest edge on a fresh line; unfollowing leaves the scroll alone; persists in `localStorage.followLogs`.
-test.describe('UB4: follow toggle', () => {
-  test.use({
-    startOptions: {
-      stacks: ['web'],
-      stubEnv: { STUB_DOCKER_FAIL_ON: 'up' },
-      readiness: 'listening',
-    },
-  });
-
-  const logLines = (page: Page) => page.locator('[data-testid="log-line"]');
-  const followBtn = (page: Page) => page.locator('[data-testid="follow-logs"]');
-  const followLogs = (page: Page) =>
-    page.evaluate(() => localStorage.getItem('followLogs'));
-  const scrollTop = (page: Page) =>
-    page.evaluate(() => document.getElementById('log-pane')!.scrollTop);
-  // The newest line sits at the bottom (chronological), so the tail is the scroll end, not zero.
-  const atTail = (page: Page) =>
-    page.evaluate(() => {
-      const p = document.getElementById('log-pane')!;
-      return p.scrollTop + p.clientHeight >= p.scrollHeight - 40;
-    });
-  // Scroll to the oldest edge (the top) so the newest edge is out of view.
-  const scrollAwayFromNewest = (page: Page) =>
-    page.evaluate(() => {
-      document.getElementById('log-pane')!.scrollTop = 0;
-    });
-  const newPill = (page: Page) => page.locator('[data-testid="log-newpill"]');
-
-  test('autoscrolls to the newest edge only while following, and persists', async ({ page, skipper }) => {
-    // Fill the ring so the pane overflows; each signed push to another branch adds one unthrottled INFO line and starts no deploy. Distinct refs keep the lines from folding.
-    for (let i = 0; i < 60; i++) {
-      expect(await skipper.sendWebhook(`refs/heads/other-${i}`)).toBe(200);
-    }
-
-    await page.goto(`${skipper.baseURL}/`);
-    await openLogsView(page);
-    await expect(logLines(page).first()).toBeVisible();
-
-    // Precondition: the pane actually overflows, so scrolling is meaningful.
-    const overflows = await page.evaluate(() => {
-      const p = document.getElementById('log-pane')!;
-      return p.scrollHeight > p.clientHeight;
-    });
-    expect(overflows).toBe(true);
-
-    expect(await followLogs(page)).toBeNull();
-    expect(await atTail(page)).toBe(true);
-
-    // Scrolling away from the tail unfollows by itself; a fresh line then leaves the position alone and shows the "N new lines" pill.
-    await scrollAwayFromNewest(page);
-    await expect(followBtn(page)).toHaveAttribute('aria-pressed', 'false');
-    expect(await followLogs(page)).toBe('false');
-    const parked = await scrollTop(page);
-    let count = await logLines(page).count();
-    expect(await skipper.sendWebhook('refs/heads/parked')).toBe(200);
-    await expect(logLines(page)).toHaveCount(count + 1);
-    expect(await scrollTop(page)).toBe(parked);
-    await expect(newPill(page)).toBeVisible();
-
-    await newPill(page).click();
-    expect(await atTail(page)).toBe(true);
-    expect(await followLogs(page)).toBe('true');
-    await expect(newPill(page)).toBeHidden();
-
-    count = await logLines(page).count();
-    expect(await skipper.sendWebhook('refs/heads/again')).toBe(200);
-    await expect(logLines(page)).toHaveCount(count + 1);
-    expect(await atTail(page)).toBe(true);
-
-    await followBtn(page).click();
-    expect(await followLogs(page)).toBe('false');
-
-    await page.reload();
-    await openLogsView(page);
-    expect(await followLogs(page)).toBe('false');
-  });
-});
-
 // UB5 — a structured deploy line has a `stack-prefix` plus level badge; a child-process line (`cmd`+`stream`) has a muted `cmd-prefix` and no badge.
 // STUB_DOCKER_ECHO makes the stub print on `up`; STUB_DOCKER_FAIL_ON=up makes it fail so the deploy emits its own lines.
 test.describe('UB5: log-line prefixes', () => {
@@ -411,6 +332,29 @@ async function openLiveLogs(page: Page, skipper: Skipper): Promise<void> {
   await expect(page.locator('[data-testid="logs-stat"]')).toHaveText('live · streaming');
 }
 
+const allLines = (page: Page) => page.locator('[data-testid="log-line"]');
+const newPill = (page: Page) => page.locator('[data-testid="log-newpill"]');
+const scrollTop = (page: Page) => page.locator('#log-pane').evaluate((p) => p.scrollTop);
+const scrollToTop = (page: Page) => page.locator('#log-pane').evaluate((p) => void (p.scrollTop = 0));
+
+// Enough lines to overflow the pane: each push to another branch adds one, and distinct refs keep them from folding.
+async function openScrollingLogs(page: Page, skipper: Skipper): Promise<void> {
+  for (let i = 0; i < 60; i++) {
+    expect(await skipper.sendWebhook(`refs/heads/other-${i}`)).toBe(200);
+  }
+  await openLiveLogs(page, skipper);
+  await expect(allLines(page).filter({ hasText: 'refs/heads/other-59' })).toBeInViewport();
+  const overflow = await page.locator('#log-pane').evaluate((p) => p.scrollHeight - p.clientHeight);
+  expect(overflow).toBeGreaterThan(100);
+}
+
+// The second diff pill is the positive signal that the triggered deploy's lines arrived.
+async function deployNewImage(page: Page, skipper: Skipper): Promise<void> {
+  skipper.setStackImage('web', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(page.locator('[data-testid="log-line"] [data-testid="diff-pill"]')).toHaveCount(2);
+}
+
 test.describe('UB11: identical lines', () => {
   test.use({ startOptions: { stacks: ['web'] } });
 
@@ -578,10 +522,10 @@ test.describe('UB15: live arrivals into a fold', () => {
   });
 
   test('the new-lines pill counts folded arrivals', async ({ page, skipper }) => {
-    await openLiveLogs(page, skipper);
+    await openScrollingLogs(page, skipper);
     await rejectWebhooks(skipper, 1);
     await expect(rejected(page)).toHaveCount(1);
-    await page.locator('#follow-logs').click();
+    await scrollToTop(page);
 
     await rejectWebhooks(skipper, 2);
     await expect(rejected(page)).toHaveAttribute('data-count', '3');
@@ -897,4 +841,111 @@ test.describe('UB23: the empty result fits the display', () => {
       expect(fit.past).toEqual([]);
     });
   }
+});
+
+test.describe('UB25: one control for the live log', () => {
+  test('there is no follow switch', async ({ page, skipper }) => {
+    await openLiveLogs(page, skipper);
+    await expect(allLines(page).first()).toBeVisible();
+
+    const tools = page.locator('[data-testid="log-quick-bar"] button.btn');
+    await expect(tools).toHaveCount(3);
+    expect(await tools.evaluateAll((all) => all.map((b) => b.getAttribute('data-testid')))).toEqual([
+      'log-search',
+      'log-wrap',
+      'log-fs',
+    ]);
+  });
+});
+
+test.describe('UB26: a live log at the end', () => {
+  test('a live log at the end follows new lines', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+    await deployNewImage(page, skipper);
+
+    await expect(allLines(page).last()).toBeInViewport();
+    await expect(newPill(page)).toBeHidden();
+  });
+});
+
+test.describe('UB27: a reader further up', () => {
+  test('scrolled up, new lines do not move the view and the pill counts them', async ({
+    page,
+    skipper,
+  }) => {
+    await openScrollingLogs(page, skipper);
+    await scrollToTop(page);
+    const parked = await scrollTop(page);
+
+    await deployNewImage(page, skipper);
+    await expect(newPill(page)).toHaveText(/^↓ \d+ new lines$/);
+    expect(await scrollTop(page)).toBe(parked);
+  });
+});
+
+test.describe('UB28: back to the end', () => {
+  test('the pill jumps to the end and following resumes', async ({ page, skipper }) => {
+    const line = (ref: string) => allLines(page).filter({ hasText: `refs/heads/${ref}` });
+    await openScrollingLogs(page, skipper);
+    await scrollToTop(page);
+    expect(await skipper.sendWebhook('refs/heads/parked')).toBe(200);
+    await expect(newPill(page)).toHaveText('↓ 1 new line');
+
+    await newPill(page).click();
+    await expect(line('parked')).toBeInViewport();
+    await expect(newPill(page)).toBeHidden();
+
+    expect(await skipper.sendWebhook('refs/heads/again')).toBe(200);
+    await expect(line('again')).toBeInViewport();
+    await expect(newPill(page)).toBeHidden();
+  });
+
+  test('scrolling to the end by hand clears the pill', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+    await scrollToTop(page);
+    expect(await skipper.sendWebhook('refs/heads/parked')).toBe(200);
+    await expect(newPill(page)).toBeVisible();
+
+    await page.locator('#log-pane').evaluate((p) => void (p.scrollTop = p.scrollHeight));
+    await expect(newPill(page)).toBeHidden();
+  });
+});
+
+test.describe('UB29: the end survives a layout change', () => {
+  // A phone, where wrapping makes the pane much taller.
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('wrap and search keep a reader at the end there', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+    const height = () => page.locator('#log-pane').evaluate((p) => p.scrollHeight);
+    const unwrapped = await height();
+
+    await page.locator('[data-testid="log-wrap"]').click();
+    expect(await height()).toBeGreaterThan(unwrapped + 100);
+    await expect(allLines(page).last()).toBeInViewport();
+
+    await page.locator('[data-testid="log-search"]').click();
+    await page.locator('[data-testid="log-filter"]').fill('no such line');
+    await expect(page.locator('#log-filter-count')).toHaveText('0 hits');
+    await page.locator('[data-testid="log-search"]').click();
+    await expect(allLines(page).last()).toBeInViewport();
+  });
+
+  test('leaving full screen starts at the end', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+    await page.locator('[data-testid="log-fs"]').click();
+    await scrollToTop(page);
+    await expect(allLines(page).last()).not.toBeInViewport();
+
+    await page.keyboard.press('Escape');
+    await expect(allLines(page).last()).toBeInViewport();
+  });
+
+  test('a filter change leaves a reader further up in place', async ({ page, skipper }) => {
+    await openScrollingLogs(page, skipper);
+    await scrollToTop(page);
+
+    await page.locator('[data-testid="log-sev-ALL"]').click();
+    expect(await scrollTop(page)).toBe(0);
+  });
 });
