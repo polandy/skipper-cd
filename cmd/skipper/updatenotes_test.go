@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,8 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
 	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/llm"
+	"github.com/polandy/skipper-cd/internal/relnotes"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 	"github.com/polandy/skipper-cd/internal/updatenotes"
 )
@@ -209,6 +212,7 @@ func TestBuildUpdateNotes_NilWithTheCheckOff(t *testing.T) {
 }
 
 type recordingBuilder struct {
+	noteBuilder
 	calls [][]updatenotes.Target
 	err   error
 }
@@ -426,4 +430,210 @@ func TestBuildUpdateCheck_FeedsEachCheckToTheNotes(t *testing.T) {
 	if len(builder.calls) != 1 || published != 2 {
 		t.Errorf("builds = %d, publishes = %d, want 1 and 2", len(builder.calls), published)
 	}
+}
+
+const readPath = "/api/update-notes/db/pg/read"
+
+// fakeModel is an Ollama-compatible server that answers "no steps"; with block set it waits for the request to end.
+type fakeModel struct {
+	*httptest.Server
+	asked chan string
+	ended chan struct{}
+}
+
+func newFakeModel(t *testing.T, block bool) *fakeModel {
+	t.Helper()
+	m := &fakeModel{asked: make(chan string, 8), ended: make(chan struct{}, 8)}
+	m.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		m.asked <- string(body)
+		if block {
+			<-r.Context().Done()
+			m.ended <- struct{}{}
+			return
+		}
+		_, _ = io.WriteString(w, `{"message":{"content":"{\"items\":[]}"}}`)
+	}))
+	t.Cleanup(m.Close)
+	return m
+}
+
+type fakeReleases struct{}
+
+func (fakeReleases) Releases(context.Context, relnotes.Source) ([]relnotes.Release, error) {
+	return []relnotes.Release{{Tag: "17.0", URL: "https://github.com/o/r/releases/tag/17.0", Text: "Breaking: you must migrate."}}, nil
+}
+
+func (fakeReleases) Page(context.Context, relnotes.Source, string) (relnotes.Release, error) {
+	return relnotes.Release{}, relnotes.ErrNotFound
+}
+
+// readerNotes is the feature with a model at url and one unread major update; the channel gets each published summary.
+func readerNotes(t *testing.T, url string) (*updateNotes, chan *updatenotes.Summary) {
+	t.Helper()
+	n := testUpdateNotes(t, map[string]map[string]string{"db": {"pg": "ghcr.io/o/r:16.4"}})
+	n.cfg.UpdateNotes = &config.UpdateNotes{URL: url, Model: "gemma"}
+	n.builder = updatenotes.NewBuilder(fakeReleases{}, n.store, false, time.Now)
+	if err := n.store.Put(updatenotes.Record{Stack: "db", Service: "pg", Image: "ghcr.io/o/r", Running: "16.4", Target: "17.0",
+		Level: "major", State: updatenotes.StateNotRead,
+		Releases: []updatenotes.ReleaseRef{{Tag: "17.0", URL: "https://github.com/o/r/releases/tag/17.0"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	published := make(chan *updatenotes.Summary, 16)
+	var loops bgLoops
+	ctx, cancel := context.WithCancel(context.Background())
+	n.startReader(ctx, &loops, func() { published <- n.summary() })
+	t.Cleanup(func() {
+		cancel()
+		if err := loops.Wait(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	return n, published
+}
+
+func post(n *updateNotes, path, fetchSite string) *httptest.ResponseRecorder {
+	mux := http.NewServeMux()
+	registerUpdateNotesRoute(mux, n)
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	req.Header.Set("Sec-Fetch-Site", fetchSite)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec
+}
+
+// awaitLine returns the first published line in the wanted state.
+func awaitLine(published chan *updatenotes.Summary, state updatenotes.State) updatenotes.Line {
+	for s := range published {
+		if line := s.Stacks["db"]["pg"]; line.State == state {
+			return line
+		}
+	}
+	return updatenotes.Line{}
+}
+
+func TestRead_PostStartsAndAnswers202(t *testing.T) {
+	model := newFakeModel(t, false)
+	n, published := readerNotes(t, model.URL)
+
+	res := post(n, readPath, "same-origin")
+
+	if res.Code != http.StatusAccepted || res.Body.Len() != 0 {
+		t.Fatalf("status = %d, body = %q, want 202", res.Code, res.Body)
+	}
+	if line := awaitLine(published, updatenotes.StateNothing); !line.ByModel {
+		t.Errorf("line = %+v, want by_model", line)
+	}
+}
+
+func TestRead_PostWithoutModelIs409(t *testing.T) {
+	n := testUpdateNotes(t, nil)
+	var loops bgLoops
+	n.startReader(context.Background(), &loops, func() {})
+
+	for _, path := range []string{readPath, "/api/update-notes/db/pg/cancel"} {
+		res := post(n, path, "same-origin")
+		const want = `{"error":"no model is configured (update_notes.url)"}` + "\n"
+		if res.Code != http.StatusConflict || res.Body.String() != want || res.Header().Get("Content-Type") != "application/json" {
+			t.Errorf("%s: status = %d, body = %q, want 409 %q", path, res.Code, res.Body, want)
+		}
+	}
+	if n.queue != nil {
+		t.Error("a queue exists without a model")
+	}
+}
+
+func TestRead_PostUnknownIs404(t *testing.T) {
+	n, _ := readerNotes(t, newFakeModel(t, false).URL)
+
+	res := post(n, "/api/update-notes/db/nope/read", "same-origin")
+
+	const want = `{"error":"no update record for db/nope"}` + "\n"
+	if res.Code != http.StatusNotFound || res.Body.String() != want {
+		t.Errorf("status = %d, body = %q, want 404 %q", res.Code, res.Body, want)
+	}
+}
+
+func TestRead_CrossOriginIsRefused(t *testing.T) {
+	model := newFakeModel(t, false)
+	n, _ := readerNotes(t, model.URL)
+
+	for _, path := range []string{readPath, "/api/update-notes/db/pg/cancel"} {
+		res := post(n, path, "cross-site")
+		if res.Code != http.StatusForbidden || res.Body.String() != "cross-site request rejected\n" {
+			t.Errorf("%s: status = %d, body = %q, want 403", path, res.Code, res.Body)
+		}
+	}
+}
+
+func TestCancel_PostStops(t *testing.T) {
+	model := newFakeModel(t, true)
+	n, published := readerNotes(t, model.URL)
+	if res := post(n, readPath, "same-origin"); res.Code != http.StatusAccepted {
+		t.Fatalf("read: status = %d", res.Code)
+	}
+	<-model.asked
+
+	res := post(n, "/api/update-notes/db/pg/cancel", "same-origin")
+
+	if res.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", res.Code)
+	}
+	<-model.ended // the request in flight was dropped
+	awaitLine(published, updatenotes.StateNotRead)
+	if again := post(n, "/api/update-notes/db/pg/cancel", "same-origin"); again.Code != http.StatusNoContent {
+		t.Errorf("cancel with nothing running: status = %d, want 204", again.Code)
+	}
+}
+
+func TestAdapter_LLMClientSatisfiesChatter(t *testing.T) {
+	model := newFakeModel(t, false)
+	chat := newChatter(model.URL, "gemma", time.Minute)
+
+	content, err := chat.Chat(context.Background(), "be brief", "hello", json.RawMessage(`{"type":"object"}`))
+
+	if err != nil || content != `{"items":[]}` {
+		t.Fatalf("Chat = %q, %v", content, err)
+	}
+	const want = `{"model":"gemma","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hello"}],"format":{"type":"object"},"stream":false,"think":false,"options":{"temperature":0}}`
+	if body := <-model.asked; body != want {
+		t.Errorf("body = %s\nwant   %s", body, want)
+	}
+}
+
+func TestAdapter_RefusesARedirectToAnotherHost(t *testing.T) {
+	other := newFakeModel(t, false)
+	redirecting := httptest.NewServer(http.RedirectHandler(other.URL+"/api/chat", http.StatusTemporaryRedirect))
+	t.Cleanup(redirecting.Close)
+
+	_, err := newChatter(redirecting.URL, "gemma", time.Minute).Chat(context.Background(), "s", "u", nil)
+
+	if !errors.Is(err, llm.ErrOffline) || !strings.Contains(err.Error(), "to another host") {
+		t.Errorf("err = %v, want the refused redirect", err)
+	}
+	if len(other.asked) != 0 {
+		t.Errorf("the other host got %d requests", len(other.asked))
+	}
+}
+
+func TestAdapter_TimeoutBoundsEachRequest(t *testing.T) {
+	model := newFakeModel(t, true)
+
+	_, err := newChatter(model.URL, "gemma", time.Nanosecond).Chat(context.Background(), "s", "u", nil)
+
+	if !errors.Is(err, llm.ErrTimeout) {
+		t.Errorf("err = %v, want ErrTimeout", err)
+	}
+}
+
+func TestWiring_ReadsAheadAfterACheck(t *testing.T) {
+	model := newFakeModel(t, false)
+	n, published := readerNotes(t, model.URL)
+	n.builder = &recordingBuilder{noteBuilder: n.builder} // an empty check would drop the record
+
+	n.afterCheck(context.Background(), &updatecheck.Snapshot{}, func() {})
+
+	<-model.asked
+	awaitLine(published, updatenotes.StateNothing)
 }

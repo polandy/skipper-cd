@@ -144,3 +144,27 @@ func TestStore_WriteFailureKeepsMemoryAndReturnsError(t *testing.T) {
 		t.Errorf("All = %+v, want the record dropped from memory", got)
 	}
 }
+
+func TestStore_UpdateMasksSecrets(t *testing.T) {
+	const secret = "hunter2"
+	path := filepath.Join(t.TempDir(), "update-notes.yaml")
+	s := OpenStore(path)
+	if err := s.Put(Record{Stack: "s", Service: "a"}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := s.Update("s", "a", func(r *Record) {
+		r.Steps = []Step{{ID: "1", Text: "set DB_PASSWORD=" + secret, Quote: "DB_PASSWORD=" + secret}}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(data), "DB_PASSWORD=") || strings.Contains(string(data), secret) {
+		t.Errorf("file = %s, %v; want the step with the secret masked", data, err)
+	}
+	if got, _ := s.Get("s", "a"); strings.Contains(got.Steps[0].Text+got.Steps[0].Quote, secret) {
+		t.Errorf("memory holds the secret: %+v", got.Steps)
+	}
+}

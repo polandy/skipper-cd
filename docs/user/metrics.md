@@ -33,6 +33,8 @@ skipper-cd exposes the following metrics on the `/metrics` endpoint (port config
 | `skipper_health_alerts_suppressed_total` | counter | Health alerts held back by the [alert cooldown](configuration.md#health-watch), labelled by target `status`. |
 | `skipper_update_alerts_sent_total` | counter | Outbound image-update notifications (see [Update check](configuration.md#update-check)), labelled by `format` and `outcome` (`ok`/`error`). |
 | `skipper_updates_available` | gauge | Services with an available image update as of the last registry [update check](configuration.md#update-check). |
+| `skipper_update_notes_reads_total` | counter | Ended readings of release notes by a model (see [Update notes](configuration.md#update-notes)), labelled by `result`: `todo`, `nothing`, `unclear`, `offline` (the model did not answer) or `cancelled`. |
+| `skipper_update_notes_read_seconds` | histogram | Duration of a reading of release notes. |
 
 ## Recommended Alerts
 
