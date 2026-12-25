@@ -107,13 +107,15 @@ func (f *fakeRepoSyncer) Sync(_ context.Context) error {
 }
 
 type fakeCommitReader struct {
-	head      string // HEAD SHA; "" reads as "abc123"
-	diffs     map[string]string
-	commits   map[string][]events.CommitInfo // filePath -> commits touching it
-	commitErr error                          // error to return from CommitsSinceCommit
-	files     map[string][]byte              // commitSHA:filePath -> content
-	fileErr   error                          // error to return from FileAtCommit
-	listErr   error                          // error to return from FilesAtCommit
+	head       string // HEAD SHA; "" reads as "abc123"
+	diffs      map[string]string
+	commits    map[string][]events.CommitInfo // filePath -> commits touching it
+	commitErr  error                          // error to return from CommitsSinceCommit
+	files      map[string][]byte              // commitSHA:filePath -> content
+	fileErr    error                          // error to return from FileAtCommit
+	listErr    error                          // error to return from FilesAtCommit
+	unheld     map[string]error               // commitSHA:filePath -> FileAtCommit's error for a link out of Git
+	listUnheld map[string]error               // commitSHA -> FilesAtCommit's error for a linked directory out of Git
 }
 
 func (f *fakeCommitReader) HeadCommitSHA(_ context.Context) (string, error) {
@@ -154,6 +156,9 @@ func (f *fakeCommitReader) FileAtCommit(_ context.Context, commitSHA, filePath s
 		return nil, f.fileErr
 	}
 	key := commitSHA + ":" + filePath
+	if err, ok := f.unheld[key]; ok {
+		return nil, err
+	}
 	if content, ok := f.files[key]; ok {
 		return content, nil
 	}
@@ -164,6 +169,9 @@ func (f *fakeCommitReader) FileAtCommit(_ context.Context, commitSHA, filePath s
 func (f *fakeCommitReader) FilesAtCommit(_ context.Context, commitSHA string, filePaths []string) ([]string, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
+	}
+	if err, ok := f.listUnheld[commitSHA]; ok {
+		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(filePaths), func(p string) bool {
 		_, ok := f.files[commitSHA+":"+p]

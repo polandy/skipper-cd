@@ -141,11 +141,7 @@ func (d *Deployer) rollForward(ctx context.Context, run stackRun, state *persist
 // runAtCommit applies the compose file as of commit via a temp file, with the override a deploy of it auto-loads, keeping --project-directory (Invariant 3) and dropping the build override (ADR-0057).
 // Relative include:/extends: files do not resolve from the temp copy, so such a stack's restore fails and is reported as a failed rollback.
 func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string) (stackRun, func(), error) {
-	content, err := d.commitReader.FileAtCommit(ctx, commit, run.composePath)
-	if err != nil {
-		return stackRun{}, nil, fmt.Errorf("retrieve old compose file: %w", err)
-	}
-	composePath, cleanup, err := writeRestoredCompose("skipper-restored-*.yml", content)
+	composePath, cleanup, err := d.composeFileAtCommit(ctx, "skipper-restored-*.yml", commit, run.composePath)
 	if err != nil {
 		return stackRun{}, nil, err
 	}
@@ -167,6 +163,34 @@ func (d *Deployer) runAtCommit(ctx context.Context, run stackRun, commit string)
 		restored.extraComposeFiles = []string{override}
 	}
 	return restored, func() { cleanup(); overrideCleanup() }, nil
+}
+
+// unheldLink is a CommitReader's error for a symlink that leads to a path Git does not hold.
+type unheldLink interface {
+	error
+	UnheldTarget() string
+}
+
+// atCommit returns path's content at the commit, or else the file to use as it is: a link's target Git has no history of.
+func (d *Deployer) atCommit(ctx context.Context, commit, path string) (content []byte, asIs string, err error) {
+	content, err = d.commitReader.FileAtCommit(ctx, commit, path)
+	var link unheldLink
+	if errors.As(err, &link) {
+		return nil, link.UnheldTarget(), nil
+	}
+	return content, "", err
+}
+
+// composeFileAtCommit returns a compose file as of commit: a temp copy, or the file itself when Git does not hold it.
+func (d *Deployer) composeFileAtCommit(ctx context.Context, pattern, commit, path string) (string, func(), error) {
+	content, asIs, err := d.atCommit(ctx, commit, path)
+	if err != nil {
+		return "", nil, fmt.Errorf("retrieve old compose file %s: %w", d.repoRelative(path), err)
+	}
+	if asIs != "" {
+		return asIs, func() {}, nil
+	}
+	return writeRestoredCompose(pattern, content)
 }
 
 // writeRestoredCompose writes a restored compose file to a private temp file and returns its path and removal.
@@ -247,9 +271,12 @@ func (rs *envRestore) apply(ctx context.Context, run stackRun) (stackRun, error)
 
 // restore writes path's content at the commit to name in the temp dir, mode 0600 since it may hold secrets.
 func (rs *envRestore) restore(ctx context.Context, path, name string) (string, error) {
-	content, err := rs.d.commitReader.FileAtCommit(ctx, rs.commit, path)
+	content, asIs, err := rs.d.atCommit(ctx, rs.commit, path)
 	if err != nil {
 		return "", fmt.Errorf("retrieve %s at the base commit: %w", rs.d.repoRelative(path), err)
+	}
+	if asIs != "" {
+		return asIs, nil
 	}
 	if rs.dir == "" {
 		if rs.dir, err = os.MkdirTemp("", "skipper-restored-env-*"); err != nil {

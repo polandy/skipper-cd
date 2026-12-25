@@ -37,7 +37,7 @@ func newRollbackEnvFixture(t *testing.T) *rollbackEnvFixture {
 	f := &rollbackEnvFixture{
 		baseDir: baseDir,
 		stack:   config.Stack{Name: "mystack"},
-		cr: &fakeCommitReader{files: map[string][]byte{
+		cr: &fakeCommitReader{unheld: map[string]error{}, files: map[string][]byte{
 			"old-sha:" + composePath: []byte(composeWithImage("nginx:1.25")),
 		}},
 		secrets: redact.New(),
