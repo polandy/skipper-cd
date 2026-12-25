@@ -1279,6 +1279,21 @@ const LOOK_HEALS = 2;
 const UPDATE_FAILED_STATUSES = [STATUS.FAILED, STATUS.ROLLED_BACK_UNHEALTHY, STATUS.HEAL_EXHAUSTED];
 const UNAPPLIED_STATUSES = [STATUS.FAILED, STATUS.ROLLED_BACK, STATUS.ROLLED_BACK_UNHEALTHY];
 
+// The deploy line's words; '' when no run is on. Between two stacks of a run only `next` is left.
+function runLine(active, next) {
+  if (!active.length && !next.length) return '';
+  let names = active.join(', ');
+  if (active.length > 1)
+    names = active.slice(0, -1).join(', ') + ' and ' + active[active.length - 1];
+  let text = 'skipper is deploying' + (names ? ' ' + names : '') + '.';
+  if (next.length) {
+    const more = next.length > RUN_LINE_NEXT ? ` and ${next.length - RUN_LINE_NEXT} more` : '';
+    text += ` Next: ${next.slice(0, RUN_LINE_NEXT).join(', ')}${more}.`;
+  }
+  return text;
+}
+const RUN_LINE_NEXT = 3;
+
 function clockTime(ms) {
   const d = new Date(ms);
   const two = function (n) {
@@ -2697,12 +2712,6 @@ function deployAnnouncement(status, stack) {
   return phrase ? stack + ' ' + phrase : null;
 }
 
-// Words for what the trail renders as chips, so it survives on mobile where labels are hidden (UI_SPEC §Responsive).
-function deployStatusLabel(active, up) {
-  if (active.length === 0) return 'idle';
-  return 'deploying ' + active.join(', ') + (up.length ? ' · next ' + up.join(', ') : '');
-}
-
 // Run-level phases (invariant 4, ADR-0034, ADR-0060), not Compose projects: their rows get no container-logs button and no roster jump.
 const PSEUDO_STACKS = ['_nixos', '_config', '_project_dir'];
 
@@ -3915,7 +3924,7 @@ if (typeof module !== 'undefined' && module.exports) {
     watchedSummary,
     UNCHANGED_SINCE,
     deployAnnouncement,
-    deployStatusLabel,
+    runLine,
     HOST_COLOR_COUNT,
     hostColorIndex,
     hostMonogram,

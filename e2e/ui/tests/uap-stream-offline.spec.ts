@@ -223,14 +223,19 @@ for (const [id, viewport] of [
     const banner = page.locator('[data-testid="pause-banner"]');
     // The override does not survive a relaunch, so it is set again after one.
     const pause = async () => {
-      await skipper.postAutosync('web', true);
+      // Global first: a stack switch equal to the global one is no override.
       await skipper.postAutosync('', false);
+      await skipper.postAutosync('web', true);
       await expect(banner).toBeVisible();
     };
     await stacksTab(page).click();
     await expect(firstRow(page)).toBeVisible();
     await pause();
+    // A notice slides in; measure it at rest.
+    const settled = () =>
+      banner.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined));
     const positions = async () => ({
+      settled: await settled(),
       tops: await page.evaluate(() =>
         ['header', '[data-testid="roster-row"]', '[data-testid="pause-banner"]'].map(
           (s) => document.querySelector(s)!.getBoundingClientRect().top,

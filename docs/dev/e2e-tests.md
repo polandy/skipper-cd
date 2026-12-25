@@ -54,7 +54,7 @@ asserting **behaviour + visual snapshots**.
 > hidden, saved override ignored), **UD2** (connection indicator
 > connected→reconnecting→connected, driven by a kill/relaunch of the binary on
 > the same port), **UD10** (recovery from a *fatal* stream error the browser
-> won't retry), **UD3** (deploy indicator names the active stack while held),
+> won't retry), **UD3** (the deploy line names the active stack while held),
 > **UD4** (responsive ≤700px), **UD5** (build identity label), **UD8** (More popover), **UD9** (theme glyph), **UD11** (tap-tip opt-in on non-header controls), **UD13** (OS colour scheme) and **UD14** (light/dark on a phone). All four masks' behaviour is landed, **and the visual-snapshot
 > baselines (§5) too**: a lean set of six baselines (deploys table, diff panel,
 > autosync drawer, both themes, mobile layout) generated and compared in
@@ -63,8 +63,8 @@ asserting **behaviour + visual snapshots**.
 > journey — **UE1** (accept → reload onto the new build) and **UE2** (dismiss
 > keeps the current version) — driven by relaunching onto a second binary whose
 > service worker carries a new version. A later **Mask F** (§4.7) covers the
-> upcoming-deploys look-ahead — **UF1** (trail), **UF2** (run panel), **UF3**
-> (mobile `+N` chip) — driven by a multi-stack run held on its first stack. **Mask
+> upcoming-deploys look-ahead — **UF2** (run panel), **UF4** (the deploy line), **UF5**
+> (no deploy, no line), **UF6** (one height) — driven by a multi-stack run held on its first stack. **Mask
 > G** (§4.8) covers the deploys stack search — **UG1** (type-to-search + filter +
 > Esc), **UG2** (no-match note), **UG4**–**UG9**
 > (commit id on the row, search by commit, unknown commit, narrow placeholder,
@@ -850,8 +850,8 @@ UI suite reuses.
   `reconnecting`; lifting the route and relaunching the binary must let the
   page's own capped-backoff retry re-open the stream → `connected`. Fails
   without the manual retry (the browser never comes back from CLOSED).
-- **UD3 — Deploy indicator.** Shows the active stack name(s) while a deploy is
-  held, `idle` otherwise.
+- **UD3 — Deploy line.** Names the deploying stack while a deploy is held; hidden
+  with `data-state="idle"` otherwise.
 - **UD4 — Responsive ≤700px.** At a 390px viewport the **compact header**
   (UI_SPEC §Responsive) does not overflow the viewport width
   (`documentElement.scrollWidth ≤ clientWidth`) and the `brand-name` wordmark is
@@ -989,25 +989,24 @@ start stack-free (`stacks: []`): the PWA surface needs no deploys.
 
 ### 4.7 UI — Maske F: Upcoming-deploys look-ahead
 
-The header surfaces the stacks that will deploy *next in the current run*
-(ADR-0024): a look-ahead trail beside the active stack, and a read-only run
-panel. Driving this needs a **multi-stack run held mid-flight**: the three stacks
-(`web`, `api`, `db`) are all changed and pushed together, then the stub docker's
-`up` is held (`hold()`), so the run blocks on the first stack (`web`) with the
-rest still to come. The `upcoming` snapshot is emitted by the real backend, so
+The [deploy line](../../internal/ui/UI_SPEC.md) names the stacks that will deploy
+*next in the current run* (ADR-0024) and opens a read-only run panel. Driving
+this needs a **multi-stack run held mid-flight**: the three stacks (`web`,
+`api`, `db`) are all changed and pushed together, then the stub docker's `up` is
+held (`hold()`), so the run blocks on the first stack (`web`) with the rest
+still to come. The `upcoming` snapshot is emitted by the real backend, so
 nothing is faked. Behaviour-only (no snapshot), like Maske E.
 
-- **UF1 — Look-ahead trail.** While the run is held, the indicator's `aria-label`
-  reads `deploying web · next api, db` and the visible `deploy-next` trail names
-  the upcoming stacks. Releasing the `up` drains the run: the trail empties and
-  the indicator returns to `idle`.
-- **UF2 — Run panel.** Clicking the indicator while idle does nothing (the panel
-  has nothing to show). During the held run, clicking it opens `run-drawer`
-  listing the run in deploy order — the active `web` row carries `.active` and
-  "deploying now", `api`/`db` follow. Ending the run (release) closes the panel.
-- **UF3 — Mobile fallback.** At 390px the verbose trail is hidden and the
-  upcoming stacks collapse to the `deploy-count` `+N` chip (`+2`); the names stay
-  in `aria-label`.
+- **UF2 — Run panel.** **See the run** opens `run-drawer` listing the run in
+  deploy order — the active `web` row carries `.active` and "deploying now",
+  `api`/`db` follow. Ending the run (release) closes the panel and moves the
+  focus to the active tab.
+- **UF4 — The line.** The held run shows the line with `web` and `Next: api, db`;
+  **See the run** toggles the panel, `aria-expanded` follows it, and `Esc`
+  returns the focus to the button.
+- **UF5 — No deploy, no line.** Asserted after the first Stacks row rendered.
+- **UF6 — One height.** At 1194 and 390 px a very long text leaves the line's
+  height as it was and widens nothing.
 
 ### 4.8 UI — Maske G: Deploys stack search
 
@@ -2165,8 +2164,7 @@ driven purely by its own retry — the path under test. Flipping the stub back t
 `continue()` stands in for a server that came back.
 
 - **UAP1 — It says so.** After the failures cross the threshold the skeleton
-  gives way to the amber load-error line reading `Can't reach skipper — the
-  deploy stream is offline.`, and the indicator reads `reconnecting`. Asserts the
+  gives way to the amber load-error line reading `skipper did not answer`, and `conn-indicator` reads `reconnecting`. Asserts the
   skeleton is *gone* — it means "rows are on their way" — that the genuine-empty
   state stayed hidden, and that the line sits outside any `aria-hidden` subtree:
   the skeleton is decoration the connection indicator speaks for, so a focusable
@@ -2178,6 +2176,22 @@ driven purely by its own retry — the path under test. Flipping the stub back t
 - **UAP3 — Counter-check.** A reachable server shows no notice. Without it UAP1
   would still pass if the line were rendered unconditionally — a worse bug than
   the one fixed.
+- **UAP4 — Lost connection.** With data on screen, `stop()` shows
+  `offline-banner` with the text and an `HH:MM` time; `relaunch()` hides it.
+- **UAP5 — Retry once offline.** On a held stack with skipper stopped, the
+  button only shows the toast, above the banner: no confirm dialog, and the
+  recorded request list holds no POST.
+- **UAP6 — First load fails.** The notice reads `skipper did not answer` with
+  its sub line and **Try again**, and no banner.
+- **UAP7 / UAP8 — A status line moves nothing** at 744×1133 and 390×844: the
+  tops of the header, the first Stacks row and the pause banner and the page's
+  `scrollHeight` are equal before, with the offline banner and with the deploy
+  line. The pause is set again after the relaunch, which drops the override.
+- **UAP9 — Switches offline.** Resume, the global switch and a stack switch only
+  show the toast; no POST is recorded.
+- **UAP10 — Both lines.** Offline during a held deploy, on every view at
+  360×800, 390×844 and 1194×834: banner above the line, nothing past the
+  viewport, no sideways scroll.
 
 Each case awaits the notice or the table itself, never a wall-clock delay: the
 notice is rendered on the failure that crosses the threshold, so the assertion
@@ -2920,14 +2934,14 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   draws a solid outline in the resolved `--accent` (Retry used to draw
   its own amber ring).
 
-- **UBI7 — One notice anatomy, two notice regions.** With an unreachable peer
+- **UBI7 — One notice anatomy, three notice regions.** With an unreachable peer
   (the stale-host notice) and a history fetch answered 503 (the load-error
   notice), the stale-host and the load-error notices are each visible,
   and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   notices found are named, so an empty page cannot pass. The only `role="status"`
-  / `aria-live` elements are the connection indicator, the announcer, the
-  notice bar, the (here hidden) pause banner and the (hidden) toast; the bar is empty (`data-notice-active="none"`).
+  / `aria-live` elements are the announcer, the
+  notice bar, the (here hidden) offline line and pause banner and the (hidden) toast; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -3187,7 +3201,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC34** | the autosync list has no filter and lists every stack | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
-| **UD3** | deploy indicator names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |
+| **UD3** | the deploy line names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |
 | **UD4** | responsive ≤700px | `ud-chrome.spec.ts` |
 | **UD5** | header shows the deployed build identity | `ud-chrome.spec.ts` |
 | **UD6** | theme picker switches live, persists a local override, and surfaces a mismatch notice | `ud-chrome.spec.ts` |
@@ -3220,14 +3234,15 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD32** | before the first snapshot the rows carry no state they do not know | `ud-chrome.spec.ts` |
 | **UD33** | at 1194x834 More stays on screen | `ud-chrome.spec.ts` |
 | **UD34** | without a peer the header's right side holds Find and More | `ud-chrome.spec.ts` |
-| **UD35** | during a run the deploy trail gives way, no header control leaves the screen | `ud-chrome.spec.ts` |
+| **UD35** | during a run no header control leaves the screen | `ud-chrome.spec.ts` |
 | **UD36** | a fresh browser sees no tour | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |
-| **UF1** | the indicator shows the active stack and the upcoming trail | `uf-upcoming.spec.ts` |
-| **UF2** | clicking the indicator opens the run panel with the ordered run | `uf-upcoming.spec.ts` |
-| **UF3** | the trail collapses to a +N count chip on mobile | `uf-upcoming.spec.ts` |
+| **UF2** | See the run opens the panel with the ordered run | `uf-upcoming.spec.ts` |
+| **UF4** | a running deploy shows the line with the stack and what is next, and See the run opens the panel | `uf-upcoming.spec.ts` |
+| **UF5** | no deploy, no line | `uf-upcoming.spec.ts` |
+| **UF6** | a long text does not change the line's height | `uf-upcoming.spec.ts` |
 | **UG1** | typing lands in the filter, narrows the rows, and Esc leaves the field | `ug-search.spec.ts` |
 | **UG2** | a non-matching query shows the empty note | `ug-search.spec.ts` |
 | **UG4** | a deploy row shows its commit id without being opened | `ug-search.spec.ts` |
@@ -3445,6 +3460,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAP1** | stops promising a connection and offers a retry | `uap-stream-offline.spec.ts` |
 | **UAP2** | the retry reconnects in place, with no reload | `uap-stream-offline.spec.ts` |
 | **UAP3** | a reachable server never shows the notice | `uap-stream-offline.spec.ts` |
+| **UAP4** | a lost connection shows the banner with the time and hides it on reconnect | `uap-stream-offline.spec.ts` |
+| **UAP5** | Retry once does nothing while offline and says so | `uap-stream-offline.spec.ts` |
+| **UAP6** | a failed first load says skipper did not answer | `uap-stream-offline.spec.ts` |
+| **UAP7** | a status line moves nothing at 744 px | `uap-stream-offline.spec.ts` |
+| **UAP8** | a status line moves nothing at 390 px | `uap-stream-offline.spec.ts` |
+| **UAP9** | the autosync switches and Resume do nothing while offline and say so | `uap-stream-offline.spec.ts` |
+| **UAP10** | offline and deploying show both lines, inside the page | `uap-stream-offline.spec.ts` |
 | **UAQ1** | the retry's detail pairs the success with its rollback | `uaq-rollback-visibility.spec.ts` |
 | **UAQ2** | status chips narrow the deploy log and Esc clears them | `uaq-rollback-visibility.spec.ts` |
 | **UAQ4** | outcome strip and last-incident line in the detail panel | `uaq-rollback-visibility.spec.ts` |
@@ -3539,7 +3561,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI4** | every visible button is a .btn or a named other component | `ubi-contrast-tablet.spec.ts` |
 | **UBI5** | free-standing buttons are 44px and dense ones keep a 24px hit area on touch | `ubi-contrast-tablet.spec.ts` |
 | **UBI6** | Retry and More take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
-| **UBI7** | every visible notice has one anatomy and only the bar and the pause banner are live | `ubi-contrast-tablet.spec.ts` |
+| **UBI7** | every visible notice has one anatomy and only the bar, the pause banner and the offline line are live | `ubi-contrast-tablet.spec.ts` |
 | **UBI8** | a due theme notice shows alone and its dismiss empties the bar | `ubi-contrast-tablet.spec.ts` |
 | **UBI9** | every visible eyebrow has the one computed style | `ubi-contrast-tablet.spec.ts` |
 | **UBI10** | one host chip mix in both sizes, and registry icons | `ubi-contrast-tablet.spec.ts` |

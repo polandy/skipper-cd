@@ -480,12 +480,12 @@ test('the five notice frames no longer exist as classes in the UI sources', () =
 
 test('every notice in index.html is .notice with one tone: icon, text, then its buttons', () => {
   const opens = html.match(/class="notice"/g) || [];
-  assert.equal(opens.length, 4, 'update, theme, the stale-host notice and the pause banner');
+  assert.equal(opens.length, 6, 'update, theme, stale host, pause banner and the two status lines');
   for (const m of html.matchAll(/<div class="notice"([^>]*)>/g)) {
     const tones = m[1].match(/data-tone="(info|warn|ok|danger)"/g) || [];
     assert.equal(tones.length, 1, m[0]);
-    // The pause banner sits outside the bar, so it announces itself.
-    if (m[1].includes('id="pause-banner"')) assert.match(m[1], /role="status"/);
+    // The pause banner and the offline line sit outside the bar, so they announce themselves.
+    if (/id="(pause|offline)-banner"/.test(m[1])) assert.match(m[1], /role="status"/);
     else assert.doesNotMatch(m[1], /role=/, `a notice is no live region of its own: ${m[0]}`);
   }
   const body = (id) => html.slice(html.indexOf(`id="${id}"`)).split('\n</div>')[0];
@@ -504,8 +504,8 @@ test('notices announce through the bar or the pause banner; the toast is the fif
   );
   assert.deepEqual(live.sort(), [
     'a11y-announce',
-    'conn-indicator',
     'notice-bar',
+    'offline-banner',
     'pause-banner',
     'toast',
   ]);

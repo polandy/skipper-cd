@@ -1199,6 +1199,7 @@ App.roster = (function () {
 
   // Every retry button asks first; only the confirm sends the request.
   function askRetry(btn) {
+    if (!App.chrome.requireOnline()) return;
     const stack = btn.dataset.retryStack;
     const entry = S.rosterSnap.find(function (x) {
       return x.name === stack;
@@ -1219,6 +1220,7 @@ App.roster = (function () {
 
   // A refusal shows in retry-msg and re-enables the button; otherwise it stays disabled until the next snapshot rebuilds the panel.
   function retryHeld(btn) {
+    if (!App.chrome.requireOnline()) return; // lost while the dialog was open
     const stack = btn.dataset.retryStack;
     const line = btn.closest('.dp-v');
     const msg = line && line.querySelector('[data-testid="retry-msg"]');

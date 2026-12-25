@@ -35,7 +35,7 @@ async function lightHeader(page: Page, skipper: Skipper) {
   skipper.setStackImage('old', '1.0.1');
   skipper.setStackImage('web', '1.26');
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-  await expect(page.getByTestId('deploy-count')).toHaveText('+1');
+  await expect(page.getByTestId('deploy-indicator')).toContainText(' Next: ');
   await expect(page.getByTestId('update-badge')).toBeVisible();
   await expect(page.getByTestId('hosts-btn')).toBeVisible();
 }

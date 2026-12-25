@@ -167,7 +167,7 @@ test.describe('Maske D: the narrowest phone', () => {
     skipper.setStackImage('api', '1.26');
     skipper.setStackImage('web', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-    await expect(page.locator('[data-testid="deploy-count"]')).toHaveText('+1');
+    await expect(page.locator('[data-testid="deploy-indicator"]')).toContainText(' Next: ');
     await expect(need).toBeVisible();
     await expect(page.locator('[data-testid="update-badge"]')).toBeVisible();
     await expect(page.locator('[data-testid="hosts-btn"]')).toBeVisible();
@@ -731,24 +731,25 @@ test('UD12: a state change published while the stream connects still reaches the
   await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
 });
 
-// UD3 — `deploy-indicator` names the deploying stack(s), else `idle`; mirrored into `aria-label` so it survives mobile hiding.
-test('UD3: deploy indicator names the active stack while held, idle otherwise', async ({
+// UD3 — the deploy line names the deploying stack and is gone otherwise.
+test('UD3: the deploy line names the active stack while held, idle otherwise', async ({
   page,
   skipper,
 }) => {
-  const indicator = page.locator('[data-testid="deploy-indicator"]');
+  const line = page.locator('[data-testid="deploy-indicator"]');
 
   await page.goto(`${skipper.baseURL}/`);
-  // The idle text is hidden; the state lives in aria-label.
-  await expect(indicator).toHaveAttribute('aria-label', 'idle');
+  await expect(line).toHaveAttribute('data-state', 'idle');
 
   skipper.hold();
   skipper.setStackImage('web', '1.26');
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-  await expect(indicator).toHaveAttribute('aria-label', 'deploying web');
+  await expect(line.locator('.notice-text')).toHaveText('skipper is deploying web.');
+  await expect(line).toHaveAttribute('data-state', 'deploying');
 
   skipper.release();
-  await expect(indicator).toHaveAttribute('aria-label', 'idle');
+  await expect(line).toHaveAttribute('data-state', 'idle');
+  await expect(line).toBeHidden();
 });
 
 // UD11 — Tap-tip opt-in via `data-taptip` on non-header controls: mouse/pen get no bubble, `.view-options` controls stay silent.
@@ -793,8 +794,7 @@ test.describe('header: Hosts, Find and More', () => {
     page.evaluate(() =>
       Array.from(document.querySelectorAll('header .status-area button, header .status-area [role="button"]'))
         .filter((el) => !el.closest('.view-options') && el.getClientRects().length > 0)
-        .map((el) => el.getAttribute('data-testid'))
-        .filter((id) => id !== 'deploy-indicator'),
+        .map((el) => el.getAttribute('data-testid')),
     );
   const more = (page: import('@playwright/test').Page) => page.getByTestId('more-btn');
   const popover = (page: import('@playwright/test').Page) => page.getByTestId('view-options');
@@ -829,7 +829,7 @@ test.describe('header: Hosts, Find and More', () => {
         },
       });
 
-      test('UD35: the deploy trail gives way, no header control leaves the screen', async ({
+      test('UD35: during a run no header control leaves the screen', async ({
         page,
         skipper,
       }) => {
@@ -839,7 +839,7 @@ test.describe('header: Hosts, Find and More', () => {
         skipper.hold();
         for (const name of STACKS) skipper.setStackImage(name, '1.26');
         expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-        await expect(page.getByTestId('deploy-count')).toHaveText('+5');
+        await expect(page.getByTestId('deploy-indicator')).toContainText(' Next: ');
 
         for (const width of [701, 744, 1001, 1280]) {
           await page.setViewportSize({ width, height: 800 });

@@ -206,7 +206,7 @@
     /* What the notch, status bar and home indicator cover in an installed app; 0 in a browser tab. */
     --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px);
-    --z-row: 1; --z-sticky: 5; --z-pop: 30; --z-drawer: 90; --z-header: 100; --z-sheet: 250; --z-notice: 300;
+    --z-row: 1; --z-sticky: 5; --z-pop: 30; --z-drawer: 300; --z-header: 100; --z-sheet: 250; --z-notice: 300;
     /* == tokens end == */
   }
 
@@ -365,122 +365,17 @@
     gap: var(--sp-7);
   }
 
-  /* During a run the deploy trail gives way, before the brand does. */
-  @media (min-width: 701px) {
-    .status-area:has(> .deploy-status.active) { min-width: 0; flex-shrink: 10000; }
-  }
-
-  .indicator {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    color: var(--text-secondary);
-    font-family: var(--font-mono);
-  }
   /* Screen-reader-only (T2.8): hidden but in the a11y tree so a live region announces it; display:none would drop it. */
   .sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
     white-space: nowrap; border: 0;
+    font-size: var(--fs-sm);
   }
-  /* State word stays sr-only so the aria-live region announces connection changes (T2.8). */
-  .indicator span {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
-    white-space: nowrap; border: 0;
-  }
-
-  /* Chain-link glyph: colour carries the state; transient states animate so they don't read as a static error. */
-  .indicator-dot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--success-text);
-    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--success) 45%, transparent));
-    flex-shrink: 0;
-  }
-  .ci-ico { display: block; width: 18px; height: 18px; }
-  .indicator-dot .ci-broken { display: none; }
-
-  .indicator-dot.warn {
-    color: var(--accent-text);
-    filter: drop-shadow(0 0 5px var(--accent-glow));
-    animation: breathe 2s ease-in-out infinite;
-  }
-
-  .indicator-dot.err {
-    color: var(--danger-text);
-    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--danger) 45%, transparent));
-    animation: hpulse 1.4s ease-in-out infinite;
-  }
-  .indicator-dot.err .ci-link { display: none; }
-  .indicator-dot.err .ci-broken { display: block; }
-
   @keyframes breathe {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.5; }
   }
-
-  .deploy-status {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    font-family: var(--font-mono);
-    color: var(--text-muted);
-    transition: color var(--dur-slow);
-  }
-
-  .deploy-status.active { color: var(--accent-text); }
-  .deploy-status.active .deploy-dot {
-    color: var(--accent-text);
-    filter: drop-shadow(0 0 5px var(--accent-glow));
-    animation: breathe 2s ease-in-out infinite;
-  }
-
-  /* Glyph colour follows the indicator via currentColor. */
-  .deploy-dot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    transition: color var(--dur-slow);
-    flex-shrink: 0;
-  }
-  .ds-ico { display: block; width: 18px; height: 18px; }
-  .deploy-status .ds-ship { display: none; }
-  .deploy-status.active .ds-anchor { display: none; }
-  .deploy-status.active .ds-ship { display: block; }
-  /* Labels appear only while a run is active; ds-count is the mobile-only fallback for the trail; the indicator opens the run panel, so it reads as a button then. */
-  .deploy-status .ds-active,
-  .deploy-status .ds-next,
-  .deploy-status .ds-count { display: none; }
-  .deploy-status.active { cursor: pointer; }
-  .deploy-status.active .ds-active { display: inline; }
-  .deploy-status.active { min-width: 0; }
-  .deploy-status.active .ds-next { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ds-next > span { display: inline; margin: 0; padding: 0; }
-  .ds-next > span + span { margin-left: var(--sp-3); }
-  .ds-next > .sep::after { content: none; }
-  .deploy-status .ds-next:empty { display: none; }
-  .deploy-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-chip); }
-
-  .ds-next .arrow { color: var(--text-muted); opacity: 0.72; }
-  .ds-next .up { color: var(--text-secondary); }
-  .ds-next .up.more { color: var(--text-muted); }
-  .ds-next .sep { color: var(--text-muted); opacity: 0.5; }
-
-  /* Mobile fallback: compact count chip, accent-tied to the active run (distinct from the yellow pending pill). */
-  .ds-count {
-    font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; line-height: 1;
-    color: var(--accent-text); background: var(--accent-dim);
-    border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-    padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill);
-  }
-  .deploy-status .ds-count:empty { display: none; }
 
   /* Shared column width: 1180px fits a Version chip like `machine-learning v1.118.0 → v1.119.0` (~236px) on one line. */
   main {
@@ -488,7 +383,9 @@
     z-index: var(--z-row);
     max-width: 1180px;
     margin: var(--sp-8) auto;
-    padding: 0 max(var(--sp-7), var(--safe-right)) calc(var(--safe-bottom) + var(--tabbar-h)) max(var(--sp-7), var(--safe-left));
+    /* Room for two status lines, there with and without one, so the page end scrolls clear of them. */
+    --status-room: calc(3 * var(--sp-8) + var(--sp-6));
+    padding: 0 max(var(--sp-7), var(--safe-right)) calc(var(--status-room) + var(--safe-bottom) + var(--tabbar-h)) max(var(--sp-7), var(--safe-left));
   }
 
   /* The one empty/loading state (P3); kinds: none, filtered, loading. */
@@ -1016,10 +913,25 @@
   .audit-panel .ap-history.show-raw .ap-folded { display: none; }
   .health-panel .hp-upin { color: var(--text-muted); font-weight: 400; }
   .hp-fold .hp-fold-glyph { flex: none; color: var(--st, var(--text-muted)); }
-  /* Toast: one floating answer to the reader's own action, above an open drawer. */
+  /* Status lines: over the bottom edge, outside the flow, so a line that comes or goes moves nothing. */
+  .status-lines {
+    position: fixed; z-index: var(--z-notice); left: 0; right: 0; margin-inline: auto; max-width: 1180px;
+    bottom: calc(var(--safe-bottom) + var(--tabbar-h));
+    padding: 0 max(var(--sp-7), var(--safe-right)) 0 max(var(--sp-7), var(--safe-left));
+    display: flex; flex-direction: column; gap: var(--sp-2);
+    pointer-events: none;
+  }
+  .status-lines > * { pointer-events: auto; }
+  /* Opaque under the tone's tint: the line lies over the page. */
+  .notice[data-place="line"] { background: linear-gradient(var(--nt-dim), var(--nt-dim)), var(--bg-raised); box-shadow: var(--shadow-3); }
+  /* One height whatever its text. */
+  #deploy-status { flex-wrap: nowrap; height: calc(var(--sp-8) + var(--sp-6)); }
+  #deploy-line-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-notice-sub] { display: block; }
+
+  /* Toast: one floating answer to the reader's own action, above the status lines. */
   .toast {
-    position: fixed; z-index: var(--z-notice); left: 50%; transform: translateX(-50%);
-    bottom: calc(var(--sp-6) + var(--safe-bottom) + var(--tabbar-h));
+    align-self: center; margin-bottom: var(--sp-6);
     display: flex; align-items: center; gap: var(--sp-4);
     width: max-content; max-width: min(480px, calc(100% - 2 * var(--sp-6)));
     padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5);
@@ -1031,10 +943,10 @@
   .toast > .btn { flex: none; }
   .toast > .btn[hidden] { display: none; }
   @media (max-width: 700px) {
-    .toast {
-      left: calc(var(--sp-5) + var(--safe-left)); right: calc(var(--sp-5) + var(--safe-right));
-      transform: none; width: auto; max-width: 480px; margin-inline: auto;
-    }
+    .status-lines { padding: 0 calc(var(--sp-5) + var(--safe-right)) 0 calc(var(--sp-5) + var(--safe-left)); }
+    .toast { width: 100%; max-width: 480px; }
+    #deploy-status { height: calc(2 * var(--sp-8)); }
+    #deploy-line-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   }
 
   .hp-fold .hp-count { color: var(--text-primary); font-weight: 600; }
@@ -1052,9 +964,9 @@
   }
   /* Header controls have vertical room, so the tap area grows tall too. */
   #hosts-btn, #stack-search-btn, #more-btn,
-  #view-toggle button, [data-testid="conn-indicator"] { position: relative; }
+  #view-toggle button { position: relative; }
   #hosts-btn::after, #stack-search-btn::after, #more-btn::after,
-  #view-toggle button::after, [data-testid="conn-indicator"]::after {
+  #view-toggle button::after {
     content: ''; position: absolute; top: 50%; left: 50%;
     transform: translate(-50%, -50%);
     width: 100%; height: 100%; min-width: 30px; min-height: 40px;
@@ -2118,7 +2030,7 @@
     display: grid; place-items: center;
   }
   .run-badge.ship { animation: breathe 2s ease-in-out infinite; }
-  .run-badge .ds-ico { width: 13px; height: 13px; }
+  .run-badge .ds-ico { display: block; width: 13px; height: 13px; }
   .run-name { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 500; letter-spacing: -0.01em; color: var(--text-primary); }
   .run-detail { font-size: var(--fs-xs); color: var(--text-muted); margin-top: var(--sp-1); font-family: var(--font-mono); }
   .run-row.active .run-detail { color: var(--accent-text); }
@@ -2143,7 +2055,7 @@
   /* main drops its centred column, padding and margins: a log line is the widest thing rendered. `width: 100%` is load-bearing: auto cross-axis margins in this flex column suppress the stretch, leaving shrink-to-fit, which one wide diff line pushes past a tablet. */
   body.view-logs main {
     flex: 1; min-height: 0; display: flex; flex-direction: column;
-    width: 100%; max-width: none; margin: 0; padding: 0 var(--safe-right) calc(var(--safe-bottom) + var(--tabbar-h)) var(--safe-left);
+    width: 100%; max-width: none; margin: 0; padding: 0 var(--safe-right) calc(var(--status-room) + var(--safe-bottom) + var(--tabbar-h)) var(--safe-left);
   }
   body.view-logs #log-view {
     display: flex; flex-direction: column; flex: 1; min-height: 0;
@@ -2811,11 +2723,7 @@
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
     /* The update badge compacts to one token + count so it fits the 48px row. */
     .update-badge { padding: var(--sp-1) var(--sp-4); gap: var(--sp-2); font-size: var(--fs-xs); }
-    /* The deploying stack name and look-ahead trail drop (still in title/aria, UI_SPEC §Responsive); the trail collapses to the +N count chip. */
-    .deploy-status.active .ds-active,
-    .deploy-status.active .ds-next { display: none; }
-    .deploy-status.active .ds-count:not(:empty) { display: inline-flex; align-items: center; }
-    main { margin: var(--sp-6) auto; padding: 0 var(--sp-5) calc(var(--safe-bottom) + var(--tabbar-h)); }
+    main { --status-room: calc(5 * var(--sp-8)); margin: var(--sp-6) auto; padding: 0 var(--sp-5) calc(var(--status-room) + var(--safe-bottom) + var(--tabbar-h)); }
 
     .event-list-header { display: none; }
 
@@ -2871,7 +2779,6 @@
   }
   @media (max-width: 389px) {
     .brand { display: none; }
-    .deploy-status.active .ds-count:not(:empty) { display: none; }
   }
 
   /* Below 360px (UI_SPEC §Responsive). */
@@ -3094,9 +3001,6 @@
   @media (prefers-reduced-motion: reduce) {
     :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; --dur-enter: 0ms; }
     .health-pill .hdot,
-    .indicator-dot.warn,
-    .indicator-dot.err,
-    .deploy-status.active .deploy-dot,
     .spinner,
     .pending-count .pc-dot,
     .run-badge.ship,

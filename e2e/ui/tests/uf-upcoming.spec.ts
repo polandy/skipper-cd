@@ -52,6 +52,8 @@ test('UF4: a running deploy shows the line with the stack and what is next, and 
   await expect(line(page)).toBeVisible();
   await expect(line(page)).toHaveAttribute('data-state', 'deploying');
   await expect(runOpen(page)).toHaveText('See the run');
+  // Its box holds its label; a bare label would be squeezed into an icon button.
+  expect(await runOpen(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(runOpen(page)).toHaveAttribute('aria-expanded', 'false');
 
   await runOpen(page).click();

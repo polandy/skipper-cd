@@ -877,24 +877,6 @@ function autosyncRowHTML(entry, pos, item, nowMs) {
 
 const SHIP_ICON = iconHTML('run-ship', 'ds-ico');
 
-// Caps the names so a long run does not widen the header.
-function nextTrailHTML(up) {
-  const MAX = 3;
-  const shown = up.slice(0, MAX);
-  let html =
-    '<span class="arrow">→</span>' +
-    shown
-      .map(function (n, i) {
-        return `<span class="up${i > 0 ? ' more' : ''}">${escapeHtml(n)}</span>`;
-      })
-      .join('<span class="sep">·</span>');
-  const extra = up.length - shown.length;
-  if (extra > 0) {
-    html += `<span class="sep">·</span><span class="up more">+${extra}</span>`;
-  }
-  return html;
-}
-
 function runSummaryHTML(active, up) {
   if (active.length === 0 && up.length === 0) return EMPTY_STATES.runNone.text;
   if (active.length > 0) {
@@ -2316,7 +2298,6 @@ if (typeof module !== 'undefined' && module.exports) {
     autosyncReasonChipHTML,
     autosyncSwitchTitle,
     autosyncRowHTML,
-    nextTrailHTML,
     runSummaryHTML,
     runRowHTML,
     runListHTML,

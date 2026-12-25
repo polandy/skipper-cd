@@ -776,13 +776,6 @@ test('runLine stays up between two stacks of a run and is empty without one', ()
   assert.equal(h.runLine([], []), '');
 });
 
-test('deployStatusLabel spells out what the header trail shows as chips', () => {
-  assert.equal(h.deployStatusLabel([], []), 'idle');
-  assert.equal(h.deployStatusLabel([], ['db']), 'idle');
-  assert.equal(h.deployStatusLabel(['web'], []), 'deploying web');
-  assert.equal(h.deployStatusLabel(['web'], ['db', 'cache']), 'deploying web · next db, cache');
-});
-
 test('rowClass marks live arrivals as new but replayed history not', () => {
   assert.equal(h.rowClass(false), 'event-row new-row');
   assert.equal(h.rowClass(true), 'event-row');
