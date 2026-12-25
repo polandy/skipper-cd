@@ -2208,6 +2208,11 @@ driven purely by its own retry — the path under test. Flipping the stub back t
 - **UAP17 — Resume all** confirmed offline: the toast, and no POST.
 - **UAP19 — Stack resume** confirmed offline: the toast, and no POST.
 - **UAP18 — Waiting change offline.** Switching its stack on opens no dialog.
+- **UAP20 — Banner filled after it appears.** A `MutationObserver` records the
+  text at the moment `hidden` goes: empty on a first and a second loss, filled
+  afterwards.
+- **UAP21 — Toast over a fullscreen log.** The toast is not covered and the
+  offline line is out of sight.
 
 Each case awaits the notice or the table itself, never a wall-clock delay: the
 notice is rendered on the failure that crosses the threshold, so the assertion
@@ -3493,6 +3498,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAP17** | Resume all confirmed after the connection dropped sends nothing | `uap-stream-offline.spec.ts` |
 | **UAP18** | resuming a stack with a waiting change asks nothing while offline | `uap-stream-offline.spec.ts` |
 | **UAP19** | a stack resume confirmed after the connection dropped sends nothing | `uap-stream-offline.spec.ts` |
+| **UAP20** | the banner appears empty and is filled afterwards, on every loss | `uap-stream-offline.spec.ts` |
+| **UAP21** | a toast over a fullscreen log leaves the lines underneath | `uap-stream-offline.spec.ts` |
 | **UAQ1** | the retry's detail pairs the success with its rollback | `uaq-rollback-visibility.spec.ts` |
 | **UAQ2** | status chips narrow the deploy log and Esc clears them | `uaq-rollback-visibility.spec.ts` |
 | **UAQ4** | outcome strip and last-incident line in the detail panel | `uaq-rollback-visibility.spec.ts` |

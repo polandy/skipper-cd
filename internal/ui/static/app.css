@@ -924,7 +924,7 @@
   .status-lines > * { pointer-events: auto; }
   /* A toast answers a tap inside a surface, so it rises over it; the lines, which belong underneath, step out. */
   .status-lines:has(> .toast:not([hidden])) { z-index: var(--z-toast); }
-  body:has(.drawer.open, .view-options.open) .status-lines:has(> .toast:not([hidden])) > .notice { opacity: 0; pointer-events: none; }
+  body:has(.drawer.open, .view-options.open, .clog-fullscreen) .status-lines:has(> .toast:not([hidden])) > .notice { opacity: 0; pointer-events: none; }
   /* Opaque under the tone's tint: the line lies over the page. */
   .notice[data-place="line"] { background: linear-gradient(var(--nt-dim), var(--nt-dim)), var(--bg-raised); box-shadow: var(--shadow-3); }
   /* One height whatever its text. */
