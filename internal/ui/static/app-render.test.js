@@ -2093,7 +2093,7 @@ test('detailHeadHTML names the stack and lays its actions out app → logs → h
     html,
     /data-action="hooks"[^>]*aria-pressed="false"[\s\S]*<span class="dp-n">2\+1<\/span>/,
   );
-  assert.match(html, /data-jump-view="deploys" data-jump-stack="web"[\s\S]*Show in Deploys/);
+  assert.match(html, /data-jump-view="stacks" data-jump-stack="web"[\s\S]*Show in Stacks/);
 });
 
 test("detailHeadHTML shows only the actions that apply, and routes a peer's logs through its host", () => {
@@ -2534,14 +2534,13 @@ const FAILED_EVT = {
   file_changes: [{ file: 'web/.env', kind: 'env', services: ['app', 'worker'] }],
 };
 
-test('detailHeadHTML carries a badge and meta, and jumps to the view it is given', () => {
+test('detailHeadHTML carries a badge and meta, and jumps to Stacks', () => {
   const html = r.detailHeadHTML({
     stack: 'web',
     badge: '<BADGE>',
     meta: '5m ago · 4s',
     logs: true,
     jump: true,
-    jumpView: 'stacks',
   });
   assert.match(html, /web<\/span><BADGE><span class="dp-meta">5m ago · 4s<\/span>/);
   assert.match(html, /data-jump-view="stacks" data-jump-stack="web"[\s\S]*Show in Stacks/);

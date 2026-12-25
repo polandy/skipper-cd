@@ -1513,10 +1513,10 @@ function detailAppLinkHTML(links) {
   return `<span class="link-wrap">${headActionHTML('app', 'app-link-btn', titleAttr(links.length + ' app links'), LINK_ICON, links.length + ' apps')}<div class="link-pop" data-testid="app-link-pop">${items}</div></span>`;
 }
 
-const JUMP_LABEL = Object.freeze({ deploys: 'Show in Deploys', stacks: 'Show in Stacks' });
+const JUMP_LABEL = Object.freeze({ stacks: 'Show in Stacks' });
 
 // Head: icon, name, host chip, badge, meta, then actions in the order Open app · Logs · Hooks · Rollout · Show in … · close.
-// m: stack, host, badge, meta, links, logs, logHost (peer name, streams via the primary's proxy), hooks, hooksOpen, rollout, rolloutOpen, jump, jumpView (default deploys).
+// m: stack, host, badge, meta, links, logs, logHost (peer name, streams via the primary's proxy), hooks, hooksOpen, rollout, rolloutOpen, jump.
 function detailHeadHTML(m) {
   const stack = escapeAttr(m.stack);
   let actions = detailAppLinkHTML(m.links);
@@ -1554,7 +1554,7 @@ function detailHeadHTML(m) {
     );
   }
   if (m.jump) {
-    const view = m.jumpView || 'deploys';
+    const view = 'stacks';
     actions += headActionHTML(
       'jump',
       'jump-btn',
@@ -1850,7 +1850,6 @@ function deployPanelHTML(evt, o) {
       logs: opts.logs,
       logHost: opts.logHost,
       jump: opts.jump,
-      jumpView: 'stacks',
     }) +
     (lines.length
       ? verdictHTML(lines, evt.stack, { logHost: opts.logHost, canRetry: !opts.logHost })

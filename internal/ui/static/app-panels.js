@@ -252,7 +252,7 @@ App.panels = (function () {
 
   // What one open stack detail keeps of its History tab across rebuilds: the open entry, the unfolded list, fetched diffs.
   function historyView() {
-    return { open: '', raw: false, diffs: {}, records: [], panels: [] };
+    return { open: '', raw: false, diffs: {}, expanded: {}, records: [], panels: [] };
   }
 
   // Returns the panel at once with a loading line; the closed-while-loading guard keeps a slow fetch from resurrecting it. A peer passes {records, base} (no fetch).
@@ -285,6 +285,13 @@ App.panels = (function () {
 
   function onHistoryClick(e, el, ctx) {
     const view = ctx.view;
+    const header = e.target.closest('.diff-file-header');
+    if (header) {
+      const at = Array.from(header.closest('.ar-body').querySelectorAll('.diff-file-header'));
+      const files = (view.expanded[view.open] = view.expanded[view.open] || {});
+      files[at.indexOf(header)] = header.classList.toggle('expanded');
+      return;
+    }
     const toggle = e.target.closest('[data-fold-toggle]');
     const fold = e.target.closest('.ar-fold');
     const entry = e.target.closest('[data-entry]');
@@ -380,12 +387,17 @@ App.panels = (function () {
         createLoadError(
           DIFF_LOAD_ERROR,
           function () {
+            entry.focus({ preventScroll: true }); // the repaint drops this button
             loadHistoryDiff(ctx, rec);
           },
           { label: 'Try again', quiet: true },
         ),
       );
     }
+    const files = view.expanded[view.open] || {};
+    body.querySelectorAll('.diff-file-header').forEach(function (h, i) {
+      if (i in files) h.classList.toggle('expanded', files[i]);
+    });
     entry.after(body);
   }
 

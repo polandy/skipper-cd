@@ -2887,7 +2887,6 @@
     color: var(--text-muted); font-variant-numeric: tabular-nums;
   }
   .repeat-note .hp-fold-glyph { font-size: var(--fs-2xs); }
-  /* In the deploy-history panel the marker leads the error text it qualifies. */
   .hook-phase, .rollout-phase {
     display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap;
     font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
