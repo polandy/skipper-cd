@@ -3044,6 +3044,10 @@ snapshot).
   re-render a health change triggers.
 - **UBG4 — Container log.** A service's log opened from the Containers tab
   is still open, once, inside the panel after a health change re-renders it.
+- **UBG5 — Page focus, Stacks.** At 390x844 the focused stack page keeps the
+  focus itself across the re-render a health change triggers; it does not move
+  to the selected tab.
+- **UBG6 — Page focus, Deploys.** The same for the deploy detail's page.
 
 ### 4.61 UI — Maske BH: a reopened stream does not repeat deploy rows
 
@@ -3800,6 +3804,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBG2** | the open deploy detail picks up a health change | `ubg-detail-live.spec.ts` |
 | **UBG3** | a live re-render keeps the focused tab focused | `ubg-detail-live.spec.ts` |
 | **UBG4** | a live re-render keeps the open container log | `ubg-detail-live.spec.ts` |
+| **UBG5** | a live re-render keeps the focused page panel focused | `ubg-detail-live.spec.ts` |
+| **UBG6** | a live re-render keeps the focused deploy page focused | `ubg-detail-live.spec.ts` |
 | **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
 | **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 | **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
