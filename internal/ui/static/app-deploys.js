@@ -471,27 +471,44 @@ App.deploys = (function () {
   const deployFilterClear = document.getElementById('deploy-filter-clear');
   const deployFilterCount = document.getElementById('deploy-filter-count');
   const deployFilterEmpty = document.getElementById('deploy-filter-empty');
-  const deployStatusFilterEl = document.getElementById('deploy-status-filter');
+  const answerChipsEl = document.getElementById('answer-chips');
 
   // Deliberately not persisted: a sticky exclusion filter silently hides rows across sessions (as Logs severity chips did).
-  let deployStatusFilter = [];
+  let answerChip = 'all';
+  let chipsHTML = '';
 
-  // Counts per present status; an active status that aged out stays at 0 so it remains clearable.
-  function renderDeployStatusChips() {
-    const counts = {};
-    tbody.querySelectorAll('.event-row[data-status]').forEach(function (row) {
-      const s = row.dataset.status;
-      if (s) counts[s] = (counts[s] || 0) + 1;
-    });
-    deployStatusFilter.forEach(function (s) {
-      if (counts[s] === undefined) counts[s] = 0;
-    });
-    deployStatusFilterEl.innerHTML = deployStatusChipsHTML(counts, deployStatusFilter);
+  // Keeps focus on the choice: every event may rewrite the counts.
+  function renderAnswerChips() {
+    const rows = Array.from(tbody.querySelectorAll('.event-row[data-status]'));
+    const counts = statusChipCounts(rows.map((row) => row.dataset.status));
+    const html = answerChipsHTML(counts, answerChip);
+    if (html === chipsHTML) return;
+    const focused = answerChipsEl.contains(document.activeElement);
+    answerChipsEl.innerHTML = chipsHTML = html;
+    if (focused) focusChosenChip();
+  }
+
+  function focusChosenChip() {
+    answerChipsEl.querySelector('[aria-checked="true"]').focus();
+  }
+
+  function chooseAnswerChip(chip) {
+    answerChip = chip;
+    applyDeployFilter();
+  }
+
+  function onChipKeydown(e) {
+    const chips = Array.from(answerChipsEl.querySelectorAll('[data-chip]'));
+    const key = { ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight' }[e.key] || e.key;
+    const next = tabKeyIndex(key, chips.indexOf(e.target), chips.length);
+    if (next === -1 || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    chooseAnswerChip(chips[next].dataset.chip);
+    focusChosenChip();
   }
 
   function applyDeployFilter() {
     const q = (deployFilter.value || '').trim().toLowerCase();
-    const statuses = deployStatusFilter;
     deployFilterWrap.classList.toggle('has-value', q.length > 0);
     let total = 0,
       shown = 0,
@@ -503,33 +520,32 @@ App.deploys = (function () {
         total++;
         visible =
           deployMatchesQuery(el.dataset.stack, el.dataset.commit, q) &&
-          (statuses.length === 0 || statuses.indexOf(el.dataset.status) !== -1);
+          statusChips(el.dataset.status).includes(answerChip);
         if (visible) shown++;
       }
       el.classList.toggle('filtered-out', !visible);
     }
-    const narrowing = q.length > 0 || statuses.length > 0;
+    const chosen = answerChip !== 'all';
+    const narrowing = q.length > 0 || chosen;
     deployFilterCount.textContent = narrowing ? shown + '/' + total : '';
-    const none = narrowing && total > 0 && shown === 0;
+    // A chosen chip can lose its last row, so it needs the note even with no rows left.
+    const none = shown === 0 && (chosen || (narrowing && total > 0));
     deployFilterEmpty.hidden = !none;
     if (none) {
-      deployFilterEmpty.innerHTML = emptyHTML(
-        'filtered',
-        filterEmptyText(deployFilter.value.trim(), statuses),
-        '',
-        'Clear filters',
-      );
+      deployFilterEmpty.innerHTML = chosen
+        ? emptyStateHTML('deploysNoMatch')
+        : emptyHTML('filtered', filterEmptyText(deployFilter.value.trim()), '', 'Clear filters');
     }
-    renderDeployStatusChips();
+    renderAnswerChips();
     detail.relayout(); // a side panel follows its row out of view
     scheduleRefold();
   }
 
   function refilterDeploys() {
-    if (deployFilterWrap.classList.contains('has-value') || deployStatusFilter.length > 0) {
+    if (deployFilterWrap.classList.contains('has-value') || answerChip !== 'all') {
       applyDeployFilter();
     } else {
-      renderDeployStatusChips();
+      renderAnswerChips();
       scheduleRefold();
     }
     App.chrome.refreshFind(); // an open dialog lists what the event brought
@@ -537,7 +553,7 @@ App.deploys = (function () {
 
   function clearDeployFilter() {
     deployFilter.value = '';
-    deployStatusFilter = []; // Esc/clear drops the chips with the query
+    answerChip = 'all'; // Esc/clear drops the chip with the query
     applyDeployFilter();
   }
 
@@ -559,7 +575,7 @@ App.deploys = (function () {
   // Find's landing: the short commit in the field, nothing else hiding the chosen row.
   function showCommit(hit) {
     deployFilter.value = hit.commit.slice(0, 7);
-    deployStatusFilter = [];
+    answerChip = 'all';
     applyDeployFilter();
     if (hit.row.classList.contains('host-hidden')) App.hosts.showAllHosts();
   }
@@ -581,10 +597,10 @@ App.deploys = (function () {
     return initialStateSettled;
   }
   function applyQueueSnapshot() {
-    Object.keys(queuedRows).forEach(function (stack) {
-      if (!S.queueByStack[stack]) removeQueuedRow(stack);
-    });
+    const gone = Object.keys(queuedRows).filter((stack) => !S.queueByStack[stack]);
+    gone.forEach(removeQueuedRow);
     refreshPendingCauses();
+    if (gone.length) refilterDeploys(); // the chip counts lose the drained rows
   }
   function init() {
     runOpen.addEventListener('click', function () {
@@ -616,23 +632,19 @@ App.deploys = (function () {
 
     applyTimeMode();
 
-    deployStatusFilterEl.addEventListener('click', function (e) {
-      const chip = e.target.closest('.status-chip');
-      if (!chip) return;
-      const s = chip.dataset.status;
-      const i = deployStatusFilter.indexOf(s);
-      if (i === -1) deployStatusFilter.push(s);
-      else deployStatusFilter.splice(i, 1);
-      applyDeployFilter();
+    answerChipsEl.addEventListener('click', function (e) {
+      const chip = e.target.closest('[data-chip]');
+      if (chip) chooseAnswerChip(chip.dataset.chip);
     });
+    answerChipsEl.addEventListener('keydown', onChipKeydown);
 
     deployFilter.addEventListener('input', applyDeployFilter);
 
     deployFilter.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      // First Esc clears query and chips together, the second leaves the field.
-      if (deployFilter.value || deployStatusFilter.length > 0) clearDeployFilter();
+      // First Esc clears query and chip together, the second leaves the field.
+      if (deployFilter.value || answerChip !== 'all') clearDeployFilter();
       else deployFilter.blur();
     });
 

@@ -305,7 +305,7 @@ overrides raw slots, and no selector outside the theme blocks addresses
 | Fill behind a state | `--*-dim` (10–14 % mix) | only failed, rolled_back, verdicts, notices; never a whole row |
 | Text in a state colour | `--accent-text --success-text --diff-add-text --queued-text`, new `--danger-text --rollback-text` (S2) | dark = raw colour, light = darkened; never a raw colour as text, not even in a badge |
 | Hairline / border | `--border` (14 %) / `--border-lit` (28 %) | deliberately below 3:1; a border is never the only affordance — a button differs from text by fill or underline |
-| Status → colour | `--st` via `[data-status]` | one map; `.badge`, `.status-chip`, `.cell-cause` read it (S3) |
+| Status → colour | `--st` via `[data-status]` | one map; `.badge`, `.cell-cause` read it (S3) |
 | Health → colour | `--hc` via `[data-health]` | one rule on a grouped selector instead of five copies (S3) |
 | Host identity | `--host-0..5` → `--host-slot` | one mix formula for row and drawer (S11) |
 
@@ -856,7 +856,8 @@ The first row that holds wins:
 | Deployed, not healthy | bad | Problems | a stack's newest deploy is this one and the stack is unhealthy now |
 | Live | ok | Live | otherwise |
 
-**Filter chips**, one choice, with counts: `All` · `Problems` · `Waiting` ·
+**Filter chips** (the deploy rows of Activity filter by status with the same
+chips, `UI_SPEC.md`, "Answer filter"), one choice, with counts: `All` · `Problems` · `Waiting` ·
 `Live` · `Self-heal` · `Removed` · `Nothing to deploy`. A chip with no entry is
 hidden unless it is `All` or the active one. A screen reader hears the count as
 "`<label>`, `<n>` entries".
@@ -1269,7 +1270,7 @@ and a named mutation test that proves the new check can go red.
 
 **S4 deviation.** The marker `/* == tokens end == */` closes the first `:root` token block, so the check sees every rule after it, including the later `-text` and light override `:root` blocks (their `.light` selectors are reported, as the concept lists them). `--shadow-1..3` hold values derived from today's shadows mixed from `--crust`; S5 applies them. `scripts/ui-tokens.allow` is optional until S12 (no exception exists yet). The docs-drift check reads the token names in this document literally, so ranges (`--sp-1` … `--sp-8`) are spelled out.
 
-**S3 deviation.** The status map also sets `--st-text` and `--st-dim` (the `-text` and `-dim` partners), so the badge, chip and cause line read the map for text and fill, not only `--st`. The map is a grouped `:is(.badge, .status-chip, …)[data-status]` rule; the health map is `:is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health]` (there is no `.health-beacon` dot with `data-health`; the beacon's dot is `.bi-dot`). The active status chip's text now uses the `-text` token (was the raw colour for failed and rolled back; identical in dark). The test file for the maps lives in `app-contrast.test.js`, already in `make ui-unit`.
+**S3 deviation.** The status map also sets `--st-text` and `--st-dim` (the `-text` and `-dim` partners), so the badge and cause line read the map for text and fill, not only `--st`. The map is a grouped `:is(.badge, …)[data-status]` rule; the health map is `:is(.health-pill, .bi-dot, .health-panel, .hp-status, .hp-phase, .hp-strip span)[data-health]` (there is no `.health-beacon` dot with `data-health`; the beacon's dot is `.bi-dot`). The test file for the maps lives in `app-contrast.test.js`, already in `make ui-unit`.
 
 **S2 deviation.** Dark `-text` equals the raw colour as specified, but that fails 4.5:1 on several dark grounds (Nord, Solarized, Gruvbox) for danger, rollback and others, as do muted on sunken in four light themes, crust on the solid danger badge and some icon colours. These predate S2 and no row item fixes them, so `app-contrast.test.js` pins them in `KNOWN_GAPS` (47 entries); the test fails if an entry stops failing, so the list only shrinks. The solid badge keeps its crust label.
 
