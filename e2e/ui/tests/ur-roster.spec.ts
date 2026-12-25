@@ -231,6 +231,17 @@ test.describe('state chips with one unhealthy stack', () => {
     await expect(chip(page, 'ok')).toBeVisible();
   }
 
+  // A poll that rewrote every row's cells would leave a measurement or a click on a detached pill.
+  test('UR45: a health poll leaves an unchanged row\u2019s health pill in place', async ({ page, skipper }) => {
+    await openStacks(page, skipper.baseURL);
+    const pill = row(page, 'api').getByTestId('health-pill');
+    await pill.evaluate((el: HTMLElement) => (el.dataset.e2eSame = '1'));
+    skipper.setStackHealth('web', [{ Service: 'web', State: 'running', Health: 'unhealthy' }]);
+    // The changed row is the proof that a poll was applied to the rows.
+    await expect(row(page, 'web')).toHaveAttribute('data-health', 'unhealthy');
+    await expect(pill).toHaveAttribute('data-e2e-same', '1');
+  });
+
   // UR8 — every chip carries its count; a chip with nothing to show is absent.
   test('UR8: chips show counts and hide empty ones', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);

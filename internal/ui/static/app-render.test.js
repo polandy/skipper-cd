@@ -2274,7 +2274,12 @@ test('tabPaneHTML is a plain pane without a tab strip', () => {
   assert.equal(r.tabPaneHTML([], null, 'dd'), '<div class="dp-pane"></div>');
 });
 
-test('stackFactsHTML gives a stack its running version, last deploy, health and hooks', () => {
+const factOf = (entry, health) => {
+  const c = { entry, health, autosyncOn: true, nowMs: 0 };
+  return h.gitRunningFact(c, stackState(c, { clock: () => '12:00', ago: () => '' }));
+};
+
+test('stackFactsHTML gives a stack Git and running, its health and its last deploy', () => {
   const now = Date.parse('2026-08-05T12:00:00Z');
   const entry = {
     name: 'web',
@@ -2286,7 +2291,6 @@ test('stackFactsHTML gives a stack its running version, last deploy, health and 
       { status: 'rolled_back', at: '2026-08-05T10:00:00Z' },
     ],
     last_incident: { status: 'rolled_back', at: '2026-08-05T10:00:00Z' },
-    hooks: { pre_deploy: ['a'], post_deploy: [] },
   };
   const health = {
     services: [
@@ -2294,22 +2298,199 @@ test('stackFactsHTML gives a stack its running version, last deploy, health and 
       { name: 'db', state: 'running', health: 'unhealthy', image: 'postgres:16' },
     ],
   };
-  const html = r.stackFactsHTML(entry, health, null, { repoBase: '', nowMs: now });
-  const labels = [...html.matchAll(/<div class="eyebrow">([^<]*)</g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['Running', 'Last deploy', 'Health', 'Hooks']);
-  assert.match(html, /1h ago · /);
+  const fact = factOf(entry, health);
+  const html = r.stackFactsHTML(entry, health, fact, { repoBase: '', nowMs: now });
+  const labels = [...html.matchAll(/<(?:div|span) class="eyebrow">([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual(labels, ['Git and running', 'Health', 'Last deploy']);
+  assert.ok(html.includes(r.gitRunningFactHTML(fact, { diff: false })));
+  assert.doesNotMatch(html, /git-running-diff/);
+  assert.match(html, /data-status="success"[\s\S]*1h ago · /);
   assert.match(html, /data-testid="outcome-strip"/);
   assert.match(html, /data-testid="last-incident"/);
   assert.match(html, /1 of 2 healthy/);
-  assert.match(html, /1 pre · 0 post/);
 });
 
 test('stackFactsHTML says what is missing instead of leaving a fact blank', () => {
-  const html = r.stackFactsHTML({ name: 'web' }, null, null, { repoBase: '', nowMs: 0 });
-  assert.match(html, /Running<\/div><div class="dp-fv">—</);
+  const entry = { name: 'web' };
+  const html = r.stackFactsHTML(entry, null, factOf(entry, null), { repoBase: '', nowMs: 0 });
+  assert.match(html, /Health<\/div><div class="dp-fv">not known</);
   assert.match(html, /Last deploy<\/div><div class="dp-fv">never</);
-  assert.match(html, /Health<\/div><div class="dp-fv">—</);
-  assert.match(html, /Hooks<\/div><div class="dp-fv">none</);
+});
+
+test('stackFactsHTML says a stopped stack has no containers, not that its health is unknown', () => {
+  const entry = { name: 'web' };
+  const health = { status: 'stopped', services: [] };
+  const html = r.stackFactsHTML(entry, health, factOf(entry, health), { repoBase: '', nowMs: 0 });
+  assert.match(html, /Health<\/div><div class="dp-fv">no containers</);
+});
+
+test('stackFactsHTML counts a resting on-demand service as healthy', () => {
+  const entry = { name: 'web' };
+  const health = {
+    services: [
+      { name: 'a', state: 'running', health: 'healthy' },
+      { name: 'b', state: 'exited', on_demand: true },
+    ],
+  };
+  const html = r.stackFactsHTML(entry, health, factOf(entry, health), { repoBase: '', nowMs: 0 });
+  assert.match(html, /2 of 2 healthy</);
+});
+
+describe('stackVerdictHTML', () => {
+  const fmt = { clock: () => '12:00', ago: () => '2 h ago' };
+  const base = { name: 'web', last_status: 'success' };
+  const up = { status: 'healthy', services: [{ name: 'app', status: 'healthy' }] };
+  const down = { status: 'unhealthy', services: [{ name: 'app', status: 'unhealthy' }] };
+  const render = (entry, c, extra) => {
+    const input = { entry, health: up, autosyncOn: true, nowMs: 0, ...c };
+    const state = stackState(input, fmt);
+    const story = stackStory(input, state, fmt);
+    return r.stackVerdictHTML({
+      stack: entry.name,
+      state,
+      story,
+      pending: input.pending,
+      peer: false,
+      lost: null,
+      ...extra,
+    });
+  };
+  const headings = (html) => [...html.matchAll(/<div class="eyebrow">([^<]*)</g)].map((m) => m[1]);
+  const buttons = (html) => [...html.matchAll(/<span class="btn-lbl">([^<]*)</g)].map((m) => m[1]);
+  const held = { status: 'rolled_back', commit: 'a'.repeat(40) };
+
+  test('a healthy stack is one sentence without headings or button', () => {
+    const html = render(base);
+    assert.match(
+      html,
+      /class="dp-verdict" data-testid="stack-verdict" data-state="healthy" data-tone="ok"/,
+    );
+    assert.match(html, /<div class="dp-v" data-tone="ok">/);
+    assert.match(html, /data-testid="stack-state">healthy</);
+    assert.match(html, /Healthy\. It runs what Git asks for\./);
+    assert.deepEqual(headings(html), []);
+    assert.deepEqual(buttons(html), []);
+  });
+
+  test('an unhealthy stack has the three headings and Open the logs', () => {
+    const html = render(base, { health: down });
+    assert.deepEqual(headings(html), ['What happened', 'What it costs', 'What to do']);
+    assert.deepEqual(buttons(html), ['Open the logs']);
+    assert.match(html, /data-action="verdict-logs" data-clog-stack="web" data-clog-service=""/);
+    assert.match(html, /data-testid="verdict-logs"/);
+  });
+
+  test('a held stack offers Retry once… with its message line', () => {
+    const html = render({ ...base, last_status: 'rolled_back', held });
+    assert.deepEqual(buttons(html), ['Retry once…']);
+    assert.match(
+      html,
+      /data-action="verdict-retry" data-testid="retry-btn" data-retry-stack="web"/,
+    );
+    assert.match(html, /data-testid="retry-msg"/);
+  });
+
+  test('a paused stack offers Resume, with an ellipsis when a change waits', () => {
+    const idle = render(base, { autosyncOn: false });
+    assert.deepEqual(buttons(idle), ['Resume']);
+    assert.match(
+      idle,
+      /data-action="verdict-resume" data-stack="web" data-testid="verdict-resume"/,
+    );
+    const waiting = render(base, { autosyncOn: false, pending: { since: '1970-01-01T00:00:00Z' } });
+    assert.deepEqual(buttons(waiting), ['Resume…']);
+    assert.doesNotMatch(idle, /retry-msg/);
+  });
+
+  test('a cost without a todo leaves that heading out', () => {
+    const html = render({ ...base, last_status: 'failed' });
+    assert.deepEqual(headings(html), ['What happened', 'What it costs', 'What to do']);
+    const partial = r.stackVerdictHTML({
+      stack: 'web',
+      state: { word: 'update failed', tone: 'bad' },
+      story: { sentence: 'S', cost: 'C', todo: '', action: '' },
+      peer: false,
+      lost: null,
+    });
+    assert.deepEqual(headings(partial), ['What happened', 'What it costs']);
+  });
+
+  test('a difference offers no button in this view', () => {
+    const entry = { ...base, deviation: { items: [{ service: 'app', kind: 'image' }] } };
+    assert.deepEqual(buttons(render(entry)), []);
+  });
+
+  test('a peer stack shows no button', () => {
+    for (const html of [
+      render(base, { health: down }, { peer: true }),
+      render({ ...base, last_status: 'rolled_back', held }, {}, { peer: true }),
+    ]) {
+      assert.deepEqual(headings(html).slice(0, 1), ['What happened']);
+      assert.deepEqual(buttons(html), []);
+      assert.doesNotMatch(html, /retry-msg/);
+    }
+  });
+
+  test('a lost host says so above the verdict, with the time when it is known', () => {
+    const seen = new Date(2026, 7, 5, 9, 7).getTime();
+    const html = render(
+      base,
+      { hostLost: true },
+      { peer: true, lost: { host: 'host-b', seenMs: seen } },
+    );
+    assert.match(
+      html,
+      /data-testid="stack-lost"[\s\S]*host-b is not reachable\. This is what it reported last, at 09:07\. It may have changed since\.[\s\S]*data-testid="stack-verdict"/,
+    );
+    const never = render(
+      base,
+      { hostLost: true },
+      { peer: true, lost: { host: 'host-b', seenMs: NaN } },
+    );
+    assert.match(
+      never,
+      /host-b is not reachable\. This is what it reported last\. It may have changed since\./,
+    );
+  });
+
+  test('text from the repo and a peer is escaped', () => {
+    const html = r.stackVerdictHTML({
+      stack: '"><i>',
+      state: { word: '<w>', tone: 'bad' },
+      story: { sentence: '<s>', cost: '<c>', todo: '<t>', action: 'logs' },
+      peer: false,
+      lost: { host: '<h>', seenMs: NaN },
+    });
+    assert.doesNotMatch(html, /<i>|<w>|<s>|<c>|<t>|<h>/);
+  });
+
+  test('every state word renders without an empty heading', () => {
+    const held = (extra) => ({ ...base, held: { status: 'failed', ...extra } });
+    const cases = [
+      [base, { hostLost: true }],
+      [{ ...base, disabled: true }],
+      [base, { deploying: true }],
+      [base, { upcoming: true }],
+      [{ ...base, held: { status: 'rolled_back' } }],
+      [held()],
+      [held({ retry_at: '2026-08-10T12:10:00Z', attempts: 1 })],
+      [base, { health: down }],
+      [{ name: 'web' }, { health: undefined }],
+      [base, { health: { status: 'stopped', services: [] } }],
+      [base, { autosyncOn: false }],
+      [base, { health: { status: 'starting', services: [] } }],
+      [base],
+      [base, { health: undefined }],
+    ];
+    const words = new Set();
+    for (const [entry, c] of cases) {
+      const html = render(entry, c);
+      words.add(/data-state="([^"]*)"/.exec(html)[1]);
+      assert.doesNotMatch(html, /class="eyebrow">[^<]*<\/div><div class="dp-v-text"><\/div>/);
+      assert.match(html, /<div class="dp-v-text">[^<]+<\/div>/);
+    }
+    assert.deepEqual([...words].sort(), [...h.STATE_WORDS].sort());
+  });
 });
 
 const DEPLOY_NOW = Date.parse('2026-11-17T12:00:00Z');

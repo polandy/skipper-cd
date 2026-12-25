@@ -2453,6 +2453,17 @@
   .dp-v[data-tone="ok"]       { background: var(--success-dim); }
   .dp-v[data-tone="ok"]       .dp-v-ico { color: var(--success-text); }
   .dp-v[data-tone="muted"]    { background: color-mix(in srgb, var(--bg-raised) 50%, transparent); color: var(--text-secondary); }
+  /* The stack page's verdict takes stackState's tones and stacks badge, parts and action. */
+  [data-testid="stack-verdict"] .dp-v { flex-direction: column; }
+  .dp-v[data-tone="bad"] { background: var(--danger-dim); }
+  .dp-v[data-tone="accent"], .dp-v[data-tone="off"] { background: color-mix(in srgb, var(--bg-raised) 50%, transparent); }
+  [data-testid="stack-verdict"] .dp-v > .btn { align-self: flex-start; }
+  [data-testid="stack-verdict"] .dp-v-body { flex: none; width: 100%; display: grid; gap: var(--sp-3); }
+  .dp-v-part .eyebrow { margin-bottom: var(--sp-1); }
+  [data-testid="stack-verdict"] .dp-v-text { overflow-wrap: anywhere; }
+  .detail-panel > .notice[data-testid="stack-lost"] { margin: 0 var(--sp-7) var(--sp-3); }
+  /* A fixed floor per fact, so a changing value moves nothing. */
+  .dp-facts[data-layout="stack"] .dp-fact { min-height: calc(var(--sp-8) * 4); }
 
   .dp-facts {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-1);
@@ -2655,7 +2666,6 @@
     }
     /* The list's open row is the binding; an accent bar would repeat it. */
     .detail-side .detail-panel { box-shadow: none; }
-    .detail-side :is(.dp-verdict, .dp-pane) .btn[data-action] .btn-lbl { display: none; }
     .dp-head .btn[data-action="back"] { display: none; }
   }
   .detail-side .dp-head {
@@ -2680,6 +2690,7 @@
     .detail-side .detail-panel { box-shadow: none; animation: none; min-height: 100%; outline: none; }
     .detail-side .dp-head { padding-top: calc(var(--sp-5) + var(--safe-top)); }
     .dp-head .btn[data-action="close"] { display: none; }
+    .detail-side .detail-panel > .notice[data-testid="stack-lost"] { margin-top: var(--sp-5); }
     body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open),
     body.view-stacks:has(#stacks-view .side-open) { overflow: hidden; }
     /* The page sits in main, whose stacking context is below the header's. */
@@ -2758,7 +2769,7 @@
     .event-row .cell-time { font-size: var(--fs-xs); }
     .event-row .cell-duration, .event-row .cell-sha { display: none; }
 
-    /* Facts go two to a row and panel actions below the head drop their labels (title / aria-label remain). */
+    /* Facts go two to a row. */
     .dp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dp-head { padding-left: var(--sp-5); padding-right: var(--sp-5); }
     .dp-title { flex-basis: 100%; flex-wrap: wrap; row-gap: var(--sp-2); }
@@ -2766,8 +2777,7 @@
     .detail-panel > .notice[data-place="peer"] { margin-left: var(--sp-5); margin-right: var(--sp-5); }
     .dp-meta { flex-basis: 100%; }
     .dp-verdict, .dp-facts, .dp-tabs { margin-left: var(--sp-5); margin-right: var(--sp-5); }
-    .btn[data-action] .btn-lbl { display: none; }
-    .dp-head .btn[data-action] .btn-lbl { display: inline; }
+    .detail-panel > .notice[data-testid="stack-lost"] { margin-left: var(--sp-5); margin-right: var(--sp-5); }
 
     /* Containers panel: the version chip can't ellipsize (a half-shown tag is worse than none), so it moves to a second line under its service. */
     .health-panel.has-versions .hp-svc {

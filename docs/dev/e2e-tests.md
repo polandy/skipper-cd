@@ -1428,6 +1428,8 @@ e2e — and reads as a state word like the disabled row.
 - **UR39 — Phone list.** At 390 px there is no header; the state word stands
   right of the name on line one, health and time on line two, no badge and no
   commit.
+- **UR45 — Unchanged cells stay.** A health poll that changes `web` leaves
+  `api`'s health pill the same element.
 - **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
   long image tag leave nothing scrolling sideways or past the viewport.
 - **UR41 — Update in a word.** The registry stub's newer tag reads `minor 1.5.0`
@@ -2610,11 +2612,11 @@ peer cases take their own. Behaviour-only (no snapshot).
 
 - **UBC1 — The default tab answers the state.** A healthy stack opens on
   Containers (`aria-selected`, `health-panel`), a parked one on Triggers
-  (`watched-panel`, the `parked` verdict). Verified to fail with
+  (`watched-panel`, the verdict `data-state=parked`). Verified to fail with
   `stackDefaultTab` returning History for a healthy stack.
 - **UBC2 — A held stack opens on History.** After a rollback holds `web`
   (`STUB_DOCKER_FAIL_NTH_UP: '2'`), its panel opens on History with the
-  `audit-panel`, and the `held` verdict line (tone `rollback`) carries
+  `audit-panel`, and the verdict (`rolled back`, tone `warn`) carries
   `Retry once…`.
 - **UBC3 — One order for the head.** `web`'s actions read Open app · Pause ·
   Logs · Hooks (`1+1`) · Show in Deploys · Close, in DOM order, once the
@@ -2626,17 +2628,17 @@ peer cases take their own. Behaviour-only (no snapshot).
   no tab selected); a second click hands back the tab it came from, and
   choosing a tab while the pane is open leaves it.
 - **UBC5 — Tabs, verdict and facts.** A healthy `api` reads the `ok` verdict
-  (`Its service is healthy.`) and the facts `Running · Last deploy · Health ·
-  Hooks` with `1 of 1 healthy`. History and Triggers each replace the one pane.
+  (`Healthy. It runs what Git asks for.`) and the facts `Git and running ·
+  Health · Last deploy` with `1 of 1 healthy`. History and Triggers each replace
+  the one pane.
 - **UBC6 — Close, and one at a time.** Opening a second row replaces the open
   panel (one `detail-panel`); `detail-close` removes it and the row's
   `audit-open`.
-- **UBC7 — Phone.** At 448 px the four facts sit in two columns of two
-  (asserted by bounding box: equal tops per pair, aligned left edges), the head
-  actions keep their words, and every action and fact stays inside the
-  viewport.
+- **UBC7 — Phone.** At 448 px Git and running spans the row and Health and
+  Last deploy share the next one (bounding boxes), the head actions keep their
+  words, and every action and fact stays inside the viewport.
 - **UBC8 — A peer's panel is read-only.** A held peer stack's
-  `detail-panel.peer-panel` shows the `held` verdict (the positive signal) with
+  `detail-panel.peer-panel` shows the `rolled back` verdict (the positive signal) with
   no `retry-btn` and no `jump-btn`, and keeps its close button.
 - **UBC9 — The ARIA tabs pattern.** Each tab names the pane it controls
   (`aria-controls`) and the pane is labelled by the selected tab
@@ -2675,39 +2677,62 @@ peer cases take their own. Behaviour-only (no snapshot).
   the top inset and left of the right one, and full-screen logs pad by all
   four. At 1280×900 the side column sticks below the top inset, ends above the
   bottom one and stays left of the right one.
-- **UBC17 — A page with Back.** At 1000 px a tapped row opens a page covering
+- **UBC17 — Healthy.** An `api` with seeded health says `Healthy. It runs what
+  Git asks for.`, without headings or button.
+- **UBC18 — Unhealthy.** Three headings and one button; **Open the logs** opens
+  the `clog-panel`. No sideways scroll at 360×800, 390×844 and 1194×834 (tab
+  strips and tab panes scroll on their own).
+- **UBC19 — Held.** The one button is `Retry once…` and Git and running says
+  `waiting`; the same no-sideways-scroll check.
+- **UBC20 — Three facts at 390 px.** Git and running is as wide as the facts
+  grid.
+- **UBC21 — One box.** Git and running has the same width and height for a
+  healthy, a paused and a held stack.
+- **UBC22 — Resume.** With health polling off, pausing `web` turns the open
+  panel `paused`; **Resume** in the verdict resumes it without a dialog.
+- **UBC23 — Resume with a change.** **Resume…** opens the confirm dialog;
+  confirming deploys the waiting change.
+- **UBC24 — Lost host.** A dropped peer's open panel gains the `stack-lost`
+  notice with the time of its last answer.
+- **UBC25 — Upcoming.** With `api` open and `web`'s `up` held, a run over both
+  turns the panel `waiting` (`Next in the deploy that is running now.`).
+- **UBC26 — Log stays open.** With the log opened from the head, **Open the
+  logs** leaves it open.
+- **UBC27 — Focus.** A health change that rewrites the verdict keeps the focus
+  on **Open the logs**.
+- **UBC28 — A page with Back.** At 1000 px a tapped row opens a page covering
   the viewport and the header, which takes the focus; it has **Back** (at least
   44 px high) and no Close. Back closes it, focuses the row's toggle and leaves
   the URL without a hash.
-- **UBC25 — Resume asks.** With a change waiting for `web`, Resume opens the
+- **UBC36 — Resume asks.** With a change waiting for `web`, Resume opens the
   `Resume web?` dialog; Cancel leaves it paused with the focus back on the
   button, confirming resumes it.
-- **UBC26 — Jump leaves no entry.** At 390 px **Show in Deploys** closes the
+- **UBC37 — Jump leaves no entry.** At 390 px **Show in Deploys** closes the
   stack page with its history entry; **Show in Stacks** from a deploy page opens
   a stack page that one browser Back closes.
-- **UBC27 — Modal page.** At 390 px the column is an `aria-modal` dialog and
+- **UBC38 — Modal page.** At 390 px the column is an `aria-modal` dialog and
   Shift+Tab and Tab stay in it; at 1280 px it is neither.
-- **UBC28 — The log stays.** An open container log stays through Pause and
+- **UBC39 — The log stays.** An open container log stays through Pause and
   through a queue change that re-renders the panel.
-- **UBC29 — Resume keeps its focus.** The head re-renders while the `Resume
+- **UBC40 — Resume keeps its focus.** The head re-renders while the `Resume
   web?` dialog is open; Cancel focuses the new button.
-- **UBC30 — Focus across a rebuild.** A `stacks` snapshot rebuilds the list and
+- **UBC41 — Focus across a rebuild.** A `stacks` snapshot rebuilds the list and
   the panel; the focus stays on Pause.
-- **UBC18 — Beside the list.** At 1440 px the panel sits right of the row with
+- **UBC29 — Beside the list.** At 1440 px the panel sits right of the row with
   **Close** and no Back; editing the hash in place still swaps the open stack.
-- **UBC19 — Pause in the head.** Pause shows the paused toast with Undo; the
+- **UBC30 — Pause in the head.** Pause shows the paused toast with Undo; the
   button reads Resume, keeps its width and the focus; Undo turns it back.
-- **UBC20 — Several addresses.** **Open app** opens a list headed `This stack
+- **UBC31 — Several addresses.** **Open app** opens a list headed `This stack
   answers under more than one address.` with one new-tab link per address.
-- **UBC21 — Browser Back.** At 390 px `goBack()` closes the page, the Stacks
+- **UBC32 — Browser Back.** At 390 px `goBack()` closes the page, the Stacks
   list shows and the URL is the app without a hash; `goForward()` reopens it and
   Escape closes it again.
-- **UBC22 — Back after a deep link.** At 390 px `#stacks/web` opens with no
+- **UBC33 — Back after a deep link.** At 390 px `#stacks/web` opens with no
   history state; Back closes the page, shows the list and clears the hash.
-- **UBC23 — 320 px.** With the address list open, neither the page nor the
+- **UBC34 — 320 px.** With the address list open, neither the page nor the
   panel scrolls sideways and no part of the head reaches past the viewport;
   Escape closes it.
-- **UBC24 — A peer's notice.** A peer's page reads `Seen through host-a. …`
+- **UBC35 — A peer's notice.** A peer's page reads `Seen through host-a. …`
   with a new-tab `Open host-b` link and has no Pause.
 
 ### 4.64 UI — Maske BK: the Now view
@@ -3389,6 +3414,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR42** | the list beside an open detail has two lines and no header | `ur-roster.spec.ts` |
 | **UR43** | badge, absolute time and commit are uncut at 1000 px | `ur-roster.spec.ts` |
 | **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
+| **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Stacks -> Deploys jump lands on the newest row, not an older one | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3589,7 +3615,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC4** | Logs opens the log panel; Hooks toggles the hooks pane | `ubc-stack-detail.spec.ts` |
 | **UBC5** | the tabs switch the pane; verdict and facts read the stack | `ubc-stack-detail.spec.ts` |
 | **UBC6** | the close button closes; one panel at a time | `ubc-stack-detail.spec.ts` |
-| **UBC7** | the facts sit in two columns and the actions keep their words | `ubc-stack-detail.spec.ts` |
+| **UBC7** | the facts sit under Git and running and the actions drop their labels | `ubc-stack-detail.spec.ts` |
+| **UBC7** | the facts sit under Git and running and the actions keep their words | `ubc-stack-detail.spec.ts` |
 | **UBC8** | a peer panel shows the hold without retry or jump | `ubc-stack-detail.spec.ts` |
 | **UBC9** | the arrow keys switch tabs and the pane names its tab | `ubc-stack-detail.spec.ts` |
 | **UBC10** | the Hooks pane is named and the strip stays reachable | `ubc-stack-detail.spec.ts` |
@@ -3599,20 +3626,31 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC14** | a peer link opens once the peer row arrives | `ubc-stack-detail.spec.ts` |
 | **UBC15** | header and sheet keep clear of the safe areas | `ubc-stack-detail.spec.ts` |
 | **UBC16** | every surface keeps clear of the left, right, top and bottom insets | `ubc-stack-detail.spec.ts` |
-| **UBC17** | at 1000 px a stack opens as a full page with Back | `ubc-stack-detail.spec.ts` |
-| **UBC18** | at 1440 px it opens beside the list with Close | `ubc-stack-detail.spec.ts` |
-| **UBC19** | Pause in the head pauses the stack and offers Undo | `ubc-stack-detail.spec.ts` |
-| **UBC20** | Open app lists several addresses | `ubc-stack-detail.spec.ts` |
-| **UBC21** | browser Back closes the page | `ubc-stack-detail.spec.ts` |
-| **UBC22** | Back after a deep link shows the list | `ubc-stack-detail.spec.ts` |
-| **UBC23** | at 320 px the head fits and Back is reachable | `ubc-stack-detail.spec.ts` |
-| **UBC24** | a peer’s stack shows the notice and no Pause | `ubc-stack-detail.spec.ts` |
-| **UBC25** | Resume in the head asks when a change waits | `ubc-stack-detail.spec.ts` |
-| **UBC26** | Show in the other view leaves no history entry behind | `ubc-stack-detail.spec.ts` |
-| **UBC27** | the page is modal and Tab stays in it | `ubc-stack-detail.spec.ts` |
-| **UBC28** | an open log stays through Pause and a queue change | `ubc-stack-detail.spec.ts` |
-| **UBC29** | Cancel returns to Resume after the head re-rendered | `ubc-stack-detail.spec.ts` |
-| **UBC30** | a list rebuild keeps the focus on the head action | `ubc-stack-detail.spec.ts` |
+| **UBC17** | a healthy stack says Healthy. It runs what Git asks for. | `ubc-stack-detail.spec.ts` |
+| **UBC18** | an unhealthy stack shows the three headings and Open the logs opens its log | `ubc-stack-detail.spec.ts` |
+| **UBC19** | a held stack offers Retry once… and Git and running says waiting | `ubc-stack-detail.spec.ts` |
+| **UBC20** | the facts are three and Git and running spans the row at 390 px | `ubc-stack-detail.spec.ts` |
+| **UBC21** | Git and running has the same box for a healthy, a held and a paused stack | `ubc-stack-detail.spec.ts` |
+| **UBC22** | Resume in the verdict resumes a paused stack with nothing waiting | `ubc-stack-detail.spec.ts` |
+| **UBC23** | Resume… asks first when a change waits, then deploys it | `ubc-stack-detail.spec.ts` |
+| **UBC24** | a peer panel says since when its host has not been reachable | `ubc-stack-detail.spec.ts` |
+| **UBC25** | the open panel follows the upcoming list of a running deploy | `ubc-stack-detail.spec.ts` |
+| **UBC26** | Open the logs keeps a log open that the head already opened | `ubc-stack-detail.spec.ts` |
+| **UBC27** | the focus stays on the verdict’s button when the panel is rebuilt | `ubc-stack-detail.spec.ts` |
+| **UBC28** | at 1000 px a stack opens as a full page with Back | `ubc-stack-detail.spec.ts` |
+| **UBC29** | at 1440 px it opens beside the list with Close | `ubc-stack-detail.spec.ts` |
+| **UBC30** | Pause in the head pauses the stack and offers Undo | `ubc-stack-detail.spec.ts` |
+| **UBC31** | Open app lists several addresses | `ubc-stack-detail.spec.ts` |
+| **UBC32** | browser Back closes the page | `ubc-stack-detail.spec.ts` |
+| **UBC33** | Back after a deep link shows the list | `ubc-stack-detail.spec.ts` |
+| **UBC34** | at 320 px the head fits and Back is reachable | `ubc-stack-detail.spec.ts` |
+| **UBC35** | a peer’s stack shows the notice and no Pause | `ubc-stack-detail.spec.ts` |
+| **UBC36** | Resume in the head asks when a change waits | `ubc-stack-detail.spec.ts` |
+| **UBC37** | Show in the other view leaves no history entry behind | `ubc-stack-detail.spec.ts` |
+| **UBC38** | the page is modal and Tab stays in it | `ubc-stack-detail.spec.ts` |
+| **UBC39** | an open log stays through Pause and a queue change | `ubc-stack-detail.spec.ts` |
+| **UBC40** | Cancel returns to Resume after the head re-rendered | `ubc-stack-detail.spec.ts` |
+| **UBC41** | a list rebuild keeps the focus on the head action | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
