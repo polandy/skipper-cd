@@ -1679,7 +1679,8 @@ snapshot shifts).
   `host-b` `postgres` roster row.
 - **UX8 — Peer alarm under a host filter.** The own host also has an unhealthy
   `postgres`. Filtering to one host keeps the count of `2`; a tap on the hidden
-  host's Now entry flashes that host's roster row and shows all hosts again.
+  host's Now entry flashes that host's roster row and shows all hosts again, in
+  both directions.
 - **UX9 — A peer jump keeps the filter.** Filtered to `host-b`, with own stacks
   of the same names, the `jump-btn` of a `host-b` deploy detail flashes the
   `host-b` roster row, and the own row stays hidden.

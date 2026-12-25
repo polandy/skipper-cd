@@ -26,8 +26,6 @@ window.App = {
     // {stacks, checked_at} (ADR-0054), or null while the check is disabled or has not run.
     updatesSnap: null,
 
-    // Bad audit records of the last 24h; the badge re-filters on the time tick so the count ages out.
-
     // Forge browse URL or ''; local set only, a peer's SHAs use that peer's own (may be another forge).
     repoWebURL: '',
 

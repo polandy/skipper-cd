@@ -243,6 +243,14 @@ test.describe('own stacks sharing the peer names', () => {
     await expect(rosterRow(page, 'host-b', 'postgres')).toHaveClass(/jump-target/);
     await expect(rosterRow(page, 'host-b', 'postgres')).toBeVisible();
     await expect(rosterRow(page, 'host-a', 'postgres')).toBeVisible();
+
+    await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
+    await onlyHost(page, 'host-b', 'postgres');
+    await expect(deployRow(page, 'host-a', 'postgres')).toBeHidden();
+    await nowBtn(page).click();
+    await nowEntry(page, 'host-a').click();
+    await expect(rosterRow(page, 'host-a', 'postgres')).toHaveClass(/jump-target/);
+    await expect(rosterRow(page, 'host-a', 'postgres')).toBeVisible();
   });
 
   // UX9 — Show in Stacks on a peer's deploy detail stays on that host and leave a filter showing it alone.
