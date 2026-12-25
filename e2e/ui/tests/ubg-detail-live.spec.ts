@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 import { openStackDetail } from '../fixtures/stack-detail';
 
-// Maske BG: an open detail follows the live state (UBG1-UBG4). See docs/dev/e2e-tests.md
+// Maske BG: an open detail follows the live state (UBG1-UBG6). See docs/dev/e2e-tests.md
 // §4.60 and internal/ui/UI_SPEC.md "Expandable panels".
 // The health poller runs every second over the stub's scripted state (skipper.setStackHealth); a second stack's roster row proves a snapshot landed before the panel opened.
 
@@ -76,6 +76,20 @@ test.describe('Maske BG: an open detail follows the live state', () => {
     await expect(log).toBeVisible();
     await expect(panel(page, 'web').locator('[data-testid="clog-panel"]')).toHaveCount(1);
   });
+
+  // UBG5 — a re-render leaves the focus on the page panel, not on its selected tab.
+  test('UBG5: a live re-render keeps the focused page panel focused', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, 'web');
+    const hp = panel(page, 'web').locator('[data-testid="health-panel"]');
+    await expect(hp).toHaveAttribute('data-health', 'healthy');
+    await expect(panel(page, 'web')).toBeFocused();
+
+    skipper.setStackHealth('web', degraded);
+    await expect(hp).toHaveAttribute('data-health', 'unhealthy');
+    await expect(panel(page, 'web')).toBeFocused();
+  });
 });
 
 // UBG2 seeds web with no containers, so polls report none until the test scripts one.
@@ -101,5 +115,20 @@ test.describe('Maske BG: the deploy detail follows the live state', () => {
     skipper.setStackHealth('web', healthy);
     await expect(logs).toBeVisible();
     await expect(panel(page, 'web')).toHaveAttribute('data-e2e-mark', '1');
+  });
+
+  // UBG6 — the same for the deploy detail's page.
+  test('UBG6: a live re-render keeps the focused deploy page focused', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(rosterRow(page, 'api')).toHaveAttribute('data-health', 'healthy');
+    await page.locator('[data-testid="deploy-row"][data-stack="web"] .stack-name').first().click();
+    const logs = panel(page, 'web').locator('.dp-head [data-testid="clog-btn"]');
+    await expect(panel(page, 'web')).toBeFocused();
+    await expect(logs).toHaveCount(0);
+
+    skipper.setStackHealth('web', healthy);
+    await expect(logs).toBeVisible();
+    await expect(panel(page, 'web')).toBeFocused();
   });
 });

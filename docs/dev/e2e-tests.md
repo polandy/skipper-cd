@@ -1463,6 +1463,8 @@ e2e — and reads as a state word like the disabled row.
 - **UR46 — Refocused state chip.** With a chip focused and the page scrolled
   down, a health poll rewrites the counts; the scroll position and the focus
   stay.
+- **UR49 — Unchanged version stays.** A health poll that changes `web` leaves
+  `api`'s version chip in place; a new version still replaces it.
 - **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
   long image tag leave nothing scrolling sideways or past the viewport.
 - **UR41 — Update in a word.** The registry stub's newer tag reads `minor 1.5.0`
@@ -3110,6 +3112,10 @@ snapshot).
   re-render a health change triggers.
 - **UBG4 — Container log.** A service's log opened from the Containers tab
   is still open, once, inside the panel after a health change re-renders it.
+- **UBG5 — Page focus, Stacks.** At 390x844 the focused stack page keeps the
+  focus itself across the re-render a health change triggers; it does not move
+  to the selected tab.
+- **UBG6 — Page focus, Deploys.** The same for the deploy detail's page.
 
 ### 4.61 UI — Maske BH: a reopened stream does not repeat deploy rows
 
@@ -3588,6 +3594,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR46** | a health poll leaves the scroll position with a state chip focused | `ur-roster.spec.ts` |
 | **UR47** | the chip Changed on host shows the stacks that differ and its count | `ur-roster.spec.ts` |
 | **UR48** | the chip is hidden when no stack differs | `ur-roster.spec.ts` |
+| **UR49** | a health poll leaves an unchanged version chip in place | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Now -> Activity lands on the newest row and clears a leftover filter | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3878,6 +3885,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBG2** | the open deploy detail picks up a health change | `ubg-detail-live.spec.ts` |
 | **UBG3** | a live re-render keeps the focused tab focused | `ubg-detail-live.spec.ts` |
 | **UBG4** | a live re-render keeps the open container log | `ubg-detail-live.spec.ts` |
+| **UBG5** | a live re-render keeps the focused page panel focused | `ubg-detail-live.spec.ts` |
+| **UBG6** | a live re-render keeps the focused deploy page focused | `ubg-detail-live.spec.ts` |
 | **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
 | **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 | **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
