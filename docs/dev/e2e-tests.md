@@ -2195,13 +2195,18 @@ driven purely by its own retry — the path under test. Flipping the stub back t
 - **UAP10 — Both lines.** Offline during a held deploy, on every view at
   320×640, 360×800, 390×844 and 1194×834: banner above the line, nothing past the
   viewport, no sideways scroll, and `main`'s bottom padding holds both lines.
-- **UAP11 / UAP12 — Toast over a surface** at 375×667: over the autosync drawer
-  and over More, no sampled point of the toast is covered. The clock is paused,
-  so the toast cannot expire.
-- **UAP13 / UAP14 — Toast over the phone sheet** in Stacks and Activity: the
-  same for the offline answer to **Retry once**.
-- **UAP15–UAP17, UAP19 — Lost behind a dialog.** Retry, Pause all, Resume all
-  and a stack resume, confirmed after the stream dropped: the toast, and no POST.
+- **UAP11 — Toast over a drawer** at 375×667: with the autosync drawer open, no
+  sampled point of the offline toast is covered and the offline line is out of
+  sight until the toast goes. The clock is paused, so the toast cannot expire.
+- **UAP12 — Toast over More.** The same hit test with the More sheet open.
+- **UAP13 — Toast over the phone sheet** in Stacks: the offline answer to
+  **Retry once** is not covered.
+- **UAP14 — The same in Activity**, over the deploy detail sheet.
+- **UAP15 — Retry lost behind the dialog.** Confirmed after the stream dropped:
+  the toast, and no POST.
+- **UAP16 — Pause all** confirmed offline: the toast, and no POST.
+- **UAP17 — Resume all** confirmed offline: the toast, and no POST.
+- **UAP19 — Stack resume** confirmed offline: the toast, and no POST.
 - **UAP18 — Waiting change offline.** Switching its stack on opens no dialog.
 
 Each case awaits the notice or the table itself, never a wall-clock delay: the
