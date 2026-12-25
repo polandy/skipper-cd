@@ -114,7 +114,7 @@ func withoutReading(rec Record) Record {
 		out.Stop = ""
 	}
 	for i := range out.Releases {
-		out.Releases[i].Read = false
+		out.Releases[i].Read, out.Releases[i].Unseen = false, false
 	}
 	return out
 }

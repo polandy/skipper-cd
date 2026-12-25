@@ -148,6 +148,20 @@ func touches(fact, quote string, names []string) string {
 	return ""
 }
 
+// requiredStop is the highest version between running and target that a first step's quote names.
+func requiredStop(steps []Step, running, target string) string {
+	stop := ""
+	for _, s := range steps {
+		if s.When != WhenFirst {
+			continue
+		}
+		if _, named := versionsIn(s.Quote, running, target); compareVersions(versionOf(named), versionOf(stop)) > 0 {
+			stop = named
+		}
+	}
+	return stop
+}
+
 // versionsIn returns the highest version in quote and the highest one between running and target; "" for none.
 func versionsIn(quote, running, target string) (highest, stop string) {
 	from, to := versionOf(running), versionOf(target)

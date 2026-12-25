@@ -71,7 +71,8 @@ type ReleaseRef struct {
 	Names    []string `json:"names,omitempty" yaml:"names,omitempty"`
 	LinkOnly bool     `json:"link_only,omitempty" yaml:"link_only,omitempty"`
 	Cut      bool     `json:"cut,omitempty" yaml:"cut,omitempty"`
-	Read     bool     `json:"read,omitempty" yaml:"read,omitempty"` // set by the model stage
+	Read     bool     `json:"read,omitempty" yaml:"read,omitempty"`     // set by the model stage
+	Unseen   bool     `json:"unseen,omitempty" yaml:"unseen,omitempty"` // added by a rebuild after the reading
 }
 
 // Dropped is a statement of the model that was not kept, or a release that could not be read (Text is its tag).
