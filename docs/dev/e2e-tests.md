@@ -2719,31 +2719,63 @@ peer cases take their own. Behaviour-only (no snapshot).
   turns the panel `waiting` (`Next in the deploy that is running now.`).
 - **UBC27 — Focus.** A health change that rewrites the verdict keeps the focus
   on **Open the logs**.
-- **UBC28 — Four tabs.** `web` (with containers) and `db` (without) both read
+- **UBC28 — Git is ahead.** With a pending change on the roster entry and a
+  mocked `pending` answer, **See the difference** opens the view: the sentence
+  starts `Git is ahead.`, the two files and the compared commit show, the env
+  file shows a key only, nothing passes the viewport at 360×800, 390×844 and
+  1194×834, and **Close** closes it.
+- **UBC29 — Running is off.** With a deviation, the verdict's button opens the
+  view: `Running is off.`, the deployed and the running image, no In Git part.
+- **UBC30 — Both.** Both parts show under `Both.`, with the same no-overflow
+  check.
+- **UBC31 — Escape.** It closes the view and the focus is back on the verdict's
+  **See the difference**.
+- **UBC32 — One box.** Git and running has the same box for `same`, `waiting`
+  and `different`, at 412×915 and 1280×900.
+- **UBC33 — A peer.** The view lists the image change and names the peer; the
+  recorded requests hold no `/pending`.
+- **UBC34 — Load states.** A failing answer shows the load error, **Try again**
+  loads the diff, **×** returns the focus to the button, and a 404 reads
+  `The change is no longer waiting.`
+- **UBC35 — The link.** `#stacks/web?diff=1` opens the view; closing it drops
+  `diff=1` from the hash.
+
+- **UBC36 — A late answer.** The view is closed and opened again while the
+  first answer is held: it stays on loading when that one arrives.
+- **UBC37 — Nothing differs.** `#stacks/web?diff=1` opens the stack, no view,
+  and `diff=1` leaves the hash.
+
+UBC28 also toggles a file by keyboard and measures the full-width sheet at
+690 px; UBC34 checks the gone state has no sentence and the backdrop closes.
+
+The cases from UBC28 lay `pending_change` and `deviation` over the roster entry
+in the page (the fixture's `rosterPatch`).
+
+- **UBC38 — Four tabs.** `web` (with containers) and `db` (without) both read
   Containers · History · Logs · Setup, in that order.
-- **UBC29 — Setup in words.** `web` declares a `pre_deploy` hook and
+- **UBC39 — Setup in words.** `web` declares a `pre_deploy` hook and
   `depends_on: [db]`, self-heal is on: the rows name the command, `Nothing runs
   after a deploy.`, the rollback and self-heal sentences, `Off: containers are
   replaced in place.`, `db`, and the footer says the settings live in Git.
-- **UBC30 — Autosync from Setup.** The switch reads on; a click pauses the stack
+- **UBC40 — Autosync from Setup.** The switch reads on; a click pauses the stack
   (`aria-checked=false`, `Paused: pushes wait`, the verdict `paused`), a second
   click resumes it.
-- **UBC31 — The Logs tab.** It shows `web · all services` with the backlog and
+- **UBC41 — The Logs tab.** It shows `web · all services` with the backlog and
   writes `?tab=logs`; choosing History removes the panel and closes its
   `EventSource` (`readyState` 2, the positive signal), and so does closing the
   detail.
-- **UBC32 — A container's Logs button** on the Containers tab switches to the
+- **UBC42 — A container's Logs button** on the Containers tab switches to the
   Logs tab with that one service selected.
-- **UBC33 — Old links.** `#stacks/web?tab=rollout` opens the Setup tab.
-- **UBC34 — 320 px.** Selecting Setup moves no tab, no tab label is clipped and
+- **UBC43 — Old links.** `#stacks/web?tab=rollout` opens the Setup tab.
+- **UBC44 — 320 px.** Selecting Setup moves no tab, no tab label is clipped and
   nothing scrolls sideways or reaches past the viewport.
-- **UBC35 — No containers.** The Logs tab of `db` reads `No container to read a
+- **UBC45 — No containers.** The Logs tab of `db` reads `No container to read a
   log from.` and no `clog-panel` exists.
-- **UBC36 — Phone.** At 390 px the Logs tab opens its log full screen; closing
+- **UBC46 — Phone.** At 390 px the Logs tab opens its log full screen; closing
   it returns to the Containers tab, which holds the focus.
-- **UBC37 — `Esc` on the embedded log.** With the focus on a log tool, `Esc`
+- **UBC47 — `Esc` on the embedded log.** With the focus on a log tool, `Esc`
   leaves the Logs tab's log open.
-- **UBC38 — Before the first health poll** the Logs tab reads `Container state
+- **UBC48 — Before the first health poll** the Logs tab reads `Container state
   not known.`
 
 ### 4.64 UI — Maske BK: the Now view
@@ -3668,17 +3700,27 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC24** | a peer panel says since when its host has not been reachable | `ubc-stack-detail.spec.ts` |
 | **UBC25** | the open panel follows the upcoming list of a running deploy | `ubc-stack-detail.spec.ts` |
 | **UBC27** | the focus stays on the verdict’s button when the panel is rebuilt | `ubc-stack-detail.spec.ts` |
-| **UBC28** | four tabs in order | `ubc-stack-detail.spec.ts` |
-| **UBC29** | Setup states hooks, rollback and self-heal in words | `ubc-stack-detail.spec.ts` |
-| **UBC30** | the Autosync switch in Setup pauses the stack | `ubc-stack-detail.spec.ts` |
-| **UBC31** | the Logs tab shows the stack’s log and leaving it stops the stream | `ubc-stack-detail.spec.ts` |
-| **UBC32** | a container’s Logs button opens the Logs tab with that service selected | `ubc-stack-detail.spec.ts` |
-| **UBC33** | an old link with ?tab=rollout opens Setup | `ubc-stack-detail.spec.ts` |
-| **UBC34** | Setup fits at 320 px | `ubc-stack-detail.spec.ts` |
-| **UBC35** | a stack without containers has no log to read | `ubc-stack-detail.spec.ts` |
-| **UBC36** | on a phone closing the log returns to Containers | `ubc-stack-detail.spec.ts` |
-| **UBC37** | Escape leaves the embedded log open | `ubc-stack-detail.spec.ts` |
-| **UBC38** | the Logs tab does not claim there is no container | `ubc-stack-detail.spec.ts` |
+| **UBC28** | See the difference opens the view and its first words are Git is ahead. | `ubc-stack-detail.spec.ts` |
+| **UBC29** | a stack changed on the host says Running is off. and lists both images | `ubc-stack-detail.spec.ts` |
+| **UBC30** | both cases show both parts | `ubc-stack-detail.spec.ts` |
+| **UBC31** | Escape closes the view and the focus is back on See the difference | `ubc-stack-detail.spec.ts` |
+| **UBC32** | the fact Git and running has the same box in the states same, waiting and different | `ubc-stack-detail.spec.ts` |
+| **UBC33** | a peer’s stack lists the image change and fetches nothing | `ubc-stack-detail.spec.ts` |
+| **UBC34** | a failed load offers Try again, and a change that is gone says so | `ubc-stack-detail.spec.ts` |
+| **UBC35** | the link of an open view opens it again and drops diff=1 on close | `ubc-stack-detail.spec.ts` |
+| **UBC36** | a late answer for a closed view is dropped | `ubc-stack-detail.spec.ts` |
+| **UBC37** | a link with diff=1 opens no view when nothing differs | `ubc-stack-detail.spec.ts` |
+| **UBC38** | four tabs in order | `ubc-stack-detail.spec.ts` |
+| **UBC39** | Setup states hooks, rollback and self-heal in words | `ubc-stack-detail.spec.ts` |
+| **UBC40** | the Autosync switch in Setup pauses the stack | `ubc-stack-detail.spec.ts` |
+| **UBC41** | the Logs tab shows the stack’s log and leaving it stops the stream | `ubc-stack-detail.spec.ts` |
+| **UBC42** | a container’s Logs button opens the Logs tab with that service selected | `ubc-stack-detail.spec.ts` |
+| **UBC43** | an old link with ?tab=rollout opens Setup | `ubc-stack-detail.spec.ts` |
+| **UBC44** | Setup fits at 320 px | `ubc-stack-detail.spec.ts` |
+| **UBC45** | a stack without containers has no log to read | `ubc-stack-detail.spec.ts` |
+| **UBC46** | on a phone closing the log returns to Containers | `ubc-stack-detail.spec.ts` |
+| **UBC47** | Escape leaves the embedded log open | `ubc-stack-detail.spec.ts` |
+| **UBC48** | the Logs tab does not claim there is no container | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

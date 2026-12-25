@@ -123,6 +123,101 @@ App.panels = (function () {
       });
   }
 
+  // The one difference view; `shown` is what it is open for, or null.
+  const diffDialog = document.getElementById('diff-dialog');
+  const diffBody = document.getElementById('diff-body');
+  let shown = null;
+
+  // view: stack, host ('' = this one), entry, repoBase, peer ({host, url} or null), ctx, opener, onClose.
+  function openDifference(view) {
+    App.chrome.closeOtherSurfaces(diffDialog);
+    shown = view;
+    document.getElementById('diff-title').textContent = view.stack + ': Git and running';
+    const load = !!view.entry.pending_change && !view.peer;
+    paintDifference(view, null, load ? 'loading' : 'ready');
+    if (!diffDialog.open) diffDialog.showModal();
+    diffBody.scrollTop = 0;
+    document.getElementById('diff-done').focus();
+    if (load) loadDifference(view);
+  }
+
+  function paintDifference(view, detail, state) {
+    diffBody.innerHTML = differenceHTML(differenceModel(view.entry, detail, view.ctx), state, {
+      repoBase: view.repoBase,
+      peer: view.peer,
+    });
+    diffBody.querySelectorAll('.diff-file-header').forEach(function (h) {
+      h.tabIndex = 0;
+      h.setAttribute('role', 'button');
+      h.setAttribute('aria-expanded', String(h.classList.contains('expanded')));
+    });
+  }
+
+  // An answer for a view that was closed or replaced meanwhile is dropped.
+  function loadDifference(view) {
+    fetch('/api/v1/stacks/' + encodeURIComponent(view.stack) + '/pending')
+      .then(function (r) {
+        if (r.ok) return r.json();
+        if (r.status === 404) return null;
+        throw new Error('HTTP ' + r.status);
+      })
+      .then(function (detail) {
+        if (shown !== view) return;
+        paintDifference(view, detail, detail ? 'ready' : 'gone');
+      })
+      .catch(function () {
+        if (shown !== view) return;
+        paintDifference(view, null, 'error');
+        diffBody.querySelector('[data-testid="diff-state"]').appendChild(
+          createLoadError(
+            'Could not load what would change.',
+            function () {
+              document.getElementById('diff-done').focus(); // the busy button drops focus
+              loadDifference(view);
+            },
+            { label: 'Try again' },
+          ),
+        );
+      });
+  }
+
+  const differenceShown = () => shown;
+
+  function closeDifference() {
+    if (diffDialog.open) diffDialog.close();
+  }
+
+  function initDifference() {
+    // As the confirm dialog: the document's key handlers must not see keys typed here.
+    diffDialog.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.diff-file-header')) {
+        e.preventDefault();
+        e.target.click();
+      }
+    });
+    diffDialog.addEventListener('click', function (e) {
+      // The content fills the dialog, so a click on the element itself is the backdrop.
+      if (e.target === diffDialog) diffDialog.close();
+      else if (App.logs.handleDiffToggle(e.target)) {
+        const header = e.target.closest('.diff-file-header');
+        if (header) header.setAttribute('aria-expanded', header.matches('.expanded'));
+      }
+    });
+    document.getElementById('diff-close').addEventListener('click', closeDifference);
+    document.getElementById('diff-done').addEventListener('click', closeDifference);
+    diffDialog.addEventListener('close', function () {
+      // The close event is queued: a view reopened meanwhile stays.
+      if (diffDialog.open || !shown) return;
+      const view = shown;
+      shown = null;
+      diffBody.innerHTML = '';
+      const opener = view.opener();
+      if (opener) opener.focus({ preventScroll: true });
+      view.onClose();
+    });
+  }
+
   function hookPhaseNode(hr) {
     const phase = document.createElement('span');
     phase.className = 'hook-phase';
@@ -498,6 +593,7 @@ App.panels = (function () {
   }
 
   function init() {
+    initDifference();
     document.addEventListener('click', function (e) {
       if (openLinkWrap && !openLinkWrap.contains(e.target)) closeAppLinkPopover();
     });
@@ -525,6 +621,9 @@ App.panels = (function () {
     closeAppLinkPopover,
     renderDiffPanel,
     createLoadError,
+    openDifference,
+    closeDifference,
+    differenceShown,
     fetchDiffs,
     fetchDeployDiff,
     historyView,
