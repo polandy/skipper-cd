@@ -147,7 +147,7 @@ func TestBuild_NewTargetKeepsTheStepsOfListedReleases(t *testing.T) {
 	wantEqual(t, "read", readTags(got), []string{"1.1.0", "1.2.0"})
 	wantEqual(t, "dropped", got.Dropped, read.Dropped)
 	wantState(t, got, StateTodo, "")
-	if got.Model != "gemma" || got.Stop != "" || len(got.Releases) != 3 {
+	if got.Model != "gemma" || got.Stop != "1.1.0" || len(got.Releases) != 3 {
 		t.Errorf("record = %+v", got)
 	}
 }
@@ -248,5 +248,29 @@ func TestBuild_KeepsWhatIsStoredDuringTheFetch(t *testing.T) {
 	got := r.record(t, "web")
 	if !slices.Equal(got.Done, unticked.Done) || len(got.Steps) != 2 {
 		t.Errorf("done = %v of %d steps, want %v of 2", got.Done, len(got.Steps), unticked.Done)
+	}
+}
+
+func TestCarry_RequiredStop(t *testing.T) {
+	first := func(tag string) Step {
+		return Step{ID: tag, When: WhenFirst, Origin: OriginNotes, Quote: "upgrade to " + tag + " first", Version: tag, URL: tag}
+	}
+	old := Record{
+		Running: "1.0", Target: "2.0", ReadAt: buildTime, Stop: "1.10",
+		Steps:    []Step{first("1.10"), first("1.2")},
+		Releases: []ReleaseRef{{Tag: "1.2", URL: "1.2", Read: true}, {Tag: "1.10", URL: "1.10", Read: true}},
+	}
+	cases := []struct {
+		name, rule, stop, want string
+	}{
+		{"highest by number", "", "", "1.10"},
+		{"the rule's stays", ruleOneMajor, "1", "1"},
+	}
+	for _, c := range cases {
+		r := Record{Running: "1.0", Target: "2.0", Rule: c.rule, Stop: c.stop}
+		carry(old, &r)
+		if r.Stop != c.want || len(r.Steps) != 2 {
+			t.Errorf("%s: stop %q with %d steps, want %q with 2", c.name, r.Stop, len(r.Steps), c.want)
+		}
 	}
 }
