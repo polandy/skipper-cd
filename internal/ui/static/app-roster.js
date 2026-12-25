@@ -1089,7 +1089,8 @@ App.roster = (function () {
         opts.logService = service || '';
         opts.tab = tab;
         inputs = panelInputs(c, tab);
-        showTab(panel, c, tabs, tab);
+        // Before syncLog: a phone's full-screen log takes the focus itself.
+        detail.keepTabFocus(panel, () => showTab(panel, c, tabs, tab));
         syncLog();
         App.stream.applyRunPhase();
         syncDeepLink();

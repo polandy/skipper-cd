@@ -820,7 +820,7 @@ App.deploys = (function () {
       const loadDiff = function () {
         d.loading = true;
         d.error = null;
-        render();
+        detail.keepFocus([panel], render);
         fetchDeployDiff(logHost, evt.id, function (diffs, commits, err) {
           if (!slot.live()) return; // closed or replaced while loading
           d.loading = false;
@@ -830,7 +830,7 @@ App.deploys = (function () {
               : "Couldn't load the diff.";
           d.diffs = diffs;
           d.commits = commits || [];
-          render();
+          detail.keepFocus([panel], render);
         });
       };
 
@@ -844,7 +844,7 @@ App.deploys = (function () {
         if (tabBtn) {
           opts.tab = tabBtn.dataset.tab;
           d.expanded = false;
-          render();
+          detail.keepTabFocus(panel, render);
           return;
         }
         if (e.target.closest('[data-action="output-more"]')) {
