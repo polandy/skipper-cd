@@ -31,7 +31,8 @@ services that never left the old version (ADR-0040).
   gate of the rollback are as before (Invariant 3).
 - **Files outside the clone** (host secrets, typically `/etc/...`) have no
   history skipper could restore from. They are used as they are now. A change
-  to such a file is not undone by a rollback.
+  to such a file is not undone by a rollback. The same holds for an in-clone
+  symlink that leads to one, or to a file Git does not track (ADR-0004).
 - **A file not readable at the base commit** (added by the failed change, or
   a Git error) fails the rollback: it is reported as `rollback also failed`,
   the new version stays running and the change is held (ADR-0062). skipper

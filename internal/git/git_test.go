@@ -326,7 +326,7 @@ func TestFileAtCommit_ShowsPathRelativeToRepo(t *testing.T) {
 		t.Errorf("expected file content, got %q", content)
 	}
 
-	call := runner.calls[0]
+	call := runner.calls[len(runner.calls)-1]
 	assertArgPresent(t, call.args, "show")
 	assertArgPresent(t, call.args, "abc123:mystack/docker-compose.yml")
 }

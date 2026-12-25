@@ -32,6 +32,11 @@ that off, so skipper looks up the override itself and passes it as a second `-f`
 - An override that Git does not hold (outside the clone, or untracked in it) is
   used as it is: a deploy of the old version loaded it too.
 - An override added since the base commit is not passed.
+- A symlinked file or directory is followed within the commit
+  (`CommitReader.FileAtCommit` and `FilesAtCommit`), for the override and every
+  other file read at a commit, because Git stores a link as its target text and
+  lists nothing below it. A link that leads out of the clone, or to a file Git does not
+  track, makes the rollback use that file as it is.
 - `CommitReader.FilesAtCommit` tells "absent" from a Git error. An error fails
   the rollback, because going on without the override would let
   `--remove-orphans` remove its services.

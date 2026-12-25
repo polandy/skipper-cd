@@ -119,7 +119,11 @@ func (d *Deployer) networksAt(ctx context.Context, run stackRun, commit string) 
 		if commit == "" || !d.inClone(path) {
 			return regularfile.ReadFile(path, compose.MaxFileBytes, regularfile.FollowLinks)
 		}
-		return d.commitReader.FileAtCommit(ctx, commit, path)
+		content, asIs, err := d.atCommit(ctx, commit, path)
+		if asIs != "" {
+			return regularfile.ReadFile(asIs, compose.MaxFileBytes, regularfile.FollowLinks)
+		}
+		return content, err
 	})
 	if err != nil {
 		return nil, err
