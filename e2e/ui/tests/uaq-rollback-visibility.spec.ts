@@ -8,10 +8,8 @@ const deployRow = (page: Page, status: string) =>
   page.locator(
     `[data-testid="deploy-row"][data-stack="web"][data-status="${status}"]`,
   );
-const statusChip = (page: Page, status: string) =>
-  page.locator(
-    `[data-testid="deploy-status-filter"] .status-chip[data-status="${status}"]`,
-  );
+const answerChip = (page: Page, chip: string) =>
+  page.locator(`[data-testid="answer-chips"] [data-chip="${chip}"]`);
 
 // Drives the incident and waits for the retry's success row (history: success, rolled_back, success).
 async function rollBackThenRetry(
@@ -58,35 +56,36 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
     await expect(deployRow(page, "rolled_back")).toHaveClass(/jump-target/);
   });
 
-  // UAQ2 — status chips narrow the log; Esc clears them with the query.
-  test("UAQ2: status chips narrow the deploy log and Esc clears them", async ({
+  // UAQ2 — the answer chips narrow the log; Esc returns to All.
+  test("UAQ2: answer chips narrow the deploy log and Esc selects All again", async ({
     page,
     skipper,
   }) => {
     await rollBackThenRetry(page, skipper);
 
-    await expect(
-      page.locator('[data-testid="deploy-status-filter"]'),
-    ).toBeVisible();
-    await expect(
-      statusChip(page, "rolled_back").locator(".sc-count"),
-    ).toHaveText("1");
-    await expect(statusChip(page, "success").locator(".sc-count")).toHaveText(
-      "2",
-    );
+    await expect(page.locator('[data-testid="answer-chips"]')).toBeVisible();
+    await expect(answerChip(page, "all").locator(".sc-count")).toHaveText("3");
+    await expect(answerChip(page, "problems").locator(".sc-count")).toHaveText("1");
+    await expect(answerChip(page, "live").locator(".sc-count")).toHaveText("2");
 
     // A chip click from the focused input keeps the chip (blur-before-click trap).
     await page.locator('[data-testid="deploy-filter"]').click();
-    await statusChip(page, "rolled_back").click();
-    await expect(statusChip(page, "rolled_back")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await answerChip(page, "problems").click();
+    await expect(answerChip(page, "problems")).toHaveAttribute("aria-checked", "true");
     await expect(deployRow(page, "rolled_back")).toBeVisible();
     await expect(deployRow(page, "success").first()).toBeHidden();
     await expect(page.locator("#deploy-filter-count")).toHaveText("1/3");
 
+    // One choice: the arrow keys move it to the next chip.
+    await answerChip(page, "problems").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(answerChip(page, "live")).toBeFocused();
+    await expect(answerChip(page, "live")).toHaveAttribute("aria-checked", "true");
+    await expect(answerChip(page, "problems")).toHaveAttribute("aria-checked", "false");
+    await expect(deployRow(page, "rolled_back")).toBeHidden();
+
     await page.keyboard.press("Escape");
+    await expect(answerChip(page, "all")).toHaveAttribute("aria-checked", "true");
     await expect(deployRow(page, "success").first()).toBeVisible();
     await expect(deployRow(page, "rolled_back")).toBeVisible();
   });
@@ -167,4 +166,94 @@ test.describe("Maske AQ: rollback visibility after the fact", () => {
     const info = page.locator('.log-line[data-sev="INFO"]');
     await expect(info.first()).toHaveClass(/log-out/);
   });
+});
+
+test.describe("Maske AQ: the answer chips beside a failed deploy", () => {
+  // The first `up` of the startup run fails: one failed row, one success row.
+  test.use({
+    startOptions: {
+      stacks: ["db", "web"],
+      stubEnv: { STUB_DOCKER_FAIL_NTH_UP: "1" },
+    },
+  });
+
+  const rows = (page: Page) => page.locator('[data-testid="deploy-row"]');
+  const row = (page: Page, status: string) =>
+    page.locator(`[data-testid="deploy-row"][data-status="${status}"]`);
+
+  async function open(page: Page, skipper: import("../fixtures/harness").Skipper) {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(row(page, "failed")).toHaveCount(1);
+    await expect(row(page, "success")).toHaveCount(1);
+  }
+
+  test("UAQ8: Problems leaves the failed deploy and counts it", async ({ page, skipper }) => {
+    await open(page, skipper);
+
+    await expect(answerChip(page, "problems")).toHaveText("Problems 1");
+    await answerChip(page, "problems").click();
+    await expect(row(page, "failed")).toBeVisible();
+    await expect(row(page, "success")).toBeHidden();
+  });
+
+  test("UAQ9: a filter without match offers Show all", async ({ page, skipper }) => {
+    await open(page, skipper);
+
+    await answerChip(page, "problems").click();
+    await page.locator('[data-testid="deploy-filter"]').fill("zzz");
+    const empty = page.locator('[data-testid="deploy-filter-empty"]');
+    await expect(empty.locator(".empty-main")).toHaveText("Nothing in this filter");
+    await expect(empty.locator("[data-empty-action]")).toHaveText("Show all");
+
+    await empty.locator("[data-empty-action]").click();
+    await expect(answerChip(page, "all")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator('[data-testid="deploy-filter"]')).toHaveValue("");
+    await expect(rows(page).filter({ visible: true })).toHaveCount(2);
+    await expect(empty).toBeHidden();
+  });
+
+  test("UAQ10: a chip with count 0 is hidden", async ({ page, skipper }) => {
+    await open(page, skipper);
+
+    await expect(page.locator('[data-testid="answer-chips"] [data-chip]')).toHaveText([
+      "All 2",
+      "Problems 1",
+      "Live 1",
+    ]);
+  });
+
+  // Nothing may scroll sideways and nothing may sit past the viewport.
+  const overflow = (page: Page) =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      return {
+        page: root.scrollWidth - root.clientWidth,
+        past: [...document.querySelectorAll("header *, #deploy-table *")]
+          .filter((el) => !el.closest(".sr-only") && el.getClientRects().length > 0)
+          .filter((el) => el.getBoundingClientRect().right > root.clientWidth + 0.5)
+          .map((el) => el.outerHTML.slice(0, 120)),
+      };
+    });
+
+  for (const viewport of [
+    { width: 320, height: 700 },
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    test(`UAQ11: at ${viewport.width} px the answer chips keep the page from scrolling sideways`, async ({
+      page,
+      skipper,
+    }) => {
+      await page.setViewportSize(viewport);
+      await open(page, skipper);
+      await expect(page.locator('[data-testid="answer-chips"]')).toBeVisible();
+      expect(await overflow(page)).toEqual({ page: 0, past: [] });
+
+      await answerChip(page, "problems").click();
+      await page.locator('[data-testid="deploy-filter"]').fill("zzz");
+      await expect(page.locator('[data-testid="deploy-filter-empty"]')).toBeVisible();
+      expect(await overflow(page)).toEqual({ page: 0, past: [] });
+    });
+  }
 });
