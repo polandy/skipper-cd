@@ -15,9 +15,6 @@ App.autosync = (function () {
   const asQueueList = document.getElementById('autosync-queue-list');
   const asStackList = document.getElementById('autosync-stack-list');
   const asQCount = document.getElementById('autosync-qcount');
-  const asFilter = document.getElementById('autosync-filter');
-  const asFilterWrap = document.getElementById('autosync-filter-wrap');
-  const asFilterClear = document.getElementById('autosync-filter-clear');
   const pauseBanner = document.getElementById('pause-banner');
   const pauseText = document.getElementById('pause-banner-text');
 
@@ -242,22 +239,15 @@ App.autosync = (function () {
   }
 
   function renderStackList() {
-    const query = (asFilter.value || '').trim().toLowerCase();
-    asFilterWrap.classList.toggle('has-value', query.length > 0);
     const stacks = autosyncStacks();
-    const list = stacks.filter(function (s) {
-      return s.name.toLowerCase().indexOf(query) !== -1;
-    });
-    if (list.length === 0) {
+    if (stacks.length === 0) {
       asStackList.dataset.rowKey = '';
-      asStackList.innerHTML = stacks.length
-        ? emptyHTML('filtered', filterEmptyText(asFilter.value.trim(), []), '', 'Clear filters')
-        : emptyStateHTML('stacksNone');
+      asStackList.innerHTML = emptyStateHTML('stacksNone');
       return;
     }
     renderRowList(
       asStackList,
-      list.map(function (s) {
+      stacks.map(function (s) {
         return { stack: s, pos: null };
       }),
     );
@@ -359,26 +349,6 @@ App.autosync = (function () {
       if (e.key === 'Enter' || e.key === ' ') {
         if (toggleFromEvent(e)) e.preventDefault();
       }
-    });
-
-    asFilter.addEventListener('input', renderStackList);
-    asFilter.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && asFilter.value) {
-        e.stopPropagation();
-        asFilter.value = '';
-        renderStackList();
-      }
-    });
-    asStackList.addEventListener('click', function (e) {
-      if (!e.target.closest('[data-empty-action]')) return;
-      asFilter.value = '';
-      renderStackList();
-      asFilter.focus();
-    });
-    asFilterClear.addEventListener('click', function () {
-      asFilter.value = '';
-      renderStackList();
-      asFilter.focus();
     });
 
     App.chrome.registerSurface({

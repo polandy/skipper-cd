@@ -3,8 +3,6 @@
 window.App = {
   state: {
     absoluteTime: store.get('timeMode') === 'absolute',
-    // Only an explicit 'off' hides the column, so a first-time visitor sees it.
-    imageDeltaOn: store.get('imageDelta') !== 'off',
 
     autosyncSnap: null, // GET /api/autosync shape
     autosyncVersion: null, // version of the applied snapshot

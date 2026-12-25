@@ -127,7 +127,7 @@ test('UBI3: every visible text uses a type-scale size and weight', async ({ page
   expect(stacks.off).toEqual([]);
 });
 
-// UBI4–UBI6 — the button component (K9/K10, design-system slice S9) on a held change with the first-run tour showing.
+// UBI4–UBI6 — the button component (K9/K10, design-system slice S9) on a held change.
 // Buttons of other components (header controls, chips, pills, tabs, switches, menu and list items) are named here; every other visible button must be a .btn.
 const OTHER_COMPONENTS = [
   'header button', // header controls (P8)
@@ -150,9 +150,9 @@ async function strayButtons(page: Page): Promise<{ checked: number; stray: strin
 }
 
 test.describe('design-system buttons', () => {
-  test.use({ startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } }, seedTourSeen: false });
+  test.use({ startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } } });
 
-  // Startup deploys, the next up fails and rolls back, so the deploy detail offers Retry; the fresh browser shows the tour.
+  // Startup deploys, the next up fails and rolls back, so the deploy detail offers Retry.
   async function holdAndOpen(page: Page, skipper: import('../fixtures/harness').Skipper): Promise<void> {
     // Reduced motion: no new-row scale or panel slide while a box is measured.
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -162,22 +162,20 @@ test.describe('design-system buttons', () => {
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await page.locator('[data-testid="deploy-row"][data-stack="web"][data-status="rolled_back"]').click();
     await expect(page.locator('[data-testid="detail-panel"] [data-testid="retry-btn"]')).toBeEnabled();
-    await expect(page.locator('[data-testid="header-tour"]')).toBeVisible();
   }
 
-  // UBI4 — every visible button is a .btn or belongs to a named other component; the tour dismiss is the × of K10.
+  // UBI4 — every visible button is a .btn or belongs to a named other component; the drawer close is the × of K10.
   test('UBI4: every visible button is a .btn or a named other component', async ({ page, skipper }) => {
     await holdAndOpen(page, skipper);
     const detail = await strayButtons(page);
     expect(detail.checked).toBeGreaterThanOrEqual(4);
     expect(detail.stray).toEqual([]);
-    const dismiss = page.locator('[data-testid="header-tour-dismiss"]');
-    await expect(dismiss).toHaveText('×');
-    await expect(dismiss).toHaveAttribute('aria-label', 'Dismiss');
-    await expect(dismiss).toHaveClass(/\bbtn\b.*\bdismiss\b|\bdismiss\b.*\bbtn\b/);
 
     await openAutosync(page);
-    await expect(page.locator('[data-testid="autosync-drawer"] [data-testid="drawer-close"]')).toBeVisible();
+    const close = page.locator('[data-testid="autosync-drawer"] [data-testid="drawer-close"]');
+    await expect(close).toHaveText('×');
+    await expect(close).toHaveAttribute('aria-label', 'Close');
+    await expect(close).toHaveClass(/\bbtn\b.*\bdismiss\b|\bdismiss\b.*\bbtn\b/);
     const drawer = await strayButtons(page);
     expect(drawer.checked).toBeGreaterThanOrEqual(5);
     expect(drawer.stray).toEqual([]);
@@ -190,8 +188,8 @@ test.describe('design-system buttons', () => {
     expect(logs.stray).toEqual([]);
   });
 
-  // UBI6 — keyboard focus on Retry and the tour dismiss draws the one global ring in --accent.
-  test('UBI6: Retry and the tour dismiss take the global accent focus ring', async ({ page, skipper }) => {
+  // UBI6 — keyboard focus on Retry and More draws the one global ring in --accent.
+  test('UBI6: Retry and More take the global accent focus ring', async ({ page, skipper }) => {
     await holdAndOpen(page, skipper);
     const accent = await page.evaluate(() => {
       const probe = document.createElement('span');
@@ -201,7 +199,7 @@ test.describe('design-system buttons', () => {
       probe.remove();
       return c;
     });
-    for (const sel of ['[data-testid="detail-panel"] [data-testid="retry-btn"]', '[data-testid="header-tour-dismiss"]']) {
+    for (const sel of ['[data-testid="detail-panel"] [data-testid="retry-btn"]', '[data-testid="more-btn"]']) {
       const ring = await page.locator(sel).evaluate((el: HTMLElement) => {
         el.focus({ focusVisible: true });
         const cs = getComputedStyle(el);
@@ -314,7 +312,7 @@ function noticeState(page: Page) {
 // Every visible notice by its test id, those that break the anatomy, and every live region.
 function noticeReport(page: Page) {
   return page.evaluate(() => {
-    const ids = ['update-banner', 'theme-notice', 'header-tour', 'host-stale-banner', 'load-error'];
+    const ids = ['update-banner', 'theme-notice', 'host-stale-banner', 'load-error'];
     const visible = ids
       .flatMap((id) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)])
       .filter((n) => n.checkVisibility());
@@ -337,30 +335,27 @@ function noticeReport(page: Page) {
 }
 
 test.describe('design-system notices', () => {
-  test.use({ seedTourSeen: false });
-
-  // UBI7 — tour, stale-host notice and a load error at once: each is .notice with one known tone, icon first, text second; the only notice live regions are the bar and the pause banner (the toast is no notice).
+  // UBI7 — stale-host notice and a load error at once: each is .notice with one known tone, icon first, text second; the only notice live regions are the bar and the pause banner (the toast is no notice).
   test('UBI7: every visible notice has one anatomy and only the bar and the pause banner are live', async ({ page, skipper }) => {
     await page.route('**/api/audit**', (route) => route.fulfill({ status: 503, body: 'down' }));
     await page.goto(`${skipper.baseURL}/`);
     await expect(page.locator('[data-testid="host-stale-banner"]')).toBeVisible();
-    await expect(page.locator('[data-testid="header-tour"]')).toBeVisible();
     const deploys = await noticeReport(page);
     await openStackDetail(page, 'web', 'history');
     await expect(page.locator('[data-testid="load-error"]')).toBeVisible();
     const stacks = await noticeReport(page);
 
-    expect([...deploys.checked, ...stacks.checked].sort()).toEqual(['header-tour', 'header-tour', 'host-stale-banner', 'load-error']);
+    expect([...deploys.checked, ...stacks.checked].sort()).toEqual(['host-stale-banner', 'load-error']);
     expect([...deploys.bad, ...stacks.bad]).toEqual([]);
     expect(stacks.live).toEqual(['a11y-announce', 'conn-indicator', 'notice-bar', 'pause-banner', 'toast']);
-    expect(await noticeState(page)).toEqual({ active: 'tour', visible: ['tour'] });
+    expect(await noticeState(page)).toEqual({ active: 'none', visible: [] });
   });
 
   test.describe('theme picker', () => {
-    test.use({ startOptions: { stacks: ['web'], themeSwitcher: true }, seedTourSeen: false });
+    test.use({ startOptions: { stacks: ['web'], themeSwitcher: true } });
 
-    // UBI8 — theme and tour both due: only the theme shows (Theme > Tour), the tour follows its dismiss, then the bar is empty. data-notice-active is the positive signal for every absence.
-    test('UBI8: one notice at a time, the next after a dismiss', async ({ page, skipper }) => {
+    // UBI8 — a due theme notice shows alone in the bar and its dismiss empties it. data-notice-active is the positive signal for every absence.
+    test('UBI8: a due theme notice shows alone and its dismiss empties the bar', async ({ page, skipper }) => {
       // Frozen clock: the theme notice's auto-hide never fires mid-test.
       await page.clock.install({ time: new Date('2026-12-14T10:00:00Z') });
       await page.clock.pauseAt(new Date('2026-12-14T10:00:01Z'));
@@ -373,14 +368,11 @@ test.describe('design-system notices', () => {
       await expect(page.locator('body')).toHaveAttribute('data-notice-active', 'theme');
       expect(await noticeState(page)).toEqual({ active: 'theme', visible: ['theme'] });
 
-      const dismissThen = (testid: string) =>
-        page.evaluate((id) => {
-          document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
-          return null;
-        }, testid);
-      await dismissThen('theme-notice-close');
-      expect(await noticeState(page)).toEqual({ active: 'tour', visible: ['tour'] });
-      await dismissThen('header-tour-dismiss');
+      const report = await noticeReport(page);
+      expect(report.checked).toContain('theme-notice');
+      expect(report.bad).toEqual([]);
+
+      await page.locator('[data-testid="theme-notice-close"]').click();
       expect(await noticeState(page)).toEqual({ active: 'none', visible: [] });
     });
   });

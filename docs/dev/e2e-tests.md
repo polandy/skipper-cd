@@ -43,10 +43,9 @@ asserting **behaviour + visual snapshots**.
 > event) and **UC2** (pending pill). Mask C is now complete — **UC3**
 > (drawer open/close), **UC4** (global switch → POST + live header mirror),
 > **UC5** (per-stack switch → POST, reflected on reopen), **UC6** (queued list in
-> deploy order with position/reason/count/wait), **UC7** (stack filter:
-> substring/clear/Esc), **UC8** (enable drains the queue, disable runs no deploy),
+> deploy order with position/reason/count/wait), **UC8** (enable drains the queue, disable runs no deploy),
 > **UC9** (queued row + `autosync paused` cause line, superseded on resume), the
-> override-collapse cases **UC10**/**UC11**/**UC12**, **UC13** (a late
+> override-collapse cases **UC10**/**UC11**, **UC13** (a late
 > snapshot never overwrites a newer one), **UC14** (the drawer is inert until it
 > has server state) and **UC15** (a re-render keeps the switch nodes).
 > Mask D (global chrome) is
@@ -277,8 +276,7 @@ these, never on text/CSS. Minimum set:
   `level-badge`, `stack-prefix`, `cmd-prefix`, `diff-pill`, `log-search`,
   `log-wrap`, `follow-logs`, `log-fs`.
 - Autosync: `autosync-btn`, `pending-pill`, `autosync-drawer`, `global-switch`,
-  `stack-switch` (+ `data-stack`), `queue-item` (+ `wait-cell` for masking),
-  `stack-filter`.
+  `stack-switch` (+ `data-stack`), `queue-item` (+ `wait-cell` for masking).
 - Chrome: `view-toggle`, `more-btn`, `view-options` (the More popover, +
   `autosync-btn`, `theme-toggle`, `time-mode`, `manual-link`),
   `conn-indicator` (+ `data-state`), `deploy-indicator`.
@@ -704,9 +702,7 @@ UI suite reuses.
 - **UC6 — Queued list.** Paused + change → `queue-item`s appear in deploy order
   (`_nixos` first) with position, name, reason chip (`global`/`stack`), file
   count, and wait time. *Snapshot: drawer with queued items (wait cell masked).*
-- **UC7 — Stack filter.** Typing filters the stack list (case-insensitive
-  substring); a clear button appears; `Esc` clears the field first, then closes
-  the drawer; a no-match state shows when everything is excluded.
+- **UC7 — retired.** It tested the drawer's filter field, which is gone.
 - **UC8 — Enable drains, disable does not.** Enabling (global or stack) triggers
   a deploy run that drains the queue (stub `up` runs, pending→0); disabling only
   updates state (no `up`).
@@ -723,13 +719,8 @@ UI suite reuses.
   and global-on resumes it. The chosen master-switch semantic
   ([ADR-0019](adr/0019-autosync-ui-overrides-collapse-to-inherit.md)) — a UI
   pause is an exception to the current global baseline, not an independent latch.
-- **UC12 — Collapse through the stack filter.** With several stacks and a
-  `stack-filter` query narrowing the list, toggling a *filtered* stack targets
-  the right stack and preserves the query and the matched subset (the other
-  stacks stay hidden). Flipping global from a separate client re-renders the
-  filtered list live over SSE without dropping the filter, and the collapse holds
-  through the filtered/live view: a stack paused while filtered resumes after a
-  global off→on cycle once the filter is cleared.
+- **UC12 — retired.** It toggled stacks through the drawer's filter field; the
+  collapse itself stays in UC10 and UC11.
 - **UC13 — A late snapshot never overwrites a newer one.** Autosync state reaches
   the UI over two channels (the toggle's `POST` response and the `autosync` SSE
   event), which can overtake each other. The reversal is *forced*, not awaited:
@@ -797,7 +788,7 @@ UI suite reuses.
   although the queue still says `stack`.
 - **UC25 — Peers name the host.** With a peer, the banner after a load and the
   pause dialog say `on host-a`.
-- **UC26 — The banner stands beside a bar notice.** The header tour and the pause
+- **UC26 — The banner stands beside a bar notice.** The theme notice and the pause
   banner show at the same time.
 - **UC27 — Pausing a stack can be undone.** The stack switch off writes at once
   and shows the toast with `Undo`, which switches it on again and leaves the
@@ -816,6 +807,8 @@ UI suite reuses.
   faked).
 - **UC33 — Undo deploys what arrived meanwhile.** Pause, push a change, `Undo`:
   no dialog, and the change deploys.
+- **UC34 — The whole list.** With five stacks the drawer lists all five and holds
+  no input besides its switches.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -895,8 +888,10 @@ UI suite reuses.
   exactly those three, each with its word and the word as `aria-label`.
 - **UD34 — Without a peer.** The right side holds Find and More.
 - **UD26 — What More lists.** On every view: Autosync, appearance, Exact times,
-  Changes column and Manual, each row at least 44 px high, with its state text;
+  Manual, each row at least 44 px high, with its state text;
   the manual link opens the docs site in a new tab and shows the build.
+- **UD36 — No tour.** A fresh browser shows the header with More and no
+  `header-tour` element.
 - **UD27 — Autosync from More.** A held change puts the pill on More without
   moving it; the row reads `On · 1 waiting`, opens the drawer and gets the focus
   back on More when the drawer closes; with the global switch off it reads
@@ -1872,30 +1867,11 @@ also captured by the regenerated §5 snapshots.
   `background-color` is opaque (alpha ≈ 1) while a dim badge (`success`) is
   translucent (alpha < 0.9) — a deterministic computed-style read, no timing.
 
-### 4.34 UI — Maske AG: First-run header tour (T3.15)
+### 4.34 UI — Maske AG: First-run header tour (retired)
 
-A dismiss banner (`data-testid="header-tour"`) tells a fresh browser once where
-the settings are, gated on the `localStorage` key `headerTourSeen` and applied
-pre-paint as `.header-tour-seen` on `<html>` (§3, [First-run header tour](../../internal/ui/UI_SPEC.md#first-run-header-tour)).
-Purely storage-gated — no timers — so shown/dismissed is deterministic. This spec
-opts out of the shared fixture's default `seedTourSeen` so it lands on a genuinely
-fresh browser; every other spec keeps the seed, so the steady-state header (not
-the one-time tour) is what all other baselines and behaviour tests see — which is
-why §5 needed no baseline churn.
-
-- **UAG1 — Fresh browser shows the tour.** On first load the banner is visible
-  and points at More, and `<html>` is not yet marked `header-tour-seen`.
-- **UAG2 — The × dismisses and persists.** Clicking the dismiss `×` hides the
-  banner, marks `<html>.header-tour-seen`, and sets `headerTourSeen='1'`; a
-  reload of the same context never re-shows the tour.
-- **UAG3 — Esc dismisses.** Pressing `Esc` is an equivalent dismiss (a keyboard
-  user is never trapped), and focus lands back on the active view button.
-- **UAG4 — Returning browser skips it.** With `headerTourSeen` pre-seeded the
-  tour never shows — not even for a frame — because the pre-paint class applies
-  before the header paints.
-- **UAG5 — Suppressed on mobile.** At ≤ 700 px the tour is
-  hidden even on a fresh browser and leaves `headerTourSeen` unset; widening the
-  same session back to desktop reveals it (a desktop/tablet affordance).
+UAG1–UAG5 covered a one-time notice that told a fresh browser where the settings
+are. The header names its controls in words, so the tour is gone. The mask is
+retired with it and its IDs are not reused.
 
 ### 4.35 UI — Maske AH: Feedback & error states (T4.16 / T4.17)
 
@@ -1969,17 +1945,10 @@ image change — no hand-fed events.
   stay on one line in column order — name · result · change · time — with
   `+1` beside the chip; the When cell drops its duration so the name keeps its
   floor rather than being squeezed away.
-- **UAI6 — View-options toggle.** The Deploys popover's **Changes column** toggle
-  (on by default) collapses the whole column when flipped off — no chips and no
-  `Change` header; the off choice persists across a reload (`localStorage`), and
-  toggling back on restores both. The row hairline is asserted present in **both**
-  states: rows sit flush on one sheet, so the line is the sheet's structure, not
-  the column's — the assertion is what keeps it from being tied back to the
-  column.
-
-Behaviour-only (no snapshot): the delta is structural (`data-testid="svc-delta"` +
-per-part text), and the per-reference token logic is exhaustively covered by the
-`app-helpers` unit layer (`imageDelta` / `parseImageRef` / `shortImageTag`).
+- **UAI6 — retired.** It switched the Changes column off; the column is always
+  shown.
+- **UAI8 — No column setting.** A deploy with an image change shows its chip in a
+  fresh browser, and More has no switch for the column.
 
 ### 4.37 UI — Maske AK: Service versions in the Stacks view
 
@@ -2290,9 +2259,8 @@ same report reshaped ([UI_SPEC](../../internal/ui/UI_SPEC.md#log-view)):
   `clog-fullscreen` class cleared and the deploy table visible. It used to stay
   on top of whichever view followed.
 - **UAR5 — The header never scrolls sideways.** `scrollWidth <= clientWidth` on
-  a 375 px phone with the view switch still reachable, and on a 744 px tablet
-  with the first-run tour showing — the two cases that used to overflow. Both
-  run against a deliberately loaded instance (fanned-in peer, unhealthy stack,
+  a 375 px phone with the view switch still reachable. It
+  runs against a deliberately loaded instance (fanned-in peer, unhealthy stack,
   theme picker), because an empty header fits anywhere and would assert nothing.
 
 Behaviour-only, no snapshot.
@@ -2682,8 +2650,8 @@ peer cases take their own. Behaviour-only (no snapshot).
   and Logs views scroll sideways, and no header or page element reaches past
   the viewport.
 - **UBC16 — Safe areas on every side.** At 844×390 with all four `--safe-*`
-  tokens set and the header tour showing, the header's ends and the tour
-  notice's icon and dismiss button lie inside the side insets, the page and the
+  tokens set and autosync paused, the header's ends and the pause
+  banner's icon and Resume button lie inside the side insets, the page and the
   Logs view pad by them and by the bottom inset, the autosync drawer sits below
   the top inset and left of the right one, and full-screen logs pad by all
   four. At 1280×900 the side column sticks below the top inset, ends above the
@@ -2719,7 +2687,7 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBK24 — More is the same on Now.** With `ui_theme_switcher` on, More on Now shows the palette and the same five rows as on every view.
 - **UBK25 — An entry is at least 56 px high.** At 1440 px an entry whose text fits one line keeps that height.
 - **UBK26 — A time from another day carries its date.** After skipper stops and a day passes the sub line ends `as of 23 Dec <HH:MM>`.
-- **UBK27 — The wordmark survives the first-run tour.** With every header control lit and the tour banner up it is shown unclipped at 1001, 1079,
+- **UBK27 — The wordmark is not clipped.** With every header control lit it is shown unclipped at 1001, 1079,
   1080, 1101 and 1200 px.
 - **UBK28 — A queued stack without a deploy record.** Next in a held deploy, with no `last_status` (dropped from the roster entry in the page) and unhealthy containers, it reads `waiting` and is under Needs you, not under Waiting.
 
@@ -2953,41 +2921,35 @@ roster's `+n` counter out of its cell.
   an empty page cannot pass.
 
 UBI4–UBI6 run on a held change (startup up succeeds, the next up fails and rolls
-back, so the deploy detail offers Retry) in a fresh browser (the first-run tour
-shows), with reduced motion so no entry animation scales a measured box.
+back, so the deploy detail offers Retry), with reduced motion so no entry animation scales a measured box.
 
 - **UBI4 — Every visible button is a `.btn`.** On the open deploy detail, with
   the Autosync drawer open and on the Logs view, every visible `<button>` is a
   `.btn` or one of the named other components (header controls, tabs, chips,
   pills, switches, menu and list items); at least 4 / 5 / 3 `.btn` are checked
-  per surface, so an empty page cannot pass. The tour's dismiss is the `×` with
-  `aria-label="Dismiss"`.
+  per surface, so an empty page cannot pass. The drawer's close is the `×` with
+  `aria-label="Close"`.
 - **UBI5 — Touch sizes.** Under `pointer: coarse` (`hasTouch`) every visible
   free-standing `.btn` measures at least 44×44px, and every dense
   `.btn[data-size="sm"]` (the Logs tools) has an `::after` hit area of at least
   24×24px.
-- **UBI6 — One focus ring.** Keyboard-visible focus on Retry and on the tour's
-  dismiss draws a solid outline in the resolved `--accent` (Retry used to draw
+- **UBI6 — One focus ring.** Keyboard-visible focus on Retry and on More
+  draws a solid outline in the resolved `--accent` (Retry used to draw
   its own amber ring).
-
-UBI7–UBI8 run in a fresh browser (the first-run tour is due).
 
 - **UBI7 — One notice anatomy, two notice regions.** With an unreachable peer
   (the stale-host notice) and a history fetch answered 503 (the load-error
-  notice), the tour, the stale-host and the load-error notices are each visible,
+  notice), the stale-host and the load-error notices are each visible,
   and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
-  three found are named, so an empty page cannot pass. The only `role="status"`
+  notices found are named, so an empty page cannot pass. The only `role="status"`
   / `aria-live` elements are the connection indicator, the announcer, the
-  notice bar, the (here hidden) pause banner and the (hidden) toast; the bar shows exactly the tour (`data-notice-active="tour"`).
-- **UBI8 — One notice at a time.** With the theme switcher on and a saved
-  palette override, the theme and the tour notice are both due: the bar shows
-  only the theme notice and `body[data-notice-active]` reads `theme` (the
-  positive signal that the hidden tour was decided against, not missed). After
-  the theme notice's dismiss it reads `tour` with only the tour visible, after
-  the tour's dismiss `none` with nothing visible. The clock is paused, so the
-  theme notice's auto-hide never runs; each state is read right after the
-  dismiss click.
+  notice bar, the (here hidden) pause banner and the (hidden) toast; the bar is empty (`data-notice-active="none"`).
+- **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
+  override, the bar shows the theme notice, which has the same anatomy, and
+  `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
+  with nothing visible. The clock is paused, so the notice's auto-hide never
+  runs.
 
 UBI9–UBI10 run on the multi-host seed.
 
@@ -3208,12 +3170,10 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC4** | global switch | `uc-autosync.spec.ts` |
 | **UC5** | per-stack switch | `uc-autosync.spec.ts` |
 | **UC6** | queued list | `uc-autosync.spec.ts` |
-| **UC7** | stack filter | `uc-autosync.spec.ts` |
 | **UC8** | enable drains, disable does not | `uc-autosync.spec.ts` |
 | **UC9** | queued row + cause | `uc-autosync.spec.ts` |
 | **UC10** | re-enable does not pin | `uc-autosync.spec.ts` |
 | **UC11** | UI pause does not survive a global cycle | `uc-autosync.spec.ts` |
-| **UC12** | collapse through the stack filter | `uc-autosync.spec.ts` |
 | **UC13** | a late snapshot never overwrites a newer one | `uc-autosync.spec.ts` |
 | **UC14** | the drawer waits for server state | `uc-autosync.spec.ts` |
 | **UC15** | a re-render keeps the switch nodes | `uc-autosync.spec.ts` |
@@ -3235,6 +3195,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC31** | the toast fits narrow screens | `uc-autosync.spec.ts` |
 | **UC32** | a toast goes after 8 s, a replacement starts them again | `uc-autosync.spec.ts` |
 | **UC33** | Undo deploys a change that arrived meanwhile without asking | `uc-autosync.spec.ts` |
+| **UC34** | the autosync list has no filter and lists every stack | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | deploy indicator names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |
@@ -3271,6 +3232,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD33** | at 1194x834 More stays on screen | `ud-chrome.spec.ts` |
 | **UD34** | without a peer the header's right side holds Find and More | `ud-chrome.spec.ts` |
 | **UD35** | during a run the deploy trail gives way, no header control leaves the screen | `ud-chrome.spec.ts` |
+| **UD36** | a fresh browser sees no tour | `ud-chrome.spec.ts` |
 | **UE1** | the update banner reloads onto the new version | `ue-pwa.spec.ts` |
 | **UE2** | dismissing the banner keeps the current version | `ue-pwa.spec.ts` |
 | **UE3** | the update notice outranks a due theme notice | `ue-pwa.spec.ts` |
@@ -3449,11 +3411,6 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAF2** | healed badge carries an icon | `uaf-status-icons.spec.ts` |
 | **UAF3** | heal_exhausted is a two-line chip with a warning icon | `uaf-status-icons.spec.ts` |
 | **UAF4** | heal_exhausted is opaque, a dim badge translucent | `uaf-status-icons.spec.ts` |
-| **UAG1** | a fresh browser shows the banner that points at More | `uag-header-tour.spec.ts` |
-| **UAG2** | the dismiss × ends the tour and it stays gone after reload | `uag-header-tour.spec.ts` |
-| **UAG3** | Esc dismisses the tour and returns focus to the header | `uag-header-tour.spec.ts` |
-| **UAG4** | a returning browser never shows the tour | `uag-header-tour.spec.ts` |
-| **UAG5** | the tour is suppressed on the compact mobile header | `uag-header-tour.spec.ts` |
 | **UAH1** | loading skeleton yields to the empty state | `uah-feedback-states.spec.ts` |
 | **UAH2** | loading skeleton yields to the deploy table | `uah-feedback-states.spec.ts` |
 | **UAH3** | audit history load-error + retry | `uah-feedback-states.spec.ts` |
@@ -3467,8 +3424,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAI3** | one chip plus a count | `uai-changed-services.spec.ts` |
 | **UAI4** | digest-only rebuild | `uai-changed-services.spec.ts` |
 | **UAI5** | responsive | `uai-changed-services.spec.ts` |
-| **UAI6** | More's Changes column switch | `uai-changed-services.spec.ts` |
 | **UAI7** | tablet | `uai-changed-services.spec.ts` |
+| **UAI8** | the Changes column shows without any setting | `uai-changed-services.spec.ts` |
 | **UAJ1** | a deployed stack shows what is watched and since which commit | `uaj-change-detection.spec.ts` |
 | **UAJ1b** | after a deployed change the lead names the commit | `uaj-change-detection.spec.ts` |
 | **UAJ2** | a parked stack reports that nothing is watched | `uaj-change-detection.spec.ts` |
@@ -3593,9 +3550,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBI3** | every visible text uses a type-scale size and weight | `ubi-contrast-tablet.spec.ts` |
 | **UBI4** | every visible button is a .btn or a named other component | `ubi-contrast-tablet.spec.ts` |
 | **UBI5** | free-standing buttons are 44px and dense ones keep a 24px hit area on touch | `ubi-contrast-tablet.spec.ts` |
-| **UBI6** | Retry and the tour dismiss take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
+| **UBI6** | Retry and More take the global accent focus ring | `ubi-contrast-tablet.spec.ts` |
 | **UBI7** | every visible notice has one anatomy and only the bar and the pause banner are live | `ubi-contrast-tablet.spec.ts` |
-| **UBI8** | one notice at a time, the next after a dismiss | `ubi-contrast-tablet.spec.ts` |
+| **UBI8** | a due theme notice shows alone and its dismiss empties the bar | `ubi-contrast-tablet.spec.ts` |
 | **UBI9** | every visible eyebrow has the one computed style | `ubi-contrast-tablet.spec.ts` |
 | **UBI10** | one host chip mix in both sizes, and registry icons | `ubi-contrast-tablet.spec.ts` |
 | **UBI11** | a Stacks group heading is 27 px tall, and whole pixels when its note wraps | `ubi-contrast-tablet.spec.ts` |
@@ -3650,7 +3607,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK24** | More on Now is the same as on every view, palette included | `ubk-now.spec.ts` |
 | **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
 | **UBK26** | a time from another day carries its date | `ubk-now.spec.ts` |
-| **UBK27** | the first-run tour clips no wordmark | `ubk-now.spec.ts` |
+| **UBK27** | the lit header clips no wordmark | `ubk-now.spec.ts` |
 | **UBL1** | Find is in the header on every view | `ubl-find.spec.ts` |
 | **UBL2** | typing a name lists the stack and a tap opens it | `ubl-find.spec.ts` |
 | **UBL3** | typing a commit id lists the deploy and a tap shows Activity filtered to it | `ubl-find.spec.ts` |
@@ -3669,7 +3626,7 @@ The title is the case's test or `describe` title; the spec files sit in
 ### 6.3 Known gaps
 
 - **In the suite, not in §4:** none.
-- **In §4, not in the suite:** UH6, UL1, UM2–UM4, UN2, UX1 (retired, noted in §4)
+- **In §4, not in the suite:** UH6, UL1, UM2–UM4, UN2, UX1, UC7, UC12, UAI6 (retired, noted in §4)
   and UT5, UT6 (moved to UB8–UB10). UB3 (sort toggle) is also gone from the
   suite although §4 and the Logs-view intro still name it.
 - **Not e2e, by decision:**

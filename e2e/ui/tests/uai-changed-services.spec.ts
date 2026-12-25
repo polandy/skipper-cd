@@ -63,50 +63,6 @@ test.describe('UAI2: service always labelled', () => {
   });
 });
 
-// UAI6 — the view-options toggle hides the delta; the off state persists in localStorage.
-test.describe('UAI6: view-options toggle', () => {
-  const openMore = (page: Page) => page.locator('[data-testid="more-btn"]').click();
-  const anyDelta = (page: Page) => page.locator('[data-testid="svc-delta"]');
-
-  test('the toggle hides the delta and the off choice persists across reload', async ({ page, skipper }) => {
-    await page.goto(`${skipper.baseURL}/`);
-    skipper.setStackImage('web', '1.26');
-    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-    await expect(delta(page, 'web')).toBeVisible();
-
-    const header = page.locator('.event-list-header .col-version');
-    await expect(header).toBeVisible();
-    // Rows sit flush on one sheet, so the row hairline is structural, with or without the Change column.
-    const separated = () =>
-      page
-        .locator('[data-testid="deploy-row"]')
-        .nth(1)
-        .evaluate((r) => getComputedStyle(r).borderBottomWidth !== '0px');
-    expect(await separated()).toBe(true);
-
-    // Flipping it off collapses the column and its header (an empty column would keep its width); hairlines stay.
-    await openMore(page);
-    const toggle = page.getByTestId('image-delta-toggle');
-    await expect(toggle).toHaveClass(/active/);
-    await toggle.click();
-    await expect(anyDelta(page)).toHaveCount(0);
-    await expect(header).toBeHidden();
-    expect(await separated()).toBe(true);
-
-    await page.reload();
-    await expect(page.locator('[data-testid="deploy-row"]').first()).toBeVisible();
-    await expect(anyDelta(page)).toHaveCount(0);
-    await expect(header).toBeHidden();
-
-    // Toggling back on restores the column and clears the stored override.
-    await openMore(page);
-    await page.getByTestId('image-delta-toggle').click();
-    await expect(delta(page, 'web')).toBeVisible();
-    await expect(header).toBeVisible();
-    expect(await separated()).toBe(true);
-  });
-});
-
 // UAI3 — a many-service deploy shows one chip plus a muted "+N"; the detail lists every changed service.
 test.describe('UAI3: one chip plus a count', () => {
   test('four changed services render one chip and +3; the detail lists all four', async ({ page, skipper }) => {
@@ -227,5 +183,19 @@ test.describe('UAI7: tablet', () => {
 
     await expect(row.locator('.stack-name')).toHaveText('api');
     expect(nameBox.width).toBeGreaterThan(0);
+  });
+});
+
+// UAI8 — the Changes column is not a setting.
+test.describe('UAI8: no column setting', () => {
+  test('the Changes column shows without any setting', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(delta(page, 'web')).toBeVisible();
+
+    await page.getByTestId('more-btn').click();
+    await expect(page.getByTestId('time-mode')).toBeVisible();
+    await expect(page.getByTestId('image-delta-toggle')).toHaveCount(0);
   });
 });
