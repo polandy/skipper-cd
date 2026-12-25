@@ -166,9 +166,9 @@ test.describe("Maske AZ: the retry asks first", () => {
   }) => {
     await holdAChange(page, skipper);
     const held = page.locator(
-      '[data-testid="detail-panel"] .dp-v[data-kind="held"]',
+      '[data-testid="detail-panel"] [data-testid="stack-verdict"]',
     );
-    const commit = /Commit ([0-9a-f]{7})/.exec(await held.innerText())![1];
+    const commit = /\(commit ([0-9a-f]{7})\)/.exec(await held.innerText())![1];
 
     await retryBtn(page).click();
 
