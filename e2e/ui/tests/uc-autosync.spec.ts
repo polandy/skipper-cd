@@ -769,11 +769,19 @@ test.describe('UC28: resuming a stack with a waiting change', () => {
     skipper.setStackImage('web', '1.26');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await expect(queueItem(page, 'web')).toBeVisible();
+    // The question reads the roster, which may arrive after the queue.
+    await page.waitForFunction(() => {
+      type Shell = { state: { rosterSnap: { name: string; pending_change?: object }[] } };
+      const app = (window as unknown as { App: Shell }).App;
+      return app.state.rosterSnap.some((e) => e.name === 'web' && !!e.pending_change);
+    });
     const posts = autosyncPosts(page);
 
     await stackSwitch(page, 'web').click();
     await expect(confirmDialog(page).locator('h2')).toHaveText('Resume web?');
-    await expect(confirmDialog(page).locator('p')).toHaveText('Its waiting change deploys at once.');
+    await expect(confirmDialog(page).locator('p')).toHaveText(
+      /^Its waiting change \(commit [0-9a-f]{7}, app \S+ → 1\.26\) deploys at once\.$/,
+    );
     await expect(confirmDialog(page).locator('li')).toHaveText([
       'Nothing runs before the deploy: this stack has no pre_deploy hook, so no backup is taken.',
       'If it fails again, skipper puts the old version back and holds the change again.',
