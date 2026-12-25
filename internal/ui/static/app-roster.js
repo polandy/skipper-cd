@@ -8,6 +8,7 @@ App.roster = (function () {
     closeAppLinkPopover,
     populateIcon,
     createAuditPanel,
+    historyView,
     createWatchedPanel,
     createHealthPanel,
     createHooksPanel,
@@ -882,7 +883,6 @@ App.roster = (function () {
       hooksOpen: tab === DETAIL_TAB.hooks,
       rollout: c.entry.rollout,
       rolloutOpen: tab === DETAIL_TAB.rollout,
-      jump: !c.peer,
     });
     panel.dataset.links = linksKey(c.stack, c.host);
     populateIcon(panel.querySelector('.dp-head .stack-icon'), c.stack);
@@ -893,7 +893,7 @@ App.roster = (function () {
       case STACK_TAB.containers:
         return createHealthPanel(c.stack, c.host || undefined);
       case STACK_TAB.history:
-        return createAuditPanel(c.stack, c.peer);
+        return createAuditPanel(c.stack, c.peer, c.history, c.host);
       case DETAIL_TAB.hooks:
         return createHooksPanel(c.stack, c.peer ? c.entry.hooks : undefined);
       case DETAIL_TAB.rollout:
@@ -970,6 +970,8 @@ App.roster = (function () {
       const host = row.classList.contains('peer-row') ? row.dataset.host : '';
       let c = detailContext(row.dataset.stack, host);
       if (!c) return;
+      opts.history = opts.history || historyView();
+      c.history = opts.history;
       let tabs = stackTabs(c.entry, c.health);
       const panel = document.createElement('div');
       panel.className = 'detail-panel' + (host ? ' peer-panel' : '');
@@ -998,6 +1000,7 @@ App.roster = (function () {
             ? panel.querySelector('.dp-pane').firstElementChild
             : null;
         c = fresh;
+        c.history = opts.history;
         tabs = freshTabs;
         opts.tab = tab;
         inputs = next;
@@ -1327,9 +1330,6 @@ App.roster = (function () {
     const act = e.target.closest('[data-action]');
     if (act) {
       switch (act.dataset.action) {
-        case 'jump':
-          App.chrome.jumpToStack(act.dataset.jumpView, act.dataset.jumpStack);
-          break;
         case 'close':
           detail.close(VIEW);
           break;

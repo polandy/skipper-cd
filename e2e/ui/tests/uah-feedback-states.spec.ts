@@ -92,7 +92,7 @@ test.describe('UAH3: audit history load-error + retry', () => {
 
     await err.locator('[data-testid="load-retry"]').click();
     await expect(loadError(panel)).toHaveCount(0);
-    await expect(panel.locator('[data-testid="audit-row"]')).toHaveCount(1);
+    await expect(panel.locator('[data-testid="history-entry"]')).toHaveCount(1);
   });
 });
 
