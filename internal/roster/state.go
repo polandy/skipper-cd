@@ -208,3 +208,6 @@ func splitTrackedPaths(paths []string, repoDir string) (files []string, configHa
 	}
 	return files, configHashed
 }
+
+// WithFailing names what fails now without a roster entry of its own.
+func (s State) WithFailing(names []string) State { return s }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -224,5 +225,22 @@ func TestSyncProjectDirectory_RunsWhileOnlyOneStackIsPaused(t *testing.T) {
 func TestProjectDirStateKey_IsReservedAgainstConfiguredStacks(t *testing.T) {
 	if !config.IsReservedStackName(ProjectDirStateKey) {
 		t.Fatalf("%s must be reserved, or a real stack could take the key", ProjectDirStateKey)
+	}
+}
+
+func TestStandingFailures_ListsARefusedCheckoutUntilItFastForwards(t *testing.T) {
+	syncer := &fakeProjectDirSyncer{dir: "/srv/modules", err: errors.New("the checkout has uncommitted changes")}
+	env := newProjectDirEnv(t, syncer)
+
+	env.run(t)
+	if got := env.d.StandingFailures(); !slices.Equal(got, []string{ProjectDirStateKey}) {
+		t.Fatalf("StandingFailures = %v, want [_project_dir]", got)
+	}
+
+	syncer.err = nil
+	env.run(t)
+
+	if got := env.d.StandingFailures(); len(got) != 0 {
+		t.Errorf("StandingFailures = %v, want none after a fast-forward", got)
 	}
 }

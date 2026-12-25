@@ -5496,13 +5496,68 @@ describe('nowModel', () => {
     };
   }
   const model = (rows, o = {}) =>
-    h.nowModel(rows, o.orphans || [], o.hosts || [HOME], { ...LIVE, ...o.live }, fmt);
+    h.nowModel(rows, o.orphans || [], o.hosts || [HOME], { ...LIVE, ...o.live }, fmt, o.failing);
 
   test('headline: need, singular and plural, outranks a running deploy', () => {
     const one = model([row('a', 'need'), row('b', 'wait')], { live: { deploying: true } });
     assert.equal(one.headline, '1 stack needs you');
     assert.equal(one.tone, 'bad');
     assert.equal(model([row('a', 'need'), row('b', 'need')]).headline, '2 stacks need you');
+  });
+
+  test('nowFailures lists this host first, then live peers only', () => {
+    const snap = (failing) => ({ stacks: { failing } });
+    const peers = {
+      peers: [
+        { name: 'host-b', reachable: true, state: snap(['_config']) },
+        { name: 'host-c', reachable: false, state: snap(['_nixos']) },
+        { name: 'host-d', reachable: true, stale: true, state: snap(['_nixos']) },
+        { name: 'host-e', reachable: true, state: {} },
+      ],
+    };
+    assert.deepEqual(h.nowFailures('nuc', ['_nixos'], peers), [
+      { host: 'nuc', self: true, name: '_nixos' },
+      { host: 'host-b', self: false, name: '_config' },
+    ]);
+    assert.deepEqual(h.nowFailures('', undefined, null), []);
+  });
+
+  test('a standing failure needs you, first in its group, and counts on its host', () => {
+    const failing = [
+      { host: 'nuc', self: true, name: '_nixos' },
+      { host: 'nuc', self: true, name: '_config' },
+      { host: 'nuc', self: true, name: '_project_dir' },
+      { host: 'nuc', self: true, name: 'ghost' },
+    ];
+    const m = model([row('a', 'need'), row('b', 'ok')], { failing });
+    assert.equal(m.headline, '5 things need you');
+    assert.equal(m.tone, 'bad');
+    assert.equal(m.groups[0].key, 'need');
+    assert.deepEqual(
+      m.groups[0].entries.map((e) => [e.kind, e.name, e.sentence]),
+      [
+        ['failure', '_nixos', 'The NixOS rebuild failed.'],
+        ['failure', '_config', 'The stack configuration could not be applied.'],
+        ['failure', '_project_dir', 'The project directory could not be fast-forwarded.'],
+        ['failure', 'ghost', 'Left out by an error in its configuration.'],
+        ['stack', 'a', m.groups[0].entries[4].sentence],
+      ],
+    );
+    assert.equal(m.hostsCard.lines[0].text, '5 need you · 1 healthy');
+  });
+
+  test('a standing failure is told with no stack at all, a single one as one thing', () => {
+    const m = model([], { failing: [{ host: 'nuc', self: true, name: '_config' }] });
+    assert.equal(m.empty, false);
+    assert.equal(m.headline, '1 thing needs you');
+    assert.equal(m.groups[0].entries.length, 1);
+  });
+
+  test('an excluded stack counts as a stack, and a name with a roster row is listed once', () => {
+    const ghost = model([row('a', 'ok')], { failing: [{ host: 'nuc', self: true, name: 'ghost' }] });
+    assert.equal(ghost.headline, '1 stack needs you');
+    const doubled = model([row('a', 'need')], { failing: [{ host: 'nuc', self: true, name: 'a' }] });
+    assert.equal(doubled.groups[0].entries.length, 1);
   });
 
   test('headline: a running deploy outranks waiting stacks', () => {

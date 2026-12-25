@@ -700,3 +700,80 @@ func TestRebuildNixOS_ReconcileThenRebuildsANewerChange(t *testing.T) {
 		t.Error("the completed fresh rebuild must clear the in-flight marker")
 	}
 }
+
+// standingEnv is a deployer with one stack and a nixos rebuild, recording every published set of standing failures.
+func standingEnv(t *testing.T, runner *recordingRunner) (d *Deployer, cfg *config.Config, clock *testClock, repoDir string, published *[][]string) {
+	t.Helper()
+	repoDir = t.TempDir()
+	writeFile(t, filepath.Join(repoDir, "flake.nix"), "{ }")
+	stackDir := filepath.Join(repoDir, "modules", "gitea")
+	if err := os.MkdirAll(stackDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(stackDir, "docker-compose.yml"), composeWithImage("nginx:1.25"))
+
+	clock = newTestClock()
+	published = &[][]string{}
+	d = New(Config{
+		Runner: runner, Outputter: runner, RepoDir: repoDir, StateDir: t.TempDir(), Now: clock.Now,
+		StackSetSink: func() { *published = append(*published, d.StandingFailures()) },
+	})
+	enabled := true
+	cfg = &config.Config{
+		RepoURL:       "ssh://git@example.com/repo.git",
+		StacksBaseDir: filepath.Join(repoDir, "modules"),
+		Stacks:        []config.Stack{{Name: "gitea"}},
+		NixOSRebuild:  &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles},
+	}
+	return d, cfg, clock, repoDir, published
+}
+
+func TestStandingFailures_NixOSStandsThroughTheHoldUntilARebuildSucceeds(t *testing.T) {
+	runner := &recordingRunner{errOnCommand: "switch"}
+	d, cfg, clock, repoDir, published := standingEnv(t, runner)
+
+	d.DeployAllStacks(context.Background(), cfg)
+	// Backing off: the run reports held and the failure still stands.
+	d.DeployAllStacks(context.Background(), cfg)
+	if got := d.StandingFailures(); !slices.Equal(got, []string{NixosStateKey}) {
+		t.Fatalf("StandingFailures = %v, want [_nixos]", got)
+	}
+
+	runner.errOnCommand = ""
+	writeFile(t, filepath.Join(repoDir, "flake.nix"), "{ fixed }")
+	clock.Advance(preStartBackoffBase)
+	d.DeployAllStacks(context.Background(), cfg)
+
+	if got := d.StandingFailures(); len(got) != 0 {
+		t.Fatalf("StandingFailures = %v, want none after a successful rebuild", got)
+	}
+	if want := [][]string{{NixosStateKey}, {}}; !slices.EqualFunc(*published, want, slices.Equal[[]string]) {
+		t.Errorf("published %v, want %v", *published, want)
+	}
+}
+
+func TestStandingFailures_SeededNixOSFailureEndsWhenNothingIsLeftToRebuild(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		error string
+		want  []string
+	}{
+		{name: "a failed rebuild", error: "nixos-rebuild switch failed", want: []string{}},
+		{name: "failed units outlive an unchanged system", error: nixos.ErrActivatedUnitsFailed.Error(), want: []string{NixosStateKey}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, cfg, _, repoDir, _ := standingEnv(t, &recordingRunner{})
+			d.DeployAllStacks(context.Background(), cfg)
+
+			d.SeedNixOSFailure(tc.error)
+			if got := d.StandingFailures(); !slices.Equal(got, []string{NixosStateKey}) {
+				t.Fatalf("after the seed: StandingFailures = %v, want [_nixos]", got)
+			}
+			d.DeployAllStacks(context.Background(), cfg)
+
+			if got := d.StandingFailures(); !slices.Equal(got, tc.want) {
+				t.Errorf("after an unchanged run in %s: StandingFailures = %v, want %v", repoDir, got, tc.want)
+			}
+		})
+	}
+}

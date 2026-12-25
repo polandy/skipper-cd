@@ -487,3 +487,22 @@ func TestBuildState_CarriesTheUpdateNotesUnderTheirKey(t *testing.T) {
 		}
 	}
 }
+
+func TestState_WithFailingNamesTheStandingFailures(t *testing.T) {
+	base := BuildState([]config.Stack{{Name: "web"}}, nil, audit.NewLog(t.TempDir()), nil, RepoRef{}, nil, nil)
+
+	data, err := json.Marshal(base.WithFailing([]string{"_nixos"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"failing":["_nixos"]`) {
+		t.Errorf("state JSON = %s, want the failing list", data)
+	}
+	healthy, err := json.Marshal(base.WithFailing([]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(healthy), `"failing"`) {
+		t.Errorf("state JSON = %s, want no failing key when nothing fails", healthy)
+	}
+}

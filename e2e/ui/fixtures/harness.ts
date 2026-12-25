@@ -390,7 +390,7 @@ async function scaffoldWorkspace(opts: StartOptions): Promise<Workspace> {
   mkdirSync(stubDir, { recursive: true });
   writeFileSync(join(stubDir, "docker"), stubDockerScript, { mode: 0o755 });
   // Stub the nixos-rebuild transition (ADR-0014) as an instant success: systemd-run returns, the unit reads as inactive with Result=success.
-  writeFileSync(join(stubDir, "systemd-run"), "#!/bin/sh\nexit 0\n", {
+  writeFileSync(join(stubDir, "systemd-run"), `#!/bin/sh\ntest ! -e "${join(stubDir, "nixos-fail")}"\n`, {
     mode: 0o755,
   });
   writeFileSync(
@@ -815,6 +815,13 @@ export class Skipper {
   /** releaseHook unblocks a hook waiting on the hook-hold file, so the running-hook phase is observable without a timeout. */
   releaseHook(): void {
     writeFileSync(this.hookHoldFile, "");
+  }
+
+  /** setNixFailing makes the stubbed nixos-rebuild fail, or succeed again. */
+  setNixFailing(failing: boolean): void {
+    const flag = join(this.base, "stub-bin", "nixos-fail");
+    if (failing) writeFileSync(flag, "");
+    else rmSync(flag, { force: true });
   }
 
   /** setNixConfig rewrites configuration.nix and commits it, so the `_nixos` row carries a real git diff (has_diffs=true). */

@@ -271,3 +271,97 @@ test.describe('Maske Z: a peer is announced the same way', () => {
     await expect(entry).toHaveAttribute('data-host', 'host-b');
   });
 });
+
+const headline = (page: Page) => page.getByTestId('now-headline');
+const needEntry = (page: Page, stack: string) =>
+  needGroup(page).locator(`[data-testid="now-entry"][data-stack="${stack}"]`);
+
+// UZ14 — a failed rebuild has no roster row; the Now page lists it until a rebuild succeeds.
+test.describe('Maske Z: a failed system phase', () => {
+  test.use({ startOptions: { stacks: ['web'], nixosRebuild: true } });
+
+  test('UZ14: a failed NixOS rebuild needs you until a rebuild succeeds', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(deployRow(page, '_nixos')).toBeVisible();
+    await viewBtn(page, 'now').click();
+
+    skipper.setNixFailing(true);
+    skipper.setNixConfig('{ broken = true; }\n');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(tabNeed(page)).toHaveText('1');
+    await expect(headline(page)).toHaveText('1 thing needs you');
+    await expect(needEntry(page, '_nixos')).toContainText('The NixOS rebuild failed.');
+
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 1194, height: 834 },
+    ]) {
+      await page.setViewportSize(size);
+      await expect(needEntry(page, '_nixos')).toBeVisible();
+      const overflow = await page.evaluate(() => {
+        const root = document.documentElement;
+        const past = Array.from(document.querySelectorAll('[data-testid="now-view"] *')).filter(
+          (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
+        );
+        return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+      });
+      expect(overflow, `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+    }
+
+    await needEntry(page, '_nixos').click();
+    await expect(deployRow(page, '_nixos').first()).toHaveClass(/jump-target/);
+
+    skipper.setNixFailing(false);
+    skipper.setNixConfig('{ fixed = true; }\n');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(tabNeed(page)).toHaveCount(0);
+  });
+});
+
+// UZ15 — the same for a stack its configuration leaves out of the roster.
+test.describe('Maske Z: a stack left out by its configuration', () => {
+  test.use({ startOptions: { stacks: ['web', 'api'] } });
+
+  test('UZ15: a stack with a broken compose file needs you until it loads again', async ({
+    page,
+    skipper,
+  }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await viewBtn(page, 'now').click();
+    await expect(page.getByTestId('now-headline')).toHaveText('Nothing needs you');
+
+    skipper.setStackCompose('api', 'services: [not, a, mapping\n');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(needEntry(page, 'api')).toContainText('Left out by an error in its configuration.');
+    await expect(tabNeed(page)).toHaveText('1');
+
+    skipper.revertLastCommit();
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(tabNeed(page)).toHaveCount(0);
+  });
+});
+
+// UZ16 — a peer publishes its own standing failures.
+test.describe('Maske Z: a peer with a failed system phase', () => {
+  test.use({
+    startOptions: {
+      stacks: ['api'],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: { stacks: { roster: [], disabled: [], failing: ['_config'] } },
+        },
+      ],
+    },
+  });
+
+  test("UZ16: a peer's failed system phase is listed under its host", async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await viewBtn(page, 'now').click();
+
+    await expect(tabNeed(page)).toHaveText('1');
+    await expect(needEntry(page, '_config')).toHaveAttribute('data-host', 'host-b');
+  });
+});

@@ -76,3 +76,9 @@ func (d *Deployer) reportConfigError(stack string, err error) {
 	}
 	d.emitDeployFailure(stack, 0, err, changeSet{})
 }
+
+// StandingFailures names the phases and excluded stacks that fail now.
+func (d *Deployer) StandingFailures() []string { return nil }
+
+// SeedNixOSFailure restores a failed rebuild from before a restart.
+func (d *Deployer) SeedNixOSFailure(message string) {}
