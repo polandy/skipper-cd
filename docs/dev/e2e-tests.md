@@ -79,7 +79,7 @@ asserting **behaviour + visual snapshots**.
 > not healthy) —
 > driven by a health poller scripted through the stub docker's `ps` output. **Mask I** (§4.10) covers the diff panel's commit
 > metadata in the deploy detail — **UI1** (Commit fact), **UI2** (row/panel
-> binding), **UI3** (Commits tab for a multi-commit range) — driven by webhook image bumps. **Mask
+> binding), **UI3** (Commits tab for a multi-commit range), **UI4** (focus while the diff loads) — driven by webhook image bumps. **Mask
 > J** (§4.11) covers the rolled-back deploy detail — **UJ1** (opens on click for
 > its row), **UJ2** (diff carried on the rolled-back event, the
 > rollback verdict before it) — driven by a failing `up` that rolls back. **Mask K**
@@ -1118,6 +1118,9 @@ Behaviour-only (no snapshot).
   newest (`bump web to 1.27`) in the Commit fact and add a Commits tab counting
   `2`, whose `diff-commit-list` lists both commits. Enter on the Commits tab and Space on the Changes
   tab keep the focus on the pressed tab.
+- **UI4 — Focus while the diff loads.** The first diff request is held, then
+  fails: the focused Changes tab keeps the focus when the answer redraws the
+  panel. Enter on Retry loads the diff and leaves the focus on the panel.
 
 ### 4.11 UI — Maske J: rolled-back deploy detail
 
@@ -3450,6 +3453,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UI1** | commit facts | `ui-diff-commit.spec.ts` |
 | **UI2** | row binding | `ui-diff-commit.spec.ts` |
 | **UI3** | multi-commit range | `ui-diff-commit.spec.ts` |
+| **UI4** | focus while the diff loads | `ui-diff-commit.spec.ts` |
 | **UJ1** | the detail opens on click for its row | `uj-rollback-error.spec.ts` |
 | **UJ2** | the rollback verdict comes before the diff, in one panel | `uj-rollback-error.spec.ts` |
 | **UK1** | self-heal restores a degraded stack | `uk-selfheal.spec.ts` |

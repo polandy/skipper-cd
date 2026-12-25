@@ -84,3 +84,35 @@ test.describe('UI3: multi-commit range', () => {
     await expect(list).toContainText('bump web to 1.26');
   });
 });
+
+// UI4 — the panel redraws when the diff arrives or a failed load is retried; the focus stays in it.
+test.describe('UI4: focus while the diff loads', () => {
+  test('a focused tab and the Retry button keep the focus in the detail', async ({ page, skipper }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    let hits = 0;
+    await page.route('**/api/events/*/diffs', async (route) => {
+      hits += 1;
+      if (hits > 1) return route.continue();
+      await held;
+      return route.fulfill({ status: 500, body: 'boom' });
+    });
+    await page.goto(`${skipper.baseURL}/`);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(diffRow(page)).toHaveCount(1);
+    await rowOpener(page).click();
+
+    const changes = panel(page).locator('[data-testid="detail-tab"][data-tab="changes"]');
+    await changes.focus();
+    answer();
+    const retry = panel(page).locator('[data-testid="load-error"] button');
+    await expect(retry).toBeVisible();
+    await expect(changes).toBeFocused();
+
+    await retry.focus();
+    await page.keyboard.press('Enter');
+    await expect(facts(page).locator('.dp-subject')).toHaveText('bump web to 1.26');
+    await expect(panel(page)).toBeFocused();
+  });
+});
