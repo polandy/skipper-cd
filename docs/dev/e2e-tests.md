@@ -1459,7 +1459,7 @@ e2e — and reads as a state word like the disabled row.
 - **UR46 — Refocused state chip.** With a chip focused and the page scrolled
   down, a health poll rewrites the counts; the scroll position and the focus
   stay.
-- **UR47 — Unchanged version stays.** A health poll that changes `web` leaves
+- **UR49 — Unchanged version stays.** A health poll that changes `web` leaves
   `api`'s version chip in place; a new version still replaces it.
 - **UR40 — Narrowest phone.** At 320 and 412 px a 40-character stack name and a
   long image tag leave nothing scrolling sideways or past the viewport.
@@ -1471,6 +1471,10 @@ e2e — and reads as a state word like the disabled row.
   time shows badge, time and commit uncut; at 999 px the header is gone.
 - **UR44 — Running hook uncut.** At 1000 px the running hook's phase stays
   inside the Last deploy cell.
+- **UR47 — Changed on host.** The chip counts the one stack that differs, shows
+  only it, and the search word `changed` finds it; no sideways scroll at
+  360x800, 390x844 and 1194x834.
+- **UR48 — Nothing differs.** With `All` shown, the chip is absent.
 
 ### 4.20 UI — Maske S: cross-view stack jump
 
@@ -2826,7 +2830,15 @@ in the page (the fixture's `rosterPatch`).
   Containers · History · Logs · Setup, in that order.
 - **UBC67 — The Setup switch keeps its focus.** The panel re-renders while the
   switch's `Resume web?` dialog is open; Cancel focuses the new switch, still off.
-- **UBC68 — One redraw per links change.** The app link arrives after the panel
+- **UBC68 — What differs.** The Containers tab puts one badge per item under the
+  service, one line after its last replica, and gives a missing service its own row without a button; no sideways
+  scroll at 360x800, 390x844 and 1194x834.
+- **UBC69 — Compared.** Setup says the comparison is on.
+- **UBC70 — No container.** A stack without any container still gets the row for
+  its missing service.
+- **UBC71 — Focus stays.** A live refresh of the open page leaves the focus on the
+  page, not on its Containers tab.
+- **UBC72 — One redraw per links change.** The app link arrives after the panel
   opened; the head redraws, and the next refresh replaces nothing.
 
 ### 4.64 UI — Maske BK: the Now view
@@ -3527,7 +3539,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UR44** | the running hook phase stays in its cell at 1000 px | `ur-roster.spec.ts` |
 | **UR45** | a health poll leaves an unchanged health pill in place | `ur-roster.spec.ts` |
 | **UR46** | a health poll leaves the scroll position with a state chip focused | `ur-roster.spec.ts` |
-| **UR47** | a health poll leaves an unchanged version chip in place | `ur-roster.spec.ts` |
+| **UR47** | the chip Changed on host shows the stacks that differ and its count | `ur-roster.spec.ts` |
+| **UR48** | the chip is hidden when no stack differs | `ur-roster.spec.ts` |
+| **UR49** | a health poll leaves an unchanged version chip in place | `ur-roster.spec.ts` |
 | **US1** | Deploys -> Stacks jump lands on and flashes the roster row | `us-jump.spec.ts` |
 | **US2** | Now -> Activity lands on the newest row and clears a leftover filter | `us-jump.spec.ts` |
 | **US3** | the jump leaves the panel it sits in open | `us-jump.spec.ts` |
@@ -3792,7 +3806,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC65** | the Logs tab does not claim there is no container | `ubc-stack-detail.spec.ts` |
 | **UBC66** | four tabs in order | `ubc-stack-detail.spec.ts` |
 | **UBC67** | Cancel returns to the Setup switch after a re-render | `ubc-stack-detail.spec.ts` |
-| **UBC68** | a refresh after a links redraw leaves the panel alone | `ubc-stack-detail.spec.ts` |
+| **UBC68** | Containers marks the service that differs | `ubc-stack-detail.spec.ts` |
+| **UBC69** | Setup says the comparison is on | `ubc-stack-detail.spec.ts` |
+| **UBC70** | a missing service shows without any container | `ubc-stack-detail.spec.ts` |
+| **UBC71** | a live refresh leaves the focus on the page | `ubc-stack-detail.spec.ts` |
+| **UBC72** | a refresh after a links redraw leaves the panel alone | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

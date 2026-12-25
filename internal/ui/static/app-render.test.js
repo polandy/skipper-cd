@@ -4116,3 +4116,52 @@ test('the diff story has its button, but not on a peer', () => {
   );
   assert.ok(!r.stackVerdictHTML({ ...m, peer: true }).includes('verdict-diff'));
 });
+
+describe('the Containers difference', () => {
+  const image = { service: 'app', kind: 'image' };
+  const badges = (html) =>
+    [...html.matchAll(/<span class="badge" data-tone="accent">([^<]*)<\/span>/g)].map((m) => m[1]);
+
+  test('one item gives one line with one badge', () => {
+    const html = r.svcChangedHTML('app', [image]);
+    assert.match(html, /data-testid="svc-changed" data-service="app"/);
+    assert.deepEqual(badges(html), ['other image']);
+    assert.ok(html.includes('differs from what skipper deployed'), html);
+  });
+
+  test('two items on one service give two badges on the one line', () => {
+    const html = r.svcChangedHTML('app', [image, { service: 'app', kind: 'limits' }]);
+    assert.deepEqual(badges(html), ['other image', 'limits changed']);
+    assert.equal(html.match(/data-testid="svc-changed"/g).length, 1);
+  });
+
+  test('a kind without a word shows itself, and no items give no line', () => {
+    assert.deepEqual(badges(r.svcChangedHTML('app', [{ kind: 'newer' }])), ['newer']);
+    assert.equal(r.svcChangedHTML('app', []), '');
+    assert.equal(r.svcChangedHTML('app', undefined), '');
+  });
+
+  test('a missing service gets its own row without a Logs button', () => {
+    const html = r.svcRowlessHTML('db', [{ kind: 'missing', deployed: 'postgres:16' }]);
+    assert.match(html, /data-testid="svc-missing" data-service="db"/);
+    assert.deepEqual(badges(html), ['missing']);
+    assert.ok(html.includes('skipper deployed postgres:16. No container exists.'), html);
+    assert.ok(!html.includes('clog') && !html.includes('<button'), html);
+  });
+
+  test('a differing service without a container row is still named', () => {
+    const html = r.svcRowlessHTML('worker', [{ kind: 'image' }]);
+    assert.match(html, /<span class="hp-name">worker<\/span>/);
+    assert.deepEqual(badges(html), ['other image']);
+    assert.ok(!html.includes('No container exists'), html);
+  });
+
+  test('escapes service names and images', () => {
+    const html =
+      r.svcChangedHTML('<a>"', [{ kind: '<k>' }]) +
+      r.svcRowlessHTML('<b>', [{ kind: 'missing', deployed: '<i>' }]) +
+      r.svcRowlessHTML('<s>', [image]);
+    assert.ok(!/<(a|b|i|k|s)>/.test(html), html);
+    assert.ok(html.includes('data-service="&lt;a&gt;&quot;"'), html);
+  });
+});

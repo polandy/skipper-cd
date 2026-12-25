@@ -258,7 +258,8 @@ App.detail = (function () {
       return n.contains(a);
     });
     if (!inside) return null;
-    if (a.matches('.dp-tab')) return '.dp-tab[data-tab="' + a.dataset.tab + '"]'; // the panel has data-tab too
+    if (nodes.includes(a)) return ''; // the panel's own data-tab names no control
+    if (a.dataset.tab) return '.dp-tab[data-tab="' + a.dataset.tab + '"]';
     if (a.dataset.action) return '[data-action="' + a.dataset.action + '"]';
     return '';
   }

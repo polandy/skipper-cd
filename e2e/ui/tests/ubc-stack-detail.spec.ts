@@ -5,7 +5,7 @@ import { coversViewport } from '../fixtures/stack-detail';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC68). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC72). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -443,8 +443,10 @@ test.describe('Maske BC: the page and its head', () => {
     await expect(p.locator('[data-testid="detail-close"]')).toBeHidden();
     const back = p.locator('[data-testid="detail-back"]');
     await expect(back).toHaveText('Back');
-    await expect(p.locator('[data-testid="detail-open-app"]')).toBeVisible(); // its arrival replaces the head's nodes
-    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // A live refresh replaces the head, so the button is found and used in one task.
+    const backSelector = '[data-testid="detail-panel"][data-stack="web"] [data-testid="detail-back"]';
+    const height = await page.evaluate((s) => document.querySelector(s)!.getBoundingClientRect().height, backSelector);
+    expect(height).toBeGreaterThanOrEqual(44);
 
     await back.click();
     await expect(panel(page, 'web')).toHaveCount(0);
@@ -453,12 +455,26 @@ test.describe('Maske BC: the page and its head', () => {
 
     // Two presses in one task take one history entry, never the app with it.
     await rosterRow(page, 'web').click();
-    await back.evaluate((b: HTMLButtonElement) => {
+    await expect(back).toBeVisible();
+    await page.evaluate((s) => {
+      const b = document.querySelector<HTMLButtonElement>(s)!;
       b.click();
       b.click();
-    });
+    }, backSelector);
     await expect(panel(page, 'web')).toHaveCount(0);
     await expect(page).toHaveURL(home(skipper));
+  });
+
+  test('UBC71: a live refresh leaves the focus on the page itself', async ({ page, skipper }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await expect(p).toBeFocused();
+
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    await expect(p.locator('[data-testid="detail-pause"]')).toHaveAccessibleName('Resume');
+    await expect(p).toBeFocused();
   });
 
   test('UBC39: at 1440 px it opens beside the list with Close', async ({ page, skipper }) => {
@@ -531,8 +547,8 @@ test.describe('Maske BC: the page and its head', () => {
     });
   }
 
-  // UBC68 — the head redraw is the whole answer to new app links; the next refresh has nothing to do.
-  test('UBC68: a refresh after a links redraw leaves the panel alone', async ({ page, skipper }) => {
+  // UBC72 — the head redraw is the whole answer to new app links; the next refresh has nothing to do.
+  test('UBC72: a refresh after a links redraw leaves the panel alone', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
@@ -1593,5 +1609,66 @@ test.describe('Maske BC: the difference view', () => {
       expect(requests).toContain('/api/events');
       expect(requests.filter((path) => path.includes('/pending'))).toEqual([]);
     });
+  });
+});
+
+test.describe('Maske BC: what differs', () => {
+  const item = (service: string, kind: string) => ({ service, kind, deployed: 'nginx:1.27', running: 'nginx:1.25' });
+
+  test.use({
+    startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: [...HEALTHY, ...HEALTHY] } },
+    rosterPatch: {
+      web: {
+        deviation_check: true,
+        deviation: { items: [item('app', 'image'), item('app', 'limits'), item('db', 'missing')] },
+      },
+    },
+  });
+
+  test('UBC68: Containers marks the service that differs', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    const line = p.locator('[data-testid="svc-changed"][data-service="app"]');
+    await expect(line.locator('.badge')).toHaveText(['other image', 'limits changed']);
+    await expect(line).toContainText('differs from what skipper deployed');
+    await expect(line).toHaveCount(1);
+    // Two replicas of app: the one line follows the second.
+    await expect(p.locator('[data-testid="health-service"] + [data-testid="health-service"] + [data-testid="svc-changed"]')).toHaveCount(1);
+    const gone = p.locator('[data-testid="svc-missing"][data-service="db"]');
+    await expect(gone.locator('.badge')).toHaveText('missing');
+    await expect(gone).toContainText('skipper deployed nginx:1.27. No container exists.');
+    await expect(gone.locator('button')).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+  });
+
+  test('UBC69: Setup says the comparison is on', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    await tab(page, 'web', 'setup').click();
+    const setup = panel(page, 'web').locator('[data-testid="setup-row"][data-row="compare"]');
+    await expect(setup.locator('dt')).toHaveText('Compared with the last deploy');
+    await expect(setup.locator('dd')).toHaveText(
+      'On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.',
+    );
+    await expectNoSidewaysScroll(page);
+  });
+});
+
+test.describe('Maske BC: what differs without a container', () => {
+  test.use({
+    startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: [] } },
+    rosterPatch: {
+      web: { deviation: { items: [{ service: 'db', kind: 'missing', deployed: 'nginx:1.27' }] } },
+    },
+  });
+
+  test('UBC70: a stack without any container still names the missing service', async ({ page, skipper }) => {
+    await openStacks(page, skipper);
+    await rosterRow(page, 'web').click();
+    const p = panel(page, 'web');
+    await tab(page, 'web', 'containers').click();
+    await expect(p.locator('[data-testid="svc-missing"][data-service="db"]')).toContainText('No container exists.');
+    await expect(p.locator('[data-testid="health-service"]')).toHaveCount(0);
   });
 });

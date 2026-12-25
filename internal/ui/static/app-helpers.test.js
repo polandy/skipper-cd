@@ -3275,6 +3275,7 @@ test('rosterChipCounts counts every chip, an update beside its category', () => 
     wait: 1,
     ok: 2,
     update: 2,
+    changed: 0,
     idle: 1,
     stale: 1,
   });
@@ -5979,6 +5980,7 @@ describe('setupRows', () => {
         ['post_deploy', 'After a deploy'],
         ['rollback', 'If a new version fails'],
         ['self_heal', 'Self-heal'],
+        ['compare', 'Compared with the last deploy'],
         ['rollout', 'Rollout without downtime'],
         ['depends_on', 'Waits for'],
         ['triggers', 'What triggers a deploy'],
@@ -6402,5 +6404,74 @@ describe('differences that stay', () => {
     );
     for (const p of points(entry(true, false)))
       assert.equal(p.at(-2), `It also replaces what was changed on the host; ${someStay}`);
+  });
+});
+
+describe('Changed on host', () => {
+  const deviation = { items: [{ service: 'app', kind: 'image' }] };
+  const fmt = { clock: () => '', ago: () => '' };
+  const stateOf = (entry, extra) =>
+    h.stackState({ entry: { name: 'web', ...entry }, autosyncOn: true, nowMs: 0, ...extra }, fmt);
+  const states = {
+    different: stateOf({ last_status: 'success', deviation }),
+    same: stateOf({ last_status: 'success' }),
+    waiting: stateOf({ last_status: 'success', pending_change: {} }),
+    'last known': stateOf({ last_status: 'success', deviation }, { hostLost: true }),
+  };
+
+  test('the chip takes only a stack that differs, never a lost host’s', () => {
+    for (const [compare, state] of Object.entries(states)) {
+      assert.equal(state.compare, compare);
+      assert.equal(h.rosterChipMatches('changed', state), compare === 'different', compare);
+    }
+    assert.equal(h.rosterChipCounts(Object.values(states)).changed, 1);
+  });
+
+  test('the chip is no category: the stack stays in its state chip', () => {
+    assert.equal(h.rosterChipMatches('ok', states.different), true);
+    assert.equal(h.ROSTER_CHIPS.find((c) => c[0] === 'changed')[1], 'Changed on host');
+  });
+
+  test('the search finds the words, at least 4 characters, on a stack that differs', () => {
+    const m = (q, compare) => h.rosterMatchesQuery({ name: 'web' }, null, q, compare);
+    for (const q of ['changed', 'chan', 'CHANGED ON HOST', 'on host']) {
+      assert.equal(m(q, 'different'), true, q);
+      assert.equal(m(q, 'same'), false, q);
+    }
+    assert.equal(m('cha', 'different'), false);
+    assert.equal(m('changed', undefined), false);
+  });
+
+  test('Find and the Stacks search share the words', () => {
+    const entry = { name: 'web' };
+    assert.equal(h.findMatchesStack(entry, null, '', 'changed', 'different'), true);
+    const rows = [{ entry, host: '', state: { compare: 'different', rank: 0 } }];
+    assert.equal(h.findResults('changed', rows, []).stacks.length, 1);
+  });
+
+  test('setupRows says whether the comparison is on', () => {
+    const value = (entry) =>
+      h.setupRows({ name: 'a', ...entry }, true, true).find((r) => r.id === 'compare').text;
+    assert.equal(
+      value({ deviation_check: true }),
+      'On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.',
+    );
+    assert.equal(value({ deviation_check: false }), 'Off: skipper does not compare this stack.');
+    assert.equal(value({}), 'not known');
+    assert.equal(value({ disabled: true, deviation_check: false }), 'not known');
+  });
+
+  test('changedServices splits the items into rows that exist and rows to add', () => {
+    const items = [
+      { service: 'app', kind: 'image' },
+      { service: 'db', kind: 'missing' },
+      { service: 'app', kind: 'limits' },
+    ];
+    const got = h.changedServices({ items }, [{ name: 'app' }, { name: 'web' }]);
+    assert.deepEqual(got.lines, { app: [items[0], items[2]] });
+    assert.deepEqual(got.rowless, [{ service: 'db', items: [items[1]] }]);
+    for (const none of [undefined, null, {}]) {
+      assert.deepEqual(h.changedServices(none, []), { lines: {}, rowless: [] });
+    }
   });
 });

@@ -646,15 +646,17 @@ const ROSTER_CHIPS = Object.freeze([
   ['wait', 'Waiting'],
   ['ok', 'Healthy'],
   ['update', 'Has update'],
+  ['changed', 'Changed on host'],
   ['idle', 'Not deployed'],
   ['stale', 'Last known'],
 ]);
 
-// item is one row: its state category and whether an update is waiting on it; look counts as ok.
+// item is one row: its state category, compare word and whether an update waits; look counts as ok.
 function rosterChipMatches(chip, item) {
   if (chip === 'all') return true;
   if (chip === 'stale' || item.cat === 'stale') return chip === item.cat;
   if (chip === 'update') return item.update;
+  if (chip === 'changed') return item.compare === 'different';
   return (item.cat === 'look' ? 'ok' : item.cat) === chip;
 }
 
@@ -1754,8 +1756,19 @@ function rosterOrdered(rosterSnap, stateOf) {
   });
 }
 
-function rosterMatchesQuery(entry, health, q) {
+const CHANGED_WORDS = 'changed on host';
+const CHANGED_MIN_QUERY = 4;
+
+// compare is the row's stackState word.
+function rosterMatchesQuery(entry, health, q, compare) {
   const needle = q.toLowerCase();
+  if (
+    compare === 'different' &&
+    needle.length >= CHANGED_MIN_QUERY &&
+    CHANGED_WORDS.includes(needle)
+  ) {
+    return true;
+  }
   if (deployMatchesQuery(entry.name, (entry.last_commit || '').toLowerCase(), needle)) return true;
   return ((health && health.services) || []).some(function (s) {
     return [s.name, s.image].some(function (v) {
@@ -1768,9 +1781,10 @@ const FIND_MAX = 8;
 const COMMIT_PREFIX = /^[0-9a-f]{4,64}$/;
 
 // What a stack is found by, in Find and in the Stacks search: an empty host is never matched.
-function findMatchesStack(entry, health, host, q) {
+function findMatchesStack(entry, health, host, q, compare) {
   return (
-    rosterMatchesQuery(entry, health, q) || (host || '').toLowerCase().includes(q.toLowerCase())
+    rosterMatchesQuery(entry, health, q, compare) ||
+    (host || '').toLowerCase().includes(q.toLowerCase())
   );
 }
 
@@ -1780,7 +1794,8 @@ function findResults(q, rows, deploys) {
   if (!needle) return { stacks: [], deploys: [], moreStacks: 0 };
   const stacks = rows
     .filter(function (r) {
-      return findMatchesStack(r.entry, r.input && r.input.health, r.host, needle);
+      const compare = r.state && r.state.compare;
+      return findMatchesStack(r.entry, r.input && r.input.health, r.host, needle, compare);
     })
     .sort(function (a, b) {
       return (
@@ -2888,7 +2903,11 @@ function setupRolloutRow(rollout) {
     : { ...row, text: 'Off: containers are replaced in place.' };
 }
 
-const SETUP_NOT_SENT_PARKED = ['pre_deploy', 'post_deploy', 'rollout'];
+const SETUP_NOT_SENT_PARKED = ['pre_deploy', 'post_deploy', 'rollout', 'compare'];
+const SETUP_COMPARE = Object.freeze({
+  true: 'On: image, settings, limits, networks, the services and their number. skipper reports a difference and corrects nothing.',
+  false: 'Off: skipper does not compare this stack.',
+});
 
 // What the Setup tab states, as data; see UI_SPEC.md "Stack detail panel".
 function setupRows(entry, autosyncOn, self) {
@@ -2919,6 +2938,11 @@ function setupRows(entry, autosyncOn, self) {
       text: known ? SETUP_ROLLBACK[entry.rollback] : NOT_KNOWN,
     },
     { id: 'self_heal', label: 'Self-heal', text: known ? heal : NOT_KNOWN },
+    {
+      id: 'compare',
+      label: 'Compared with the last deploy',
+      text: SETUP_COMPARE[entry.deviation_check] || NOT_KNOWN,
+    },
     setupRolloutRow(entry.rollout),
     { id: 'depends_on', label: 'Waits for', text: known ? waits : NOT_KNOWN },
     { id: 'triggers', label: 'What triggers a deploy', entry },
@@ -3288,6 +3312,26 @@ const DEVIATION_WORDS = Object.freeze({
   extra: 'not in the deploy',
   count: 'other number',
 });
+
+// Items by service: lines go under a listed container's row, rowless services need their own.
+function changedServices(deviation, services) {
+  const byName = new Map();
+  ((deviation && deviation.items) || []).forEach(function (item) {
+    byName.set(item.service, (byName.get(item.service) || []).concat(item));
+  });
+  const listed = new Set(
+    services.map(function (s) {
+      return s.name;
+    }),
+  );
+  const lines = {};
+  const rowless = [];
+  byName.forEach(function (items, service) {
+    if (listed.has(service)) lines[service] = items;
+    else rowless.push({ service: service, items: items });
+  });
+  return { lines: lines, rowless: rowless };
+}
 
 const COMPARE_TONES = Object.freeze({
   same: 'ok',
@@ -4043,6 +4087,7 @@ if (typeof module !== 'undefined' && module.exports) {
     stackStory,
     deviationServices,
     DEVIATION_WORDS,
+    changedServices,
     gitRunningFact,
     differenceModel,
     imageChangeText,
