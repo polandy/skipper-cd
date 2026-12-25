@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -72,6 +73,62 @@ func TestRollback_LooksForTheOverrideInADirectoryGitDoesNotHold(t *testing.T) {
 	writeFile(t, target, oldOverride)
 	f.cr.listUnheld = map[string]error{"old-sha": unheldTarget(hostDir)}
 	f.checkedOut(t, "docker-compose.override.yml", newOverride)
+
+	f.rollBack(t)
+
+	if len(f.files) != 2 || f.files[1] != target {
+		t.Fatalf("-f files = %q, want the restored compose file and %s", f.files, target)
+	}
+}
+
+// The override on disk is what the clone shows through the link the failed change added.
+func TestRollback_LeavesOutAnOverrideReachedThroughANewDirectoryLink(t *testing.T) {
+	links := map[string]func(*testing.T, *overrideFixture){
+		"out of git": func(t *testing.T, f *overrideFixture) {
+			f.cr.listUnheld = map[string]error{"HEAD": unheldTarget(t.TempDir())}
+		},
+		"to a tracked directory": func(_ *testing.T, f *overrideFixture) {
+			f.cr.linkedDirs = map[string]string{"HEAD:" + f.stackDir: filepath.Join(f.baseDir, "other")}
+		},
+	}
+	for name, link := range links {
+		t.Run(name, func(t *testing.T) {
+			f := newOverrideFixture(t)
+			link(t, f)
+			writeFile(t, filepath.Join(f.stackDir, "docker-compose.override.yml"), newOverride)
+
+			f.rollBack(t)
+
+			if want := []string{composeWithImage("nginx:1.25")}; !slices.Equal(f.restored, want) {
+				t.Errorf("restored files = %q, want %q", f.restored, want)
+			}
+		})
+	}
+}
+
+func TestRollback_RestoresTheTrackedOverrideOfADirectoryTheChangeLinkedAway(t *testing.T) {
+	f := newOverrideFixture(t)
+	f.commit("old-sha", "docker-compose.override.yml", oldOverride)
+	f.cr.listUnheld = map[string]error{"HEAD": unheldTarget(t.TempDir())}
+	writeFile(t, filepath.Join(f.stackDir, "docker-compose.override.yml"), newOverride)
+
+	f.rollBack(t)
+
+	if want := []string{composeWithImage("nginx:1.25"), oldOverride}; !slices.Equal(f.restored, want) {
+		t.Errorf("restored files = %q, want %q", f.restored, want)
+	}
+}
+
+func TestRollback_LooksForTheUntrackedOverrideWhereTheBaseCommitsLinkLed(t *testing.T) {
+	f := newOverrideFixture(t)
+	linked := filepath.Join(f.baseDir, "shared")
+	f.cr.linkedDirs = map[string]string{"old-sha:" + f.stackDir: linked}
+	target := filepath.Join(linked, "docker-compose.override.yml")
+	if err := os.Mkdir(linked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, target, oldOverride)
+	writeFile(t, filepath.Join(f.stackDir, "docker-compose.override.yml"), newOverride)
 
 	f.rollBack(t)
 

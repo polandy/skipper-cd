@@ -115,7 +115,8 @@ type fakeCommitReader struct {
 	fileErr    error                          // error to return from FileAtCommit
 	listErr    error                          // error to return from FilesAtCommit
 	unheld     map[string]error               // commitSHA:filePath -> FileAtCommit's error for a link out of Git
-	listUnheld map[string]error               // commitSHA -> FilesAtCommit's error for a linked directory out of Git
+	listUnheld map[string]error               // commitSHA -> the error for a linked directory out of Git
+	linkedDirs map[string]string              // commitSHA:dir -> the directory a link in Git leads to
 }
 
 func (f *fakeCommitReader) HeadCommitSHA(_ context.Context) (string, error) {
@@ -163,6 +164,17 @@ func (f *fakeCommitReader) FileAtCommit(_ context.Context, commitSHA, filePath s
 		return content, nil
 	}
 	return nil, fmt.Errorf("file not found at %s:%s", commitSHA, filePath)
+}
+
+// DirAtCommit answers with the canned link, else the directory itself.
+func (f *fakeCommitReader) DirAtCommit(_ context.Context, commitSHA, dir string) (string, error) {
+	if err, ok := f.listUnheld[commitSHA]; ok {
+		return "", err
+	}
+	if target, ok := f.linkedDirs[commitSHA+":"+dir]; ok {
+		return target, nil
+	}
+	return dir, nil
 }
 
 // FilesAtCommit lists the paths that have canned content at the commit.
