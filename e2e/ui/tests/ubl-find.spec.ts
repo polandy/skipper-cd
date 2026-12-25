@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/test';
+import { openHostsDrawer } from '../fixtures/hosts-drawer';
 import type { Page } from '@playwright/test';
 import type { PeerSpec, Skipper } from '../fixtures/harness';
 
@@ -237,7 +238,7 @@ test.describe('with a peer', () => {
   const rosterRows = (page: Page, host: string) =>
     page.locator(`[data-testid="roster-row"][data-host="${host}"]:visible`);
   const hideHostB = async (page: Page) => {
-    await page.locator('[data-testid="hosts-btn"]').click();
+    await openHostsDrawer(page);
     await page.locator('[data-testid="host-row"][data-host="host-b"]').click();
     await expect(page.locator('#hosts-count')).toHaveText('1/2');
     await page.locator('[data-testid="hosts-btn"]').click();
@@ -311,6 +312,6 @@ test.describe('with a peer', () => {
 
     await expect(target).toBeVisible();
     await expect(page.locator('.status-chip.active')).toHaveCount(0);
-    await expect(page.locator('#hosts-count')).not.toHaveText('1/2');
+    await expect(page.locator('#hosts-count')).toHaveText('2/2');
   });
 });

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
+import { openHostsDrawer } from '../fixtures/hosts-drawer';
 import { detailHome } from '../fixtures/stack-detail';
 import type { Skipper } from '../fixtures/harness';
 
@@ -355,7 +356,7 @@ test.describe('with peers', () => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(entry(page, 'web', 'host-b')).toBeVisible();
 
-    await page.getByTestId('hosts-btn').click();
+    await openHostsDrawer(page);
     await page.locator('[data-testid="host-row"][data-host="host-b"]').click();
     await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('2/3');
 
@@ -366,7 +367,7 @@ test.describe('with peers', () => {
   test("UBK21: a tap opens a stack the Hosts drawer hides", async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await expect(entry(page, 'web', 'host-b')).toBeVisible();
-    await page.getByTestId('hosts-btn').click();
+    await openHostsDrawer(page);
     await page.locator('[data-testid="host-row"][data-host="host-b"]').click();
     await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('2/3');
     await page.keyboard.press('Escape');

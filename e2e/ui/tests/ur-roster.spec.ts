@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/test';
+import { openHostsDrawer } from '../fixtures/hosts-drawer';
 import type { Page } from '@playwright/test';
 
 test.use({ seedParkedOpen: true });
@@ -896,7 +897,7 @@ test.describe('seven columns', () => {
   test('UR37: the Host column goes when one host is selected', async ({ page, skipper }) => {
     await openStacks(page, skipper.baseURL);
     await expect(row(page, 'a').locator('.roster-host')).toBeVisible();
-    await page.getByTestId('hosts-btn').click();
+    await openHostsDrawer(page);
     for (const host of ['host-b', 'host-c']) {
       await page.locator(`[data-testid="host-row"][data-host="${host}"]`).click();
     }
