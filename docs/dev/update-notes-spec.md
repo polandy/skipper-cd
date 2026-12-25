@@ -54,7 +54,7 @@ JSON and YAML:
 | `why` | one sentence for `unclear`, `no_notes` and `offline` |
 | `steps` | rule steps first, then steps from the notes |
 | `done` | IDs of ticked steps |
-| `releases` | the releases of the span, oldest first: `tag`, `url`, `words`, `names`, `link_only`, `cut`, `read` (set by the model) |
+| `releases` | the releases of the span, oldest first: `tag`, `url`, `words`, `names`, `link_only`, `cut`, `read` (set by the model), `unseen` ([added after the reading](#kept-across-a-rebuild)) |
 | `dropped`, `model`, `read_at`, `seconds` | filled by [the reading](#the-reading): what was not kept or not read (`text`, `reason`), the model's name, the end and the length of the reading |
 | `built_at` | when the record was built |
 
@@ -450,8 +450,8 @@ that also has `Model() string` gives the record its `model`, otherwise that fiel
 stays as it is.
 
 A reading replaces the one before: the steps from the notes, `dropped`, the
-`read` marks and a `stop` that no rule set are dropped first, and ticks of steps
-that no longer exist afterwards. Rule steps stay in front.
+`read` and `unseen` marks and a `stop` that no rule set are dropped first, and
+ticks of steps that no longer exist afterwards. Rule steps stay in front.
 
 #### Kept across a rebuild
 

@@ -336,3 +336,40 @@ func TestBuild_RebuildKnowsAReleaseWithAMaskedURL(t *testing.T) {
 	r.build(t, app("1.0.0", "1.1.0"))
 	wantReading(t, r.record(t, "web"), want)
 }
+
+func TestRead_NewReadingClearsTheUnseenMark(t *testing.T) {
+	r := newRig(t, true, asking("1.1.0"), asking("1.2.0"))
+	r.build(t, app("1.0.0", "1.2.0"))
+	r.read(t, step(t, "after", "1.1.0"), noItems)
+	r.notes.releases = slices.Insert(r.notes.releases, 1, asking("1.1.5"))
+	r.now = buildTime.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.2.0"))
+	if got := r.record(t, "web"); !got.Releases[1].Unseen {
+		t.Fatalf("releases = %+v, want 1.1.5 unseen", got.Releases)
+	}
+	want := r.read(t, noItems, noItems, noItems)
+	if want.State != StateNothing || slices.ContainsFunc(want.Releases, func(ref ReleaseRef) bool { return ref.Unseen }) {
+		t.Fatalf("reading = %+v, want nothing to do and no unseen release", want)
+	}
+	r.now = r.now.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.2.0"))
+	got := r.record(t, "web")
+	wantState(t, got, StateNothing, "")
+	if !got.BuiltAt.Equal(r.now) || !got.ReadAt.Equal(want.ReadAt) || got.Model != "gemma" {
+		t.Errorf("record = %+v, want a rebuild that keeps the new reading", got)
+	}
+}
+
+func TestBuild_DelistedReleaseKeepsAVerdictWithoutDroppedStatements(t *testing.T) {
+	r := newRig(t, true, asking("1.1.0"), asking("1.2.0"))
+	r.build(t, app("1.0.0", "1.2.0"))
+	r.read(t, noItems, noItems)
+	r.notes.releases = r.notes.releases[1:]
+	r.now = buildTime.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.2.0"))
+	got := r.record(t, "web")
+	wantState(t, got, StateNothing, "")
+	if got.Model != "gemma" || len(got.Releases) != 1 {
+		t.Errorf("record = %+v, want the reading of the listed release", got)
+	}
+}
