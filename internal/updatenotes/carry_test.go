@@ -274,3 +274,65 @@ func TestCarry_RequiredStop(t *testing.T) {
 		}
 	}
 }
+
+func TestBuild_UnseenReleaseDropsAVerdictOfTheSameTarget(t *testing.T) {
+	r := newRig(t, true, asking("1.1.0"), asking("1.2.0"))
+	r.build(t, app("1.0.0", "1.2.0"))
+	r.read(t, noItems, noItems)
+	r.notes.releases = slices.Insert(r.notes.releases, 1, asking("1.1.5"))
+	r.now = buildTime.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.2.0"))
+	got := r.record(t, "web")
+	wantState(t, got, StateNotRead, "")
+	if got.Model != "" || !got.ReadAt.IsZero() || len(got.Releases) != 3 {
+		t.Errorf("record = %+v, want it unread", got)
+	}
+}
+
+func TestBuild_ReleaseStaysUnseenAfterARebuild(t *testing.T) {
+	r := newRig(t, true, asking("1.1.0"), asking("1.2.0"))
+	r.build(t, app("1.0.0", "1.2.0"))
+	r.read(t, step(t, "after", "1.1.0"), noItems)
+	r.notes.releases = slices.Insert(r.notes.releases, 1, asking("1.1.5"))
+	r.now = buildTime.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.2.0"))
+	r.notes.releases = r.notes.releases[1:]
+	r.now = r.now.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.2.0"))
+	got := r.record(t, "web")
+	wantState(t, got, StateNotRead, "")
+	if got.Model != "" || len(got.Releases) != 2 {
+		t.Errorf("record = %+v, want it unread", got)
+	}
+}
+
+func TestBuild_DelistedReleaseDropsAVerdictWithDroppedStatements(t *testing.T) {
+	r := newRig(t, true, asking("1.1.0"), asking("1.2.0"))
+	r.build(t, app("1.0.0", "1.2.0"))
+	read := r.read(t, says(t, [4]string{"after", "Invented.", "never written in the notes", ""}), noItems)
+	if read.State != StateUnclear || len(read.Dropped) != 1 {
+		t.Fatalf("reading = %+v, want unclear with one dropped", read)
+	}
+	r.notes.releases = r.notes.releases[1:]
+	r.now = buildTime.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.2.0"))
+	got := r.record(t, "web")
+	wantState(t, got, StateNotRead, "")
+	if got.Model != "" || len(got.Dropped) != 0 {
+		t.Errorf("record = %+v, want it unread", got)
+	}
+}
+
+func TestBuild_RebuildKnowsAReleaseWithAMaskedURL(t *testing.T) {
+	release := asking("1.1.0")
+	release.URL += "?token=abcdefghij0123456789"
+	r := newRig(t, true, release)
+	r.build(t, app("1.0.0", "1.1.0"))
+	want := r.read(t, step(t, "after", "1.1.0"))
+	if want.Releases[0].URL == release.URL || len(want.Steps) != 1 {
+		t.Fatalf("reading = %+v, want one step and a masked URL", want)
+	}
+	r.now = buildTime.Add(25 * time.Hour)
+	r.build(t, app("1.0.0", "1.1.0"))
+	wantReading(t, r.record(t, "web"), want)
+}
