@@ -62,15 +62,6 @@
     </nav>
   </div>
   <div class="status-area">
-    <div class="deploy-status" id="deploy-status" data-testid="deploy-indicator" title="idle" aria-label="idle" role="button" tabindex="0" aria-expanded="false">
-      <div class="deploy-dot">
-        <svg class="ds-ico ds-anchor" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="5" r="2" stroke="currentColor" stroke-width="2"/><path d="M12 7v12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8.5 10h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 12.5a7 7 0 0 0 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 12.5 3 11m2 1.5 2-1.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 12.5 21 11m-2 1.5-2-1.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <svg class="ds-ico ds-ship" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13h16l-2 4H6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="7.5" y="8" width="3.5" height="4" rx="0.5" stroke="currentColor" stroke-width="1.7"/><rect x="13" y="8" width="3.5" height="4" rx="0.5" stroke="currentColor" stroke-width="1.7"/><path d="M3 20q2-1.6 4 0t4 0 4 0 4 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </div>
-      <span class="ds-active">idle</span>
-      <span class="ds-next" id="deploy-next" data-testid="deploy-next"></span>
-      <span class="ds-count" id="deploy-count" data-testid="deploy-count"></span>
-    </div>
     <button class="update-badge" id="update-badge" data-testid="update-badge" type="button" hidden>
       <span class="ub-icon" aria-hidden="true">&#8673;</span>
       <span class="ub-count" id="update-badge-count" data-testid="update-badge-count"></span>
@@ -91,15 +82,28 @@
       <span class="hdr-word">More</span>
       <span class="pending-count" data-testid="pending-pill"><span class="pc-dot"></span><span id="autosync-count">0</span></span>
     </button>
-    <div class="indicator" data-testid="conn-indicator" data-state="connecting" role="status" aria-live="polite" aria-atomic="true">
-      <div class="indicator-dot warn" id="conn-dot">
-        <svg class="ci-ico ci-link" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <svg class="ci-ico ci-broken" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 2v2M2 8h2M16 20v2M20 16h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </div>
-      <span id="conn-text">connecting</span>
-    </div>
   </div>
 </header>
+
+<!-- Lies over the bottom edge, outside the page flow; before the drawers, which paint over it (UI_SPEC "Status lines"). -->
+<div class="status-lines" data-testid="status-lines">
+<div class="toast" id="toast" data-testid="toast" role="status" aria-live="polite" hidden>
+  <span class="toast-text" data-testid="toast-text"></span>
+  <button class="btn" data-size="sm" id="toast-action" data-testid="toast-action" type="button" hidden><span class="btn-lbl"></span></button>
+  <button class="btn dismiss" id="toast-close" type="button" aria-label="Dismiss">&times;</button>
+</div>
+<div class="notice" data-tone="danger" data-place="line" id="offline-banner" data-testid="offline-banner" role="status" hidden>
+  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+  <span class="notice-text" id="offline-banner-text"></span>
+</div>
+<div class="notice" data-tone="info" data-place="line" id="deploy-status" data-testid="deploy-indicator" data-state="idle" hidden>
+  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h16l-2 4H6z"/><rect x="7.5" y="8" width="3.5" height="4" rx="0.5"/><rect x="13" y="8" width="3.5" height="4" rx="0.5"/><path d="M3 20q2-1.6 4 0t4 0 4 0 4 0"/></svg>
+  <span class="notice-text" id="deploy-line-text"></span>
+  <button class="btn" data-size="sm" id="run-open" data-testid="run-open" type="button" aria-expanded="false"><span class="btn-lbl">See the run</span></button>
+</div>
+</div>
+
+<div class="sr-only" data-testid="conn-indicator" data-state="connecting"><span id="conn-text">connecting</span></div>
 
 <!-- "More": every setting of this browser or instance; outside <header> so the phone sheet can be fixed to the viewport. -->
 <div class="view-options" id="view-options" data-testid="view-options" role="dialog" aria-label="More">
@@ -157,12 +161,6 @@
 
 <!-- Off-screen live region announcing terminal deploy outcomes (T2.8) and local notices. -->
 <div class="sr-only" id="a11y-announce" data-testid="a11y-announce" role="status" aria-live="polite" aria-atomic="true"></div>
-
-<div class="toast" id="toast" data-testid="toast" role="status" aria-live="polite" hidden>
-  <span class="toast-text" data-testid="toast-text"></span>
-  <button class="btn" data-size="sm" id="toast-action" data-testid="toast-action" type="button" hidden><span class="btn-lbl"></span></button>
-  <button class="btn dismiss" id="toast-close" type="button" aria-label="Dismiss">&times;</button>
-</div>
 
 <div class="drawer" id="hosts-drawer" data-testid="hosts-drawer" role="dialog" aria-modal="true" aria-label="Hosts" tabindex="-1">
   <div class="drawer-inner">

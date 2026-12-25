@@ -247,6 +247,17 @@ App.chrome = (function () {
     toastTimer = setTimeout(hideToast, TOAST_TTL_MS);
   }
 
+  function online() {
+    return App.stream.isOpen();
+  }
+
+  // Every action asks first: without the stream it only says why nothing happens.
+  function requireOnline() {
+    if (online()) return true;
+    showToast('No connection to skipper. Try again when it is back.');
+    return false;
+  }
+
   function initToast() {
     toastAction.addEventListener('click', function () {
       const run = toastOnAction;
@@ -859,6 +870,8 @@ App.chrome = (function () {
     trapFocus,
     confirm: confirmAction,
     toast: showToast,
+    online,
+    requireOnline,
     refreshFind,
     applyView,
     setViewOptions,

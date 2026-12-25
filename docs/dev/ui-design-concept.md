@@ -373,10 +373,11 @@ Pulse keyframes keep their names (`breathe` 2s, `hpulse` 1.4s, `spin` 0.8s,
 | row content above neighbours | `--z-row: 1` |
 | sticky panel head | `--z-sticky: 5` |
 | popover, tap-tip, link pop | `--z-pop: 30` |
-| drawer | `--z-drawer: 90` |
+| drawer, over the status lines | `--z-drawer: 300` |
 | header | `--z-header: 100` |
 | phone sheet | `--z-sheet: 250` |
 | notice / banner | `--z-notice: 300` |
+| a showing toast, over drawers and sheets | `--z-toast: 310` |
 
 ### Accessibility floor
 
@@ -428,7 +429,7 @@ classes that fold into the component (target state, by slice).
 | K9 | Button `.btn[data-variant][data-tone]` | every clickable label | secondary (default), primary (accent fill, at most one per surface, G5), ghost, link; tone warn; hover, pressed, disabled, busy (spinner + "…ing") | `app.css`, markup per view | `.dp-act .retry-btn .le-retry .update-banner-reload .header-tour-dismiss .hp-fold-toggle .clog-tool` (S9) |
 | K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
 | K11 | Drawer `.drawer` | header-bound list (Hosts, Autosync, Run) | open, scrolled | `app-hosts.js`, `app-autosync.js`, `app-deploys.js` | title → `.eyebrow` (K16) |
-| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar and the pause banner (P7) | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
+| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme), a status line over the bottom edge (`data-place="line"`: offline, deploy running) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar, the pause banner and the offline line (P7) | `app-chrome.js` (global), `app-stream.js` and `app-deploys.js` (lines), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
 | K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter and offers "Clear filters"; Stacks: "No stack matches." + "Show all stacks"; the Logs pane: "No line matches." + "Show everything"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
 | K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (More: `.view-options`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
@@ -436,12 +437,12 @@ classes that fold into the component (target state, by slice).
 | K17 | Tabs `.dp-tabs` | panel sub-views | `aria-selected` | `app-detail.js` | – |
 | K18 | Icon `iconHTML(name)` | the icon registry | `status-*`, `action-*`, `health-*` | `app-helpers.js` `ICONS` | replaces `STATUS_ICON_PATHS`, `CLOG_ICONS`, `personGlyph`, `clockGlyph`; JS-side SVGs move in (S11); the static SVGs in `index.html` stay static |
 | K19 | Confirm dialog `.confirm` (`<dialog>`) | asks before an action that changes something: title, what will happen, Cancel and the primary confirm button | centred; bottom sheet ≤ 700 | `app-chrome.js` `confirm()`, `index.html` | – |
-| K20 | Toast `.toast` | the answer to the reader's own action; only a harmless action gets **Undo** instead of a question (pausing one stack). Undo restores what was there, so it may deploy a change that arrived meanwhile without asking; any other action that deploys asks first with K19 | text, optional one action (`.btn` `data-size="sm"`), Dismiss; one at a time, floating at the bottom, goes after 8 s; `role="status"` | `app-chrome.js` `toast()`, `index.html` | – |
+| K20 | Toast `.toast` | the answer to the reader's own action; only a harmless action gets **Undo** instead of a question (pausing one stack). Undo restores what was there, so it may deploy a change that arrived meanwhile without asking; any other action that deploys asks first with K19 | text, optional one action (`.btn` `data-size="sm"`), Dismiss; one at a time, floating at the bottom above the status lines, goes after 8 s; `role="status"` | `app-chrome.js` `toast()`, `index.html` | – |
 | K21 | Find dialog `.find` (`<dialog>`) | finds a stack on any host or a deploy by commit id and leads there; result buttons (`.btn` `data-variant="ghost"`) under `.eyebrow` section heads | hint, loading, none, results; fixed height, full screen ≤ 700 | `app-chrome.js`, `app-render.js` `findResultsHTML`, `index.html` | – |
 
 Unchanged and existing: the log panel (`.log-line`), the container-log toolbar
 (`.clog-*`), the health panel/fold (`.hp-*`), the audit panel (`.ap-*`/`.ar-*`),
-the watched panel (`.wp-*`), rollout phases, the header indicator. They use
+the watched panel (`.wp-*`), rollout phases. They use
 K9/K12/K13/K16/K18 instead of their own buttons, notices, empty states,
 eyebrows and icons.
 
@@ -900,8 +901,8 @@ exists or tempts.
   (change the inputs, revert, retry) are in the verdict, because the state is
   live-only and has no history. A panel load error is a warn notice in the panel
   ("History didn't load (HTTP 503). The deploy itself is fine." + Retry) —
-  amber, because the deploy is fine. A lost connection is the header indicator
-  "reconnecting…" with rows dimmed, never emptied; a stale peer is a banner
+  amber, because the deploy is fine. A lost connection is the offline status line
+  over the bottom edge, with the rows kept, never emptied; a stale peer is a banner
   naming the time of its last snapshot. Config errors (`_config`, `_nixos`,
   `_project_dir`) are rows like any other, with badge failed.
 - **Don't**: red for something that is not the deploy. Error text without the

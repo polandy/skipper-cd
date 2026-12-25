@@ -34,25 +34,34 @@ App.panels = (function () {
   }
 
   // Warn notice, not danger (T4.16): the deploy is fine, only the panel fetch failed. onRetry re-runs the caller's fetch; the announcer voices it.
-  function createLoadError(message, onRetry) {
+  // words: an optional second line and the button's own label.
+  function createLoadError(message, onRetry, words) {
+    const { sub, label } = words || {};
     const tmp = document.createElement('div');
     tmp.innerHTML = noticeHTML(message, {
       tone: 'warn',
       testid: 'load-error',
-      action: btnHTML('Retry', {
+      action: btnHTML(label || 'Retry', {
         tone: 'warn',
         icon: iconHTML('action-retry'),
-        attrs: ' data-testid="load-retry" aria-label="Retry loading"',
+        attrs: ` data-testid="load-retry" aria-label="${escapeAttr(label || 'Retry loading')}"`,
       }),
     });
     const el = tmp.firstChild;
+    const text = el.querySelector('.notice-text');
+    if (sub) {
+      const line = document.createElement('span');
+      line.dataset.noticeSub = '';
+      line.textContent = sub;
+      text.appendChild(line);
+    }
     App.chrome.announceOutcome(message);
     const btn = el.querySelector('[data-testid="load-retry"]');
     btn.addEventListener('click', function () {
       if (btn.disabled) return;
       btn.disabled = true;
       btn.setAttribute('aria-busy', 'true');
-      el.querySelector('.notice-text').textContent = RETRY_BUSY_LABEL;
+      text.textContent = RETRY_BUSY_LABEL;
       onRetry(el);
     });
     return el;

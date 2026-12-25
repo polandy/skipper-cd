@@ -969,23 +969,6 @@ test('autosyncRowHTML escapes the stack name in both text and attributes', () =>
   assert.match(html, /class="stack-name">a&lt;b&amp;"c"/);
 });
 
-test('nextTrailHTML lists the upcoming stacks separated by dots', () => {
-  const html = r.nextTrailHTML(['web', 'db']);
-  assert.match(html, /class="arrow">→</);
-  assert.match(html, /class="up">web<\/span><span class="sep">·<\/span><span class="up more">db</);
-  assert.ok(!html.includes('+'), `nothing was capped, so no overflow chip: ${html}`);
-});
-
-test('nextTrailHTML caps the trail at three names and counts the rest', () => {
-  const html = r.nextTrailHTML(['a', 'b', 'c', 'd', 'e']);
-  assert.match(html, /class="up more">\+2</);
-  assert.ok(!html.includes('>d<'), `the fourth name must fold into the count: ${html}`);
-});
-
-test('nextTrailHTML escapes the stack names', () => {
-  assert.match(r.nextTrailHTML(['a<b']), /class="up">a&lt;b</);
-});
-
 test('runSummaryHTML names the active stack and how much of the run is left', () => {
   assert.equal(
     r.runSummaryHTML(['web'], ['db', 'cache']),

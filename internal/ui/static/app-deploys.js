@@ -14,9 +14,8 @@ App.deploys = (function () {
   const loadingState = document.getElementById('loading-state');
 
   const deployStatus = document.getElementById('deploy-status');
-  const dsActive = deployStatus.querySelector('.ds-active');
-  const dsNext = document.getElementById('deploy-next');
-  const dsCount = document.getElementById('deploy-count');
+  const deployText = document.getElementById('deploy-line-text');
+  const runOpen = document.getElementById('run-open');
   const runDrawer = document.getElementById('run-drawer');
   const runSub = document.getElementById('run-sub');
   const runCount = document.getElementById('run-count');
@@ -127,21 +126,20 @@ App.deploys = (function () {
   function updateDeployingIndicator() {
     const active = Object.keys(deployingRows);
     const up = S.upcomingSnap;
-    if (active.length > 0) {
-      deployStatus.className = 'deploy-status active';
-      dsActive.textContent = active.join(', ');
-      dsNext.innerHTML = up.length ? nextTrailHTML(up) : '';
-      dsCount.textContent = up.length ? '+' + up.length : '';
-    } else {
-      deployStatus.className = 'deploy-status';
-      dsActive.textContent = 'idle';
-      dsNext.innerHTML = '';
-      dsCount.textContent = '';
-      setRunDrawer(false); // nothing running; close the panel if open
+    // `up` alone holds the line between two stacks of one run.
+    const running = active.length > 0 || up.length > 0;
+    let refocus = false;
+    if (!running) {
+      const at = document.activeElement;
+      refocus = deployStatus.contains(at) || runDrawer.contains(at);
     }
-    const label = deployStatusLabel(active, up);
-    deployStatus.title = label;
-    deployStatus.setAttribute('aria-label', label);
+    deployStatus.dataset.state = running ? 'deploying' : 'idle';
+    deployStatus.hidden = !running;
+    const text = runLine(active, up);
+    if (deployText.textContent !== text) deployText.textContent = text;
+    if (!running) setRunDrawer(false); // nothing running; close the panel if open
+    // The opener is gone with the line, so the focus goes to the active tab.
+    if (refocus) document.querySelector('#view-toggle [aria-current="page"]').focus();
     renderRunPanel();
   }
 
@@ -157,8 +155,8 @@ App.deploys = (function () {
   function setRunDrawer(open) {
     if (open) App.chrome.closeOtherSurfaces(runDrawer);
     runDrawer.classList.toggle('open', open);
-    deployStatus.setAttribute('aria-expanded', String(open));
-    App.chrome.manageSurfaceFocus(runDrawer, deployStatus, open);
+    runOpen.setAttribute('aria-expanded', String(open));
+    App.chrome.manageSurfaceFocus(runDrawer, runOpen, open);
   }
 
   function refreshPendingCauses() {
@@ -589,16 +587,8 @@ App.deploys = (function () {
     refreshPendingCauses();
   }
   function init() {
-    deployStatus.addEventListener('click', function () {
-      if (!deployStatus.classList.contains('active')) return; // only openable during a run
+    runOpen.addEventListener('click', function () {
       setRunDrawer(!runDrawer.classList.contains('open'));
-    });
-
-    deployStatus.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        deployStatus.click();
-      }
     });
 
     App.chrome.trapFocus(runDrawer); // asDrawer/hostsDrawer are trapped in their own sections (declared later)
@@ -611,7 +601,7 @@ App.deploys = (function () {
       close: function () {
         setRunDrawer(false);
       },
-      within: [runDrawer, deployStatus],
+      within: [runDrawer, runOpen],
     });
 
     timeModeBtn.addEventListener('click', function () {

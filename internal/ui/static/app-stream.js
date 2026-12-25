@@ -24,8 +24,25 @@ App.stream = (function () {
   const panels = App.panels;
   const { createLoadError, hookPhaseNode, rolloutPhaseNode } = panels;
   const loadingState = document.getElementById('loading-state');
-  const connDot = document.getElementById('conn-dot');
   const connText = document.getElementById('conn-text');
+  const offlineBanner = document.getElementById('offline-banner');
+  const offlineBannerText = document.getElementById('offline-banner-text');
+
+  function setConnState(state) {
+    connText.textContent = state;
+    connText.parentElement.dataset.state = state;
+  }
+
+  // Written once per loss: the banner is a live region and its text holds while it is up.
+  function showOfflineBanner() {
+    if (!initialStateIsSettled() || !offlineBanner.hidden) return;
+    const text = `No connection to skipper. You see the state of ${clockTime(S.lastStreamAt)}. Trying again every few seconds; actions are off until then.`;
+    offlineBanner.hidden = false;
+    // Filled a task later: a live region announces a change, not what it appears with.
+    setTimeout(function () {
+      if (!offlineBanner.hidden) offlineBannerText.textContent = text;
+    }, 0);
+  }
 
   function deployingCells(stack) {
     const cells = [];
@@ -183,7 +200,8 @@ App.stream = (function () {
   let eventsSource = null;
   let lastEventId = 0; // resumes a stream the page reopens; a browser-opened reconnect sends no header
 
-  const STREAM_OFFLINE_MSG = "Can't reach skipper — the deploy stream is offline.";
+  const STREAM_OFFLINE_MSG = 'skipper did not answer';
+  const STREAM_OFFLINE_SUB = 'Your stacks keep running either way; only this view is blind.';
 
   // After repeated failures the skeleton stops promising a connection (its spinner would sit on "Connecting…" forever); reuses the load-error component, whose Retry reconnects at once.
   let offlineNotice = null;
@@ -191,8 +209,9 @@ App.stream = (function () {
   function showOfflineNotice() {
     if (initialStateIsSettled()) return;
     if (offlineNotice) offlineNotice.remove();
-    offlineNotice = createLoadError(STREAM_OFFLINE_MSG, function () {
-      resumeStreams();
+    offlineNotice = createLoadError(STREAM_OFFLINE_MSG, resumeStreams, {
+      sub: STREAM_OFFLINE_SUB,
+      label: 'Try again',
     });
     // Under the title, where every view shows it; never inside the aria-hidden skeleton, which would hide its button from assistive tech.
     loadingState.style.display = 'none';
@@ -208,10 +227,7 @@ App.stream = (function () {
 
   // The stream carries its own baseline (subscribe, current state, deltas); a second channel would reopen the gap a change can vanish into (ADR-0039).
   function connect() {
-    connDot.className = 'indicator-dot warn';
-    connText.textContent = 'connecting';
-    connDot.parentElement.dataset.state = 'connecting';
-    connDot.parentElement.title = 'connecting';
+    setConnState('connecting');
     armAnnounceGate(); // re-hydrate silently; the replay burst must not announce (T2.8)
     S.autosyncVersion = null; // the version restarts with the server; the baseline re-seeds it
     openStream();
@@ -228,10 +244,9 @@ App.stream = (function () {
     es.onopen = function () {
       eventsReconnect.reset();
       clearOfflineNotice();
-      connDot.className = 'indicator-dot';
-      connText.textContent = 'connected';
-      connDot.parentElement.dataset.state = 'connected';
-      connDot.parentElement.title = 'connected';
+      offlineBanner.hidden = true;
+      offlineBannerText.textContent = '';
+      setConnState('connected');
       App.now.render();
     };
 
@@ -280,10 +295,8 @@ App.stream = (function () {
     es.onerror = function () {
       eventsReconnect.failed();
       if (eventsReconnect.isOffline()) showOfflineNotice();
-      connDot.className = 'indicator-dot err';
-      connText.textContent = 'reconnecting';
-      connDot.parentElement.dataset.state = 'reconnecting';
-      connDot.parentElement.title = 'reconnecting';
+      showOfflineBanner();
+      setConnState('reconnecting');
       // CLOSED: the browser gave up, so schedule our own reconnect; CONNECTING: it is retrying, let onopen recover.
       if (es.readyState === EventSource.CLOSED) eventsReconnect.schedule();
       App.now.render();

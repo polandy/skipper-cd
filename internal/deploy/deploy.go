@@ -642,7 +642,7 @@ func (d *Deployer) deployStacksGated(ctx context.Context, cfg *config.Config, ba
 		}
 	}
 
-	// Run finished: clear the look-ahead so the header returns to idle.
+	// Run finished: clear the look-ahead so the deploy line goes.
 	d.publishRunPlan(nil)
 }
 

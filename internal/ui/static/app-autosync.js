@@ -64,6 +64,7 @@ App.autosync = (function () {
 
   // Writes one stack's switch and tells the reader what happened.
   function writeStack(stack, enabled, text, options) {
+    if (!App.chrome.requireOnline()) return;
     autosyncPost('stack', stack, enabled).then(function (accepted) {
       if (accepted) App.chrome.toast(text, options);
       else App.chrome.toast(`Autosync for ${stack} could not be changed. Try again.`);
@@ -88,6 +89,7 @@ App.autosync = (function () {
   function askResumeStack(stack) {
     const pending = S.queueByStack[stack];
     if (!pending) return resumeStack(stack);
+    if (!App.chrome.requireOnline()) return;
     const entry = (S.rosterSnap || []).find(function (e) {
       return e.name === stack;
     });
@@ -200,16 +202,18 @@ App.autosync = (function () {
 
   // opener gets the focus back after the dialog; Safari does not focus a clicked control itself.
   function askPauseAll(opener) {
+    if (!App.chrome.requireOnline()) return;
     opener.focus();
     App.chrome.confirm(pauseAllConfirm(peerHost(), ownOnCount(S.autosyncSnap)), function () {
-      autosyncPost('global', '', false);
+      if (App.chrome.requireOnline()) autosyncPost('global', '', false);
     });
   }
 
   function resumeAll(opener) {
+    if (!App.chrome.requireOnline()) return;
     const waiting = waitingForGlobal(S.queueSnap.pending, autosyncStacks());
     const send = function () {
-      autosyncPost('global', '', true);
+      if (App.chrome.requireOnline()) autosyncPost('global', '', true);
     };
     if (waiting.length === 0) return send();
     opener.focus();
