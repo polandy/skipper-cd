@@ -2451,6 +2451,17 @@
   .dp-v[data-tone="ok"]       { background: var(--success-dim); }
   .dp-v[data-tone="ok"]       .dp-v-ico { color: var(--success-text); }
   .dp-v[data-tone="muted"]    { background: color-mix(in srgb, var(--bg-raised) 50%, transparent); color: var(--text-secondary); }
+  /* The stack page's verdict takes stackState's tones and stacks badge, parts and action. */
+  [data-testid="stack-verdict"] .dp-v { flex-direction: column; }
+  .dp-v[data-tone="bad"] { background: var(--danger-dim); }
+  .dp-v[data-tone="accent"], .dp-v[data-tone="off"] { background: color-mix(in srgb, var(--bg-raised) 50%, transparent); }
+  [data-testid="stack-verdict"] .dp-v > .btn { align-self: flex-start; }
+  [data-testid="stack-verdict"] .dp-v-body { flex: none; width: 100%; display: grid; gap: var(--sp-3); }
+  .dp-v-part .eyebrow { margin-bottom: var(--sp-1); }
+  [data-testid="stack-verdict"] .dp-v-text { overflow-wrap: anywhere; }
+  .detail-panel > .notice[data-testid="stack-lost"] { margin: 0 var(--sp-7) var(--sp-3); }
+  /* A fixed floor per fact, so a changing value moves nothing. */
+  .dp-facts[data-layout="stack"] .dp-fact { min-height: calc(var(--sp-8) * 4); }
 
   .dp-facts {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-1);
@@ -2654,7 +2665,7 @@
     /* The list's open row is the binding; the inline accent bar would repeat it. */
     .detail-side .detail-panel { box-shadow: none; }
     /* The side column's actions are icon buttons; aria-label and title carry the name. */
-    .detail-side .btn[data-action] .btn-lbl { display: none; }
+    .detail-side .dp-actions .btn[data-action] .btn-lbl { display: none; }
   }
 
   /* On a phone the column is a full-screen sheet; the page underneath is locked so closing finds the list where it was. */
@@ -2676,7 +2687,7 @@
       background: var(--bg-sunken);
       border-bottom: 1px solid var(--border);
     }
-    .detail-side .dp-verdict { margin-top: var(--sp-5); }
+    .detail-side .dp-verdict, .detail-side .detail-panel > .notice[data-testid="stack-lost"] { margin-top: var(--sp-5); }
     body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open),
     body.view-stacks:has(#stacks-view .side-open) { overflow: hidden; }
     /* The sheet sits in main, whose stacking context is below the header's. */
@@ -2761,7 +2772,8 @@
     .dp-title { flex-wrap: wrap; row-gap: var(--sp-2); }
     .dp-meta { flex-basis: 100%; }
     .dp-verdict, .dp-facts, .dp-tabs { margin-left: var(--sp-5); margin-right: var(--sp-5); }
-    .btn[data-action] .btn-lbl { display: none; }
+    .detail-panel > .notice[data-testid="stack-lost"] { margin-left: var(--sp-5); margin-right: var(--sp-5); }
+    .dp-actions .btn[data-action] .btn-lbl { display: none; }
 
     /* Containers panel: the version chip can't ellipsize (a half-shown tag is worse than none), so it moves to a second line under its service. */
     .health-panel.has-versions .hp-svc {

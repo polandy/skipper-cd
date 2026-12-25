@@ -29,7 +29,7 @@ history, logs, containers).
 | A | Why did my push deploy nothing? | `skipped` / `queued` / `blocked` / `held` as a word; gutter only for queued/held | Verdict sentence with the reason and the way out; Autosync drawer with the queue order |
 | B | What is broken, and what do I do now? | `failed` / `rolled back` tinted, the two worst solid | Verdict with the machine error line and the app's one action, Retry; Logs, Diff tabs |
 | C | Is it running healthy? | Health dot + word (Stacks); count on the Now tab | Containers tab with phases |
-| D | Which version runs, is there an update? | Version chip (old → new); registry update: the Stacks row's Update cell in a word, `⇡` on the panel's chips | Facts "Running" / "Last deploy"; no drawer — updates are not a trigger (ADR-0054) |
+| D | Which version runs, is there an update? | Version chip (old → new); registry update: the Stacks row's Update cell in a word, `⇡` on the panel's chips | Facts "Git and running" / "Last deploy"; no drawer — updates are not a trigger (ADR-0054) |
 | E | On which host? (multi-host) | Host chip | Hosts drawer with filter; stale-peer banner |
 
 **Consequence for the hierarchy.** A row carries only what answers one of the
@@ -191,7 +191,7 @@ directly below it. The open row and its trailing panels read as **one card**:
 
 In the **Stacks** roster a row opens one **detail panel** instead of a stack of
 cards: a head (identity + the stack's actions as labelled buttons, in a fixed
-order), the **verdict** (the state in sentences, each with at most one action),
+order), the **verdict** (state word, what happened, what it costs, what to do, at most one action),
 a **facts** strip, and **tabs** — Containers · History · Triggers — whose panes
 are the same health, history and change-detection panels without their own card
 chrome. Answer first, evidence below: the panel opens on the tab that explains
@@ -425,7 +425,7 @@ classes that fold into the component (target state, by slice).
 | K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`; a newer major is a second, dimmed one in `--text-secondary`, untinted when alone), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
 | K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |
 | K7 | Detail panel `.detail-panel` `.dp-*` | everything about one stack/deploy | side column ≥ 1200, inline 701–1199, full-screen sheet ≤ 700 | `app-detail.js`, `app-panels.js` | – |
-| K8 | Verdict `.dp-v[data-tone]` | one sentence of judgement | danger, rollback, warn, ok, muted; with action (Retry), with error line | `app-detail.js` | – |
+| K8 | Verdict `.dp-v[data-tone]` | a judgement with its way out | deploy detail: danger, rollback, warn, ok, muted; stack page: the state's tone, state badge, parts and one action | `app-render.js` | – |
 | K9 | Button `.btn[data-variant][data-tone]` | every clickable label | secondary (default), primary (accent fill, at most one per surface, G5), ghost, link; tone warn; hover, pressed, disabled, busy (spinner + "…ing") | `app.css`, markup per view | `.dp-act .retry-btn .le-retry .update-banner-reload .header-tour-dismiss .hp-fold-toggle .clog-tool` (S9) |
 | K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
 | K11 | Drawer `.drawer` | header-bound list (Hosts, Autosync, Run) | open, scrolled | `app-hosts.js`, `app-autosync.js`, `app-deploys.js` | title → `.eyebrow` (K16) |
@@ -536,7 +536,7 @@ what it costs and what to do. A verdict offers **at most one action** (`retry`,
 | `update failed`, not held, `heal_exhausted` | skipper gave up healing this stack. (healthy, also: It is healthy now.) | | Open the logs. | `logs` |
 | `update failed`, not held otherwise | The last deploy failed. | The change in Git may not be live. | Read the output of the last deploy. | |
 | `rolled back` | Update failed and was rolled back. The old version is running and healthy. / …is running, but it is not healthy. / …is running. With health `stopped`: Update failed and was rolled back. No container is running. | Held: The change in Git (commit \<sha7>) is not live. Else: The change in Git is not live. | Held: Fix the commit or revert it in Git; a new push is tried by itself. Or retry it once. Else: Fix the commit or revert it in Git. | `retry` when held |
-| `retrying` | The update could not start. skipper tries again at \<HH:MM> (try \<attempts + 1> of 3). | Until then the old version keeps running. | Nothing yet. If the third try fails, the change is held. | |
+| `retrying` | The update could not start. skipper tries again at \<HH:MM> (try \<attempts + 1> of 3). | Until then the old version keeps running. | Nothing yet. If the third try fails, the change is held. | `retry` |
 | `deploying` | A deploy is running: the new containers start, then skipper waits until they are healthy. | | | |
 | `waiting` | In the running deploy: Next in the deploy that is running now. Queued: A change is waiting: \<reason>. (autosync is off for the whole host / for this stack; without a known reason: A change is waiting.) | | | |
 | `paused` | Paused. 1 change is waiting, queued \<relative time>. / Paused. No change is waiting. | Pushes for this stack are collected, not deployed. | Resume it to deploy the waiting change. / Resume it so pushes deploy by themselves again. | `resume` |
@@ -558,7 +558,7 @@ the texts of its state unless the word is `healthy`.
 
 One fact that compares version with version: what Git asks for and what runs,
 each as a version plus commit. `gitRunningFact` (`app-helpers.js`) computes it
-and `gitRunningFactHTML` (`app-render.js`) draws it. No view shows it yet.
+and `gitRunningFactHTML` (`app-render.js`) draws it. The stack page shows it, without the difference button.
 
 Its word is the `compare` word above:
 
@@ -1016,6 +1016,14 @@ exists or tempts.
 - **Don't**: a fourth breakpoint for a single element. Horizontal scroll in a row
   or the header. Information only in a tooltip.
 
+### P11 · Stack verdict
+
+- **Do**: a stack's page leads with three fixed headings in this order: **What
+  happened**, **What it costs**, **What to do**, each left out with its heading
+  when it has no text, and at most **one** main action. A state without cost and
+  next step is its one sentence.
+- **Don't**: one line per finding, a second button, a heading over nothing.
+
 ### P10 · Time and numbers
 
 - **Do**: relative time by default ("48s ago"), absolute through the time-mode
@@ -1070,7 +1078,7 @@ exists or tempts.
 
 | Verb | Variant | Where | Progress form |
 |---|---|---|---|
-| Retry | secondary · warn | verdict of a held stack, warn notice | Retrying… |
+| Retry | secondary · warn | verdict of a held or retrying stack, warn notice | Retrying… |
 | Try again | secondary · warn | the failed diff of an opened history entry | Retrying… |
 | Reload | primary | update notice (the one primary button) | – |
 | Open app | secondary | panel actions | – |

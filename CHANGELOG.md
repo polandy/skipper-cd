@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.45.0](https://github.com/polandy/skipper-cd/compare/v0.44.1...v0.45.0) (2026-12-25)
+
+
+### Features
+
+* **ui:** one line over the bottom page edge says when the connection is lost or a deploy is running ([#699](https://github.com/polandy/skipper-cd/issues/699)) ([720742b](https://github.com/polandy/skipper-cd/commit/720742b87427b23da1e17a3a6475036101c37d73))
+* **ui:** the stack page leads with what happened, what it costs and what to do ([#702](https://github.com/polandy/skipper-cd/issues/702)) ([3aae66a](https://github.com/polandy/skipper-cd/commit/3aae66aec007ba2e3398e276b32dbac1b138a94a))
+* **update-notes:** read notes one update at a time, ahead for majors and on request ([#701](https://github.com/polandy/skipper-cd/issues/701)) ([879d431](https://github.com/polandy/skipper-cd/commit/879d431e391b3ea9c261822a47fde1f778ff6351))
+
 ## [0.44.1](https://github.com/polandy/skipper-cd/compare/v0.44.0...v0.44.1) (2026-12-25)
 
 

@@ -86,15 +86,15 @@ App.autosync = (function () {
   }
 
   // A waiting change deploys on resume, so that asks first.
-  function askResumeStack(stack) {
+  function askResumeStack(stack, opener) {
     const pending = S.queueByStack[stack];
     if (!pending) return resumeStack(stack);
     if (!App.chrome.requireOnline()) return;
     const entry = (S.rosterSnap || []).find(function (e) {
       return e.name === stack;
     });
-    // The dialog closes the drawer, so the focus returns to More.
-    moreBtn.focus();
+    // The dialog closes the drawer, so without an opener the focus returns to More.
+    (opener || moreBtn).focus();
     App.chrome.confirm(resumeStackConfirm(entry, pending), function () {
       resumeStack(stack);
     });
@@ -369,5 +369,5 @@ App.autosync = (function () {
     renderAutosync();
   }
 
-  return { applyAutosyncSnapshot, renderAutosync, setDrawer, init };
+  return { applyAutosyncSnapshot, renderAutosync, setDrawer, askResumeStack, init };
 })();

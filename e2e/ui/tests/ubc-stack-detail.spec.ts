@@ -1,10 +1,10 @@
 import { test, expect } from '../fixtures/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { openAutosync } from '../fixtures/more';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC16). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC27). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -27,6 +27,34 @@ const panel = (page: Page, stack: string) =>
   page.locator(`[data-testid="detail-panel"][data-stack="${stack}"]`);
 const tab = (page: Page, stack: string, id: string) =>
   panel(page, stack).locator(`[data-testid="detail-tab"][data-tab="${id}"]`);
+
+const verdict = (p: Locator) => p.locator('[data-testid="stack-verdict"]');
+const gitRunning = (p: Locator) => p.locator('[data-testid="git-running"]');
+const headings = (p: Locator) => verdict(p).locator('.eyebrow');
+
+// The page does not scroll sideways and nothing but the stated scrollers reaches past it.
+async function expectNoSidewaysScroll(page: Page) {
+  for (const size of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1194, height: 834 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(page.locator('[data-testid="detail-panel"]')).toBeVisible();
+    const over = await page.evaluate(() => {
+      const doc = document.documentElement;
+      // Tab strips and log or code boxes scroll on their own.
+      const scrolls = (el: Element) => !!el.closest('.dp-tabs, .dp-pane, .chip-row, .visually-hidden');
+      return {
+        page: doc.scrollWidth - doc.clientWidth,
+        past: [...document.querySelectorAll('[data-testid="detail-panel"] *')]
+          .filter((el) => !scrolls(el) && el.getBoundingClientRect().right > doc.clientWidth + 0.5)
+          .map((el) => el.className),
+      };
+    });
+    expect(over, `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+  }
+}
 
 async function openStacks(page: Page, skipper: { baseURL: string }) {
   await page.goto(`${skipper.baseURL}/`);
@@ -68,7 +96,7 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await rosterRow(page, 'wip').click();
     await expect(panel(page, 'wip')).toHaveAttribute('data-tab', 'triggers');
     await expect(panel(page, 'wip').locator('[data-testid="watched-panel"]')).toBeVisible();
-    await expect(panel(page, 'wip').locator('.dp-v[data-kind="parked"]')).toBeVisible();
+    await expect(verdict(panel(page, 'wip'))).toHaveAttribute('data-state', 'parked');
   });
 
   // UBC3 — head actions keep one order; an action that does not apply is absent, never a ghost.
@@ -126,16 +154,12 @@ test.describe('Maske BC: the Stacks detail panel', () => {
     await rosterRow(page, 'api').click();
     const p = panel(page, 'api');
 
-    await expect(p.locator('[data-testid="detail-verdict"] .dp-v[data-kind="ok"]')).toHaveAttribute(
-      'data-tone',
-      'ok',
-    );
-    await expect(p.locator('[data-testid="detail-verdict"]')).toContainText('Its service is healthy.');
+    await expect(verdict(p)).toHaveAttribute('data-tone', 'ok');
+    await expect(verdict(p)).toContainText('Healthy. It runs what Git asks for.');
     await expect(p.locator('[data-testid="detail-facts"] .eyebrow')).toHaveText([
-      'Running',
-      'Last deploy',
+      'Git and running',
       'Health',
-      'Hooks',
+      'Last deploy',
     ]);
     await expect(p.locator('[data-testid="detail-facts"]')).toContainText('1 of 1 healthy');
 
@@ -300,9 +324,9 @@ test.describe('Maske BC: a held stack', () => {
     const p = panel(page, 'web');
     await expect(p).toHaveAttribute('data-tab', 'history');
     await expect(p.locator('[data-testid="audit-panel"]')).toBeVisible();
-    const held = p.locator('[data-testid="detail-verdict"] .dp-v[data-kind="held"]');
-    await expect(held).toHaveAttribute('data-tone', 'rollback');
-    await expect(held.locator('[data-testid="retry-btn"]')).toHaveText('Retry once…');
+    await expect(verdict(p)).toHaveAttribute('data-state', 'rolled back');
+    await expect(verdict(p)).toHaveAttribute('data-tone', 'warn');
+    await expect(verdict(p).locator('[data-testid="retry-btn"]')).toHaveText('Retry once…');
   });
 });
 
@@ -313,7 +337,7 @@ test.describe('Maske BC: the detail panel on a phone', () => {
     startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY } },
   });
 
-  test('UBC7: the facts sit in two columns and the actions drop their labels', async ({ page, skipper }) => {
+  test('UBC7: the facts sit under Git and running and the actions drop their labels', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'api').click();
     const p = panel(page, 'api');
@@ -325,13 +349,12 @@ test.describe('Maske BC: the detail panel on a phone', () => {
         return { x: Math.round(b.x), y: Math.round(b.y), right: Math.round(b.right) };
       }),
     );
-    expect(facts).toHaveLength(4);
-    // Two per line: 0 and 1 share a line, 2 and 3 the next, columns aligned.
-    expect(facts[1].y).toBe(facts[0].y);
-    expect(facts[3].y).toBe(facts[2].y);
-    expect(facts[2].y).toBeGreaterThan(facts[0].y);
-    expect(facts[2].x).toBe(facts[0].x);
-    expect(facts[1].x).toBeGreaterThan(facts[0].x);
+    expect(facts).toHaveLength(3);
+    // Git and running spans the row; Health and Last deploy share the next one.
+    expect(facts[2].y).toBe(facts[1].y);
+    expect(facts[1].y).toBeGreaterThan(facts[0].y);
+    expect(facts[1].x).toBe(facts[0].x);
+    expect(facts[2].right).toBe(facts[0].right);
 
     await expect(p.locator('.dp-actions .btn-lbl').first()).toBeHidden();
     const vw = page.viewportSize()!.width;
@@ -474,7 +497,7 @@ test.describe('Maske BC: a peer stack', () => {
     await page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="cache"]').click();
 
     const p = page.locator('[data-testid="detail-panel"].peer-panel[data-host="host-b"][data-stack="cache"]');
-    await expect(p.locator('.dp-v[data-kind="held"]')).toBeVisible();
+    await expect(verdict(p)).toHaveAttribute('data-state', 'rolled back');
     await expect(p.locator('[data-testid="retry-btn"]')).toHaveCount(0);
     await expect(p.locator('[data-testid="jump-btn"]')).toHaveCount(0);
     await expect(p.locator('[data-testid="detail-close"]')).toBeVisible();
@@ -485,7 +508,228 @@ test.describe('Maske BC: a peer stack', () => {
   test('UBC14: a peer link opens once the peer row arrives', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/#stacks/host-b/cache`);
     const p = page.locator('[data-testid="detail-panel"].peer-panel[data-host="host-b"][data-stack="cache"]');
-    await expect(p.locator('.dp-v[data-kind="held"]')).toBeVisible();
+    await expect(verdict(p)).toHaveAttribute('data-state', 'rolled back');
     await expect(page).toHaveURL(`${skipper.baseURL}/#stacks/host-b/cache`);
+  });
+});
+
+test.describe('Maske BC: the verdict and the facts', () => {
+  const UNHEALTHY = [{ Service: 'app', Image: 'nginx:1.27', State: 'running', Health: 'unhealthy' }];
+
+  test.describe('healthy', () => {
+    test.use({ startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY } } });
+
+    test('UBC17: a healthy stack says Healthy. It runs what Git asks for.', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await rosterRow(page, 'api').click();
+      const p = panel(page, 'api');
+      await expect(verdict(p)).toContainText('Healthy. It runs what Git asks for.');
+      await expect(headings(p)).toHaveCount(0);
+      await expect(verdict(p).locator('.btn')).toHaveCount(0);
+    });
+  });
+
+  test.describe('unhealthy', () => {
+    test.use({ startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: UNHEALTHY } } });
+
+    test('UBC18: an unhealthy stack shows the three headings and Open the logs opens its log', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      await expect(verdict(p)).toHaveAttribute('data-state', 'not healthy');
+      await expect(headings(p)).toHaveText(['What happened', 'What it costs', 'What to do']);
+      await expect(verdict(p).locator('.btn')).toHaveCount(1);
+      await verdict(p).getByRole('button', { name: 'Open the logs' }).click();
+      await expect(page.locator('[data-testid="clog-panel"]')).toContainText('web');
+      await expectNoSidewaysScroll(page);
+    });
+
+    test('UBC26: Open the logs keeps a log open that the head already opened', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      const head = p.locator('.dp-actions [data-testid="clog-btn"]');
+      await head.click();
+      await expect(head).toHaveClass(/\bon\b/);
+      await verdict(p).getByRole('button', { name: 'Open the logs' }).click();
+      await expect(head).toHaveClass(/\bon\b/);
+      await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(1);
+    });
+
+    test('UBC27: the focus stays on the verdict’s button when the panel is rebuilt', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      const button = verdict(p).locator('[data-testid="verdict-logs"]');
+      await button.focus();
+      skipper.setStackHealth('web', [{ ...UNHEALTHY[0], State: 'restarting' }]);
+      await expect(verdict(p)).toContainText('keeps restarting');
+      await expect(button).toBeFocused();
+    });
+  });
+
+  test.describe('held', () => {
+    test.use({ startOptions: { stacks: ['web'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '2' } } });
+
+    test('UBC19: a held stack offers Retry once… and Git and running says waiting', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      const rows = page.locator('[data-testid="deploy-row"][data-stack="web"]');
+      await expect(rows).toHaveCount(1); // startup settled
+      skipper.setStackImage('web', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      await expect(page.locator('[data-testid="deploy-row"][data-status="rolled_back"]')).toHaveCount(1);
+      await stacksBtn(page).click();
+      await expect(rosterRow(page, 'web').locator('[data-testid="held-chip"]')).toBeVisible();
+      await rosterRow(page, 'web').click();
+      const p = panel(page, 'web');
+      await expect(verdict(p).locator('.btn')).toHaveText('Retry once…');
+      await expect(p.locator('[data-testid="git-running-word"]')).toHaveText('waiting');
+      await expectNoSidewaysScroll(page);
+    });
+  });
+
+  test.describe('the facts', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY } },
+    });
+
+    test('UBC20: the facts are three and Git and running spans the row at 390 px', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await rosterRow(page, 'api').click();
+      const p = panel(page, 'api');
+      await expect(p.locator('.dp-fact')).toHaveCount(3);
+      const git = (await gitRunning(p).boundingBox())!;
+      const grid = (await p.locator('[data-testid="detail-facts"]').boundingBox())!;
+      expect(git.width).toBeGreaterThan(grid.width - 4);
+    });
+  });
+
+  test.describe('the box', () => {
+    test.use({
+      startOptions: {
+        stacks: ['api', 'web'],
+        stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '3' },
+        healthPoll: 1,
+        initialHealth: { api: HEALTHY, web: HEALTHY },
+      },
+    });
+
+    test('UBC21: Git and running has the same box for a healthy, a held and a paused stack', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(2); // startup settled
+      await openStacks(page, skipper);
+      await rosterRow(page, 'api').click();
+      const api = panel(page, 'api');
+      await expect(verdict(api)).toHaveAttribute('data-state', 'healthy');
+      const size = async (p: Locator) => {
+        const b = (await gitRunning(p).boundingBox())!;
+        return { width: Math.round(b.width), height: Math.round(b.height) };
+      };
+      const healthy = await size(api);
+
+      expect(await skipper.postAutosync('api', false)).toBe(200);
+      await expect(verdict(api)).toHaveAttribute('data-state', 'paused');
+      await expect(verdict(api).locator('.btn')).toHaveText('Resume');
+      expect(await size(api)).toEqual(healthy);
+
+      skipper.setStackImage('web', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      await expect(rosterRow(page, 'web').locator('[data-testid="held-chip"]')).toBeVisible();
+      await rosterRow(page, 'web').click();
+      const web = panel(page, 'web');
+      await expect(verdict(web)).toHaveAttribute('data-state', 'rolled back');
+      expect(await size(web)).toEqual(healthy);
+    });
+  });
+
+  // Health polling is off, so only the autosync and queue events can redraw the open panel.
+  test.describe('a paused stack without a health poll', () => {
+    test.use({ startOptions: { stacks: ['web'] } });
+
+    const open = async (page: Page, skipper: { baseURL: string }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(1); // startup settled
+      await stacksBtn(page).click();
+      await rosterRow(page, 'web').click();
+      await expect(verdict(panel(page, 'web'))).toHaveAttribute('data-state', 'deployed');
+      return panel(page, 'web');
+    };
+
+    test('UBC22: Resume in the verdict resumes a paused stack with nothing waiting', async ({ page, skipper }) => {
+      const p = await open(page, skipper);
+      expect(await skipper.postAutosync('web', false)).toBe(200);
+      await expect(verdict(p)).toHaveAttribute('data-state', 'paused');
+      const resume = verdict(p).locator('[data-testid="verdict-resume"]');
+      await expect(resume).toHaveText('Resume');
+      await resume.click();
+      await expect(verdict(p)).toHaveAttribute('data-state', 'deployed');
+      await expect(page.locator('[data-testid="confirm-dialog"]')).toBeHidden();
+    });
+
+    test('UBC23: Resume… asks first when a change waits, then deploys it', async ({ page, skipper }) => {
+      const p = await open(page, skipper);
+      expect(await skipper.postAutosync('web', false)).toBe(200);
+      skipper.setStackImage('web', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      const resume = verdict(p).locator('[data-testid="verdict-resume"]');
+      await expect(resume).toHaveText('Resume…');
+      await resume.click();
+      await expect(page.locator('[data-testid="confirm-dialog"]')).toBeVisible();
+      await page.locator('[data-testid="confirm-ok"]').click();
+      await expect(verdict(p)).toHaveAttribute('data-state', 'deployed');
+    });
+  });
+
+  test.describe('a lost host', () => {
+    test.use({
+      startOptions: {
+        stacks: ['api'],
+        hostName: 'host-a',
+        healthPoll: 1,
+        initialHealth: { api: HEALTHY },
+        peers: [
+          {
+            name: 'host-b',
+            snapshot: { stacks: { disabled: [], roster: [{ name: 'cache', disabled: false }] } },
+          },
+        ],
+      },
+    });
+
+    test('UBC24: a peer panel says since when its host has not been reachable', async ({ page, skipper }) => {
+      await openStacks(page, skipper);
+      await page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="cache"]').click();
+      const p = page.locator('[data-testid="detail-panel"].peer-panel[data-stack="cache"]');
+      await expect(verdict(p)).toBeVisible();
+      await expect(p.locator('[data-testid="stack-lost"]')).toHaveCount(0);
+
+      skipper.dropPeer('host-b');
+      await expect(p.locator('[data-testid="stack-lost"]')).toHaveText(
+        /host-b is not reachable\. This is what it reported last, at \d{2}:\d{2}\. It may have changed since\./,
+      );
+    });
+  });
+
+  // Of everything a held run sends, only the upcoming snapshot concerns the open api panel.
+  test.describe('a run in front of the open stack', () => {
+    test.use({ startOptions: { stacks: ['web', 'api'] } });
+
+    test('UBC25: the open panel follows the upcoming list of a running deploy', async ({ page, skipper }) => {
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(page.locator('[data-testid="deploy-row"]')).toHaveCount(2); // startup settled
+      await stacksBtn(page).click();
+      await rosterRow(page, 'api').click();
+      const p = panel(page, 'api');
+      await expect(verdict(p)).toHaveAttribute('data-state', 'deployed');
+
+      skipper.hold();
+      skipper.setStackImage('web', '1.26');
+      skipper.setStackImage('api', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      await expect(verdict(p)).toHaveAttribute('data-state', 'waiting');
+      await expect(verdict(p)).toContainText('Next in the deploy that is running now.');
+      skipper.release();
+    });
   });
 });
