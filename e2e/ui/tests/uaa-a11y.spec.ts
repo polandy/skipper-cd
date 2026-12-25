@@ -98,7 +98,7 @@ test('UAA6: a drawer closes from its close button and returns focus', async ({ p
 test('UAA8: every detail head action carries an aria-label', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
   await page.locator('[data-testid="deploy-row"][data-stack="web"] .row-toggle').click();
-  const acts = page.locator('[data-testid="detail-panel"][data-kind="deploy"] .dp-head .btn');
+  const acts = page.locator('[data-testid="detail-panel"][data-kind="deploy"] .dp-head .btn:visible');
   await expect(acts.first()).toBeVisible();
   const labels = await acts.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   expect(labels.length).toBeGreaterThanOrEqual(2);

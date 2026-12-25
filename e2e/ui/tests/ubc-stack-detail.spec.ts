@@ -5,7 +5,7 @@ import { coversViewport } from '../fixtures/stack-detail';
 
 test.use({ seedParkedOpen: true });
 
-// Maske BC: the Stacks detail panel (UBC1-UBC24). See docs/dev/e2e-tests.md §4.56 and
+// Maske BC: the Stacks detail panel (UBC1-UBC25). See docs/dev/e2e-tests.md §4.56 and
 // internal/ui/UI_SPEC.md "Stack detail panel". Behaviour-only (no snapshot).
 
 // web declares hooks and has an app link; api has neither; wip is parked.
@@ -443,12 +443,12 @@ test.describe('Maske BC: the safe areas in landscape', () => {
   });
 });
 
-// UBC17-UBC23 — two placements (page with Back, column with Close), the head's actions and the history.
+// UBC17-UBC23, UBC25 — two placements (page with Back, column with Close), the head's actions and the history.
 test.describe('Maske BC: the page and its head', () => {
   test.use({
     startOptions: {
       stacks: ['web', 'api'],
-      discovery: { repoConfig: HOOKS_CONFIG.replace(/  wip:\n    disabled: true\n/, '') },
+      discovery: { repoConfig: HOOKS_CONFIG.slice(0, HOOKS_CONFIG.indexOf('  wip:')) },
       healthPoll: 1,
       appLinks: { web: ['web.e2e.test', 'admin-console-of-web.internal.e2e.test'] },
       initialHealth: { web: HEALTHY, api: HEALTHY },
@@ -472,6 +472,15 @@ test.describe('Maske BC: the page and its head', () => {
     await back.click();
     await expect(panel(page, 'web')).toHaveCount(0);
     await expect(rosterRow(page, 'web').locator('.row-toggle')).toBeFocused();
+    await expect(page).toHaveURL(home(skipper));
+
+    // Two presses in one task take one history entry, never the app with it.
+    await rosterRow(page, 'web').click();
+    await back.evaluate((b: HTMLButtonElement) => {
+      b.click();
+      b.click();
+    });
+    await expect(panel(page, 'web')).toHaveCount(0);
     await expect(page).toHaveURL(home(skipper));
   });
 
@@ -514,6 +523,30 @@ test.describe('Maske BC: the page and its head', () => {
     await expect(button).toHaveAccessibleName('Pause');
   });
 
+  test('UBC25: Resume in the head asks when a change waits', async ({ page, skipper }) => {
+    expect(await skipper.postAutosync('web', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await openStacks(page, skipper);
+    await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
+    await rosterRow(page, 'web').click();
+    const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
+    await expect(button).toHaveAccessibleName('Resume');
+
+    await button.click();
+    const dialog = page.locator('[data-testid="confirm-dialog"]');
+    await expect(dialog).toContainText('Resume web?');
+    await dialog.locator('[data-testid="confirm-cancel"]').click();
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleName('Resume');
+
+    await button.click();
+    await dialog.locator('[data-testid="confirm-ok"]').click();
+    await expect(page.locator('[data-testid="toast-text"]')).toHaveText('web deploys by itself again.');
+    await expect(button).toHaveAccessibleName('Pause');
+  });
+
   test('UBC20: Open app lists several addresses', async ({ page, skipper }) => {
     await openStacks(page, skipper);
     await rosterRow(page, 'web').click();
@@ -523,8 +556,8 @@ test.describe('Maske BC: the page and its head', () => {
     await open.click();
     const list = p.locator('[data-testid="app-link-pop"]');
     await expect(list).toContainText('This stack answers under more than one address.');
-    await expect(list.locator('a')).toHaveText(['web.e2e.test', 'admin-console-of-web.internal.e2e.test']);
-    await expect(list.locator('a').first()).toHaveAttribute('href', 'https://web.e2e.test');
+    await expect(list.locator('a')).toHaveText(['admin-console-of-web.internal.e2e.test', 'web.e2e.test']);
+    await expect(list.locator('a').last()).toHaveAttribute('href', 'https://web.e2e.test');
     await expect(list.locator('a').first()).toHaveAttribute('target', '_blank');
   });
 
@@ -565,6 +598,16 @@ test.describe('Maske BC: the page and its head', () => {
     await rosterRow(page, 'web').click();
     const p = panel(page, 'web');
     await expect(p.locator('[data-testid="detail-open-app"]')).toBeVisible();
+    // Pause and Resume share one cell, so neither widens the button for the other.
+    const words = await p
+      .locator('[data-testid="detail-pause"] [data-swap] > span')
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(words).toHaveLength(2);
+    expect(words[1]).toBe(words[0]);
+    const boxes = await p
+      .locator('[data-testid="detail-pause"] [data-swap] > span')
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => b.x + b.width / 2));
+    expect(Math.abs(boxes[1] - boxes[0])).toBeLessThan(1);
     await p.locator('[data-testid="detail-open-app"]').click();
     await expect(p.locator('[data-testid="app-link-pop"]')).toBeVisible();
     const fit = await page.evaluate(() => {

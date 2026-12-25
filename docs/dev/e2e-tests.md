@@ -1665,7 +1665,7 @@ snapshot shifts).
   no longer carry one, so the fanned-in health shows on the roster (UX2).
 - **UX2 — Inline pill on peer roster rows, app-link in the panel.** In the
   Stacks view a peer `roster-row` shows the `health-pill` inline and no
-  `app-link-btn`; the link rides the head of its `detail-panel.peer-panel`. Local
+  `detail-open-app`; the link rides the head of its `detail-panel.peer-panel`. Local
   roster rows carry the pill too (the roster surfaced no live health for anyone
   before).
 - **UX3 — Peer deploy → containers.** A peer row's deploy detail carries **Show
@@ -2601,8 +2601,8 @@ script. Behaviour-only (no snapshot).
 
 ### 4.56 UI — Maske BC: the Stacks detail panel
 
-A roster row carries no controls: clicking it opens one `detail-panel` under it
-— head (name and actions), verdict, facts, and one tab of Containers · History ·
+A roster row carries no controls: clicking it opens one `detail-panel` in the
+side column — head (name and actions), verdict, facts, and one tab of Containers · History ·
 Triggers ([UI_SPEC](../../internal/ui/UI_SPEC.md#stack-detail-panel)). The main
 instance boots discovery mode with a hooks-declaring `web` (with an app link),
 a plain `api` (both with seeded health) and a parked `wip`; the held, phone and
@@ -2616,10 +2616,11 @@ peer cases take their own. Behaviour-only (no snapshot).
   (`STUB_DOCKER_FAIL_NTH_UP: '2'`), its panel opens on History with the
   `audit-panel`, and the `held` verdict line (tone `rollback`) carries
   `Retry once…`.
-- **UBC3 — One order for the head.** `web`'s actions read app link · Logs ·
-  Hooks (`1+1`) · Show in Deploys · close, in DOM order, once the app-link
-  poll has landed (the positive signal the comparison waits on); `api`'s read
-  Logs · Show in Deploys · close — an action that does not apply is absent.
+- **UBC3 — One order for the head.** `web`'s actions read Open app · Pause ·
+  Logs · Hooks (`1+1`) · Show in Deploys · Close, in DOM order, once the
+  app-link poll has landed (the positive signal the comparison waits on);
+  `api`'s read Pause · Logs · Show in Deploys · Close — an action that does not
+  apply is absent.
 - **UBC4 — Logs and Hooks from the head.** Logs opens the `clog-panel`. Hooks
   swaps the pane for the `hooks-panel` (`data-tab=hooks`, `aria-pressed=true`,
   no tab selected); a second click hands back the tab it came from, and
@@ -2632,7 +2633,7 @@ peer cases take their own. Behaviour-only (no snapshot).
   `audit-open`.
 - **UBC7 — Phone.** At 448 px the four facts sit in two columns of two
   (asserted by bounding box: equal tops per pair, aligned left edges), the head
-  actions drop their labels, and every action and fact stays inside the
+  actions keep their words, and every action and fact stays inside the
   viewport.
 - **UBC8 — A peer's panel is read-only.** A held peer stack's
   `detail-panel.peer-panel` shows the `held` verdict (the positive signal) with
@@ -2663,7 +2664,7 @@ peer cases take their own. Behaviour-only (no snapshot).
 - **UBC15 — Safe areas.** The viewport meta carries `viewport-fit=cover`. At
   448 px, with `--safe-top: 59px` and `--safe-bottom: 34px` set on the document
   element (Chromium reports no insets), neither the view toggle nor the panel
-  name lies in the top 59 px, and the sheet's bottom padding is 34 px. At
+  name lies in the top 59 px, and the page's bottom padding is 34 px. At
   360×800, 390×844 and 1194×834 neither the open detail nor the Stacks, Deploys
   and Logs views scroll sideways, and no header or page element reaches past
   the viewport.
@@ -2674,6 +2675,29 @@ peer cases take their own. Behaviour-only (no snapshot).
   the top inset and left of the right one, and full-screen logs pad by all
   four. At 1280×900 the side column sticks below the top inset, ends above the
   bottom one and stays left of the right one.
+- **UBC17 — A page with Back.** At 1000 px a tapped row opens a page covering
+  the viewport and the header, which takes the focus; it has **Back** (at least
+  44 px high) and no Close. Back closes it, focuses the row's toggle and leaves
+  the URL without a hash.
+- **UBC25 — Resume asks.** With a change waiting for `web`, Resume opens the
+  `Resume web?` dialog; Cancel leaves it paused with the focus back on the
+  button, confirming resumes it.
+- **UBC18 — Beside the list.** At 1440 px the panel sits right of the row with
+  **Close** and no Back; editing the hash in place still swaps the open stack.
+- **UBC19 — Pause in the head.** Pause shows the paused toast with Undo; the
+  button reads Resume, keeps its width and the focus; Undo turns it back.
+- **UBC20 — Several addresses.** **Open app** opens a list headed `This stack
+  answers under more than one address.` with one new-tab link per address.
+- **UBC21 — Browser Back.** At 390 px `goBack()` closes the page, the Stacks
+  list shows and the URL is the app without a hash; `goForward()` reopens it and
+  Escape closes it again.
+- **UBC22 — Back after a deep link.** At 390 px `#stacks/web` opens with no
+  history state; Back closes the page, shows the list and clears the hash.
+- **UBC23 — 320 px.** With the address list open, neither the page nor the
+  panel scrolls sideways and no part of the head reaches past the viewport;
+  Escape closes it.
+- **UBC24 — A peer's notice.** A peer's page reads `Seen through host-a. …`
+  with a new-tab `Open host-b` link and has no Pause.
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -2839,44 +2863,40 @@ the table, so the label stays observable with no wall-clock race. Behaviour-only
   `rollout-phase` anywhere (the rolled_back row is the positive signal; the Go
   path is P25).
 
-### 4.59 UI — Maske BF: the detail beside the list and the phone sheet (ADR-0073)
+### 4.59 UI — Maske BF: the detail beside the list and the page (ADR-0073)
 
 At a viewport of 1200 px or wider an open detail sits in its view's side
 column (`detail-side`), right of a list narrowed to the rows' identity and
-status; between 701 and 1199 px it stays inline right after its row, and at
-700 px or narrower the side column is a full-screen sheet
+status; below that the same column is a full page over the list
 ([UI_SPEC](../../internal/ui/UI_SPEC.md#detail-placement)). The suite's
 default 1280 px viewport is in side mode, so the masks that check a detail's
-binding assert it there (`detailHome` in `fixtures/stack-detail.ts`); the
-inline placement is asserted here at 1100 px. A resize
-fires the breakpoint's `matchMedia` change, which re-places the open detail
-before the assertion reads it. Behaviour-only (no snapshot).
+binding assert it there (`detailHome` in `fixtures/stack-detail.ts`). A resize
+fires the breakpoint's `matchMedia` change before the assertion reads the
+result. Behaviour-only (no snapshot). UBF9 is retired: UBF4 covers the resize.
 
 - **UBF1 — Deploys, wide.** At 1280 px the deploy detail opens in the side
   column, to the right of its row; the row keeps its status and hides its When
-  cell, which returns once the head's close button closes the detail.
-- **UBF2 — Deploys, narrower.** At 1100 px the detail is the row's next sibling
-  and the side column is empty.
+  cell, which returns once the head's Close button closes the detail.
+- **UBF2 — Deploys, narrower.** At 1100 px the detail is a page covering the
+  viewport with Back and no Close; Back closes it and focuses the row's toggle.
 - **UBF3 — Stacks, wide.** The roster detail opens in the Stacks side column;
   the list turns into two lines without a header: time shown, badge hidden.
-- **UBF4 — Resize.** An open detail moves from the side column to inline and
-  back as the viewport crosses 1200 px, staying open on its row.
+- **UBF4 — Resize.** An open detail turns from column into page (taking the
+  focus) and back as the viewport crosses 1200 px, staying open on its row; at
+  360, 390 and 1194 px the deploy page's head does not reach past the viewport.
 - **UBF5 — Controls from the side.** Escape inside the side panel closes it and
   focuses the row's toggle; the head's Jump action lands on the Stacks detail,
   again in the side column.
-- **UBF6 — A filtered-out detail crosses the breakpoint.** At 1100 px a roster
-  filter hides the open row and its inline panel; widened to 1280 px the panel
-  sits in the side column, still hidden; clearing the filter shows it there,
-  beside the list.
-- **UBF7 — Stacks, phone sheet.** At 390 px with 14 stacks the roster is
-  scrolled to a low row, which opens its detail as a sheet covering the
-  viewport and the header; wheeling over the sheet leaves the page's `scrollY`
-  alone, and close returns to the same `scrollY` with the row in view.
-- **UBF8 — Deploys, phone sheet.** The deploy detail takes the same sheet and
+- **UBF6 — A filtered-out detail crosses the breakpoint.** At 1280 px a roster
+  filter hides the open row and its panel; narrowed to 1100 px it stays hidden
+  and the list usable; clearing the filter shows the page.
+- **UBF7 — Stacks, phone page.** At 390 px with 14 stacks the roster is
+  scrolled to a low row, which opens its detail as a page covering the
+  viewport and the header; wheeling over it leaves the page's `scrollY`
+  alone, and Back returns to the same `scrollY` with the row in view.
+- **UBF8 — Deploys, phone page.** The deploy detail takes the same page and
   the focus moves onto the panel; Escape closes it and focuses the row's
   toggle.
-- **UBF9 — Resize from the phone.** Widening to 1100 px moves the open sheet
-  inline under its row; narrowing again turns it back into the sheet.
 
 ### 4.60 UI — Maske BG: an open detail follows the live state
 
@@ -3558,7 +3578,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC4** | Logs opens the log panel; Hooks toggles the hooks pane | `ubc-stack-detail.spec.ts` |
 | **UBC5** | the tabs switch the pane; verdict and facts read the stack | `ubc-stack-detail.spec.ts` |
 | **UBC6** | the close button closes; one panel at a time | `ubc-stack-detail.spec.ts` |
-| **UBC7** | the facts sit in two columns and the actions drop their labels | `ubc-stack-detail.spec.ts` |
+| **UBC7** | the facts sit in two columns and the actions keep their words | `ubc-stack-detail.spec.ts` |
 | **UBC8** | a peer panel shows the hold without retry or jump | `ubc-stack-detail.spec.ts` |
 | **UBC9** | the arrow keys switch tabs and the pane names its tab | `ubc-stack-detail.spec.ts` |
 | **UBC10** | the Hooks pane is named and the strip stays reachable | `ubc-stack-detail.spec.ts` |
@@ -3568,20 +3588,28 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC14** | a peer link opens once the peer row arrives | `ubc-stack-detail.spec.ts` |
 | **UBC15** | header and sheet keep clear of the safe areas | `ubc-stack-detail.spec.ts` |
 | **UBC16** | every surface keeps clear of the left, right, top and bottom insets | `ubc-stack-detail.spec.ts` |
+| **UBC17** | at 1000 px a stack opens as a full page with Back | `ubc-stack-detail.spec.ts` |
+| **UBC18** | at 1440 px it opens beside the list with Close | `ubc-stack-detail.spec.ts` |
+| **UBC19** | Pause in the head pauses the stack and offers Undo | `ubc-stack-detail.spec.ts` |
+| **UBC20** | Open app lists several addresses | `ubc-stack-detail.spec.ts` |
+| **UBC21** | browser Back closes the page | `ubc-stack-detail.spec.ts` |
+| **UBC22** | Back after a deep link shows the list | `ubc-stack-detail.spec.ts` |
+| **UBC23** | at 320 px the head fits and Back is reachable | `ubc-stack-detail.spec.ts` |
+| **UBC24** | a peer’s stack shows the notice and no Pause | `ubc-stack-detail.spec.ts` |
+| **UBC25** | Resume in the head asks when a change waits | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
 | **UBE1** | the rolling sub-label names the rolled service in both views and clears | `ube-rollout-phase.spec.ts` |
 | **UBE2** | a failed cutover settles as rolled_back with no label | `ube-rollout-phase.spec.ts` |
 | **UBF1** | at 1280 px the deploy detail opens beside the list | `ubf-side-panel.spec.ts` |
-| **UBF2** | at 1100 px the deploy detail opens under its row | `ubf-side-panel.spec.ts` |
+| **UBF2** | at 1100 px the deploy detail opens as a page with Back | `ubf-side-panel.spec.ts` |
 | **UBF3** | at 1280 px the Stacks detail opens beside the roster | `ubf-side-panel.spec.ts` |
-| **UBF4** | a resize moves the open detail between side and inline | `ubf-side-panel.spec.ts` |
+| **UBF4** | a resize moves the open detail between column and page | `ubf-side-panel.spec.ts` |
 | **UBF5** | Jump and Escape work from the side panel | `ubf-side-panel.spec.ts` |
-| **UBF6** | a detail filtered out inline shows in the side column once the filter clears | `ubf-side-panel.spec.ts` |
+| **UBF6** | a filtered-out detail stays hidden on the page width until the filter clears | `ubf-side-panel.spec.ts` |
 | **UBF7** | on a phone the Stacks detail is a sheet and close keeps the scroll | `ubf-side-panel.spec.ts` |
 | **UBF8** | on a phone the deploy sheet takes the focus and closes on Escape | `ubf-side-panel.spec.ts` |
-| **UBF9** | a resize moves the open detail between sheet and inline | `ubf-side-panel.spec.ts` |
 | **UBG1** | the open Containers tab shows a health change | `ubg-detail-live.spec.ts` |
 | **UBG2** | the open deploy detail picks up a health change | `ubg-detail-live.spec.ts` |
 | **UBG3** | a live re-render keeps the focused tab focused | `ubg-detail-live.spec.ts` |

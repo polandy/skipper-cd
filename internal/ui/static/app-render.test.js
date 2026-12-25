@@ -2061,7 +2061,10 @@ test('detailHeadHTML: one app address is a link in a new tab', () => {
 
 test('detailHeadHTML: three app addresses open a list under one Open app button', () => {
   const html = ownHead({ links: ['a.example.org', 'b.example.org', 'c.example.org'] });
-  assert.match(html, /<button[^>]*data-testid="detail-open-app"[\s\S]*?<span class="btn-lbl">Open app</);
+  assert.match(
+    html,
+    /<button[^>]*data-testid="detail-open-app"[\s\S]*?<span class="btn-lbl">Open app</,
+  );
   assert.match(
     html,
     /data-testid="app-link-pop"><p>This stack answers under more than one address\.<\/p>/,
@@ -2088,10 +2091,13 @@ test('detailHeadHTML: Back and Close carry their word', () => {
 
 test('detailHeadHTML: Pause while autosync is on, Resume while off, both words reserve the width', () => {
   const on = ownHead({});
-  assert.match(on, /data-testid="detail-pause" data-enabled="true" aria-label="Pause"/);
+  assert.match(
+    on,
+    /aria-label="Pause" data-action="autosync" data-testid="detail-pause" data-enabled="true"/,
+  );
   assert.match(on, /data-swap><span>Pause<\/span><span aria-hidden="true">Resume<\/span>/);
   const off = ownHead({ autosync: 'off' });
-  assert.match(off, /data-testid="detail-pause" data-enabled="false" aria-label="Resume"/);
+  assert.match(off, /aria-label="Resume"[^>]*data-testid="detail-pause" data-enabled="false"/);
   assert.match(off, /data-swap><span>Resume<\/span><span aria-hidden="true">Pause<\/span>/);
   assert.doesNotMatch(ownHead({ autosync: '' }), /detail-pause/);
 });
@@ -2705,7 +2711,7 @@ test('the panel close is a ghost button and a fold toggle a dense one', () => {
   const close = r.detailHeadHTML({ stack: 'web' });
   assert.match(
     close,
-    /<button type="button" class="btn" data-variant="ghost" aria-label="Close web" data-action="close"/,
+    /<button type="button" class="btn" data-variant="ghost" data-action="close" data-testid="detail-close" aria-label="Close web"/,
   );
   assert.match(
     r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' }),

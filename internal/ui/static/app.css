@@ -981,6 +981,7 @@
     .clog-head .btn[data-size="sm"], .clog-head .clog-tail button, .clog-head .clog-live { min-width: 44px; min-height: 44px; }
     .clog-head .clog-live { justify-content: center; }
     .clog-chip[data-chip] { min-height: 44px; }
+    .dp-actions .link-pop a { min-height: 44px; }
     #roster-list .roster-row { min-height: 56px; }
     #roster-list .roster-group-head, #orphans .roster-group-head { min-height: 44px; }
     /* By id, to win over the Stacks bar rules further down. */
@@ -2310,7 +2311,7 @@
 
   #roster-empty { display: none; }
   .roster-list:empty ~ #roster-empty { display: block; }
-  /* Stacks detail panel (docs/dev/ui-redesign-plan.md §3.2): bound to its row by the open row's accent bar, which the panel continues down its left edge. */
+  /* Stacks detail panel (docs/dev/ui-redesign-plan.md §3.2). */
   .detail-panel {
     position: relative; padding-bottom: var(--sp-3);
     background: var(--bg-sunken);
@@ -2364,7 +2365,15 @@
     background: transparent; border-color: transparent; border-radius: var(--r-chip);
   }
   .btn.dismiss:hover { color: var(--text-primary); background: var(--bg-raised); border-color: transparent; }
-  .dp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+  .dp-actions { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: center; gap: var(--sp-3); }
+  .dp-actions > .btn[data-action="close"] { margin-left: auto; }
+  .dp-head .btn[data-action="back"] { min-height: 44px; }
+  /* Both words share the cell, so the button does not change width. */
+  .dp-head .btn[data-action] .btn-lbl[data-swap] { display: inline-grid; justify-items: center; }
+  .btn-lbl[data-swap] > span { grid-area: 1 / 1; }
+  .btn-lbl[data-swap] > span[aria-hidden] { visibility: hidden; }
+  .detail-panel > .notice[data-place="peer"] { margin: var(--sp-5) var(--sp-7) 0; }
+  .notice[data-place="peer"] .notice-text { flex-basis: 24ch; }
   /* Confirm dialog: the box fills the element, so a click on the element itself is the backdrop. */
   .confirm {
     margin: auto; width: 480px; max-width: calc(100% - 2 * var(--sp-6)); max-height: calc(100% - 2 * var(--sp-6));
@@ -2414,7 +2423,9 @@
   .btn[data-hook-active] { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     animation: hpulse 1.4s ease-in-out infinite; }
   .dp-actions .link-wrap { margin-left: 0; }
-  .dp-actions .link-pop { top: 34px; left: auto; right: 0; }
+  .dp-actions .link-pop { top: 100%; width: max-content; max-width: calc(100vw - 2 * var(--sp-7)); }
+  .dp-actions .link-pop p { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); color: var(--text-secondary); }
+  .dp-actions .link-pop a { overflow-wrap: anywhere; }
   .dp-n {
     font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums;
     color: var(--text-secondary); background: var(--bg-raised); border-radius: var(--r-pill); padding: 0 var(--sp-3);
@@ -2642,14 +2653,20 @@
       border-radius: var(--r-sheet);
       background: var(--bg-sunken);
     }
-    /* The list's open row is the binding; the inline accent bar would repeat it. */
+    /* The list's open row is the binding; an accent bar would repeat it. */
     .detail-side .detail-panel { box-shadow: none; }
-    /* The side column's actions are icon buttons; aria-label and title carry the name. */
-    .detail-side .btn[data-action] .btn-lbl { display: none; }
+    .detail-side :is(.dp-verdict, .dp-pane) .btn[data-action] .btn-lbl { display: none; }
+    .dp-head .btn[data-action="back"] { display: none; }
   }
+  .detail-side .dp-head {
+    position: sticky; top: 0; z-index: var(--z-sticky);
+    background: var(--bg-sunken);
+    border-bottom: 1px solid var(--border);
+  }
+  .detail-side .dp-verdict { margin-top: var(--sp-5); }
 
-  /* On a phone the column is a full-screen sheet; the page underneath is locked so closing finds the list where it was. */
-  @media (max-width: 700px) {
+  /* Below 1200 px the column is a full page over the list; the page underneath is locked so closing finds the list where it was. */
+  @media (max-width: 1199px) {
     .side-open .detail-side {
       display: block;
       position: fixed;
@@ -2661,16 +2678,11 @@
       background: var(--bg-sunken);
     }
     .detail-side .detail-panel { box-shadow: none; animation: none; min-height: 100%; outline: none; }
-    .detail-side .dp-head {
-      position: sticky; top: 0; z-index: var(--z-sticky);
-      padding-top: calc(var(--sp-5) + var(--safe-top));
-      background: var(--bg-sunken);
-      border-bottom: 1px solid var(--border);
-    }
-    .detail-side .dp-verdict { margin-top: var(--sp-5); }
+    .detail-side .dp-head { padding-top: calc(var(--sp-5) + var(--safe-top)); }
+    .dp-head .btn[data-action="close"] { display: none; }
     body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open),
     body.view-stacks:has(#stacks-view .side-open) { overflow: hidden; }
-    /* The sheet sits in main, whose stacking context is below the header's. */
+    /* The page sits in main, whose stacking context is below the header's. */
     body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open) main,
     body.view-stacks:has(#stacks-view .side-open) main { z-index: var(--z-notice); }
     body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open) .status-lines:has(> .toast:not([hidden])) > .notice,
@@ -2746,13 +2758,16 @@
     .event-row .cell-time { font-size: var(--fs-xs); }
     .event-row .cell-duration, .event-row .cell-sha { display: none; }
 
-    /* Facts go two to a row and actions drop their labels (title / aria-label remain). */
+    /* Facts go two to a row and panel actions below the head drop their labels (title / aria-label remain). */
     .dp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dp-head { padding-left: var(--sp-5); padding-right: var(--sp-5); }
-    .dp-title { flex-wrap: wrap; row-gap: var(--sp-2); }
+    .dp-title { flex-basis: 100%; flex-wrap: wrap; row-gap: var(--sp-2); }
+    .dp-name { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+    .detail-panel > .notice[data-place="peer"] { margin-left: var(--sp-5); margin-right: var(--sp-5); }
     .dp-meta { flex-basis: 100%; }
     .dp-verdict, .dp-facts, .dp-tabs { margin-left: var(--sp-5); margin-right: var(--sp-5); }
     .btn[data-action] .btn-lbl { display: none; }
+    .dp-head .btn[data-action] .btn-lbl { display: inline; }
 
     /* Containers panel: the version chip can't ellipsize (a half-shown tag is worse than none), so it moves to a second line under its service. */
     .health-panel.has-versions .hp-svc {
@@ -2784,14 +2799,6 @@
   }
   @media (max-width: 389px) {
     .brand { display: none; }
-  }
-
-  /* Below 360px (UI_SPEC §Responsive). */
-  @media (max-width: 359px) {
-    .detail-side .dp-head .btn[data-action="close"] { position: absolute; top: calc(var(--sp-5) + var(--safe-top)); right: var(--sp-5); }
-    /* 44px close button (sp-8 + sp-6) plus one step. */
-    .detail-side .dp-title { flex-basis: 100%; padding-right: calc(var(--sp-8) + var(--sp-6) + var(--sp-4)); }
-    .detail-side .dp-name { white-space: normal; overflow-wrap: anywhere; }
   }
 
   /* Container logs (ADR-0037): live `docker compose logs` panel, per stack or container, one open at a time; the skipper Logs view reuses its wrap/search/fullscreen affordances. */
