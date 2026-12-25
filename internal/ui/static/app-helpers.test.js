@@ -5554,9 +5554,13 @@ describe('nowModel', () => {
   });
 
   test('an excluded stack counts as a stack, and a name with a roster row is listed once', () => {
-    const ghost = model([row('a', 'ok')], { failing: [{ host: 'nuc', self: true, name: 'ghost' }] });
+    const ghost = model([row('a', 'ok')], {
+      failing: [{ host: 'nuc', self: true, name: 'ghost' }],
+    });
     assert.equal(ghost.headline, '1 stack needs you');
-    const doubled = model([row('a', 'need')], { failing: [{ host: 'nuc', self: true, name: 'a' }] });
+    const doubled = model([row('a', 'need')], {
+      failing: [{ host: 'nuc', self: true, name: 'a' }],
+    });
     assert.equal(doubled.groups[0].entries.length, 1);
   });
 

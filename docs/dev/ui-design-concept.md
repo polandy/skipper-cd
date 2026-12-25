@@ -617,6 +617,7 @@ The headline is the first row that matches:
 | When | Headline | Tone |
 |---|---|---|
 | a stack needs you | 1 stack needs you · \<n> stacks need you | bad |
+| a system phase fails | 1 thing needs you · \<n> things need you (stacks and phases together) | bad |
 | a deploy is running | Nothing is broken, a deploy is running | accent |
 | a stack waits | Nothing is broken, 1 stack waits · Nothing is broken, \<n> stacks wait | warn |
 | a stack's health is not known | Nothing needs you | muted |
@@ -644,13 +645,29 @@ first, then host name, then stack name.
 
 | Group | Note | What is in it |
 |---|---|---|
-| Needs you | – | category `need` |
+| Needs you | – | each [standing failure](#standing-failures), then category `need` |
 | Waiting | nothing is down | category `wait` |
 | Worth a look | no hurry | category `look`, then each orphaned project of this host: “Runs on this host, but is not in Git.”, word `not in Git`, muted |
 
 An entry is one button: icon, name, host tag with several hosts, the state word
 as in a Stacks row, the sentence of [`stackStory`](#sentence-cost-and-next-step)
 (it wraps) and the tags; at least 56 px high.
+
+#### Standing failures
+
+A system phase (`_nixos`, `_config`, `_project_dir`) and a stack left out by an
+error in its configuration have no stack row. While one fails, it is an entry of
+`Needs you` and counts in the tab, the headline and its host's `need you`: icon,
+name, the state word `failed` (bad) and one sentence:
+
+| Entry | Sentence |
+|---|---|
+| `_nixos` | The NixOS rebuild failed. |
+| `_config` | The stack configuration could not be applied. |
+| `_project_dir` | The project directory could not be fast-forwarded. |
+| a stack | Left out by an error in its configuration. |
+
+A tap opens Activity at its newest row.
 
 **Hosts card**: the title `<n> stacks on <m> hosts`, with one host `<n> stacks`
 (`1 stack`), then one line per host, this host first (`This host` when it has no

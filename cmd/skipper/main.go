@@ -312,6 +312,7 @@ func main() {
 		RolloutRunSink: uiw.rolloutRunSink,
 	})
 	ref.set(deployer)
+	seedStandingFailures(deployer, cfg, auditLog)
 
 	// Started only now: a snapshot may trigger a self-heal through the deployer.
 	if hl.poller != nil {
@@ -491,4 +492,14 @@ func startServer(name, addr string, h http.Handler, fail chan<- error) *http.Ser
 		}
 	}()
 	return srv
+}
+
+// seedStandingFailures restores a failed rebuild, which a backing-off or failed-units run would not report again (ADR-0027).
+func seedStandingFailures(deployer *deploy.Deployer, cfg *config.Config, auditLog *audit.Log) {
+	if !cfg.NixOSRebuild.IsEnabled() {
+		return
+	}
+	if records := auditLog.Stack(deploy.NixosStateKey, 1); len(records) > 0 && records[0].Status == events.StatusFailed {
+		deployer.SeedNixOSFailure(records[0].Error)
+	}
 }

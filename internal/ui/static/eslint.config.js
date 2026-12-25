@@ -19,6 +19,7 @@ module.exports = [
         seenTime: 'readonly',
         formatTime: 'readonly',
         nowModel: 'readonly',
+        nowFailures: 'readonly',
         nowHeadHTML: 'readonly',
         nowGroupHTML: 'readonly',
         nowHostsCardHTML: 'readonly',

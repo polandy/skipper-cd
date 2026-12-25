@@ -153,6 +153,7 @@ App.stream = (function () {
         break;
       case 'stacks':
         S.rosterSnap = (d && d.roster) || [];
+        S.failingSnap = (d && d.failing) || [];
         S.rosterKnown = true;
         App.panels.flushPendingIcons();
         S.repoWebURL = (d && d.repo_web_url) || '';

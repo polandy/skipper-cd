@@ -2167,7 +2167,11 @@ function nowRow(row) {
 
 // [headline, tone], or null when there is nothing to say; the first match wins.
 function nowHeadline(n, deploying) {
-  if (n.need) return [n.need === 1 ? '1 stack needs you' : n.need + ' stacks need you', 'bad'];
+  if (n.need) {
+    const one = n.phases ? '1 thing needs you' : '1 stack needs you';
+    const many = n.need + (n.phases ? ' things need you' : ' stacks need you');
+    return [n.need === 1 ? one : many, 'bad'];
+  }
   if (deploying) return ['Nothing is broken, a deploy is running', 'accent'];
   if (n.wait) {
     const waits = n.wait === 1 ? '1 stack waits' : n.wait + ' stacks wait';
@@ -2256,7 +2260,39 @@ function nowOrphanEntries(orphans, self, slots) {
     .sort(compareStackNames);
 }
 
-function nowGroups(rows, orphans, hosts, fmt) {
+const PHASE_SENTENCES = Object.freeze({
+  _nixos: 'The NixOS rebuild failed.',
+  _config: 'The stack configuration could not be applied.',
+  _project_dir: 'The project directory could not be fast-forwarded.',
+});
+
+// What fails without a roster row: {host, self, name}, this host's first, then each live peer's.
+function nowFailures(selfHost, failing, peersSnap) {
+  const of = (names, host, self) => (names || []).map((name) => ({ host, self, name }));
+  return ((peersSnap && peersSnap.peers) || [])
+    .filter((p) => p.reachable && !p.stale)
+    .reduce(
+      (all, p) => all.concat(of(p.state?.stacks?.failing, p.name, false)),
+      of(failing, selfHost, true),
+    );
+}
+
+function nowFailureEntry(f, slots) {
+  return {
+    kind: 'failure',
+    host: f.host,
+    name: f.name,
+    word: 'failed',
+    tone: 'bad',
+    sentence: PHASE_SENTENCES[f.name] || 'Left out by an error in its configuration.',
+    tags: [],
+    compare: '',
+    roster: null,
+    slot: slots[f.host],
+  };
+}
+
+function nowGroups(rows, orphans, hosts, fmt, failures) {
   const slots = assignHostColors(
     hosts.map(function (h) {
       return h.name;
@@ -2271,6 +2307,9 @@ function nowGroups(rows, orphans, hosts, fmt) {
       .map(function (r) {
         return nowStackEntry(r, slots, fmt);
       });
+    if (g.key === 'need') {
+      entries = failures.map((f) => nowFailureEntry(f, slots)).concat(entries);
+    }
     if (g.key === 'look') {
       entries = entries.concat(nowOrphanEntries(orphans, hosts[0].name, slots));
     }
@@ -2280,7 +2319,7 @@ function nowGroups(rows, orphans, hosts, fmt) {
   });
 }
 
-function nowHostLine(host, rows, fmt) {
+function nowHostLine(host, rows, fmt, failures) {
   const line = { host: host.name || 'This host', reachable: !nowHostLost(host), text: '' };
   if (!line.reachable) {
     line.text = host.lastSeen
@@ -2293,6 +2332,7 @@ function nowHostLine(host, rows, fmt) {
       return sameRosterHost(host, r);
     }),
   );
+  n.need += failures.filter((f) => sameRosterHost(host, f)).length;
   line.text = [
     [n.need, n.need === 1 ? 'needs you' : 'need you'],
     [n.wait, 'waiting'],
@@ -2311,32 +2351,38 @@ function nowHostLine(host, rows, fmt) {
   return line;
 }
 
-function nowHostsCard(rows, hosts, fmt) {
+function nowHostsCard(rows, hosts, fmt, failures) {
   const stacks = rows.length === 1 ? '1 stack' : rows.length + ' stacks';
   return {
     title: hosts.length > 1 ? stacks + ' on ' + hosts.length + ' hosts' : stacks,
     lines: hosts.map(function (h) {
-      return nowHostLine(h, rows, fmt);
+      return nowHostLine(h, rows, fmt, failures);
     }),
   };
 }
 
 // rows: {host, self, entry, state, input}, input being stackState's; live: {connected, asOfMs, deploying}.
-function nowModel(rows, orphans, hosts, live, fmt) {
+function nowModel(rows, orphans, hosts, live, fmt, failing) {
   const known = rows
     .filter(function (r) {
       return r.state.cat !== 'stale';
     })
     .map(nowRow);
+  const failures = (failing || []).filter(
+    (f) => !rows.some((r) => r.host === f.host && r.entry.name === f.name),
+  );
   const counts = nowCounts(known);
-  const head = known.length ? nowHeadline(counts, live.deploying) : null;
+  counts.need += failures.length;
+  counts.phases = failures.filter((f) => PHASE_SENTENCES[f.name]).length;
+  const some = known.length > 0 || failures.length > 0;
+  const head = some ? nowHeadline(counts, live.deploying) : null;
   return {
     headline: head ? head[0] : '',
     tone: head ? head[1] : '',
     sub: head ? nowSubLine(counts, head[1], hosts, live, fmt) : '',
-    groups: head ? nowGroups(known, orphans, hosts, fmt) : [],
-    hostsCard: nowHostsCard(known, hosts, fmt),
-    empty: !known.length,
+    groups: head ? nowGroups(known, orphans, hosts, fmt, failures) : [],
+    hostsCard: nowHostsCard(known, hosts, fmt, failures),
+    empty: !some,
   };
 }
 
@@ -3848,6 +3894,7 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveUpdates,
     buildHostList,
     nowModel,
+    nowFailures,
     tabNeed,
     levelClass,
     logLineLevel,

@@ -319,24 +319,23 @@ test.describe('Maske Z: a failed system phase', () => {
   });
 });
 
-// UZ15 — the same for a stack its configuration leaves out of the roster.
+// UZ15 — the same for a stack its configuration leaves out of the roster: an override without a directory.
 test.describe('Maske Z: a stack left out by its configuration', () => {
-  test.use({ startOptions: { stacks: ['web', 'api'] } });
+  test.use({
+    startOptions: { stacks: ['web'], discovery: { repoConfig: 'stacks:\n  ghost:\n    disabled: false\n' } },
+  });
 
-  test('UZ15: a stack with a broken compose file needs you until it loads again', async ({
+  test('UZ15: a stack left out by its configuration needs you until it loads', async ({
     page,
     skipper,
   }) => {
     await page.goto(`${skipper.baseURL}/`);
     await viewBtn(page, 'now').click();
-    await expect(page.getByTestId('now-headline')).toHaveText('Nothing needs you');
-
-    skipper.setStackCompose('api', 'services: [not, a, mapping\n');
-    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
-    await expect(needEntry(page, 'api')).toContainText('Left out by an error in its configuration.');
+    await expect(needEntry(page, 'ghost')).toContainText('Left out by an error in its configuration.');
     await expect(tabNeed(page)).toHaveText('1');
+    await expect(headline(page)).toHaveText('1 stack needs you');
 
-    skipper.revertLastCommit();
+    skipper.setRepoFile('ghost/docker-compose.yml', 'services:\n  app:\n    image: nginx:1.25\n');
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await expect(tabNeed(page)).toHaveCount(0);
   });

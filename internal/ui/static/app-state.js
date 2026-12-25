@@ -20,6 +20,7 @@ window.App = {
 
     // Inventory of every declared stack, not an event log (docs/dev/stack-roster-spec.md).
     rosterSnap: [],
+    failingSnap: [], // phases and excluded stacks that fail now, this host's
     rosterKnown: false, // the first stacks snapshot arrived; icon requests wait for it
     lastStreamAt: 0, // epoch ms of the last event stream message
 

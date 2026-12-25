@@ -25,6 +25,8 @@ type State struct {
 	UpdateNotes *updatenotes.Summary `json:"update_notes,omitempty"`
 	// Incidents24h lists bad records of the last 24 h; the client re-filters on its own clock so the count ages out.
 	Incidents24h []OutcomeRef `json:"incidents_24h,omitempty"`
+	// Failing names the system phases and excluded stacks that fail now.
+	Failing []string `json:"failing,omitempty"`
 }
 
 // RepoRef identifies the deploy repo for the UI: clone dir and forge browse URL.
@@ -210,4 +212,7 @@ func splitTrackedPaths(paths []string, repoDir string) (files []string, configHa
 }
 
 // WithFailing names what fails now without a roster entry of its own.
-func (s State) WithFailing(names []string) State { return s }
+func (s State) WithFailing(names []string) State {
+	s.Failing = names
+	return s
+}

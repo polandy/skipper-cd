@@ -914,6 +914,7 @@ export class Skipper {
 
   /** setRepoFile rewrites a repo-relative file and commits it, e.g. an env file in a stack's `env_files`. */
   setRepoFile(path: string, content: string): void {
+    mkdirSync(dirname(join(this.origin, path)), { recursive: true });
     writeFileSync(join(this.origin, path), content);
     gitAs(this.author, this.origin, "add", path);
     gitAs(this.author, this.origin, "commit", "-m", `update ${path}`);

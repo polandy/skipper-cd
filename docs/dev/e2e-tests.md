@@ -1756,6 +1756,14 @@ scripts each stack's container state.
   a peer, listed with that host.
 - **UZ13 — No band above the list.** With the first deploy row and the tab count
   visible, the Deploys view holds no attention element.
+- **UZ14 — A failed rebuild needs you.** A failing `nixos-rebuild` puts `_nixos`
+  under `Needs you` with the tab count `1` and the headline `1 thing needs you`;
+  at 360, 390 and 1194 px nothing scrolls sideways; a tap flashes its Activity
+  row. A later successful rebuild removes it.
+- **UZ15 — A stack left out needs you.** An override without a stack directory is
+  listed and counted; adding the directory removes it.
+- **UZ16 — A peer's failed phase.** A peer publishing `_config` as failing is
+  counted and listed under its host.
 
 ### 4.28 UI — Maske AA: Accessibility sweep (Tier 2)
 
@@ -3371,6 +3379,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UZ11** | an unhealthy stack is announced by the Now tab and the Now page only | `uz-unhealthy-visibility.spec.ts` |
 | **UZ12** | an unhealthy stack of a peer is announced the same way | `uz-unhealthy-visibility.spec.ts` |
 | **UZ13** | the Deploys view has no band above the list | `uz-unhealthy-visibility.spec.ts` |
+| **UZ14** | a failed NixOS rebuild needs you until a rebuild succeeds | `uz-unhealthy-visibility.spec.ts` |
+| **UZ15** | a stack left out by its configuration needs you until it loads | `uz-unhealthy-visibility.spec.ts` |
+| **UZ16** | a peer's failed system phase is listed under its host | `uz-unhealthy-visibility.spec.ts` |
 | **UAA1** | keyboard focus paints a visible ring on the focused control | `uaa-a11y.spec.ts` |
 | **UAA2** | opening a drawer moves focus in and Escape returns it to the opener | `uaa-a11y.spec.ts` |
 | **UAA3** | terminal deploy outcomes are announced live, not from history | `uaa-a11y.spec.ts` |
