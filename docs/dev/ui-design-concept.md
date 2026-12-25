@@ -1023,6 +1023,11 @@ exists or tempts.
 - **Don't**: mixed formats ("3 min ago" next to "48s ago"). Numbers in sans or
   proportional figures in a column.
 
+### P12 · One chip row and a Filter sheet below 1000 px
+
+Below 1000 px a list shows one chip row with its three most used chips and a `Filter` button that opens a sheet with every filter, the grouping and the sorting. The button says what is set (`Filter: Has update +1`), so a hidden choice never narrows a list unseen. From 1000 px on everything stands in the bar, and each control exists once.
+
+
 ## Wording
 
 ### Tone and language

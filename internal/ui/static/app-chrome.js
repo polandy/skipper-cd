@@ -222,6 +222,163 @@ App.chrome = (function () {
     });
   }
 
+  // Keep in step with the 999px media queries in app.css.
+  const compactQuery = window.matchMedia('(max-width: 999px)');
+  const filterDialog = document.getElementById('filter-dialog');
+  const sheetChips = document.getElementById('filter-sheet-chips');
+  let sheetGroup = null; // the chip list the open sheet shows
+
+  function compactFilters() {
+    return compactQuery.matches;
+  }
+
+  function onCompactFilters(fn) {
+    compactQuery.addEventListener('change', function () {
+      fn(compactQuery.matches);
+    });
+  }
+
+  function focusTabStop(el, options) {
+    const stop = el.querySelector('[tabindex="0"]');
+    if (stop) stop.focus(options);
+  }
+
+  // One view's single-choice chip list, shown in its row and, while the sheet is open, in the sheet.
+  // opts: view, row, chips (id, label), choose(id), reset(), extras() where the sheet has more than chips.
+  function filterGroup(opts) {
+    const { view, row, chips } = opts;
+    let html = '';
+    let chosen = 'all';
+    row.insertAdjacentHTML(
+      'afterend',
+      btnHTML('Filter', {
+        size: 'sm',
+        attrs: ` data-testid="filter-open" data-view="${view}" aria-haspopup="dialog" aria-pressed="false"`,
+      }),
+    );
+    const button = row.nextElementSibling;
+
+    function labelButton() {
+      const label = chips.find((c) => c[0] === chosen)[1];
+      const extras = opts.extras ? opts.extras() : 0;
+      const text = filterButtonLabel(view, label, isSecondaryChip(chosen), extras);
+      button.querySelector('.btn-lbl').textContent = text;
+      button.setAttribute('aria-pressed', String(text !== 'Filter'));
+    }
+
+    // A chosen chip the row hides leaves the row's tab stop to All.
+    function placeTabStop() {
+      const on = row.querySelector('[aria-checked="true"]');
+      if (!on) return;
+      const all = Array.from(row.querySelectorAll('[data-chip]'));
+      const stop = compactFilters() && on.hasAttribute('data-secondary') ? all[0] : on;
+      all.forEach(function (chip) {
+        chip.tabIndex = chip === stop ? 0 : -1;
+      });
+    }
+
+    // Keeps focus on the choice: every snapshot or event may rewrite the counts.
+    function paint(el) {
+      const focused = el.contains(document.activeElement);
+      el.innerHTML = html;
+      el.querySelectorAll('[data-chip]').forEach(function (chip) {
+        chip.toggleAttribute('data-secondary', isSecondaryChip(chip.dataset.chip));
+      });
+      if (el === row) placeTabStop();
+      if (focused) focusTabStop(el, { preventScroll: true });
+    }
+
+    function onClick(e) {
+      const chip = e.target.closest('[data-chip]');
+      if (chip) opts.choose(chip.dataset.chip);
+    }
+
+    function onKeydown(e) {
+      const el = e.currentTarget;
+      const shown = Array.from(el.querySelectorAll('[data-chip]')).filter(
+        (chip) => chip.getClientRects().length > 0,
+      );
+      const key = { ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight' }[e.key] || e.key;
+      const next = tabKeyIndex(key, shown.indexOf(e.target), shown.length);
+      if (next === -1 || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      opts.choose(shown[next].dataset.chip);
+      focusTabStop(el);
+    }
+
+    const group = {
+      view,
+      onClick,
+      onKeydown,
+      reset: opts.reset,
+      render: function (next, active) {
+        chosen = active;
+        labelButton();
+        if (next === html) return;
+        html = next;
+        paint(row);
+        if (sheetGroup === group) paint(sheetChips);
+      },
+      fillSheet: function () {
+        sheetChips.setAttribute('aria-label', row.getAttribute('aria-label'));
+        paint(sheetChips);
+      },
+      focusChosen: function (options) {
+        focusTabStop(row, options);
+      },
+    };
+    row.addEventListener('click', onClick);
+    row.addEventListener('keydown', onKeydown);
+    button.addEventListener('click', function () {
+      openFilterSheet(group);
+    });
+    onCompactFilters(placeTabStop);
+    return group;
+  }
+
+  function openFilterSheet(group) {
+    closeOtherSurfaces(filterDialog);
+    sheetGroup = group;
+    const stacks = group.view === 'stacks';
+    document.getElementById('filter-title').textContent = stacks
+      ? 'Filter, group and sort'
+      : 'Filter';
+    document.getElementById('filter-show').hidden = !stacks;
+    document.getElementById('filter-sheet-selects').hidden = !stacks;
+    group.fillSheet();
+    filterDialog.showModal();
+    focusTabStop(sheetChips);
+  }
+
+  function initFilterSheet() {
+    // The document's Escape and type-to-search handlers must not see keys typed into the sheet.
+    filterDialog.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+    });
+    filterDialog.addEventListener('click', function (e) {
+      if (e.target === filterDialog) filterDialog.close();
+    });
+    sheetChips.addEventListener('click', function (e) {
+      sheetGroup.onClick(e);
+    });
+    sheetChips.addEventListener('keydown', function (e) {
+      sheetGroup.onKeydown(e);
+    });
+    document.getElementById('filter-reset').addEventListener('click', function () {
+      sheetGroup.reset();
+    });
+    document.getElementById('filter-done').addEventListener('click', function () {
+      filterDialog.close();
+    });
+    filterDialog.addEventListener('close', function () {
+      sheetGroup = null;
+      sheetChips.innerHTML = '';
+    });
+    onCompactFilters(function (compact) {
+      if (!compact && filterDialog.open) filterDialog.close();
+    });
+  }
+
   // The one toast: the answer to the reader's own action, replaced by the next one.
   const TOAST_TTL_MS = 8000;
   const toastEl = document.getElementById('toast');
@@ -783,6 +940,7 @@ App.chrome = (function () {
     });
 
     initConfirm();
+    initFilterSheet();
     initFind();
     initToast();
 
@@ -870,6 +1028,9 @@ App.chrome = (function () {
     armAnnounceGate,
     registerSurface,
     closeOtherSurfaces,
+    compactFilters,
+    onCompactFilters,
+    filterGroup,
     manageSurfaceFocus,
     trackDrawerSettle,
     trapFocus,

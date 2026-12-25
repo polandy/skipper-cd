@@ -671,7 +671,7 @@ App.roster = (function () {
     );
     // A group that lost its last row has no heading left.
     if (head) head.focus({ preventScroll: true });
-    else focusChosenChip({ preventScroll: true });
+    else rosterChips.focusChosen({ preventScroll: true });
   }
 
   function focusHeadOf(row) {
@@ -762,7 +762,23 @@ App.roster = (function () {
 
   // UI_SPEC.md "Stacks view": the chosen chip is deliberately not persisted (a sticky filter hides rows across sessions).
   let rosterChip = 'all';
-  let chipsHTML = '';
+  const rosterChips = App.chrome.filterGroup({
+    view: 'stacks',
+    row: rosterChipsEl,
+    chips: ROSTER_CHIPS,
+    choose: chooseChip,
+    reset: showEverything,
+    extras: () => (rosterGroup.value !== 'state') + (rosterSort.value !== 'trouble'),
+  });
+
+  // The selects exist once: the sheet holds them while there is one chip row.
+  function placeSelects(compact) {
+    const selects = document.getElementById('roster-selects');
+    if (compact) document.getElementById('filter-sheet-selects').appendChild(selects);
+    else rosterBar.insertBefore(selects, document.getElementById('roster-chip-row'));
+  }
+  App.chrome.onCompactFilters(placeSelects);
+  placeSelects(App.chrome.compactFilters());
   let shownOpenKey = ''; // the open row last left visible, which stays until its detail closes
 
   // app_links change on the health-poll cadence, far more often than the 'stacks' snapshot that rebuilds the panel.
@@ -1167,19 +1183,6 @@ App.roster = (function () {
     };
   }
 
-  // Keeps focus on the choice: every snapshot may rewrite the counts.
-  function renderChips(html) {
-    if (html === chipsHTML) return;
-    const focused = rosterChipsEl.contains(document.activeElement);
-    rosterChipsEl.innerHTML = chipsHTML = html;
-    if (focused) focusChosenChip({ preventScroll: true });
-  }
-
-  function focusChosenChip(options) {
-    const chosen = rosterChipsEl.querySelector('[aria-checked="true"]');
-    if (chosen) chosen.focus(options);
-  }
-
   // keepOpenRow: a data refresh never hides the row whose detail is being read; a choice of the viewer does.
   function applyRosterFilter(keepOpenRow) {
     const text = (rosterFilter.value || '').trim();
@@ -1243,7 +1246,10 @@ App.roster = (function () {
       rosterFilterEmpty.innerHTML = emptyHTML('filtered', words.text, words.sub, words.action);
     }
     rosterBar.hidden = !allRows.length;
-    renderChips(allRows.length ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '');
+    rosterChips.render(
+      allRows.length ? rosterChipsHTML(rosterChipCounts(items), rosterChip) : '',
+      rosterChip,
+    );
     App.chrome.renderUpdateBadge();
     App.chrome.refreshFind();
     detail.relayout();
@@ -1279,14 +1285,14 @@ App.roster = (function () {
     chooseChip('update');
   }
 
-  function onChipKeydown(e) {
-    const chips = Array.from(rosterChipsEl.querySelectorAll('[data-chip]'));
-    const key = { ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight' }[e.key] || e.key;
-    const next = tabKeyIndex(key, chips.indexOf(e.target), chips.length);
-    if (next === -1 || e.metaKey || e.ctrlKey || e.altKey) return;
-    e.preventDefault();
-    chooseChip(chips[next].dataset.chip);
-    focusChosenChip();
+  // The sheet's reset; the search text stays.
+  function showEverything() {
+    rosterSort.value = 'trouble';
+    rosterGroup.value = 'state';
+    store.set(SORT_KEY, rosterSort.value);
+    store.set(GROUP_KEY, rosterGroup.value);
+    rosterChip = 'all';
+    renderRoster();
   }
 
   // Every retry button asks first; only the confirm sends the request.
@@ -1481,7 +1487,7 @@ App.roster = (function () {
       // A row kept for its open detail goes now; its focus moves to the chip.
       const focused = rosterList.contains(document.activeElement) ? document.activeElement : null;
       refreshFilter();
-      if (focused && focused.closest('.filtered-out')) focusChosenChip();
+      if (focused && focused.closest('.filtered-out')) rosterChips.focusChosen();
       syncDeepLink();
     });
     window.addEventListener('hashchange', followDeepLink);
@@ -1495,11 +1501,6 @@ App.roster = (function () {
       host.addEventListener('click', onListClick);
     });
 
-    rosterChipsEl.addEventListener('click', function (e) {
-      const chip = e.target.closest('[data-chip]');
-      if (chip) chooseChip(chip.dataset.chip);
-    });
-    rosterChipsEl.addEventListener('keydown', onChipKeydown);
     rosterFilter.addEventListener('input', function () {
       applyRosterFilter();
     });

@@ -245,7 +245,9 @@
       <span class="stack-filter-count" id="deploy-filter-count"></span>
       <button class="stack-filter-clear" id="deploy-filter-clear" data-testid="deploy-filter-clear" type="button" aria-label="Clear filter">&times;</button>
     </div>
-    <div class="status-filter" id="answer-chips" data-testid="answer-chips" role="radiogroup" aria-label="Filter deploys by answer"></div>
+    <div class="chip-row" id="answer-chip-row" data-testid="answer-chip-row">
+      <div class="status-filter" id="answer-chips" data-testid="answer-chips" role="radiogroup" aria-label="Filter deploys by answer"></div>
+    </div>
     <div class="notice" data-tone="warn" id="host-stale-banner" data-testid="host-stale-banner" hidden>
       <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
       <span class="notice-text" id="host-stale-text"></span>
@@ -272,23 +274,27 @@
         <input class="stack-filter" id="roster-filter" data-testid="roster-filter" type="text" placeholder="Search name, image, version, commit" autocomplete="off" spellcheck="false" aria-label="Search stacks by name, service, image, version or commit">
         <button class="stack-filter-clear" id="roster-filter-clear" data-testid="roster-filter-clear" type="button" aria-label="Clear filter">&times;</button>
       </div>
-      <label class="roster-sort">
-        <span>Sort by</span>
-        <select id="roster-sort" data-testid="roster-sort">
-          <option value="trouble">Trouble first</option>
-          <option value="name">Name</option>
-          <option value="deployed">Last deploy</option>
-        </select>
-      </label>
-      <label class="roster-sort">
-        <span>Group by</span>
-        <select id="roster-group" data-testid="roster-group">
-          <option value="state">State</option>
-          <option value="host">Host</option>
-          <option value="none">Nothing</option>
-        </select>
-      </label>
-      <div class="status-filter" id="roster-chips" data-testid="roster-chips" role="radiogroup" aria-label="Filter stacks by state"></div>
+      <div class="roster-selects" id="roster-selects">
+        <label class="roster-sort">
+          <span>Sort by</span>
+          <select id="roster-sort" data-testid="roster-sort">
+            <option value="trouble">Trouble first</option>
+            <option value="name">Name</option>
+            <option value="deployed">Last deploy</option>
+          </select>
+        </label>
+        <label class="roster-sort">
+          <span>Group by</span>
+          <select id="roster-group" data-testid="roster-group">
+            <option value="state">State</option>
+            <option value="host">Host</option>
+            <option value="none">Nothing</option>
+          </select>
+        </label>
+      </div>
+      <div class="chip-row" id="roster-chip-row" data-testid="roster-chip-row">
+        <div class="status-filter" id="roster-chips" data-testid="roster-chips" role="radiogroup" aria-label="Filter stacks by state"></div>
+      </div>
       <div class="roster-count" id="roster-filter-count" data-testid="roster-filter-count"></div>
     </div>
     <div class="detail-layout">
@@ -362,6 +368,19 @@
     <div class="confirm-actions">
       <button type="button" class="btn" data-variant="secondary" id="confirm-cancel" data-testid="confirm-cancel"><span class="btn-lbl">Cancel</span></button>
       <button type="button" class="btn" data-variant="primary" id="confirm-ok" data-testid="confirm-ok"><span class="btn-lbl"></span></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="confirm" data-kind="filter" id="filter-dialog" data-testid="filter-dialog" aria-labelledby="filter-title">
+  <div class="confirm-box">
+    <h2 id="filter-title"></h2>
+    <h3 class="eyebrow" id="filter-show">Show</h3>
+    <div class="status-filter" id="filter-sheet-chips" data-testid="filter-sheet-chips" role="radiogroup"></div>
+    <div id="filter-sheet-selects"></div>
+    <div class="confirm-actions">
+      <button type="button" class="btn" data-variant="secondary" id="filter-reset" data-testid="filter-reset"><span class="btn-lbl">Show everything</span></button>
+      <button type="button" class="btn" data-variant="primary" id="filter-done" data-testid="filter-done"><span class="btn-lbl">Done</span></button>
     </div>
   </div>
 </dialog>

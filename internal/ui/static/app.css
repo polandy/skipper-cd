@@ -985,7 +985,7 @@
     #roster-list .roster-row { min-height: 56px; }
     #roster-list .roster-group-head, #orphans .roster-group-head { min-height: 44px; }
     /* By id, to win over the Stacks bar rules further down. */
-    #roster-bar .stack-filter, #roster-bar select, #roster-bar .stack-filter-clear { min-height: 44px; }
+    #roster-bar .stack-filter, #roster-bar select, #filter-dialog select, #roster-bar .stack-filter-clear { min-height: 44px; }
     #roster-bar .stack-filter-clear { min-width: 44px; right: 0; }
     #roster-bar .stack-filter:not(:placeholder-shown) { padding-right: calc(var(--sp-8) + var(--sp-7)); }
   }
@@ -1878,12 +1878,12 @@
 
   /* Answer filter (UI_SPEC.md) and the Stacks chips: the log quick-filter chip family. */
   .status-filter { display: none; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0 var(--sp-1) var(--sp-4); }
-  #answer-chips:not(:empty), #roster-chips:not(:empty) { display: flex; }
+  #answer-chips:not(:empty), #roster-chips:not(:empty), #filter-sheet-chips:not(:empty) { display: flex; }
   .clog-chip[data-chip] .sc-count { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
   .clog-chip.active[data-chip] { color: var(--text); }
   .roster-count { margin: 0 var(--sp-1) var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
   .roster-count:empty { display: none; }
-  /* Stacks bar: phone order is search, the two selects, chips, then count. */
+  /* Stacks bar: search, the two selects (in the sheet below 1000px), chips, then count. */
   .roster-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin: 0 var(--sp-1) var(--sp-4); }
   .roster-bar[hidden] { display: none; }
   .roster-bar > * { margin: 0; }
@@ -1894,15 +1894,35 @@
   .roster-sort select { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-primary); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); }
   .roster-bar .roster-count { flex-basis: 100%; }
   @media (max-width: 700px) {
-    .roster-bar .stack-filter, .roster-sort select { min-height: 40px; }
-    /* The two selects share a line, half each, labels above. */
-    .roster-sort { flex: 1 1 0; flex-direction: column; align-items: stretch; gap: var(--sp-1); min-width: 0; }
-    .roster-bar #roster-chips { flex-basis: 100%; }
+    .roster-bar .stack-filter { min-height: 40px; }
   }
   @media (max-width: 400px) {
     #roster-filter::placeholder { font-size: var(--fs-xs); }
     #roster-filter:placeholder-shown { padding-right: var(--sp-5); }
   }
+  /* Below 1000px one chip row and a Filter sheet (UI_SPEC.md "Stacks view"); above, both wrappers vanish. */
+  .chip-row, .roster-selects { display: contents; }
+  .chip-row > .btn { display: none; }
+  .roster-bar .status-filter { margin: 0; }
+  @media (max-width: 999px) {
+    .chip-row { display: flex; align-items: stretch; gap: var(--sp-3); min-width: 0; height: 40px; margin: 0 var(--sp-1) var(--sp-4); }
+    .roster-bar > .chip-row { flex-basis: 100%; margin: 0; }
+    .chip-row > .status-filter { flex: none; flex-wrap: nowrap; align-items: stretch; margin: 0; }
+    .chip-row [data-secondary] { display: none; }
+    .chip-row > .btn { display: inline-flex; justify-content: center; min-width: 64px; margin-left: auto; overflow: hidden; }
+    .chip-row .btn-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #filter-sheet-chips { margin: 0; }
+    #filter-sheet-selects > .roster-selects { display: flex; gap: var(--sp-4); }
+    .roster-selects > .roster-sort { flex: 1 1 0; flex-direction: column; align-items: stretch; gap: var(--sp-1); min-width: 0; }
+    .roster-sort select { min-height: 40px; }
+    .confirm[data-kind="filter"] { margin: auto 0 0; width: 100%; max-width: 100%; border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+    .confirm[data-kind="filter"] .confirm-box { padding: var(--sp-6) calc(var(--sp-6) + var(--safe-right)) calc(var(--sp-6) + var(--safe-bottom)) calc(var(--sp-6) + var(--safe-left)); }
+    .confirm[data-kind="filter"] .confirm-actions > .btn { flex: 1; justify-content: center; min-height: 44px; }
+  }
+  /* Two-digit counts on the narrowest phones still leave the button its 64px. */
+  @media (max-width: 360px) { .chip-row .clog-chip { padding-inline: var(--sp-2); } }
+  /* The row grows with the 44px touch targets of its chips. */
+  @media (max-width: 999px) and (pointer: coarse) { .chip-row { height: 44px; } }
   /* The count keeps its width while empty, so typing never resizes the field. */
   @media (min-width: 1000px) {
     .roster-bar .stack-filter-wrap { flex: 1 1 0; }

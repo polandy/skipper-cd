@@ -679,6 +679,19 @@ function rosterCountLine(shown, total) {
   return `Showing ${shown} of ${total} ${total === 1 ? 'stack' : 'stacks'}`;
 }
 
+// The chips the one-line row below 1000 px keeps, of the Stacks and Activity lists.
+const PRIMARY_CHIPS = Object.freeze(['all', 'need', 'wait', 'problems', 'waiting']);
+
+function isSecondaryChip(id) {
+  return !PRIMARY_CHIPS.includes(id);
+}
+
+// The Filter button's label (UI_SPEC.md "Stacks view"); only Stacks has extras.
+function filterButtonLabel(view, chipLabel, isSecondary, extras) {
+  const base = isSecondary ? `Filter: ${chipLabel}` : 'Filter';
+  return view === 'stacks' && extras > 0 ? `${base} +${extras}` : base;
+}
+
 // The Stacks view's filtered empty state; query is the typed text, '' when only a chip narrows.
 function rosterNoMatch(query) {
   return {
@@ -4054,6 +4067,8 @@ if (typeof module !== 'undefined' && module.exports) {
     liveStackHealthStatus,
     updatesModel,
     updateAdvice,
+    filterButtonLabel,
+    isSecondaryChip,
     needsView,
     pushesFrom,
     pushEventFromRecord,

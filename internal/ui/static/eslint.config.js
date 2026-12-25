@@ -73,6 +73,10 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        btnHTML: 'readonly',
+        filterButtonLabel: 'readonly',
+        isSecondaryChip: 'readonly',
+        tabKeyIndex: 'readonly',
         appearanceRow: 'readonly',
         tabNeed: 'readonly',
         activeNotice: 'readonly',
@@ -188,6 +192,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        ROSTER_CHIPS: 'readonly',
         RETRY_LABEL: 'readonly',
         retryConfirm: 'readonly',
         ...globals.browser,
@@ -268,6 +273,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        PUSH_CHIPS: 'readonly',
         exactTimesState: 'readonly',
         deployMatchesQuery: 'readonly',
         STATUS: 'readonly',
