@@ -5961,3 +5961,268 @@ test('keptEntry closes an entry whose record is gone', () => {
   assert.equal(h.keptEntry('9', records), '');
   assert.equal(h.keptEntry('', records), '');
 });
+
+describe('differenceModel', () => {
+  const ctx = {
+    host: 'atlas',
+    self: true,
+    fmt: { clock: () => '10:00', ago: (ms) => 'ago ' + ms },
+    nowMs: 0,
+  };
+  const pendingChange = (kind) => ({
+    kind,
+    commit: '4f2a9c1aaaa',
+    image_changes: [{ service: 'app', old: 'app:1.0', new: 'app:1.1' }],
+  });
+  const item = (service, kind = 'image', more = {}) => ({
+    service,
+    kind,
+    deployed: 'app:1.0',
+    running: 'app:0.9',
+    ...more,
+  });
+  const deviation = (...items) => ({ since: '2026-12-24T09:30:00Z', items });
+  const next = {
+    paused: 'It deploys when you resume.',
+    blocked: 'It deploys by itself once the stack it waits for has succeeded.',
+    waiting: 'It deploys by itself once the stack it waits for has succeeded.',
+    held: 'It failed and is held: Retry once applies exactly this again; a fix or a revert in Git replaces it.',
+    retrying:
+      'The last try failed before any container was touched; skipper tries again by itself.',
+  };
+  const off = (what, where) =>
+    `Git and the last deploy agree, but ${what} changed on ${where}. skipper corrects nothing by itself; the next deploy of this stack puts the deployed version back. To keep the change, put it into Git.`;
+
+  test('each pending kind says what happens next', () => {
+    for (const [kind, text] of Object.entries(next)) {
+      const m = h.differenceModel({ pending_change: pendingChange(kind) }, null, ctx);
+      assert.equal(m.lead, 'Git is ahead.', kind);
+      assert.equal(m.sentence, 'This change is in Git but not applied yet. ' + text, kind);
+      assert.equal(m.running, null);
+    }
+  });
+
+  test('an unknown pending kind promises nothing', () => {
+    const m = h.differenceModel({ pending_change: pendingChange('toString') }, null, ctx);
+    assert.equal(m.sentence, 'This change is in Git but not applied yet.');
+  });
+
+  test('a deviation alone counts services, not items', () => {
+    const one = h.differenceModel(
+      { deviation: deviation(item('db'), item('db', 'limits')) },
+      null,
+      ctx,
+    );
+    assert.equal(one.lead, 'Running is off.');
+    assert.equal(one.sentence, off('1 service was', 'atlas'));
+    assert.equal(one.git, null);
+    const three = h.differenceModel(
+      { deviation: deviation(item('a'), item('b'), item('c')) },
+      null,
+      ctx,
+    );
+    assert.equal(three.sentence, off('3 services were', 'atlas'));
+    const lone = h.differenceModel({ deviation: deviation(item('a')) }, null, { ...ctx, host: '' });
+    assert.equal(lone.sentence, off('1 service was', 'the host'));
+  });
+
+  test('both cases are named together', () => {
+    const m = h.differenceModel(
+      { pending_change: pendingChange('paused'), deviation: deviation(item('a')) },
+      null,
+      ctx,
+    );
+    assert.equal(m.lead, 'Both.');
+    assert.equal(
+      m.sentence,
+      'Git is ahead by one change that is not applied yet, and the running containers were changed on the host. It deploys when you resume. Applying the change also puts back what was changed on the host.',
+    );
+  });
+
+  test('git without a record holds what the roster knows', () => {
+    const entry = { pending_change: pendingChange('paused') };
+    assert.deepEqual(h.differenceModel(entry, null, ctx).git, {
+      commit: '4f2a9c1aaaa',
+      imageChanges: entry.pending_change.image_changes,
+    });
+    assert.deepEqual(h.differenceModel({ pending_change: { kind: 'paused' } }, null, ctx).git, {
+      commit: '',
+      imageChanges: [],
+    });
+  });
+
+  test('git with a record lists every changed file', () => {
+    const detail = {
+      kind: 'paused',
+      commit: 'abc',
+      base: 'def',
+      image_changes: [{ service: 'app', old: 'app:1.0', new: 'app:1.1' }],
+      file_changes: [
+        { file: 'web/docker-compose.yml', kind: 'compose', services: ['app'] },
+        { file: 'web/blob', kind: 'watch' },
+      ],
+      diffs: { 'web/docker-compose.yml': '+x' },
+      commits: [{ sha: 'abc' }],
+    };
+    assert.deepEqual(
+      h.differenceModel({ pending_change: pendingChange('paused') }, detail, ctx).git,
+      {
+        count: 2,
+        files: detail.file_changes,
+        diffs: { 'web/docker-compose.yml': '+x', 'web/blob': '' },
+        commits: detail.commits,
+        base: 'def',
+        commit: 'abc',
+        imageChanges: detail.image_changes,
+      },
+    );
+  });
+
+  test('an empty record gives empty git fields', () => {
+    assert.deepEqual(
+      h.differenceModel({ pending_change: { kind: 'paused' } }, { kind: 'paused' }, ctx).git,
+      { count: 0, files: [], diffs: {}, commits: null, base: '', commit: '', imageChanges: [] },
+    );
+  });
+
+  test('each deviation kind has its two lines and its note', () => {
+    const both = ['skipper deployed app:1.0', 'runs app:0.9'];
+    const rows = {
+      image: ['other image', ...both, ''],
+      build: ['same tag, other build', ...both, ''],
+      settings: ['other settings', 'the settings skipper deployed', 'other settings', ''],
+      limits: ['limits changed', ...both, ''],
+      networks: ['networks changed', ...both, ''],
+      missing: ['missing', 'no container exists', '', 'skipper deployed app:1.0'],
+      extra: ['not in the deploy', '', 'runs app:0.9', ''],
+      count: ['other number', ...both, ''],
+    };
+    for (const [kind, [word, minus, plus, context]] of Object.entries(rows)) {
+      const m = h.differenceModel({ deviation: deviation(item('db', kind)) }, null, ctx);
+      assert.deepEqual(
+        m.running.items,
+        [
+          {
+            service: 'db',
+            word,
+            minus,
+            plus,
+            context,
+            note: 'The next deploy of this stack puts it back.',
+          },
+        ],
+        kind,
+      );
+    }
+    const stays = h.differenceModel(
+      { deviation: deviation(item('db', 'limits', { stays: true })) },
+      null,
+      ctx,
+    );
+    assert.equal(stays.running.items[0].note, 'Stays until this container is recreated.');
+  });
+
+  test('an unknown kind keeps its own word', () => {
+    const m = h.differenceModel({ deviation: deviation(item('db', 'novel')) }, null, ctx);
+    assert.equal(m.running.items[0].word, 'novel');
+  });
+
+  test('since is told by the formatter, and left out when unknown', () => {
+    const m = h.differenceModel({ deviation: deviation(item('a')) }, null, ctx);
+    assert.equal(m.running.since, 'ago ' + Date.parse('2026-12-24T09:30:00Z'));
+    const unknown = h.differenceModel({ deviation: { items: [item('a')] } }, null, ctx);
+    assert.equal(unknown.running.since, '');
+  });
+
+  test('an entry with neither is empty', () => {
+    for (const entry of [{}, { deviation: { items: [] } }]) {
+      assert.deepEqual(h.differenceModel(entry, null, ctx), {
+        sentence: '',
+        git: null,
+        running: null,
+      });
+    }
+  });
+});
+
+describe('the questions that apply a change', () => {
+  const extra = 'It also replaces what was changed on the host.';
+  const last = 'It cannot be undone from here. To go back, revert the commit in Git.';
+  const pending = { stack: 'web' };
+  const deviation = { items: [{ service: 'app', kind: 'image' }] };
+  const change = (more) => ({ kind: 'paused', commit: '0123456789', ...more });
+  const images = [
+    { service: 'app', old: 'nginx:1.27', new: 'nginx:1.28' },
+    { service: 'db', old: 'pg:1', new: 'pg:2' },
+  ];
+  const lead = (entry) => h.resumeStackConfirm(entry, pending).lead;
+
+  test('resume names the commit and the first image change', () => {
+    assert.equal(
+      lead({ name: 'web', pending_change: change({ image_changes: images }) }),
+      'Its waiting change (commit 0123456, app 1.27 → 1.28) deploys at once.',
+    );
+  });
+
+  test('resume leaves the versions out without an image change', () => {
+    assert.equal(
+      lead({ name: 'web', pending_change: change() }),
+      'Its waiting change (commit 0123456) deploys at once.',
+    );
+  });
+
+  test('resume names only what the change carries', () => {
+    assert.equal(
+      lead({ name: 'web', pending_change: { kind: 'paused' } }),
+      'Its waiting change deploys at once.',
+    );
+  });
+
+  test('a new or removed service reads none, a moved registry keeps the refs', () => {
+    const one = (i) => lead({ name: 'web', pending_change: { image_changes: [i] } });
+    assert.equal(
+      one({ service: 'app', old: '', new: 'nginx:1.28' }),
+      'Its waiting change (app none → 1.28) deploys at once.',
+    );
+    assert.equal(
+      one({ service: 'app', old: 'nginx:1.28', new: '' }),
+      'Its waiting change (app 1.28 → none) deploys at once.',
+    );
+    assert.equal(
+      one({ service: 'app', old: 'a.io/x:1', new: 'b.io/x:1' }),
+      'Its waiting change (app a.io/x:1 → b.io/x:1) deploys at once.',
+    );
+  });
+
+  test('a deviation adds one point before the last, to both questions', () => {
+    const entry = { name: 'web', deviation };
+    for (const q of [h.resumeStackConfirm(entry, pending), h.retryConfirm(entry, '')]) {
+      assert.deepEqual(q.points.slice(-2), [extra, last], q.title);
+      assert.equal(q.points.filter((p) => p === extra).length, 1, q.title);
+    }
+  });
+
+  test('without a deviation there is no extra point', () => {
+    const entry = { name: 'web', deviation: { items: [] } };
+    for (const q of [h.resumeStackConfirm(entry, pending), h.retryConfirm(entry, '')]) {
+      assert.ok(!q.points.includes(extra), q.title);
+    }
+  });
+});
+
+describe('the deep link of the open difference view', () => {
+  test('diff=1 is written and read, with or without a tab', () => {
+    const links = [
+      { host: '', stack: 'web', tab: '', diff: true },
+      { host: 'b', stack: 'web', tab: 'history', diff: true },
+    ];
+    assert.equal(h.stackDeepLink(links[0]), '#stacks/web?diff=1');
+    assert.equal(h.stackDeepLink(links[1]), '#stacks/b/web?tab=history&diff=1');
+    for (const link of links) assert.deepEqual(h.parseStackDeepLink(h.stackDeepLink(link)), link);
+  });
+
+  test('any other value of diff is no link', () => {
+    for (const hash of ['#stacks/web?diff=0', '#stacks/web?diff=1x', '#stacks/web?tab=a&x=1'])
+      assert.equal(h.parseStackDeepLink(hash), null, hash);
+  });
+});
