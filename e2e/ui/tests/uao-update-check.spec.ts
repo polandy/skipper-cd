@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/test';
+import { openHostsDrawer } from '../fixtures/hosts-drawer';
 import type { Page } from '@playwright/test';
 
 // Maske AO: registry update check (ADR-0054). See docs/dev/e2e-tests.md §4.41.
@@ -384,6 +385,31 @@ test.describe('one patch update', () => {
     await page.reload();
     await expect(view(page)).toBeVisible();
   });
+
+  // UAO18 — the relative times of an open view advance on their own.
+  test('UAO18: the time of the last check advances on an open view', async ({ page, skipper }) => {
+    await page.clock.install();
+    await openUpdates(page, skipper.baseURL, '1');
+    const head = page.getByTestId('updates-head');
+    await expect(head).toContainText(/checked (just now|\d+s ago)/);
+    await page.clock.fastForward('10:00');
+    await expect(head).toContainText('checked 10m ago');
+  });
+
+  // UAO24 — a new version under an open entry does not drop the keyboard focus.
+  test('UAO24: a focused entry keeps the focus when its version changes', async ({ page, skipper }) => {
+    await openUpdates(page, skipper.baseURL, '1');
+    await line(page, 'small', 'gitea').focus();
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        App: { state: { updatesSnap: { stacks: Record<string, Record<string, { latest: string; in_major: string }>> } }; updates: { render: () => void } };
+      };
+      Object.assign(w.App.state.updatesSnap.stacks.gitea.server, { latest: '1.22.7', in_major: '1.22.7' });
+      w.App.updates.render();
+    });
+    await expect(line(page, 'small', 'gitea')).toContainText('1.22.7');
+    await expect(line(page, 'small', 'gitea')).toBeFocused();
+  });
 });
 
 test.describe('nothing to update', () => {
@@ -409,6 +435,78 @@ test.describe('nothing to update', () => {
     await expect(view(page).locator('.empty-main')).toHaveText('Everything is up to date');
     await expect(page.getByTestId('tab-updates')).toHaveCount(0);
     await expect(updatesTab(page)).toHaveAccessibleName('Updates');
+  });
+});
+
+// UAO19 — before the first snapshot nothing is known, so nothing reads as up to date.
+test('UAO19: before the first snapshot the view is loading', async ({ page, skipper }) => {
+  await page.route('**/api/events*', () => {});
+  await page.goto(`${skipper.baseURL}/`);
+  await updatesTab(page).click();
+  await expect(view(page)).toHaveText('Loading the state of your stacks…');
+});
+
+// UAO20 — a failing first connection shows the load error alone.
+test('UAO20: the load error replaces the loading state', async ({ page, skipper }) => {
+  await page.route('**/api/events*', (route) => route.abort());
+  await page.goto(`${skipper.baseURL}/`);
+  await updatesTab(page).click();
+  await expect(page.getByTestId('load-error')).toBeVisible();
+  await expect(view(page)).toHaveText('');
+});
+
+const PEER_WITH_UPDATE = {
+  name: 'host-b',
+  snapshot: {
+    stacks: {
+      roster: [{ name: 'forgejo', disabled: false, last_status: 'success' }],
+      disabled: [],
+      updates: { stacks: { forgejo: { server: { running: '1.21.0', latest: '1.21.1', in_major: '1.21.1', level: 'patch' } } } },
+    },
+    health: {
+      stacks: {
+        forgejo: { status: 'healthy', services: [{ service: 'server', state: 'running', health: 'healthy' }] },
+      },
+    },
+    app_links: { stacks: {} },
+  },
+};
+
+test.describe('an update on a peer', () => {
+  test.use({
+    startOptions: { stacks: ['api'], hostName: 'host-a', healthPoll: 1, peers: [PEER_WITH_UPDATE] },
+  });
+  const peerPanel = (page: Page) => page.locator('.detail-panel[data-host="host-b"][data-stack="forgejo"]');
+
+  // UAO21 — the Hosts filter narrows rows, not what waits for the reader.
+  test('UAO21: deselecting a host leaves its updates and the count', async ({ page, skipper }) => {
+    await openUpdates(page, skipper.baseURL, '1');
+    await openHostsDrawer(page);
+    await page.locator('[data-testid="host-row"][data-host="host-b"]').click();
+    await expect(page.locator('[data-testid="hosts-btn"] #hosts-count')).toHaveText('1/2');
+    await page.keyboard.press('Escape');
+    // Away and back re-renders the view under the filter.
+    await stacksBtn(page).click();
+    await updatesTab(page).click();
+    await expect(line(page, 'small', 'forgejo')).toBeVisible();
+    await expect(page.getByTestId('tab-updates')).toHaveText('1');
+  });
+
+  // UAO22 — Open stack leads to the peer's stack page.
+  test("UAO22: Open stack opens a peer stack's page", async ({ page, skipper }) => {
+    await openUpdates(page, skipper.baseURL, '1');
+    await line(page, 'small', 'forgejo').click();
+    await entry(page, 'small', 'forgejo').getByRole('button', { name: 'Open stack' }).click();
+    await expect(peerPanel(page)).toBeVisible();
+  });
+
+  // UAO23 — See updates on a peer's stack page opens that host's entry.
+  test('UAO23: See updates on a peer stack opens its entry', async ({ page, skipper }) => {
+    await openUpdates(page, skipper.baseURL, '1');
+    await stacksBtn(page).click();
+    await page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="forgejo"]').click();
+    await peerPanel(page).getByRole('button', { name: 'See updates' }).click();
+    await expect(line(page, 'small', 'forgejo')).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
