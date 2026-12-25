@@ -894,7 +894,7 @@
   }
   .health-panel .hp-phase .hdot { width: 5px; height: 5px; border-radius: 50%; background: var(--hc); flex: none; align-self: center; }
   .health-panel .hp-phase .hp-pstatus { color: var(--hc); font-weight: 600; }
-  .health-panel .hp-commit, .audit-panel .hp-commit {
+  .health-panel .hp-commit {
     font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-secondary);
     background: color-mix(in srgb, var(--overlay2) 8%, transparent);
     border: 1px solid var(--border);
@@ -1046,28 +1046,37 @@
   }
   .watched-panel .wp-config code { font-family: var(--font-mono); font-size: var(--fs-xs); }
   .audit-row {
-    display: grid;
-    grid-template-columns: 150px 116px 66px 76px 1fr;
-    align-items: center; gap: var(--sp-4);
-    padding: var(--sp-1) 0;
+    display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-4); row-gap: var(--sp-1);
+    width: 100%; min-height: 44px; padding: var(--sp-2) 0;
+    background: none; border: 0; text-align: left; cursor: pointer;
     font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
     border-top: 1px solid color-mix(in srgb, var(--overlay2) 7%, transparent);
   }
+  .audit-row:hover, .audit-panel .ar-fold:hover { background: color-mix(in srgb, var(--overlay2) 7%, transparent); }
   .audit-row:first-of-type { border-top: 0; }
-  .audit-row .ar-time { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .audit-row .ar-time { color: var(--text-secondary); white-space: nowrap; }
   .audit-row .ar-status { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: 600; color: var(--st); }
-  /* A folded run of routine outcomes: the audit row's frame carrying the timeline's fold line. */
+  .audit-row .ar-tried { color: var(--text-secondary); }
+  .audit-panel .ar-hint { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+  .ar-body { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; padding: var(--sp-2) 0 var(--sp-5); }
+  .ar-body .eyebrow { margin-bottom: var(--sp-2); }
+  .ar-body .dp-output { margin: 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ar-body .ar-cause { margin-bottom: var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--danger-text); overflow-wrap: anywhere; }
+  .ar-body .ar-diff { min-height: 3lh; font-size: var(--fs-sm); line-height: var(--lh-body); color: var(--text-secondary); }
+  .ar-body .diff-panel { background: none; box-shadow: none; border: 0; border-radius: 0; animation: none; padding: 0; }
+  .ar-body .heal-drift-list { margin: 0; }
+  .ar-body .diff-commit-list { margin: 0; padding: 0; font-family: var(--font-mono); font-size: var(--fs-xs); }
+  .ar-body .diff-commit-list li { flex-wrap: wrap; overflow-wrap: anywhere; }
+  .ar-body .ar-commit { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-secondary); }
+  .ar-body .ar-forge { align-self: flex-start; font-size: var(--fs-sm); color: var(--accent-text); text-decoration: underline; }
+  /* A folded run of routine outcomes: the audit row's frame carrying the timeline's fold line, itself the way to unfold it. */
   .audit-panel .ar-fold {
-    display: flex; align-items: baseline; gap: var(--sp-3);
-    padding: var(--sp-1) 0;
+    display: flex; align-items: center; gap: var(--sp-3);
+    width: 100%; min-height: 44px; padding: var(--sp-2) 0;
+    background: none; border: 0; text-align: left; cursor: pointer;
     font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
     border-top: 1px solid color-mix(in srgb, var(--overlay2) 7%, transparent);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .audit-row .ar-dur { color: var(--text-muted); }
-  .audit-row .ar-sha { color: var(--text-secondary); }
-  .audit-row .ar-files { color: var(--text-muted); text-align: right; }
-  .audit-row .ar-err { color: var(--danger-text); grid-column: 2 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Text with an icon so the eye can skip it; the surface appears on hover ("this opens the diff"). */
   .files-pill {
@@ -2784,14 +2793,6 @@
     .health-panel.has-versions .clog-btn  { grid-area: 1 / 4; }
     .health-panel.has-versions .hp-ver    { grid-area: 2 / 1 / auto / -1; }
 
-    /* Deploy-history rows on one line: content-width tracks, file count dropped. */
-    .audit-row {
-      grid-template-columns: auto auto auto 1fr;
-      gap: var(--sp-4);
-    }
-    .audit-row .ar-sha   { justify-self: end; text-align: right; }
-    .audit-row .ar-files { display: none; }
-    .audit-row .ar-err   { grid-column: 1 / -1; }
   }
 
   /* The header controls leave no room for their full size, and below 390px none for the logo. */
@@ -2891,8 +2892,6 @@
     color: var(--text-muted); font-variant-numeric: tabular-nums;
   }
   .repeat-note .hp-fold-glyph { font-size: var(--fs-2xs); }
-  /* In the deploy-history panel the marker leads the error text it qualifies. */
-  .audit-row .ar-err .repeat-note { margin-right: var(--sp-3); }
   .hook-phase, .rollout-phase {
     display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap;
     font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;

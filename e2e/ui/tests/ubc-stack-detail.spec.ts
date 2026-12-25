@@ -112,14 +112,13 @@ test.describe('Maske BC: the Stacks detail panel', () => {
       'detail-pause',
       'clog-btn',
       'hooks-badge',
-      'jump-btn',
       'detail-close',
     ]);
     await expect(panel(page, 'web').locator('[data-testid="hooks-badge"]')).toContainText('1+1');
 
     await rosterRow(page, 'api').click();
     await expect(panel(page, 'api')).toBeVisible();
-    expect(await headActions(page, 'api')).toEqual(['detail-pause', 'clog-btn', 'jump-btn', 'detail-close']);
+    expect(await headActions(page, 'api')).toEqual(['detail-pause', 'clog-btn', 'detail-close']);
   });
 
   // UBC4 — Logs opens the live log panel; Hooks replaces the tab and hands it back; choosing a tab leaves the pane.
@@ -576,15 +575,9 @@ test.describe('Maske BC: the page and its head', () => {
   // mark tags an element so a re-render that replaces it can be waited for.
   const mark = (target: Locator) => target.evaluate((e) => e.setAttribute('data-before', ''));
 
-  test('UBC37: Show in the other view leaves no history entry behind', async ({ page, skipper }) => {
+  test('UBC37: Show in Stacks leaves no history entry behind', async ({ page, skipper }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openStacks(page, skipper);
-    await rosterRow(page, 'web').click();
-    await panel(page, 'web').locator('[data-testid="jump-btn"]').click();
-    await expect(page.locator('[data-testid="deploy-row"][data-stack="web"]').first()).toBeVisible();
-    await expect(page.locator('[data-testid="detail-panel"]')).toHaveCount(0);
-    expect(await page.evaluate(() => history.state)).toBeNull();
-
+    await page.goto(`${skipper.baseURL}/`);
     await page.locator('[data-testid="deploy-row"][data-stack="web"] .row-toggle').first().click();
     await panel(page, 'web').locator('[data-testid="jump-btn"]').click();
     await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();

@@ -36,7 +36,7 @@ App.panels = (function () {
   // Warn notice, not danger (T4.16): the deploy is fine, only the panel fetch failed. onRetry re-runs the caller's fetch; the announcer voices it.
   // words: an optional second line and the button's own label.
   function createLoadError(message, onRetry, words) {
-    const { sub, label } = words || {};
+    const { sub, label, quiet } = words || {};
     const tmp = document.createElement('div');
     tmp.innerHTML = noticeHTML(message, {
       tone: 'warn',
@@ -55,7 +55,7 @@ App.panels = (function () {
       line.textContent = sub;
       text.appendChild(line);
     }
-    App.chrome.announceOutcome(message);
+    if (!quiet) App.chrome.announceOutcome(message);
     const btn = el.querySelector('[data-testid="load-retry"]');
     btn.addEventListener('click', function () {
       if (btn.disabled) return;
@@ -85,9 +85,38 @@ App.panels = (function () {
         if (data && data.diffs) {
           diffCache[eventId] = { diffs: data.diffs, commits: data.commits || null };
           callback(data.diffs, diffCache[eventId].commits, false);
+        } else if (data) {
+          callback({}, data.commits || null, false); // kept, but no file diff recorded
         } else {
           callback(null, null, false);
         }
+      })
+      .catch(function () {
+        callback(null, null, true);
+      });
+  }
+
+  // host names a peer, '' this one; a peer's diff goes through the primary's proxy. Same callback as fetchDiffs.
+  function fetchDeployDiff(host, eventId, callback) {
+    if (!host) {
+      fetchDiffs(eventId, callback);
+      return;
+    }
+    fetch(
+      '/api/peers/' +
+        encodeURIComponent(host) +
+        '/events/' +
+        encodeURIComponent(eventId) +
+        '/diffs',
+    )
+      .then(function (r) {
+        if (r.ok) return r.json();
+        if (r.status === 404) return null;
+        throw new Error('HTTP ' + r.status);
+      })
+      .then(function (data) {
+        if (data) callback(data.diffs || {}, data.commits || null, false);
+        else callback(null, null, false);
       })
       .catch(function () {
         callback(null, null, true);
@@ -219,8 +248,15 @@ App.panels = (function () {
       });
   }
 
+  const DIFF_LOAD_ERROR = 'Could not load what changed.';
+
+  // What one open stack detail keeps of its History tab across rebuilds: the open entry, the unfolded list, fetched diffs.
+  function historyView() {
+    return { open: '', raw: false, diffs: {}, expanded: {}, records: [], panels: [] };
+  }
+
   // Returns the panel at once with a loading line; the closed-while-loading guard keeps a slow fetch from resurrecting it. A peer passes {records, base} (no fetch).
-  function createAuditPanel(stack, peer) {
+  function createAuditPanel(stack, peer, view, host) {
     const el = document.createElement('div');
     el.className = 'audit-panel';
     el.dataset.testid = 'audit-panel';
@@ -228,15 +264,141 @@ App.panels = (function () {
     el.innerHTML =
       `<div class="ap-head"><span class="ap-count"></span></div>` +
       emptyStateHTML('historyLoading');
+    const ctx = { stack: stack, host: host, view: view, base: peer ? peer.base : S.repoWebURL };
+    view.panels = view.panels.filter(function (p) {
+      return p.el.isConnected;
+    });
+    view.panels.push({ el: el, ctx: ctx });
+    el.addEventListener('click', function (e) {
+      onHistoryClick(e, el, ctx);
+    });
     if (peer) {
-      renderAuditRecords(el, stack, peer.records, false, peer.base);
+      renderAuditRecords(el, ctx, peer.records, false);
       return el;
     }
     fetchAudit(stack, function (records, err) {
       if (!el.parentNode) return;
-      renderAuditRecords(el, stack, records, err);
+      renderAuditRecords(el, ctx, records, err);
     });
     return el;
+  }
+
+  function onHistoryClick(e, el, ctx) {
+    const view = ctx.view;
+    const header = e.target.closest('.diff-file-header');
+    if (header) {
+      const at = Array.from(header.closest('.ar-body').querySelectorAll('.diff-file-header'));
+      const files = (view.expanded[view.open] = view.expanded[view.open] || {});
+      files[at.indexOf(header)] = header.classList.toggle('expanded');
+      return;
+    }
+    const toggle = e.target.closest('[data-fold-toggle]');
+    const fold = e.target.closest('.ar-fold');
+    const entry = e.target.closest('[data-entry]');
+    if (toggle || fold) {
+      e.stopPropagation(); // the document's fold delegate would toggle a second time
+      view.raw = fold ? true : !view.raw;
+      paintHistory(el, ctx);
+      // The tapped fold line is hidden now: land on the run it stood for.
+      if (fold)
+        el.querySelector('.ap-raw [data-entry="' + CSS.escape(fold.dataset.first) + '"]').focus();
+      return;
+    }
+    if (!entry) return;
+    const key = entry.dataset.entry;
+    view.open = view.open === key ? '' : key;
+    const rec = openRecord(view);
+    const diff = view.diffs[key];
+    if (rec && rec.id && rec.changed_files && (!diff || diff.state === 'error')) {
+      loadHistoryDiff(ctx, rec);
+    } else {
+      repaintHistory(view);
+    }
+  }
+
+  function openRecord(view) {
+    return view.records.find(function (r) {
+      return historyEntryKey(r) === view.open;
+    });
+  }
+
+  function loadHistoryDiff(ctx, rec) {
+    const view = ctx.view;
+    const key = historyEntryKey(rec);
+    view.diffs[key] = { state: 'loading' };
+    repaintHistory(view);
+    fetchDeployDiff(ctx.host, rec.id, function (diffs, commits, err) {
+      if (err) {
+        view.diffs[key] = { state: 'error' };
+        App.chrome.announceOutcome(DIFF_LOAD_ERROR);
+      } else if (diffs) {
+        view.diffs[key] = { state: 'ok', diffs: diffs, commits: commits };
+      } else {
+        view.diffs[key] = { state: 'gone' };
+      }
+      repaintHistory(view);
+    });
+  }
+
+  function repaintHistory(view) {
+    view.panels.forEach(function (p) {
+      if (p.el.isConnected) paintHistory(p.el, p.ctx);
+    });
+  }
+
+  // Puts the fold state and the one opened body into the rendered entries; the entry buttons stay, so focus does.
+  function paintHistory(el, ctx) {
+    const view = ctx.view;
+    const hist = el.querySelector('.ap-history');
+    if (hist) {
+      hist.classList.toggle('show-raw', view.raw);
+      const btn = hist.querySelector('[data-fold-toggle]');
+      btn.setAttribute('aria-expanded', String(view.raw));
+      btn.querySelector('.btn-lbl').textContent = view.raw
+        ? btn.dataset.foldLabel
+        : btn.dataset.label;
+    }
+    el.querySelectorAll('.ar-body').forEach(function (b) {
+      b.remove();
+    });
+    el.querySelectorAll('[data-entry]').forEach(function (b) {
+      b.setAttribute('aria-expanded', 'false');
+    });
+    const rec = openRecord(view);
+    if (!rec) return;
+    const list = hist ? hist.querySelector(view.raw ? '.ap-raw' : '.ap-folded') : el;
+    const entry = list.querySelector('[data-entry="' + CSS.escape(view.open) + '"]');
+    if (!entry) return; // folded away
+    entry.setAttribute('aria-expanded', 'true');
+    const fetchable = rec.id && rec.changed_files;
+    const diff = fetchable ? view.diffs[view.open] : undefined;
+    const html = historyDetailHTML(rec, {
+      repoBase: ctx.base,
+      drift: ctx.host ? [] : App.deploys.healDrift(rec.id),
+      diff: diff,
+    });
+    if (!html) return;
+    const body = document.createElement('div');
+    body.className = 'ar-body';
+    body.dataset.testid = 'history-detail';
+    body.innerHTML = html;
+    if (diff && diff.state === 'error') {
+      body.querySelector('.ar-diff').appendChild(
+        createLoadError(
+          DIFF_LOAD_ERROR,
+          function () {
+            entry.focus({ preventScroll: true }); // the repaint drops this button
+            loadHistoryDiff(ctx, rec);
+          },
+          { label: 'Try again', quiet: true },
+        ),
+      );
+    }
+    const files = view.expanded[view.open] || {};
+    body.querySelectorAll('.diff-file-header').forEach(function (h, i) {
+      if (i in files) h.classList.toggle('expanded', files[i]);
+    });
+    entry.after(body);
   }
 
   // Change-detection panel: the input files whose hashes decide a redeploy, and the commit nothing changed since. Data rides the `stacks` snapshot (no fetch); a peer passes {entry, base}.
@@ -254,7 +416,7 @@ App.panels = (function () {
     return el;
   }
 
-  function renderAuditRecords(el, stack, records, err, base) {
+  function renderAuditRecords(el, ctx, records, err) {
     // Fetch failed: warn notice with retry (T4.16); :has(> .notice) flattens the panel bar.
     if (err) {
       el.innerHTML = '';
@@ -263,14 +425,16 @@ App.panels = (function () {
           el.innerHTML =
             '<div class="ap-head"><span class="ap-count"></span></div>' +
             emptyStateHTML('historyLoading');
-          fetchAudit(stack, function (recs, e) {
+          fetchAudit(ctx.stack, function (recs, e) {
             if (!el.parentNode) return;
-            renderAuditRecords(el, stack, recs, e);
+            renderAuditRecords(el, ctx, recs, e);
           });
         }),
       );
       return;
     }
+    ctx.view.records = records;
+    ctx.view.open = keptEntry(ctx.view.open, records);
     const count = el.querySelector('.ap-count');
     if (count) count.textContent = auditCountText(records.length);
     if (!records.length) {
@@ -279,13 +443,16 @@ App.panels = (function () {
       return;
     }
     // aria-controls needs a document-unique id: several rows can hold an open history, so the stack name won't do.
-    const body = auditRowsHTML(records, base === undefined ? S.repoWebURL : base, S.absoluteTime, {
-      id: 'a' + ++auditHistorySeq,
-    });
+    const body = auditRowsHTML(records, S.absoluteTime, { id: 'a' + ++auditHistorySeq });
     const head = el.querySelector('.ap-head');
     el.innerHTML = '';
     if (head) el.appendChild(head);
     el.insertAdjacentHTML('beforeend', body);
+    paintHistory(el, ctx);
+    const open = openRecord(ctx.view);
+    if (open && open.id && open.changed_files && !ctx.view.diffs[ctx.view.open]) {
+      loadHistoryDiff(ctx, open);
+    }
   }
 
   // A counter, not stack+service: one service can hold an open panel on two surfaces, and ids must be document-unique.
@@ -396,6 +563,8 @@ App.panels = (function () {
     renderDiffPanel,
     createLoadError,
     fetchDiffs,
+    fetchDeployDiff,
+    historyView,
     createHooksPanel,
     createRolloutPanel,
     hookPhaseNode,

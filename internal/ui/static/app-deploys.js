@@ -2,7 +2,7 @@
 // Its type-to-search keydown must register after the panels' Escape handler and before the roster's (see bootstrap order).
 App.deploys = (function () {
   const S = App.state;
-  const { createLoadError, fetchDiffs, populateIcon } = App.panels;
+  const { createLoadError, fetchDeployDiff, populateIcon } = App.panels;
   const { hostChip, hostChipKeydown, toggleHostFilterTo, peerRecord } = App.hosts;
   const { healthMapFor, repoWebURLFor } = App.resolve;
   const detail = App.detail;
@@ -755,27 +755,11 @@ App.deploys = (function () {
     return row.classList.contains('peer-row') ? peerRecord(row) : rowEvents.get(row);
   }
 
-  // A peer's diff goes through the primary's proxy; only a 404 (evicted event) is no diff; any other failure is a load error.
-  function loadDeployDiff(row, evt, cb) {
-    if (!row.classList.contains('peer-row')) {
-      fetchDiffs(evt.id, cb);
-      return;
-    }
-    const host = row.dataset.host;
-    fetch(
-      '/api/peers/' + encodeURIComponent(host) + '/events/' + encodeURIComponent(evt.id) + '/diffs',
-    )
-      .then(function (r) {
-        if (r.ok) return r.json();
-        if (r.status === 404) return null;
-        throw new Error('HTTP ' + r.status);
-      })
-      .then(function (data) {
-        cb((data && data.diffs) || null, null, null);
-      })
-      .catch(function (err) {
-        cb(null, null, err);
-      });
+  // The drifted services of a local heal event, for the History tab; [] once the event left the list.
+  function healDrift(id) {
+    const row = id && tbody.querySelector(`.event-row:not(.peer-row)[data-event-id="${id}"]`);
+    const evt = row && rowEvents.get(row);
+    return (evt && evt.heal_drift) || [];
   }
 
   // Whether this event's hold still stands: the stack's current hold is the one this event recorded.
@@ -856,7 +840,7 @@ App.deploys = (function () {
         d.loading = true;
         d.error = null;
         render();
-        loadDeployDiff(row, evt, function (diffs, commits, err) {
+        fetchDeployDiff(logHost, evt.id, function (diffs, commits, err) {
           if (!slot.live()) return; // closed or replaced while loading
           d.loading = false;
           if (err)
@@ -920,6 +904,7 @@ App.deploys = (function () {
     updateDeployingIndicator,
     setRunDrawer,
     applyQueueSnapshot,
+    healDrift,
     handleEvent,
     insertRowByTime,
     refreshBadgeHealth,

@@ -94,6 +94,6 @@ test("UAU3: the deploy-history panel marks the repeat too", async ({
   const panel = page.locator('[data-testid="audit-panel"]');
   await expect(panel).toBeVisible();
   // Two records (startup failure, run), the run's carrying the count.
-  await expect(panel.locator('[data-testid="audit-row"]')).toHaveCount(2);
-  await expect(panel.locator('[data-testid="repeat-note"]')).toHaveText(/×2/);
+  await expect(panel.locator('[data-testid="history-entry"]')).toHaveCount(2);
+  await expect(panel.locator('[data-testid="repeat-note"]')).toHaveText('tried 2×');
 });

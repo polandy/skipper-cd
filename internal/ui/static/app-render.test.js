@@ -1257,38 +1257,68 @@ test('logLineHTML escapes the message and the attr values', () => {
   assert.match(html, /class="log-attrs">path=a&lt;b</);
 });
 
-test('auditRowsHTML renders one row per record with its status and link', () => {
+// The visible text of one History entry line.
+const entryText = (html) =>
+  html
+    .replace(/<p class="ar-hint">.*?<\/p>/, '')
+    .replace(/<svg.*?<\/svg>/gs, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+test('auditRowsHTML renders each record as a closed entry button, the commit as text', () => {
   const html = r.auditRowsHTML(
     [
       {
+        id: 7,
         timestamp: '2026-07-28T10:00:00Z',
         status: 'success',
         duration_ms: 3000,
         commit_sha: 'abc1234def',
-        changed_files: 2,
+        changed_files: 3,
       },
-      { timestamp: '2026-07-28T09:00:00Z', status: 'rolled_back', duration_ms: 1000 },
+      { id: 6, timestamp: '2026-07-28T09:00:00Z', status: 'rolled_back', duration_ms: 1000 },
     ],
-    'https://forge/r',
-    true,
+    false,
   );
-  const statuses = [...html.matchAll(/class="audit-row"[^>]*data-status="([^"]*)"/g)].map(
-    (m) => m[1],
-  );
-  assert.deepEqual(statuses, ['success', 'rolled_back']);
-  assert.match(html, /href="https:\/\/forge\/r\/commit\/abc1234def"/);
   assert.match(
     html,
-    /class="ar-status"><span class="badge" data-status="rolled_back" data-testid="status-badge"/,
+    /<button type="button" class="audit-row" data-testid="history-entry" aria-expanded="false" data-status="success" data-entry="7">/,
   );
-  assert.match(html, /class="ar-files">2 files</);
-  assert.match(html, /<span class="ar-sha">—<\/span><span class="ar-files">—</);
+  assert.ok(!html.includes('href='), `an entry line holds no link: ${html}`);
+  assert.match(html, /class="ar-status"><span class="badge" data-status="success"/);
+  assert.match(html, /class="ar-sha">abc1234</);
+  assert.match(html, /class="ar-files">3 files</);
+  assert.ok(!html.includes('tried'), html);
+});
+
+test('auditRowsHTML says how often a repeated outcome was tried, and 1 file', () => {
+  const rec = {
+    id: 1,
+    timestamp: '2026-07-28T10:00:00Z',
+    status: 'failed',
+    repeat_count: 12,
+    changed_files: 1,
+    commit_sha: 'abc1234def',
+    duration_ms: 4000,
+  };
+  const text = entryText(r.auditRowsHTML([rec], false));
+  assert.match(text, /^failed tried 12× \S.* ago abc1234 4s 1 file$/);
+  const once = entryText(r.auditRowsHTML([{ ...rec, repeat_count: 1 }], false));
+  assert.ok(!once.includes('tried'), once);
+});
+
+test('auditRowsHTML leaves out the parts a record does not have', () => {
+  const html = r.auditRowsHTML([{ timestamp: '2026-07-28T10:00:00Z', status: 'removed' }], false);
+  for (const part of ['ar-sha', 'ar-dur', 'ar-files', 'ar-tried'])
+    assert.ok(!html.includes(part), `${part}: ${html}`);
+  assert.match(html, /data-entry="2026-07-28T10:00:00Z"/);
 });
 
 test('auditRowsHTML swaps lead and tooltip with the time mode', () => {
   const rec = [{ timestamp: '2026-07-28T10:00:00Z', status: 'success', duration_ms: 1000 }];
-  const abs = r.auditRowsHTML(rec, '', true);
-  const rel = r.auditRowsHTML(rec, '', false);
+  const abs = r.auditRowsHTML(rec, true);
+  const rel = r.auditRowsHTML(rec, false);
   const lead = (h) => /class="ar-time"[^>]*>([^<]*)</.exec(h)[1];
   const tip = (h) => /class="ar-time"[^>]*title="([^"]*)"/.exec(h)[1];
   assert.equal(lead(abs), tip(rel));
@@ -1296,19 +1326,115 @@ test('auditRowsHTML swaps lead and tooltip with the time mode', () => {
   assert.notEqual(lead(abs), lead(rel));
 });
 
-test('auditRowsHTML escapes an error into both its text and tooltip', () => {
-  const html = r.auditRowsHTML(
-    [{ timestamp: '2026-07-28T10:00:00Z', status: 'failed', duration_ms: 1, error: 'boom <b>"x"' }],
-    '',
-    false,
+test('historyDetailHTML escapes the error text', () => {
+  const html = r.historyDetailHTML(
+    { status: 'failed', error: 'docker compose up: boom <b>"x"' },
+    {},
   );
   assert.ok(!html.includes('<b>'), `raw markup leaked: ${html}`);
-  assert.match(html, /title="boom &lt;b&gt;&quot;x&quot;"/);
-  assert.match(html, /class="ar-err"[^>]*>boom &lt;b&gt;"x"</);
+  assert.match(html, /class="ar-cause">boom &lt;b&gt;"x"</);
+  assert.match(html, /<pre [^>]*>docker compose up: boom &lt;b&gt;"x"<\/pre>/);
+});
+
+test('historyDetailHTML shows a failure: condensed cause, output, then the commit', () => {
+  const html = r.historyDetailHTML(
+    {
+      status: 'failed',
+      error: 'docker compose up: exit status 1: no such image',
+      commit_sha: 'abc1234def',
+    },
+    { repoBase: 'https://forge/r' },
+  );
+  const cause = html.indexOf('class="ar-cause">no such image<');
+  const output = html.indexOf('data-testid="history-output"');
+  const commit = html.indexOf('class="ar-commit"');
+  assert.ok(cause > -1 && output > cause && commit > output, html);
+  assert.match(html, /<div class="eyebrow">Output<\/div>/);
+  assert.match(
+    html,
+    /<a [^>]*href="https:\/\/forge\/r\/commit\/abc1234def" target="_blank" rel="noopener noreferrer">Commit on the forge<\/a>/,
+  );
+  assert.ok(!html.includes('What changed'), html);
+  assert.ok(!html.includes('Why skipper stepped in'), html);
+});
+
+test('historyDetailHTML says a cause once when the error has nothing to condense', () => {
+  const html = r.historyDetailHTML({ status: 'failed', error: 'no stack directory' }, {});
+  assert.ok(!html.includes('ar-cause'), html);
+  assert.match(html, />no stack directory<\/pre>/);
+});
+
+test('historyDetailHTML shows why a heal ran, and nothing without drift', () => {
+  const drift = [{ name: 'db', status: 'stopped' }];
+  for (const status of ['healed', 'heal_exhausted']) {
+    const html = r.historyDetailHTML({ status }, { drift });
+    assert.match(html, /<div class="eyebrow">Why skipper stepped in<\/div>/);
+    assert.match(html, /class="hd-name">db<\/span><span class="hd-status hd-stopped">stopped/);
+  }
+  assert.equal(r.historyDetailHTML({ status: 'healed' }, { drift: [] }), '');
+  assert.equal(r.historyDetailHTML({ status: 'success' }, { drift }), '');
+});
+
+test('historyDetailHTML of a success without files is only the commit', () => {
+  const html = r.historyDetailHTML({ status: 'success', commit_sha: 'abc1234def' }, {});
+  assert.equal(html, '<span class="ar-commit">abc1234</span>');
+});
+
+test('historyDetailHTML words each diff state under its file count', () => {
+  const rec = { status: 'success', changed_files: 1 };
+  const loading = r.historyDetailHTML(rec, { diff: { state: 'loading' } });
+  assert.match(loading, /<div class="eyebrow">What changed · 1 file<\/div>/);
+  assert.match(loading, /data-state="loading">Loading what changed…</);
+  const gone = r.historyDetailHTML({ ...rec, changed_files: 2 }, { diff: { state: 'gone' } });
+  assert.match(gone, /What changed · 2 files</);
+  assert.match(
+    gone,
+    /data-state="gone">The diff of this deploy is no longer kept\. The commit is on the forge\.</,
+  );
+  // The panel puts its load-error notice, which carries a listener, into the empty block.
+  const error = r.historyDetailHTML(rec, { diff: { state: 'error' } });
+  assert.match(error, /data-state="error"><\/div>/);
+});
+
+test('historyDetailHTML renders the diff and the commits it came with', () => {
+  const html = r.historyDetailHTML(
+    { status: 'success', changed_files: 1, commit_sha: 'abc1234def' },
+    {
+      repoBase: '',
+      diff: {
+        state: 'ok',
+        diffs: { 'web/docker-compose.yml': '+image: nginx:1.26' },
+        commits: [
+          {
+            sha: 'def5678abc',
+            subject: 'bump <nginx>',
+            author: 'ann',
+            date: '2026-07-28T10:00:00Z',
+          },
+        ],
+      },
+    },
+  );
+  assert.match(html, /data-testid="diff-panel"/);
+  assert.match(html, /nginx:1\.26/);
+  assert.match(html, /bump &lt;nginx&gt;/);
+  assert.match(html, /def5678/);
+  assert.match(html, /— ann, /);
+  assert.ok(!html.includes('class="ar-commit"'), html);
+  assert.ok(!html.includes('Commit on the forge'), html);
+});
+
+test('historyDetailHTML says when a deploy recorded no diff', () => {
+  const html = r.historyDetailHTML(
+    { status: 'success', changed_files: 1 },
+    { diff: { state: 'ok', diffs: {}, commits: null } },
+  );
+  assert.match(html, />No diff recorded\.</);
+  assert.equal(html.includes('ar-commit'), false);
 });
 
 test('auditRowsHTML renders nothing for an empty history', () => {
-  assert.equal(r.auditRowsHTML([], '', false), '');
+  assert.equal(r.auditRowsHTML([], false), '');
 });
 
 test('clogSvcsHTML marks the selected services active', () => {
@@ -1644,19 +1770,18 @@ function auditHistory() {
 }
 
 test('auditRowsHTML folds a run of routine outcomes into one summary line', () => {
-  const html = r.auditRowsHTML(auditHistory(), 'https://forge/r', false, { id: 'a1' });
+  const html = r.auditRowsHTML(auditHistory(), false, { id: 'a1' });
   const folded = html.slice(0, html.indexOf('audit-fold-toggle'));
-  assert.equal([...folded.matchAll(/data-testid="audit-row"/g)].length, 2);
-  assert.match(folded, /data-testid="audit-fold"[^>]*data-status="success"/);
-  assert.match(folded, /<span class="hp-count">5<\/span> more successful deploys since /);
-  assert.match(folded, /· 5 files/);
-  const chips = [...folded.matchAll(/data-testid="audit-fold-commit"/g)].length;
-  assert.equal(chips, 3);
-  assert.match(folded, /class="hp-commit">\+2</);
+  assert.equal([...folded.matchAll(/data-testid="history-entry"/g)].length, 2);
+  assert.match(folded, /<button type="button" [^>]*data-testid="audit-fold" data-status="success"/);
+  assert.match(
+    folded,
+    /<span class="hp-count">5<\/span> more successful deploys, folded because nothing went wrong<\/span><\/button>/,
+  );
 });
 
 test('auditRowsHTML keeps the verbatim list behind the toggle, without row testids', () => {
-  const html = r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' });
+  const html = r.auditRowsHTML(auditHistory(), false, { id: 'a1' });
   assert.match(html, /class="btn"[^>]*data-testid="audit-fold-toggle"[^>]*aria-expanded="false"/);
   assert.match(html, /aria-controls="ap-raw-a1"/);
   assert.match(html, /data-label="all 7 deploys"/);
@@ -1664,7 +1789,7 @@ test('auditRowsHTML keeps the verbatim list behind the toggle, without row testi
   const raw = html.slice(html.indexOf('id="ap-raw-a1"'));
   // None of it counts as an audit-row, so a testid count never sees a record twice.
   assert.equal([...raw.matchAll(/class="audit-row"/g)].length, 7);
-  assert.equal([...raw.matchAll(/data-testid="audit-row"/g)].length, 0);
+  assert.equal([...raw.matchAll(/data-testid="history-entry"/g)].length, 0);
 });
 
 test('auditRowsHTML leaves an unfoldable history untouched and offers no toggle', () => {
@@ -1673,8 +1798,8 @@ test('auditRowsHTML leaves an unfoldable history untouched and offers no toggle'
     { timestamp: '2026-08-08T10:00:00Z', status: 'failed', duration_ms: 1000 },
     { timestamp: '2026-08-07T10:00:00Z', status: 'success', duration_ms: 1000 },
   ];
-  const html = r.auditRowsHTML(recs, '', false, { id: 'a2' });
-  assert.equal([...html.matchAll(/data-testid="audit-row"/g)].length, 3);
+  const html = r.auditRowsHTML(recs, false, { id: 'a2' });
+  assert.equal([...html.matchAll(/data-testid="history-entry"/g)].length, 3);
   assert.ok(!html.includes('audit-fold-toggle'), `unexpected toggle: ${html}`);
   assert.ok(!html.includes('audit-fold'), `unexpected fold line: ${html}`);
 });
@@ -1685,22 +1810,26 @@ test('auditRowsHTML folds self-heals and successes separately', () => {
     recs.push({ timestamp: `2026-08-0${i + 5}T10:00:00Z`, status: 'healed', duration_ms: 0 });
   for (let i = 0; i < 3; i++)
     recs.push({ timestamp: `2026-08-0${i + 1}T10:00:00Z`, status: 'success', duration_ms: 1000 });
-  const html = r.auditRowsHTML(recs, '', false, { id: 'a3' });
+  const html = r.auditRowsHTML(recs, false, { id: 'a3' });
   const folds = [...html.matchAll(/data-testid="audit-fold" data-status="([^"]+)"/g)].map(
     (m) => m[1],
   );
   assert.deepEqual(folds, ['healed', 'success']);
   assert.match(html, /more self-heals since /);
-  const healLine = /data-testid="audit-fold" data-status="healed".*?<\/div>/s.exec(html)[0];
+  const healLine = /data-testid="audit-fold" data-status="healed".*?<\/button>/s.exec(html)[0];
   assert.ok(!healLine.includes('files'), healLine);
 });
 
-test('auditRowsHTML follows the time mode on the fold line', () => {
-  const abs = r.auditRowsHTML(auditHistory(), '', true, { id: 'a4' });
-  const rel = r.auditRowsHTML(auditHistory(), '', false, { id: 'a4' });
-  const since = (h) => /more successful deploys since ([^<·]+)/.exec(h)[1].trim();
-  assert.notEqual(since(abs), since(rel));
-  assert.match(since(rel), /ago$/);
+test('auditRowsHTML follows the time mode on an incident fold line', () => {
+  const recs = [1, 2, 3].map((d) => ({
+    timestamp: `2026-08-0${4 - d}T10:00:00Z`,
+    status: 'failed',
+    error: 'boom',
+  }));
+  const since = (abs) =>
+    /identical failures since ([^<·]+)/.exec(r.auditRowsHTML(recs, abs, { id: 'a4' }))[1];
+  assert.notEqual(since(true), since(false));
+  assert.match(since(false), /ago$/);
 });
 
 test('auditRowsHTML names a folded incident repeat by what failed', () => {
@@ -1711,10 +1840,9 @@ test('auditRowsHTML names a folded incident repeat by what failed', () => {
     { timestamp: '2026-08-07T10:00:00Z', status: 'rolled_back', duration_ms: 0, ...boom },
     { timestamp: '2026-08-06T10:00:00Z', status: 'rolled_back', duration_ms: 0, ...boom },
   ];
-  const html = r.auditRowsHTML(recs, '', false, { id: 'i1' });
+  const html = r.auditRowsHTML(recs, false, { id: 'i1' });
   const folded = html.slice(0, html.indexOf('audit-fold-toggle'));
-  assert.equal([...folded.matchAll(/data-testid="audit-row"/g)].length, 1);
-  assert.match(folded, /class="ar-err"/);
+  assert.equal([...folded.matchAll(/data-testid="history-entry"/g)].length, 1);
   assert.match(folded, /data-testid="audit-fold" data-status="rolled_back"/);
   assert.match(folded, /<span class="hp-count">3<\/span> more identical rollbacks since /);
 });
@@ -1728,7 +1856,7 @@ test('auditRowsHTML names each incident kind separately', () => {
       error,
     }));
   const noun = (status) => {
-    const html = r.auditRowsHTML(repeat(status, 'boom').reverse(), '', false, { id: 'i2' });
+    const html = r.auditRowsHTML(repeat(status, 'boom').reverse(), false, { id: 'i2' });
     return /more ([a-z -]+) since/.exec(html)[1];
   };
   assert.equal(noun('failed'), 'identical failures');
@@ -1766,23 +1894,20 @@ test('auditRowsHTML marks a collapsed repeat on its row instead of listing it', 
       },
       { status: 'success', timestamp: '2026-08-17T10:00:00Z', commit_sha: 'abc1234' },
     ],
-    '',
     false,
     {},
   );
-  assert.match(html, /repeat-note/);
-  assert.match(html, /×199/);
+  assert.match(html, /data-testid="repeat-note">tried 199×</);
   assert.equal(html.match(/class="audit-row"/g).length, 2);
 });
 
 test('auditRowsHTML shows a repeat count on an incident that carries no error text', () => {
   const html = r.auditRowsHTML(
     [{ status: 'heal_exhausted', timestamp: '2026-08-18T19:13:00Z', repeat_count: 4 }],
-    '',
     false,
     {},
   );
-  assert.match(html, /×4/);
+  assert.match(html, /tried 4×/);
 });
 
 test('tableRowHTML renders a deploy row: stack, result, change, when', () => {
@@ -1968,7 +2093,7 @@ test('detailHeadHTML names the stack and lays its actions out app → logs → h
     html,
     /data-action="hooks"[^>]*aria-pressed="false"[\s\S]*<span class="dp-n">2\+1<\/span>/,
   );
-  assert.match(html, /data-jump-view="deploys" data-jump-stack="web"[\s\S]*Show in Deploys/);
+  assert.match(html, /data-jump-view="stacks" data-jump-stack="web"[\s\S]*Show in Stacks/);
 });
 
 test("detailHeadHTML shows only the actions that apply, and routes a peer's logs through its host", () => {
@@ -2485,14 +2610,13 @@ const FAILED_EVT = {
   file_changes: [{ file: 'web/.env', kind: 'env', services: ['app', 'worker'] }],
 };
 
-test('detailHeadHTML carries a badge and meta, and jumps to the view it is given', () => {
+test('detailHeadHTML carries a badge and meta, and jumps to Stacks', () => {
   const html = r.detailHeadHTML({
     stack: 'web',
     badge: '<BADGE>',
     meta: '5m ago · 4s',
     logs: true,
     jump: true,
-    jumpView: 'stacks',
   });
   assert.match(html, /web<\/span><BADGE><span class="dp-meta">5m ago · 4s<\/span>/);
   assert.match(html, /data-jump-view="stacks" data-jump-stack="web"[\s\S]*Show in Stacks/);
@@ -2850,11 +2974,12 @@ test('every button a renderer emits is a .btn', () => {
       { canRetry: true },
     ),
     r.healthHistoryHTML(phases, '', Date.parse('2026-08-09T12:05:00Z')),
-    r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' }),
+    r.auditRowsHTML(auditHistory(), false, { id: 'a1' }),
   ].join('');
   const tags = html.match(/<button[^>]*>|<a [^>]*data-action=[^>]*>/g);
   assert.ok(tags.length >= 10, `only ${tags.length} buttons rendered`);
-  const bare = tags.filter((t) => !/class="btn[" ]/.test(t));
+  // A history entry and its fold line are rows, not buttons of the .btn kind.
+  const bare = tags.filter((t) => !/class="(btn[" ]|audit-row"|hp-phase hp-fold ar-fold")/.test(t));
   assert.deepEqual(bare, []);
 });
 
@@ -2877,7 +3002,7 @@ test('the panel close is a ghost button and a fold toggle a dense one', () => {
     /<button type="button" class="btn" data-variant="ghost" data-action="close" data-testid="detail-close" aria-label="Close web"/,
   );
   assert.match(
-    r.auditRowsHTML(auditHistory(), '', false, { id: 'a1' }),
+    r.auditRowsHTML(auditHistory(), false, { id: 'a1' }),
     /<button type="button" class="btn" data-variant="secondary" data-size="sm" data-fold-toggle data-testid="audit-fold-toggle"/,
   );
 });
@@ -2937,14 +3062,6 @@ test('tapTipAttr opts a load-bearing title into the touch tap-tip', () => {
 
 test('load-bearing titles the renderers emit ride the tap-tip', () => {
   assert.match(r.updateCheckMetaHTML(2, '', 0), /data-taptip title="read-only registry check/);
-  assert.match(
-    r.auditRowsHTML(
-      [{ status: 'failed', timestamp: '2026-01-01T00:00:00Z', error: 'boom', duration_ms: 1 }],
-      '',
-      false,
-    ),
-    /class="ar-err" data-taptip title="boom"/,
-  );
 });
 
 test('logLineHTML adds no note to a line that stands for itself', () => {
