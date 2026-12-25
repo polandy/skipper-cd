@@ -1039,7 +1039,11 @@ App.roster = (function () {
         opts.lastTab = step.lastTab;
         opts.tab = next;
         inputs = panelInputs(c, next);
+        const refocus = paneBtn && paneBtn === document.activeElement;
         showTab(panel, c, tabs, next);
+        // The head was redrawn, so the pressed action is a new node.
+        if (refocus)
+          panel.querySelector(`[data-action="${clicked}"]`).focus({ preventScroll: true });
         App.stream.applyRunPhase();
         syncDeepLink();
       });

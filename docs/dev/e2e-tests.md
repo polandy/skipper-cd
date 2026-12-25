@@ -1595,6 +1595,11 @@ so no baseline shifts and no new snapshot is added.
   with it, the hash reads `?tab=rollout`); a second `rollout-badge` click
   returns to Triggers, not to Hooks. Loading `#stacks/web?tab=rollout` opens
   the rollout pane directly.
+- **UU6 — Head actions by keyboard.** Same setup. Enter and Space on
+  `hooks-badge` and on `rollout-badge` open the pane and toggle it off again;
+  after each press the focus is on the action in the redrawn head. With either
+  pane open, nothing scrolls sideways or reaches past the viewport at 360×800,
+  390×844 and 1194×834.
 
 ### 4.23 UI — Maske V: Multi-host federated UI (ADR-0048)
 
@@ -3486,6 +3491,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UU3** | running-hook phase + inline log | `uu-hooks.spec.ts` |
 | **UU4** | running phase in the Stacks roster | `uu-hooks.spec.ts` |
 | **UU5** | hooks and rollout head actions switch panes; `?tab=rollout` deep link | `uu-hooks.spec.ts` |
+| **UU6** | head actions keep the keyboard focus; both panes fit the viewport | `uu-hooks.spec.ts` |
 | **UV1** | merged deploy feed shows peer rows with host dots | `uv-multi-host.spec.ts` |
 | **UV2** | clicking a host dot filters to that host and toggles back | `uv-multi-host.spec.ts` |
 | **UV3** | the Hosts drawer multi-select filters the feed | `uv-multi-host.spec.ts` |
