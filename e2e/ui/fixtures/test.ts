@@ -94,7 +94,7 @@ export const test = base.extend<{
 });
 
 function patchRoster(patch: Record<string, object>): void {
-  const add = EventSource.prototype.addEventListener;
+  const add = Reflect.get<EventSource, 'addEventListener'>(EventSource.prototype, 'addEventListener');
   EventSource.prototype.addEventListener = function (
     this: EventSource,
     type: string,

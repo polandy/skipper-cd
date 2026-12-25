@@ -2389,6 +2389,20 @@
     .confirm-actions > .btn { flex: 1; justify-content: center; min-height: 44px; }
   }
 
+  /* Difference view: the confirm dialog, wider; head and foot stay, the body scrolls. */
+  .confirm[data-kind="difference"] { width: 680px; max-height: 90%; overflow: hidden; }
+  .confirm[data-kind="difference"][open] { display: flex; flex-direction: column; }
+  .confirm[data-kind="difference"] .confirm-box { min-height: 0; }
+  .df-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
+  .df-body, .df-part, .df-item { display: flex; flex-direction: column; gap: var(--sp-3); }
+  .df-body { flex: 1; min-height: 0; overflow-y: auto; gap: var(--sp-6); } .df-body > * { flex: none; }
+  .df-state { min-height: 3lh; font-size: var(--fs-md); line-height: var(--lh-body); }
+  .df-state, .df-note { color: var(--text-secondary); } .df-part > .btn { align-self: flex-start; }
+  .confirm .df-body ul { padding-left: var(--sp-6); }
+  .confirm .df-body .diff-commit-list { padding: 0; font-family: var(--font-mono); font-size: var(--fs-xs); }
+  .df-svc { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; margin-right: var(--sp-3); }
+  .df-lines { font-family: var(--font-mono); font-size: var(--fs-xs); line-height: var(--lh-body); white-space: pre-wrap; background: var(--bg-sunken); border-radius: var(--r-md); }
+
   /* Find dialog: a fixed height, so results never resize or move it. */
   .find {
     margin: var(--sp-8) auto auto; width: 560px; max-width: calc(100% - 2 * var(--sp-6));

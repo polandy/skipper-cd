@@ -1667,6 +1667,10 @@ function verdictActionHTML(m) {
       return btnHTML('Open the logs', {
         attrs: ` data-action="verdict-logs" data-clog-stack="${stack}" data-clog-service="" data-testid="verdict-logs"`,
       });
+    case 'diff':
+      return btnHTML('See the difference', {
+        attrs: ` data-action="verdict-diff" data-testid="verdict-diff"`,
+      });
     case 'resume':
       return btnHTML(m.pending ? 'Resume…' : 'Resume', {
         attrs: ` data-action="verdict-resume" data-stack="${stack}" data-testid="verdict-resume"`,
@@ -1739,7 +1743,7 @@ function stackFactsHTML(entry, health, fact, o) {
   }
   return factsHTML(
     [
-      { raw: gitRunningFactHTML(fact, { diff: false }) },
+      { raw: gitRunningFactHTML(fact, { diff: true }) },
       { label: 'Health', html: escapeHtml(healthFactText(health)) },
       { label: 'Last deploy', html: last },
     ],
@@ -1968,6 +1972,94 @@ function gitRunningFactHTML(fact, opts) {
     gitRunningRowHTML('Runs', runs) +
     `<div class="gr-next" data-testid="git-running-next">${next}</div>` +
     '</div>'
+  );
+}
+
+// 'error' stays empty: the controller puts the load error there.
+const DIFF_STATE_WORDS = {
+  loading: 'Loading what would change…',
+  gone: 'The change is no longer waiting.',
+  error: '',
+};
+
+const counted = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
+function differencePeerHTML(git, peer) {
+  const changes = git.imageChanges
+    .map((c) => `<li>${escapeHtml(imageChangeText(c))}</li>`)
+    .join('');
+  const url = httpURL(peer.url);
+  const link = url
+    ? btnHTML('Open ' + peer.host + ' UI', {
+        href: url,
+        icon: LINK_ICON,
+        attrs: ' target="_blank" rel="noopener" data-testid="diff-peer-link"',
+      })
+    : '';
+  return (
+    (changes ? `<ul class="df-images">${changes}</ul>` : '') +
+    `<p class="df-note">To read the files, open ${escapeHtml(peer.host)}.</p>${link}`
+  );
+}
+
+function differenceGitHTML(git, state, opts) {
+  let title = 'In Git, not running yet';
+  if (state === 'ready' && git.count) title += ' · ' + counted(git.count, 'file');
+  let body;
+  if (state !== 'ready') {
+    body = `<div class="df-state" data-testid="diff-state" data-state="${escapeAttr(state)}">${DIFF_STATE_WORDS[state]}</div>`;
+  } else if (opts.peer) {
+    body = differencePeerHTML(git, opts.peer);
+  } else {
+    const panel = git.count
+      ? `<div class="diff-panel" data-testid="diff-panel">${diffPanelHTML(git.diffs, git.commits, { fileChanges: git.files }, opts.repoBase || '')}</div>`
+      : '';
+    const base = git.base
+      ? `<p class="df-note">Compared with ${escapeHtml(shortSHA(git.base))}, the version skipper deployed last.</p>`
+      : '';
+    body = panel + base;
+  }
+  return `<section class="df-part" data-testid="diff-git"><h3 class="eyebrow">${title}</h3>${body}</section>`;
+}
+
+// One line in the look of a diff; mark '' is a context line.
+function differenceLineHTML(mark, text) {
+  if (!text) return '';
+  const cls = classifyDiffLine(mark + text);
+  const shown = mark ? mark + ' ' + text : '  ' + text;
+  return `<span class="diff-line${cls ? ' ' + cls : ''}">${escapeHtml(shown)}</span>`;
+}
+
+function differenceItemHTML(item) {
+  return (
+    '<div class="df-item">' +
+    `<div class="df-item-head"><span class="df-svc">${escapeHtml(item.service)}</span>` +
+    `<span class="badge" data-tone="accent">${escapeHtml(item.word)}</span></div>` +
+    '<div class="df-lines">' +
+    differenceLineHTML('', item.context) +
+    differenceLineHTML('-', item.minus) +
+    differenceLineHTML('+', item.plus) +
+    `</div><p class="df-note">${escapeHtml(item.note)}</p></div>`
+  );
+}
+
+function differenceRunningHTML(running) {
+  const since = running.since ? ' · first seen ' + escapeHtml(running.since) : '';
+  return (
+    '<section class="df-part" data-testid="diff-running">' +
+    `<h3 class="eyebrow">Running, not in Git · ${counted(running.items.length, 'difference')}${since}</h3>` +
+    running.items.map(differenceItemHTML).join('') +
+    '</section>'
+  );
+}
+
+// model is differenceModel's; state is loading, gone, error or ready; opts: repoBase, peer ({host, url} of another host).
+function differenceHTML(model, state, opts) {
+  if (!model.sentence) return '';
+  return (
+    `<p class="df-sentence" data-testid="diff-sentence"><b>${escapeHtml(model.lead)}</b> ${escapeHtml(model.sentence)}</p>` +
+    (model.git ? differenceGitHTML(model.git, state, opts || {}) : '') +
+    (model.running ? differenceRunningHTML(model.running) : '')
   );
 }
 
@@ -2342,6 +2434,7 @@ if (typeof module !== 'undefined' && module.exports) {
     commitLinkHTML,
     versionChipHTML,
     gitRunningFactHTML,
+    differenceHTML,
     imageDeltaChipsHTML,
     changeChipsHTML,
     changeCellHTML,

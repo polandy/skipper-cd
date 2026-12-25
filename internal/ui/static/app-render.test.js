@@ -2442,9 +2442,9 @@ describe('stackVerdictHTML', () => {
     assert.deepEqual(headings(partial), ['What happened', 'What it costs']);
   });
 
-  test('a difference offers no button in this view', () => {
+  test('a difference offers the button that opens it', () => {
     const entry = { ...base, deviation: { items: [{ service: 'app', kind: 'image' }] } };
-    assert.deepEqual(buttons(render(entry)), []);
+    assert.deepEqual(buttons(render(entry)), ['See the difference']);
   });
 
   test('a peer stack shows no button', () => {
@@ -4003,7 +4003,12 @@ describe('differenceHTML', () => {
     const two = {
       since: '',
       items: [
-        { ...running.items[0], minus: 'no container exists', plus: '', context: 'skipper deployed x' },
+        {
+          ...running.items[0],
+          minus: 'no container exists',
+          plus: '',
+          context: 'skipper deployed x',
+        },
         running.items[0],
       ],
     };
@@ -4052,6 +4057,9 @@ test('the diff story has its button, but not on a peer', () => {
     state: { word: 'healthy', tone: 'ok' },
     story: { sentence: 's', cost: '', todo: '', action: 'diff' },
   };
-  assert.match(r.stackVerdictHTML(m), /data-testid="verdict-diff"[^>]*><span class="btn-lbl">See the difference</);
+  assert.match(
+    r.stackVerdictHTML(m),
+    /data-testid="verdict-diff"[^>]*><span class="btn-lbl">See the difference</,
+  );
   assert.ok(!r.stackVerdictHTML({ ...m, peer: true }).includes('verdict-diff'));
 });

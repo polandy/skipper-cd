@@ -2731,6 +2731,29 @@ peer cases take their own. Behaviour-only (no snapshot).
   logs** leaves it open.
 - **UBC27 — Focus.** A health change that rewrites the verdict keeps the focus
   on **Open the logs**.
+- **UBC28 — Git is ahead.** With a pending change on the roster entry and a
+  mocked `pending` answer, **See the difference** opens the view: the sentence
+  starts `Git is ahead.`, the two files and the compared commit show, the env
+  file shows a key only, nothing passes the viewport at 360×800, 390×844 and
+  1194×834, and **Close** closes it.
+- **UBC29 — Running is off.** With a deviation, the verdict's button opens the
+  view: `Running is off.`, the deployed and the running image, no In Git part.
+- **UBC30 — Both.** Both parts show under `Both.`, with the same no-overflow
+  check.
+- **UBC31 — Escape.** It closes the view and the focus is back on the verdict's
+  **See the difference**.
+- **UBC32 — One box.** Git and running has the same box for `same`, `waiting`
+  and `different`, at 412×915 and 1280×900.
+- **UBC33 — A peer.** The view lists the image change and names the peer; the
+  recorded requests hold no `/pending`.
+- **UBC34 — Load states.** A failing answer shows the load error, **Try again**
+  loads the diff, **×** returns the focus to the button, and a 404 reads
+  `The change is no longer waiting.`
+- **UBC35 — The link.** `#stacks/web?diff=1` opens the view; closing it drops
+  `diff=1` from the hash.
+
+The cases from UBC28 lay `pending_change` and `deviation` over the roster entry
+in the page (the fixture's `rosterPatch`).
 
 ### 4.64 UI — Maske BK: the Now view
 
@@ -3656,6 +3679,14 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC25** | the open panel follows the upcoming list of a running deploy | `ubc-stack-detail.spec.ts` |
 | **UBC26** | Open the logs keeps a log open that the head already opened | `ubc-stack-detail.spec.ts` |
 | **UBC27** | the focus stays on the verdict’s button when the panel is rebuilt | `ubc-stack-detail.spec.ts` |
+| **UBC28** | See the difference opens the view and its first words are Git is ahead. | `ubc-stack-detail.spec.ts` |
+| **UBC29** | a stack changed on the host says Running is off. and lists both images | `ubc-stack-detail.spec.ts` |
+| **UBC30** | both cases show both parts | `ubc-stack-detail.spec.ts` |
+| **UBC31** | Escape closes the view and the focus is back on See the difference | `ubc-stack-detail.spec.ts` |
+| **UBC32** | the fact Git and running has the same box in the states same, waiting and different | `ubc-stack-detail.spec.ts` |
+| **UBC33** | a peer’s stack lists the image change and fetches nothing | `ubc-stack-detail.spec.ts` |
+| **UBC34** | a failed load offers Try again, and a change that is gone says so | `ubc-stack-detail.spec.ts` |
+| **UBC35** | the link of an open view opens it again and drops diff=1 on close | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

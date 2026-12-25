@@ -156,21 +156,29 @@ function stackDeepLink(link) {
   let h = '#' + DETAIL_VIEW.stacks + '/';
   if (link.host) h += encodeURIComponent(link.host) + '/';
   h += encodeURIComponent(link.stack);
-  if (link.tab) h += '?tab=' + encodeURIComponent(link.tab);
-  return h;
+  const query = [];
+  if (link.tab) query.push('tab=' + encodeURIComponent(link.tab));
+  if (link.diff) query.push('diff=1');
+  return query.length ? h + '?' + query.join('&') : h;
 }
 
 function parseStackDeepLink(hash) {
-  const m = /^#stacks\/([^/?]+)(?:\/([^/?]+))?(?:\?tab=([^&]+))?$/.exec(hash || '');
+  const full = hash || '';
+  // `diff=1` is the open difference view; it is always the last parameter.
+  const diff = /[?&]diff=1$/.test(full);
+  const rest = diff ? full.slice(0, -'?diff=1'.length) : full;
+  const m = /^#stacks\/([^/?]+)(?:\/([^/?]+))?(?:\?tab=([^&]+))?$/.exec(rest);
   if (!m) return null;
   try {
     const a = decodeURIComponent(m[1]);
     const b = m[2] === undefined ? '' : decodeURIComponent(m[2]);
-    return {
+    const link = {
       host: b ? a : '',
       stack: b || a,
       tab: m[3] ? decodeURIComponent(m[3]) : '',
     };
+    if (diff) link.diff = true;
+    return link;
   } catch {
     return null; // a malformed %-escape
   }
@@ -443,6 +451,28 @@ function deployPoints(entry) {
 
 const NO_UNDO_POINT = 'It cannot be undone from here. To go back, revert the commit in Git.';
 
+function hostChangePoints(entry) {
+  return hasDeviation(entry) ? ['It also replaces what was changed on the host.'] : [];
+}
+
+// `nginx:1.27` → `1.27`; full refs when the tags alone would not tell the two apart.
+function imageChangeText(change) {
+  let from = shortImageTag(change.old);
+  let to = shortImageTag(change.new);
+  if (from === to) [from, to] = [change.old, change.new];
+  return change.service + ' ' + (from || 'none') + ' → ' + (to || 'none');
+}
+
+function waitingChangeLead(entry) {
+  const change = entry && entry.pending_change;
+  const parts = [];
+  const { commit, image_changes: images = [] } = change || {};
+  if (commit) parts.push('commit ' + shortSHA(commit));
+  if (images.length) parts.push(imageChangeText(images[0]));
+  const named = parts.length ? ' (' + parts.join(', ') + ')' : '';
+  return 'Its waiting change' + named + ' deploys at once.';
+}
+
 // The question asked before a retry; host is '' on a single-host instance.
 function retryConfirm(entry, host) {
   const stack = entry.name;
@@ -451,7 +481,7 @@ function retryConfirm(entry, host) {
   return {
     title: 'Retry ' + stack + ' once?',
     lead: 'skipper deploys ' + what + onHost(host) + ' again, exactly as it is in Git.',
-    points: [...deployPoints(entry), NO_UNDO_POINT],
+    points: [...deployPoints(entry), ...hostChangePoints(entry), NO_UNDO_POINT],
     okLabel: 'Retry once',
   };
 }
@@ -460,8 +490,8 @@ function retryConfirm(entry, host) {
 function resumeStackConfirm(entry, pending) {
   return {
     title: 'Resume ' + pending.stack + '?',
-    lead: 'Its waiting change deploys at once.',
-    points: [...(entry ? deployPoints(entry) : []), NO_UNDO_POINT],
+    lead: waitingChangeLead(entry),
+    points: [...(entry ? [...deployPoints(entry), ...hostChangePoints(entry)] : []), NO_UNDO_POINT],
     okLabel: 'Resume and deploy',
   };
 }
@@ -3235,6 +3265,105 @@ function gitRunningFact(c, state) {
   };
 }
 
+const WAITS_FOR_STACK = 'It deploys by itself once the stack it waits for has succeeded.';
+// What happens to a waiting change next, by `pending_change.kind`.
+const PENDING_NEXT = Object.freeze({
+  paused: 'It deploys when you resume.',
+  blocked: WAITS_FOR_STACK,
+  waiting: WAITS_FOR_STACK,
+  held: 'It failed and is held: Retry once applies exactly this again; a fix or a revert in Git replaces it.',
+  retrying: 'The last try failed before any container was touched; skipper tries again by itself.',
+});
+
+function differenceSentence(entry, host) {
+  const change = entry.pending_change;
+  const next =
+    change && Object.prototype.hasOwnProperty.call(PENDING_NEXT, change.kind)
+      ? ' ' + PENDING_NEXT[change.kind]
+      : '';
+  if (change && hasDeviation(entry)) {
+    return {
+      lead: 'Both.',
+      sentence:
+        'Git is ahead by one change that is not applied yet, and the running containers were changed on the host.' +
+        next +
+        ' Applying the change also puts back what was changed on the host.',
+    };
+  }
+  if (change) {
+    return { lead: 'Git is ahead.', sentence: 'This change is in Git but not applied yet.' + next };
+  }
+  if (!hasDeviation(entry)) return { sentence: '' };
+  const count = deviationServices(entry);
+  return {
+    lead: 'Running is off.',
+    sentence:
+      'Git and the last deploy agree, but ' +
+      (count === 1 ? '1 service was' : count + ' services were') +
+      ' changed on ' +
+      (host || 'the host') +
+      '. skipper corrects nothing by itself; the next deploy of this stack puts the deployed version back. To keep the change, put it into Git.',
+  };
+}
+
+function differenceGit(change, detail) {
+  if (!detail) return { commit: change.commit || '', imageChanges: change.image_changes || [] };
+  const files = detail.file_changes || [];
+  const diffs = Object.assign({}, detail.diffs);
+  // A changed file without a diff (binary, say) is still listed.
+  files.forEach((f) => (diffs[f.file] = diffs[f.file] || ''));
+  return {
+    count: Object.keys(diffs).length,
+    files: files,
+    diffs: diffs,
+    commits: detail.commits || null,
+    base: detail.base || '',
+    commit: detail.commit || change.commit || '',
+    imageChanges: detail.image_changes || [],
+  };
+}
+
+// The two lines of a deviation's small diff; `context` is an unmarked line above them.
+function deviationLines(item) {
+  const was = 'skipper deployed ' + item.deployed;
+  const is = 'runs ' + item.running;
+  switch (item.kind) {
+    case 'extra':
+      return { minus: '', plus: is, context: '' };
+    case 'missing':
+      return { minus: 'no container exists', plus: '', context: was };
+    case 'settings':
+      return { minus: 'the settings skipper deployed', plus: 'other settings', context: '' };
+    default:
+      return { minus: was, plus: is, context: '' };
+  }
+}
+
+const STAYS_NOTE = 'Stays until this container is recreated.';
+const PUT_BACK_NOTE = 'The next deploy of this stack puts it back.';
+
+function differenceRunning(deviation, fmt, nowMs) {
+  return {
+    since: deviation.since ? fmt.ago(Date.parse(deviation.since), nowMs) : '',
+    items: deviation.items.map(function (item) {
+      return {
+        service: item.service,
+        word: DEVIATION_WORDS[item.kind] || item.kind,
+        ...deviationLines(item),
+        note: item.stays ? STAYS_NOTE : PUT_BACK_NOTE,
+      };
+    }),
+  };
+}
+
+// The difference view: detail is the pending endpoint's answer or null; ctx is {host, self, fmt, nowMs}.
+function differenceModel(entry, detail, ctx) {
+  return Object.assign(differenceSentence(entry, ctx.host), {
+    git: entry.pending_change ? differenceGit(entry.pending_change, detail) : null,
+    running: hasDeviation(entry) ? differenceRunning(entry.deviation, ctx.fmt, ctx.nowMs) : null,
+  });
+}
+
 // The groups of the Updates view, in the order shown; see docs/dev/ui-design-concept.md "Updates".
 const UPDATE_GROUPS = Object.freeze([
   { key: 'small', title: 'Small updates', note: '' },
@@ -3797,6 +3926,8 @@ if (typeof module !== 'undefined' && module.exports) {
     deviationServices,
     DEVIATION_WORDS,
     gitRunningFact,
+    differenceModel,
+    imageChangeText,
     rosterAttentionRank,
     rosterOrdered,
     rosterMatchesQuery,

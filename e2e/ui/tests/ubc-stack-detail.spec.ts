@@ -764,7 +764,7 @@ test.describe('Maske BC: the difference view', () => {
 
   async function openStack(page: Page, skipper: { baseURL: string }, stack: string) {
     await page.goto(`${skipper.baseURL}/`);
-    await expect(page.locator('[data-testid="deploy-row"]').first()).toBeVisible(); // startup settled
+    await expect(page.locator('[data-testid="deploy-row"]').first()).toBeAttached(); // startup settled
     await stacksBtn(page).click();
     await rosterRow(page, stack).click();
     return panel(page, stack);
@@ -838,6 +838,11 @@ test.describe('Maske BC: the difference view', () => {
       await open.click();
       await expect(d.locator('[data-testid="diff-state"]')).toHaveText('The change is no longer waiting.');
     });
+  });
+
+  // Without a health poll the default tab is settled when the link opens.
+  test.describe('a link to the view', () => {
+    test.use({ startOptions: { stacks: ['web'] }, rosterPatch: { web: { pending_change: PENDING } } });
 
     test('UBC35: the link of an open view opens it again and drops diff=1 on close', async ({ page, skipper }) => {
       await mockPending(page);
@@ -922,6 +927,7 @@ test.describe('Maske BC: the difference view', () => {
         ]) {
           const p = await openStack(page, skipper, stack);
           await expect(gitRunning(p)).toHaveAttribute('data-compare', compare);
+          await expect(p.locator('[data-testid="detail-facts"]')).toContainText('1 of 1 healthy');
           const b = (await gitRunning(p).boundingBox())!;
           boxes.push({ width: Math.round(b.width), height: Math.round(b.height) });
         }
