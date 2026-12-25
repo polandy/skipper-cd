@@ -957,9 +957,9 @@
 
   /* Touch targets (T2.9): a transparent ::after enlarges the tap area into surrounding gaps (≥24px, WCAG 2.5.8 AA); a full 44px would overlap neighbours in this dense cluster. */
   .btn[data-size="sm"], .clog-btn, .link-btn,
-  .health-pill, .hooks-badge, .files-pill, .commits-pill { position: relative; }
+  .health-pill, .files-pill, .commits-pill { position: relative; }
   .btn[data-size="sm"]::after, .clog-btn::after, .link-btn::after,
-  .health-pill::after, .hooks-badge::after, .files-pill::after,
+  .health-pill::after, .files-pill::after,
   .commits-pill::after {
     content: ''; position: absolute; top: 50%; left: 50%;
     transform: translate(-50%, -50%);
@@ -1021,17 +1021,6 @@
     font-family: var(--font-mono); font-size: var(--fs-xs);
   }
   .audit-panel .ap-count { color: var(--text-secondary); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; }
-  .watched-panel {
-    padding: var(--sp-4) var(--sp-5) var(--sp-5);
-    background: color-mix(in srgb, var(--accent) 5%, var(--bg-sunken));
-    border-right: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    border-radius: var(--r-md);
-    box-shadow: inset 3px 0 0 var(--accent);
-    animation: expand var(--dur-slow) ease-out;
-  }
-  .watched-panel .wp-head { padding: 0 0 var(--sp-4); font-family: var(--font-mono); font-size: var(--fs-xs); }
-  .watched-panel .wp-label { color: var(--text-secondary); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; }
   .watched-panel .wp-lead { color: var(--text-secondary); font-size: var(--fs-sm); padding-bottom: var(--sp-4); }
   .watched-panel .wp-files { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
   .watched-panel .wp-file {
@@ -1367,7 +1356,7 @@
   }
 
   /* A detail panel has edges only at the 3px status bar and the list's hairline; its container rounds the card, so no panel has its own radius. */
-  .health-panel, .audit-panel, .watched-panel {
+  .health-panel, .audit-panel {
     border-radius: 0;
     border-top: none;
     border-left: none;
@@ -2438,8 +2427,7 @@
     .find-box { padding: calc(var(--sp-6) + var(--safe-top)) calc(var(--sp-6) + var(--safe-right)) calc(var(--sp-6) + var(--safe-bottom)) calc(var(--sp-6) + var(--safe-left)); }
   }
 
-  .btn[data-hook-active] { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-    animation: hpulse 1.4s ease-in-out infinite; }
+  .dp-tab[data-hook-active], .dp-setup-row[data-hook-active] > dt { color: var(--accent-text); animation: hpulse 1.4s ease-in-out infinite; }
   .dp-actions .link-wrap { margin-left: 0; }
   .dp-actions .link-pop { top: 100%; width: max-content; max-width: calc(100vw - 2 * var(--sp-7)); }
   .dp-actions .link-pop p { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); color: var(--text-secondary); }
@@ -2538,11 +2526,30 @@
   .dp-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .dp-pane { padding: var(--sp-2) var(--sp-3) var(--sp-4); }
   /* Shared panel builders draw their own bound frame; in the pane they are content, not cards. The Containers head drops the stack name the panel head already shows. */
-  .dp-pane > .health-panel, .dp-pane > .audit-panel, .dp-pane > .watched-panel, .dp-pane > .hooks-panel,
-  .dp-pane > .rollout-panel, .dp-pane > .diff-panel, .dp-pane > .files-list {
+  .dp-pane > .health-panel, .dp-pane > .audit-panel, .dp-pane > .diff-panel, .dp-pane > .files-list {
     background: none; box-shadow: none; border: 0; border-radius: 0; animation: none;
   }
   .dp-pane .health-panel .hp-head-who { display: none; }
+  /* The stack's four tabs share the row, so none scrolls away and no selection moves one. */
+  .detail-panel[data-kind="stack"] .dp-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .detail-panel[data-kind="stack"] .dp-tab { justify-content: center; min-width: 0; padding-inline: var(--sp-2); }
+  .dp-setup { padding: 0 var(--sp-5); font-size: var(--fs-sm); }
+  .dp-setup dl { margin: 0; }
+  .dp-setup-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr); gap: var(--sp-2) var(--sp-5); padding: var(--sp-4) 0; border-bottom: 1px solid var(--border); }
+  .dp-setup dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .dp-setup dd .hook-phase, .dp-setup dd .rollout-phase { display: flex; margin-top: var(--sp-2); }
+  .dp-setup .hooks-cmd { white-space: pre-wrap; }
+  .dp-setup .watched-panel .wp-file { white-space: normal; }
+  .dp-setup-sw { display: flex; align-items: center; gap: var(--sp-4); }
+  .dp-setup .sw { padding: 0; }
+  .dp-setup .sw::before { content: ''; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+  .dp-setup-note, .dp-setup-foot { color: var(--text-muted); margin-top: var(--sp-2); }
+  @media (max-width: 700px) { .dp-setup-row { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 400px) {
+    .detail-panel[data-kind="stack"] .dp-tabs { margin-inline: var(--sp-1); gap: 0; }
+    .detail-panel[data-kind="stack"] .dp-tab { font-size: var(--fs-xs); gap: var(--sp-1); padding-inline: 0; }
+    .detail-panel[data-kind="stack"] .dp-tab .dp-n { padding-inline: var(--sp-1); }
+  }
   .dp-pane > .heal-drift-list, .dp-pane > .diff-commit-list, .dp-pane > .notice { margin: var(--sp-4) var(--sp-5); }
   .dp-pane > .diff-loading { padding: var(--sp-4) var(--sp-5); }
   .df-stat { display: inline-flex; gap: var(--sp-3); font-family: var(--font-mono); font-size: var(--fs-xs); }
@@ -2869,21 +2876,6 @@
   .link-pop a svg { width: 11px; height: 11px; flex: none; color: var(--text-muted); }
   .link-pop a:hover svg { color: var(--accent-text); }
 
-  .hooks-badge {
-    appearance: none; display: inline-flex; align-items: center; gap: var(--sp-1);
-    margin-left: var(--sp-1); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); flex: none; cursor: pointer;
-    border-radius: var(--r-pill); font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
-    line-height: var(--lh-tight); color: var(--accent-text);
-    border: 0;
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-    transition: background var(--dur-base);
-  }
-  .hooks-badge:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
-  .hooks-badge svg { width: 11px; height: 11px; }
-  .hooks-badge[data-hook-active] { background: color-mix(in srgb, var(--accent) 22%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-  .hooks-badge[data-hook-active] { animation: hpulse 1.4s ease-in-out infinite; }
-
   /* Running-hook phase sub-label: :has() stacks the cell only when a phase is present, so idle rows keep their layout. */
   .status-cell:has(.hook-phase, .rollout-phase),
   .roster-status:has(.hook-phase, .rollout-phase) { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
@@ -2918,21 +2910,6 @@
   .hook-phase .clog-btn { width: 17px; height: 15px; }
   .hook-phase .clog-btn svg { width: 10px; height: 10px; }
 
-  /* Bound hooks panel (variant A); the rollout panel reuses the frame for its services. */
-  .hooks-panel, .rollout-panel {
-    margin: -2px var(--sp-2) var(--sp-4); background: var(--bg-sunken);
-    border: 1px solid var(--border); border-radius: 0 0 var(--r-md) var(--r-md);
-    box-shadow: inset 3px 0 0 var(--accent); overflow: hidden;
-  }
-  .hooks-panel .hooks-head, .rollout-panel .hooks-head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-6);
-    border-bottom: 1px solid var(--border); }
-  .hooks-panel .hk-stack, .rollout-panel .hk-stack { font-weight: 600; font-size: var(--fs-sm); }
-  .hooks-group { padding: var(--sp-4) var(--sp-6); }
-  .hooks-group + .hooks-group { border-top: 1px solid var(--border); }
-  .hooks-group .hk-title { display: flex; align-items: center; gap: var(--sp-4); margin: 0 0 var(--sp-3);
-    font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: var(--track-eyebrow);
-    text-transform: uppercase; color: var(--accent-text); }
-  .hooks-group .hk-num { color: var(--text-muted); font-weight: 500; }
   .hooks-cmd { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-primary);
     background: color-mix(in srgb, var(--overlay2) 7%, transparent); border: 1px solid var(--border);
     border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); overflow-x: auto; white-space: pre; }
@@ -3040,13 +3017,12 @@
     .diff-panel,
     .files-list,
     .audit-panel,
-    .watched-panel,
     .notice,
     .sk-spin,
     .sk-bar,
     .btn[aria-busy="true"]::before,
-    .btn[data-hook-active],
-    .hooks-badge[data-hook-active],
+    .dp-tab[data-hook-active],
+    .dp-setup-row[data-hook-active] > dt,
     .hook-phase .hk-dot,
     .rollout-phase .hk-dot,
     .clog-live .clog-dot { animation: none; }

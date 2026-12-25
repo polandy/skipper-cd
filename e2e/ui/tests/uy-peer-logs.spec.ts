@@ -62,8 +62,8 @@ test('UY1: a peer container log button streams the peer log through the proxy', 
   await expect(body).toContainText('web ready');
 });
 
-// UY2 — the peer log button toggles closed on a second click, like a local one.
-test('UY2: clicking the peer container log button again closes the panel', async ({ page, skipper }) => {
+// UY2 — leaving the Logs tab closes a peer's log, like a local one.
+test('UY2: leaving the Logs tab closes the peer log', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);
 
   await openPeerContainers(page, 'gitea');
@@ -74,7 +74,7 @@ test('UY2: clicking the peer container log button again closes the panel', async
 
   await btn.click();
   await expect(page.locator('[data-testid="clog-panel"]')).toBeVisible();
-  await btn.click();
+  await page.locator('[data-testid="stacks-view"] [data-testid="detail-tab"][data-tab="containers"]').click();
   await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(0);
 });
 
@@ -101,5 +101,4 @@ test('UY3: the peer log panel survives the peers poll rebuilding its row', async
 
   await expect(rebuilt.locator('[data-testid="clog-panel"]')).toBeVisible();
   await expect(rebuilt.locator('[data-testid="clog-body"]')).toContainText('web ready');
-  await expect(rebuilt.locator('[data-testid="clog-btn"].on')).toHaveCount(1);
 });

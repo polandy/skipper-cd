@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 test.use({ seedParkedOpen: true });
 
 // Maske AJ: the roster's change-detection panel. See docs/dev/e2e-tests.md §4.37.
-// The Triggers tab answers "why did nothing happen": which inputs are watched and the commit nothing changed since.
+// The Setup tab answers "why did nothing happen": which inputs are watched and the commit nothing changed since.
 // Behaviour-only; lead-line phrasing is covered by the app-helpers unit layer (`watchedSummary`).
 
 const stacksBtn = (page: Page) =>
@@ -25,7 +25,7 @@ test.use({
   },
 });
 
-// UAJ1 — a deployed stack names its watched inputs and the commit unchanged since, on the Triggers tab (a clean stack has no Containers tab).
+// UAJ1 — a deployed stack names its watched inputs and the commit unchanged since, on the Setup tab (a clean stack reports no containers).
 test('UAJ1: a deployed stack shows what is watched and since which commit', async ({
   page,
   skipper,
@@ -35,7 +35,7 @@ test('UAJ1: a deployed stack shows what is watched and since which commit', asyn
 
   await row(page, 'api').click();
   const panel = page.locator('[data-testid="detail-panel"][data-stack="api"]');
-  await expect(panel).toHaveAttribute('data-tab', 'triggers');
+  await expect(panel).toHaveAttribute('data-tab', 'setup');
   await expect(panel.locator('[data-testid="watched-panel"]')).toHaveCount(1);
   await expect(watched(page)).toHaveAttribute('data-watched-for', 'api');
   await expect(page.locator('[data-testid="audit-panel"]')).toHaveCount(0);

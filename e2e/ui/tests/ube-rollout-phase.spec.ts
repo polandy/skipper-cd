@@ -70,9 +70,16 @@ test.describe("UBE1: rolling sub-label while a service is cut over", () => {
     const rostered = phase(page, '[data-testid="roster-row"]');
     await expect(rostered).toHaveText("rolling app");
 
+    // The open stack's Setup row carries it too.
+    await page.locator('[data-testid="roster-row"][data-stack="web"]').click();
+    await page.locator('[data-testid="detail-tab"][data-tab="setup"]').click();
+    const setupPhase = page.locator('[data-testid="setup-row"][data-row="rollout"] [data-testid="rollout-phase"]');
+    await expect(setupPhase).toHaveText("rolling app");
+
     // The canary turns healthy: the cutover drains `old` and the label goes.
     writeFileSync(heldTable, OLD + canary("healthy"));
     await expect(rostered).toHaveCount(0);
+    await expect(setupPhase).toHaveCount(0);
     await page.locator('[data-testid="view-toggle"] button[data-view="deploys"]').click();
     await expect(
       page.locator('[data-testid="deploy-row"][data-stack="web"][data-status="success"]'),

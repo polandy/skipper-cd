@@ -189,7 +189,7 @@ The core feature above is backend-only and shipped in #139. A follow-up
 increment makes hooks **visible** in the web UI — a stack owner should see, at a
 glance, that a stack has hooks and, while a deploy runs, that a hook is
 executing, with its output reachable. Design goal: maximum reuse of existing
-surfaces (the health-pill badge pattern, the per-row bound panels, and the
+surfaces (the stack page's tabs and the
 container-logs panel component), no new page and minimal new machinery.
 Read-only throughout — hooks are config-driven, never triggered from the UI.
 Full surface + `data-testid`s live in `internal/ui/UI_SPEC.md` (§ Deploy hooks);
@@ -199,28 +199,18 @@ on a clickable Artifact mockup and then the live `make ui-preview`.
 Three things surface, mapping to the request "show when a hook is defined and
 when it is running, ideally with the log":
 
-1. **Defined — a hooks badge.** A stack that declares any hook carries a small
-   **fishing-hook glyph** on its stack cell — on the newest deploy row (Deploys
-   view) and the roster row (Stacks view), beside the icon / health pill /
-   container-logs icon. The glyph is deliberately distinct from the container-logs
-   icon so the two never read as the same thing. It shows the split
-   `pre+post` count (e.g. `2+1`), not the sum, so the shape of the hooks is
-   visible at a glance. Its tooltip is two lines (`pre-deploy hook: N` /
-   `post-deploy hook: N`); on touch it flashes the shared **tap-tip bubble**
-   (the UI is glyph-only, so touch has no native tooltip).
-   Clicking it opens a bound per-row panel (variant A, neutral accent bar, joining
-   the health/diff/audit one-panel-per-row exclusivity) listing the configured
-   `pre_deploy` then `post_deploy` command lines verbatim. **Source (decided): the
-   full commands ride inline on the `stacks` snapshot's roster entry** — `hooks:
-   {pre_deploy: [...], post_deploy: [...]}`, omitted when none — so both the badge
-   and the panel need no fetch and no endpoint. Hook command lines are tiny and
+1. **Defined — on the Setup tab.** The stack page's Setup tab lists the
+   configured `pre_deploy` and `post_deploy` command lines verbatim. **Source
+   (decided): the full commands ride inline on the `stacks` snapshot's roster
+   entry** — `hooks: {pre_deploy: [...], post_deploy: [...]}`, omitted when none
+   — so the tab needs no fetch and no endpoint. Hook command lines are tiny and
    static (unlike logs/audit, which are lazy-fetched because they are
    large/unbounded).
 
 2. **Running — a live phase, in both views.** While a deploy executes a hook, the
    stack's row shows it **in the Deploys view and the Stacks roster identically**:
    the `deploying` badge gains a phase sub-label (`pre_deploy hook 1/2`,
-   `post_deploy hook`), the hooks badge on that row pulses "active", and the phase
+   `post_deploy hook`), an open stack's Setup tab pulses, and the phase
    carries the logs icon (below). Backend: a new lightweight per-stack
    `hookrun` SSE snapshot `{stack, phase: "pre_deploy"|"post_deploy", index,
    total}`, published by `runHooks` as each hook starts and cleared to the zero

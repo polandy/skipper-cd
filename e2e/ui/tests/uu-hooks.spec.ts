@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/test';
+import type { Page } from '@playwright/test';
 import { openStackDetail } from '../fixtures/stack-detail';
 
 // Maske U: deploy hooks in the UI (ADR-0038). See docs/dev/e2e-tests.md §4.22.
@@ -24,36 +25,26 @@ const WEB_HELD = `stacks:
         - 'while [ ! -f "$SKIPPER_E2E_HOOK_HOLD" ]; do sleep 0.05; done'
 `;
 
-// UU1 — a stack with hooks shows the badge (pre+post count) and a panel of its commands; a stack without hooks has none.
-test.describe('UU1: hooks badge + panel', () => {
+// UU1 — Setup lists a stack's hook commands; a stack without hooks says nothing runs.
+test.describe('UU1: hooks in Setup', () => {
   test.use({ startOptions: { stacks: ['web', 'api'], discovery: { repoConfig: WEB_HOOKS } } });
 
-  test('badge shows pre+post and opens a panel of the commands', async ({ page, skipper }) => {
+  test('Setup lists the commands of each phase', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
 
-    await openStackDetail(page, 'api');
+    await openStackDetail(page, 'api', 'setup');
     const detail = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"]');
     await expect(detail).toHaveAttribute('data-stack', 'api');
-    await expect(detail.locator('[data-testid="detail-close"]')).toBeVisible();
-    await expect(detail.locator('[data-testid="hooks-badge"]')).toHaveCount(0);
+    await expect(detail.locator('[data-row="pre_deploy"] dd')).toHaveText('Nothing runs before a deploy.');
 
     await page.locator('[data-testid="roster-row"][data-stack="web"] .roster-name').click();
     await expect(detail).toHaveAttribute('data-stack', 'web');
-    const badge = detail.locator('[data-testid="hooks-badge"]');
-    await expect(badge).toBeVisible();
-    await expect(badge).toContainText('2+1');
-    await expect(badge).toHaveAttribute('title', /pre-deploy hooks: 2/);
-
-    await badge.click();
-    const panel = page.locator('[data-testid="hooks-panel"]');
-    await expect(panel).toBeVisible();
-    const cmds = panel.locator('[data-testid="hooks-cmd"]');
+    await detail.locator('[data-testid="detail-tab"][data-tab="setup"]').click();
+    const cmds = detail.locator('[data-testid="hooks-cmd"]');
     await expect(cmds).toHaveCount(3);
+    await expect(detail.locator('[data-row="pre_deploy"] [data-testid="hooks-cmd"]')).toHaveCount(2);
     await expect(cmds.nth(0)).toContainText('echo starting backup');
     await expect(cmds.nth(2)).toContainText('echo verifying deploy');
-
-    await badge.click();
-    await expect(panel).toHaveCount(0);
   });
 });
 
@@ -74,7 +65,7 @@ test.describe('UU2: hook output attributed in the log', () => {
   });
 });
 
-// UU3 — while a hook runs, the deploying row shows the phase and a pulsing badge; the console icon opens the hook log inline.
+// UU3 — while a hook runs, the deploying row shows the phase; its console icon opens the hook log inline.
 test.describe('UU3: running-hook phase + inline log', () => {
   test.use({
     startOptions: { stacks: ['web'], discovery: { repoConfig: WEB_HELD }, readiness: 'listening' },
@@ -87,7 +78,6 @@ test.describe('UU3: running-hook phase + inline log', () => {
     const phase = row.locator('[data-testid="hook-phase"]');
     await expect(phase).toBeVisible();
     await expect(phase).toContainText('pre_deploy hook');
-    await expect(row.locator('[data-testid="hooks-badge"]')).toHaveCount(0);
 
     await phase.locator('[data-testid="clog-btn"]').click();
     const panel = page.locator('[data-testid="clog-panel"]');
@@ -111,16 +101,22 @@ test.describe('UU4: running phase in the Stacks roster', () => {
 
     const rrow = page.locator('[data-testid="roster-row"][data-stack="web"]');
     await expect(rrow.locator('[data-testid="hook-phase"]')).toContainText('pre_deploy hook');
-    await expect(rrow.locator('[data-testid="hooks-badge"]')).toHaveCount(0);
     await rrow.click();
     const panel = page.locator('[data-testid="detail-panel"][data-stack="web"]');
-    await expect(panel.locator('[data-testid="hooks-badge"]')).toHaveAttribute('data-hook-active', '1');
+    const setup = panel.locator('[data-testid="detail-tab"][data-tab="setup"]');
+    await expect(setup).toHaveAttribute('data-hook-active', '1');
+    await setup.click();
+    const running = panel.locator('[data-row="pre_deploy"]');
+    await expect(running).toHaveAttribute('data-hook-active', '1');
+    await expect(running.locator('[data-testid="hook-phase"]')).toContainText('pre_deploy hook');
+    await running.locator('[data-testid="hook-phase"] [data-testid="clog-btn"]').click();
+    await expect(page.locator('[data-testid="clog-body"]')).toContainText('starting backup');
 
     skipper.releaseHook();
   });
 });
 
-// web declares hooks and a rollout, so its head carries both pseudo-tab actions.
+// web declares hooks and a rollout.
 const WEB_HOOKS_AND_ROLLOUT = `stacks:
   web:
     hooks:
@@ -141,8 +137,8 @@ const ROLLOUT_COMPOSE = `services:
       test: ["CMD", "true"]
 `;
 
-// UU5 — the Hooks and Rollout head actions switch panes; a second click returns to the tab left before, and ?tab=rollout opens the rollout pane.
-test.describe('UU5: hooks and rollout pseudo-tabs', () => {
+// UU5 — Setup names the services a rollout cuts over.
+test.describe('UU5: rollout in Setup', () => {
   test.use({
     startOptions: {
       stacks: ['web'],
@@ -151,42 +147,81 @@ test.describe('UU5: hooks and rollout pseudo-tabs', () => {
     },
   });
 
-  test('the head actions switch panes and the deep link opens Rollout', async ({ page, skipper }) => {
-    const root = `${skipper.baseURL}/`;
-    await page.goto(root);
-    await openStackDetail(page, 'web', 'triggers');
-    const detail = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"]');
-    const hooks = detail.locator('[data-testid="hooks-badge"]');
-    const rollout = detail.locator('[data-testid="rollout-badge"]');
-    const hooksPanel = detail.locator('[data-testid="hooks-panel"]');
-    const rolloutPanel = detail.locator('[data-testid="rollout-panel"]');
-    await expect(detail).toHaveAttribute('data-tab', 'triggers');
+  test('Setup names the rolled services', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, 'web', 'setup');
+    const row = page.locator('[data-testid="stacks-view"] [data-testid="detail-panel"] [data-row="rollout"]');
+    await expect(row.locator('dd')).toHaveText('On for app');
+    await expect(row.locator('[data-testid="rollout-service"]')).toHaveText(['app']);
+  });
+});
 
-    await hooks.click();
-    await expect(hooksPanel).toBeVisible();
-    await expect(hooks).toHaveAttribute('aria-pressed', 'true');
-    await expect(rollout).toHaveAttribute('aria-pressed', 'false');
+// UU6 — a hook log opened from Setup shares the one log panel with the Logs tab and belongs to its detail panel.
+test.describe('UU6: the hook log opened from Setup', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web', 'api'],
+      discovery: { repoConfig: WEB_HELD },
+      readiness: 'listening',
+      healthPoll: 1,
+      initialHealth: { web: [{ Service: 'app', Image: 'nginx:1.27', State: 'running', Health: 'healthy' }] },
+    },
+  });
 
-    await rollout.click();
-    await expect(rolloutPanel).toBeVisible();
-    await expect(hooksPanel).toHaveCount(0);
-    await expect(rolloutPanel.locator('[data-testid="rollout-service"]')).toHaveText(['app']);
-    await expect(rollout).toHaveAttribute('aria-pressed', 'true');
-    await expect(hooks).toHaveAttribute('aria-pressed', 'false');
-    await expect(page).toHaveURL(`${root}#stacks/web?tab=rollout`);
+  const openHookLog = async (page: Page, baseURL: string) => {
+    await page.goto(`${baseURL}/#stacks/web?tab=setup`);
+    const detail = page.locator('[data-testid="detail-panel"][data-stack="web"]');
+    await detail.locator('[data-testid="setup-row"] [data-testid="hook-phase"] [data-testid="clog-btn"]').click();
+    await expect(page.locator('[data-testid="clog-panel"] .clog-scope')).toHaveText('· web · deploy hook');
+    return detail;
+  };
 
-    await rollout.click();
-    await expect(detail).toHaveAttribute('data-tab', 'triggers');
-    await expect(rolloutPanel).toHaveCount(0);
-    await expect(detail.locator('[data-testid="detail-tab"][data-tab="triggers"]')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+  test('the Logs tab replaces an open hook log with the container log', async ({ page, skipper }) => {
+    const detail = await openHookLog(page, skipper.baseURL);
+    const scope = page.locator('[data-testid="clog-panel"] .clog-scope');
+    const logsTab = detail.locator('[data-testid="detail-tab"][data-tab="logs"]');
 
-    await page.goto('about:blank');
-    await page.goto(`${root}#stacks/web?tab=rollout`);
-    await expect(detail).toHaveAttribute('data-tab', 'rollout');
-    await expect(rolloutPanel).toBeVisible();
-    await expect(rollout).toHaveAttribute('aria-pressed', 'true');
+    await logsTab.click();
+    await expect(scope).toHaveText('· web · all services');
+
+    // The same with the Logs tab already selected, the hook log opened from the roster row.
+    await page.locator('[data-testid="roster-row"][data-stack="web"] [data-testid="hook-phase"] [data-testid="clog-btn"]').click();
+    await expect(scope).toHaveText('· web · deploy hook');
+    await logsTab.click();
+    await expect(scope).toHaveText('· web · all services');
+
+    skipper.releaseHook();
+  });
+
+  test('closing or switching the detail closes its hook log', async ({ page, skipper }) => {
+    const detail = await openHookLog(page, skipper.baseURL);
+    await detail.locator('[data-testid="detail-close"]').click();
+    await expect(detail).toHaveCount(0);
+    await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(0);
+
+    await openHookLog(page, skipper.baseURL);
+    await page.locator('[data-testid="roster-row"][data-stack="api"]').click();
+    await expect(page.locator('[data-testid="detail-panel"][data-stack="api"]')).toBeVisible();
+    await expect(page.locator('[data-testid="clog-panel"]')).toHaveCount(0);
+
+    skipper.releaseHook();
+  });
+
+  test('a hook log stays below its panel when the run rebuilds the list', async ({ page, skipper }) => {
+    await openHookLog(page, skipper.baseURL);
+    const row = page.locator('[data-testid="roster-row"][data-stack="web"]');
+    await row.evaluate((el) => el.setAttribute('data-probe', 'before'));
+
+    skipper.releaseHook();
+
+    // The `stacks` snapshot after the run replaces every row.
+    await expect(page.locator('[data-probe="before"]')).toHaveCount(0);
+    const trailing = page.locator('[data-testid="detail-panel"][data-stack="web"] + [data-testid="clog-panel"]');
+    await expect(trailing).toBeVisible();
+
+    // Below 1200 px the column becomes a page; the log stays with its panel.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await expect(page.locator('[data-testid="detail-side"][data-detail-view="stacks"]')).toHaveAttribute('aria-modal', 'true');
+    await expect(trailing).toBeVisible();
   });
 });

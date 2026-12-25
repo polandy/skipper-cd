@@ -81,22 +81,8 @@ const DETAIL_VIEW = Object.freeze({ deploys: 'deploys', stacks: 'stacks' });
 
 const DETAIL_TAB = Object.freeze({
   deploy: 'deploy',
-  hooks: 'hooks',
-  rollout: 'rollout',
   overview: 'overview',
 });
-
-// A tab missing here is a strip tab, not a head-action pseudo-tab.
-const PSEUDO_TAB_LABEL = Object.freeze({
-  [DETAIL_TAB.hooks]: 'Hooks',
-  [DETAIL_TAB.rollout]: 'Rollout',
-});
-
-// lastTab remembers the last strip tab, so a second click on the open pseudo-tab returns to it.
-function detailTabClick(open, lastTab, clicked, pseudo) {
-  const strip = PSEUDO_TAB_LABEL[open] ? lastTab : open;
-  return { want: pseudo && open === clicked ? strip : clicked, lastTab: strip };
-}
 
 // List navigation: arrows step one row and stop at the ends, Home/End jump; -1 for any other key.
 function rowKeyIndex(key, index, count) {
@@ -162,6 +148,13 @@ function stackDeepLink(link) {
   return query.length ? h + '?' + query.join('&') : h;
 }
 
+// Links written before Setup took over these tabs still open it.
+const RETIRED_TABS = Object.freeze(['triggers', 'hooks', 'rollout']);
+
+function currentTab(tab) {
+  return RETIRED_TABS.indexOf(tab) === -1 ? tab : STACK_TAB.setup;
+}
+
 function parseStackDeepLink(hash) {
   const full = hash || '';
   // `diff=1` is the open difference view; it is always the last parameter.
@@ -175,7 +168,7 @@ function parseStackDeepLink(hash) {
     const link = {
       host: b ? a : '',
       stack: b || a,
-      tab: m[3] ? decodeURIComponent(m[3]) : '',
+      tab: m[3] ? currentTab(decodeURIComponent(m[3])) : '',
     };
     if (diff) link.diff = true;
     return link;
@@ -725,8 +718,6 @@ const ICONS = Object.freeze({
   'action-filter': '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
   'action-logs':
     '<path d="M5 6h14M5 11h14M5 16h9"/><circle cx="17" cy="16" r="1.4" fill="currentColor" stroke="none"/>',
-  'action-hook': '<path d="M15 5v7a4 4 0 0 1-8 0"/><path d="M4.5 10.5 7 13l2.5-2.5"/>',
-  'action-rollout': '<path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/>',
   'action-link':
     '<path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h6"/>',
   'action-close': '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -2826,45 +2817,119 @@ function makeSurfaceRegistry() {
 const STACK_TAB = Object.freeze({
   containers: 'containers',
   history: 'history',
-  triggers: 'triggers',
+  logs: 'logs',
+  setup: 'setup',
 });
 
 function stackDefaultTab(entry) {
-  if (entry.disabled) return STACK_TAB.triggers;
+  if (entry.disabled) return STACK_TAB.setup;
   if (entry.held) return STACK_TAB.history;
-  if (!entry.last_status) return STACK_TAB.triggers;
+  if (!entry.last_status) return STACK_TAB.setup;
   if (AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1 || entry.last_status === STATUS.HEALED) {
     return STACK_TAB.history;
   }
   return STACK_TAB.containers;
 }
 
+// Always the same four, so the strip never changes shape.
 function stackTabs(entry, health) {
   const services = (health && health.services) || [];
-  const tabs = [];
-  if (services.length) {
-    tabs.push({
+  return [
+    {
       id: STACK_TAB.containers,
       label: 'Containers',
-      count: services.length,
+      count: services.length || null,
       bad: services.some(function (s) {
         return healthClass(s) === HEALTH.UNHEALTHY;
       }),
-    });
-  }
-  tabs.push({
-    id: STACK_TAB.history,
-    label: 'History',
-    count: null,
-    bad: !!entry.held || AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1,
-  });
-  tabs.push({
-    id: STACK_TAB.triggers,
-    label: 'Triggers',
-    count: (entry.watched || []).length,
-    bad: false,
-  });
-  return tabs;
+    },
+    {
+      id: STACK_TAB.history,
+      label: 'History',
+      count: null,
+      bad: !!entry.held || AUDIT_BAD_STATUSES.indexOf(entry.last_status) !== -1,
+    },
+    { id: STACK_TAB.logs, label: 'Logs', count: null, bad: false },
+    { id: STACK_TAB.setup, label: 'Setup', count: null, bad: false },
+  ];
+}
+
+const NOT_KNOWN = 'not known';
+
+const SETUP_ROLLBACK = Object.freeze({
+  always: 'skipper puts the old version back and holds the change.',
+  never: 'The new version stays running; skipper does not roll this stack back.',
+  patch_only:
+    'skipper puts the old version back only for a patch update; otherwise the new version stays running.',
+});
+
+// autosyncOn null = not known (a peer reports none); self = a stack of this host.
+function setupAutosyncRow(entry, autosyncOn, self) {
+  const row = { id: 'autosync', label: 'Autosync', on: !!autosyncOn, switchable: false, note: '' };
+  if (entry.disabled) return { ...row, text: 'Parked in Git (disabled: true).' };
+  if (autosyncOn === null) return { ...row, text: NOT_KNOWN };
+  return {
+    ...row,
+    text: autosyncOn ? 'On: pushes deploy by themselves' : 'Paused: pushes wait',
+    switchable: self,
+    note: self ? 'A pause set here lasts until skipper restarts.' : '',
+  };
+}
+
+function setupCommandsRow(id, label, commands, none) {
+  return commands && commands.length ? { id, label, commands } : { id, label, text: none };
+}
+
+function setupRolloutRow(rollout) {
+  const row = { id: 'rollout', label: 'Rollout without downtime' };
+  const services = (rollout && rollout.services) || [];
+  return services.length
+    ? { ...row, services }
+    : { ...row, text: 'Off: containers are replaced in place.' };
+}
+
+const SETUP_NOT_SENT_PARKED = ['pre_deploy', 'post_deploy', 'rollout'];
+
+// What the Setup tab states, as data; see UI_SPEC.md "Stack detail panel".
+function setupRows(entry, autosyncOn, self) {
+  const hooks = entry.hooks || {};
+  // Only an entry with a rollback policy carries self-heal and dependencies too.
+  const known = Object.prototype.hasOwnProperty.call(SETUP_ROLLBACK, entry.rollback);
+  const waits = (entry.depends_on || []).join(', ') || 'No other stack.';
+  const heal = entry.self_heal
+    ? 'On: skipper corrects the stack when it stays unhealthy.'
+    : 'Off: skipper reports it and leaves it alone.';
+  const rows = [
+    setupAutosyncRow(entry, autosyncOn, self),
+    setupCommandsRow(
+      'pre_deploy',
+      'Before a deploy',
+      hooks.pre_deploy,
+      'Nothing runs before a deploy.',
+    ),
+    setupCommandsRow(
+      'post_deploy',
+      'After a deploy',
+      hooks.post_deploy,
+      'Nothing runs after a deploy.',
+    ),
+    {
+      id: 'rollback',
+      label: 'If a new version fails',
+      text: known ? SETUP_ROLLBACK[entry.rollback] : NOT_KNOWN,
+    },
+    { id: 'self_heal', label: 'Self-heal', text: known ? heal : NOT_KNOWN },
+    setupRolloutRow(entry.rollout),
+    { id: 'depends_on', label: 'Waits for', text: known ? waits : NOT_KNOWN },
+    { id: 'triggers', label: 'What triggers a deploy', entry },
+  ];
+  if (!entry.disabled) return rows;
+  // A parked entry carries only its name.
+  return rows.map((row) =>
+    SETUP_NOT_SENT_PARKED.includes(row.id)
+      ? { id: row.id, label: row.label, text: NOT_KNOWN }
+      : row,
+  );
 }
 
 // ADR-0062.
@@ -3896,8 +3961,6 @@ if (typeof module !== 'undefined' && module.exports) {
     STATUS,
     DETAIL_VIEW,
     DETAIL_TAB,
-    PSEUDO_TAB_LABEL,
-    detailTabClick,
     STACK_TAB,
     stackDefaultTab,
     DEPLOY_TAB,
@@ -3909,6 +3972,7 @@ if (typeof module !== 'undefined' && module.exports) {
     deployTabs,
     diffStat,
     retryRefusalText,
+    setupRows,
     stackTabs,
     tabKeyIndex,
     rowKeyIndex,

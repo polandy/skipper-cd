@@ -25,6 +25,8 @@ App.clog = (function () {
   let phone = false; // opened at phone width: leaving full screen closes the panel
   let fsHolder = null; // marks the panel's row spot while it is fullscreen in <body>
   let scope = null; // the view the panel was opened in, where reattach looks for its button
+  let tabExit = null; // set while the log fills a stack page's Logs tab; called when a phone closes it
+  let owner = null; // the stack detail panel a hook log was opened from
 
   function toBottom() {
     if (body) body.scrollTop = body.scrollHeight;
@@ -428,8 +430,10 @@ App.clog = (function () {
 
   function leave() {
     const opener = btn;
+    const back = tabExit;
     close();
-    if (opener && opener.isConnected) opener.focus();
+    if (back) back();
+    else if (opener && opener.isConnected) opener.focus();
   }
 
   // One press closes a phone panel, so an open search takes the first one.
@@ -447,6 +451,7 @@ App.clog = (function () {
   function anchorFor(button) {
     const dpanel = button.closest('.detail-panel');
     return (
+      (dpanel && dpanel.querySelector('[data-clog-slot]')) ||
       button.closest('.hp-svc') ||
       (dpanel && dpanel.querySelector('.dp-verdict')) ||
       button.closest('.event-row') ||
@@ -457,6 +462,11 @@ App.clog = (function () {
 
   function buttonFor() {
     const want = key.split('\n');
+    // A tab's log follows its slot whatever services it was opened with.
+    if (tabExit)
+      return Array.prototype.find.call(scope.querySelectorAll('[data-clog-slot]'), function (s) {
+        return s.dataset.clogHost === want[0] && s.dataset.clogStack === want[1];
+      });
     return Array.prototype.find.call(
       scope.querySelectorAll('[data-clog-stack]:not(.hook-log-btn)'),
       function (b) {
@@ -469,8 +479,25 @@ App.clog = (function () {
     );
   }
 
+  // A hook log stays below the detail panel it was opened from, and goes with it.
+  function followOwner() {
+    const home = Array.prototype.find.call(
+      document.querySelectorAll('.detail-panel[data-kind="stack"]'),
+      function (p) {
+        return p.dataset.stack === owner.stack && p.dataset.host === owner.host;
+      },
+    );
+    const spot = fsHolder || panel;
+    if (!home) close();
+    else if (spot.previousElementSibling !== home) home.after(spot);
+  }
+
   function reattach() {
-    if (!panel || mode !== 'container') return;
+    if (!panel) return;
+    if (mode === 'skipper') {
+      if (owner) followOwner();
+      return;
+    }
     const spot = fsHolder || panel;
     if (spot.isConnected) return;
     const next = buttonFor();
@@ -482,6 +509,20 @@ App.clog = (function () {
     btn = next;
     btn.classList.add('on');
     anchorFor(next).after(spot);
+  }
+
+  // Fills a stack page's Logs tab; a log already showing this stack stays, stream untouched.
+  function mount(slot, service, onExit) {
+    if (panel && mode === 'skipper') return;
+    const host = slot.dataset.clogHost;
+    if (tabExit && curStack === slot.dataset.clogStack && curHost === host) {
+      tabExit = onExit;
+      reattach();
+      return;
+    }
+    close();
+    open(slot, slot.dataset.clogStack, service, host);
+    tabExit = onExit;
   }
 
   function open(button, stack, service, host) {
@@ -529,7 +570,13 @@ App.clog = (function () {
     query = '';
     if (btn) btn.classList.add('on');
     panel = buildPanel(`${stack} · deploy hook`);
-    const anchor = button.closest('.event-row') || button.closest('.roster-row') || button;
+    const home = button.closest('.detail-panel[data-kind="stack"]');
+    owner = home && { stack: home.dataset.stack, host: home.dataset.host };
+    const anchor =
+      button.closest('.detail-panel') ||
+      button.closest('.event-row') ||
+      button.closest('.roster-row') ||
+      button;
     anchor.after(panel);
     body = panel.querySelector('.clog-body');
     wire();
@@ -561,6 +608,8 @@ App.clog = (function () {
     key = null;
     scope = null;
     phone = false;
+    tabExit = null;
+    owner = null;
     query = '';
     mode = 'container';
     curHost = '';
@@ -600,12 +649,6 @@ App.clog = (function () {
   );
 
   return {
-    // Like toggle, but never closes the log it names.
-    show: function (button) {
-      const d = button.dataset;
-      const named = [d.clogHost || '', d.clogStack, d.clogService || ''].join('\n');
-      if (key !== named) this.toggle(button);
-    },
     toggle: function (button) {
       open(
         button,
@@ -618,6 +661,21 @@ App.clog = (function () {
       openHookLog(button, stack);
     },
     close: close,
+    mount: mount,
+    // Closes the log only when a Logs tab holds it.
+    closeTab: function () {
+      if (tabExit) close();
+    },
+    // A closed detail takes its tab's log and its hook log along.
+    closeDetail: function () {
+      if (tabExit || owner) close();
+    },
+    closeHookLog: function () {
+      if (mode === 'skipper') close();
+    },
+    inTab: function () {
+      return !!tabExit;
+    },
     reattach: reattach,
     escape: function () {
       if (panel && phone) {
@@ -628,7 +686,8 @@ App.clog = (function () {
         fullscreen(false);
         return true;
       }
-      if (panel) {
+      // An embedded log has nothing to close to: Escape goes on to the page.
+      if (panel && !tabExit) {
         close();
         return true;
       }
