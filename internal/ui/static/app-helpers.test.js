@@ -4834,6 +4834,45 @@ describe('updatesModel', () => {
   });
 });
 
+describe('the Updates tab and its entries', () => {
+  const model = {
+    groups: [
+      { key: 'small', entries: [{ host: 'a', stack: 'db', service: 'pg' }] },
+      {
+        key: 'major',
+        entries: [
+          { host: 'a', stack: 'db', service: 'pg' },
+          { host: 'b', stack: 'mq', service: 'broker' },
+        ],
+      },
+      { key: 'unknown', entries: [{ host: 'a', stack: 'dark', service: 'app', text: 'x' }] },
+    ],
+  };
+
+  test('tabUpdates names the count and caps the pill', () => {
+    assert.deepEqual(h.tabUpdates(0), { pill: '', label: 'Updates' });
+    assert.deepEqual(h.tabUpdates(1), { pill: '1', label: 'Updates, 1 available' });
+    assert.deepEqual(h.tabUpdates(99), { pill: '99', label: 'Updates, 99 available' });
+    assert.deepEqual(h.tabUpdates(100), { pill: '99+', label: 'Updates, 100 available' });
+  });
+
+  test('updatesCount counts the small and major entries only', () => {
+    assert.equal(h.updatesCount(model), 3);
+    assert.equal(h.updatesCount({ groups: [] }), 0);
+  });
+
+  test('updateKey tells the groups of one service apart', () => {
+    assert.equal(h.updateKey('a', 'db', 'pg', 'small'), 'a/db/pg/small');
+  });
+
+  test('firstUpdateKey is the first entry of the stack that opens', () => {
+    assert.equal(h.firstUpdateKey(model, 'a', 'db'), 'a/db/pg/small');
+    assert.equal(h.firstUpdateKey(model, 'b', 'mq'), 'b/mq/broker/major');
+    assert.equal(h.firstUpdateKey(model, 'a', 'mq'), '');
+    assert.equal(h.firstUpdateKey(model, 'a', 'dark'), '');
+  });
+});
+
 describe('updateAdvice', () => {
   const entry = (over) =>
     Object.assign(
