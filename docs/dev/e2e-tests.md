@@ -2760,7 +2760,7 @@ peer cases take their own. Behaviour-only (no snapshot).
 UBC28 also toggles a file by keyboard and measures the full-width sheet at
 690 px; UBC34 checks the gone state has no sentence and the backdrop closes.
 
-The cases from UBC28 lay `pending_change` and `deviation` over the roster entry
+The cases UBC28–UBC37 lay `pending_change` and `deviation` over the roster entry
 in the page (the fixture's `rosterPatch`).
 
 - **UBC38 — A page with Back.** At 1000 px a tapped row opens a page covering
@@ -2786,6 +2786,8 @@ in the page (the fixture's `rosterPatch`).
   the head; the focus stays on Pause.
 - **UBC53 — Focus across a rebuild of the page.** At 390 px a list rebuild
   reopens the page; the focus stays on Pause, not on the page itself.
+- **UBC54 — Back under the difference view.** At 390 px, with the view open,
+  `goBack()` closes the view with the page, and the focus is on the row.
 - **UBC39 — Beside the list.** At 1440 px the panel sits right of the row with
   **Close** and no Back; editing the hash in place still swaps the open stack.
 - **UBC40 — Pause in the head.** Pause shows the paused toast with Undo; the
@@ -3749,6 +3751,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC51** | a list rebuild keeps the focus on the head action | `ubc-stack-detail.spec.ts` |
 | **UBC52** | a late links snapshot keeps the focus on Pause | `ubc-stack-detail.spec.ts` |
 | **UBC53** | a late roster snapshot keeps the focus on Pause on the page | `ubc-stack-detail.spec.ts` |
+| **UBC54** | browser Back takes the difference view with the page | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |

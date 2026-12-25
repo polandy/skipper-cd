@@ -465,7 +465,7 @@ test.describe('Maske BC: the safe areas in landscape', () => {
   });
 });
 
-// UBC38-UBC44, UBC46-UBC51 — two placements (page with Back, column with Close), the head's actions and the history.
+// UBC38-UBC44, UBC46-UBC54 — two placements (page with Back, column with Close), the head's actions and the history.
 test.describe('Maske BC: the page and its head', () => {
   test.use({
     startOptions: {
@@ -1148,6 +1148,20 @@ test.describe('Maske BC: the difference view', () => {
     test.use({
       startOptions: { stacks: ['web'], healthPoll: 1, initialHealth: { web: HEALTHY } },
       rosterPatch: { web: { pending_change: PENDING } },
+    });
+
+    test('UBC54: browser Back takes the difference view with the page', async ({ page, skipper }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await mockPending(page);
+      const p = await openStack(page, skipper, 'web');
+      await p.locator('[data-testid="git-running-diff"]').click();
+      await expect(dialog(page).locator('[data-testid="diff-git"]')).toBeVisible();
+
+      await page.goBack();
+      await expect(p).toHaveCount(0);
+      await expect(dialog(page)).toBeHidden();
+      await expect(rosterRow(page, 'web').locator('.row-toggle')).toBeFocused();
+      await expect(page).toHaveURL(`${skipper.baseURL}/`);
     });
 
     test('UBC28: See the difference opens the view and its first words are Git is ahead.', async ({ page, skipper }) => {
