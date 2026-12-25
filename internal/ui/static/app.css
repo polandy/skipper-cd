@@ -589,8 +589,6 @@
   }
 
   #deploy-table { --row-cols: minmax(0, 1.25fr) 120px minmax(0, 1fr) minmax(0, 0.9fr); }
-  #deploy-table.no-version { --row-cols: minmax(0, 1.25fr) 120px minmax(0, 0.9fr); }
-  #deploy-table.no-version .col-version { display: none; }
 
   .event-row {
     display: grid;
@@ -1419,7 +1417,6 @@
   .notice > .btn { flex: none; }
   .notice-bar > .notice, .notice[data-place="bar"] { border-width: 0 0 1px; border-radius: 0; padding: var(--sp-4) max(var(--sp-8), var(--safe-right)) var(--sp-4) max(var(--sp-8), var(--safe-left)); font-size: var(--fs-md); }
   @media (max-width: 700px) { .notice[data-place="bar"] > .btn { min-height: 44px; } }
-  .header-tour-seen [data-notice="tour"] { display: none; }
   @keyframes notice-in {
     from { opacity: 0; transform: translateY(-6px); }
     to { opacity: 1; transform: translateY(0); }
@@ -2213,7 +2210,7 @@
 
   /* !important wins over the inline display set by showTable(). The view is one page-sized clog-panel; its controls live inline in its own header. */
   #log-view { display: none; }
-  /* One full-height panel: the page becomes a flex column and the panel takes what's left, so no constant tracks the header, first-run tour or PWA banner. dvh, not vh (mobile Safari's 100vh is the large viewport and scrolls the page); the vh line is the fallback. */
+  /* One full-height panel: the page becomes a flex column and the panel takes what's left, so no constant tracks the header, a notice or PWA banner. dvh, not vh (mobile Safari's 100vh is the large viewport and scrolls the page); the vh line is the fallback. */
   body.view-logs {
     display: flex;
     flex-direction: column;
@@ -2844,7 +2841,6 @@
   /* Tablet: Deploys drops When's duration and keeps Change before the status, so the stack NAME stays whole. */
   @media (min-width: 701px) and (max-width: 1000px) {
     #deploy-table { --row-cols: minmax(0, 1.15fr) 112px minmax(0, 1fr) minmax(0, 0.7fr); }
-    #deploy-table.no-version { --row-cols: minmax(0, 1.15fr) 112px minmax(0, 0.7fr); }
     .event-row .cell-duration { display: none; }
   }
 
@@ -2951,9 +2947,6 @@
     .audit-row .ar-sha   { justify-self: end; text-align: right; }
     .audit-row .ar-files { display: none; }
     .audit-row .ar-err   { grid-column: 1 / -1; }
-
-    /* The first-run tour is desktop/tablet only; headerTourSeen stays unset, so it still greets on a wider viewport. */
-    [data-notice="tour"] { display: none; }
   }
 
   /* The header controls leave no room for their full size, and below 390px none for the logo. */

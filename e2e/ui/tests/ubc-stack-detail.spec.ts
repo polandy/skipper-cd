@@ -388,11 +388,11 @@ test.describe('Maske BC: the detail panel on a phone', () => {
 test.describe('Maske BC: the safe areas in landscape', () => {
   test.use({
     viewport: { width: 844, height: 390 },
-    seedTourSeen: false, // the tour notice fills the notice bar
     startOptions: { stacks: ['api'], healthPoll: 1, initialHealth: { api: HEALTHY } },
   });
 
   test('UBC16: every surface keeps clear of the left, right, top and bottom insets', async ({ page, skipper }) => {
+    expect(await skipper.postAutosync('', false)).toBe(200); // the pause banner fills the notice place
     await openStacks(page, skipper);
     await page.evaluate(() => {
       const root = document.documentElement.style;
@@ -412,8 +412,8 @@ test.describe('Maske BC: the safe areas in landscape', () => {
 
     expect((await box('header > :first-child')).left).toBeGreaterThanOrEqual(47);
     expect((await box('header .status-area')).right).toBeLessThanOrEqual(844 - 47);
-    expect((await box('[data-testid="header-tour"] .notice-ico')).left).toBeGreaterThanOrEqual(47);
-    expect((await box('[data-testid="header-tour-dismiss"]')).right).toBeLessThanOrEqual(844 - 47);
+    expect((await box('[data-testid="pause-banner"] .notice-ico')).left).toBeGreaterThanOrEqual(47);
+    expect((await box('[data-testid="pause-banner-resume"]')).right).toBeLessThanOrEqual(844 - 47);
     expect(await style('main', sides)).toEqual(['47px', '94px', '47px']); // 34px inset + the 60px tab bar
 
     await openAutosync(page);

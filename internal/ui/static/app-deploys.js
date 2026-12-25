@@ -104,7 +104,7 @@ App.deploys = (function () {
     if (evt.status !== STATUS.HEALED) {
       stashChanges(row, evt);
     }
-    const delta = S.imageDeltaOn ? stashedChangeCellHTML(row) : '';
+    const delta = stashedChangeCellHTML(row);
     row.innerHTML = tableRowHTML(ROW_KIND.deploy, {
       host: hostChip(S.selfHost),
       stack: evt.stack,
@@ -287,8 +287,7 @@ App.deploys = (function () {
       // Only the terminal event carries image_changes; fill the column as the row settles.
       stashChanges(existing, evt);
       const versionCell = existing.querySelector('.col-version');
-      if (versionCell)
-        versionCell.innerHTML = S.imageDeltaOn ? stashedChangeCellHTML(existing) : '';
+      if (versionCell) versionCell.innerHTML = stashedChangeCellHTML(existing);
       rowEvents.set(existing, evt);
       detail.rebind(VIEW, existing, existing); // an open detail shows the outcome
       replaceRow(prev, existing);
@@ -468,23 +467,6 @@ App.deploys = (function () {
     document.getElementById('time-example').textContent = exactTimesState(S.absoluteTime, newest);
   }
 
-  // Collapses the column when off (an empty one keeps taking width) and fills/empties rendered cells from the stash so the toggle is live.
-  const imageDeltaBtn = document.getElementById('image-delta-toggle');
-  const deployTable = document.getElementById('deploy-table');
-
-  function applyImageDelta() {
-    if (imageDeltaBtn) {
-      imageDeltaBtn.classList.toggle('active', S.imageDeltaOn);
-      imageDeltaBtn.title = S.imageDeltaOn ? 'Hide the Changes column' : 'Show the Changes column';
-    }
-    if (deployTable) deployTable.classList.toggle('no-version', !S.imageDeltaOn);
-    tbody.querySelectorAll('.event-row[data-stack]').forEach(function (row) {
-      const cell = row.querySelector('.col-version');
-      if (!cell) return;
-      cell.innerHTML = S.imageDeltaOn ? stashedChangeCellHTML(row) : '';
-    });
-  }
-
   // Type-to-search by stack name or commit id; the bar is always shown.
   const deployFilterWrap = document.getElementById('deploy-filter-wrap');
   const deployFilter = document.getElementById('deploy-filter');
@@ -653,18 +635,6 @@ App.deploys = (function () {
     document.getElementById('more-btn').addEventListener('click', renderTimeExample);
 
     applyTimeMode();
-
-    if (imageDeltaBtn) {
-      imageDeltaBtn.addEventListener('click', function () {
-        S.imageDeltaOn = !S.imageDeltaOn;
-        // Store only the off choice so a first-time visitor gets the default.
-        if (S.imageDeltaOn) store.remove('imageDelta');
-        else store.set('imageDelta', 'off');
-        applyImageDelta();
-      });
-    }
-
-    applyImageDelta();
 
     deployStatusFilterEl.addEventListener('click', function (e) {
       const chip = e.target.closest('.status-chip');

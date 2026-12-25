@@ -428,7 +428,7 @@ classes that fold into the component (target state, by slice).
 | K9 | Button `.btn[data-variant][data-tone]` | every clickable label | secondary (default), primary (accent fill, at most one per surface, G5), ghost, link; tone warn; hover, pressed, disabled, busy (spinner + "…ing") | `app.css`, markup per view | `.dp-act .retry-btn .le-retry .update-banner-reload .header-tour-dismiss .hp-fold-toggle .clog-tool` (S9) |
 | K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
 | K11 | Drawer `.drawer` | header-bound list (Hosts, Autosync, Run) | open, scrolled | `app-hosts.js`, `app-autosync.js`, `app-deploys.js` | title → `.eyebrow` (K16) |
-| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme > Tour) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar and the pause banner (P7) | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
+| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar and the pause banner (P7) | `app-chrome.js` (global), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
 | K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter and offers "Clear filters"; Stacks: "No stack matches." + "Show all stacks"; the Logs pane: "No line matches." + "Show everything"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
 | K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (More: `.view-options`; `.beacon-pop`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
@@ -912,8 +912,8 @@ exists or tempts.
 
 ### P4 · Search, filter, toggle
 
-- **Do**: the app has exactly three input kinds: the search field (in the Find
-  dialog, and always shown above the lists of Stacks and Activity), the filter field (drawer), the toggle.
+- **Do**: the app has exactly two input kinds: the search field (in the Find
+  dialog, and always shown above the lists of Stacks and Activity) and the toggle.
   A sort order is a labelled native select beside its search field. Placeholders "Search …" / "Filter …", Esc
   clears, zero hits → the filtered empty state. An active filter is always
   visible (an `aria-pressed` or `aria-checked` chip, or a count in the field),
@@ -956,7 +956,7 @@ exists or tempts.
 ### P7 · Notices
 
 - **Do**: visible notices are one bar under the header, at most
-  one at a time, priority Update > Theme > Tour; the next appears after
+  one at a time, priority Update > Theme; the next appears after
   dismiss. Screen-reader announcements go through the existing announcer; the
   bar is the `role="status"` region for notices. Anything with an action
   stays until dismissed; pure information may disappear after it was seen.
@@ -1014,8 +1014,7 @@ exists or tempts.
 
 - **English only** (repo rule); no i18n layer; `lang="en"` stays.
 - **Tone**: terse, factual, operator to operator. No "Oops", no exclamation mark,
-  no "please". The tour ("New here?") is the one place that addresses the
-  reader, and it is dismissed.
+  no "please".
 - **Two registers**: machine words (status, health, host name, version, SHA,
   keys) are lower case and mono; the underscore stays in code and becomes a
   space in the badge ("rolled back"). Human sentences (labels, buttons,
@@ -1151,8 +1150,7 @@ CLAUDE.md "Next free identifiers"), on the seeded instance, DOM and
 `[data-tone]`; every visible button without `.btn`/`.toggle`/`.hp`/`.row-toggle`
 is a failure (counting positively: the checked list is > 0); under
 `pointer: coarse` every free-standing button measures ≥ 44px and every cluster
-button has an `::after` box ≥ 24px; after Tab focus on Retry and the tour
-dismiss, `outline-color` equals the resolved `--accent`; every visible text node
+button has an `::after` box ≥ 24px; after Tab focus on Retry and More, `outline-color` equals the resolved `--accent`; every visible text node
 computes ≥ 10px; exactly one notice bar shows when the update and theme notices
 are both due (`data-notice-active` on the body as the positive signal). Read
 after the first snapshot (`data-announce-ready`), no waiting.

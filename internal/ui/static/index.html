@@ -23,7 +23,7 @@
 <link rel="preload" href="/fonts/jetbrains-mono-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 </head>
-<body>
+<body data-notice-active="none">
 
 <header data-taptip>
   <div class="brand">
@@ -137,11 +137,6 @@
     <span class="vo-state" id="time-example"></span>
     <div class="toggle-track"><div class="toggle-thumb"></div></div>
   </button>
-  <button class="filter-toggle vo-row" id="image-delta-toggle" data-testid="image-delta-toggle" type="button" title="Hide the Changes column">
-    <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13.5l6.5 6.5L20 10.5V4h-6.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/></svg>
-    <span class="vo-name">Changes column</span>
-    <div class="toggle-track"><div class="toggle-thumb"></div></div>
-  </button>
   <a class="filter-toggle vo-row" data-testid="manual-link" href="https://polandy.github.io/skipper-cd/" target="_blank" rel="noopener">
     <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2zM12 6v14" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
     <span class="vo-name">Manual</span>
@@ -149,7 +144,7 @@
   </a>
 </div>
 
-<!-- The one global notice bar (P7): app-chrome.js shows at most one, priority Update > Theme > Tour. The tour also hides pre-paint via .header-tour-seen. -->
+<!-- The one global notice bar (P7): app-chrome.js shows at most one, priority Update > Theme. -->
 <section class="notice-bar" id="notice-bar" data-testid="notice-bar" role="status" aria-live="polite" aria-label="Notices">
 <div class="notice" data-tone="info" id="update-banner" data-testid="update-banner" data-notice="update" hidden>
   <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
@@ -161,11 +156,6 @@
   <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
   <span class="notice-text" id="theme-notice-text"></span>
   <button class="btn dismiss" id="theme-notice-close" data-testid="theme-notice-close" type="button" aria-label="Dismiss">&times;</button>
-</div>
-<div class="notice" data-tone="info" id="header-tour" data-testid="header-tour" data-notice="tour">
-  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
-  <span class="notice-text">New here? Autosync, appearance and the manual are under More.</span>
-  <button class="btn dismiss" id="header-tour-dismiss" data-testid="header-tour-dismiss" type="button" aria-label="Dismiss">&times;</button>
 </div>
 </section>
 <div class="notice" data-tone="warn" data-place="bar" id="pause-banner" data-testid="pause-banner" role="status" hidden>
@@ -217,11 +207,6 @@
     <div class="qlist" id="autosync-queue-list"></div>
 
     <div class="eyebrow" data-rule>All stacks</div>
-    <div class="stack-filter-wrap" id="autosync-filter-wrap">
-      <svg class="fi" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <input class="stack-filter" id="autosync-filter" data-testid="stack-filter" type="text" placeholder="Filter stacks…" autocomplete="off" spellcheck="false" aria-label="Filter stacks">
-      <button class="stack-filter-clear" id="autosync-filter-clear" data-testid="stack-filter-clear" type="button" aria-label="Clear filter">&times;</button>
-    </div>
     <div class="qlist" id="autosync-stack-list"></div>
   </div>
 </div>

@@ -116,8 +116,6 @@ test.describe('UC3: drawer open/close', () => {
 
 const queueItem = (page: Page, name: string) =>
   page.locator(`[data-testid="queue-item"][data-stack="${name}"]`);
-const stackFilter = (page: Page) => page.locator('[data-testid="stack-filter"]');
-const stackFilterClear = (page: Page) => page.locator('[data-testid="stack-filter-clear"]');
 const webDeployRow = (page: Page, status: string) =>
   page.locator(`[data-testid="deploy-row"][data-stack="web"][data-status="${status}"]`);
 
@@ -203,44 +201,6 @@ test.describe('UC6: queued list', () => {
     await visualSnapshot(autosyncDrawer(page), 'autosync-drawer.png', {
       mask: [page.locator('[data-testid="wait-cell"]')],
     });
-  });
-});
-
-// UC7 — typing narrows the list by case-insensitive substring; the clear button restores it; Esc clears a non-empty field first, then closes the drawer.
-test.describe('UC7: stack filter', () => {
-  test.use({ startOptions: { stacks: ['web', 'api', 'db'] } });
-
-  test('filters by substring, clears, and Esc clears before closing', async ({ page, skipper }) => {
-    await page.goto(`${skipper.baseURL}/`);
-    await openDrawer(page);
-
-    await expect(stackItem(page, 'web')).toBeVisible();
-    await expect(stackItem(page, 'api')).toBeVisible();
-    await expect(stackItem(page, 'db')).toBeVisible();
-    await expect(stackFilterClear(page)).toBeHidden();
-
-    await stackFilter(page).fill('AP');
-    await expect(stackItem(page, 'api')).toBeVisible();
-    await expect(stackItem(page, 'web')).toHaveCount(0);
-    await expect(stackItem(page, 'db')).toHaveCount(0);
-    await expect(stackFilterClear(page)).toBeVisible();
-
-    await stackFilter(page).fill('zzz');
-    await expect(stackItem(page, 'web')).toHaveCount(0);
-    await expect(stackItem(page, 'api')).toHaveCount(0);
-    await expect(stackItem(page, 'db')).toHaveCount(0);
-
-    await stackFilterClear(page).click();
-    await expect(stackItem(page, 'web')).toBeVisible();
-    await expect(stackItem(page, 'db')).toBeVisible();
-    await expect(stackFilterClear(page)).toBeHidden();
-
-    await stackFilter(page).fill('web');
-    await stackFilter(page).press('Escape');
-    await expect(stackFilter(page)).toHaveValue('');
-    await expect(autosyncDrawer(page)).toBeVisible();
-    await stackFilter(page).press('Escape');
-    await expect(autosyncDrawer(page)).toBeHidden();
   });
 });
 
@@ -333,49 +293,6 @@ test.describe('UC11: UI pause does not survive a global cycle', () => {
     await expect(global).toHaveAttribute('aria-checked', 'true');
 
     await expect(web).toHaveAttribute('aria-checked', 'true');
-  });
-});
-
-// UC12 — toggling a filtered stack targets the right stack and keeps the query; a global flip re-renders the filtered list live; the collapse holds through the filter.
-test.describe('UC12: collapse through the stack filter', () => {
-  test.use({ startOptions: { stacks: ['web', 'api', 'db'] } });
-
-  test('toggling a filtered stack preserves the filter and collapses correctly', async ({
-    page,
-    skipper,
-  }) => {
-    await page.goto(`${skipper.baseURL}/`);
-    await openDrawer(page);
-
-    await expect(stackItem(page, 'web')).toBeVisible();
-    await expect(stackItem(page, 'api')).toBeVisible();
-    await expect(stackItem(page, 'db')).toBeVisible();
-
-    await page.locator('[data-testid="stack-filter"]').fill('api');
-    await expect(stackItem(page, 'api')).toBeVisible();
-    await expect(stackItem(page, 'web')).toHaveCount(0);
-    await expect(stackItem(page, 'db')).toHaveCount(0);
-
-    await stackSwitch(page, 'api').click();
-    await expect(stackSwitch(page, 'api')).toHaveAttribute('aria-checked', 'false');
-    await expect(stackItem(page, 'web')).toHaveCount(0);
-    await expect(stackItem(page, 'db')).toHaveCount(0);
-
-    expect(await skipper.postAutosync('', false)).toBe(200);
-    await expect(autosyncBtn(page)).toHaveAttribute('data-global', 'false');
-    await expect(stackItem(page, 'api')).toBeVisible();
-    await expect(stackItem(page, 'web')).toHaveCount(0);
-
-    await page.locator('[data-testid="stack-filter-clear"]').click();
-    await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'false');
-    await expect(stackSwitch(page, 'api')).toHaveAttribute('aria-checked', 'false');
-    await expect(stackSwitch(page, 'db')).toHaveAttribute('aria-checked', 'false');
-
-    // Its UI pause collapsed while global was off, so it is not a pinned exception.
-    expect(await skipper.postAutosync('', true)).toBe(200);
-    await expect(stackSwitch(page, 'web')).toHaveAttribute('aria-checked', 'true');
-    await expect(stackSwitch(page, 'api')).toHaveAttribute('aria-checked', 'true');
-    await expect(stackSwitch(page, 'db')).toHaveAttribute('aria-checked', 'true');
   });
 });
 
@@ -787,12 +704,15 @@ test.describe('UC25: the host is named when there are peers', () => {
 
 // UC26 — the banner is no bar notice: it shows together with the one the bar holds.
 test.describe('UC26: the banner stands beside a bar notice', () => {
-  test.use({ seedTourSeen: false });
+  test.use({ startOptions: { stacks: ['web'], themeSwitcher: true } });
 
-  test('the header tour and the pause banner are both visible', async ({ page, skipper }) => {
+  test('the theme notice and the pause banner are both visible', async ({ page, skipper }) => {
+    // Frozen clock: the theme notice never closes by itself mid-test.
+    await freezeClock(page);
+    await page.addInitScript(() => localStorage.setItem('themeOverride', 'nord'));
     expect(await skipper.postAutosync('', false)).toBe(200);
     await page.goto(`${skipper.baseURL}/`);
-    await expect(page.locator('[data-testid="header-tour"]')).toBeVisible();
+    await expect(page.locator('[data-testid="theme-notice"]')).toBeVisible();
     await expect(banner(page)).toBeVisible();
   });
 });

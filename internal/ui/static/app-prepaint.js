@@ -21,6 +21,4 @@
   const scheme = read('colorScheme');
   const osLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
   if (scheme === 'light' || (!scheme && osLight)) el.classList.add('light');
-  // First-run header tour (T3.15): set before paint so returning browsers don't flash the tour.
-  if (read('headerTourSeen') === '1') el.classList.add('header-tour-seen');
 })();

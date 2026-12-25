@@ -196,17 +196,5 @@ test.describe('Maske AR: the Logs view fits the display', () => {
         await expect(page.locator('.brand-icon')).toHaveAttribute('title', /^v?\d|^dev/);
       });
     });
-
-    test.describe('tablet, first-run tour showing', () => {
-      // Opt out of the global seed: the tour's captions are what widened the row.
-      test.use({ viewport: { width: 744, height: 1133 }, seedTourSeen: false });
-
-      test('the tour captions tighten instead of widening the row', async ({ page, skipper }) => {
-        await page.goto(`${skipper.baseURL}/`); // a fresh context: the tour is up
-        await expect(page.locator('[data-testid="header-tour"]')).toBeVisible();
-        const h = await headerFits(page);
-        expect(h.scrollWidth).toBeLessThanOrEqual(h.clientWidth);
-      });
-    });
   });
 });

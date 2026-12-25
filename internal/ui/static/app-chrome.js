@@ -805,32 +805,6 @@ App.chrome = (function () {
       updateThemeNotice(); // show on load if a saved override already differs from the server theme
     }
 
-    // First-run header tour (T3.15): localStorage-gated, no timers; returning browsers get .header-tour-seen pre-paint.
-    (function () {
-      const root = document.documentElement;
-      const dismiss = document.getElementById('header-tour-dismiss');
-      const seen = !dismiss || root.classList.contains('header-tour-seen');
-      setNoticeDue('tour', !seen);
-      if (seen) return;
-      function endTour() {
-        if (root.classList.contains('header-tour-seen')) return;
-        root.classList.add('header-tour-seen');
-        setNoticeDue('tour', false);
-        try {
-          store.set('headerTourSeen', '1');
-        } catch (e) {
-          // Private-mode storage can throw; log and carry on.
-          uiNote('warn', 'could not persist headerTourSeen', e);
-        }
-        const nav = document.querySelector('.view-toggle button.active');
-        if (nav) nav.focus();
-      }
-      dismiss.addEventListener('click', endTour);
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && shownNotice === 'tour') endTour();
-      });
-    })();
-
     viewButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (btn.dataset.view === activeView) return;

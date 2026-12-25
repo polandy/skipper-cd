@@ -328,9 +328,7 @@ module.exports = [
       globals: {
         autosyncRowState: 'readonly',
         ...globals.browser,
-        emptyHTML: 'readonly',
         emptyStateHTML: 'readonly',
-        filterEmptyText: 'readonly',
         App: 'readonly',
         snapshotIsFresh: 'readonly',
         autosyncDetailHTML: 'readonly',

@@ -7,7 +7,6 @@ import { workspaces } from './tempdirs';
 export const test = base.extend<{
   skipper: Skipper;
   startOptions: StartOptions;
-  seedTourSeen: boolean;
   seedLogFilters: boolean;
   seedParkedOpen: boolean;
   startView: string | null;
@@ -25,9 +24,6 @@ export const test = base.extend<{
 
   startOptions: [{ stacks: ['web'] }, { option: true }],
 
-  // Seed the first-run header tour (T3.15) as seen so baselines see the steady-state header; its own spec opts out with seedTourSeen: false.
-  seedTourSeen: [true, { option: true }],
-
   // Seed the stored log filter "everything" so masks see every line; only when missing, as the script reruns on reload.
   seedLogFilters: [true, { option: true }],
 
@@ -37,7 +33,7 @@ export const test = base.extend<{
   // The stored view, seeded only when missing; null opens the app's own default (Now).
   startView: ['deploys', { option: true }],
 
-  page: async ({ page, seedTourSeen, seedLogFilters, seedParkedOpen, startView }, use) => {
+  page: async ({ page, seedLogFilters, seedParkedOpen, startView }, use) => {
     if (startView !== null) {
       await page.addInitScript((view) => {
         if (localStorage.getItem('activeView') === null) localStorage.setItem('activeView', view);
@@ -56,9 +52,6 @@ export const test = base.extend<{
           localStorage.setItem('logQuickFilters', '{"sev":"ALL","kinds":[],"stacks":[]}');
         }
       });
-    }
-    if (seedTourSeen) {
-      await page.addInitScript(() => localStorage.setItem('headerTourSeen', '1'));
     }
     // Wait for document.fonts.ready after every goto/reload: a font-display swap between Playwright's click-point and dispatch shifts the target (UC11 flake).
     const fontsSettled = () => page.evaluate(() => document.fonts.ready.then(() => undefined));

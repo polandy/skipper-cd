@@ -461,7 +461,7 @@ test.describe('with the theme switcher', () => {
     const options = page.getByTestId('view-options');
     await expect(options.locator('.vo-palette')).toBeVisible();
     await expect(options.locator('.vo-theme-opt').first()).toBeVisible();
-    await expect(options.locator('.vo-row:visible')).toHaveCount(5);
+    await expect(options.locator('.vo-row:visible')).toHaveCount(4);
   });
 });
 
@@ -520,20 +520,15 @@ test.describe('every header control lit', () => {
     skipper.release();
   });
 
-  test.describe('on the first run', () => {
-    test.use({ seedTourSeen: false });
-
-    test('UBK27: the wordmark is not clipped beside the first-run tour', async ({ page, skipper }) => {
-      await lightHeader(page, skipper);
-      await expect(page.getByTestId('header-tour')).toBeVisible();
-      const name = page.getByTestId('brand-name');
-      for (const width of [1001, 1079, 1080, 1101, 1200]) {
-        await page.setViewportSize({ width, height: 800 });
-        await expect(name, `wordmark at ${width}`).toBeVisible();
-        const clipped = () => name.evaluate((e) => e.scrollWidth - e.clientWidth);
-        await expect.poll(clipped, `wordmark at ${width}`).toBe(0);
-      }
-      skipper.release();
-    });
+  test('UBK27: the lit header clips no wordmark', async ({ page, skipper }) => {
+    await lightHeader(page, skipper);
+    const name = page.getByTestId('brand-name');
+    for (const width of [1001, 1079, 1080, 1101, 1200]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(name, `wordmark at ${width}`).toBeVisible();
+      const clipped = () => name.evaluate((e) => e.scrollWidth - e.clientWidth);
+      await expect.poll(clipped, `wordmark at ${width}`).toBe(0);
+    }
+    skipper.release();
   });
 });

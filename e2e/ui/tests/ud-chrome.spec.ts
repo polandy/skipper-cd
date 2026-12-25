@@ -886,15 +886,11 @@ test.describe('header: Hosts, Find and More', () => {
     expect(await controls(page)).toEqual(['stack-search-btn', 'more-btn']);
   });
 
-  test.describe('a fresh browser', () => {
-    test.use({ seedTourSeen: false });
-
-    test('UD36: a fresh browser sees no tour', async ({ page, skipper }) => {
-      await page.goto(`${skipper.baseURL}/`);
-      await expect(page.getByTestId('deploy-row')).toHaveCount(1);
-      await expect(more(page)).toBeVisible();
-      await expect(page.getByTestId('header-tour')).toHaveCount(0);
-    });
+  test('UD36: a fresh browser sees no tour', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.getByTestId('deploy-row')).toHaveCount(1);
+    await expect(more(page)).toBeVisible();
+    await expect(page.getByTestId('header-tour')).toHaveCount(0);
   });
 
   test('UD26: More lists autosync, appearance, exact times and the manual', async ({ page, skipper }) => {
@@ -907,7 +903,6 @@ test.describe('header: Hosts, Find and More', () => {
         'Autosync',
         'Light appearance',
         'Exact times',
-        'Changes column',
         'Manual',
       ]);
       for (const row of await popover(page).locator('.vo-row:visible').all()) {
@@ -1038,7 +1033,7 @@ test.describe('header: Hosts, Find and More', () => {
         const heights = await popover(page)
           .locator('.vo-row, [data-theme-choice]')
           .evaluateAll((rows) => rows.map((el) => el.getBoundingClientRect().height));
-        expect(heights).toHaveLength(11);
+        expect(heights).toHaveLength(10);
         expect(heights.filter((h) => h < 44)).toEqual([]);
         const outside = await page.evaluate(() =>
           Array.from(document.querySelectorAll('.view-options *'))

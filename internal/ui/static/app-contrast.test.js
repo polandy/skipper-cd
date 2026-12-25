@@ -402,7 +402,6 @@ const MERGED_BUTTON_CLASSES = [
   'retry-btn',
   'le-retry',
   'update-banner-reload',
-  'header-tour-dismiss',
   'hp-fold-toggle',
   'clog-tool',
   'drawer-close',
@@ -458,7 +457,6 @@ test('a dense .btn keeps a 24px hit area through ::after', () => {
 const MERGED_NOTICE_CLASSES = [
   'theme-notice',
   'update-banner',
-  'header-tour',
   'host-stale-banner',
   'load-error',
   'le-msg',
@@ -483,7 +481,7 @@ test('the five notice frames no longer exist as classes in the UI sources', () =
 
 test('every notice in index.html is .notice with one tone: icon, text, then its buttons', () => {
   const opens = html.match(/class="notice"/g) || [];
-  assert.equal(opens.length, 5, 'update, theme, tour, the stale-host notice and the pause banner');
+  assert.equal(opens.length, 4, 'update, theme, the stale-host notice and the pause banner');
   for (const m of html.matchAll(/<div class="notice"([^>]*)>/g)) {
     const tones = m[1].match(/data-tone="(info|warn|ok|danger)"/g) || [];
     assert.equal(tones.length, 1, m[0]);
@@ -492,7 +490,7 @@ test('every notice in index.html is .notice with one tone: icon, text, then its 
     else assert.doesNotMatch(m[1], /role=/, `a notice is no live region of its own: ${m[0]}`);
   }
   const body = (id) => html.slice(html.indexOf(`id="${id}"`)).split('\n</div>')[0];
-  for (const id of ['update-banner', 'theme-notice', 'header-tour']) {
+  for (const id of ['update-banner', 'theme-notice']) {
     assert.match(
       body(id),
       /<svg class="notice-ico"[^]*<span class="notice-text"[^]*<button class="btn dismiss"[^>]*aria-label="Dismiss">&times;<\/button>$/,
@@ -513,7 +511,7 @@ test('notices announce through the bar or the pause banner; the toast is the fif
     'toast',
   ]);
   const bar = html.slice(html.indexOf('data-testid="notice-bar"'));
-  for (const id of ['update-banner', 'theme-notice', 'header-tour']) {
+  for (const id of ['update-banner', 'theme-notice']) {
     assert.ok(
       bar.indexOf(`id="${id}"`) < bar.indexOf('</section>'),
       `${id} sits in the notice bar`,
