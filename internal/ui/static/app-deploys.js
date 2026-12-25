@@ -731,8 +731,9 @@ App.deploys = (function () {
       case 'jump':
         showInStacks(act.dataset.jumpStack, panel.dataset.host, null);
         break;
+      case 'back':
       case 'close':
-        detail.close(VIEW);
+        detail.dismiss(VIEW);
         break;
       case 'logs':
         App.clog.toggle(act);
@@ -744,8 +745,10 @@ App.deploys = (function () {
   }
 
   function showInStacks(stack, host, tab) {
-    App.chrome.jumpToStack(DETAIL_VIEW.stacks, stack, host);
-    App.roster.showDetail(stack, host, tab);
+    detail.leave(VIEW, function () {
+      App.chrome.jumpToStack(DETAIL_VIEW.stacks, stack, host);
+      App.roster.showDetail(stack, host, tab);
+    });
   }
 
   function eventFor(row) {

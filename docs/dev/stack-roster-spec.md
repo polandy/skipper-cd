@@ -247,16 +247,11 @@ Only what is specific to the roster is listed here.
 - **No inline actions.** A row is one tap target; logs, app link, hooks and the
   cross-view jump are in the stack's detail. The one exception is the logs button
   of a running hook's phase, the way to the live hook output.
-- **Click a row → containers + deploy history.** Expanding a stack stacks two
-  bound panels below the row as one accent card: the **containers** panel first
-  (the stack's live health/services, `createHealthPanel`, from the `health`
-  snapshot — shown only when health data exists for the stack), then the
-  **deploy-history** panel (ADR-0033, `createAuditPanel`, `/api/audit`). One
+- **Click a row → the stack's detail.** Its containers, deploy history
+  (ADR-0033) and triggers, beside the list or as a page
+  ([UI_SPEC](../../internal/ui/UI_SPEC.md#stack-detail-panel), ADR-0073). One
   stack open at a time; a full re-render (new snapshot, view switch, time-mode
-  toggle) re-opens the card on the same row afterwards, so it carries the new
-  data instead of vanishing while it is being read.
-  These are the same two panels the Deploys view opens separately (health pill /
-  clock button); in the roster they carry the neutral accent bar.
+  toggle) keeps it open with the new data.
 - **Time mode.** More's **Exact times** switch sets the one shared mode;
   flipping it re-renders the roster too. Hovering a relative time reveals the
   absolute value (mouse; touch uses the switch).

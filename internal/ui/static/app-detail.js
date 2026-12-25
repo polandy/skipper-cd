@@ -1,17 +1,17 @@
 // app-detail.js — the row detail selection (docs/dev/ui-redesign-plan.md §3.6): which row of a table view has its detail open, on which pane. Attached as App.detail.
-// Nodes are tracked by reference, not DOM position, so a wedged panel (container-logs) never strands them; a pane renders inline or in the side column (ADR-0073) and moves at the breakpoint.
+// Nodes are tracked by reference, not DOM position, so a wedged panel (container-logs) never strands them; a pane renders in its view's side column (ADR-0073).
+// Below 1200 px the column is a page over the list, and a tap that opens it adds a history entry for Back to take.
 // Panes register once per DETAIL_TAB: build(row, slot, opts) fills via slot.set while slot.live(), slot.onRefresh(fn) takes the live re-render, onClose(row) undoes what build did.
 App.detail = (function () {
   const panes = {};
   // view → { sel, row, opts, nodes }; nodes are the pane's elements.
   const open = {};
-  // Keep in step with the .detail-side breakpoints in app.css.
-  const wide = window.matchMedia('(min-width: 1200px)');
-  const phone = window.matchMedia(PHONE_QUERY);
-  wide.addEventListener('change', relayout);
-  phone.addEventListener('change', relayout);
-  // The view filters' row classes; an inline pane wears its row's.
-  const ROW_HIDDEN = ['filtered-out', 'host-hidden'];
+  const wide = window.matchMedia(WIDE_QUERY);
+  wide.addEventListener('change', widthChanged);
+  window.addEventListener('popstate', popped);
+  // Set while history.back() is on its way, so a second Back or Escape cannot leave the app.
+  let leaving = false;
+  let afterBack = null;
 
   const listeners = [];
 
@@ -43,23 +43,14 @@ App.detail = (function () {
   // Moves nodes only when they change place, so focus and scroll survive.
   function place(view, entry) {
     const side = sideFor(view);
+    if (!side) return;
     const nodes = entry.nodes;
-    const toSide = !!side && (wide.matches || phone.matches);
-    const inSide = nodes.length > 0 && nodes[0].parentElement === side;
-    const moveToSide = toSide && !inSide;
+    const moveToSide = nodes.length > 0 && nodes[0].parentElement !== side;
     if (moveToSide) side.append.apply(side, nodes);
-    if (!toSide && (inSide || (nodes.length > 0 && !nodes[0].isConnected))) {
-      entry.row.after.apply(entry.row, nodes);
-      ROW_HIDDEN.forEach(function (c) {
-        const hidden = entry.row.classList.contains(c);
-        nodes.forEach(function (n) {
-          n.classList.toggle(c, hidden);
-        });
-      });
-    }
-    const shown = toSide && nodes.length > 0 && getComputedStyle(entry.row).display !== 'none';
-    if (side) side.parentElement.classList.toggle('side-open', shown);
-    if (moveToSide && shown && phone.matches) focusSheet(nodes);
+    const shown = nodes.length > 0 && getComputedStyle(entry.row).display !== 'none';
+    side.parentElement.classList.toggle('side-open', shown);
+    setModal(side, shown && !wide.matches);
+    if (moveToSide && shown && !wide.matches) focusSheet(nodes);
   }
 
   // focusSheet moves the focus off the covered row onto the panel, which outlives its re-renders.
@@ -79,12 +70,69 @@ App.detail = (function () {
     });
   }
 
+  // The page covers the list, so it is a modal dialog; the column beside it is not.
+  function setModal(side, modal) {
+    if (modal) {
+      side.setAttribute('role', 'dialog');
+      side.setAttribute('aria-modal', 'true');
+    } else {
+      side.removeAttribute('role');
+      side.removeAttribute('aria-modal');
+    }
+  }
+
+  // A window narrowed onto an open detail covers the list, so the focus follows.
+  function widthChanged() {
+    relayout();
+    if (wide.matches) return;
+    Object.keys(open).forEach(function (view) {
+      const e = entryFor(view);
+      if (e && e.nodes.length) focusSheet(e.nodes);
+    });
+  }
+
+  // Forward, or a hash edited by hand, names a stack: the hashchange listener opens it.
+  function popped(e) {
+    leaving = false;
+    const then = afterBack;
+    afterBack = null;
+    if (!then && ((e.state && e.state.detail) || parseStackDeepLink(location.hash))) return;
+    // The difference view belongs to the page that Back leaves.
+    App.panels.closeDifference();
+    close(App.chrome.activeView());
+    if (then) then();
+  }
+
+  // The viewer's own way out of a detail: Back, Close and Escape.
+  function dismiss(view) {
+    if (leaving) return;
+    if (!wide.matches && history.state && history.state.detail) {
+      leaving = true;
+      history.back();
+      return;
+    }
+    close(view);
+  }
+
+  // Runs then from another view: a page would stay open there, holding a history entry Back cannot use.
+  function leave(view, then) {
+    if (wide.matches) return then();
+    if (history.state && history.state.detail) {
+      if (leaving) return;
+      afterBack = then;
+    }
+    dismiss(view);
+    if (!leaving) then();
+  }
+
   function unplace(view, entry) {
     entry.nodes.forEach(function (n) {
       n.remove();
     });
     const side = sideFor(view);
-    if (side) side.parentElement.classList.remove('side-open');
+    if (!side) return;
+    side.parentElement.classList.remove('side-open');
+    setModal(side, false);
   }
 
   function openRow(view) {
@@ -97,9 +145,18 @@ App.detail = (function () {
     return !!e && e.row === row && (!tab || e.sel.tab === tab);
   }
 
-  function show(view, row, tab, opts) {
+  // linked: opened by a URL, which already is the history entry Back returns from.
+  function show(view, row, tab, opts, linked) {
     drop(view);
+    if (!linked && !wide.matches && !(history.state && history.state.detail))
+      history.pushState({ detail: true }, '', location.href);
+    openFresh(view, row, tab, opts);
+  }
+
+  function openFresh(view, row, tab, opts) {
     openEntry(view, row, tab, opts);
+    const side = sideFor(view);
+    if (side) side.scrollTop = 0;
     changed(view);
   }
 
@@ -149,6 +206,7 @@ App.detail = (function () {
       if (stack && e.sel.stack !== stack) return;
       const was = focusKey(e.nodes);
       e.refresh();
+      App.clog.reattach(); // an open log sat in the replaced nodes
       if (was !== null && open[view] === e) refocus(e.nodes, was);
     });
   }
@@ -206,8 +264,9 @@ App.detail = (function () {
   }
 
   function refocus(nodes, key) {
+    // focusSheet parks the focus on a rebuilt page itself; that is not the control it was on.
     const kept = nodes.some(function (n) {
-      return n.contains(document.activeElement);
+      return n.contains(document.activeElement) && !(key && n === document.activeElement);
     });
     if (kept) return;
     let target = null;
@@ -222,6 +281,13 @@ App.detail = (function () {
       target.tabIndex = -1;
     }
     if (target) target.focus({ preventScroll: true });
+  }
+
+  // For a redraw that bypasses refresh and reapply.
+  function keepFocus(nodes, redraw) {
+    const was = focusKey(nodes);
+    redraw();
+    if (was !== null) refocus(nodes, was);
   }
 
   function toggle(view, row, tab, opts) {
@@ -290,7 +356,7 @@ App.detail = (function () {
       });
     if (!inside) return;
     e.preventDefault();
-    close(view);
+    dismiss(view);
   }
 
   function closeIf(view, row, tab) {
@@ -300,20 +366,22 @@ App.detail = (function () {
   function rebind(view, from, to) {
     const e = entryFor(view);
     if (!e || e.row !== from) return;
-    close(view);
-    show(view, to, e.sel.tab, e.opts);
+    drop(view);
+    openFresh(view, to, e.sel.tab, e.opts);
   }
 
   function reapply(view, rows) {
     const e = open[view];
     if (!e) return;
     delete open[view];
+    const was = focusKey(e.nodes);
     unplace(view, e); // a side pane outlives the rebuilt list
     const row = Array.prototype.find.call(rows, function (r) {
       return detailMatchesRow(e.sel, r.dataset);
     });
-    if (row) openEntry(view, row, e.sel.tab, e.opts);
-    else changed(view);
+    if (!row) return changed(view);
+    openEntry(view, row, e.sel.tab, e.opts);
+    if (was !== null && open[view]) refocus(open[view].nodes, was);
   }
 
   // Clicks the tab the key lands on (the view's click path re-renders the strip), then focuses it in the new strip.
@@ -330,10 +398,20 @@ App.detail = (function () {
     if (landed) landed.focus();
   }
 
+  // Tab stays on the page while it is modal.
+  function init() {
+    document.querySelectorAll('.detail-side').forEach(function (side) {
+      App.chrome.trapFocus(side, function () {
+        return side.getAttribute('aria-modal') === 'true';
+      });
+    });
+  }
+
   return {
     registerPane,
     tick,
     patchInPlace,
+    keepFocus,
     onChange,
     isOpen,
     openRow,
@@ -341,6 +419,9 @@ App.detail = (function () {
     show,
     toggle,
     close,
+    dismiss,
+    leave,
+    init,
     closeIf,
     rebind,
     reapply,

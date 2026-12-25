@@ -1334,6 +1334,9 @@ function clogSvcsHTML(services, selected) {
 
 const CLOSE_ICON = iconHTML('action-close');
 const JUMP_ICON = iconHTML('action-jump');
+const BACK_ICON = iconHTML('action-back');
+const PAUSE_ICON = iconHTML('action-pause');
+const PLAY_ICON = iconHTML('action-play');
 
 // Rollout panel (ADR-0040); reuses the hooks panel's bound frame; the DOM wrapper is createRolloutPanel (app-panels.js).
 function rolloutPanelHTML(stack, rollout) {
@@ -1486,7 +1489,7 @@ function detailActionHTML(action, testid, attrs, icon, label, extra, variant) {
   });
 }
 
-// A head action is an icon button in the side column, so its name rides aria-label.
+// A head action's name is its visible word; aria-label repeats it.
 function headActionHTML(action, testid, attrs, icon, label, extra, variant) {
   return detailActionHTML(
     action,
@@ -1499,10 +1502,13 @@ function headActionHTML(action, testid, attrs, icon, label, extra, variant) {
   );
 }
 
+const SEVERAL_ADDRESSES = 'This stack answers under more than one address.';
+
+// One address is a link; several open a list under the same button.
 function detailAppLinkHTML(links) {
   if (!links || !links.length) return '';
   if (links.length === 1) {
-    const attrs = ` data-action="app" data-testid="app-link-btn" target="_blank" rel="noopener"${titleAttr('Open ' + links[0])} aria-label="Open app"`;
+    const attrs = ` data-action="app" data-testid="detail-open-app" target="_blank" rel="noopener"${titleAttr('Open ' + links[0])} aria-label="Open app"`;
     return `<span class="link-wrap">${btnHTML('Open app', { icon: LINK_ICON, attrs, href: 'https://' + links[0] })}</span>`;
   }
   const items = links
@@ -1510,16 +1516,44 @@ function detailAppLinkHTML(links) {
       return `<a href="${escapeAttr('https://' + h)}" target="_blank" rel="noopener">${LINK_ICON}${escapeHtml(h)}</a>`;
     })
     .join('');
-  return `<span class="link-wrap">${headActionHTML('app', 'app-link-btn', titleAttr(links.length + ' app links'), LINK_ICON, links.length + ' apps')}<div class="link-pop" data-testid="app-link-pop">${items}</div></span>`;
+  return `<span class="link-wrap">${headActionHTML('app', 'detail-open-app', titleAttr(links.length + ' app links'), LINK_ICON, 'Open app')}<div class="link-pop" data-testid="app-link-pop"><p>${SEVERAL_ADDRESSES}</p>${items}</div></span>`;
+}
+
+// Both words share one grid cell, so the button keeps the longer word's width.
+function detailPauseHTML(autosync, stack) {
+  if (!autosync) return '';
+  const on = autosync === 'on';
+  const [word, other] = on ? ['Pause', 'Resume'] : ['Resume', 'Pause'];
+  return btnHTML(word, {
+    iconOnly: true,
+    icon: on ? PAUSE_ICON : PLAY_ICON,
+    attrs: ` data-action="autosync" data-testid="detail-pause" data-enabled="${on}" data-pause-stack="${escapeAttr(stack)}"`,
+    extra: `<span class="btn-lbl" data-swap><span>${word}</span><span aria-hidden="true">${other}</span></span>`,
+  });
+}
+
+// What a peer's panel cannot do, and where to do it; peer: {self, name, url}.
+function peerNoticeHTML(peer) {
+  const url = httpURL(peer.url);
+  return noticeHTML(
+    `Seen through ${peer.self}. Reading works from here; to retry or pause, open that host.`,
+    {
+      testid: 'peer-notice',
+      attrs: ' data-place="peer"',
+      action: url
+        ? btnHTML('Open ' + peer.name, { attrs: ' target="_blank" rel="noopener"', href: url })
+        : '',
+    },
+  );
 }
 
 const JUMP_LABEL = Object.freeze({ stacks: 'Show in Stacks' });
 
-// Head: icon, name, host chip, badge, meta, then actions in the order Open app · Logs · Hooks · Rollout · Show in … · close.
-// m: stack, host, badge, meta, links, logs, logHost (peer name, streams via the primary's proxy), hooks, hooksOpen, rollout, rolloutOpen, jump.
+// Head: Back, icon, name, host chip, badge, meta, then Open app · Pause · Logs · Hooks · Rollout · Show in … · Close; a peer's notice follows.
+// m: stack, host, badge, meta, links, autosync ('on'|'off'|''), logs, logHost (peer name, streams via the primary's proxy), hooks, hooksOpen, rollout, rolloutOpen, jump, peer.
 function detailHeadHTML(m) {
   const stack = escapeAttr(m.stack);
-  let actions = detailAppLinkHTML(m.links);
+  let actions = detailAppLinkHTML(m.links) + detailPauseHTML(m.peer ? '' : m.autosync, m.stack);
   if (m.logs) {
     const host = m.logHost ? ` data-clog-host="${escapeAttr(m.logHost)}"` : '';
     actions += headActionHTML(
@@ -1565,17 +1599,22 @@ function detailHeadHTML(m) {
       'ghost',
     );
   }
-  actions += btnHTML('Close ' + m.stack, {
-    variant: 'ghost',
-    icon: CLOSE_ICON,
-    iconOnly: true,
-    attrs: ' data-action="close" data-testid="detail-close"' + titleAttr('Close'),
-  });
+  actions += detailActionHTML(
+    'close',
+    'detail-close',
+    ` aria-label="Close ${stack}"`,
+    CLOSE_ICON,
+    'Close',
+    '',
+    'ghost',
+  );
   return (
     '<div class="dp-head">' +
+    headActionHTML('back', 'detail-back', '', BACK_ICON, 'Back', '', 'ghost') +
     `<div class="dp-title">${stackIconHTML()}<span class="dp-name"${titleAttr(m.stack)}>${escapeHtml(m.stack)}</span>${m.host || ''}${m.badge || ''}${m.meta ? `<span class="dp-meta">${escapeHtml(m.meta)}</span>` : ''}</div>` +
     `<div class="dp-actions">${actions}</div>` +
-    '</div>'
+    '</div>' +
+    (m.peer ? peerNoticeHTML(m.peer) : '')
   );
 }
 
