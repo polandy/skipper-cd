@@ -3775,7 +3775,9 @@ describe('what an update needs', () => {
       /<summary>Left out<\/summary><ul><li>Do a thing\. · quote too short<\/li><\/ul>/,
     );
     const bare = steps(record({}), true);
-    assert.doesNotMatch(bare, /<details>/);
+    assert.deepEqual(bare.match(/<summary>[^<]*<\/summary>/g), [
+      '<summary>What is remembered</summary>',
+    ]);
   });
 
   test('everything a stranger wrote is escaped', () => {
