@@ -4,6 +4,8 @@ App.needs = (function () {
   const { updatesFor, updateNotesFor } = App.resolve;
   const dialog = document.getElementById('needs-dialog');
   const body = document.getElementById('needs-body');
+  const tickError = document.getElementById('needs-tick-error');
+  const ticks = new Map(); // key of view and step → {want, saved, open, chain} while a request runs
   const COPIED_MS = 8000; // the toast's time
   // {key, host, stack, service, opener, record, sig, seq} while the view is open.
   let shown = null;
@@ -155,17 +157,16 @@ App.needs = (function () {
     inner.innerHTML = html;
     const next = inner.querySelector('.needs-model');
     if (next && tall) next.style.minHeight = tall + 'px';
-    inner.querySelectorAll('input[data-step]').forEach(function (box) {
-      box.disabled = true; // ticking is not built yet
-    });
     inner.querySelectorAll('details > summary').forEach(function (s) {
       if (folds.indexOf(s.textContent) !== -1) s.parentElement.open = true;
     });
     body.scrollTop = top;
     if (!active) return;
-    const again = summary
-      ? Array.from(inner.querySelectorAll('summary')).find((s) => s.textContent === summary)
-      : inner.querySelector('[data-needs-run]');
+    let again;
+    if (active.dataset.step) again = stepBox(active.dataset.step);
+    else if (summary)
+      again = Array.from(inner.querySelectorAll('summary')).find((s) => s.textContent === summary);
+    else again = inner.querySelector('[data-needs-run]');
     (again || document.getElementById('needs-title')).focus({ preventScroll: true });
   }
 
@@ -183,6 +184,60 @@ App.needs = (function () {
     );
   }
 
+  const stepBox = (id) => body.querySelector(`input[data-step="${CSS.escape(id)}"]`);
+
+  function paintTickError(text) {
+    tickError.innerHTML = text ? window.noticeHTML(text, { tone: 'danger' }) : '';
+  }
+
+  function setDone(record, id, done) {
+    record.done = (record.done || []).filter((d) => d !== id).concat(done ? [id] : []);
+  }
+
+  function postTick({ stack, service }, id, done) {
+    const path = [stack, service, 'steps', id].map(encodeURIComponent).join('/');
+    return fetch('/api/update-notes/' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ done }),
+    }).then(async function (r) {
+      if (r.ok) return;
+      const answer = await r.json().catch(() => ({}));
+      throw new Error(answer.error || r.statusText || 'HTTP ' + r.status);
+    });
+  }
+
+  // Requests of one box run in order; only the last one's failure puts the box back.
+  function tick(box) {
+    const view = shown;
+    const id = box.dataset.step;
+    const key = view.key + '/' + id;
+    const t = ticks.get(key) || { saved: !box.checked, open: 0, chain: Promise.resolve() };
+    ticks.set(key, t);
+    t.want = box.checked;
+    t.open++;
+    setDone(view.record, id, t.want);
+    paintTickError('');
+    const done = t.want;
+    t.chain = t.chain
+      .then(() => postTick(view, id, done))
+      .then(
+        () => ((t.saved = done), null),
+        (err) => err,
+      )
+      .then(function (err) {
+        if (--t.open) return;
+        ticks.delete(key);
+        if (!err) return;
+        const text = `The tick could not be saved: ${err.message}.`;
+        if (!shown || shown.key !== view.key) return App.chrome.toast(text);
+        paintTickError(text);
+        if (shown.record) setDone(shown.record, id, t.saved);
+        const current = stepBox(id);
+        if (current) current.checked = t.saved;
+      });
+  }
+
   function paintFailure(reason) {
     paintSteps(
       `<p>The steps could not be loaded: ${escapeHtml(reason)}.</p>` +
@@ -192,10 +247,12 @@ App.needs = (function () {
 
   function paintPeer() {
     const view = viewFor(shown.host, shown.stack, shown.service);
+    const line = lineFor(shown.host, shown.stack, shown.service);
     const peer = S.peersSnap && S.peersSnap.peers.find((p) => p.name === shown.host);
     const url = (peer && httpURL(peer.url)) || '';
     paintSteps(
       `<p>${escapeHtml(view ? view.sentence : '')}</p>` +
+        (line && line.steps ? `<p>Tick this on ${escapeHtml(shown.host)}.</p>` : '') +
         (url
           ? btnHTML('Open ' + shown.host, {
               href: url.replace(/\/$/, '') + '/' + hashFor({ ...shown, host: S.selfHost }),
@@ -219,6 +276,11 @@ App.needs = (function () {
       .then(function (record) {
         if (!current()) return;
         view.record = record;
+        // A tick still on its way wins over a record read before it was saved.
+        ticks.forEach(function (t, key) {
+          if (key.startsWith(view.key + '/'))
+            setDone(record, key.slice(view.key.length + 1), t.want);
+        });
         paintFrame();
         paintRecord();
         document.getElementById('needs-copy').disabled = false;
@@ -243,6 +305,7 @@ App.needs = (function () {
     copy.hidden = !isSelf(host);
     copy.disabled = true;
     copy.querySelector('.btn-lbl').textContent = 'Copy as text';
+    paintTickError('');
     paintFrame();
     if (!dialog.open) dialog.showModal();
     body.scrollTop = 0;
@@ -311,7 +374,7 @@ App.needs = (function () {
     shown.sig = sig;
     paintFrame();
     if (line && line.state === 'reading' && shown.record) paintRecord();
-    else if (changed) load();
+    if (changed) load();
   }
 
   function copyText() {
@@ -397,6 +460,10 @@ App.needs = (function () {
         load();
       }
     });
+    dialog.addEventListener(
+      'change',
+      (e) => e.target.matches('input[data-step]') && tick(e.target),
+    );
     // The close event is queued: a view reopened meanwhile stays.
     dialog.addEventListener('close', () => dialog.open || closed());
     document.getElementById('needs-close').addEventListener('click', close);

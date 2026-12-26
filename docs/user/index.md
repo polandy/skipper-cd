@@ -12,7 +12,7 @@ The web UI has five views:
 
 - **Now** (the start page) — does anything need me? The stacks of every host that need you, wait or are worth a look, and the latest push.
 - **Stacks** — what is there, and in which state? Every stack of every host, grouped by state; a stack opens as a page with its containers, history, logs and setup.
-- **Activity** — is my push live? One entry per push with one answer (`Live`, `Not live`, `Deploying`, …); a push opens as a page with each stack's result, output and diff. **Show → Single deploys** lists every stack's deploy on its own line.
+- **Activity** — is my push live? One entry per push with one answer (`Live`, `Not live`, `Deploying`, …); a push opens as a page with each stack's result, output and diff. **Show → Single deploys** lists every stack's deploy on its own line. For a commit that is not listed, type at least 7 characters of its id into **Find** and ask skipper about it: the answer covers this host only.
 - **Updates** — which images have a newer version, and what does each ask of me? It only reports.
 - **Log** — what is skipper doing? Its own log, live.
 

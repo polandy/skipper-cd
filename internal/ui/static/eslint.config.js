@@ -144,6 +144,10 @@ module.exports = [
         formatTime: 'readonly',
         findResults: 'readonly',
         findResultsHTML: 'readonly',
+        askableCommit: 'readonly',
+        commitViewHTML: 'readonly',
+        commitAnswer: 'readonly',
+        commitAskError: 'readonly',
       },
     },
     rules: {
@@ -511,6 +515,9 @@ module.exports = [
       sourceType: 'script',
       globals: {
         pushItemWord: 'readonly',
+        commitAnswer: 'readonly',
+        isPseudoStack: 'readonly',
+        commitAskError: 'readonly',
         deployBadgeHealth: 'readonly',
         updateAdvice: 'readonly',
         needsView: 'readonly',

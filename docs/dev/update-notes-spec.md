@@ -745,6 +745,25 @@ on:
 Without a configured model both answer 409
 `{"error":"no model is configured (update_notes.url)"}`.
 
+### Ticking a step
+
+`POST /api/update-notes/{stack}/{service}/steps/{id}` with `{"done": true}` or
+`{"done": false}`, behind the host check and the same-origin check, only with the
+web UI on. The body is one object of at most 64 bytes without other fields.
+**A tick is a note for people and gates nothing**: no deploy, autosync or message
+reads it. It is stored on the skipper that owns the stack.
+
+| Answer | When |
+|---|---|
+| 204 | saved; the `stacks` state is published again, as `done` changed |
+| 400 `{"error":"body must be {\"done\": true|false}"}` | any other body |
+| 404 `{"error":"no such step"}` | the record has no step with that ID |
+| 404 `{"error":"no update record for <stack>/<service>"}` | no record |
+| 500 `{"error":"the tick could not be saved"}` | the state file could not be written; the tick is as before and the cause is logged |
+
+Ticking a ticked step is no error. How long ticks live:
+[Keeping records](#keeping-records).
+
 ### The summary
 
 The `stacks` state carries `update_notes`, absent without a record and without a
@@ -778,6 +797,7 @@ once the record names the model that read it.
 
 The Updates view and the stack page show each update's state and a steps view
 (`internal/ui/UI_SPEC.md`, "What an update needs"; wording:
-`ui-design-concept.md`, "What it needs"). A reading is started and stopped there, and the questions before a deploy name
-what the notes ask ("What it needs", "Before a deploy"). Ticking a step is not
-built yet.
+`ui-design-concept.md`, "What it needs"), where steps are
+[ticked](#ticking-a-step). A reading is started and stopped there, and the
+questions before a deploy name what the notes ask ("What it needs", "Before a
+deploy").

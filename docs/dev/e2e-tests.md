@@ -2939,6 +2939,15 @@ One header control opens a dialog that finds a stack or a commit and leads there
 - **UBL13 — `Enter` in the field.** Opens the first result.
 - **UBL14 — A new deploy.** The open dialog lists it on its `deploy` event, with no
   snapshot in between.
+- **UBL15 — A commit skipper is asked about.** A deployed commit offers the button
+  below its loaded match, nothing is requested before the tap, the answer reads
+  `Yes. It is live.` with the host line, and Back to results keeps the text.
+- **UBL16 — An unknown commit.** Forty zeros, `Enter`: skipper does not know it,
+  with what to do.
+- **UBL17 — A failing answer.** A 503 offers Try again, which shows the answer.
+- **UBL18 — A stack of the answer.** A tap opens that stack and closes the dialog.
+- **UBL19 — A dropped request.** Typing again or closing aborts it.
+- **UBL20 — Offline.** The offer gives way to `No connection to skipper.`
 
 ### 4.66 UI — Maske BM: one chip row and a Filter sheet below 1000 px
 
@@ -2992,7 +3001,8 @@ the real server.
 - **UBO4 — A link.** The address opens the view, also after a reload; the
   backdrop closes it.
 - **UBO5 — Arrival.** While the request is held the verdict line and
-  `Loading the steps…` show; the answer moves neither and disables the boxes.
+  `Loading the steps…` show; the answer moves neither and the boxes can be
+  ticked.
 - **UBO6 — Failure.** The message and **Try again**.
 - **UBO7 — Re-fetch.** Only for a new target, state, step count or tick; scroll,
   height and an open fold stay.
@@ -3022,6 +3032,21 @@ the real server.
   host.
 - **UBO21 — Stack page, differing and gone.** A service with a difference row and
   a line is named once.
+- **UBO22 — A tick is kept.** Against the real server: the box keeps the focus
+  through the re-render, the step is struck through at the same height, and a
+  reload shows the tick and, after unticking, its absence.
+- **UBO23 — A failed tick.** At 360x800, 390x844 and 1194x834 the box goes back,
+  keeps the focus and the reason stands in a row that moves nothing and is a
+  live region inside the dialog; nothing scrolls sideways; the next tick clears it. The request carries the step and
+  `done`.
+- **UBO24 — Remembered.** The fold's three sentences; a peer's view says where to
+  tick, and not without steps.
+- **UBO25 — Quick ticks.** One box's requests go one after another; a failure
+  followed by another request changes nothing, the last failure restores the
+  saved value.
+- **UBO26 — Failed after closing.** The reason is a toast.
+- **UBO27 — Read while saving.** A record fetched with a tick on its way keeps the
+  box as set.
 
 ### 4.69 UI — Maske BP: reading the notes with a model
 
@@ -3304,9 +3329,10 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   notices found are named, so an empty page cannot pass. The only `role="status"`
-  / `aria-live` elements are the announcer, the
-  notice bar, the (here hidden) offline line and pause banner, the (hidden) toast
-  and the steps view’s status row (in a closed dialog); the bar is empty (`data-notice-active="none"`).
+  / `aria-live` elements are the announcer, Find's
+  own announcer (in the closed dialog), the notice bar, the (here hidden)
+  offline line and pause banner, the (hidden) toast, and the steps view’s status
+  row and (empty) failed-tick row; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -4107,6 +4133,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBL12** | a click on the backdrop closes it and returns focus | `ubl-find.spec.ts` |
 | **UBL13** | Enter in the field opens the first result | `ubl-find.spec.ts` |
 | **UBL14** | an open dialog lists a deploy when its event arrives | `ubl-find.spec.ts` |
+| **UBL15** | a deployed commit that is not in the list gets Yes. It is live. | `ubl-find.spec.ts` |
+| **UBL16** | an unknown commit id says skipper does not know this commit | `ubl-find.spec.ts` |
+| **UBL17** | a failing answer offers Try again | `ubl-find.spec.ts` |
+| **UBL18** | a stack in the answer opens that stack | `ubl-find.spec.ts` |
+| **UBL19** | typing again or closing drops a running request | `ubl-find.spec.ts` |
+| **UBL20** | without a connection the offer gives way to a line | `ubl-find.spec.ts` |
 | **UBM1** | Stacks shows All, Needs you, Waiting and Filter in one row 40 px high | `ubm-filter-sheet.spec.ts` |
 | **UBM2** | the sheet holds every chip of the view, Group by and Sort by | `ubm-filter-sheet.spec.ts` |
 | **UBM3** | choosing Has update filters the list and the button reads Filter: Has update | `ubm-filter-sheet.spec.ts` |
@@ -4175,6 +4207,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO19** | the line is only there for the update its record describes | `ubo-update-needs.spec.ts` |
 | **UBO20** | a peer's stack page shows its line and leads to its steps | `ubo-update-needs.spec.ts` |
 | **UBO21** | a differing service without a container is named once | `ubo-update-needs.spec.ts` |
+| **UBO22** | a tick is kept on the server and survives a reload | `ubo-update-needs.spec.ts` |
+| **UBO23** | a failed tick goes back and says why without moving anything | `ubo-update-needs.spec.ts` |
+| **UBO24** | the fold says where ticks are kept, a peer where to tick | `ubo-update-needs.spec.ts` |
+| **UBO25** | quick ticks of one box are sent in order, only the last failure counts | `ubo-update-needs.spec.ts` |
+| **UBO26** | a tick that fails after closing is said in a toast | `ubo-update-needs.spec.ts` |
+| **UBO27** | a record read while a tick is on its way keeps the box | `ubo-update-needs.spec.ts` |
 | **UBP1** | Read the notes waits for the next state, then Stop | `ubp-update-reading.spec.ts` |
 | **UBP2** | a refused read says why | `ubp-update-reading.spec.ts` |
 | **UBP3** | a reading moves nothing above the model block | `ubp-update-reading.spec.ts` |

@@ -147,6 +147,10 @@ test.describe('UBL7: narrow and touch widths', () => {
       await input(page).fill('a');
       await expect(stackHits(page)).toHaveCount(1);
       expect(await overflow(page)).toEqual({ page: 0, past: [] });
+      await input(page).fill(skipper.originHead());
+      await page.getByTestId('find-ask').click();
+      await expect(page.getByTestId('commit-answer')).toContainText(LONG_NAME);
+      expect(await overflow(page)).toEqual({ page: 0, past: [] });
 
       const box = await dialog(page).boundingBox();
       if (viewport.width <= 700) {
@@ -316,4 +320,149 @@ test.describe('with a peer', () => {
     ).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('#hosts-count')).toHaveText('2/2');
   });
+});
+
+const askBtn = (page: Page) => page.getByTestId('find-ask');
+const commitAnswer = (page: Page) => page.getByTestId('commit-answer');
+const sentence = (page: Page) => page.getByTestId('commit-sentence');
+// Inside the dialog: everything outside a modal dialog is inert, so nothing there is read.
+const announced = (page: Page) => dialog(page).getByTestId('find-announce');
+const ZEROS = '0'.repeat(40);
+
+// Deploys a change to web and returns its commit, once skipper answers that it is applied.
+async function deployedCommit(page: Page, skipper: Skipper): Promise<string> {
+  await page.goto(`${skipper.baseURL}/`);
+  await expect(deployRow(page, 'web')).toHaveCount(1);
+  skipper.setStackImage('web', '1.26');
+  expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+  await expect(deployRow(page, 'web')).toHaveCount(2);
+  const newest = deployRow(page, 'web').first();
+  await expect(newest).toHaveAttribute('data-commit', /^[0-9a-f]{40}$/); // set once deployed
+  const sha = (await newest.getAttribute('data-commit'))!;
+  await expect
+    .poll(async () => (await page.request.get(`${skipper.baseURL}/api/v1/commits/${sha}`)).json())
+    .toMatchObject({ state: 'applied' });
+  return sha;
+}
+
+function recordAsks(page: Page): string[] {
+  const asks: string[] = [];
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith('/api/v1/commits/')) asks.push(path);
+  });
+  return asks;
+}
+
+test('UBL15: a deployed commit that is not in the list gets Yes. It is live.', async ({
+  page,
+  skipper,
+}) => {
+  const sha = await deployedCommit(page, skipper);
+  const asks = recordAsks(page);
+  await findBtn(page).click();
+  await input(page).fill(sha);
+  await expect(deployHits(page)).toHaveCount(1);
+  await expect(askBtn(page)).toHaveText(`Ask skipper about commit ${sha.slice(0, 7)}`);
+  expect(asks).toEqual([]);
+
+  await askBtn(page).click();
+  await expect(sentence(page)).toHaveText('Yes. It is live.');
+  await expect(announced(page)).toHaveText('Yes. It is live.');
+  await expect(announced(page)).toHaveAttribute('aria-live', 'polite');
+  await expect(commitAnswer(page)).toContainText(
+    `Answer of this host about commit ${sha.slice(0, 7)}, as of the synced commit ${sha.slice(0, 7)}.`,
+  );
+  expect(asks).toEqual([`/api/v1/commits/${sha}`]);
+
+  await dialog(page).getByRole('button', { name: 'Back to results' }).click();
+  await expect(input(page)).toHaveValue(sha);
+  await expect(input(page)).toBeFocused();
+  await expect(deployHits(page)).toHaveCount(1);
+});
+
+test('UBL16: an unknown commit id says skipper does not know this commit', async ({
+  page,
+  skipper,
+}) => {
+  await open(page, skipper);
+  await input(page).fill(ZEROS);
+  await expect(askBtn(page)).toContainText('Not among the recent pushes');
+  await page.keyboard.press('Enter'); // the offer is the only result
+  await expect(sentence(page)).toHaveText('skipper does not know this commit.');
+  await expect(commitAnswer(page)).toContainText(
+    'Check that the commit is on the branch skipper follows, then ask again.',
+  );
+});
+
+test('UBL17: a failing answer offers Try again', async ({ page, skipper }) => {
+  let asked = 0;
+  await page.route('**/api/v1/commits/*', (route) =>
+    ++asked === 1 ? route.fulfill({ status: 503 }) : route.continue(),
+  );
+  await open(page, skipper);
+  await input(page).fill(ZEROS);
+  await askBtn(page).click();
+  await expect(page.getByTestId('commit-error')).toContainText(
+    'skipper did not answer. Try again.',
+  );
+  await expect(announced(page)).toHaveText('skipper did not answer. Try again.');
+
+  // The field must not take focus on the way: it would raise a phone's keyboard.
+  await input(page).evaluate((el) =>
+    el.addEventListener('focus', () => el.setAttribute('data-refocused', 'true')),
+  );
+  await dialog(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(sentence(page)).toHaveText('skipper does not know this commit.');
+  await expect(announced(page)).toHaveText('skipper does not know this commit.');
+  await expect(input(page)).not.toHaveAttribute('data-refocused');
+
+  const back = dialog(page).getByRole('button', { name: 'Back to results' });
+  await input(page).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(askBtn(page)).toBeVisible();
+});
+
+test('UBL18: a stack in the answer opens that stack', async ({ page, skipper }) => {
+  const sha = await deployedCommit(page, skipper);
+  await findBtn(page).click();
+  await input(page).fill(sha);
+  await askBtn(page).click();
+  await commitAnswer(page).getByRole('button', { name: 'web' }).click();
+
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.getByTestId('stacks-view')).toBeVisible();
+  await expect(page.locator('[data-testid="detail-panel"][data-stack="web"]')).toBeVisible();
+});
+
+test('UBL19: typing again or closing drops a running request', async ({ page, skipper }) => {
+  await page.route('**/api/v1/commits/*', () => {}); // never answered
+  await open(page, skipper);
+  for (const drop of [
+    () => input(page).fill(`${ZEROS}0`),
+    () => page.keyboard.press('Escape'),
+  ]) {
+    await input(page).fill(ZEROS);
+    await askBtn(page).click();
+    await expect(dialog(page)).toContainText('Asking skipper…');
+    const dropped = page.waitForEvent('requestfailed');
+    await drop();
+    await dropped;
+    await expect(dialog(page)).not.toContainText('Asking skipper…');
+    await expect(page.getByTestId('commit-error')).toHaveCount(0);
+  }
+  await findBtn(page).click();
+  await input(page).fill(ZEROS);
+  await expect(askBtn(page)).toBeVisible();
+});
+
+test('UBL20: without a connection the offer gives way to a line', async ({ page, skipper }) => {
+  await open(page, skipper);
+  await input(page).fill(ZEROS);
+  await expect(askBtn(page)).toBeVisible();
+  await skipper.stop();
+  await expect(dialog(page)).toContainText('No connection to skipper.');
+  await expect(askBtn(page)).toHaveCount(0);
 });

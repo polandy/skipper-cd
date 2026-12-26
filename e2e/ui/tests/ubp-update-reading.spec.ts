@@ -127,7 +127,7 @@ for (const size of PHONE_AND_TABLET) {
     await expect(status(page)).toHaveText(/^Read 3 of 3 · .+ · 12 s · test-model$/);
     await expect(steps(page)).toHaveCount(2);
     await expect(block).toContainText('Written by a language model on your own network.');
-    await expect(block.locator('summary')).toHaveText('Left out (1)');
+    await expect(block.locator('summary')).toHaveText(['Left out (1)', 'What is remembered']);
     await expect(viewRun(page)).toHaveText('Read again');
     expect(await above(page)).toEqual(before);
     expect(await overflow(page)).toEqual({ page: 0, past: [] });

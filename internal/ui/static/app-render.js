@@ -889,11 +889,77 @@ function findDeployHTML(d, i, o) {
   );
 }
 
+// Find's offer below (or instead of) its results; ask: {sha, online}.
+function findAskHTML(ask, note) {
+  if (!ask.online) return emptyHTML('none', 'No connection to skipper.');
+  return btnHTML(`Ask skipper about commit ${shortSHA(ask.sha)}`, {
+    attrs: ' data-find="ask" data-testid="find-ask"',
+    extra: note ? '<span class="find-note">Not among the recent pushes</span>' : '',
+  });
+}
+
+function commitItemHTML(item) {
+  const stack = escapeAttr(item.stack);
+  const name = isPseudoStack(item.stack)
+    ? `<span class="pi-name">${escapeHtml(item.stack)}</span>`
+    : btnHTML(item.stack, { variant: 'ghost', attrs: ` data-ask="open" data-stack="${stack}"` });
+  return (
+    `<div class="ar-body push-item" data-testid="commit-item" data-stack="${stack}">` +
+    '<div class="pi-head">' +
+    name +
+    `<span class="badge" data-tone="${item.tone}">${item.word}</span></div>` +
+    (item.reason ? `<p class="pi-reason">${escapeHtml(item.reason)}</p>` : '') +
+    (item.error ? `<pre class="dp-output">${escapeHtml(item.error)}</pre>` : '') +
+    '</div>'
+  );
+}
+
+// status: the API's answer; o: host ('' with one host), several.
+function commitAnswerHTML(status, o) {
+  const a = commitAnswer(status);
+  const facts =
+    `Answer of ${o.host || 'this host'} about commit ${shortSHA(status.commit)}, ` +
+    `as of the synced commit ${shortSHA(status.head)}.` +
+    (o.several ? ' Other hosts are not asked from here; open their skipper.' : '');
+  const lines = a.why.concat(a.todo || []);
+  return (
+    '<div data-testid="commit-answer">' +
+    '<div class="push-summary">' +
+    '<div class="eyebrow">Is it live?</div>' +
+    `<h3 class="now-headline" data-testid="commit-sentence" data-tone="${a.tone}">${escapeHtml(a.sentence)}</h3>` +
+    `<p class="push-facts">${escapeHtml(facts)}</p>` +
+    lines.map((line) => `<p class="pi-reason">${escapeHtml(line)}</p>`).join('') +
+    '</div>' +
+    a.items.map(commitItemHTML).join('') +
+    '</div>'
+  );
+}
+
+// Find's result area once skipper is asked. ask: {sha, state: asking|answer|error, status, code}.
+function commitViewHTML(ask, o) {
+  if (ask.state === 'asking') return emptyHTML('loading', 'Asking skipper…');
+  const back = btnHTML('Back to results', { variant: 'ghost', attrs: ' data-ask="back"' });
+  if (ask.state === 'answer') return back + commitAnswerHTML(ask.status, o);
+  const error = commitAskError(ask.code, ask.sha);
+  const retry = btnHTML('Try again', { tone: 'warn', attrs: ' data-ask="retry"' });
+  return (
+    back +
+    noticeHTML(error.text, {
+      tone: 'warn',
+      testid: 'commit-error',
+      action: error.retry ? retry : '',
+    })
+  );
+}
+
 // The result area of the Find dialog.
 function findResultsHTML(results, o) {
   const { stacks, deploys, moreStacks } = results;
+  // The note would be false beside a loaded deploy, and early before the first snapshot.
+  const offer = o.ask ? findAskHTML(o.ask, !deploys.length && !o.loading) : '';
   if (!stacks.length && !deploys.length) {
-    if (o.loading) return emptyHTML('loading', 'Loading the state of your stacks…');
+    if (o.loading) return emptyHTML('loading', 'Loading the state of your stacks…') + offer;
+    if (offer) return offer;
     return emptyHTML('none', o.q ? `Nothing found for “${o.q}”. ${FIND_HINT}` : FIND_HINT);
   }
   let html = '';
@@ -915,7 +981,7 @@ function findResultsHTML(results, o) {
       .join('');
     html += findSectionHTML('Deploys', buttons);
   }
-  return html;
+  return html + offer;
 }
 
 // The one empty/loading state (P3). text/sub are plain text; only a “quoted” part is set in mono. action adds the way out.
@@ -2254,6 +2320,12 @@ function needsRecordView(record, hasModel) {
   );
 }
 
+const NEEDS_REMEMBERED = [
+  'Ticks are stored on this skipper, not in your browser. They change nothing else: no deploy waits for them.',
+  'When a newer version appears, ticked steps stay ticked and new ones are added.',
+  'When the update is live, the list goes away with it.',
+];
+
 function needsWordHTML(view) {
   if (!view) return '';
   const icon = iconHTML(NEEDS_ICONS[view.state], 'badge-ico');
@@ -2442,6 +2514,10 @@ function needsStepsHTML(record, opts) {
     button +
     '<h3 class="eyebrow">From the release notes · read by a model</h3>' +
     found +
+    needsFoldHTML(
+      'What is remembered',
+      NEEDS_REMEMBERED.map((text) => `<li>${escapeHtml(text)}</li>`),
+    ) +
     '</div>'
   );
 }
@@ -2750,5 +2826,6 @@ if (typeof module !== 'undefined' && module.exports) {
     nowEmptyHTML,
     nowLoadingHTML,
     findResultsHTML,
+    commitViewHTML,
   };
 }
