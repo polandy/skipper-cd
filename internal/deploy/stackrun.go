@@ -236,6 +236,10 @@ func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *c
 		}
 	} else if err := d.upInPlace(ctx, run, compose, state); err != nil {
 		return err
+	} else if run.stack.Rollout != nil {
+		if err := d.awaitRolledInPlace(ctx, run, compose, state); err != nil {
+			return err
+		}
 	}
 	stage, err := d.verifyNewVersion(ctx, run)
 	if err == nil {

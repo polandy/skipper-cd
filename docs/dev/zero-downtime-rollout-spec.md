@@ -87,8 +87,9 @@ pre_deploy hooks                     ── unchanged; runs while the OLD versio
 **A changed network of the stack skips the rollout for that deploy.** Compose
 replaces the network by stopping every container on it, so no old version is
 left to serve beside a canary. The whole stack is recreated in place with
-`up -d --remove-orphans --force-recreate` and then passes the usual gates
-([ADR-0078](adr/0078-changed-network-recreates-containers.md)).
+`up -d --remove-orphans --force-recreate`. The rolled services are then named and
+waited for as in a stack that deploys in place, described below, and the usual
+gates follow ([ADR-0078](adr/0078-changed-network-recreates-containers.md)).
 
 **A stack with services skipper cannot name deploys in place.** skipper reads the
 services of the stack's `docker-compose.yml` only. If that file uses `include:`,
@@ -314,6 +315,9 @@ Table tests with the recording Runner + a fake `Output` returning canned
   back and held, and one still starting is held. Beside one still starting, an
   unhealthy, missing or later failing rolled service and a gated included service
   that crashed are rolled back.
+- **Changed network**: a rolled service, with or without an inactive profile, that
+  is unhealthy, exits or has no health value is rolled back and held, and one still
+  starting is held, with the stack gate on, off or `on_demand_containers`.
 - **Inactive profile**: a rolled service behind one is replaced by an in-place
   deploy, a restore, a roll-forward and a revert.
 - **Roll-forward**: a rolled service that exits 0 or has no health value ends it as

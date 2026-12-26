@@ -281,7 +281,7 @@ When a deploy changes the definition of a network the stack owns (for example it
 - A deploy without such a change recreates only what compose itself finds changed. A network that is only added or removed needs no extra step.
 - `external: true` networks are never touched, and volumes are never removed.
 - A rollback of such a change recreates the containers as well.
-- A [zero-downtime rollout](#zero-downtime-rollout) is not possible in that deploy: the stack is recreated in place, with a short downtime.
+- A [zero-downtime rollout](#zero-downtime-rollout) is not possible in that deploy: the stack is recreated in place, with a short downtime. skipper then waits for each service listed under `rollout` to become healthy, for at most `health_timeout_seconds`, also without a [health gate](#health-check-gated-rollback): an unhealthy one is rolled back and held, one still starting at the timeout is held.
 - After a failed deploy, skipper also compares with the failed version while its containers may still run.
 - Not detected, so recreate the stack by hand after such a change (`docker compose up -d --force-recreate`):
     - a value that changes only in a `.env` file, in the `env_file` of an `include:` entry, or in an env file outside the repo clone;

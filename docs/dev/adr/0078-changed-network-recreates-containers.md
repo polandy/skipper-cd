@@ -52,7 +52,10 @@ roll-forward. The converge of a released hold (ADR-0068) and self-heal
 has an entry.
 
 **A rollout is skipped for that deploy** (ADR-0040): replacing the network stops
-the old containers, so nothing is left to serve beside a canary.
+the old containers, so nothing is left to serve beside a canary. skipper still
+names the rolled services in a second `up` and waits until each is healthy, as for
+any rollout stack deployed in place, because the stack's gate may be off or take an
+exit 0 as ready.
 
 **An unreadable revision counts as unchanged** and logs a warning: a healthy
 stack is not restarted on a guess. An env file unreadable at the old commit
