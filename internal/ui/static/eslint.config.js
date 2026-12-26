@@ -511,6 +511,7 @@ module.exports = [
       globals: {
         pushItemWord: 'readonly',
         commitAnswer: 'readonly',
+        isPseudoStack: 'readonly',
         commitAskError: 'readonly',
         deployBadgeHealth: 'readonly',
         updateAdvice: 'readonly',

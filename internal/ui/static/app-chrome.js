@@ -453,10 +453,13 @@ App.chrome = (function () {
   let findHTML = '';
   let findChosen = false;
   let commitAsk = null; // what skipper was asked about a commit; null shows the results
+  // The page's announcer is inert while the modal dialog is open, so Find has its own.
+  const findAnnounce = document.createElement('div');
 
   function dropAsk() {
     if (commitAsk) commitAsk.abort.abort();
     commitAsk = null;
+    findAnnounce.textContent = ''; // the same text is read again only after a change
   }
 
   function askCommit(sha) {
@@ -476,13 +479,13 @@ App.chrome = (function () {
         if (ask !== commitAsk) return;
         Object.assign(ask, { state: 'answer', status });
         refreshFind();
-        announceOutcome(commitAnswer(status).sentence);
+        findAnnounce.textContent = commitAnswer(status).sentence;
       })
       .catch(function () {
         if (ask !== commitAsk) return;
         Object.assign(ask, { state: 'error', code });
         refreshFind();
-        announceOutcome(commitAskError(code, sha).text);
+        findAnnounce.textContent = commitAskError(code, sha).text;
       });
   }
 
@@ -534,7 +537,7 @@ App.chrome = (function () {
     const again = buttons.find(function (button) {
       return findKey(button) === held;
     });
-    (again || findInput).focus();
+    (again || (commitAsk ? findList : findInput)).focus();
   }
 
   function openFind() {
@@ -582,7 +585,7 @@ App.chrome = (function () {
   function findKeydown(e) {
     // The document's Escape and type-to-search handlers must not see keys typed into the dialog.
     e.stopPropagation();
-    const buttons = Array.from(findList.querySelectorAll('[data-find]'));
+    const buttons = Array.from(findList.querySelectorAll('[data-find], [data-ask]'));
     const at = buttons.indexOf(document.activeElement);
     const inInput = document.activeElement === findInput;
     if (e.key === 'ArrowDown' && (inInput || at !== -1)) {
@@ -593,13 +596,17 @@ App.chrome = (function () {
       (at === 0 ? findInput : buttons[at - 1]).focus();
     } else if (e.key === 'Enter' && inInput) {
       e.preventDefault();
-      if (buttons.length) chooseFind(buttons[0]);
+      if (buttons.length && buttons[0].dataset.find) chooseFind(buttons[0]);
     }
   }
 
   function initFind() {
     stackSearchBtn.addEventListener('click', openFind);
     findList.tabIndex = -1;
+    findAnnounce.className = 'sr-only';
+    findAnnounce.setAttribute('aria-live', 'polite');
+    findAnnounce.dataset.testid = 'find-announce';
+    findDialog.append(findAnnounce);
     findInput.addEventListener('input', function () {
       dropAsk();
       refreshFind();

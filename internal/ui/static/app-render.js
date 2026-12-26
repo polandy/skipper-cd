@@ -900,10 +900,13 @@ function findAskHTML(ask, note) {
 
 function commitItemHTML(item) {
   const stack = escapeAttr(item.stack);
+  const name = isPseudoStack(item.stack)
+    ? `<span class="pi-name">${escapeHtml(item.stack)}</span>`
+    : btnHTML(item.stack, { variant: 'ghost', attrs: ` data-ask="open" data-stack="${stack}"` });
   return (
     `<div class="ar-body push-item" data-testid="commit-item" data-stack="${stack}">` +
     '<div class="pi-head">' +
-    btnHTML(item.stack, { variant: 'ghost', attrs: ` data-ask="open" data-stack="${stack}"` }) +
+    name +
     `<span class="badge" data-tone="${item.tone}">${item.word}</span></div>` +
     (item.reason ? `<p class="pi-reason">${escapeHtml(item.reason)}</p>` : '') +
     (item.error ? `<pre class="dp-output">${escapeHtml(item.error)}</pre>` : '') +

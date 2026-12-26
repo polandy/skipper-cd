@@ -1127,6 +1127,8 @@ Below 1000 px a list shows one chip row with its three most used chips and a `Fi
 | Open app | secondary | panel actions | – |
 | Logs · Setup · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
 | Release notes · Copy new tag · Open stack | secondary | an opened update entry; a plain update line has Open stack only | – |
+| Ask skipper about commit `<7>` | secondary | Find, for a typed commit id | Asking skipper… |
+| Back to results | ghost | Find, above an answer or a failed lookup | – |
 | Show in Stacks | ghost | panel actions | – |
 | Close | ghost, small | panel action bar (ADR-0073) | – |
 | `×` (Dismiss / Close) | dismiss | notice (`aria-label="Dismiss"`) · drawer (`aria-label="Close"`) | – |
