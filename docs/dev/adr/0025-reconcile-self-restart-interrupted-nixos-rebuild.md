@@ -27,6 +27,12 @@ The rebuild unit records its own end, and only that record counts as success.
 - **The marker.** Before the rebuild skipper persists the pre-saved hashes
   ([ADR-0005](0005-nixos-hashes-saved-before-rebuild.md)) and the changed files
   in `state.NixOSRebuildInFlight`. On shutdown it emits nothing and keeps both.
+- **A rebuild that never started leaves no marker.** A run that finds the
+  shutdown already requested returns before the pre-save and records nothing. If
+  the shutdown arrives between the pre-save and the start, `systemd-run` fails
+  (`nixos.ErrNotStarted`) and the hashes and the marker are reverted. Neither
+  emits an event nor counts a failure; the next startup sees the change again
+  and rebuilds.
 - **The next run** settles a set marker before it compares anything. While the
   unit still runs it waits. Then the record decides:
 
@@ -54,6 +60,9 @@ The rebuild unit records its own end, and only that record counts as success.
   repeats; repeating an applied configuration changes nothing.
 - The files a settled rebuild lists are the marker's, so they survive the
   restart.
+- A shutdown that kills `systemd-run` just after systemd accepted the unit also
+  reads as not started. The next startup then rebuilds a configuration that may
+  already be applied; repeating a switch is harmless, missing one is not.
 
 ## Alternatives considered
 

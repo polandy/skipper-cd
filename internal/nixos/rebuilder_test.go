@@ -266,8 +266,13 @@ func TestRebuild_ReturnsErrorWhenStartFails(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t)); err == nil || !strings.Contains(err.Error(), "start nixos-rebuild unit: simulated systemd-run start failure") {
-		t.Fatalf("err = %v, want it to contain %q", err, "start nixos-rebuild unit: simulated systemd-run start failure")
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
+
+	if !errors.Is(err, ErrNotStarted) {
+		t.Fatalf("err = %v, want ErrNotStarted", err)
+	}
+	if !strings.Contains(err.Error(), "simulated systemd-run start failure") {
+		t.Errorf("error %q should name the cause", err)
 	}
 }
 

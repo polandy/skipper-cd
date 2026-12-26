@@ -17,7 +17,7 @@ inject recording fakes and assert the exact argv. Consumers define the
 interfaces they need (`Runner`, `CommitReader`, `RepoSyncer`,
 `deployTrigger`) rather than depending on concrete types.
 
-Two deliberate exceptions run real commands:
+Deliberate exceptions run real commands, among them:
 
 - `internal/command` tests execute trivial binaries (`true`, `echo`,
   `sleep`) — this package *is* the process boundary; faking it would test
@@ -25,6 +25,9 @@ Two deliberate exceptions run real commands:
 - `internal/git/integration_test.go` runs real `git` against a local
   repository to catch argv mistakes the fakes cannot see. It skips when git
   is not installed.
+- `internal/nixos/recordcommand_test.go` runs the rebuild unit's completion
+  record script with the real `/bin/sh`: only a shell shows whether its quoting
+  writes a readable record. It skips when `/bin/sh` is missing.
 
 ## Consequences
 
