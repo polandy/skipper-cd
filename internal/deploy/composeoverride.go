@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/polandy/skipper-cd/internal/config"
 )
 
 // overrideFileNames are the names compose looks for beside the compose file; it loads the first that exists.
@@ -18,6 +20,33 @@ var overrideFileNames = []string{
 	"compose.override.yaml",
 	"docker-compose.override.yml",
 	"docker-compose.override.yaml",
+}
+
+// loadedOverride returns the override a deploy of the stack auto-loads from dir, "" for none; with a project directory compose gets -f and loads none.
+func loadedOverride(stack config.Stack, dir string) (string, error) {
+	if stack.ProjectDirectory != "" {
+		return "", nil
+	}
+	for _, path := range overridePaths(dir) {
+		_, err := os.Stat(path)
+		if err == nil {
+			return path, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("look for a compose override: %w", err)
+		}
+	}
+	return "", nil
+}
+
+// changedOverride returns the first override file of dir among the changed paths, "" for none.
+func changedOverride(changed []string, dir string) string {
+	for _, path := range overridePaths(dir) {
+		if slices.Contains(changed, path) {
+			return path
+		}
+	}
+	return ""
 }
 
 // overrideAtCommit returns the override a deploy of the commit auto-loads, "" for none: a temp copy, or the file itself when Git does not hold it.

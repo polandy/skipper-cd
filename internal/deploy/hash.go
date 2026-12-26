@@ -16,12 +16,19 @@ import (
 
 // hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; cf is nil for an unparseable compose file.
 func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (stackFileHashes, []string, error) {
+	override, err := loadedOverride(stack, repoDir)
+	if err != nil {
+		return nil, nil, err
+	}
 	var dockerfilePaths []string
 	if cf != nil {
-		dockerfilePaths = cf.dockerfilePaths(repoDir)
+		dockerfilePaths = cf.withOverrideBuilds(override).dockerfilePaths(repoDir)
 	}
 	// include:/extends: files shape the effective compose config, so they are inputs too; they are not Dockerfiles.
 	extra := append(slices.Clone(dockerfilePaths), compose.ReferencedFiles(filepath.Join(repoDir, compose.FileName))...)
+	if override != "" {
+		extra = append(append(extra, override), compose.ReferencedFiles(override)...)
+	}
 	hashes, err := computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
 	if err != nil {
 		return nil, nil, err

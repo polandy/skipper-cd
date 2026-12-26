@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -115,6 +116,44 @@ func (cf *composeFile) buildSpecs() map[string]buildSpec {
 		specs[name] = spec
 	}
 	return specs
+}
+
+// withOverrideBuilds returns the file with the override's build: sections merged in, as compose does; an override it cannot parse adds nothing.
+func (cf *composeFile) withOverrideBuilds(overridePath string) *composeFile {
+	if overridePath == "" {
+		return cf
+	}
+	override, err := parseComposeFile(overridePath)
+	if err != nil {
+		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
+		return cf
+	}
+	merged := &composeFile{File: cf.File}
+	merged.Services = make(map[string]compose.Service, len(cf.Services))
+	maps.Copy(merged.Services, cf.Services)
+	for name, svc := range override.Services {
+		if svc.Build == nil {
+			continue
+		}
+		base := merged.Services[name]
+		base.Build = mergeBuild(base.Build, svc.Build)
+		merged.Services[name] = base
+	}
+	return merged
+}
+
+// mergeBuild lays the keys of over on base; the string form is a context.
+func mergeBuild(base, over any) map[string]any {
+	merged := make(map[string]any)
+	for _, build := range []any{base, over} {
+		switch b := build.(type) {
+		case string:
+			merged["context"] = b
+		case map[string]any:
+			maps.Copy(merged, b)
+		}
+	}
+	return merged
 }
 
 // dockerfilePath resolves a Dockerfile against workDir, the stack dir in the clone; an absolute dockerfile: is taken as is.
