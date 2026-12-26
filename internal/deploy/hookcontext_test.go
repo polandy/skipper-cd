@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/events"
 )
 
 // hookContextOf returns the deploy-context variables of a hook call, in the order skipper appends them.
@@ -333,5 +334,35 @@ func TestDeployStack_HookUpdateLevelAfterADeployThatMayStillRun(t *testing.T) {
 				t.Errorf("images, level = %q, %q; want \"\", %q", got[hookEnvImageChanges], got[hookEnvUpdateLevel], tc.level)
 			}
 		})
+	}
+}
+
+// The override's images are in no image line, so any change to it may move one.
+func TestDeployStack_HookUpdateLevelUnclassifiableForAChangedOverride(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("postgres:16"))
+	env.stack.Hooks = config.Hooks{PreDeploy: []string{"before"}}
+	commits := &fakeCommitReader{files: map[string][]byte{"base:" + filepath.Join(env.dir, "docker-compose.yml"): []byte(composeWithImage("postgres:16"))}}
+	env.d.commitReader = commits
+	env.expectRun("first run", events.StatusSuccess, "pull", "up")
+	env.state.LastDeployedCommit = "base"
+
+	for _, step := range []struct {
+		name string
+		edit func()
+	}{
+		{"added", func() { env.write("docker-compose.override.yml", composeWithImage("postgres:17")) }},
+		{"changed", func() { env.write("docker-compose.override.yml", composeWithImage("postgres:18")) }},
+		{"deleted", func() { env.remove("docker-compose.override.yml") }},
+	} {
+		step.edit()
+		env.runner.calls = nil
+		env.expectRun(step.name, events.StatusSuccess, "up")
+		i := indexOfShellCommand(env.runner.calls, "before")
+		if i < 0 {
+			t.Fatalf("%s: hook did not run", step.name)
+		}
+		if got := lastHookEnv(env.runner.calls[i].env)[hookEnvUpdateLevel]; got != "unclassifiable" {
+			t.Errorf("%s: update level = %q, want unclassifiable", step.name, got)
+		}
 	}
 }
