@@ -2810,7 +2810,8 @@ test('every empty state is a sentence, loading ends in …, no ASCII ellipsis or
       ].includes(e)
     )
       assert.ok(e.text.endsWith('.'), e.text); // a heading, not a sentence
-    if (e.sub) assert.match(e.sub, /[.?]$/, e.sub);
+    // The pushes sub line ends in the question it answers.
+    if (e.sub) assert.ok(e.sub.endsWith(e === EMPTY_STATES.pushesNone ? '?' : '.'), e.sub);
   }
 });
 

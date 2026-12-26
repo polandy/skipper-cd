@@ -140,7 +140,7 @@ test.describe('two stacks', () => {
 
     await expect(mode(page)).toHaveValue('deploys');
     await expect(search(page)).toHaveValue(sha);
-    await expect(row(page, 'web')).toBeVisible();
+    await expect(page.locator(`[data-testid="deploy-row"][data-commit^="${sha}"]`)).toBeVisible();
   });
 
   test('UBN13: a push that changes no stack is not a button', async ({ page, skipper }) => {

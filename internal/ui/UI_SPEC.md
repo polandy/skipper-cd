@@ -60,7 +60,7 @@ Results follow the typed text at once, from what the browser already holds; noth
 - **Deploys** — for 4 to 64 hex digits, the loaded deploys (this host and peers) whose commit id starts with them: stack, status, time and 7-character commit, newest first, at most 8.
 - A section without results is left out. An empty field shows `Type a stack name or at least 4 characters of a commit id.`, no result `Nothing found for “<text>”. Type a stack name or at least 4 characters of a commit id.`, and before the first snapshot the hint reads `Loading the state of your stacks…`.
 
-A tap closes the dialog and leads there: a stack opens in the Stacks view with its detail; **All <n> matches in Stacks** shows that view with the text in its search field, chip `All`, lifting a [host filter](#multi-host-federated-ui) that hides a match; a deploy shows Activity with the 7-character commit in its [filter](#deploys-filter), with the answer chip back on `All` and a host filter that would hide the row lifted.
+A tap closes the dialog and leads there: a stack opens in the Stacks view with its detail; **All <n> matches in Stacks** shows that view with the text in its search field, chip `All`, lifting a [host filter](#multi-host-federated-ui) that hides a match; a deploy shows Activity in [`Single deploys`](#deploy-table) with the 7-character commit in its [filter](#deploys-filter), with the answer chip back on `All` and a host filter that would hide the row lifted.
 
 Arrow down and up move focus through the results (down from the field to the first, up from the first back to the field, no wrap at the end); `Enter` opens the focused result, or from the field the first one. Keys typed in the dialog do not reach the view behind it.
 
@@ -112,9 +112,10 @@ The Activity view shows the same deploys two ways, chosen with the **Show** sele
 `Single deploys`, one row per stack and deploy, which the rest of this section
 describes. The choice is stored in the browser (`activityMode`; any other value
 counts as `pushes`). The select shows on every Activity state, the skeleton and the
-empty placeholder included. Every switch is stored, also the two the app makes
-itself: a tap on a [push entry](#activity-pushes) and a
-[jump from Now](#cross-view-stack-jump) both switch to `Single deploys`.
+empty placeholder included. Every switch is stored, also the three the app makes
+itself: a tap on a [push entry](#activity-pushes), a
+[jump from Now](#cross-view-stack-jump) and a deploy result of [Find](#find) all
+switch to `Single deploys`.
 
 4-column grid (`minmax(0,1.25fr) 120px minmax(0,1fr) minmax(0,0.9fr)`): **Stack · Result · Change · When** — the Stacks table ([Stacks view](#stacks-view)) shares its row frame, so the two views read as one look. The columns live in the `--row-cols` variable on `#deploy-table` (the roster sets its own on `#stacks-view`) so the header and the rows stay in lockstep; the [tablet layout](#responsive--tablet--1000-px) narrows the tracks (When drops its duration). Like a roster row, a deploy row carries **no controls**: a click anywhere on it opens its [detail panel](#expandable-panels), where the actions (Logs, Show in Stacks) live.
 

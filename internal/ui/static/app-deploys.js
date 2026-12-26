@@ -792,8 +792,8 @@ App.deploys = (function () {
 
   // Find's landing: the short commit in the field, nothing else hiding the chosen row.
   function showCommit(hit) {
+    showSingleDeploys();
     deployFilter.value = hit.commit.slice(0, 7);
-    answerChip = 'all';
     applyDeployFilter();
     if (hit.row.classList.contains('host-hidden')) App.hosts.showAllHosts();
   }
