@@ -3017,8 +3017,11 @@ the real server.
   height and the button its focus.
 - **UBO19 — Stack page, which record.** No line without a record or for another
   target; one for the near and the major target.
-- **UBO20 — Stack page, peer.** The line comes from the peer's state, names a
-  service without a container and leads to that host.
+- **UBO20 — Stack page, peer.** The line comes from the peer's state, starts with
+  the name of a service without a container at all three sizes and leads to that
+  host.
+- **UBO21 — Stack page, differing and gone.** A service with a difference row and
+  a line is named once.
 
 ## 5. Visual snapshot strategy
 
@@ -4150,6 +4153,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO18** | a new state changes the line's word and icon and moves nothing | `ubo-update-needs.spec.ts` |
 | **UBO19** | the line is only there for the update its record describes | `ubo-update-needs.spec.ts` |
 | **UBO20** | a peer's stack page shows its line and leads to its steps | `ubo-update-needs.spec.ts` |
+| **UBO21** | a differing service without a container is named once | `ubo-update-needs.spec.ts` |
 
 ### 6.3 Known gaps
 

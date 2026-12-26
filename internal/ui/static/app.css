@@ -863,19 +863,20 @@
   /* What a service's update needs: two fixed lines, so a new state moves nothing. */
   .health-panel .hp-needs {
     display: grid; grid-template-columns: var(--needs-w) minmax(0, 1fr) auto; align-items: center;
+    grid-template-areas: "word target open" "by by open";
     gap: var(--sp-1) var(--sp-3); padding: var(--sp-1); font-size: var(--fs-xs); color: var(--text-secondary);
     border-bottom: 1px solid color-mix(in srgb, var(--overlay2) 8%, transparent);
   }
-  .health-panel .hp-needs > .hp-name { grid-column: 1 / -1; font-family: var(--font-mono); }
-  .health-panel .hp-needs-word { grid-column: 1; white-space: nowrap; }
-  .health-panel .hp-needs-target { grid-column: 2; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .health-panel .hp-needs-by { grid-column: 1 / 3; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .health-panel .hp-needs > .btn { grid-column: 3; grid-row: span 2 / -1; }
+  .health-panel .hp-needs:has(> .hp-name) { grid-template-areas: "name name name" "word target open" "by by open"; }
+  .health-panel .hp-needs > .hp-name { grid-area: name; font-family: var(--font-mono); }
+  .health-panel .hp-needs-word { grid-area: word; white-space: nowrap; }
+  .health-panel .hp-needs-target { grid-area: target; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .health-panel .hp-needs-by { grid-area: by; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .health-panel .hp-needs > .btn { grid-area: open; }
   @media (min-width: 701px) {
-    .health-panel .hp-needs { grid-template-columns: var(--needs-w) auto auto minmax(0, 1fr); }
-    .health-panel .hp-needs-by { grid-column: 3; grid-row: -2; }
-    .health-panel .hp-needs > .btn { grid-column: 4; grid-row: -2; justify-self: start; }
-    .health-panel .hp-needs-target, .health-panel .hp-needs-word { grid-row: -2; }
+    .health-panel .hp-needs { grid-template-columns: var(--needs-w) auto auto minmax(0, 1fr); grid-template-areas: "word target by open"; }
+    .health-panel .hp-needs:has(> .hp-name) { grid-template-areas: "name name name name" "word target by open"; }
+    .health-panel .hp-needs > .btn { justify-self: start; }
   }
   .health-panel .hp-needs:last-child, .health-panel .hp-needs:has(+ .hp-history) { border-bottom: 0; }
   .health-panel .hp-svc:has(+ .hp-needs), .health-panel .hp-changed:has(+ .hp-needs) { border-bottom: 0; }

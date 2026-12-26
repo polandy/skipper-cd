@@ -548,13 +548,14 @@ App.panels = (function () {
     const changed = changedServices(deviation, svcs);
     const needs = (service, rowless) =>
       App.needs.serviceLine(host, stack, service, upd[service], rowless);
-    // Updated services without a container still say what they need.
+    // Updated services without a container still say what they need, named unless the difference row does.
     const needsRowless = Object.keys(upd)
       .filter((service) => !svcs.some((s) => s.name === service))
+      .filter((service) => !changed.rowless.some((r) => r.service === service))
       .sort()
       .map((service) => needs(service, true));
     const rowless = changed.rowless
-      .map((r) => svcRowlessHTML(r.service, r.items))
+      .map((r) => svcRowlessHTML(r.service, r.items) + needs(r.service, false))
       .concat(needsRowless)
       .join('');
     if (!svcs.length) {

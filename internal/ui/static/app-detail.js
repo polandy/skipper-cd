@@ -229,11 +229,6 @@ App.detail = (function () {
       if (live.nodeValue !== fresh.nodeValue) live.nodeValue = fresh.nodeValue;
       return;
     }
-    // An icon's shape is in attributes the loop below does not copy.
-    if (live.nodeName === 'svg' && !live.isEqualNode(fresh)) {
-      live.replaceWith(fresh);
-      return;
-    }
     Array.from(fresh.attributes).forEach(function (a) {
       const timed = a.name === 'title' || a.name === 'style' || a.name.startsWith('data-');
       if (timed && live.getAttribute(a.name) !== a.value) live.setAttribute(a.name, a.value);
