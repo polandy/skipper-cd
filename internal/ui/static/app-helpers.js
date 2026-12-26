@@ -4028,6 +4028,111 @@ function pushSentence(key, entry, healthByStack) {
     : PUSH_SENTENCES[key];
 }
 
+const ASKABLE_COMMIT = /^[0-9a-f]{7,64}$/;
+
+// The commit id Find offers to ask skipper about; '' for any other text.
+function askableCommit(q) {
+  const needle = q.trim().toLowerCase();
+  return ASKABLE_COMMIT.test(needle) ? needle : '';
+}
+
+// The states of GET /api/v1/commits/{sha} the UI branches on; not event statuses.
+const COMMIT_STATE = Object.freeze({
+  applied: 'applied',
+  failed: 'failed',
+  blocked: 'blocked',
+  deploying: 'deploying',
+});
+
+// The answer per state of GET /api/v1/commits/{sha} (ui-design-concept.md "Pushes and answers").
+const COMMIT_ANSWERS = Object.freeze({
+  applied: { sentence: PUSH_SENTENCES.live, tone: 'ok' },
+  failed: { sentence: PUSH_SENTENCES.notlive, tone: 'bad' },
+  pending: {
+    sentence: PUSH_SENTENCES.notyet,
+    tone: 'warn',
+    why: 'No finished deploy run has looked at this commit yet, or a stack is waiting.',
+  },
+  deploying: { sentence: PUSH_SENTENCES.deploying, tone: 'accent' },
+  no_change: {
+    sentence: PUSH_SENTENCES.nothing,
+    tone: 'muted',
+    why: 'The commit touched no file of any stack on this host.',
+  },
+  unknown: {
+    sentence: 'skipper does not know this commit.',
+    tone: 'muted',
+    why: 'It is not the commit skipper has synced nor one before it: not pushed to the followed branch yet, or not synced yet.',
+    todo: 'Check that the commit is on the branch skipper follows, then ask again.',
+  },
+});
+
+function commitItem(s) {
+  const own = {
+    [COMMIT_STATE.applied]: STATUS.SUCCESS,
+    [COMMIT_STATE.failed]: STATUS.FAILED,
+    [COMMIT_STATE.deploying]: STATUS.DEPLOYING,
+  };
+  const { word, tone } = pushItemWord(own[s.state]);
+  // A paused stack's reason is the autosync scope, a machine word.
+  const paused = s.reason === 'stack' || s.reason === 'global';
+  const reason = paused ? deployRowCause(STATUS.QUEUED, '', s.reason) : s.reason || '';
+  return {
+    stack: s.stack,
+    word: word,
+    tone: tone,
+    error: s.state === COMMIT_STATE.failed ? s.error || '' : '',
+    reason: word === 'waiting' ? reason : '',
+  };
+}
+
+function commitAnswer(status) {
+  const stacks = status.stacks || [];
+  const aborted = status.aborted_by;
+  const blocked = stacks.find((s) => s.state === COMMIT_STATE.blocked);
+  let answer = COMMIT_ANSWERS[status.state];
+  if (status.state === COMMIT_STATE.applied && stacks.some((s) => s.health === HEALTH.UNHEALTHY)) {
+    answer = { sentence: PUSH_SENTENCES.unhealthy, tone: 'bad' };
+  } else if (
+    status.state === COMMIT_STATE.failed &&
+    !aborted &&
+    blocked &&
+    !stacks.some((s) => s.state === COMMIT_STATE.failed)
+  ) {
+    const why = blocked.reason
+      ? `A stack waits: ${blocked.reason}.`
+      : 'A stack waits for another one.';
+    answer = { sentence: PUSH_SENTENCES.notyet, tone: 'warn', why: why };
+  }
+  const why = answer.why ? [answer.why] : [];
+  if (aborted) {
+    const error = status.error ? `: ${status.error}` : '';
+    why.push(`The last run stopped before it reached the stacks (${aborted})${error}`);
+  }
+  return {
+    sentence: answer.sentence,
+    tone: answer.tone,
+    why: why,
+    todo: answer.todo || '',
+    items: stacks.map(commitItem),
+  };
+}
+
+// What a failed lookup says; code is the HTTP status, 0 without one.
+function commitAskError(code, sha) {
+  if (code === 400) {
+    return {
+      text: `“${sha}” is not one commit: it is no commit id or more than one commit starts with it. Type more characters.`,
+      retry: false,
+    };
+  }
+  const text =
+    code === 429
+      ? 'Too many questions at once. Try again in a moment.'
+      : 'skipper did not answer. Try again.';
+  return { text: text, retry: true };
+}
+
 // One stack's own word on the push page.
 function pushItemWord(status) {
   if (status === STATUS.SUCCESS) return { word: 'live', tone: 'ok' };
@@ -4350,6 +4455,9 @@ if (typeof module !== 'undefined' && module.exports) {
     parsePushDeepLink,
     pushSentence,
     pushItemWord,
+    askableCommit,
+    commitAnswer,
+    commitAskError,
     pushHasDiff,
     pushCommits,
     pushDecided,

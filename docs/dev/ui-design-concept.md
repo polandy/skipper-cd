@@ -392,9 +392,10 @@ checkboxes), and mask UAA tests it. This floor adds:
   one phrase ("rolled back, unhealthy").
 - **Live regions**: exactly two — the connection status and the announcer — plus
   the global notice bar (K12) and the pause banner (P7). Local panel notices are
-  announced through the announcer, not as their own region. One exception: the
-  failed-tick row of the steps view is a region inside that modal dialog, since
-  the announcer outside it is inert then.
+  announced through the announcer, not as their own region. Two exceptions, both
+  inside a modal dialog, since the announcer outside it is inert then: the Find
+  dialog's own announcer (a commit's answer or error) and the failed-tick row of
+  the steps view.
 - **Tooltips**: `title=` is redundant or gone. Information that lives only in a
   `title` does not exist on a phone. Allowed as a repeat of the visible label
   (icon-only buttons carry `aria-label`; the title is comfort). S10 classifies
@@ -893,6 +894,25 @@ hidden unless it is `All` or the active one. A screen reader hears the count as
 Each stack on the page has its own word: `live`, `not live`, `waiting` or
 `nothing to deploy`. The page itself: `UI_SPEC.md`, "Push page".
 
+**A commit asked about** in Find reads the same way. The sentence follows the
+state `GET /api/v1/commits/{sha}` answers:
+
+| State | Sentence | Tone | Why |
+|---|---|---|---|
+| `applied` | "Yes. It is live." | ok | |
+| `applied`, a stack unhealthy | "It was deployed, but it is not healthy." | bad | |
+| `failed` | "No." | bad | |
+| `failed`, no stack failed, no abort, one blocked | "Not yet." | warn | "A stack waits: `<reason>`." or, without one, "A stack waits for another one." |
+| `pending` | "Not yet." | warn | "No finished deploy run has looked at this commit yet, or a stack is waiting." |
+| `deploying` | "Not yet. The deploy is running." | accent | |
+| `no_change` | "Nothing to deploy." | muted | "The commit touched no file of any stack on this host." |
+| `unknown` | "skipper does not know this commit." | muted | "It is not the commit skipper has synced nor one before it: not pushed to the followed branch yet, or not synced yet." Then: "Check that the commit is on the branch skipper follows, then ask again." |
+
+With `aborted_by` set, a further why reads "The last run stopped before it reached
+the stacks (`<aborted_by>`): `<error>`", without the colon when no message is
+recorded. It never says "healthy": the answer covers only the stacks the commit
+touched.
+
 **Entry**: one button, at least 56 px high, so its height stays when the answer
 changes.
 
@@ -1121,6 +1141,8 @@ Below 1000 px a list shows one chip row with its three most used chips and a `Fi
 | Open app | secondary | panel actions | – |
 | Logs · Setup · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
 | Release notes · Copy new tag · Open stack | secondary | an opened update entry; a plain update line has Open stack only | – |
+| Ask skipper about commit `<7>` | secondary | Find, for a typed commit id | Asking skipper… |
+| Back to results | ghost | Find, above an answer or a failed lookup | – |
 | Show in Stacks | ghost | panel actions | – |
 | Close | ghost, small | panel action bar (ADR-0073) | – |
 | `×` (Dismiss / Close) | dismiss | notice (`aria-label="Dismiss"`) · drawer (`aria-label="Close"`) | – |

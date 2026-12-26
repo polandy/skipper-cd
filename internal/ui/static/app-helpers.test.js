@@ -6777,3 +6777,174 @@ describe('push page', () => {
     assert.equal(model(undefined).latestPush, null);
   });
 });
+
+describe('askableCommit', () => {
+  test('7 to 64 hex characters, trimmed and lower-cased', () => {
+    assert.equal(h.askableCommit(' ABCDEF1 '), 'abcdef1');
+    assert.equal(h.askableCommit('a'.repeat(64)), 'a'.repeat(64));
+  });
+
+  test('anything else is no commit to ask about', () => {
+    for (const q of ['', 'abcdef', 'a'.repeat(65), 'abcdefg', 'web-abcdef1']) {
+      assert.equal(h.askableCommit(q), '', q);
+    }
+  });
+});
+
+describe('commitAnswer', () => {
+  const status = (state, stacks, extra) => ({ state, stacks: stacks || [], ...extra });
+  const stack = (name, state, extra) => ({ stack: name, state, ...extra });
+  const answer = (s) => {
+    const { sentence, tone, why, todo } = h.commitAnswer(s);
+    return { sentence, tone, why, todo };
+  };
+  const plain = (sentence, tone, why = [], todo = '') => ({ sentence, tone, why, todo });
+
+  test('applied is live', () => {
+    const got = answer(status('applied', [stack('web', 'applied', { health: 'healthy' })]));
+    assert.deepEqual(got, plain('Yes. It is live.', 'ok'));
+  });
+
+  test('applied with an unhealthy stack is deployed, not healthy', () => {
+    const got = answer(
+      status('applied', [stack('db', 'applied'), stack('web', 'applied', { health: 'unhealthy' })]),
+    );
+    assert.deepEqual(got, plain('It was deployed, but it is not healthy.', 'bad'));
+  });
+
+  test('failed is no', () => {
+    const got = answer(status('failed', [stack('web', 'failed'), stack('db', 'blocked')]));
+    assert.deepEqual(got, plain('No.', 'bad'));
+  });
+
+  test('failed with only a blocked stack is not yet, with its reason', () => {
+    const stacks = [stack('db', 'applied'), stack('web', 'blocked', { reason: 'blocked by db' })];
+    assert.deepEqual(
+      answer(status('failed', stacks)),
+      plain('Not yet.', 'warn', ['A stack waits: blocked by db.']),
+    );
+    assert.deepEqual(
+      answer(status('failed', [stack('web', 'blocked')])),
+      plain('Not yet.', 'warn', ['A stack waits for another one.']),
+    );
+  });
+
+  test('an aborted run is no and says what stopped it', () => {
+    const extra = { aborted_by: '_nixos', error: 'exit status 1' };
+    assert.deepEqual(
+      answer(status('failed', [], extra)),
+      plain('No.', 'bad', [
+        'The last run stopped before it reached the stacks (_nixos): exit status 1',
+      ]),
+    );
+    // A blocked stack of an aborted run is no "Not yet".
+    assert.equal(answer(status('failed', [stack('web', 'blocked')], extra)).sentence, 'No.');
+  });
+
+  test('an abort without a recorded message has no colon', () => {
+    assert.deepEqual(answer(status('failed', [], { aborted_by: 'vars_file' })).why, [
+      'The last run stopped before it reached the stacks (vars_file)',
+    ]);
+  });
+
+  test('pending, deploying, no_change and unknown', () => {
+    assert.deepEqual(
+      answer(status('pending')),
+      plain('Not yet.', 'warn', [
+        'No finished deploy run has looked at this commit yet, or a stack is waiting.',
+      ]),
+    );
+    assert.deepEqual(
+      answer(status('deploying')),
+      plain('Not yet. The deploy is running.', 'accent'),
+    );
+    assert.deepEqual(
+      answer(status('no_change')),
+      plain('Nothing to deploy.', 'muted', [
+        'The commit touched no file of any stack on this host.',
+      ]),
+    );
+    assert.deepEqual(
+      answer(status('unknown')),
+      plain(
+        'skipper does not know this commit.',
+        'muted',
+        [
+          'It is not the commit skipper has synced nor one before it: not pushed to the followed branch yet, or not synced yet.',
+        ],
+        'Check that the commit is on the branch skipper follows, then ask again.',
+      ),
+    );
+  });
+
+  test('a paused stack says so, like the push page', () => {
+    const reasons = (...list) =>
+      h
+        .commitAnswer(
+          status(
+            'pending',
+            list.map((reason) => stack(reason, 'queued', { reason })),
+          ),
+        )
+        .items.map((i) => i.reason);
+    assert.deepEqual(reasons('stack', 'global'), [
+      'autosync paused for this stack',
+      'autosync paused for every stack',
+    ]);
+  });
+
+  test('no stacks, no items', () => {
+    assert.deepEqual(h.commitAnswer(status('no_change')).items, []);
+  });
+
+  test('each stack has its word, a failed one its error, a waiting one its reason', () => {
+    const extra = { error: 'boom', reason: 'why' };
+    const states = ['applied', 'failed', 'queued', 'blocked', 'pending', 'deploying'];
+    const { items } = h.commitAnswer(
+      status(
+        'deploying',
+        states.map((s) => stack(s, s, extra)),
+      ),
+    );
+    const item = (name, word, tone, error = '', reason = '') => ({
+      stack: name,
+      word,
+      tone,
+      error,
+      reason,
+    });
+    assert.deepEqual(items, [
+      item('applied', 'live', 'ok'),
+      item('failed', 'not live', 'bad', 'boom'),
+      item('queued', 'waiting', 'warn', '', 'why'),
+      item('blocked', 'waiting', 'warn', '', 'why'),
+      item('pending', 'waiting', 'warn', '', 'why'),
+      item('deploying', 'waiting', 'accent', '', 'why'),
+    ]);
+    assert.deepEqual(h.commitAnswer(status('failed', [stack('web', 'failed')])).items, [
+      item('web', 'not live', 'bad'),
+    ]);
+  });
+});
+
+describe('commitAskError', () => {
+  test('a 400 names the text and offers no retry', () => {
+    assert.deepEqual(h.commitAskError(400, 'abcdef1'), {
+      text: '“abcdef1” is not one commit: it is no commit id or more than one commit starts with it. Type more characters.',
+      retry: false,
+    });
+  });
+
+  test('a 429 and every other failure offer a retry', () => {
+    assert.deepEqual(h.commitAskError(429, 'abcdef1'), {
+      text: 'Too many questions at once. Try again in a moment.',
+      retry: true,
+    });
+    for (const code of [503, 500, 0]) {
+      assert.deepEqual(h.commitAskError(code, 'abcdef1'), {
+        text: 'skipper did not answer. Try again.',
+        retry: true,
+      });
+    }
+  });
+});

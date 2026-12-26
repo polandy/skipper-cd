@@ -56,7 +56,7 @@ A line over the bottom edge of the page says something exactly when there is som
 
 One control, **Find** (`stack-search-btn`), is in the header on every view and at every width: magnifier and the word `Find` from 701 px, the magnifier alone below (`aria-label="Find"`, `aria-haspopup="dialog"`). It opens a modal `<dialog>` (`find-dialog`) titled **Find a stack or a commit**, with a focused field (`find-input`, placeholder `Stack name or commit id`), a result area and a close button. Above 700 px it is centred near the top, at most 560 px wide; at 700 px and below it fills the screen with the field at the top. Its height is fixed and the result area scrolls, so typing never resizes or moves it. **×**, `Esc` and a click on the backdrop close it and return focus to Find.
 
-Results follow the typed text at once, from what the browser already holds; nothing is requested.
+Results follow the typed text at once, from what the browser already holds; nothing is requested until the reader [asks about a commit](#find-ask-about-a-commit).
 
 - **Stacks** — every stack of every host that the [Stacks search](#stacks-view) matches. With several hosts the text also matches the host name, and each result names its host; a lone host is named nowhere, so it is not searched. At most 8, ordered by state, then name, then this host before the others. A result carries icon, name, host and state word. With more matches a last button **All <n> matches in Stacks** follows.
 - **Deploys** — for 4 to 64 hex digits, the loaded deploys (this host and peers) whose commit id starts with them: stack, status, time and 7-character commit, newest first, at most 8.
@@ -65,6 +65,24 @@ Results follow the typed text at once, from what the browser already holds; noth
 A tap closes the dialog and leads there: a stack opens in the Stacks view with its detail; **All <n> matches in Stacks** shows that view with the text in its search field, chip `All`, lifting a [host filter](#multi-host-federated-ui) that hides a match; a deploy shows Activity in [`Single deploys`](#deploy-table) with the 7-character commit in its [filter](#deploys-filter), with the answer chip back on `All` and a host filter that would hide the row lifted.
 
 Arrow down and up move focus through the results (down from the field to the first, up from the first back to the field, no wrap at the end); `Enter` opens the focused result, or from the field the first one. Keys typed in the dialog do not reach the view behind it.
+
+#### Find: ask about a commit
+
+**Offer.** When the typed text, trimmed and lower-cased, is 7 to 64 hex digits, the result area ends with the button **Ask skipper about commit <first 7>** (`find-ask`). While no loaded deploy matches, it carries the note `Not among the recent pushes` and replaces the `Nothing found` hint; below a loaded deploy it has no note. Before the first snapshot the loading hint stands above it, without the note. Without a connection the line `No connection to skipper.` takes the button's place. It is a result like the others for the arrow keys and `Enter`.
+
+**Request.** A tap sends `GET /api/v1/commits/<text>` to this host only, and the area reads `Asking skipper…`, with focus on the area. Typing and closing the dialog abort it, so at most one is running and a dropped one shows nothing.
+
+**Answer** (`commit-answer`), in the form of a [push page](#push-page): **Back to results** (the list again, the text kept, focus in the field), the eyebrow `Is it live?`, the sentence (`commit-sentence`, `data-tone`; [sentences](../../docs/dev/ui-design-concept.md#pushes-and-answers)), the line `Answer of <host> about commit <first 7>, as of the synced commit <first 7>.` (`<host>` is this instance's name, `this host` without peers; with several hosts followed by `Other hosts are not asked from here; open their skipper.`), then why and what to do, where the sentence has them. One block per stack (`commit-item`, `data-stack`): the name, a button that closes the dialog and opens the stack in the [Stacks view](#stacks-view) (a run phase such as `_nixos` has no stack and is plain text), and a badge `live` (applied), `not live` (failed) or `waiting` (queued, blocked, pending, deploying). A failed stack shows its error whole, a waiting one its reason; the scopes `stack` and `global` of a paused stack read `autosync paused for this stack` and `autosync paused for every stack`. The sentence of the answer, or the error's text, is announced by a live region inside the dialog (`find-announce`), since the page's own is inert while the dialog is modal. Arrow down and up reach the answer's buttons as they reach results; `Enter` in the field does nothing while an answer or an error shows.
+
+**Errors** (`commit-error`, a warn notice, below **Back to results**):
+
+| Status | Text | Try again |
+|---|---|---|
+| 400 | `“<text>” is not one commit: it is no commit id or more than one commit starts with it. Type more characters.` | no |
+| 429 | `Too many questions at once. Try again in a moment.` | yes |
+| 503, any other, network error | `skipper did not answer. Try again.` | yes |
+
+The dialog keeps its size in every one of these states; the result area scrolls.
 
 ### Header pop-outs
 
@@ -1229,6 +1247,10 @@ assert on.
 | `retry-msg` | The reason a **Retry once…** was refused, on the verdict (empty and hidden until a refusal; the announcer voices it) | Own stacks only, beside `retry-btn` |
 | `stack-search-btn` | Find button among the header controls, on every view and width | Opens `find-dialog`; word `Find` from 701 px |
 | `find-dialog` | The Find dialog | Modal `<dialog>`; holds field, results, close |
+| `find-ask` | The offer to ask skipper about a commit | [Find: ask about a commit](#find-ask-about-a-commit) |
+| `commit-answer` / `commit-sentence` / `commit-item` | The answer, its sentence, one stack's block | `commit-item` carries `data-stack`; the sentence `data-tone` |
+| `commit-error` | The notice of a failed lookup | With **Try again** except on a 400 |
+| `find-announce` | The dialog's live region | Polite; holds the sentence or the error |
 | `find-input` | Its field | Focused on open |
 | `filter-open` | The `Filter` button of a [chip row](#one-chip-row-and-the-filter-sheet) | `data-view` = `stacks`/`activity`; hidden from 1000 px on; `aria-pressed` while something is set |
 | `filter-dialog` / `filter-sheet-chips` | The Filter sheet and its chips | One `<dialog>` for both views; the chips are rendered only while it is open |
@@ -1415,7 +1437,7 @@ The UI targets WCAG 2.1 AA. Beyond the per-component semantics noted above (the 
 - **Focus ring** — one theme-aware `:focus-visible` ring (2px `--accent`) on every interactive control, keyboard-only (pointer focus never shows it). Element/role/attribute selectors cover the header controls and the custom `role="button"`/`role="switch"` controls; a handful of non-button controls keep their own tuned ring; a [button](#buttons) never sets its own.
 - **Row detail** — a Deploys row holds other controls (host chip, commit link), so the row itself is not the button; a Stacks row holds none (except the hook-log button while a hook runs) and follows the same keyboard way. In both, its stack name (`.row-toggle`, `role="button"`, `tabindex=0`) is the keyboard way in, with `aria-expanded` following the row's detail. Enter/Space toggles the detail; Escape from inside the open detail (or on its toggle) closes it, and closing it while the focus is inside — Escape or the close button — returns the focus to the toggle. Opening leaves the focus on the toggle: below 1200 px the detail renders right after the row, so Tab enters it next; in the [side column](#detail-placement) it follows the list. The container-logs panel keeps its own Escape.
 - **Drawers/popovers** — opening the autosync / hosts / run drawer or More moves focus inside it (onto its first control, never the close button); Escape (or a keyboard close) returns focus to the opener; an outside-click close leaves focus where the click put it. Each drawer's title row carries a visible **×** [dismiss](#buttons) (`.btn.dismiss`, `data-testid="drawer-close"`, `aria-label="Close"`), so touch and screen-reader users have a named way out besides Escape and the outside click. The three `role="dialog"` drawers are `aria-modal` and **trap Tab** so it can't wander behind the open panel.
-- **Live regions** — the [offline line](#status-lines) is a `role="status"` region, and the [notice bar](#notices) and the [pause banner](#pause-all-and-resume-all) are the notice regions; the steps view's [failed-tick row](#what-an-update-needs) is a region inside its dialog; terminal deploy outcomes, local notices (load errors, the stale-host notice) and a refused retry are voiced through the off-screen `a11y-announce` region as they land **live** (never on the history replay — each connect shuts a gate for 700 ms while the replay burst renders, and the region publishes that gate's state as `data-announce-ready`).
+- **Live regions** — the [offline line](#status-lines) is a `role="status"` region, and the [notice bar](#notices) and the [pause banner](#pause-all-and-resume-all) are the notice regions; the steps view's [failed-tick row](#what-an-update-needs) is a region inside its dialog; terminal deploy outcomes, local notices (load errors, the stale-host notice) and a refused retry are voiced through the off-screen `a11y-announce` region as they land **live** (never on the history replay — each connect shuts a gate for 700 ms while the replay burst renders, and the region publishes that gate's state as `data-announce-ready`). The [Find](#find) dialog has a polite region of its own (`find-announce`), because a modal dialog makes `a11y-announce` inert.
 - **Touch targets** — small glyph buttons and status pills carry a transparent `::after` hit-area overlay lifting them to ≥24px (WCAG 2.5.8 AA) without changing anything visible; header controls grow taller (the header has the room), and every More row is 44px. On a touch screen (`pointer: coarse`) one rule makes every free-standing [button](#buttons) (`.btn` without `data-size="sm"`: panel actions, Retry, the dismiss `×`, Reload) and every tab (`.dp-tab`) a full **44px** target (AAA); a dense `.btn[data-size="sm"]` (log tools, fold toggles) keeps the 24px `::after` hit area instead.
 - **Multi-host** — the drawer host rows are keyboard-operable `role="checkbox"`es (`aria-checked` = in-view, Space toggles, focus is restored across the toggle rebuild) and the `host-chip` monogram on a deploy row or detail head is a keyboard-operable `role="button"` quick-filter.
 

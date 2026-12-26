@@ -445,13 +445,49 @@ App.chrome = (function () {
     document.getElementById('toast-close').addEventListener('click', hideToast);
   }
 
-  // Find (UI_SPEC.md "Find"): answers from the data already in the browser.
+  // Find (UI_SPEC.md "Find"): answers from the data already in the browser; only a commit asks the server.
   const findDialog = document.getElementById('find-dialog');
   const findInput = document.getElementById('find-input');
   const findList = document.getElementById('find-results');
   let findShown = findResults('', [], []);
   let findHTML = '';
   let findChosen = false;
+  let commitAsk = null; // what skipper was asked about a commit; null shows the results
+  // The page's announcer is inert while the modal dialog is open, so Find has its own.
+  const findAnnounce = document.createElement('div');
+
+  function dropAsk() {
+    if (commitAsk) commitAsk.abort.abort();
+    commitAsk = null;
+    findAnnounce.textContent = ''; // the same text is read again only after a change
+  }
+
+  function askCommit(sha) {
+    dropAsk();
+    const ask = { sha, state: 'asking', abort: new AbortController() };
+    commitAsk = ask;
+    refreshFind();
+    findList.focus(); // the tapped button is gone; the field would raise a phone's keyboard
+    let code = 0;
+    fetch('/api/v1/commits/' + sha, { signal: ask.abort.signal })
+      .then(function (res) {
+        code = res.status;
+        if (!res.ok) throw new Error('commit lookup failed');
+        return res.json();
+      })
+      .then(function (status) {
+        if (ask !== commitAsk) return;
+        Object.assign(ask, { state: 'answer', status });
+        refreshFind();
+        findAnnounce.textContent = commitAnswer(status).sentence;
+      })
+      .catch(function () {
+        if (ask !== commitAsk) return;
+        Object.assign(ask, { state: 'error', code });
+        refreshFind();
+        findAnnounce.textContent = commitAskError(code, sha).text;
+      });
+  }
 
   function findHit(button) {
     const list = findShown[button.dataset.find === 'deploy' ? 'deploys' : 'stacks'];
@@ -460,8 +496,9 @@ App.chrome = (function () {
 
   // What names a result across a rebuild, where its position may have moved.
   function findKey(button) {
-    const kind = button.dataset.find;
-    if (kind === 'all') return kind;
+    const { find: kind, ask, stack } = button.dataset;
+    if (ask) return [ask, stack].join(' ');
+    if (kind === 'all' || kind === 'ask') return kind;
     const hit = findHit(button);
     return [kind, hit.host, hit.entry ? hit.entry.name : hit.stack, hit.commit, hit.ts].join(' ');
   }
@@ -474,19 +511,24 @@ App.chrome = (function () {
       return several ? r : { ...r, host: '' }; // a lone host is named nowhere
     });
     const q = findInput.value.trim();
-    const held = findList.contains(document.activeElement) ? findKey(document.activeElement) : null;
+    const focused = findList.contains(document.activeElement) ? document.activeElement : null;
+    const held = focused && focused !== findList ? findKey(focused) : null;
     findShown = findResults(q, rows, App.deploys.loadedDeploys());
-    const html = findResultsHTML(findShown, {
-      q,
-      loading: !S.rosterKnown,
-      absolute: S.absoluteTime,
-      multiHost: several,
-      hostTag: App.hosts.hostTag,
-    });
+    const sha = askableCommit(q);
+    const html = commitAsk
+      ? commitViewHTML(commitAsk, { host: S.selfHost, several })
+      : findResultsHTML(findShown, {
+          q,
+          loading: !S.rosterKnown,
+          absolute: S.absoluteTime,
+          multiHost: several,
+          hostTag: App.hosts.hostTag,
+          ask: sha ? { sha, online: online() } : null,
+        });
     if (html === findHTML) return;
     findHTML = html;
     findList.innerHTML = html;
-    const buttons = Array.from(findList.querySelectorAll('[data-find]'));
+    const buttons = Array.from(findList.querySelectorAll('[data-find], [data-ask]'));
     buttons.forEach(function (button) {
       if (button.dataset.find === 'stack')
         App.panels.populateIcon(button.querySelector('.stack-icon'), findHit(button).entry.name);
@@ -495,13 +537,14 @@ App.chrome = (function () {
     const again = buttons.find(function (button) {
       return findKey(button) === held;
     });
-    (again || findInput).focus();
+    (again || (commitAsk ? findList : findInput)).focus();
   }
 
   function openFind() {
     closeOtherSurfaces(findDialog);
     findInput.value = '';
     findChosen = false;
+    dropAsk();
     findDialog.showModal();
     refreshFind();
     findInput.focus();
@@ -510,6 +553,7 @@ App.chrome = (function () {
   function chooseFind(button) {
     const kind = button.dataset.find;
     const q = findInput.value.trim();
+    if (kind === 'ask') return askCommit(askableCommit(q));
     const hit = kind === 'all' ? null : findHit(button);
     findChosen = true;
     findDialog.close();
@@ -522,11 +566,26 @@ App.chrome = (function () {
     }
   }
 
+  // The buttons of an answer about a commit.
+  function chooseAnswer(button) {
+    const { ask, stack } = button.dataset;
+    if (ask === 'retry') return askCommit(commitAsk.sha);
+    if (ask === 'back') {
+      dropAsk();
+      refreshFind();
+      findInput.focus();
+      return;
+    }
+    findChosen = true;
+    findDialog.close();
+    App.roster.openStack({ stack, host: '', tab: '' });
+  }
+
   // Arrows walk input and results without wrapping; Enter in the input takes the first.
   function findKeydown(e) {
     // The document's Escape and type-to-search handlers must not see keys typed into the dialog.
     e.stopPropagation();
-    const buttons = Array.from(findList.querySelectorAll('[data-find]'));
+    const buttons = Array.from(findList.querySelectorAll('[data-find], [data-ask]'));
     const at = buttons.indexOf(document.activeElement);
     const inInput = document.activeElement === findInput;
     if (e.key === 'ArrowDown' && (inInput || at !== -1)) {
@@ -537,25 +596,41 @@ App.chrome = (function () {
       (at === 0 ? findInput : buttons[at - 1]).focus();
     } else if (e.key === 'Enter' && inInput) {
       e.preventDefault();
-      if (buttons.length) chooseFind(buttons[0]);
+      if (buttons.length && buttons[0].dataset.find) chooseFind(buttons[0]);
     }
   }
 
   function initFind() {
     stackSearchBtn.addEventListener('click', openFind);
-    findInput.addEventListener('input', refreshFind);
+    findList.tabIndex = -1;
+    findAnnounce.className = 'sr-only';
+    findAnnounce.setAttribute('aria-live', 'polite');
+    findAnnounce.dataset.testid = 'find-announce';
+    findDialog.append(findAnnounce);
+    findInput.addEventListener('input', function () {
+      dropAsk();
+      refreshFind();
+    });
+    // The offer depends on the connection, which no snapshot reports.
+    new MutationObserver(refreshFind).observe(
+      document.querySelector('[data-testid="conn-indicator"]'),
+      { attributeFilter: ['data-state'] },
+    );
     findDialog.addEventListener('keydown', findKeydown);
     findDialog.addEventListener('click', function (e) {
       // The content fills the dialog, so a click on the element itself is the backdrop.
       if (e.target === findDialog) findDialog.close();
-      const button = e.target.closest('[data-find]');
-      if (button) chooseFind(button);
+      const button = e.target.closest('[data-find], [data-ask]');
+      if (!button) return;
+      if (button.dataset.ask) chooseAnswer(button);
+      else chooseFind(button);
     });
     document.getElementById('find-close').addEventListener('click', function () {
       findDialog.close();
     });
     findDialog.addEventListener('close', function () {
       if (findDialog.open) return; // reopened before this event arrived
+      dropAsk();
       findList.textContent = '';
       findHTML = '';
       if (!findChosen) stackSearchBtn.focus();

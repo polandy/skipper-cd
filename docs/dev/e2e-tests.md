@@ -2939,6 +2939,15 @@ One header control opens a dialog that finds a stack or a commit and leads there
 - **UBL13 — `Enter` in the field.** Opens the first result.
 - **UBL14 — A new deploy.** The open dialog lists it on its `deploy` event, with no
   snapshot in between.
+- **UBL15 — A commit skipper is asked about.** A deployed commit offers the button
+  below its loaded match, nothing is requested before the tap, the answer reads
+  `Yes. It is live.` with the host line, and Back to results keeps the text.
+- **UBL16 — An unknown commit.** Forty zeros, `Enter`: skipper does not know it,
+  with what to do.
+- **UBL17 — A failing answer.** A 503 offers Try again, which shows the answer.
+- **UBL18 — A stack of the answer.** A tap opens that stack and closes the dialog.
+- **UBL19 — A dropped request.** Typing again or closing aborts it.
+- **UBL20 — Offline.** The offer gives way to `No connection to skipper.`
 
 ### 4.66 UI — Maske BM: one chip row and a Filter sheet below 1000 px
 
@@ -3300,8 +3309,10 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   notices found are named, so an empty page cannot pass. The only `role="status"`
-  / `aria-live` elements are the announcer, the
-  notice bar, the (here hidden) offline line and pause banner the (hidden) toast and the (empty) failed-tick row of the steps view; the bar is empty (`data-notice-active="none"`).
+  / `aria-live` elements are the announcer, Find's
+  own announcer (in the closed dialog), the notice bar, the (here hidden)
+  offline line and pause banner, the (hidden) toast and the (empty) failed-tick
+  row of the steps view; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -4102,6 +4113,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBL12** | a click on the backdrop closes it and returns focus | `ubl-find.spec.ts` |
 | **UBL13** | Enter in the field opens the first result | `ubl-find.spec.ts` |
 | **UBL14** | an open dialog lists a deploy when its event arrives | `ubl-find.spec.ts` |
+| **UBL15** | a deployed commit that is not in the list gets Yes. It is live. | `ubl-find.spec.ts` |
+| **UBL16** | an unknown commit id says skipper does not know this commit | `ubl-find.spec.ts` |
+| **UBL17** | a failing answer offers Try again | `ubl-find.spec.ts` |
+| **UBL18** | a stack in the answer opens that stack | `ubl-find.spec.ts` |
+| **UBL19** | typing again or closing drops a running request | `ubl-find.spec.ts` |
+| **UBL20** | without a connection the offer gives way to a line | `ubl-find.spec.ts` |
 | **UBM1** | Stacks shows All, Needs you, Waiting and Filter in one row 40 px high | `ubm-filter-sheet.spec.ts` |
 | **UBM2** | the sheet holds every chip of the view, Group by and Sort by | `ubm-filter-sheet.spec.ts` |
 | **UBM3** | choosing Has update filters the list and the button reads Filter: Has update | `ubm-filter-sheet.spec.ts` |
