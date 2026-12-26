@@ -17,8 +17,8 @@ These files deliberately live outside `docs/user/` so they are **not** published
 - [`ui-design-concept.md`](ui-design-concept.md) — the binding UI design
   system: tokens, components, patterns, wording, enforcement and the migration
   slices S1–S12.
-- [`ui-redesign-plan.md`](ui-redesign-plan.md) — the shared
-  row and detail-panel design across the Stacks and Deploys views.
+- [`ui-redesign-plan.md`](ui-redesign-plan.md) — the UI's structure in
+  outline: the five views, their rows and the shared detail panel.
 - [`http-api-spec.md`](http-api-spec.md) — the read-only HTTP JSON API
   reference.
 - [`autosync-spec.md`](autosync-spec.md) — autosync and the leave-dirty queue.
