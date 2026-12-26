@@ -183,6 +183,21 @@ func TestRetry_RefusedWithoutAskingWhenNothingIsHeld(t *testing.T) {
 	}
 }
 
+func TestRetry_RefusedWithoutAskingWhilePaused(t *testing.T) {
+	f := scenario()
+	f.states[events.StateAutosync] = autosync.Snapshot{Stacks: []autosync.StackState{{Name: "nextcloud", Effective: false}}}
+	a := &asker{action: "accept"}
+	h := connectAsking(t, f, a)
+	var out retryOut
+	h.ok(t, "skipper_retry", map[string]any{"stack": "nextcloud"}, &out)
+	if out.Applied || !strings.Contains(out.Reason, "autosync is paused for nextcloud") {
+		t.Errorf("out = %+v, want a refusal naming the pause", out)
+	}
+	if len(a.asked()) != 0 || len(h.fake.posted()) != 0 {
+		t.Errorf("asked %v, posted %v for a paused stack", a.asked(), h.fake.posted())
+	}
+}
+
 func TestRetry_UnknownStackIsAnError(t *testing.T) {
 	a := &asker{action: "accept"}
 	h := connectAsking(t, scenario(), a)
@@ -241,8 +256,8 @@ func TestRetry_ReleasedMeanwhileIsNotApplied(t *testing.T) {
 	h := connectAsking(t, f, a)
 	var out retryOut
 	h.ok(t, "skipper_retry", map[string]any{"stack": "nextcloud"}, &out)
-	if out.Applied || !strings.Contains(out.Reason, "no held change") {
-		t.Errorf("out = %+v, want not applied after skipper's 409", out)
+	if out.Applied || !strings.Contains(out.Reason, "no held change") || !strings.Contains(out.Reason, "paused") {
+		t.Errorf("out = %+v, want not applied, with both causes of skipper's 409", out)
 	}
 	if !slices.Contains(h.fake.posted(), pathRetryNextcloud) {
 		t.Errorf("posted = %v, want the retry sent", h.fake.posted())

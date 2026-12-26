@@ -178,10 +178,10 @@ always with a per-call refusal — an unlisted tool cannot be tricked into a
 call.
 
 **Every call is confirmed by the user through elicitation.** The tool reads the
-snapshot first, refuses what cannot apply (no held change, a bad scope, an
-unknown stack) without asking, then asks a question built only from skipper's
-own state: the stack name only when it fits the plain-name pattern, the held
-commit likewise, never repo text. A client without elicitation gets an error;
+snapshot first, refuses what cannot apply (no held change, a retry while
+autosync is paused, a bad scope, an unknown stack) without asking, then asks a
+question built only from skipper's own state: the stack name only when it fits
+the plain-name pattern, the held commit likewise, never repo text. A client without elicitation gets an error;
 decline and cancel send nothing. Rejected: relying on the client's tool
 permission prompt alone — it is the agent's allowlist that decides that, and
 the docs tell the operator never to allowlist these two, but the server cannot

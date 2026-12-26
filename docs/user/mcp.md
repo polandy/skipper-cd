@@ -79,7 +79,7 @@ With `--allow-mutations`, two more tools change what skipper does next. Neither 
 
 | Tool | Does |
 |---|---|
-| `skipper_retry` | Asks for one more attempt at a stack's held change, like the retry button in the web UI. skipper's next run makes the attempt. A stack without a held change is refused before you are asked. |
+| `skipper_retry` | Asks for one more attempt at a stack's held change, like the retry button in the web UI. skipper's next run makes the attempt. A stack without a held change, or whose autosync is paused, is refused before you are asked. |
 | `skipper_autosync` | Turns autosync off or on for every stack (`scope: global`) or one stack (`scope: stack`), like the toggle in the web UI — for example to stop a failure loop. The override is not persistent: a skipper restart drops it. Turning autosync back on deploys the changes waiting in the queue. After a global change, the answer lists the stacks whose own setting keeps them on the other value. |
 
 - **You confirm every call.** Before anything is sent, the agent's client shows a question naming the stack, the held commit or the autosync change; nothing is sent unless you accept. A client without elicitation support gets an error instead, and a decline or cancel sends nothing. An answer counts once, within 10 minutes, and only for the exact call it was asked for.

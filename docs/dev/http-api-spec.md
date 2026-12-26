@@ -65,7 +65,7 @@ Own consumers, own stability. All except the first three are served only with
 | GET | `/api/autosync` | Autosync state, global and per stack |
 | POST | `/api/autosync` | Set the non-persistent autosync override; switching it on starts a run |
 | GET | `/api/queue` | Changes waiting while autosync is paused: `{"count", "pending"}` in deploy order |
-| POST | `/api/stacks/{stack}/retry` | One more attempt at a held change (ADR-0062); 202, or 409 when the stack has none |
+| POST | `/api/stacks/{stack}/retry` | One more attempt at a held change (ADR-0062); 202, or 409 with the reason when the stack has none or its autosync is paused |
 | GET | `/api/container-logs/{stack}` | SSE stream of `docker compose logs` (ADR-0037), only while the health poll is enabled; `?follow=false` ends it after the `?tail`/`?since` backlog, which is how skipper-mcp reads it (ADR-0075) |
 | GET | `/api/icons/{stack}` | A stack's icon |
 | POST | `/api/icons/refresh` | Clear the icon cache; 204 |

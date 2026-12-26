@@ -35,7 +35,14 @@ only when no step is larger than a patch:
 | third or later numeric component (`1.2.3 -> 1.2.4`) | patch | yes |
 | second component (`1.2 -> 1.3`) | minor | no |
 | first component (`15 -> 16`) | major | no |
-| non-version tag, shape change, another repository, digest moved under a floating tag, service added or removed, any `build:` service, compose file not parsed | unclassifiable | no |
+| non-version tag, shape change, another repository, digest moved under a floating tag, service added or removed, any `build:` service, an image with a variable (`app:${TAG}`), `include:` or `extends:`, compose file not parsed | unclassifiable | no |
+
+The comparison sees the `image:` lines as written, not resolved. An image that
+can move without its line changing therefore counts as unclassifiable even when
+the lines are equal: an env file or `vars_file` can move `${TAG}` from 1.2 to
+2.0, and an included or extended file can move an image the compose file does
+not show. The conditions are the ones that make a hook's `SKIPPER_UPDATE_LEVEL`
+unclassifiable (`composeFile.hiddenImage`, ADR-0038).
 
 The largest step across services decides. A skipped rollback behaves exactly
 like `rollback: false`: the failed version stays up, the plain error carries
@@ -53,7 +60,8 @@ semver's 0.x rule; a downgrade is measured the same way as an upgrade.
 The **default stays `true`** (always). `patch_only` treats everything it cannot
 classify as too far, so as a default it would silently drop the rollback for
 every stack on `latest`-style tags that changes a tag, every stack with a
-`build:` service, and every added service — the stateless majority ADR-0050
+`build:` service, a variable in an image, `include:` or `extends:`, and every
+added service — the stateless majority ADR-0050
 kept the rollback on for. It is opt-in for the stateful stacks it exists for.
 
 `rollback` stays out of `ConfigHash`: changing the policy never redeploys.
@@ -68,6 +76,9 @@ kept the rollback on for. It is opt-in for the stateful stacks it exists for.
   in the hashes says how far the code moved.
 - **Treating a digest move under a floating tag as a patch** — `latest` moving
   can be any step, so it is unclassifiable.
+- **Resolving the variable from the old and the new env files** — the value can
+  also come from the host environment or an unhashed `.env`, which have no
+  history, so the resolved step could read as smaller than it was.
 - **Reading the running images (`state.RunningImages`)** — they report what ran
   (ADR-0053) and carry short image ids for floating tags; the decision compares
   desired references, the same input the pull decision uses (Invariant 5).
@@ -78,5 +89,7 @@ kept the rollback on for. It is opt-in for the stateful stacks it exists for.
 - A `patch_only` stack whose state has no recorded images (state written before
   images were tracked, or lost) sees every service as new and does not roll
   back until it has settled once.
-- A stack on `patch_only` with a `build:` service never rolls back; such a
-  stack is better served by `true` or `false`.
+- A stack on `patch_only` with a `build:` service, a variable in an image,
+  `include:` or `extends:` never rolls back, not even a config-only change; such
+  a stack is better served by `true` or `false`, or by the tag written out in
+  the compose file.
