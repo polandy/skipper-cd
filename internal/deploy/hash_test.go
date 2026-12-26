@@ -497,3 +497,43 @@ func TestDeployStack_BuildsWhenTheDockerfileIsDeleted(t *testing.T) {
 	env.remove("Dockerfile")
 	env.expectRun("Dockerfile deleted", events.StatusSuccess, "build", "up")
 }
+
+// unresolvedBuildOverrides name the compose file's own ./img/Dockerfile in a form skipper does not resolve.
+var unresolvedBuildOverrides = map[string]string{
+	"dockerfile with a variable": "dockerfile: ${DF:-Dockerfile}",
+	"context with a variable":    "context: ${CTX:-./img}",
+	"empty dockerfile":           `dockerfile: ""`,
+	"empty context":              `context: ""`,
+}
+
+const imgBuild = "services:\n  app:\n    build: ./img\n"
+
+func overrideOfBuild(key string) string { return "services:\n  app:\n    build:\n      " + key + "\n" }
+
+func TestDeployStack_TracksTheComposeFilesDockerfileUnderAnUnresolvedOverride(t *testing.T) {
+	for name, key := range unresolvedBuildOverrides {
+		t.Run(name, func(t *testing.T) {
+			env := newInputEnv(t, imgBuild)
+			env.write("img/Dockerfile", "FROM alpine:3.20\n")
+			env.write(overrideName, overrideOfBuild(key))
+			env.expectRun("first run", events.StatusSuccess, "build", "up")
+			env.expectRun("nothing changed", events.StatusSkipped)
+
+			env.write("img/Dockerfile", "FROM alpine:3.21\n")
+			env.expectRun("Dockerfile changed", events.StatusSuccess, "build", "up")
+			change := env.emitted[len(env.emitted)-1].FileChanges
+			if len(change) != 1 || change[0].Kind != events.ChangeKindBuild || !slices.Equal(change[0].Services, []string{"app"}) {
+				t.Errorf("file changes = %+v, want one build change of app", change)
+			}
+		})
+	}
+}
+
+// An empty dockerfile: is compose's default name, not the context directory.
+func TestDeployStack_EmptyDockerfileIsTheDefault(t *testing.T) {
+	env := newInputEnv(t, "services:\n  app:\n    build:\n      context: ./img\n      dockerfile: \"\"\n")
+	env.write("img/Dockerfile", "FROM alpine:3.20\n")
+	env.expectRun("first run", events.StatusSuccess, "build", "up")
+	env.write("img/Dockerfile", "FROM alpine:3.21\n")
+	env.expectRun("Dockerfile changed", events.StatusSuccess, "build", "up")
+}

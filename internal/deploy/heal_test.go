@@ -586,3 +586,32 @@ func TestHealStack_DefersWhenAnUntrackedOverrideHasAPendingChange(t *testing.T) 
 		})
 	}
 }
+
+// A heal ups the clone as it is, so a Dockerfile change it does not see would be built unasked.
+func TestHealStack_DefersOnAPendingDockerfileUnderAnUnresolvedOverride(t *testing.T) {
+	for name, key := range unresolvedBuildOverrides {
+		t.Run(name, func(t *testing.T) {
+			r := &recordingRunner{}
+			cfg := healConfig(t, "web")
+			dir := filepath.Join(cfg.StacksBaseDir, "web")
+			dockerfile := filepath.Join(dir, "img", "Dockerfile")
+			if err := os.MkdirAll(filepath.Dir(dockerfile), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(dir, "docker-compose.yml"), imgBuild)
+			writeFile(t, filepath.Join(dir, overrideName), overrideOfBuild(key))
+			writeFile(t, dockerfile, "FROM alpine:3.20\n")
+			d := New(Config{Runner: r, CommitReader: &fakeCommitReader{}, RepoDir: cfg.StacksBaseDir, StateDir: t.TempDir()})
+			recordDeployed(t, d, cfg, "web", "v1")
+			writeFile(t, dockerfile, "FROM alpine:3.21\n")
+
+			ran, err := d.HealStack(context.Background(), cfg, "web", nil)
+			if ran || !errors.Is(err, ErrHealDeferred) || !strings.Contains(err.Error(), "img/Dockerfile") {
+				t.Fatalf("ran=%v err=%v, want a deferred heal naming the Dockerfile", ran, err)
+			}
+			if len(r.calls) != 0 {
+				t.Errorf("no docker call expected, got %+v", r.calls)
+			}
+		})
+	}
+}

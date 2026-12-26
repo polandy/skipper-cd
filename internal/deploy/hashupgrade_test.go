@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 )
 
@@ -36,36 +37,42 @@ func newUpgradeEnv(t *testing.T, files map[string]string, h heldChange, untracke
 	for name, content := range files {
 		env.write(name, content)
 	}
-	cf, err := parseComposeFile(env.composePath)
+	env.holdCurrentInputs(h, untracked...)
+	env.advance(time.Hour)
+	return env
+}
+
+// holdCurrentInputs stores h over the hashes of the current inputs without the untracked ones, and restarts skipper.
+func (e *upgradeEnv) holdCurrentInputs(h heldChange, untracked ...string) {
+	e.t.Helper()
+	cf, err := parseComposeFile(e.composePath)
 	if err != nil {
-		t.Fatal(err)
+		e.t.Fatal(err)
 	}
-	hashes, _, err := env.d.hashStackInputs(context.Background(), env.cfg.Stacks[0], env.cfg.StacksBaseDir, env.dir, "", cf)
+	hashes, _, err := e.d.hashStackInputs(context.Background(), e.cfg.Stacks[0], e.cfg.StacksBaseDir, e.dir, "", cf)
 	if err != nil {
-		t.Fatal(err)
+		e.t.Fatal(err)
 	}
 	for _, path := range untracked {
 		if !filepath.IsAbs(path) {
-			path = filepath.Join(env.dir, path)
+			path = filepath.Join(e.dir, path)
 		}
 		if _, tracked := hashes[path]; !tracked {
-			t.Fatalf("%s is no input, so the case tests nothing", path)
+			e.t.Fatalf("%s is no input, so the case tests nothing", path)
 		}
 		delete(hashes, path)
 	}
-	h.Fingerprint, h.Since = hashes.fingerprint(), env.clock
-	state, err := loadPersistedDeployState(env.stateDir, env.cfg.StacksBaseDir)
+	h.Fingerprint, h.Since = hashes.fingerprint(), e.clock
+	state, err := loadPersistedDeployState(e.stateDir, e.cfg.StacksBaseDir)
 	if err != nil {
-		t.Fatal(err)
+		e.t.Fatal(err)
 	}
 	state.hold("signal", h)
-	if err := saveDeployState(env.stateDir, state); err != nil {
-		t.Fatal(err)
+	if err := saveDeployState(e.stateDir, state); err != nil {
+		e.t.Fatal(err)
 	}
-	env.restart()
-	env.d.notePending("signal", heldKind(h), h.Fingerprint, "old-sha", changeSet{}, nil)
-	env.advance(time.Hour)
-	return env
+	e.restart()
+	e.d.notePending("signal", heldKind(h), h.Fingerprint, "old-sha", changeSet{}, nil)
 }
 
 func (e *upgradeEnv) restart() { e.d = e.newDeployer(e.reader.files, e.cfg.StacksBaseDir) }
@@ -197,4 +204,47 @@ func TestDeployAllStacks_HoldOfAnOlderSkipperSurvivesUnreadableInputs(t *testing
 
 	env.cfg.Stacks[0].WatchDirs = nil
 	env.expect("readable again", true)
+}
+
+// An input may be broken when the run starts and be back once the stack's turn comes, e.g. a host file the stack before it renders.
+func TestDeployAllStacks_HoldOfAnOlderSkipperIsComparedAtTheStacksTurn(t *testing.T) {
+	const content = "A=1\n"
+	for _, tc := range []struct {
+		name   string
+		damage func(t *testing.T, path string)
+	}{
+		{"unreadable at the start", func(t *testing.T, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"different at the start", func(t *testing.T, path string) { writeFile(t, path, "A=2\n") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newUpgradeEnv(t, map[string]string{overrideName: heldOverride, "watched/a.env": content}, rolledBackHold(), overrideName)
+			watched := filepath.Join(env.dir, "watched")
+			env.cfg.Stacks[0].WatchDirs = []string{watched}
+			env.holdCurrentInputs(rolledBackHold(), overrideName)
+
+			first := config.Stack{Name: "first", Hooks: config.Hooks{PreDeploy: []string{"render"}}}
+			writeStack(t, env.cfg.StacksBaseDir, first.Name)
+			env.cfg.Stacks = append([]config.Stack{first}, env.cfg.Stacks...)
+			path := filepath.Join(watched, "a.env")
+			tc.damage(t, path)
+			rendered := false
+			env.runner.failFn = func(_ string, args []string) error {
+				if slices.Contains(args, "render") {
+					rendered = true
+					writeFile(t, path, content)
+				}
+				return nil
+			}
+
+			env.expect("first run after the upgrade", true)
+			if !rendered {
+				t.Fatal("the first stack's hook did not run, so the case tests nothing")
+			}
+			env.expect("next run", true)
+		})
+	}
 }
