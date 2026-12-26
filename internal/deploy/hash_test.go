@@ -39,6 +39,14 @@ func TestChangedFiles_DetectsNewFile(t *testing.T) {
 	}
 }
 
+func TestChangedFiles_DetectsRemovedFile(t *testing.T) {
+	current := stackFileHashes{"docker-compose.yml": "abc"}
+	last := stackFileHashes{"docker-compose.yml": "abc", "conf/b.yml": "def"}
+	if changed := changedFiles(current, last); !slices.Equal(changed, []string{"conf/b.yml"}) {
+		t.Errorf("changedFiles = %v, want [conf/b.yml]", changed)
+	}
+}
+
 func TestComputePerFileHashes_ReturnsHashForEachFile(t *testing.T) {
 	workDir := makeStackDir(t)
 	envFile := filepath.Join(t.TempDir(), "app.env")
@@ -339,4 +347,34 @@ func TestDeployStack_TracksAnOverrideItCannotParse(t *testing.T) {
 
 	env.write("docker-compose.override.yml", oldOverride)
 	env.expectRun("fixed override", events.StatusSuccess, "build", "up")
+}
+
+func TestDeployStack_RedeploysWhenAnInputIsDeleted(t *testing.T) {
+	for _, tc := range []struct{ name, file string }{
+		{"watched file", "conf/b.yml"},
+		{"compose override", "docker-compose.override.yml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			env.stack.WatchDirs = []string{filepath.Join(env.dir, "conf")}
+			env.write("conf/a.yml", "a: 1\n")
+			env.write(tc.file, "services: {}\n")
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+			env.remove(tc.file)
+			env.expectRun("input deleted", events.StatusSuccess, "up")
+			if last := env.emitted[len(env.emitted)-1]; !slices.Equal(last.ChangedFiles, []string{filepath.Join(env.dir, tc.file)}) {
+				t.Errorf("changed files = %v, want the deleted one", last.ChangedFiles)
+			}
+			env.expectRun("deletion applied", events.StatusSkipped)
+
+			if err := saveDeployState(env.d.stateDir, env.state); err != nil {
+				t.Fatal(err)
+			}
+			cfg := &config.Config{StacksBaseDir: env.baseDir, Stacks: []config.Stack{env.stack}}
+			if ran, err := env.d.HealStack(context.Background(), cfg, "app", nil); !ran || err != nil {
+				t.Errorf("heal after the deletion: ran=%v err=%v, want it to run", ran, err)
+			}
+		})
+	}
 }
