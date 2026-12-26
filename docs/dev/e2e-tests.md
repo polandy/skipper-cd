@@ -3293,8 +3293,9 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   and each is `.notice` with a `data-tone` of info/warn/ok/danger, no `role`,
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   notices found are named, so an empty page cannot pass. The only `role="status"`
-  / `aria-live` elements are the announcer, the
-  notice bar, the (here hidden) offline line and pause banner and the (hidden) toast; the bar is empty (`data-notice-active="none"`).
+  / `aria-live` elements are the announcer, Find's
+  own announcer (in the closed dialog), the notice bar, the (here hidden)
+  offline line and pause banner and the (hidden) toast; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`

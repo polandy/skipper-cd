@@ -392,7 +392,9 @@ checkboxes), and mask UAA tests it. This floor adds:
   one phrase ("rolled back, unhealthy").
 - **Live regions**: exactly two — the connection status and the announcer — plus
   the global notice bar (K12) and the pause banner (P7). Local panel notices are
-  announced through the announcer, not as their own region.
+  announced through the announcer, not as their own region. The one exception is
+  the Find dialog's own announcer: a modal dialog makes the page's announcer
+  inert, so a commit's answer or error is announced inside it.
 - **Tooltips**: `title=` is redundant or gone. Information that lives only in a
   `title` does not exist on a phone. Allowed as a repeat of the visible label
   (icon-only buttons carry `aria-label`; the title is comfort). S10 classifies
