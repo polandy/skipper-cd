@@ -382,8 +382,10 @@ test.describe('one patch update', () => {
     await updatesTab(page).click();
     await expect(page.getByTestId('view-title')).toHaveText('Updates');
     await expect(updatesTab(page)).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('activity-mode')).toBeHidden();
     await page.reload();
     await expect(view(page)).toBeVisible();
+    await expect(page.getByTestId('activity-mode')).toBeHidden();
   });
 
   // UAO18 — the relative times of an open view advance on their own.

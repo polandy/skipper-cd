@@ -2184,7 +2184,8 @@ The Updates view cases count five updates: `gitea`, `proxy` and `db` under
 
 - **UAO7 — The fifth tab.** With one newer patch tag the tabs read Now, Stacks,
   Activity, Updates, Log, the `tab-updates` pill reads `1`, the tab is named
-  `Updates, 1 available`, and the view survives a reload.
+  `Updates, 1 available`, and the view, without Activity's `Show` select,
+  survives a reload.
 - **UAO8 — Small update.** An entry opens in place with `How to apply` (service
   and tag), `Before it deploys` and `If the new version fails`; opening another
   closes it and the focus follows.
