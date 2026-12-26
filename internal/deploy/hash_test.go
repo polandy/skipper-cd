@@ -410,3 +410,13 @@ func TestDeployStack_MasksTheDiffOfADroppedInputLikeAnEnvFile(t *testing.T) {
 		})
 	}
 }
+
+// A Dockerfile that is gone must fail the build, not leave the old image running unnoticed.
+func TestDeployStack_BuildsWhenTheDockerfileIsDeleted(t *testing.T) {
+	env := newInputEnv(t, "services:\n  app:\n    build: .\n")
+	env.write("Dockerfile", "FROM nginx:1.25\n")
+	env.expectRun("first run", events.StatusSuccess, "build", "up")
+
+	env.remove("Dockerfile")
+	env.expectRun("Dockerfile deleted", events.StatusSuccess, "build", "up")
+}
