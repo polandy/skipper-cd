@@ -619,14 +619,15 @@ async function holdWaitingStates(page: Page) {
   await page.addInitScript(() => {
     const held: (() => void)[] = [];
     let open = false;
-    const add = EventSource.prototype.addEventListener;
-    EventSource.prototype.addEventListener = function (this: EventSource, type: string, listener: EventListener) {
-      if (type !== 'queue' && type !== 'stacks') return add.call(this, type, listener);
-      add.call(this, type, (e: Event) => {
-        const run = () => listener.call(this, e);
-        if (open) run();
-        else held.push(run);
-      });
+    window.EventSource = class extends EventSource {
+      addEventListener(type: string, listener: EventListener) {
+        if (type !== 'queue' && type !== 'stacks') return super.addEventListener(type, listener);
+        super.addEventListener(type, (e: Event) => {
+          const run = () => listener.call(this, e);
+          if (open) run();
+          else held.push(run);
+        });
+      }
     };
     Object.assign(window, {
       releaseStates: () => {
@@ -662,6 +663,8 @@ test.describe('UC36: resume before the queue has loaded', () => {
       expect(await skipper.postAutosync('', false)).toBe(200);
       skipper.setStackImage('web', '1.26');
       expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      // The held state is the one the page connects to, so it has to name the change already.
+      await expect.poll(async () => (await (await fetch(`${skipper.baseURL}/api/queue`)).json()).count).toBe(1);
       await holdWaitingStates(page);
       await page.goto(`${skipper.baseURL}/`);
       await expect(banner(page)).toBeVisible();
