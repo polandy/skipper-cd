@@ -6777,3 +6777,38 @@ describe('push page', () => {
     assert.equal(model(undefined).latestPush, null);
   });
 });
+
+describe('needsConfirmLine', () => {
+  const line = (over) => Object.assign({ state: 'todo', steps: 3, done: 1 }, over);
+  const text = (over) => h.needsConfirmLine(line(over), 'server', '1.22.3', '1.22.6');
+  const head = 'Release notes of server 1.22.3 → 1.22.6: to do, 1 of 3 steps ticked.';
+
+  test('a model reading is marked, also beside a rule', () => {
+    assert.equal(text({ by_model: true }), head + ' Read by a model; may be wrong.');
+    assert.equal(text({ by_model: true, rule: 'database' }), head + ' Read by a model; may be wrong.');
+  });
+
+  test('a rule alone says so', () => {
+    assert.equal(text({ rule: 'database' }), head + ' By skipper’s rules.');
+  });
+
+  test('without a rule or a model no source is named, and no steps means no ticks', () => {
+    assert.equal(
+      text({ state: 'no_notes', steps: 0, done: 0 }),
+      'Release notes of server 1.22.3 → 1.22.6: no notes.',
+    );
+    assert.equal(
+      text({ steps: 1, done: 0 }),
+      'Release notes of server 1.22.3 → 1.22.6: to do, 0 of 1 step ticked.',
+    );
+  });
+
+  test('without a line there is nothing to say', () => {
+    assert.equal(h.needsConfirmLine(undefined, 'server', '1.22.3', '1.22.6'), '');
+    assert.equal(text({ state: 'something_new' }), '');
+  });
+
+  test('notes that were not read add no line', () => {
+    assert.equal(text({ state: 'not_read' }), '');
+  });
+});

@@ -361,6 +361,28 @@ func TestQueue_ReadingStateIsPublishedWithProgress(t *testing.T) {
 	}
 }
 
+func TestQueue_ReadingNamesTheReleaseOfEachPartAndCountsAFailedOne(t *testing.T) {
+	r := newQueueRig(t, nil)
+	rec := major("pg", "1.0.0")
+	rec.Releases = append([]ReleaseRef{{Tag: "8.0.0", URL: "https://github.com/o/r/releases/tag/8.0.0"}}, rec.Releases...)
+	r.put(rec)
+	r.request("db", "pg")
+	r.start()
+
+	r.answer(modelReply{content: "no JSON"})
+	r.answer(modelReply{content: "no JSON"})
+	<-r.model.entered
+	lines := r.lines()
+	r.model.answer <- modelReply{content: emptyAnswer}
+	<-r.idle
+
+	want := []string{"8.0.0", rec.Releases[1].Tag}
+	last := lines[len(lines)-1]
+	if !slices.Equal(last.Asking, want) || last.Progress != [2]int{1, 2} {
+		t.Errorf("published at the second release = %v %v, want %v [1 2]", last.Asking, last.Progress, want)
+	}
+}
+
 func TestQueue_OfflineSetsStateAndKeepsOldSteps(t *testing.T) {
 	const tail = "). skipper tries again with the next update check."
 	for _, tc := range []struct {
