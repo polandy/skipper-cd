@@ -88,6 +88,12 @@ func (s *persistedState) isEmpty() bool {
 	return s.LastDeployedCommit == "" && len(s.Stacks) == 0
 }
 
+// isRecorded reports whether the stack ever deployed successfully.
+func (s *persistedState) isRecorded(stack string) bool {
+	_, ok := s.Stacks[stack]
+	return ok
+}
+
 // hashesFor returns the per-file hashes recorded for a stack (nil when unknown).
 func (s *persistedState) hashesFor(stack string) stackFileHashes {
 	return s.Stacks[stack]
