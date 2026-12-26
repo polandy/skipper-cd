@@ -61,9 +61,31 @@ const RECORD = {
   seconds: 4,
 };
 
+const PEERS = {
+  self: 'host-a',
+  peers: [
+    {
+      name: 'host-b',
+      url: 'https://host-b.example.test',
+      reachable: true,
+      stale: false,
+      last_seen: '2026-01-01T00:00:00Z',
+      state: {
+        stacks: {
+          roster: [{ name: 'web' }],
+          updates: { stacks: { web: { app: { running: '1.0.0', in_major: '1.0.1', level: 'patch' } } }, checked_at: '2026-01-01T00:00:00Z' },
+          update_notes: { stacks: { web: { app: { target: '1.0.1', state: 'unclear', text: 'Read the notes first.', steps: 0 } } }, model: 'm' },
+        },
+      },
+    },
+  ],
+};
+
 // stubNotes replaces update_notes on every `stacks` state and lets the test send one again, or a peers state.
-async function stubNotes(page: Page, initial: unknown): Promise<void> {
-  await page.addInitScript((first) => {
+// A page loaded with a peer's address gets `onPeerLink` right after its first `stacks` state, as a server's baseline does.
+async function stubNotes(page: Page, initial: unknown, onPeerLink: unknown = null): Promise<void> {
+  await page.addInitScript(([first, baseline]) => {
+    const peerLink = location.hash.startsWith('#updates/host-b/');
     const w = window as unknown as Record<string, unknown>;
     let current: unknown = first;
     let last: { handle: (e: { data: string }) => void; data: Record<string, unknown> } | null = null;
@@ -82,10 +104,11 @@ async function stubNotes(page: Page, initial: unknown): Promise<void> {
         super.addEventListener(name, (e) => {
           last = { handle: fn, data: JSON.parse((e as MessageEvent<string>).data) };
           send();
+          if (peerLink && baseline) peers!({ data: JSON.stringify(baseline) });
         });
       }
     } as typeof EventSource;
-  }, initial);
+  }, [initial, onPeerLink]);
 }
 
 const setNotes = (page: Page, next: unknown) =>
@@ -151,6 +174,25 @@ test('UBO1: every state has its word in a slot of one width', async ({ page, ski
   }
 });
 
+test('UBO13: of a service with two entries only the one the record describes has a word', async ({ page, skipper }) => {
+  await stubNotes(page, { stacks: { db: { postgres: todo({ target: '17.2' }) } }, model: 'test-model' });
+  await openUpdates(page, skipper.baseURL);
+  await expect(entry(page, 'db', 'major').locator('.up-needs')).toHaveText('to do');
+  await expect(entry(page, 'db').locator('.up-needs')).toHaveText('');
+  await lineOf(page, 'db').click();
+  await expect(entry(page, 'db').locator('.up-body .eyebrow').first()).toHaveText('How to apply');
+  await expect(entry(page, 'db').locator('[data-needs-key]')).toHaveCount(0);
+});
+
+test('UBO14: a changed sentence of the opened entry is announced', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  await openEntry(page, skipper.baseURL);
+  const announcer = page.locator('#a11y-announce');
+  await expect(announcer).toHaveAttribute('data-announce-ready', '1');
+  await setNotes(page, notes(todo({ done: 1 })));
+  await expect(announcer).toHaveText('2 steps to do. 1 of 2 ticked.');
+});
+
 test('UBO2: the part is first in an opened entry and moves nothing when the state changes', async ({ page, skipper }) => {
   await stubNotes(page, notes(todo()));
   await openEntry(page, skipper.baseURL);
@@ -207,6 +249,12 @@ test('UBO4: a link and a reload open the steps view', async ({ page, skipper }) 
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   await expect(dialog(page)).toBeHidden();
   expect(new URL(page.url()).hash).toBe('');
+  await page.goto(`${skipper.baseURL}/#updates/gitea/server/needs`);
+  await expect(dialog(page)).toBeVisible();
+  // The top left corner is outside the dialog's box, so it is the backdrop.
+  await page.mouse.click(5, 5);
+  await expect(dialog(page)).toBeHidden();
+  expect(new URL(page.url()).hash).toBe('');
 });
 
 test('UBO5: the record arrives without moving what is read, and its boxes are disabled', async ({ page, skipper }) => {
@@ -230,6 +278,14 @@ test('UBO5: the record arrives without moving what is read, and its boxes are di
   for (const box of await steps(page).all()) await expect(box).toBeDisabled();
 });
 
+test('UBO15: the path of a required stop stands under the verdict', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  await page.route(RECORD_ROUTE, (route) => answer(route, { ...RECORD, stop: '1.22.5' }));
+  await openEntry(page, skipper.baseURL);
+  await openButton(page).click();
+  await expect(dialog(page).locator('#needs-verdict p')).toHaveText('1.22.3 → 1.22.5 required stop → 1.22.6');
+});
+
 test('UBO6: a failed request says why and Try again loads the steps', async ({ page, skipper }) => {
   await stubNotes(page, notes(todo()));
   let calls = 0;
@@ -249,6 +305,8 @@ test('UBO7: the record is fetched again only for a new state, step count or tick
   await openEntry(page, skipper.baseURL);
   await openButton(page).click();
   await expect(steps(page)).toHaveCount(2);
+  const fold = dialog(page).locator('#needs-steps details').first();
+  await fold.locator('summary').click();
   const body = dialog(page).locator('#needs-body');
   const block = dialog(page).locator('#needs-steps');
   await body.evaluate((el) => (el.scrollTop = 40));
@@ -260,6 +318,7 @@ test('UBO7: the record is fetched again only for a new state, step count or tick
   await setNotes(page, notes(todo({ done: 1 })));
   await expect(steps(page)).toHaveCount(0);
   expect(calls).toBe(2);
+  await expect(fold).toHaveAttribute('open', '');
   expect(await body.evaluate((el) => el.scrollTop)).toBe(40);
   expect(await height(block)).toBeGreaterThanOrEqual(tall);
 });
@@ -314,26 +373,7 @@ test('UBO10: the real server says no notes and serves the record, and Open stack
 test("UBO11: a peer's update shows the sentence and leads to that host", async ({ page, skipper }) => {
   await stubNotes(page, null);
   await openUpdates(page, skipper.baseURL);
-  const peer = {
-    self: 'host-a',
-    peers: [
-      {
-        name: 'host-b',
-        url: 'https://host-b.example.test',
-        reachable: true,
-        stale: false,
-        last_seen: '2026-01-01T00:00:00Z',
-        state: {
-          stacks: {
-            roster: [{ name: 'web' }],
-            updates: { stacks: { web: { app: { running: '1.0.0', in_major: '1.0.1', level: 'patch' } } }, checked_at: '2026-01-01T00:00:00Z' },
-            update_notes: { stacks: { web: { app: { target: '1.0.1', state: 'unclear', text: 'Read the notes first.', steps: 0 } } }, model: 'm' },
-          },
-        },
-      },
-    ],
-  };
-  await page.evaluate((d) => (window as unknown as { __setPeers: (d: unknown) => void }).__setPeers(d), peer);
+  await page.evaluate((d) => (window as unknown as { __setPeers: (d: unknown) => void }).__setPeers(d), PEERS);
   await lineOf(page, 'web').click();
   const webPart = entry(page, 'web').locator('[data-needs-key]');
   await expect(webPart.locator('[data-needs-run]')).toHaveCount(0);
@@ -345,6 +385,18 @@ test("UBO11: a peer's update shows the sentence and leads to that host", async (
   );
   await expect(dialog(page).locator('#needs-copy')).toBeHidden();
   expect(new URL(page.url()).hash).toBe('#updates/host-b/web/app/needs');
+});
+
+test("UBO16: a peer's address shows that peer's sentence after a load", async ({ page, skipper }) => {
+  // This host's line matches the peer's in state, steps and done, so only the host tells them apart.
+  const local = { stacks: { web: { app: { target: '1.0.1', state: 'unclear', text: 'Local sentence.', steps: 0 } } } };
+  await stubNotes(page, local, PEERS);
+  // The update check has run, so the first `stacks` state of the next load already carries updates.
+  await openUpdates(page, skipper.baseURL);
+  await page.goto('about:blank');
+  await page.goto(`${skipper.baseURL}/#updates/host-b/web/app/needs`);
+  await expect(dialog(page).getByRole('link', { name: 'Open host-b' })).toBeVisible();
+  await expect(dialog(page).locator('#needs-steps p')).toHaveText('Read the notes first.');
 });
 
 test('UBO12: Read the notes and Stop call their routes and say when refused', async ({ page, skipper }) => {
