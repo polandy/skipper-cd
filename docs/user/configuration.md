@@ -385,7 +385,7 @@ An env file **outside** the clone (a host secret such as `/etc/skipper/app.env`)
 
 ## Rollback and `include:` / `extends:`
 
-A rollback restores the stack's compose file from the previous commit into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly.
+A rollback restores the stack's compose file from the previous commit into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly; `rollback: patch_only` never attempts the restore for it either.
 
 ## Disabling rollback
 
@@ -419,8 +419,8 @@ stacks:
 
 skipper compares each service's image with the one the stack last deployed. The largest step across services decides:
 
-- **Rolled back:** no image changed (a config-only change), the same version tag with a different pinned digest (`app:1.2.3@sha256:…`), or a bump of the third or a later number (`1.2.3` → `1.2.4`).
-- **Left running and held, as with `false`:** a bump of the second number (`1.2` → `1.3`, minor) or the first (`15` → `16`, major), and anything that cannot be classified — a tag that is not a version (`latest`, a git SHA), a tag of another shape (`1.2` → `1.2.3`, `-alpine` → `-bookworm`), a new digest under a non-version tag, another image, an added or removed service, and any service with `build:`.
+- **Rolled back:** no image changed (a config-only change; for the exceptions see below), the same version tag with a different pinned digest (`app:1.2.3@sha256:…`), or a bump of the third or a later number (`1.2.3` → `1.2.4`).
+- **Left running and held, as with `false`:** a bump of the second number (`1.2` → `1.3`, minor) or the first (`15` → `16`, major), and anything that cannot be classified — a tag that is not a version (`latest`, a git SHA), a tag of another shape (`1.2` → `1.2.3`, `-alpine` → `-bookworm`), a new digest under a non-version tag, another image, an added or removed service, any service with `build:`, an image with a variable (`app:${TAG}`), and a compose file with `include:` or `extends:`. With `build:`, a variable, `include:` or `extends:` the image can move without its line changing, so no failed change of that stack is rolled back, not even a config-only one. For a variable, write the tag into the compose file to have its patch updates rolled back.
 
 The `failed` event says why the rollback was skipped, e.g. `rollback skipped: postgres 15 -> 16 is a major update`.
 
@@ -431,7 +431,7 @@ A change whose new version **failed after it started** — `up` failed, a [healt
 A hold is released by:
 
 - **A new push that changes the stack** — any tracked input (compose file, env files, vars file, watched dirs, Dockerfiles, `include:`/`extends:` files, the stack's deploy config). The new version deploys as usual.
-- **A retry** — the **Retry once…** button on the stack's page (or in the detail of the failed deploy in the Activity view, under **Single deploys**), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
+- **A retry** — the **Retry once…** button on the stack's page (or in the detail of the failed deploy in the Activity view, under **Single deploys**), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down. While [autosync](autosync.md) is paused for the stack a retry is refused with that reason: resume first (the change stays held), then retry. A retry of a stack that is `blocked` or queued behind a dependency is used up without a deploy; retry again once the dependency has deployed.
 - A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images, and `--force-recreate` when the failed version may still run on a [changed network](#changed-networks)). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again. All this also happens while [autosync](autosync.md) is paused for the stack, since it applies nothing new.
 
 A failure **before** any container was touched — a `pre_deploy` hook, `pull`, `build` — may be transient (a registry hiccup), so it is retried, but not on every tick:

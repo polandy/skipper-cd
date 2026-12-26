@@ -67,6 +67,21 @@ func TestOrderStacks_StableAmongIndependentStacks(t *testing.T) {
 	}
 }
 
+// A disabled or broken stack is not in the set; the order of the others must survive it.
+func TestOrderStacks_IgnoresDependencyOutsideTheSet(t *testing.T) {
+	stacks := []config.Stack{
+		{Name: "app", DependsOn: []string{"db"}},
+		{Name: "db", DependsOn: []string{"storage"}},
+	}
+
+	got := stackNames(orderStacks(stacks))
+
+	want := []string{"db", "app"}
+	if !slices.Equal(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+}
+
 // --- depGate: edge decision in isolation ---
 
 func TestDepGate_ReadyWhenNoDependencies(t *testing.T) {
@@ -269,6 +284,33 @@ func TestDeployAllStacks_BlocksDependentWhenDependencyFails(t *testing.T) {
 	}
 }
 
+// db depends on a disabled stack, which reads as satisfied; app must still wait for db's result.
+func TestDeployAllStacks_BlocksDependentBehindADisabledStack(t *testing.T) {
+	env := newOrderingEnv(t, []config.Stack{
+		{Name: "app", DependsOn: []string{"db"}},
+		{Name: "db", DependsOn: []string{"storage"}},
+	})
+	env.failUpIn("db")
+
+	env.d.DeployAllStacks(context.Background(), env.cfg)
+
+	if env.eventFor("db", events.StatusFailed) == nil {
+		t.Fatalf("db must deploy and fail, events: %+v", *env.emitted)
+	}
+	blocked := env.eventFor("app", events.StatusBlocked)
+	if blocked == nil {
+		t.Fatalf("app must be blocked by db, events: %+v", *env.emitted)
+	}
+	if dep, ok := BlockedBy(blocked.Error); !ok || dep != "db" {
+		t.Errorf("blocked by %q, want db", dep)
+	}
+	for _, dir := range env.upDirs() {
+		if strings.HasSuffix(dir, "/app") {
+			t.Errorf("app must not be deployed, up calls in %v", env.upDirs())
+		}
+	}
+}
+
 func TestDeployAllStacks_BlockPropagatesTransitively(t *testing.T) {
 	env := newOrderingEnv(t, []config.Stack{
 		{Name: "a"},
@@ -354,7 +396,7 @@ func TestDeployAllStacks_BlockedStackDeploysWhenDependencyRecovers(t *testing.T)
 	}
 
 	// db's change failed after it started, so it is held until retried (ADR-0062).
-	if !env.d.RequestRetry("db") {
+	if env.d.RequestRetry("db") != nil {
 		t.Fatal("precondition: db should be held after its failed start")
 	}
 	env.runner.failFn = nil

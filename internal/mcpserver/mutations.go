@@ -17,7 +17,7 @@ var (
 	retryTool = mcp.Tool{
 		Name: "skipper_retry",
 		Description: "Asks skipper for one more attempt at a stack's held change; skipper's next run makes it. " +
-			"Only for a stack skipper_stack shows as held. The user confirms every call; the answer says whether skipper accepted it.",
+			"Only for a stack skipper_stack shows as held and whose autosync is not paused. The user confirms every call; the answer says whether skipper accepted it.",
 	}
 	autosyncTool = mcp.Tool{
 		Name: "skipper_autosync",
@@ -114,6 +114,10 @@ func (t *tools) retry(ctx context.Context, c *confirmer, in retryIn) (*retryOut,
 		out.Reason = "stack " + stack + " has no held change; a retry applies only to a held change"
 		return out, "retry refused: " + stack + " has no held change", nil
 	}
+	if st := snap.autosyncOf(e.Name); st != nil && !st.Effective {
+		out.Reason = "autosync is paused for " + stack + "; the change stays held until autosync is resumed and the retry is asked for again"
+		return out, "retry refused: autosync is paused for " + stack, nil
+	}
 	v, why, err := c.confirm(ctx, retryQuestion(stack, out.Held))
 	switch {
 	case err != nil:
@@ -127,7 +131,7 @@ func (t *tools) retry(ctx context.Context, c *confirmer, in retryIn) (*retryOut,
 	}
 	err = t.opts.Client.post(ctx, pathStacks+e.Name+pathRetry, struct{}{}, nil)
 	if errors.Is(err, errConflict) {
-		out.Reason = "skipper reports no held change for " + stack + " any more: a new commit, a revert or another retry released it"
+		out.Reason = "skipper has no held change for " + stack + " any more (a new commit, a revert or another retry released it), or autosync was paused meanwhile"
 		return out, "retry of " + stack + " refused by skipper", nil
 	}
 	if err != nil {

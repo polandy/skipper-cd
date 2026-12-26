@@ -109,6 +109,7 @@ func (d *Deployer) skipUnchangedSystem(cfg *config.Config, state *persistedState
 // gateRebuild reports whether the rebuild runs now; a paused _nixos queues without pre-saving, and the stacks still run.
 func (d *Deployer) gateRebuild(sys nixSystem, cs changeSet) bool {
 	if d.isPaused(NixosStateKey) {
+		d.takeRetryRequest(NixosStateKey)
 		reason, level := d.markQueued(NixosStateKey, sys.changedFiles)
 		metrics.DeploysQueued.WithLabelValues(NixosStateKey).Inc()
 		d.emit(events.StatusQueued, NixosStateKey, 0, "", cs)
