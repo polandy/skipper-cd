@@ -2142,7 +2142,7 @@
   /* Updates view (docs/dev/ui-design-concept.md "Updates") */
   #updates-view { display: none; max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
   body.view-updates #updates-view { display: flex; flex-direction: column; gap: var(--sp-5); }
-  body.view-updates #deploy-table, body.view-updates #empty-state, body.view-updates #loading-state { display: none !important; }
+  body.view-updates #deploy-table, body.view-updates #activity-mode-wrap, body.view-updates #empty-state, body.view-updates #loading-state { display: none !important; }
   .up-head, .up-lost, .up-group-note { font-size: var(--fs-sm); color: var(--text-muted); }
   .up-group { display: flex; flex-direction: column; gap: var(--sp-3); }
   /* A re-render must not replay the notice's entry animation. */
