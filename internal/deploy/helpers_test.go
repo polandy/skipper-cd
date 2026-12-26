@@ -46,7 +46,22 @@ func (r *recordingRunner) Run(_ context.Context, dir string, env []string, name 
 		return fmt.Errorf("simulated error for command: %s", r.errOnCommand)
 	}
 	if r.failFn != nil {
-		return r.failFn(dir, args)
+		if err := r.failFn(dir, args); err != nil {
+			return err
+		}
+	}
+	if name == "systemd-run" {
+		return writeRebuildResult(args, "success exited 0 fake")
+	}
+	return nil
+}
+
+// writeRebuildResult models the rebuild unit's ExecStopPost record.
+func writeRebuildResult(args []string, result string) error {
+	for _, a := range args {
+		if path, ok := strings.CutPrefix(a, "--setenv=SKIPPER_REBUILD_RESULT="); ok {
+			return os.WriteFile(path, []byte(result+"\n"), 0o600)
+		}
 	}
 	return nil
 }

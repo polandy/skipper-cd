@@ -340,7 +340,15 @@ func TestDeployAllStacks_ShutdownDuringRebuildDoesNotEmitFailure(t *testing.T) {
 	}
 }
 
-// The next startup reconciles the in-flight marker into a _nixos success without rebuilding (ADR-0025).
+// recordedSuccessDir is a state_dir whose rebuild unit recorded that it ran to its end.
+func recordedSuccessDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, rebuildResultName), "success exited 0 id\n")
+	return dir
+}
+
+// The next startup reconciles a rebuild that ran to its end into a _nixos success without rebuilding (ADR-0025).
 func TestRebuildNixOS_ReconcilesInterruptedRebuildIntoSuccess(t *testing.T) {
 	baseDir := t.TempDir()
 	nixFile := filepath.Join(baseDir, "flake.nix")
@@ -348,7 +356,7 @@ func TestRebuildNixOS_ReconcilesInterruptedRebuildIntoSuccess(t *testing.T) {
 
 	runner := &recordingRunner{}
 	var nixStatuses []events.Status
-	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: recordedSuccessDir(t), EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey {
 			nixStatuses = append(nixStatuses, e.Status)
 		}
@@ -389,7 +397,7 @@ func TestRebuildNixOS_ReconciledSuccessCarriesDiffs(t *testing.T) {
 		nixFile: "diff --git a/flake.nix b/flake.nix\n+changed",
 	}}
 	var reconciled events.DeployEvent
-	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), CommitReader: reader, EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: recordedSuccessDir(t), CommitReader: reader, EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey && e.Status == events.StatusSuccess {
 			reconciled = e
 		}
@@ -647,7 +655,7 @@ func TestRebuildNixOS_ReconcileWithoutChangeEmitsNoSkipped(t *testing.T) {
 	writeFile(t, nixFile, "{ }")
 
 	var nixStatuses []events.Status
-	d := New(Config{Runner: &recordingRunner{}, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: &recordingRunner{}, RepoDir: baseDir, StateDir: recordedSuccessDir(t), EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey {
 			nixStatuses = append(nixStatuses, e.Status)
 		}
@@ -674,7 +682,7 @@ func TestRebuildNixOS_ReconcileThenRebuildsANewerChange(t *testing.T) {
 
 	runner := &recordingRunner{}
 	var nixStatuses []events.Status
-	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: runner, Outputter: runner, RepoDir: baseDir, StateDir: recordedSuccessDir(t), EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey {
 			nixStatuses = append(nixStatuses, e.Status)
 		}
