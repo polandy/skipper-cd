@@ -40,6 +40,7 @@ func TestResume_JudgesAGoneUnitByItsRecord(t *testing.T) {
 		"incomplete record":    {record: "success exited", want: ErrInterrupted},
 		"stopped by systemd":   {record: "success killed TERM id", want: ErrInterrupted},
 		"runtime limit":        {record: "timeout killed TERM id", text: failed},
+		"limit, exit 0":        {record: "timeout exited 0 id", text: failed},
 		"killed for memory":    {record: "oom-kill killed KILL id", text: failed},
 		"exit status":          {record: "exit-code exited 1 id", text: failed},
 		"units failed":         {record: "exit-code exited 4 id", want: ErrActivatedUnitsFailed, text: "a.service"},

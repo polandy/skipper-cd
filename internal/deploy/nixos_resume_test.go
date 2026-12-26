@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/autosync"
 	"github.com/polandy/skipper-cd/internal/config"
@@ -61,8 +62,6 @@ func TestRebuildNixOS_RunsACutOffRebuildAgain(t *testing.T) {
 	for name, result := range map[string]string{
 		"no record (power cut)": "",
 		"stopped by a shutdown": "success killed TERM id",
-		"runtime limit":         "timeout killed TERM id",
-		"failed while we were":  "exit-code exited 1 id",
 		"unreadable record":     "garbage",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -219,7 +218,8 @@ func TestRebuildNixOS_FailedRepeatIsRetried(t *testing.T) {
 	env.run(t)
 
 	env.runner.errOnCommand = ""
-	clock.Advance(preStartBackoffBase)
+	// The cut-off and the failed repeat are two attempts.
+	clock.Advance(2 * preStartBackoffBase)
 	env.runner.calls = nil
 
 	if !env.run(t) || !nixosRebuildCalled(env.runner.calls) {
@@ -243,4 +243,106 @@ func TestNixOSPhase_Derivation_RunsACutOffDrvOnlyRebuildAgain(t *testing.T) {
 	if !nixosRebuildCalled(p.runner.calls) {
 		t.Error("an unchanged derivation must not excuse a cut-off rebuild")
 	}
+}
+
+// downRunner ends every rebuild while skipper is stopping: the unit's record is all the next start finds.
+type downRunner struct {
+	*recordingRunner
+	record string
+	stop   context.CancelFunc
+}
+
+func (r downRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
+	if err := r.recordingRunner.Run(ctx, dir, env, name, args...); err != nil || name != "systemd-run" {
+		return err
+	}
+	r.stop()
+	// An empty record replaces the fake's success, and reads as none.
+	return writeRebuildResult(args, r.record)
+}
+
+func TestRebuildNixOS_FailingWhileSkipperIsDownIsHeld(t *testing.T) {
+	for name, record := range map[string]string{
+		"exit status":   "exit-code exited 1 id",
+		"runtime limit": "timeout killed TERM id",
+		"no record":     "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newInterruptedEnv(t, "")
+			if err := saveDeployState(env.stateDir, newEmptyState()); err != nil {
+				t.Fatal(err)
+			}
+			clock := newTestClock()
+			env.d.now = clock.Now
+
+			for range 10 {
+				ctx, stop := context.WithCancel(context.Background())
+				defer stop()
+				env.d.shutdownCtx = ctx
+				env.d.runner = downRunner{recordingRunner: env.runner, record: record, stop: stop}
+				state, err := loadPersistedDeployState(env.stateDir, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				env.state = state
+				env.run(t)
+				clock.Advance(time.Hour)
+			}
+
+			if got := nixosRebuilds(env.runner.calls); got != preStartHoldAfter {
+				t.Errorf("rebuilds = %d, want %d and then the hold", got, preStartHoldAfter)
+			}
+			if h, ok := env.state.heldFor(NixosStateKey); !ok || h.backingOff() {
+				t.Errorf("hold = %+v (%v), want a hold without a next try", h, ok)
+			}
+		})
+	}
+}
+
+// A real failure found after a restart waits like one seen live.
+func TestRebuildNixOS_FailureFoundAfterRestartBacksOff(t *testing.T) {
+	for name, record := range map[string]string{
+		"exit status":   "exit-code exited 1 id",
+		"runtime limit": "timeout killed TERM id",
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newInterruptedEnv(t, record)
+
+			if env.run(t) {
+				t.Fatal("a backing-off rebuild must abort the stack deploys")
+			}
+
+			if want := []events.Status{events.StatusFailed, events.StatusHeld}; !slices.Equal(*env.statuses, want) {
+				t.Errorf("statuses = %v, want %v", *env.statuses, want)
+			}
+			if nixosRebuildCalled(env.runner.calls) {
+				t.Error("the rebuild must wait for its backoff")
+			}
+		})
+	}
+}
+
+func TestRebuildNixOS_CutOffOnEveryAttemptIsHeld(t *testing.T) {
+	env := newInterruptedEnv(t, "")
+	env.state = newEmptyState()
+	stop := true
+	env.d.runner = stoppedUnitRunner{recordingRunner: env.runner, stop: &stop}
+
+	for range 50 {
+		env.run(t)
+	}
+
+	if got := nixosRebuilds(env.runner.calls); got != preStartHoldAfter {
+		t.Errorf("rebuilds = %d, want %d and then the hold", got, preStartHoldAfter)
+	}
+}
+
+func nixosRebuilds(calls []runCall) int {
+	n := 0
+	for _, c := range calls {
+		if nixosRebuildCalled([]runCall{c}) {
+			n++
+		}
+	}
+	return n
 }
