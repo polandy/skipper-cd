@@ -431,14 +431,14 @@ A change whose new version **failed after it started** — `up` failed, a [healt
 A hold is released by:
 
 - **A new push that changes the stack** — any tracked input (compose file, env files, vars file, watched dirs, Dockerfiles, `include:`/`extends:` files, the stack's deploy config). The new version deploys as usual.
-- **A retry** — the **retry** button in the stack's detail in the Stacks view (or in the detail of the failed deploy in the Activity view, under **Single deploys**), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
+- **A retry** — the **Retry once…** button on the stack's page (or in the detail of the failed deploy in the Activity view, under **Single deploys**), or `POST /api/stacks/<name>/retry`. That deploys the held change once more; if it fails again, it is held again. Use it when the cause was outside the change, for example a database that was down.
 - A revert that restores the stack's last deployed inputs, and removing the stack. Before a revert releases the hold, skipper brings the containers back to the last deployed version with one `docker compose up -d --remove-orphans` (plus `--build`, without `--pull`, for a stack that builds its images, and `--force-recreate` when the failed version may still run on a [changed network](#changed-networks)). That replaces a failed version left running with [rollback disabled](#disabling-rollback) or applied by hand, and removes services only that version declared. It runs no hooks, no pull and no health gate, and stops `on_demand_containers` again afterwards. If it changed what runs, it is reported as a `success` event listing the services; otherwise as `skipped`. If the `up` fails, the stack stays held and the next tick tries again. All this also happens while [autosync](autosync.md) is paused for the stack, since it applies nothing new.
 
 A failure **before** any container was touched — a `pre_deploy` hook, `pull`, `build` — may be transient (a registry hiccup), so it is retried, but not on every tick:
 
 - After the first failure the change waits 5 minutes, after the second 10 minutes. Other stacks deploy as usual meanwhile.
 - The third consecutive failure of the same inputs holds the change like any other hold. A deterministic failure — a broken `RUN` step, an apt pin the mirror no longer ships — therefore costs three attempts, not one per tick.
-- While it waits, the stack's Stacks row carries a `next try HH:MM` tag; the **retry** button in the stack's detail attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
+- While it waits, the stack's Stacks row carries a `next try HH:MM` tag; **Retry once…** on the stack's page attempts the change at once. A new push, a revert or removing the stack ends the wait like it releases a hold, and a successful attempt clears it.
 - Each attempt is reported like any failed deploy. A deploy interrupted by skipper shutting down is not counted.
 
 A deploy that a shutdown cut short is not held; the next run attempts it again. If the change was reverted in Git by then, skipper brings the containers back to the last deployed version the same way as when a revert releases a hold.
@@ -589,7 +589,7 @@ Every file skipper reads from a stack — the compose file, env files, the vars 
 
 ## Service Icons
 
-When the web UI is enabled, each stack shows an icon in the deploy table for at-a-glance recognition. Icons are resolved per stack in priority order:
+When the web UI is enabled, each stack shows an icon in the web UI for at-a-glance recognition. Icons are resolved per stack in priority order:
 
 1. **Repo override** — an `icon.svg` (preferred) or `icon.png` in the stack's directory (`<stacks_base_dir>/<name>/`). Served directly from the clone, works offline. It must be a plain file of at most 256 KB — a symlink or a larger file is ignored (with a warning in the log) and resolution moves on.
 2. **Configured slug** — the stack's `icon:` field, looked up in the icon set.
@@ -617,7 +617,7 @@ icons:
 
 ## Traefik app links
 
-skipper-cd has no Traefik configuration of its own — there is nothing to set in `skipper.yml`. Instead, when the web UI is enabled, it reads the [Traefik](https://doc.traefik.io/traefik/) routing labels your stack's `docker-compose.yml` *already* declares and, when it finds one, shows a link icon in the Stacks view that opens the app directly. This section documents how skipper-cd interprets **your** Traefik setup, not a feature you configure here.
+skipper-cd has no Traefik configuration of its own — there is nothing to set in `skipper.yml`. Instead, when the web UI is enabled, it reads the [Traefik](https://doc.traefik.io/traefik/) routing labels your stack's `docker-compose.yml` *already* declares and, when it finds one, shows an **Open app** button on the stack's page. This section documents how skipper-cd interprets **your** Traefik setup, not a feature you configure here.
 
 ```yaml
 services:
@@ -629,7 +629,7 @@ services:
 
 - Detection requires `traefik.enable: "true"` on the container — Traefik's own opt-in convention (skipper-cd honours the same gate Traefik itself does; a container Traefik wouldn't route to gets no icon either).
 - The hostname is read from the container's **live** labels (`docker inspect`), not the compose file text, so `${DOMAIN}`-style variables resolve to their real, running value.
-- A stack with several routers/hosts shows a popover to pick from; one with no matching label shows no icon — there is nothing to turn on or off.
+- A stack with several routers/hosts shows a popover to pick from; one with no matching label shows no button — there is nothing to turn on or off.
 - Links always open over `https://`.
 
 > **Docker labels only.** This only sees routing declared via Traefik's **Docker provider** (the `labels:` shown above). A stack whose Traefik routes are instead defined through the file/dynamic provider, a Kubernetes Ingress, or any non-Docker provider carries no container labels for skipper-cd to read, so it gets no icon — even though Traefik is actively routing to it. That's not a bug to work around; it's just outside what this reads.
@@ -838,7 +838,7 @@ peers:
 - **Only the primary needs `peers`.** A peer needs no extra config — just `ui_enabled: true` (it already serves the read API) and to be reachable from the primary.
 - `name` is the host's label and its identity colour in the merged view; `url` is its skipper base URL on the LAN (`http(s)://host:port`; a URL with credentials is rejected).
 - `host_name` is the primary's own label (defaults to the OS hostname); set it to match how the hosts name each other.
-- **What you get:** the Activity and Stacks views merge every host's rows, each tagged with its host's colour: an Activity push entry and a Stacks row with the host name, an Activity single-deploy row with a short monogram. A **Hosts** control (top right) filters by host and links out to each host's own UI. Click a monogram (on a single-deploy row in Activity or in a stack's detail) to isolate the view to that host; click again to clear. The filter is remembered per browser.
+- **What you get:** the Now, Stacks, Activity and Updates views cover every host. Activity and Stacks merge every host's rows, each tagged with its host's colour: an Activity push entry and a Stacks row with the host name, an Activity single-deploy row with a short monogram. A **Hosts** control (top right) filters Activity and Stacks by host (Now and Updates always show every host) and links out to each host's own UI. Click a monogram (on a single-deploy row in Activity or in a stack's detail) to isolate the view to that host; click again to clear. The filter is remembered per browser.
 - **Read-only peers.** Peer rows mirror state only — clicking one shows that deploy's commit, its **containers/health**, its **container logs**, its app link and diff (all loaded from the peer), but no local actions. To watch a peer deploy live or see its full history, open its own UI from the Hosts control.
 - **Reachability.** The merged view refreshes on the [health-poll](#stack-health) cadence, so it can lag a few seconds behind a peer's live deploy. An unreachable peer's last-known rows stay, dimmed, with a banner — never silently dropped.
 - **No redirects.** Set each `url` to the address the peer itself answers on: a redirect (e.g. `http` to `https` by a reverse proxy) is not followed, and the peer shows as unreachable.
@@ -848,9 +848,9 @@ If the primary goes down, every host still deploys on its own webhook and serves
 
 ## Stack health
 
-When the web UI is enabled, skipper-cd shows the **live runtime health** of the stacks it deploys, next to each stack in the deploy view: `healthy`, `unhealthy`, `starting`, `stopped`, or `unknown`. This is a current, at-a-glance view — distinct from the deploy outcome — so a stack that deployed fine but whose container has since started crash-looping reads as `unhealthy` without waiting for the next push. While a stack is `unhealthy`, its newest deploy, if that was a success, reads **deployed, not healthy** in the deploy list and on the Stacks row instead of `success`.
+When the web UI is enabled, skipper-cd shows the **live runtime health** of the stacks it deploys, in the Stacks view, where a stack's health is `healthy`, `unhealthy`, `starting`, `stopped`, or `unknown`. This is a current, at-a-glance view — distinct from the deploy outcome — so a stack that deployed fine but whose container has since started crash-looping reads as `unhealthy` without waiting for the next push. While a stack is `unhealthy`, its newest deploy, if that was a success, reads **deployed, not healthy** in the deploy list and on the Stacks row instead of `success`.
 
-The health is read by one `docker ps` plus one `docker inspect` per poll, however many stacks there are; a container belongs to the stack whose project directory it was deployed with. A stack reads `unknown` when docker's answer could not be read — for the whole poll, or for one of its containers (the panel then shows that service as `unknown`); `unknown` never triggers an alert or a self-heal. Nothing is written and nothing is restarted — the view is read-only. It covers only skipper-cd's own stacks (not other containers on the host). Click a stack's health to expand a per-service breakdown (each service's container state and health).
+The health is read by one `docker ps` plus one `docker inspect` per poll, however many stacks there are; a container belongs to the stack whose project directory it was deployed with. A stack reads `unknown` when docker's answer could not be read — for the whole poll, or for one of its containers (the panel then shows that service as `unknown`); `unknown` never triggers an alert or a self-heal. Nothing is written and nothing is restarted — the view is read-only. It covers only skipper-cd's own stacks (not other containers on the host). The **Containers** tab of a stack's page breaks it down per service (each service's container state and health).
 
 Containers listed in a stack's [`on_demand_containers`](#stack-fields) get special treatment: skipper stops them itself after every deploy (often via SIGKILL, so they exit non-zero) and the on-demand scheduler starts them on request — that idle is their intended state. An exited on-demand container therefore always reads as `stopped`, never `unhealthy`, whatever its exit code; the per-service panel labels it `on-demand`. A crash-looping or unhealthy on-demand container still counts as a real failure.
 
@@ -985,7 +985,7 @@ A newer major version is a separate fact: with `16.4` running and `16.6` and
 only when no service of the stack has an update you can apply; the containers
 panel shows both, as `⇡` markers on each service's version chip. With `notify: true` each is sent once.
 
-The expanded containers panel marks each affected service and shows when the registry was last asked. The **Updates** tab counts the available updates and groups them by what each asks of you: how to apply it, what runs before the deploy and what happens if the new version fails. **See updates** on a stack leads there. The **Has update** chip of the Stacks view narrows the list to the stacks with one. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
+The **Containers** tab of a stack's page marks each affected service and shows when the registry was last asked. The **Updates** tab counts the available updates and groups them by what each asks of you: how to apply it, what runs before the deploy and what happens if the new version fails. **See updates** on a stack leads there. The **Has update** chip of the Stacks view narrows the list to the stacks with one. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
 
 ```yaml
 update_check:
@@ -1005,7 +1005,7 @@ https://skipper.example.org/#updates/db/postgres/needs
 
 - A rebuilt tag has no step: its second line is `Same version, new image. A rebuild has no release notes.`
 - Text from a release note or a language model is never part of a message.
-- With [`ui_url`](#links-into-the-web-ui) set, a message carries the link `<ui_url>/#updates/<stack>/<service>/needs`: `signal` and `generic` as the last line, `ntfy` as a **Steps** view button. This version of the web UI has no page for that address yet, so it opens on its usual view.
+- With [`ui_url`](#links-into-the-web-ui) set, a message carries the link `<ui_url>/#updates/<stack>/<service>/needs`: `signal` and `generic` as the last line, `ntfy` as a **Steps** view button. It opens the steps of that update in the **Updates** view.
 - `generic` carries the whole text, without the `prefix`, in `message`, beside `type`, `stack`, `service`, `running`, `latest` and `rebuilt`.
 
 A stack can ignore single tags per compose service, for a release that is broken for your setup or was published by mistake, and cap a service below a version, for a database that must stay on its major:
