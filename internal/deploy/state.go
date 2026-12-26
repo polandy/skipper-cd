@@ -83,17 +83,15 @@ func newEmptyState() *persistedState {
 	}
 }
 
-// isEmpty marks a bootstrap run (ADR-0051): no commit and no stack recorded; a reserved entry such as _nixos does not count.
+// isEmpty marks a bootstrap run (ADR-0051); read it before the nixos phase records its hashes.
 func (s *persistedState) isEmpty() bool {
-	if s.LastDeployedCommit != "" {
-		return false
-	}
-	for name := range s.Stacks {
-		if !config.IsReservedStackName(name) {
-			return false
-		}
-	}
-	return true
+	return s.LastDeployedCommit == "" && len(s.Stacks) == 0
+}
+
+// isRecorded reports whether the stack ever deployed successfully.
+func (s *persistedState) isRecorded(stack string) bool {
+	_, ok := s.Stacks[stack]
+	return ok
 }
 
 // hashesFor returns the per-file hashes recorded for a stack (nil when unknown).

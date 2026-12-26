@@ -167,7 +167,8 @@ type Deployer struct {
 	// mu serializes deploy runs (Invariant 7) and guards the fields below.
 	mu             sync.Mutex
 	plan           []string        // stacks planned to deploy this run, in order
-	bootstrapRun   bool            // no stack and no commit recorded yet: converge without force-refreshing images (ADR-0051)
+	bootstrapRun   bool            // the current stack still awaits its first-run deploy: converge without force-refreshing images (ADR-0051)
+	savesAtEnd     bool            // the run started from an empty state: no save between its stacks (ADR-0051)
 	systemDrv      systemDrvCache  // last evaluated system derivation and its commit (ADR-0065)
 	unpinnedImages *configErrorLog // unpinned image references already warned about, per stack
 	shortTimeouts  *configErrorLog // timeouts below the healthcheck budget already warned about, per stack
@@ -534,9 +535,9 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 		state = emptyStateFor(d.repoDir)
 	}
 
-	// Bootstrap run (ADR-0051).
-	d.bootstrapRun = state.isEmpty()
-	if d.bootstrapRun {
+	// Bootstrap run (ADR-0051): decided before the nixos phase, whose hashes would make the state non-empty.
+	d.savesAtEnd = state.isEmpty()
+	if d.savesAtEnd {
 		slog.Info("no deploy state recorded: converging every stack without refreshing images already on the host")
 	}
 
@@ -566,11 +567,11 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	slog.Debug("starting deploy run", "stacks", len(cfg.Stacks))
 	head := d.run.head
 	d.deployStacksGated(ctx, cfg, baseEnv, state, stackErrs, head)
-	if d.bootstrapRun && ctx.Err() != nil {
+	if d.savesAtEnd && ctx.Err() != nil {
 		// Like a killed bootstrap run: an empty state makes the resume a bootstrap run too (ADR-0051).
 		return
 	}
-	d.finishRun(state, head)
+	d.finishRun(ctx, state, head)
 	d.recordRunEnd(ctx, head, "")
 }
 
@@ -634,10 +635,11 @@ func (d *Deployer) deployStacksGated(ctx context.Context, cfg *config.Config, ba
 		// Resolved here, where the global default is in scope (ADR-0050).
 		rollback := cfg.RollbackPolicyFor(stack.Name)
 		stack.Rollback = &rollback
+		d.bootstrapRun = state.LastDeployedCommit == "" && !state.isRecorded(stack.Name)
 		outcome := d.deployStackGated(ctx, stack, cfg.StacksBaseDir, cfg.VarsFile, baseEnv, state, gate.decide(stack.DependsOn))
 		gate.record(stack.Name, outcome)
 		// A killed bootstrap run must leave the state empty, so its resume is a bootstrap run too (ADR-0051).
-		if !d.bootstrapRun {
+		if !d.savesAtEnd {
 			d.checkpointState(checkpoint, state, head)
 		}
 	}
@@ -659,11 +661,13 @@ func (d *Deployer) checkpointState(checkpoint *stateCheckpoint, state *persisted
 }
 
 // finishRun persists the run's results and publishes the post-run views.
-func (d *Deployer) finishRun(state *persistedState, head string) {
+func (d *Deployer) finishRun(ctx context.Context, state *persistedState, head string) {
 	// Advance last_deployed_commit only with nothing queued: a deferred change would otherwise diff HEAD..HEAD, and rollback restores from this base. A stack's own base advances regardless (ADR-0061).
 	if head != "" {
 		state.advanceCommitBases(head)
-		if d.queue == nil || d.queue.Count() == 0 {
+		// A first run cut short records no commit, which would end it for the stacks it never reached (ADR-0051).
+		firstRunCut := state.LastDeployedCommit == "" && ctx.Err() != nil
+		if !firstRunCut && (d.queue == nil || d.queue.Count() == 0) {
 			state.LastDeployedCommit = head
 		}
 	}

@@ -235,7 +235,7 @@ Why: `docker compose up -d` recreates nothing when a container already matches, 
 - **Stacks already running the repo's version** (migrating a host to skipper, or restoring a lost `state.yaml`) — nothing is pulled and nothing is recreated. The run is a no-op.
 - **The repo has moved on** — the stack is recreated from the image already on the host, so it converges without a surprise version jump. The next change to it pulls normally.
 
-No configuration: this applies to any run that starts with no stack recorded, until one such run completes. The hashes of a [NixOS rebuild](nixos.md#nixos-rebuild) alone do not count, so a first run that its own rebuild interrupts continues the same way.
+No configuration: this applies to every stack without a successful deploy until a first run completes, so a first run that is interrupted, also by its own [NixOS rebuild](nixos.md#nixos-rebuild), continues the same way. A run that leaves a change queued by [paused autosync](autosync.md) does not count as completed here.
 
 Back up `state.yaml` (and the rest of `/var/lib/skipper`) along with your other host state — it is what keeps a restart from re-deploying every stack.
 

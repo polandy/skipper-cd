@@ -37,7 +37,7 @@ exposed, and it is triggered by an event rather than by an intent.
 
 ## Decision
 
-**A bootstrap run — one that finds no stack and no commit recorded — converges the host as
+**A bootstrap run — one that finds nothing recorded — converges the host as
 usual but does not refresh images that are already on it.** `pull` is skipped,
 and a `build:` service builds without `--pull` (which would refresh its
 Dockerfile base image, the same unasked-for jump). Everything else is unchanged:
@@ -58,21 +58,39 @@ guessing what "already correct" means:
   differs, so `up` recreates from the image already on the host. The stack
   converges to the repo *without* a surprise version jump.
 
-`state.isEmpty()` ignores the reserved `_nixos` entry. The NixOS phase saves it
-ahead of the stack phase (ADR-0005), so a first run that its own rebuild
-restarts, or that is stopped before its end, leaves exactly that entry behind;
-the run after it is still a bootstrap run. The nixos rebuild itself is unaffected:
+Two decisions hang on what is recorded, and they are taken separately:
+
+- **Whether a stack's images are refreshed.** Until a run has recorded its commit
+  (`last_deployed_commit`), a stack without an entry in `stacks` is deployed
+  without a refresh. A first run cut short by a shutdown therefore records no
+  commit, or the stacks it never reached would be pulled by the next run.
+- **Whether the state is saved after each stack.** Only a run that starts from an
+  empty state (`state.isEmpty()`, evaluated **before** the NixOS phase writes its
+  hashes, ADR-0005) saves its stacks at its end only, and nothing when it is cut
+  short.
+
+The NixOS phase saves the `_nixos` entry ahead of the stacks, so a first run that
+its own rebuild restarts, or that is stopped before its end, leaves exactly that
+entry behind. The run that resumes it saves after each stack like any other:
+holds, failure counts, `possibly_running`, `stack_commits` and hashes survive
+another stop or kill, and the stacks still missing are deployed without a refresh.
+
+The nixos rebuild itself is unaffected:
 re-applying a configuration the host already runs is a cheap, idempotent no-op,
 and skipping it would risk leaving the host unconverged.
 
 ## Consequences
 
 - **Nothing to configure.** The host converges the same way on every run; only
-  the image refresh is held back, and only while no stack is recorded. There is
+  the image refresh is held back, and only for a stack not yet recorded. There is
   no mode to select and no state for the operator to vouch for.
-- **Suppression lasts exactly one completed run.** Once a stack or a commit is
-  recorded, `pull` follows the
-  ordinary rule (Invariant 5): it runs when an `image:` reference changed.
+- **Suppression ends per stack with its first successful deploy, and for every
+  stack with the first run that records its commit.** From then on `pull` follows
+  the ordinary rule (Invariant 5): it runs when an `image:` reference changed.
+  While paused autosync keeps a change queued no commit is recorded (ADR-0061),
+  so a stack that never deployed is not refreshed until then either.
+- **A stack an interrupted first run left undeployed has no rollback base**, as on
+  any first deploy: no version of it is known to work.
 - **A bootstrap run can leave an image slightly stale.** If the repo has moved
   on *and* the local image under that tag is older than the registry's, the
   recreate uses the local one. The next change to that stack pulls normally.
