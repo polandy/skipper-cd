@@ -43,6 +43,10 @@ stacks:
 - Stacks deploy in **topological order** of the dependency graph. Among stacks
   not ordered relative to each other, **config-list order is preserved** (a
   stable topological sort seeded by list order).
+- A dependency outside the run's stack set, because it is `disabled` or has a
+  configuration error, does not constrain the order; the edges between the
+  remaining stacks still hold. Whether its dependents may deploy is the failure
+  edge's decision: a disabled dependency is satisfied, a broken one blocks.
 - A config with no `depends_on` anywhere therefore behaves **exactly as today**
   — zero behaviour change for existing setups.
 - The NixOS rebuild (`_nixos`) keeps running before all stack deploys

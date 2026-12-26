@@ -32,13 +32,17 @@ type gateDecision struct {
 
 // orderStacks is a stable topological sort by config order (ADR-0032); a cycle cannot pass config load, but a remainder is appended rather than looped on.
 func orderStacks(stacks []config.Stack) []config.Stack {
+	inSet := make(map[string]bool, len(stacks))
+	for _, s := range stacks {
+		inSet[s.Name] = true
+	}
 	emitted := make(map[string]bool, len(stacks))
 	ordered := make([]config.Stack, 0, len(stacks))
 
 	for len(ordered) < len(stacks) {
 		progressed := false
 		for _, s := range stacks {
-			if emitted[s.Name] || !dependenciesEmitted(s.DependsOn, emitted) {
+			if emitted[s.Name] || !dependenciesEmitted(s.DependsOn, inSet, emitted) {
 				continue
 			}
 			ordered = append(ordered, s)
@@ -57,9 +61,10 @@ func orderStacks(stacks []config.Stack) []config.Stack {
 	return ordered
 }
 
-func dependenciesEmitted(deps []string, emitted map[string]bool) bool {
+// dependenciesEmitted ignores a dependency outside the set (disabled or broken), which would never be emitted.
+func dependenciesEmitted(deps []string, inSet, emitted map[string]bool) bool {
 	for _, dep := range deps {
-		if !emitted[dep] {
+		if inSet[dep] && !emitted[dep] {
 			return false
 		}
 	}
