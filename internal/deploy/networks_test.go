@@ -251,7 +251,7 @@ func TestDeployStack_NetworkChangeReplacesRolloutWithRecreate(t *testing.T) {
 		composeOnly(rolloutCompose+subnet("10.2.0.0/24")))
 	env.stack.Rollout = &config.Rollout{Services: []string{"web"}}
 	env.runner.outputFn = func(_ int, args []string) ([]byte, error) {
-		if isReadinessRead(args) {
+		if slices.Contains(args, "ps") {
 			return psArray(cl("w1", "web", "healthy")), nil
 		}
 		return nil, nil
@@ -260,6 +260,12 @@ func TestDeployStack_NetworkChangeReplacesRolloutWithRecreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertUps(t, env.ups(), recreateUp, strings.Fields(namedWebUp))
+	webRead := slices.ContainsFunc(env.runner.outputCalls, func(c runCall) bool {
+		return slices.Contains(c.args, "ps") && slices.Equal(afterDashes(c.args), []string{"web"})
+	})
+	if !webRead {
+		t.Error("the deploy must wait for web's own health after the ups")
+	}
 }
 
 // attempt runs one deploy with the clone at files, committed as sha; fail names the compose subcommand that fails ("" for none).

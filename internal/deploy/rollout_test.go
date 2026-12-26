@@ -1849,3 +1849,63 @@ func TestDeployStack_RollForwardReplacesARolledServiceBehindAnInactiveProfile(t 
 		t.Errorf("web runs %q, want the new version", got)
 	}
 }
+
+// A changed network deploys the stack in place without a rollout, so the rolled service must be waited for there too.
+func TestDeployStack_NetworkChangeNeedsTheRolledServiceHealthy(t *testing.T) {
+	const plainWeb = "services:\n  web:\n    image: web:1\n    networks: [front]\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n  db:\n    image: db:1\nnetworks:\n  front: {}\n"
+	profiled := strings.Replace(plainWeb, "    networks: [front]\n", "    networks: [front]\n    profiles: [edge]\n", 1)
+	disabled := false
+	gates := map[string]func(*config.Stack){
+		"gate on":   func(*config.Stack) {},
+		"gate off":  func(s *config.Stack) { s.DeployHealthCheck = &config.HealthCheck{Enabled: &disabled} },
+		"on-demand": func(s *config.Stack) { s.OnDemandContainers = []string{"job"} },
+	}
+	crashed := stopped("", "", "exited")
+	crashed.ExitCode = 1
+	webs := []struct {
+		name    string
+		web     containerLine
+		status  events.Status // "" for a success
+		wantWeb string
+	}{
+		{"healthy", cl("", "", "healthy"), "", "web:2#1"},
+		{"unhealthy", cl("", "", "unhealthy"), events.StatusRolledBack, "web:1#1"},
+		{"exits 1", crashed, events.StatusRolledBack, "web:1#1"},
+		{"exits 0", stopped("", "", "exited"), events.StatusRolledBack, "web:1#1"},
+		{"no health value", cl("", "", ""), events.StatusRolledBack, "web:1#1"},
+		{"starting", cl("", "", "starting"), events.StatusFailed, "web:2#1"},
+	}
+	for shape, base := range map[string]string{"plain": plainWeb, "inactive profile": profiled} {
+		for gate, setGate := range gates {
+			for _, tc := range webs {
+				t.Run(shape+"/"+gate+"/"+tc.name, func(t *testing.T) {
+					next := toVersion2(base) + "  default:\n    ipam:\n      config:\n        - subnet: 10.2.0.0/24\n"
+					env := newImageEnv(t, base, next, false, map[string][]containerLine{"web:2": {tc.web}, "web:1": {cl("", "", "healthy")}})
+					env.state.PossiblyRunning = map[string][]string{"app": {"base-sha"}}
+					env.repoDir = filepath.Dir(filepath.Dir(env.run.composePath))
+					env.now = steppingClock(10 * time.Second)
+					setGate(&env.run.stack)
+
+					err := env.deploy()
+
+					if !slices.Contains(upLines(env.runner.(*recordingRunner).calls), "compose up -d --remove-orphans --force-recreate") {
+						t.Fatal("the changed network must recreate the stack in place")
+					}
+					if got := env.docker.ids("web"); got != tc.wantWeb {
+						t.Errorf("web runs %q, want %q", got, tc.wantWeb)
+					}
+					if tc.status != "" {
+						env.assertHeldAs(t, err, tc.status)
+						return
+					}
+					if err != nil {
+						t.Fatalf("unexpected error: %v", err)
+					}
+					if len(env.state.hashesFor("app")) == 0 {
+						t.Error("the applied change must be recorded")
+					}
+				})
+			}
+		}
+	}
+}
