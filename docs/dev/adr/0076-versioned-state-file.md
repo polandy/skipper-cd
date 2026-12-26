@@ -23,3 +23,5 @@ Date: 2026-12-02
 ## Consequences
 
 A downgrade or hand-edited file stops deploys until the operator upgrades, fixes the file or moves it aside, which is the intended loud failure. Every future format change needs a version bump and a migration step.
+
+One change goes without a bump: the fingerprint of a current hold starts with `inputs2:` (ADR-0062). The file's fields stay the same, and an older hold is converted at its stack's turn, not on load. A version 4 skipper from before that prefix therefore reads the file, sees no matching fingerprint and deploys each held change once after a downgrade.
