@@ -100,9 +100,10 @@ Key decisions:
   uses `include:` or cannot be read, a named `up` would miss services and still
   record the change as deployed. Such a deploy logs a warning and runs the plain
   whole-stack `up -d --remove-orphans` with the usual gates and rollback; the
-  eligibility rules are still checked first. Refusing the rollout instead was
-  rejected: stack discovery would exclude stacks that deploy today, and the
-  check at discovery does not read the override.
+  eligibility rules are still checked first. The cost: a relative `include:` cannot
+  be restored, so after a failed deploy of such a stack the new containers stay.
+  Refusing the rollout instead was rejected: stack discovery would exclude stacks
+  that deploy today, and the check at discovery does not read the override.
 - **Services deleted from Git are removed by every `up` of the rollout**
   (`--remove-orphans`), since a stack may have no service left outside it.
 - **A stopped container never becomes the canary.** Compose starts a stopped
@@ -110,6 +111,10 @@ Key decisions:
   `docker rm` that container is the old version. skipper removes the stopped
   containers of the service first; if that fails, the rollout fails before the
   canary starts. With no running container left, the plain `up` replaces them.
+- **A `docker compose run` container is no replica.** `ps --all` lists these
+  one-off containers too, so the rollout leaves out every container labelled
+  `com.docker.compose.oneoff=True`: it is not scaled, drained, cleared or judged as
+  the canary, and does not count as a change after a failure.
 - **A cancelled run still drains.** Once the canary is healthy, the old container
   is removed also when shutdown cancels the run, within 2 minutes of the cancel.
   Without a cancel the removal has no limit, so a long `stop_grace_period` holds.

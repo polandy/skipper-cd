@@ -299,7 +299,7 @@ func (d *Deployer) cleanupCanary(ctx context.Context, run stackRun, service stri
 	d.removeContainers(ctx, run, newContainerIDs(current, oldIDs))
 }
 
-// serviceContainers reads one service's containers, stopped ones included, via `docker compose ps --format json --all`.
+// serviceContainers reads one service's containers, stopped ones included and one-off ones left out.
 func (d *Deployer) serviceContainers(ctx context.Context, run stackRun, service string) ([]containerLine, error) {
 	lines, err := composeJSONRead[containerLine](ctx, d, run, "ps", "--format", "json", "--all", "--", service)
 	if err != nil {
@@ -308,7 +308,7 @@ func (d *Deployer) serviceContainers(ctx context.Context, run stackRun, service 
 	// Defensive: compose already filters by the service arg.
 	out2 := make([]containerLine, 0, len(lines))
 	for _, l := range lines {
-		if l.Service == "" || l.Service == service {
+		if (l.Service == "" || l.Service == service) && !l.isOneOff() {
 			out2 = append(out2, l)
 		}
 	}

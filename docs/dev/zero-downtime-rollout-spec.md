@@ -94,7 +94,9 @@ left to serve beside a canary. The whole stack is recreated in place with
 services of the stack's `docker-compose.yml` only. If that file uses `include:`,
 or an override file compose loads by itself adds a service, uses `include:` or
 cannot be read, the deploy logs a warning and runs `up -d --remove-orphans` for
-the whole stack instead of rolling, then the usual gates. With a
+the whole stack instead of rolling, then the usual gates. A relative `include:`
+cannot be restored, so a failed deploy of such a stack leaves the new containers
+running. With a
 `project_directory` compose loads no override, so none is looked at. The
 eligibility rules below are checked first and still fail the deploy.
 
@@ -111,6 +113,8 @@ each rolled service cuts over with no gap.
 
 1. **Snapshot** the service's current container IDs via
    `docker compose ps --format json --all <service>`. Call the running set *old*.
+   Every listing of the rollout leaves out one-off containers (`docker compose run`,
+   label `com.docker.compose.oneoff=True`); they are neither old nor canary.
    - If *old* is empty (first-ever deploy of this service, or all its containers
      are stopped), there is nothing to keep alive: run a plain
      `up -d --remove-orphans --no-deps <service>` and return. No canary,
@@ -282,6 +286,9 @@ Table tests with the recording Runner + a fake `Output` returning canned
   and a canary failure brings it back.
 - **Cut off while draining**: a cancelled run still stops and removes the old
   container; a stopped old container is removed before the scale-up.
+- **One-off containers**: a running or exited `docker compose run` container is
+  never stopped, removed, counted in the scale or taken for the canary, and does
+  not make a failed canary restore anything.
 - **Validation**: unknown service / published `ports:` / missing `healthcheck:`
   each fail before any container command runs, with the specified messages and a
   `failed` event.

@@ -15,7 +15,7 @@ import (
 // containerSnapshot maps each service of a stack to its container IDs and whether each runs; nil when docker could not be read.
 type containerSnapshot map[string]map[string]bool
 
-// snapshotContainers lists all containers of the stack, services the compose file no longer declares included.
+// snapshotContainers lists all containers of the stack, services the compose file no longer declares included, one-off containers left out.
 func (d *Deployer) snapshotContainers(ctx context.Context, run stackRun) containerSnapshot {
 	lines, err := composeJSONRead[containerLine](ctx, d, run, "ps", "--format", "json", "--all")
 	if err != nil {
@@ -24,6 +24,9 @@ func (d *Deployer) snapshotContainers(ctx context.Context, run stackRun) contain
 	}
 	snapshot := containerSnapshot{}
 	for _, l := range lines {
+		if l.isOneOff() {
+			continue
+		}
 		if snapshot[l.Service] == nil {
 			snapshot[l.Service] = map[string]bool{}
 		}
