@@ -3058,7 +3058,7 @@ real change.
   a second press sends nothing; the reading sentence and **Stop**; nothing past
   the viewport at the three sizes.
 - **UBP2 — Refused.** A 500 shows the notice; a 409 replaces the button by
-  `No model is set up.`
+  `No model is set up.` until a state names a model.
 - **UBP3 — Nothing moves.** At the three sizes, verdict, status row, rule step and
   releases fold keep their top before, during (release 2 of 3) and after a
   reading; the status row, the release lines and the result.
@@ -3067,6 +3067,9 @@ real change.
 - **UBP5 — Retry once.** The line, **See the steps** opens the steps view, no
   retry is sent and the focus returns.
 - **UBP6 — Resume.** The line, and none for a record of another target.
+- **UBP7 — Focus on a link.** A release link keeps the focus across new progress,
+  the end of a reading and a re-read, also beside a second link to the same
+  address.
 
 ## 5. Visual snapshot strategy
 
@@ -4219,6 +4222,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBP4** | nothing to do by a model is no promise | `ubp-update-reading.spec.ts` |
 | **UBP5** | Retry once names the notes and leads to the steps | `ubp-update-reading.spec.ts` |
 | **UBP6** | Resume adds the line only for the right target | `ubp-update-reading.spec.ts` |
+| **UBP7** | a focused release link keeps the focus across a repaint | `ubp-update-reading.spec.ts` |
 
 ### 6.3 Known gaps
 

@@ -81,6 +81,9 @@ test('UBP2: a refused read says why and no model takes the button away', async (
   await expect(run(page)).toHaveCount(0);
   await expect(notice).toHaveCount(0);
   await expect(openButton(page)).toBeFocused();
+  // A state that names a model is what a server with one configured publishes.
+  await setNotes(page, notes(todo({ state: 'not_read', steps: 0, notes: 3, done: 0, flagged: 1 })));
+  await expect(run(page)).toHaveText('Read the notes');
 });
 
 // The tops of everything above the model block.
@@ -148,6 +151,33 @@ test('UBP4: nothing to do by a model is no promise, and Read again reads', async
   await viewRun(page).click();
   await expect(viewRun(page)).toHaveAttribute('aria-disabled', 'true');
   expect(posts).toEqual(['/api/update-notes/gitea/server/read']);
+});
+
+test('UBP7: a focused release link keeps the focus across a repaint', async ({ page, skipper }) => {
+  await stubNotes(page, notes(UNREAD));
+  let record = BEFORE;
+  await page.route(RECORD_ROUTE, (route) => answer(route, record));
+  await openEntry(page, skipper.baseURL);
+  await openButton(page).click();
+  await dialog(page).getByText('Release notes in between').click();
+  const listed = dialog(page).locator('#needs-steps > details').getByRole('link', { name: '1.22.5' });
+  await listed.focus();
+  for (const done of [1, 2]) {
+    await setNotes(page, notes(reading(done)));
+    await expect(status(page)).toHaveText(`Reading ${done + 1} of 3: ${TAGS[done]}…`);
+    await expect(listed).toBeFocused();
+  }
+  record = AFTER;
+  await setNotes(page, notes({ ...UNREAD, steps: 2, by_model: true }));
+  await expect(steps(page)).toHaveCount(2);
+  await expect(listed).toBeFocused();
+  // The step's link has the same address as the listed one.
+  const inStep = dialog(page).locator('.needs-model').getByRole('link', { name: '1.22.5 release notes' });
+  await inStep.focus();
+  record = { ...AFTER, done: ['r'] };
+  await setNotes(page, notes({ ...UNREAD, steps: 2, done: 1, by_model: true }));
+  await expect(steps(page).first()).toBeChecked();
+  await expect(inStep).toBeFocused();
 });
 
 const confirm = (page: Page) => page.getByTestId('confirm-dialog');
