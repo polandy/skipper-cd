@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -381,11 +382,19 @@ func TestDeployStack_RedeploysWhenAnInputIsDeleted(t *testing.T) {
 
 // State does not say what a dropped input was, so its diff must not trust it to hold no secret.
 func TestDeployStack_MasksTheDiffOfADroppedInputLikeAnEnvFile(t *testing.T) {
-	const diff = "@@ -1 +0,0 @@\n-GREETING=hello\n"
-	for _, tc := range []struct{ name, file, want string }{
-		{"env file", "app.env", "@@ -1 +0,0 @@\n-GREETING=***\n"},
-		{"file in a directory still watched", "conf/b.conf", diff},
-		{"compose override", "docker-compose.override.yml", diff},
+	const (
+		diff   = "@@ -1 +0,0 @@\n-GREETING=hello\n"
+		masked = "@@ -1 +0,0 @@\n-GREETING=***\n"
+	)
+	for _, tc := range []struct {
+		name, file string
+		envFile    bool
+		want       string
+	}{
+		{"env file", "app.env", true, masked},
+		{"env file in a directory still watched", "conf/app.env", true, masked},
+		{"file in a directory still watched", "conf/b.conf", false, masked},
+		{"compose override", "docker-compose.override.yml", false, diff},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newInputEnv(t, composeWithImage("nginx:1.25"))
@@ -393,7 +402,7 @@ func TestDeployStack_MasksTheDiffOfADroppedInputLikeAnEnvFile(t *testing.T) {
 			env.stack.WatchDirs = []string{filepath.Join(env.dir, "conf")}
 			env.write("conf/a.conf", "A=1\n")
 			env.write(tc.file, "{}\n")
-			if tc.name == "env file" {
+			if tc.envFile {
 				env.write(tc.file, "GREETING=hello\n")
 				env.stack.EnvFiles = []string{path}
 			}
@@ -406,6 +415,42 @@ func TestDeployStack_MasksTheDiffOfADroppedInputLikeAnEnvFile(t *testing.T) {
 			env.expectRun("input dropped", events.StatusSuccess, "up")
 			if got := env.emitted[len(env.emitted)-1].Diffs; len(got) != 1 || got[path] != tc.want {
 				t.Errorf("diffs = %q, want %q for %s", got, tc.want, path)
+			}
+		})
+	}
+}
+
+// The env_file of an include: entry holds KEY=VALUE secrets like an env_files entry.
+func TestDeployStack_MasksTheDiffOfAnIncludedEnvFile(t *testing.T) {
+	const entry = "include:\n  - path: db.yml\n    env_file: %s\n"
+	base := composeWithImage("nginx:1.25")
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+	}{
+		{"of the compose file", map[string]string{"docker-compose.yml": fmt.Sprintf(entry, "db.env") + base}},
+		{"of the override", map[string]string{"docker-compose.override.yml": fmt.Sprintf(entry, "db.env")}},
+		{"list form", map[string]string{"docker-compose.override.yml": fmt.Sprintf(entry, "[other.env, db.env]")}},
+		{"of an included file", map[string]string{"docker-compose.yml": "include: [sub.yml]\n" + base, "sub.yml": fmt.Sprintf(entry, "db.env")}},
+		{"of the override of an unparseable compose file", map[string]string{"docker-compose.yml": "services: [\n", "docker-compose.override.yml": fmt.Sprintf(entry, "db.env")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInputEnv(t, base)
+			env.write("db.yml", "services: {}\n")
+			env.write("db.env", "GREETING=hello\n")
+			for name, content := range tc.files {
+				env.write(name, content)
+			}
+			path := filepath.Join(env.dir, "db.env")
+			env.d.commitReader = &fakeCommitReader{diffs: map[string]string{path: "@@ -1 +1 @@\n-GREETING=hello\n+GREETING=hi\n"}}
+			env.run()
+			env.state.LastDeployedCommit = "old-sha"
+
+			env.write("db.env", "GREETING=hi\n")
+			env.run()
+			want := "@@ -1 +1 @@\n-GREETING=***\n+GREETING=***\n"
+			if got := env.emitted[len(env.emitted)-1].Diffs; len(got) != 1 || got[path] != want {
+				t.Errorf("diffs = %q, want %q for %s", got, want, path)
 			}
 		})
 	}

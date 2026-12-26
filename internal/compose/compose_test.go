@@ -236,6 +236,31 @@ services:
 	}
 }
 
+func TestIncludedEnvFiles_ResolvesEachAgainstTheFileNamingIt(t *testing.T) {
+	dir := t.TempDir()
+	put := func(name, content string) {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("docker-compose.yml", "include:\n  - plain.yml\n  - path: sub/db.yml\n    env_file: [a.env, \"${X}.env\"]\n")
+	put("plain.yml", "services: {}\n")
+	put("sub/db.yml", "include:\n  - path: deep.yml\n    env_file: b.env\n")
+
+	got := IncludedEnvFiles(filepath.Join(dir, "docker-compose.yml"))
+	if want := []string{filepath.Join(dir, "a.env"), filepath.Join(dir, "sub/b.env")}; !slices.Equal(got, want) {
+		t.Errorf("IncludedEnvFiles = %v, want %v", got, want)
+	}
+	if got := IncludedEnvFiles(filepath.Join(dir, "missing.yml")); len(got) != 0 {
+		t.Errorf("IncludedEnvFiles of a missing file = %v, want none", got)
+	}
+}
+
 func TestReferencedFiles_PlainComposeFileReferencesNothing(t *testing.T) {
 	if got := ReferencedFiles(write(t, "services:\n  web:\n    image: nginx\n")); len(got) != 0 {
 		t.Errorf("ReferencedFiles = %v, want none", got)
