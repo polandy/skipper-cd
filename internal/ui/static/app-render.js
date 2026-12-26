@@ -2214,9 +2214,9 @@ const NEEDS_ICONS = Object.freeze({
   reading: 'action-retry',
   nothing: 'notice-ok',
   todo: 'notice-warn',
-  unclear: 'notice-warn',
+  unclear: 'notice-info',
   no_notes: 'notice-info',
-  offline: 'notice-warn',
+  offline: 'notice-info',
 });
 const NEEDS_RUN_LABELS = Object.freeze({
   read: 'Read the notes',

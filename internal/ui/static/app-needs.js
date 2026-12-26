@@ -50,15 +50,6 @@ App.needs = (function () {
     return view;
   }
 
-  // The design gives unclear and offline the info icon.
-  function neutralIcons(root) {
-    root
-      .querySelectorAll('[data-needs="unclear"] svg, [data-needs="offline"] svg')
-      .forEach(function (svg) {
-        svg.outerHTML = iconHTML('notice-info', 'badge-ico');
-      });
-  }
-
   // Adds the word to every openable entry and the part to the opened one; model is updatesModel's.
   function decorate(root, model) {
     root.querySelectorAll('.up-group').forEach(function (section) {
@@ -86,7 +77,6 @@ App.needs = (function () {
         voiced = { key, sentence: view.sentence };
       });
     });
-    neutralIcons(root);
   }
 
   function openerFor(key) {
@@ -95,7 +85,8 @@ App.needs = (function () {
     );
   }
 
-  const signature = (line) => JSON.stringify(line ? [line.state, line.steps, line.done] : null);
+  const signature = (line) =>
+    JSON.stringify(line ? [line.target, line.state, line.steps, line.done] : null);
 
   // Head and verdict line, both from the snapshots, so they stand before the record arrives.
   function paintFrame() {
@@ -113,7 +104,6 @@ App.needs = (function () {
     t.innerHTML =
       (view ? `${needsWordHTML(view)} <span>${escapeHtml(view.by)}</span>` : '') +
       (path ? `<p>${path}</p>` : '');
-    neutralIcons(t.content);
     if (verdict.innerHTML !== t.innerHTML) verdict.innerHTML = t.innerHTML;
   }
 
@@ -220,16 +210,17 @@ App.needs = (function () {
     closed();
   }
 
+  // A peer's link waits for that peer: until then its data would read as this host's.
+  const knows = (host) =>
+    !host || (!!S.peersSnap && (isSelf(host) || S.peersSnap.peers.some((p) => p.name === host)));
+
   // Runs after every snapshot the view reads.
   function sync() {
-    if (linked && S.rosterKnown) {
-      const host = linked.host || S.selfHost;
-      if (isSelf(host) || updatesFor(host)) {
-        const link = linked;
-        linked = null;
-        App.chrome.switchView('updates');
-        open(link, null);
-      }
+    if (linked && S.rosterKnown && knows(linked.host)) {
+      const link = linked;
+      linked = null;
+      App.chrome.switchView('updates');
+      open(link, null);
     }
     if (!shown) return;
     // A rebuild of the Stacks view rewrites the hash.

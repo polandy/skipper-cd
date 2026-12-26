@@ -562,11 +562,11 @@ The pure parts are `updatesModel`, `updateAdvice`, `updatesCount`, `tabUpdates`,
 
 **The steps view** (`data-testid="needs-dialog"`, a `.confirm` dialog with `data-m="needs"`): a fixed frame of `min(88vh, 760px)`, a sheet from the bottom below 701 px, with head (`What this update needs`, `<stack> · <service> <running> → <target>`, close), a scrolling body and the foot **Copy as text**, **Open stack**.
 
-- **Address** — `#updates/<stack>/<service>/needs`, for a peer `#updates/<host>/<stack>/<service>/needs`. Opening sets it, closing removes it; a link or a reload switches to the Updates view and opens the dialog.
+- **Address** — `#updates/<stack>/<service>/needs`, for a peer `#updates/<host>/<stack>/<service>/needs`. Opening sets it, closing removes it; a link or a reload switches to the Updates view and opens the dialog. An address that names a host opens once the peers snapshot has that host, and never for a host that is not one.
 - **Loading** — the verdict line (word and source) stands at once from the summary, above `Loading the steps…`; `GET /api/v1/update-notes/{stack}/{service}` replaces that block with `needsStepsHTML`, checkboxes disabled. A required stop's path stands under the verdict.
 - **Failure** — `The steps could not be loaded: <status text>.` and **Try again**.
 - **Peer** — no record is read from a peer: the body has the summary's sentence and **Open `<host>`**, a link to the same view there; **Copy as text** is hidden.
-- **Live** — the record is fetched again only when the line's `state`, `steps` or `done` changed. A re-render keeps the scroll position and open folds, and the body never gets shorter.
+- **Live** — the record is fetched again only when the line's `target`, `state`, `steps` or `done` changed. A re-render keeps the scroll position and open folds, and the body never gets shorter.
 - **Copy as text** — writes `needsText(record)` to the clipboard; the button reads `Copied` for as long as the toast `Copied the text.` shows. Refused or without a clipboard: `Could not copy the text.`
 - **Focus** — to the heading on open, back to the button that opened it on close. Escape, the close button and the backdrop close it.
 
