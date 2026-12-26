@@ -811,7 +811,12 @@ miss a step. Each step shows its passage from the notes; a step without one is
 dropped." and the steps from the notes; the fold "Left out". Without a model and
 without an earlier reading the mark is "No language model is set up, so the
 release notes were not read. Everything above comes from skipper’s own rules."
-Empty folds are left out.
+Last the fold "What is remembered": "Ticks are stored on this skipper, not in
+your browser. They change nothing else: no deploy waits for them." · "When a
+newer version appears, ticked steps stay ticked and new ones are added." · "When
+the update is live, the list goes away with it." Other empty folds are left out.
+A tick that fails says "The tick could not be saved: `<error>`." A peer's view
+with steps says "Tick this on `<host>`."
 
 A step: a checkbox, when (first, before, in Git, after), the text, the reason
 (rule step) or the quoted passage (notes step), "`<version>` release notes" (only

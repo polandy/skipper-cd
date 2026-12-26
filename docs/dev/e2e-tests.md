@@ -2992,7 +2992,8 @@ the real server.
 - **UBO4 — A link.** The address opens the view, also after a reload; the
   backdrop closes it.
 - **UBO5 — Arrival.** While the request is held the verdict line and
-  `Loading the steps…` show; the answer moves neither and disables the boxes.
+  `Loading the steps…` show; the answer moves neither and the boxes can be
+  ticked.
 - **UBO6 — Failure.** The message and **Try again**.
 - **UBO7 — Re-fetch.** Only for a new target, state, step count or tick; scroll,
   height and an open fold stay.
@@ -3010,6 +3011,15 @@ the real server.
 - **UBO15 — Required stop.** Its path stands under the verdict.
 - **UBO16 — A peer's address.** Loaded anew, it shows the peer's sentence and
   **Open `<host>`**, also when this host's line looks the same.
+- **UBO17 — A tick is kept.** Against the real server: the box keeps the focus
+  through the re-render, the step is struck through at the same height, and a
+  reload shows the tick and, after unticking, its absence.
+- **UBO18 — A failed tick.** At 360x800, 390x844 and 1194x834 the box goes back,
+  keeps the focus and the reason stands in a row that moves nothing; nothing
+  scrolls sideways; the next tick clears it. The request carries the step and
+  `done`.
+- **UBO19 — Remembered.** The fold's three sentences; a peer's view says where to
+  tick.
 
 ## 5. Visual snapshot strategy
 
@@ -4137,6 +4147,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO14** | a changed sentence of the opened entry is announced | `ubo-update-needs.spec.ts` |
 | **UBO15** | a required stop’s path stands under the verdict | `ubo-update-needs.spec.ts` |
 | **UBO16** | a peer's address shows that peer's sentence after a load | `ubo-update-needs.spec.ts` |
+| **UBO17** | a tick is kept on the server and survives a reload | `ubo-update-needs.spec.ts` |
+| **UBO18** | a failed tick goes back and says why without moving anything | `ubo-update-needs.spec.ts` |
+| **UBO19** | the fold says where ticks are kept, a peer where to tick | `ubo-update-needs.spec.ts` |
 
 ### 6.3 Known gaps
 

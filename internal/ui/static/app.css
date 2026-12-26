@@ -2503,6 +2503,10 @@
   .confirm .needs-steps ul { list-style: none; }
   .needs-steps blockquote { padding-left: var(--sp-4); border-left: 2px solid var(--border-lit); color: var(--text-secondary); }
   .needs-steps summary { min-height: 44px; padding-block: var(--sp-5); cursor: pointer; }
+  .needs-steps label:has(input:checked) { color: var(--text-muted); text-decoration: line-through; }
+  /* Two lines of room, filled or not, so a failed tick moves nothing. */
+  .needs-tick-row { flex: none; height: calc(2lh + 2 * var(--sp-4) + 2px); font-size: var(--fs-sm); line-height: var(--lh-body); }
+  .needs-tick-row .notice-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
   /* Find dialog: a fixed height, so results never resize or move it. */
   .find {
