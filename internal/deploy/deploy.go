@@ -534,7 +534,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 		state = emptyStateFor(d.repoDir)
 	}
 
-	// Bootstrap run (ADR-0051): decided before the nixos phase, whose hashes would make the state non-empty.
+	// Bootstrap run (ADR-0051).
 	d.bootstrapRun = state.isEmpty()
 	if d.bootstrapRun {
 		slog.Info("no deploy state recorded: converging every stack without refreshing images already on the host")
