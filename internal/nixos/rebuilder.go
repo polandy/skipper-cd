@@ -22,6 +22,9 @@ import (
 // rebuildUnit is fixed for easy journalctl; deploys serialize, so only one runs at a time.
 const rebuildUnit = "skipper-nixos-rebuild"
 
+// signalExitScript runs its arguments and turns a stop signal, which systemd counts as a clean end, into exit 143 (ADR-0014).
+const signalExitScript = `trap "exit 143" TERM INT HUP; "$@"; exit $?`
+
 // ErrNotStarted marks a rebuild whose unit skipper could not start; nothing was applied.
 var ErrNotStarted = errors.New("nixos-rebuild unit was not started")
 
@@ -83,6 +86,8 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 		"--setenv=PATH=" + os.Getenv("PATH"),
 		// Enforced by systemd, so the bound holds while skipper restarts mid-switch.
 		fmt.Sprintf("--property=RuntimeMaxSec=%d", wholeSeconds(timeout)),
+		// Absolute, since the NixOS service PATH has no sh; the first nixos-rebuild is only the script's $0.
+		"/bin/sh", "-c", signalExitScript, "nixos-rebuild",
 		"nixos-rebuild", "switch", "--flake", flake,
 	}
 	if err := r.runner.Run(ctx, repoDir, nil, "systemd-run", args...); err != nil {
