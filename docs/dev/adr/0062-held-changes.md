@@ -66,8 +66,13 @@ A hold is released by:
 - a revert back to the recorded inputs;
 - removal of the stack.
 
-The retry request lives in memory and is consumed by the next run. The endpoint
-triggers that run itself. It answers 409 for a stack with nothing held.
+The retry request lives in memory and is consumed by the next run that reaches
+the changed stack, whatever that run does with it: a run that only queues the
+stack (autosync paused) or blocks or queues it behind a dependency drops the
+request, so it cannot deploy the held change days later. The endpoint triggers
+the run itself. It answers 409 with the reason for a stack with nothing held and
+for a stack whose autosync is paused, since the run would only queue it. A
+resume leaves the change held; the operator then retries.
 
 The standing condition is the `skipper_stack_held` gauge together with a `held`
 tag on the Stacks row. The retry button is in the stack's detail, on the primary's

@@ -617,6 +617,22 @@ func TestE2E_HeldChangeWaitsForRetry(t *testing.T) {
 		t.Errorf("skipper_stack_held{web} = %v (ok=%v), want 1", v, ok)
 	}
 
+	// While paused a retry is refused, and resuming leaves the change held.
+	if code := s.postAutosync("web", false); code != http.StatusOK {
+		t.Fatalf("pause status = %d, want 200", code)
+	}
+	if code := s.postRetry("web"); code != http.StatusConflict {
+		t.Errorf("retry of a paused stack = %d, want 409", code)
+	}
+	helds := es.count("web", "held")
+	if code := s.postAutosync("web", true); code != http.StatusOK {
+		t.Fatalf("resume status = %d, want 200", code)
+	}
+	es.waitEventCount("web", "held", helds+1)
+	if got := s.dockerUps("web"); got != upsAfterRollback {
+		t.Fatalf("resuming must not deploy a held change; web ups = %d, want %d", got, upsAfterRollback)
+	}
+
 	successes := es.count("web", "success") // the startup deploy's
 	if code := s.postRetry("web"); code != http.StatusAccepted {
 		t.Fatalf("retry status = %d, want 202", code)
