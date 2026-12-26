@@ -796,7 +796,7 @@ while reading.
 
 **A pressed button** (**Read the notes**, **Read again**, **Try again**,
 **Stop**) is `aria-disabled` and keeps the focus until the next state names the
-update. A 409 puts `No model is set up.` in its place. Another failure of a read
+update. A 409 puts `No model is set up.` in its place until a state names a model. Another failure of a read
 shows the warn notice `The read could not be started: <error>.` above the groups
 of the Updates view and, in the steps view, above the model block; a failed
 **Stop** toasts `Could not stop the reading: <error>.`
@@ -837,7 +837,8 @@ top to bottom:
 5. The model block: the state’s sentence; **Read the notes**, **Read again**
    (once read) or **Try again** (`offline`), only with a model and a release, or
    **Stop**; "From the release notes · read by a model"; then either, while
-   reading, one line per asked release with `read`, `reading…` or `next`, or the
+   reading, one line per asked release with `read` (its turn is over, also when it
+   failed; **Left out** names it), `reading…` or `next`, or the
    mark ([Wording](#marks-of-what-a-model-wrote)), the steps from the notes and
    the fold "Left out (`<n>`)".
 

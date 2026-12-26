@@ -141,6 +141,20 @@ App.needs = (function () {
     if (status.textContent !== text) status.textContent = text;
   }
 
+  // How to find the focused element again after a repaint.
+  function finderOf(inner, el) {
+    const all = (selector) => Array.from(inner.querySelectorAll(selector));
+    if (el.dataset.step) return () => stepBox(el.dataset.step);
+    if (el.tagName === 'SUMMARY')
+      return () => all('summary').find((s) => s.textContent === el.textContent);
+    if (el.hasAttribute('data-needs-run')) return () => inner.querySelector('[data-needs-run]');
+    if (!el.hasAttribute('href')) return () => null;
+    // A step and the release list may link to the same address.
+    const same = () => all('a').filter((a) => a.href === el.href);
+    const nth = same().indexOf(el);
+    return () => same()[nth];
+  }
+
   // Never shorter than before and never scrolled away from what is being read.
   function paintSteps(html) {
     const inner = document.getElementById('needs-steps');
@@ -153,7 +167,7 @@ App.needs = (function () {
     const block = inner.querySelector('.needs-model');
     const tall = block ? block.offsetHeight : 0;
     const active = inner.contains(document.activeElement) ? document.activeElement : null;
-    const summary = active && active.tagName === 'SUMMARY' ? active.textContent : '';
+    const find = active && finderOf(inner, active);
     inner.innerHTML = html;
     const next = inner.querySelector('.needs-model');
     if (next && tall) next.style.minHeight = tall + 'px';
@@ -161,13 +175,8 @@ App.needs = (function () {
       if (folds.indexOf(s.textContent) !== -1) s.parentElement.open = true;
     });
     body.scrollTop = top;
-    if (!active) return;
-    let again;
-    if (active.dataset.step) again = stepBox(active.dataset.step);
-    else if (summary)
-      again = Array.from(inner.querySelectorAll('summary')).find((s) => s.textContent === summary);
-    else again = inner.querySelector('[data-needs-run]');
-    (again || document.getElementById('needs-title')).focus({ preventScroll: true });
+    if (!find) return;
+    (find() || document.getElementById('needs-title')).focus({ preventScroll: true });
   }
 
   function paintRecord() {
@@ -341,7 +350,9 @@ App.needs = (function () {
     const summary = S.updateNotes;
     if (summary === seenNotes) return;
     seenNotes = summary;
-    let freed = false;
+    // A 409 means no model; a state that names one outdates it.
+    let freed = !!(summary && summary.model) && noModel.size > 0;
+    if (freed) noModel.clear();
     pressed.forEach(function (key) {
       const { stack, service } = parseKey(key);
       if (!pick(summary, stack, service)) return;

@@ -2354,7 +2354,6 @@ function needsLineHTML(view, key, { service, target, rowless }) {
   );
 }
 
-// Every state renders the same elements, so nothing moves when it changes.
 // The run button; ask: {busy, noModel} is what the last press left.
 function needsRunHTML(run, label, ask) {
   if (!run) return '';
@@ -2363,6 +2362,7 @@ function needsRunHTML(run, label, ask) {
   return btnHTML(label, { attrs: ` data-needs-run="${escapeAttr(run)}"${busy}` });
 }
 
+// Every state renders the same elements, so nothing moves when it changes.
 function needsPartHTML(view, key, ask = {}) {
   if (!view) return '';
   const open = needsOpenHTML(view, key);
