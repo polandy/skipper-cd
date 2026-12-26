@@ -58,10 +58,10 @@ username (an access token) except on `ssh://`.
 Diffs are also masked by position (`maskDiff`), before they are stored or
 logged, console included. An env file's diff keeps keys only; its values are
 verbatim, so one that looks like a YAML block header is masked like any other.
-So is the diff of
-a file that is no input anymore, unless it lies in a directory still watched or
-has an override's name: state does not say whether it was an env file
-(ADR-0002). In any other file
+So is the
+diff of a file that is no input anymore, unless it lies in a directory still
+watched or has an override's name: state does not say whether it was an env
+file (ADR-0002). In any other file
 the value of a key that names a secret by the rule above is replaced, in
 `KEY=value`, `KEY: value` and JSON form; a value spanning lines or starting
 below its key (an open quote, a value in triple quotes, a YAML block scalar, a
