@@ -58,6 +58,7 @@ func TestDeployAllStacks_RollbackPatchOnly(t *testing.T) {
 		policy       config.RollbackPolicy
 		old, new     map[string]string
 		newCompose   string // overrides the compose rendered from new
+		movedEnvTag  bool   // an in-repo env file moves TAG from 1.2 to 2.0
 		wantRollback bool
 		wantReason   string
 	}{
@@ -109,6 +110,30 @@ func TestDeployAllStacks_RollbackPatchOnly(t *testing.T) {
 			wantReason: "rollback skipped: web is built from a Dockerfile, so its update level is unknown",
 		},
 		{
+			name: "tag from a variable moved in an env file", policy: config.RollbackPatchOnly,
+			old: map[string]string{"app": "app:${TAG}"}, new: map[string]string{"app": "app:${TAG}"},
+			movedEnvTag: true,
+			wantReason:  "rollback skipped: app's image app:${TAG} uses a variable, so its update level is unknown",
+		},
+		{
+			name: "two variable images: the first service is named", policy: config.RollbackPatchOnly,
+			old:        map[string]string{"web": "web:$TAG", "db": "db:$TAG", "app": "app:1.2.3"},
+			new:        map[string]string{"web": "web:$TAG", "db": "db:$TAG", "app": "app:1.2.4"},
+			wantReason: "rollback skipped: db's image db:$TAG uses a variable, so its update level is unknown",
+		},
+		{
+			name: "include", policy: config.RollbackPatchOnly,
+			old: map[string]string{"app": "app:1.2.3"}, new: map[string]string{"app": "app:1.2.3"},
+			newCompose: "include:\n  - db.yml\nservices:\n  app:\n    image: app:1.2.3\n",
+			wantReason: "rollback skipped: the compose file uses include:, so its update level is unknown",
+		},
+		{
+			name: "extends", policy: config.RollbackPatchOnly,
+			old: map[string]string{"app": "app:1.2.3"}, new: map[string]string{"app": "app:1.2.3"},
+			newCompose: "services:\n  app:\n    image: app:1.2.3\n    extends:\n      file: base.yml\n      service: app\n",
+			wantReason: "rollback skipped: app uses extends:, so its update level is unknown",
+		},
+		{
 			name: "multi-service: the largest step decides", policy: config.RollbackPatchOnly,
 			old:        map[string]string{"app": "app:1.2.3", "db": "postgres:15", "web": "nginx:1.25.1"},
 			new:        map[string]string{"app": "app:1.2.4", "db": "postgres:16", "web": "nginx:1.26.0"},
@@ -129,6 +154,9 @@ func TestDeployAllStacks_RollbackPatchOnly(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := newPolicyEnv(t, tt.policy, tt.old, tt.new, tt.newCompose)
+			if tt.movedEnvTag {
+				env.moveTagInEnvFile(t)
+			}
 
 			env.d.DeployAllStacks(context.Background(), env.cfg)
 			want := [][]string{fullUpArgs}
@@ -175,7 +203,17 @@ type policyEnv struct {
 	d       *Deployer
 	cfg     *config.Config
 	runner  *recordingRunner
+	reader  *fakeCommitReader
 	emitted []events.DeployEvent
+}
+
+// moveTagInEnvFile gives the stack an in-repo env file whose TAG was 1.2 at the base commit and is 2.0 now.
+func (env *policyEnv) moveTagInEnvFile(t *testing.T) {
+	t.Helper()
+	path := filepath.Join(env.cfg.StacksBaseDir, "mystack", "app.env")
+	writeFile(t, path, "TAG=2.0\n")
+	env.reader.files["old-sha:"+path] = []byte("TAG=1.2\n")
+	env.cfg.Stacks[0].EnvFiles = []string{path}
 }
 
 func newPolicyEnv(t *testing.T, policy config.RollbackPolicy, old, next map[string]string, newCompose string) *policyEnv {
@@ -207,10 +245,11 @@ func newPolicyEnv(t *testing.T, policy config.RollbackPolicy, old, next map[stri
 		}
 		return nil
 	}}}
+	env.reader = &fakeCommitReader{files: map[string][]byte{"old-sha:" + composePath: []byte(composeWithImages(old))}}
 	env.d = New(Config{
 		Runner:       env.runner,
 		Outputter:    env.runner,
-		CommitReader: &fakeCommitReader{files: map[string][]byte{"old-sha:" + composePath: []byte(composeWithImages(old))}},
+		CommitReader: env.reader,
 		RepoDir:      baseDir,
 		StateDir:     stateDir,
 		EventSink:    func(e events.DeployEvent) { env.emitted = append(env.emitted, e) },

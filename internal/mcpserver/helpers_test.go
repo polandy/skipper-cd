@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -121,13 +122,14 @@ func (f *fakeSkipper) lastLogArgs() []string {
 }
 
 // requestRetry stands in for Deployer.RequestRetry and records each accepted retry.
-func (f *fakeSkipper) requestRetry(stack string) bool {
+func (f *fakeSkipper) requestRetry(stack string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.retryable[stack] {
-		f.retries = append(f.retries, stack)
+	if !f.retryable[stack] {
+		return fmt.Errorf("stack %s: %w", stack, deploy.ErrNothingHeld)
 	}
-	return f.retryable[stack]
+	f.retries = append(f.retries, stack)
+	return nil
 }
 
 // retried returns the stacks whose retry skipper accepted.

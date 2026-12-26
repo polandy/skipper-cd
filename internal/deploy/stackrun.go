@@ -103,6 +103,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 
 	fingerprint := prep.currentHashes.fingerprint()
 	if d.isPaused(stack.Name) {
+		d.takeRetryRequest(stack.Name) // must not deploy a held change once autosync resumes
 		reason, level := d.markQueued(stack.Name, changed)
 		metrics.DeploysQueued.WithLabelValues(stack.Name).Inc()
 		// Carry the waiting diff so the paused row can show it.

@@ -2,7 +2,9 @@ package deploy
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 
@@ -81,17 +83,30 @@ func (s *persistedState) mayRunAnotherVersion(stack, base string) bool {
 }
 
 // hidesImages reports whether an image can move without an image: line showing it; true without a parse.
-func (cf *composeFile) hidesImages() bool {
-	if cf == nil || len(cf.Include) > 0 || len(cf.builtServices()) > 0 {
-		return true
+func (cf *composeFile) hidesImages() bool { return cf.hiddenImage() != "" }
+
+// hiddenImage says why an image can move without an image: line showing it, or "".
+func (cf *composeFile) hiddenImage() string {
+	if cf == nil {
+		return "the compose file could not be parsed"
 	}
-	for _, svc := range cf.Services {
+	if built := cf.builtServices(); len(built) > 0 {
+		return built[0] + " is built from a Dockerfile"
+	}
+	if len(cf.Include) > 0 {
+		return "the compose file uses include:"
+	}
+	for _, name := range slices.Sorted(maps.Keys(cf.Services)) {
+		svc := cf.Services[name]
+		if svc.Extends != nil {
+			return name + " uses extends:"
+		}
 		// An unhashed .env can move an interpolated tag, so any deploy may.
-		if svc.Extends != nil || strings.Contains(svc.Image, "$") {
-			return true
+		if strings.Contains(svc.Image, "$") {
+			return fmt.Sprintf("%s's image %s uses a variable", name, svc.Image)
 		}
 	}
-	return false
+	return ""
 }
 
 // pullsFloatingTag reports a pulled image whose tag is no version and not pinned by digest.
