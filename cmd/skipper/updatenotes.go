@@ -50,6 +50,7 @@ type updateNotes struct {
 	builder noteBuilder
 	blind   atomic.Bool
 	queue   *updatenotes.Queue // nil without a model
+	changed func()             // publishes the stacks state; set by startReader
 }
 
 func buildUpdateNotes(cfg *config.Config, stateDir string, timeout time.Duration, views stackViews, ref *deployerRef) *updateNotes {
@@ -73,11 +74,12 @@ func newReleaseNotesHTTPClient() *http.Client {
 	return &http.Client{Timeout: releaseNotesTimeout, CheckRedirect: refuseOtherHost}
 }
 
-// startReader builds the queue of a configured model and runs it in loops.
+// startReader keeps onChange and, with a configured model, builds the queue and runs it in loops.
 func (n *updateNotes) startReader(ctx context.Context, loops *bgLoops, onChange func()) {
 	if n == nil {
 		return
 	}
+	n.changed = onChange
 	url, model, ok := n.cfg.UpdateNotesModel()
 	if !ok {
 		return
@@ -226,6 +228,7 @@ func registerUpdateNotesRoute(mux *http.ServeMux, n *updateNotes) {
 		mux.Handle("GET /api/v1/update-notes/{stack}/{service}", updatenotes.Handler(n.store))
 		mux.Handle("POST /api/update-notes/{stack}/{service}/read", ui.RequireSameOrigin(updatenotes.ReadHandler(n.queue)))
 		mux.Handle("POST /api/update-notes/{stack}/{service}/cancel", ui.RequireSameOrigin(updatenotes.CancelHandler(n.queue)))
+		mux.Handle("POST /api/update-notes/{stack}/{service}/steps/{id}", ui.RequireSameOrigin(updatenotes.TickHandler(n.store, func() { n.changed() })))
 	}
 }
 

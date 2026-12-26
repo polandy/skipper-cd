@@ -18,6 +18,12 @@ import (
 
 const storeVersion = 1
 
+// Errors of SetDone.
+var (
+	ErrUnknownStep   = errors.New("updatenotes: no such step")
+	ErrUnknownRecord = ErrNoRecord
+)
+
 type storeFile struct {
 	Version int      `yaml:"version"`
 	Records []Record `yaml:"records"`
@@ -103,6 +109,31 @@ func (s *Store) Update(stack, service string, change func(*Record)) error {
 	change(&r)
 	s.records[key] = r.mapText(redact.FreeText)
 	return s.save()
+}
+
+// SetDone ticks or unticks one step of a service's record; on a failed write nothing changes.
+func (s *Store) SetDone(stack, service, stepID string, done bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := Key(stack, service)
+	old, ok := s.records[key]
+	if !ok {
+		return ErrUnknownRecord
+	}
+	if !slices.ContainsFunc(old.Steps, func(step Step) bool { return step.ID == stepID }) {
+		return ErrUnknownStep
+	}
+	r := old.mapText(keep)
+	r.Done = slices.DeleteFunc(r.Done, func(id string) bool { return id == stepID })
+	if done {
+		r.Done = append(r.Done, stepID)
+	}
+	s.records[key] = r
+	if err := s.save(); err != nil {
+		s.records[key] = old
+		return err
+	}
+	return nil
 }
 
 // Keep drops every record whose key is not in keys.
