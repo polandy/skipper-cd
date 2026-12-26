@@ -621,7 +621,7 @@ function hostChipHTML(hostName, slot) {
 const LINK_ICON = iconHTML('action-link');
 
 // Stacks-row Version cell: the running version of the service the stack is named after, plus a muted "+N"; the full list lives in the containers panel.
-// health is empty while none exists (parked, stopped, first poll pending). A service with an available update (ADR-0054) outranks the lead, so the header badge count matches the list (see rosterVersion).
+// health is empty while none exists (parked, stopped, first poll pending). A service with an available update (ADR-0054) outranks the lead, so a row the updates-only filter keeps shows why (see rosterVersion).
 // unmarked: the row's chip leaves the update to the Update cell; the panel's keeps the token.
 function rosterVersionInnerHTML(stack, health, updates, unmarked) {
   const v = rosterVersion(stack, health && health.services, updates);

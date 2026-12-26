@@ -199,6 +199,7 @@ App.stream = (function () {
         deploys.relinkRowCommits();
         S.updatesSnap = (d && d.updates) || null;
         renderRoster();
+        App.updates.render();
         refreshDetail();
         break;
       }
@@ -215,6 +216,7 @@ App.stream = (function () {
       case 'peers':
         applyPeers(d);
         autosync.renderAutosync(); // the pause banner names the host only with peers
+        App.updates.render();
         break;
     }
   }
@@ -271,6 +273,7 @@ App.stream = (function () {
       offlineBannerText.textContent = '';
       setConnState('connected');
       App.now.render();
+      App.updates.render();
     };
 
     function on(name, handle) {
@@ -323,6 +326,7 @@ App.stream = (function () {
       // CLOSED: the browser gave up, so schedule our own reconnect; CONNECTING: it is retrying, let onopen recover.
       if (es.readyState === EventSource.CLOSED) eventsReconnect.schedule();
       App.now.render();
+      App.updates.render();
     };
   }
 
@@ -378,6 +382,7 @@ App.stream = (function () {
   hosts.init();
   logs.init();
   App.now.init();
+  App.updates.init();
   App.detail.init();
   stream.init();
   logs.renderLogQuickChips(); // paint the persisted filter before the first lines land

@@ -7,8 +7,8 @@ code may still show the old form, and the slice is the place to change it.
 In review, a pre-existing literal or parallel class is not a finding until the
 slice that applies its scale or merge has landed; a *new* one is.
 
-The web UI has three top-level views (**Now · Stacks · Activity · Log**, named
-tabs). Activity (the deploys view) and Stacks are both **tables of stacks**, and they
+The web UI has five top-level views (**Now · Stacks · Activity · Updates · Log**,
+named tabs). Activity (the deploys view) and Stacks are both **tables of stacks**, and they
 deliberately share one visual language so switching between them feels like the
 same surface with different data. This document is the reference for that
 language and for the tokens, components, patterns and wording every view uses.
@@ -678,7 +678,9 @@ it.” **Loading**: “Loading the state of your stacks…”.
 ## Updates
 
 The content of the Updates view: what each available update asks of the reader.
-This section is the source of its wording.
+This section is the source of its wording. The view is a tab of its own, covers
+every host whatever the Hosts filter says, and leaves out an unreachable one
+with the muted line “`<host>` is not reachable; its updates are not shown.”
 
 ### Head, notices, empty states
 
@@ -981,17 +983,17 @@ exists or tempts.
 
 ### P8 · Navigation
 
-- **Do**: four named tabs (Now · Stacks · Activity · Log), fixed order, icon and
+- **Do**: five named tabs (Now · Stacks · Activity · Updates · Log), fixed order, icon and
   word at every width: text tabs in the header from 1000 px, a bar at the bottom
   edge below it, one node either way. The active tab has a top bar and
-  `aria-current="page"`. A count on a tab says how many stacks need the reader,
-  sits over the icon's corner and moves nothing. Fixed header order: brand ·
-  tabs · deploy status · update · connection · Hosts · Find ·
+  `aria-current="page"`. A count on a tab (stacks that need the reader on Now,
+  available updates on Updates) sits over the icon's corner and moves nothing. Fixed header order: brand ·
+  tabs · Hosts · Find ·
   More. A setting of this browser or instance is a row of More, never a
   header control of its own. Deep links only in Stacks
   (`#stacks/[host/]stack[?tab=]`) — stacks are stable names, deploy IDs age out
   of the history.
-- **Don't**: a fifth tab, or a view for a sub-view — that is a panel tab. An
+- **Don't**: a sixth tab, or a view for a sub-view — that is a panel tab. An
   icon-only tab. A filter that lives only in state and is shown nowhere.
 
 ### P9 · Mobile vs desktop

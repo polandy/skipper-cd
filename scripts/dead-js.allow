@@ -1,11 +1,8 @@
 # UI names no script uses: `<file>:<name> <reason>` (docs/dev/local-ci.md).
 app-helpers.js:STATE_WORDS Now page: no caller yet
 app-helpers.js:COMPARE_WORDS Now page: no caller yet
-app-helpers.js:updatesModel Now page: no caller yet
 app-render.js:imageDeltaChipsHTML Now page: no caller yet
 app-render.js:changeChipsHTML Now page: no caller yet
-app-render.js:updateHeadHTML Now page: no caller yet
-app-render.js:updateGroupHTML Now page: no caller yet
 app-render.js:needsPartHTML update notes: no caller yet
 app-render.js:needsStepsHTML update notes: no caller yet
 app-render.js:needsPathHTML update notes: no caller yet

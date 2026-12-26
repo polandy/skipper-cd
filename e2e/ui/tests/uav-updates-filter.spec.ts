@@ -2,7 +2,7 @@ import { test, expect } from "../fixtures/test";
 import type { Page } from "@playwright/test";
 
 // Maske AV: the Stacks view's updates filter (ADR-0054). See docs/dev/e2e-tests.md §4.49.
-// Fleet-level surface over the per-chip `⇡` marker (Maske AO): the header badge counting STACKS and the `Has update` chip; `monitoring` updates a NON-lead service, which UAV4 guards.
+// Fleet-level surface over the per-chip `⇡` marker (Maske AO): the `Has update` chip; `monitoring` updates a NON-lead service, which UAV4 guards.
 
 const UPSTREAM_DIGEST =
   "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -76,10 +76,7 @@ test.use({
   },
 });
 
-const badge = (page: Page) => page.locator('[data-testid="update-badge"]');
 const chip = (page: Page) => page.locator('[data-testid="roster-update-chip"]');
-const allChip = (page: Page) =>
-  page.locator('[data-testid="roster-chips"] [data-chip="all"]');
 const emptyLine = (page: Page, cls: string) =>
   page.locator(`[data-testid="roster-filter-empty"] .${cls}`);
 const filterWrap = (page: Page) =>
@@ -89,77 +86,22 @@ const rows = (page: Page) =>
 const row = (page: Page, stack: string) =>
   page.locator(`[data-testid="roster-row"][data-stack="${stack}"]`);
 
-// The badge's final count (an SSE republish after the startup deploys) is the positive signal every case rests on.
-async function openWithBadge(page: Page, baseURL: string): Promise<void> {
+// The chip's final count (an SSE republish after the startup deploys) is the positive signal every case rests on.
+async function openFiltered(page: Page, baseURL: string): Promise<void> {
   await page.goto(`${baseURL}/`);
-  await expect(badge(page)).toBeVisible();
-  await expect(page.locator('[data-testid="update-badge-count"]')).toHaveText(
-    "2",
-  );
-}
-
-// UAV1 — the badge counts STACKS, not services, and says so in words.
-test("UAV1: the header badge counts the stacks an update is waiting on", async ({
-  page,
-  skipper,
-}) => {
-  await openWithBadge(page, skipper.baseURL);
-  // monitoring contributes one (only one service updates), gitea one, plain none.
-  await expect(badge(page)).toHaveAttribute(
-    "aria-label",
-    "2 stacks have an update available",
-  );
-  await expect(badge(page)).toHaveAttribute(
-    "title",
-    "2 stacks have an update available",
-  );
-});
-
-// UAV2 — activating it lands on exactly the stacks the count promised.
-test("UAV2: the badge opens the Stacks view filtered to the stacks with updates", async ({
-  page,
-  skipper,
-}) => {
-  await openWithBadge(page, skipper.baseURL);
-  await badge(page).click();
-  await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
-  await expect(filterWrap(page)).toBeVisible();
-  await expect(chip(page)).toHaveAttribute("aria-checked", "true");
+  await page
+    .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
+    .click();
   await expect(chip(page).locator(".sc-count")).toHaveText("2");
-  await expect(rows(page)).toHaveCount(2);
-  await expect(row(page, "gitea")).not.toHaveClass(/filtered-out/);
-  await expect(row(page, "monitoring")).not.toHaveClass(/filtered-out/);
-  // The control stack is hidden BY the filter; the unfiltered count is the positive signal.
-  await expect(row(page, "plain")).toHaveClass(/filtered-out/);
-  await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText(
-    "Showing 2 of 3 stacks",
-  );
-});
-
-// UAV3 — the way out is the same control as the way in; the search field stays.
-test("UAV3: a second activation clears the filter and keeps the search field", async ({
-  page,
-  skipper,
-}) => {
-  await openWithBadge(page, skipper.baseURL);
-  await badge(page).click();
-  await expect(rows(page)).toHaveCount(2);
-  await badge(page).click();
-  await expect(rows(page)).toHaveCount(3); // every stack is back
-  await expect(filterWrap(page)).toBeVisible();
-  await expect(allChip(page)).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator('[data-testid="roster-filter-count"]')).toHaveText(
-    "",
-  );
-});
+  await chip(page).click();
+}
 
 // UAV4 — the count is findable on the list: `monitoring` once showed `2 services` and no marker.
 test("UAV4: every row the filter leaves standing carries a visible update marker", async ({
   page,
   skipper,
 }) => {
-  await openWithBadge(page, skipper.baseURL);
-  await badge(page).click();
+  await openFiltered(page, skipper.baseURL);
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).locator('[data-testid="stack-update"]')).toHaveCount(2);
   // The lead service keeps the cell when the lead is the one updating…
@@ -179,8 +121,7 @@ test("UAV5: the chip combines with the name query, and Esc clears both", async (
   page,
   skipper,
 }) => {
-  await openWithBadge(page, skipper.baseURL);
-  await badge(page).click();
+  await openFiltered(page, skipper.baseURL);
   await expect(rows(page)).toHaveCount(2);
 
   const input = page.locator('[data-testid="roster-filter"]');
@@ -206,61 +147,4 @@ test("UAV5: the chip combines with the name query, and Esc clears both", async (
   await input.press("Escape"); // second press leaves the field
   await expect(input).not.toBeFocused();
   await expect(filterWrap(page)).toBeVisible();
-});
-
-// UAV6 — the chip stands on its own: the search field focused, the chip toggled by
-// hand, with the badge tracking the same state.
-test("UAV6: the chip works beside a focused search field, and the badge follows its state", async ({
-  page,
-  skipper,
-}) => {
-  await openWithBadge(page, skipper.baseURL);
-  await page
-    .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
-    .click();
-  await expect(page.locator('[data-testid="stacks-view"]')).toBeVisible();
-  await page.locator('[data-testid="roster-filter"]').click();
-  await expect(chip(page)).toHaveAttribute("aria-checked", "false");
-  await expect(rows(page)).toHaveCount(3); // nothing narrowed yet
-
-  await chip(page).click();
-  await expect(rows(page)).toHaveCount(2);
-  await expect(badge(page)).toHaveClass(/active/); // its own preset now stands
-
-  // The lit state means the roster is the list the badge points at, so it goes out over a roster-less view and returns.
-  await page
-    .locator('[data-testid="view-toggle"] button[data-view="deploys"]')
-    .click();
-  await expect(page.locator('[data-testid="stacks-view"]')).toBeHidden();
-  await expect(badge(page)).not.toHaveClass(/active/);
-  await page
-    .locator('[data-testid="view-toggle"] button[data-view="stacks"]')
-    .click();
-  await expect(badge(page)).toHaveClass(/active/);
-  await expect(rows(page)).toHaveCount(2); // the narrowing survived the round trip
-
-  await allChip(page).click(); // the chips are one choice: All is the way out
-  await expect(rows(page)).toHaveCount(3);
-  await expect(badge(page)).not.toHaveClass(/active/);
-});
-
-// UAV7 — at zero the badge is gone: its `display` beats UA `[hidden]`, so CSS must hide it (it once cost 200 px of the dark baseline). Own instance.
-test.describe("with no update check running", () => {
-  test.use({ startOptions: { stacks: ["web"], healthPoll: 1 } });
-
-  test("UAV7: the badge occupies no space when nothing has an update", async ({
-    page,
-    skipper,
-  }) => {
-    await page.goto(`${skipper.baseURL}/`);
-    // Positive signal: the header is rendered, so the badge's absence is a decision.
-    await expect(page.locator('[data-testid="view-toggle"]')).toBeVisible();
-    await expect(badge(page)).toBeHidden();
-    await expect(badge(page)).toHaveJSProperty("offsetWidth", 0);
-    // The chip row stands, without the update chip.
-    await expect(allChip(page)).toHaveCount(1);
-    await expect(
-      page.locator('[data-testid="roster-update-chip"]'),
-    ).toHaveCount(0);
-  });
 });

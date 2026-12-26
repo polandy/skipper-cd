@@ -869,15 +869,15 @@ UI suite reuses.
   Now tab's count shown, Now, Activity, Stacks and Log have no sideways scroll
   and nothing in the header, the tabs or `main` past the right edge at 320×640,
   360×800, 390×844, 1000×800 and 1194×834 (no allowlist). The case then lights every header control
-  (pending count, running deploy with one more stack queued, update badge) and
+  (pending count, running deploy with one more stack queued, Updates count) and
   repeats the check at 1000×800 and 320×640.
 - **UD17 — The detail can be closed at 320 px.** A 40-character stack's sheet has
   its close button inside the screen and nothing past the edge, and no other
   head action (it has no logs, hooks or links); a click closes it and the row is
   visible again. A stack with an update then opens with nothing past the edge,
   and its head actions sit below the title, clear of the close button.
-- **UD18 — Four named tabs at 1440 px.** `view-toggle` is the `nav` "Views"
-  inside the header, its buttons read "Now", "Stacks", "Activity", "Log" with
+- **UD18 — Five named tabs at 1440 px.** `view-toggle` is the `nav` "Views"
+  inside the header, its buttons read "Now", "Stacks", "Activity", "Updates", "Log" with
   every word visible; the active one alone has `aria-current="page"`, and the
   hidden view title says the same word.
 - **UD19 — The tabs move with the width.** At 999 px the one `nav` sits at the
@@ -885,7 +885,7 @@ UI suite reuses.
   second copy and a focused tab keeps focus across the move. At 360 px, tabs
   still in the header (the moment before the move) push nothing past the edge.
 - **UD20 — Bottom bar at 390 px.** The bar spans the width and touches the
-  bottom edge, with four equal items at least 60 px high, the icon above the
+  bottom edge, with five equal items at least 60 px high, the icon above the
   word; an open stack sheet lies over it.
 - **UD21 — The bar covers nothing.** With 12 stacks at 390×844 the last row
   scrolled to the end, the log panel and a toast all end above the bar.
@@ -893,9 +893,9 @@ UI suite reuses.
   reads "1" and the tab is named "Now, 1 need you"; healthy again, the headline
   changes, the pill is gone and no tab word has moved. It comes back while the
   Stacks view is up.
-- **UD23 — Four items at 320 px.** No sideways scroll; every word is visible
+- **UD23 — Five items at 320 px.** No sideways scroll; every word is visible
   inside its item and every item inside the screen.
-- **UD24 — Loading and offline.** Before the first snapshot the four tabs stand
+- **UD24 — Loading and offline.** Before the first snapshot the five tabs stand
   with no pill; with the pill up and the stream lost, the tabs, the pill and the
   tab name keep the last known number.
 - **UD25 — Hosts, Find and More.** At 1440 px the header's right side holds
@@ -1043,7 +1043,8 @@ its query state is read from `deploy-filter-wrap`.
 - **UG8 — Peer commit.** Typing the first 7 characters of a peer record's
   `commit_sha` leaves exactly that peer's row.
 - **UG9 — Chip-only count.** At 360px with an answer chip chosen and an empty
-  field, the field's pixels equal those of a field without a placeholder.
+  field, the pixels of the field's content box equal those of a field without a
+  placeholder.
 
 ### 4.9 UI — Maske H: Stack health (ADR-0027)
 
@@ -1658,7 +1659,7 @@ unit-tested (`app-helpers.test.js`).
   `Needs you` recounts the chips and the count line and shows the empty state;
   **Select all** restores them.
 - **UV9 — A lost host raises no alarm.** A peer that stops answering keeps its
-  rows, but they leave the state chips, `Has update` and the header update badge.
+  rows, but they leave the state chips, `Has update` and the Updates count.
 - **UV10 — Focus survives a peers refresh.** A focused peer row keeps keyboard
   focus when the peers snapshot rebuilds it.
 - **UV11 — Own rows keep their host tag.** After each peers snapshot an own
@@ -2178,6 +2179,48 @@ or renders unexpected markers; this mask opts in via `updateCheck`.
 - **UAO6 — Failed check.** A stack whose registry check fails says `check failed,
   no result yet` in the panel head, without sideways scroll at phone and tablet widths.
 
+The Updates view cases count five updates: `gitea`, `proxy` and `db` under
+`Small updates`, `db` and `mq` under `Major: read first`.
+
+- **UAO7 — The fifth tab.** With one newer patch tag the tabs read Now, Stacks,
+  Activity, Updates, Log, the `tab-updates` pill reads `1`, the tab is named
+  `Updates, 1 available`, and the view, without Activity's `Show` select,
+  survives a reload.
+- **UAO8 — Small update.** An entry opens in place with `How to apply` (service
+  and tag), `Before it deploys` and `If the new version fails`; opening another
+  closes it and the focus follows.
+- **UAO9 — Major update.** The entry under `Major: read first` adds `Good to
+  know`.
+- **UAO10 — Copy new tag.** The tag reaches the clipboard with the toast
+  `Copied: 1.22.6`; a refusing or missing clipboard toasts `Could not copy. The
+  tag is 1.22.6.`.
+- **UAO11 — Open stack.** It opens that stack's page.
+- **UAO12 — Up to date.** After a check ran, `Everything is up to date`, no pill,
+  the tab named `Updates`.
+- **UAO13 — Failed check.** The image is listed under `Not known` and the warn
+  notice says so.
+- **UAO14 — No header badge.** The header has no `update-badge`.
+- **UAO15 — Narrow widths.** Five tabs and an open entry at 320×700, 360×800,
+  390×844 and 1194×834: every tab word fits its tab and nothing reaches past the
+  viewport (no allowlist).
+- **UAO16 — From the stack page.** `See updates` in the containers panel opens
+  the stack's first entry; the panel with the button does not reach past
+  360×800, 390×844 or 1194×834.
+- **UAO17 — Lost host.** The host is named under the groups, the open entry stays
+  open, and a long tag wraps at 320 px.
+- **UAO18 — Times advance.** On an open view `checked …` moves on with the clock
+  (`page.clock`), with no new snapshot.
+- **UAO19 — Loading.** Before the first snapshot the view reads `Loading the
+  state of your stacks…`.
+- **UAO20 — Load error.** A failing first connection leaves the view empty under
+  the load error.
+- **UAO21 — Hosts filter.** Deselecting a peer leaves its entry and the tab's
+  count.
+- **UAO22 — Peer: Open stack.** It opens the peer's stack page.
+- **UAO23 — Peer: See updates.** From the peer's stack page it opens that host's
+  entry.
+- **UAO24 — Focus.** A focused entry keeps the focus when its version changes.
+
 The markers arrive via the post-deploy nudge (the check re-runs when a deploy
 changed what runs), an SSE republish after startup — every case awaits the
 marker itself, never a wall-clock delay.
@@ -2431,28 +2474,13 @@ what repeats here is a new change failing the same way. Behaviour-only
 
 ### 4.49 UI — Maske AV: the Stacks view's updates filter (ADR-0054)
 
-Maske AO covers the per-chip `⇡` marker — "does *this* stack have an update".
-This one covers the fleet-level surface on top of it: the always-visible header
-badge counting the **stacks** an update is waiting on, and the `Has update`
-chip of the Stacks chip row it presets and clears. The instance
-reuses AO's registry stub, with one deliberate addition: `monitoring` (over
-prometheus + grafana) updates **grafana**, a non-lead service. That is the case
-that made the badge un-countable before the fix — the row showed only
-`2 services`, so the badge claimed a stack no marker on screen accounted for.
-Behaviour-only (no snapshot).
+Maske AO covers the per-chip `⇡` marker and the Updates view. This one covers
+the `Has update` chip of the Stacks chip row. The instance reuses AO's registry
+stub, with one deliberate addition: `monitoring` (over prometheus + grafana)
+updates **grafana**, a non-lead service, which once left a counted row without a
+visible marker. Every case starts from the chip's final count, the positive
+signal that the check has run. Behaviour-only (no snapshot).
 
-- **UAV1 — The badge counts stacks, not services.** `monitoring` contributes one
-  though only one of its two services updates; the pluralised
-  `title`/`aria-label` says so in words. The badge reaching its final count is
-  the positive signal every case below waits on — the check publishes after the
-  startup deploys, so an assertion made earlier would pass against a UI that
-  never counted anything.
-- **UAV2 — Activating it lands on exactly what it promised.** The Stacks view,
-  `Has update` checked, and only the two updated stacks standing (`Showing 2 of 3
-  stacks`). The control stack is hidden **by** the filter, not missing: UAV3's
-  unfiltered count is what makes that absence meaningful.
-- **UAV3 — The way out is the way in.** A second activation chooses `All`, keeps
-  the search field and brings every row back.
 - **UAV4 — The count is countable off the list.** Every row the filter leaves
   standing names its update in the Update cell. `gitea` keeps its lead service (`server`,
   the one updating); `monitoring` steps off the lead to `grafana` with a `+1`
@@ -2462,18 +2490,6 @@ Behaviour-only (no snapshot).
 - **UAV5 — Chip and query narrow independently.** A query narrows within the
   updated set; a query no updated stack matches empties the list with
   `No stack matches.`. `Esc` clears both, then leaves the field.
-- **UAV6 — The chip stands on its own.** With the search field focused,
-  the chip is chosen by hand and left through `All`, with the badge's `.active` state
-  tracking it in both directions — including over a view switch: the lit state
-  means "the roster below is the list this badge points at", so it goes out on
-  the Deploys view and comes back with the narrowing intact.
-- **UAV7 — Nothing to report costs nothing.** Its own instance, with no update
-  check running: the badge takes up no space and the chip row has no
-  `Has update` chip. The
-  component's `display` beats the UA `[hidden]` rule, so hiding at zero has to
-  be said explicitly in CSS — without that line an empty amber pill sits in the
-  header of every fully-up-to-date instance, which is how it was caught (200 px
-  of the `theme-dark` baseline). Verified to fail against the unfixed CSS.
 
 ### 4.50 UI — Maske AW: one open header pop-out at a time
 
@@ -3280,7 +3296,7 @@ A folded group's rows are not in the page.
   folded group; its heading gets the focus.
 - **UBJ21 — Row folded by Escape.** Clearing a chip folds the focused row away;
   its heading gets the focus.
-- **UBJ22 — Badge.** The update badge counts a folded row.
+- **UBJ22 — Update chip.** The `Has update` chip counts a folded row.
 - **UBJ23 — Jump past the host filter.** A Now entry's jump to a deselected host
   lifts the filter and still unfolds the target's group.
 - **UBJ24 — Hook log.** Folding a group closes the hook log opened from its row.
@@ -3485,12 +3501,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD15** | header controls are named "Autosync" and "Light" | `ud-chrome.spec.ts` |
 | **UD16** | nothing scrolls sideways at 320 px | `ud-chrome.spec.ts` |
 | **UD17** | the detail can be closed at 320 px | `ud-chrome.spec.ts` |
-| **UD18** | four named tabs in the header at 1440 px | `ud-chrome.spec.ts` |
+| **UD18** | five named tabs in the header at 1440 px | `ud-chrome.spec.ts` |
 | **UD19** | the tabs move to the bottom when the window narrows and back | `ud-chrome.spec.ts` |
 | **UD20** | a bottom bar at 390 px | `ud-chrome.spec.ts` |
 | **UD21** | the bar covers no last row, log line or toast | `ud-chrome.spec.ts` |
 | **UD22** | the Now tab counts stacks that need you | `ud-chrome.spec.ts` |
-| **UD23** | at 320 px the four items fit | `ud-chrome.spec.ts` |
+| **UD23** | at 320 px the five items fit | `ud-chrome.spec.ts` |
 | **UD24** | loading and a lost connection leave the tabs alone | `ud-chrome.spec.ts` |
 | **UD25** | the header's right side holds Hosts, Find and More | `ud-chrome.spec.ts` |
 | **UD26** | More lists autosync, appearance, exact times and the manual | `ud-chrome.spec.ts` |
@@ -3654,7 +3670,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV6** | clicking a peer row opens a read-only detail with the peer diff inline | `uv-multi-host.spec.ts` |
 | **UV7** | the host filter persists across a reload | `uv-multi-host.spec.ts` |
 | **UV8** | a Hosts drawer choice updates the Stacks chips and count line | `uv-multi-host.spec.ts` |
-| **UV9** | a lost host leaves the state chips and the update badge | `uv-multi-host.spec.ts` |
+| **UV9** | a lost host leaves the state chips and the Updates count | `uv-multi-host.spec.ts` |
 | **UV10** | keyboard focus stays on a peer row when the peers snapshot rebuilds it | `uv-multi-host.spec.ts` |
 | **UV11** | an own Stacks row keeps one host tag and no host button across peers snapshots | `uv-multi-host.spec.ts` |
 | **UV12** | a host row click spanning a deploy event still toggles the host | `uv-multi-host.spec.ts` |
@@ -3745,6 +3761,24 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAO4** | an up-to-date stack shows no marker and no head summary | `uao-update-check.spec.ts` |
 | **UAO5** | a minor update leads and the major version is a second, dimmed fact | `uao-update-check.spec.ts` |
 | **UAO6** | a failed check is named in the panel head | `uao-update-check.spec.ts` |
+| **UAO7** | Updates is the fifth tab and counts the updates | `uao-update-check.spec.ts` |
+| **UAO8** | a patch update is under Small updates and says how to apply it | `uao-update-check.spec.ts` |
+| **UAO9** | a major update is under Major: read first with Good to know | `uao-update-check.spec.ts` |
+| **UAO10** | Copy new tag copies and says so | `uao-update-check.spec.ts` |
+| **UAO11** | Open stack opens that stack's page | `uao-update-check.spec.ts` |
+| **UAO12** | everything up to date shows the empty state | `uao-update-check.spec.ts` |
+| **UAO13** | a failed check is under Not known and raises the notice | `uao-update-check.spec.ts` |
+| **UAO14** | the header has no update badge | `uao-update-check.spec.ts` |
+| **UAO15** | five tabs fit at 320 px | `uao-update-check.spec.ts` |
+| **UAO16** | See updates on the stack page opens the first entry of that stack | `uao-update-check.spec.ts` |
+| **UAO17** | an unreachable host is named and the open entry stays open | `uao-update-check.spec.ts` |
+| **UAO18** | the time of the last check advances on an open view | `uao-update-check.spec.ts` |
+| **UAO19** | before the first snapshot the view is loading | `uao-update-check.spec.ts` |
+| **UAO20** | the load error replaces the loading state | `uao-update-check.spec.ts` |
+| **UAO21** | deselecting a host leaves its updates and the count | `uao-update-check.spec.ts` |
+| **UAO22** | Open stack opens a peer stack's page | `uao-update-check.spec.ts` |
+| **UAO23** | See updates on a peer stack opens its entry | `uao-update-check.spec.ts` |
+| **UAO24** | a focused entry keeps the focus when its version changes | `uao-update-check.spec.ts` |
 | **UAP1** | stops promising a connection and offers a retry | `uap-stream-offline.spec.ts` |
 | **UAP2** | the retry reconnects in place, with no reload | `uap-stream-offline.spec.ts` |
 | **UAP3** | a reachable server never shows the notice | `uap-stream-offline.spec.ts` |
@@ -3792,13 +3826,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UAU1** | a repeated failure collapses into one row that counts it | `uau-repeated-failure.spec.ts` |
 | **UAU2** | the collapsed count survives a reload | `uau-repeated-failure.spec.ts` |
 | **UAU3** | the deploy-history panel marks the repeat too | `uau-repeated-failure.spec.ts` |
-| **UAV1** | the header badge counts the stacks an update is waiting on | `uav-updates-filter.spec.ts` |
-| **UAV2** | the badge opens the Stacks view filtered to the stacks with updates | `uav-updates-filter.spec.ts` |
-| **UAV3** | a second activation clears the filter and keeps the search field | `uav-updates-filter.spec.ts` |
 | **UAV4** | every row the filter leaves standing carries a visible update marker | `uav-updates-filter.spec.ts` |
 | **UAV5** | the chip combines with the name query, and Esc clears both | `uav-updates-filter.spec.ts` |
-| **UAV6** | the chip works beside a focused search field, and the badge follows its state | `uav-updates-filter.spec.ts` |
-| **UAV7** | the badge occupies no space when nothing has an update | `uav-updates-filter.spec.ts` |
 | **UAW3** | the hosts and autosync drawers never sit open together | `uaw-surface-exclusive.spec.ts` |
 | **UAX1** | a change with no new image | `uax-change-attribution.spec.ts` |
 | **UAX2** | a project-wide input | `uax-change-attribution.spec.ts` |
@@ -3950,7 +3979,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBJ19** | a focused heading keeps the focus across peers and stacks snapshots | `ubj-stack-groups.spec.ts` |
 | **UBJ20** | a focused row that a snapshot moves into a folded group leaves the focus on its heading | `ubj-stack-groups.spec.ts` |
 | **UBJ21** | Escape that folds the focused row away leaves the focus on its heading | `ubj-stack-groups.spec.ts` |
-| **UBJ22** | the update badge counts a folded row | `ubj-stack-groups.spec.ts` |
+| **UBJ22** | the Has update chip counts a folded row | `ubj-stack-groups.spec.ts` |
 | **UBJ23** | a jump that lifts the host filter unfolds the group of its target | `ubj-stack-groups.spec.ts` |
 | **UBJ24** | folding a group closes the hook log opened from its row | `ubj-stack-groups.spec.ts` |
 | **UBJ25** | a focused heading whose group empties hands the focus to the chosen chip without scrolling | `ubj-stack-groups.spec.ts` |

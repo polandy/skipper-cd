@@ -270,13 +270,13 @@ test.describe('a peer that drops after its first answer', () => {
   const gitea = (page: Page) => page.locator('[data-testid="roster-row"][data-host="host-b"][data-stack="gitea"]');
 
   // UV9 — a lost host's last-known rows raise no alarm: they count under All only.
-  test('UV9: a lost host leaves the state chips and the update badge', async ({ page, skipper }) => {
+  test('UV9: a lost host leaves the state chips and the Updates count', async ({ page, skipper }) => {
     await page.goto(`${skipper.baseURL}/`);
     await stacksBtn(page).click();
     await expect(chip(page, 'need')).toHaveAttribute('aria-label', 'Needs you, 1 stack');
     await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 3 stacks');
     await expect(chip(page, 'update')).toHaveAttribute('aria-label', 'Has update, 1 stack');
-    await expect(page.locator('[data-testid="update-badge-count"]')).toHaveText('1');
+    await expect(page.locator('[data-testid="tab-updates"]')).toHaveText('1');
 
     skipper.dropPeer('host-b');
     await expect(gitea(page)).toHaveClass(/\bpeer-stale\b/);
@@ -284,7 +284,7 @@ test.describe('a peer that drops after its first answer', () => {
     await expect(chip(page, 'need')).toHaveCount(0);
     await expect(chip(page, 'ok')).toHaveAttribute('aria-label', 'Healthy, 2 stacks');
     await expect(chip(page, 'update')).toHaveCount(0);
-    await expect(page.locator('[data-testid="update-badge"]')).toBeHidden();
+    await expect(page.locator('[data-testid="tab-updates"]')).toHaveCount(0);
   });
 
   // UV11 — every peers snapshot re-tags the own rows: a host tag, never the clickable monogram.

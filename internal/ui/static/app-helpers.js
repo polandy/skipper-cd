@@ -257,7 +257,7 @@ function imageRepoName(ref) {
 }
 
 // The lead service is the one whose name or image repo mentions the stack name, shortest first; no match gives service '' and only the count.
-// A service with an update (ADR-0054) outranks the lead, so the header update badge count matches the rows.
+// A service with an update (ADR-0054) outranks the lead, so the Has update chip count matches the rows.
 function rosterVersion(stack, services, updates) {
   const all = (services || []).filter(function (s) {
     return s && s.name;
@@ -848,19 +848,9 @@ function logFilterSeverity(entry) {
   return entry.level;
 }
 
-// Whether a stack's update map (service → {latest, rebuilt}, ADR-0054) advertises anything; drives the updates-only filter and header badge.
+// Whether a stack's update map (service → {latest, rebuilt}, ADR-0054) advertises anything; drives the updates-only filter.
 function stackHasUpdate(updates) {
   return !!(updates && Object.keys(updates).length > 0);
-}
-
-// Counts STACKS, not services: the badge lands on a filtered row list.
-function updateBadgeLabel(n) {
-  return n + (n === 1 ? ' stack has' : ' stacks have') + ' an update available';
-}
-
-// True while the update badge's own preset is the whole filter, so a second click clears it.
-function updatePresetActive(updatesOnly, nameQuery) {
-  return !!updatesOnly && !(nameQuery || '').trim();
 }
 
 // Pinned entries older than the ring's first (IDs are monotonic), then the ring; mirrors internal/logbuf's replay merge.
@@ -3703,6 +3693,32 @@ function updatesModel(perHost, rosterByHost, nowMs, fmt) {
   };
 }
 
+// The Updates tab's count pill and accessible name.
+function tabUpdates(n) {
+  if (n <= 0) return { pill: '', label: 'Updates' };
+  return { pill: n > 99 ? '99+' : String(n), label: 'Updates, ' + n + ' available' };
+}
+
+// The updates that ask something of the reader; unknown and hidden images do not count.
+function updatesCount(model) {
+  return model.groups
+    .filter((g) => g.key === 'small' || g.key === 'major')
+    .reduce((n, g) => n + g.entries.length, 0);
+}
+
+function updateKey(host, stack, service, group) {
+  return [host, stack, service, group].join('/');
+}
+
+// The key of the stack's first entry that opens (a text line does not); '' without one.
+function firstUpdateKey(model, host, stack) {
+  for (const g of model.groups) {
+    const e = g.entries.find((x) => x.host === host && x.stack === stack && !x.text);
+    if (e) return updateKey(e.host, e.stack, e.service, g.key);
+  }
+  return '';
+}
+
 const MAJOR_WARNING = 'A major version can need a manual step.';
 
 // What an update asks of the reader; a part without anything to say is ''.
@@ -4221,12 +4237,14 @@ if (typeof module !== 'undefined' && module.exports) {
     logWindowRows,
     logWindowDrop,
     stackHasUpdate,
-    updateBadgeLabel,
-    updatePresetActive,
     deployBadgeHealth,
     newestTerminalDeploys,
     liveStackHealthStatus,
     updatesModel,
+    tabUpdates,
+    updatesCount,
+    updateKey,
+    firstUpdateKey,
     updateAdvice,
     filterButtonLabel,
     isSecondaryChip,

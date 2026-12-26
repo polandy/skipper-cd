@@ -252,7 +252,7 @@ dedup identity and its persistence in `update-check.yaml` is unchanged — only
 the default flips. The dedup file is still written whenever notifications are
 on, and is simply unused when they are not.
 
-## A fleet-level surface — the update badge and filter
+## A fleet-level surface — the Updates view and filter
 
 The per-chip `⇡` marker answers "does *this* stack have an update" for a stack
 already on screen. It never answered the question an operator actually opens
@@ -260,24 +260,26 @@ the UI with — *what is waiting on one?* — and the Stacks roster is long enou
 that scanning it for amber is not an answer. A check nobody looks at is a check
 that does not exist.
 
-Two controls, one state (spec: `internal/ui/UI_SPEC.md` §Updates filter):
+Two surfaces answer it:
 
-- an always-visible **header badge** counting the stacks with an update, and
-- a single **`Has update` chip** in the Stacks view's chip row, which the badge
-  presets and clears.
+- the **Updates view**, whose tab counts the small and major updates of every
+  reachable host, one per entry (spec: `internal/ui/UI_SPEC.md` §Updates view),
+  and
+- a single **`Has update` chip** in the Stacks view's chip row (§Updates
+  filter).
 
-Both count **stacks**, not services: the badge lands on a filtered row list, so
-the number has to be the number of rows that come back. It is counted off the
-rendered roster rows rather than the snapshot, so a host the Hosts filter has
-taken out of view takes its updates with it.
+The chip counts **stacks**, not services: it filters a row list, so the number
+has to be the number of rows that come back. It is counted off the rendered
+roster rows rather than the snapshot, so a host the Hosts filter has taken out
+of view takes its updates with it. The view and its tab count ignore that
+filter: they list what waits for the reader.
 
 This forces one behaviour change on the roster's Version cell. The original
 rule was "the row's chip is the lead service, and carries a marker only if the
 lead itself is updating" — a marker on the `+N` would claim the wrong service.
 But then a role-named stack (`monitoring` over prometheus/grafana/loki, with
-`grafana` updating) shows no marker at all, and the badge's stack count cannot
-be counted off the list it points at: 4 claimed, 3 visible. Rather than weaken
-the badge to a services count (which answers a question nobody asked) or mark
+`grafana` updating) shows no marker at all, and a row the chip keeps would not say
+why it is there. Rather than mark
 the `+N` (rejected above, still wrong), **a service with an available update
 outranks the lead** in `rosterVersion()`: the Version cell shows the service the
 Update cell names, in the order of
@@ -285,5 +287,5 @@ Update cell names, in the order of
 the lead has no precedence among updating services. The cell's job is to say
 *which* service moved, so it has to be free to step off the lead to do it.
 
-The badge remains a filter. Applying an update is still a git commit; nothing
+Both surfaces only report. Applying an update is still a git commit; nothing
 in this section triggers a deploy.

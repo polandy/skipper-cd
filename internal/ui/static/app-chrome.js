@@ -577,7 +577,8 @@ App.chrome = (function () {
 
   const viewButtons = document.querySelectorAll('#view-toggle button');
   const savedView = store.get('activeView');
-  let activeView = ['deploys', 'stacks', 'logs'].indexOf(savedView) === -1 ? 'now' : savedView;
+  let activeView =
+    ['deploys', 'stacks', 'updates', 'logs'].indexOf(savedView) === -1 ? 'now' : savedView;
 
   function applyView() {
     App.clog.close(); // a container-log panel belongs to its row; drop it on a view switch
@@ -585,9 +586,10 @@ App.chrome = (function () {
     const viewTitle = document.getElementById('view-title');
     if (viewTitle)
       viewTitle.textContent =
-        { now: 'Now', stacks: 'Stacks', logs: 'Log' }[activeView] || 'Activity';
+        { now: 'Now', stacks: 'Stacks', updates: 'Updates', logs: 'Log' }[activeView] || 'Activity';
     document.body.classList.toggle('view-now', activeView === 'now');
     document.body.classList.toggle('view-logs', activeView === 'logs');
+    document.body.classList.toggle('view-updates', activeView === 'updates');
     document.body.classList.toggle('view-stacks', activeView === 'stacks');
     viewButtons.forEach(function (btn) {
       const active = btn.dataset.view === activeView;
@@ -602,8 +604,8 @@ App.chrome = (function () {
     if (activeView === 'stacks') App.roster.renderRoster();
     if (activeView === 'deploys') App.deploys.schedulePushes();
     if (activeView === 'now') App.now.render();
+    if (activeView === 'updates') App.updates.render();
     App.roster.syncDeepLink(); // the hash names a Stacks selection only while Stacks is up
-    renderUpdateBadge(); // its .active state is view-dependent (Stacks only)
   }
 
   // One nav node: in the header from 1000 px, else at the end of body (the header would contain a fixed bar).
@@ -715,24 +717,6 @@ App.chrome = (function () {
     flash.row = next;
   }
 
-  // Update badge (ADR-0054, UI_SPEC.md "Updates filter"): counts rendered roster rows so it matches the filter; a filter, never a trigger.
-  const updateBadge = document.getElementById('update-badge');
-  const updateBadgeCount = document.getElementById('update-badge-count');
-
-  function renderUpdateBadge() {
-    const n = App.roster.countRosterUpdates();
-    updateBadge.hidden = n === 0;
-    updateBadge.classList.toggle(
-      'active',
-      activeView === 'stacks' && App.roster.updateFilterPresetActive(),
-    );
-    if (n === 0) return;
-    updateBadgeCount.textContent = String(n);
-    const label = updateBadgeLabel(n);
-    updateBadge.title = label;
-    updateBadge.setAttribute('aria-label', label);
-  }
-
   // Global notice bar (P7): at most one notice shows (activeNotice); body[data-notice-active] names it, 'none' when the bar is empty.
   const noticeDue = {};
   const noticeOnShow = {};
@@ -836,6 +820,7 @@ App.chrome = (function () {
       App.roster.tickPeerRows();
       App.deploys.schedulePushes();
       App.now.render();
+      App.updates.render();
       App.detail.tick();
     }, 30000);
 
@@ -940,21 +925,6 @@ App.chrome = (function () {
 
     moreBtn.addEventListener('click', function () {
       setViewOptions(!viewOptions.classList.contains('open'));
-    });
-
-    updateBadge.addEventListener('click', function () {
-      // If its own preset is still the whole filter, a second click removes it.
-      if (activeView === 'stacks' && App.roster.updateFilterPresetActive()) {
-        App.roster.clearRosterFilter();
-        return;
-      }
-      if (activeView !== 'stacks') {
-        activeView = 'stacks';
-        store.set('activeView', activeView);
-        setViewOptions(false);
-        applyView();
-      }
-      App.roster.presetRosterUpdateFilter();
     });
 
     initConfirm();
@@ -1063,7 +1033,6 @@ App.chrome = (function () {
     carryFlash,
     switchView,
     flashRow,
-    renderUpdateBadge,
     setNeedCount,
     activeView: function () {
       return activeView;
