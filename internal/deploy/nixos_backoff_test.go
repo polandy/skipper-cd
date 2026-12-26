@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/polandy/skipper-cd/internal/autosync"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 )
@@ -105,13 +106,39 @@ func TestNixOSPhase_OperatorRetryLiftsAHold(t *testing.T) {
 		p.clock.Advance(24 * preStartBackoffBase)
 	}
 
-	if !p.d.RequestRetry(NixosStateKey) {
+	if p.d.RequestRetry(NixosStateKey) != nil {
 		t.Fatal("a held _nixos must accept a retry request")
 	}
 	p.rebuild(state)
 
 	if n := rebuildAttempts(p.runner.calls); n != preStartHoldAfter+1 {
 		t.Errorf("rebuild attempts = %d, want %d (one retry)", n, preStartHoldAfter+1)
+	}
+}
+
+func TestNixOSPhase_PausedRunDropsRetryRequest(t *testing.T) {
+	off := false
+	p, state := failingPhase(t)
+	ctrl := autosync.NewController(nil, nil)
+	p.d.autosync = ctrl
+	for range preStartHoldAfter {
+		p.rebuild(state)
+		p.clock.Advance(24 * preStartBackoffBase)
+	}
+	if err := p.d.RequestRetry(NixosStateKey); err != nil {
+		t.Fatal(err)
+	}
+
+	ctrl.SetStack(NixosStateKey, &off)
+	p.rebuild(state)
+	ctrl.SetStack(NixosStateKey, nil)
+	p.rebuild(state)
+
+	if n := rebuildAttempts(p.runner.calls); n != preStartHoldAfter {
+		t.Errorf("rebuild attempts = %d, want %d (the retry died with the pause)", n, preStartHoldAfter)
+	}
+	if got := p.statuses(); !slices.Equal(got[len(got)-2:], []events.Status{events.StatusQueued, events.StatusHeld}) {
+		t.Errorf("_nixos events = %v, want them to end queued, held", got)
 	}
 }
 

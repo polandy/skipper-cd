@@ -11,12 +11,12 @@ type retryResponse struct {
 	Stack string `json:"stack"`
 }
 
-// RetryHandler serves POST /api/stacks/{stack}/retry (ADR-0062): 202 when the stack was held, else 409.
-func RetryHandler(request func(stack string) bool, trigger func()) http.Handler {
+// RetryHandler serves POST /api/stacks/{stack}/retry (ADR-0062): 202 when request accepts it, else 409 with its reason.
+func RetryHandler(request func(stack string) error, trigger func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stack := r.PathValue("stack")
-		if !request(stack) {
-			http.Error(w, "stack "+stack+" has no held change to retry", http.StatusConflict)
+		if err := request(stack); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
 		slog.Info("retry of held change requested", "stack", stack)

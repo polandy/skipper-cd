@@ -337,7 +337,8 @@ UI suite reuses.
   snapshot's roster entry carries `pending_change` without one.
 - **P13 — Held change waits for a retry** (ADR-0062, `STUB_DOCKER_FAIL_NTH_UP=2`):
   after a `rolled_back`, a webhook for the same commit reports SSE `held` with
-  no new `up -d` and `skipper_stack_held{stack}` = 1; `POST
+  no new `up -d` and `skipper_stack_held{stack}` = 1; while autosync is paused a
+  retry answers `409`, and resuming reports `held` again with no `up -d`; `POST
   /api/stacks/<name>/retry` → `202`, the change deploys (`success`), the gauge
   is deleted, and a further retry answers `409`.
 - **P14 — A failed build names its cause** (ADR-0063, `STUB_DOCKER_FAIL_BUILDS=2`):

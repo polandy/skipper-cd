@@ -69,13 +69,9 @@ func (r stackRun) overrideBeyondPatch() string {
 		return filepath.Base(r.changedOverride) + " changed, so the update level is unknown"
 	case r.effective == nil:
 		return "" // updateBeyondPatch reports the unparsed compose file
-	case r.effective.overrideUnknown:
-		return "the compose override could not be parsed, so its update level is unknown"
-	case r.effective.override == nil:
-		return ""
 	}
-	// Compared with itself, only its builds can exceed a patch.
-	return updateBeyondPatch(r.effective.override, r.effective.override.images())
+	// Compared with itself, only a hidden image can exceed a patch.
+	return updateBeyondPatch(r.effective, r.effective.images())
 }
 
 // overrideAtCommit returns the override a deploy of the commit auto-loads, "" for none: a temp copy, or the file itself when Git does not hold it.
