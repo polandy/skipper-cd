@@ -66,11 +66,13 @@ A hold is released by:
 - a revert back to the recorded inputs;
 - removal of the stack.
 
-The retry request lives in memory and is consumed by the next run that reaches
-the changed stack, whatever that run does with it: a run that only queues the
-stack (autosync paused) or blocks or queues it behind a dependency drops the
-request, so it cannot deploy the held change days later. The endpoint triggers
-the run itself. It answers 409 with the reason for a stack with nothing held and
+The retry request lives in memory and belongs to the next run, which the
+endpoint triggers itself. That run uses it up whatever it does: a run that only
+queues the stack (autosync paused), blocks or queues it behind a dependency, or
+ends before it reaches it (failed git sync, unreadable `vars_file` or state,
+failed discovery, aborted NixOS phase, unhashable inputs) drops the request, so
+it cannot deploy the held change days later. A request accepted while a run is
+going is not dropped by that run's early end; it stays for the follow-up run. It answers 409 with the reason for a stack with nothing held and
 for a stack whose autosync is paused, since the run would only queue it. A
 resume leaves the change held; the operator then retries.
 
