@@ -248,3 +248,23 @@ func TestDeployAllStacks_HoldOfAnOlderSkipperIsComparedAtTheStacksTurn(t *testin
 		})
 	}
 }
+
+// A stack its dependency holds back never reaches the hold check, but its record must not start anew.
+func TestDeployAllStacks_BlockedStackKeepsAnOlderHoldAndItsWaitingTime(t *testing.T) {
+	env := newUpgradeEnv(t, map[string]string{overrideName: heldOverride}, rolledBackHold(), overrideName)
+	since := env.d.CurrentPending()["signal"].Since
+	writeStack(t, env.cfg.StacksBaseDir, "first")
+	env.cfg.Stacks[0].DependsOn = []string{"first"}
+	env.cfg.Stacks = append(env.cfg.Stacks, config.Stack{Name: "first"})
+	env.failPull = true
+
+	if statuses, ups := env.run("signal"); ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusBlocked}) {
+		t.Fatalf("statuses %v with %d up calls, want blocked without one", statuses, ups)
+	}
+	if p := env.d.CurrentPending()["signal"]; !p.Since.Equal(since) {
+		t.Errorf("waiting since %s, want %s", p.Since, since)
+	}
+	env.failPull = false
+	env.advance(time.Hour)
+	env.expect("dependency deployed", true)
+}
