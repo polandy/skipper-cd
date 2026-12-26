@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -125,7 +127,7 @@ func TestRollService_StartsCanaryThenDrainsOld(t *testing.T) {
 	}
 
 	// Canary started alongside the old container, then the old one drained.
-	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--no-deps", "--no-recreate", "--scale", "web=2", "--", "web") {
+	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--remove-orphans", "--no-deps", "--no-recreate", "--scale", "web=2", "--", "web") {
 		t.Errorf("expected scale-up canary command; docker calls=%v", dockerArgv(runner.calls))
 	}
 	if !dockerArgvContains(runner.calls, "stop", "--", "old1") || !dockerArgvContains(runner.calls, "rm", "--", "old1") {
@@ -168,7 +170,7 @@ func TestRollService_FirstDeployPlainUp(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--no-deps", "--", "web") {
+	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--remove-orphans", "--no-deps", "--", "web") {
 		t.Errorf("first deploy should be a plain up; docker calls=%v", dockerArgv(runner.calls))
 	}
 	if dockerArgvMentions(runner.calls, "--scale") {
@@ -478,7 +480,7 @@ func TestRollService_CanaryStillStartingAtTimeoutIsKept(t *testing.T) {
 	if dockerArgvMentions(runner.calls, "new1") || dockerArgvMentions(runner.calls, "old1") {
 		t.Errorf("neither the starting canary nor the old container may be stopped; docker calls=%v", dockerArgv(runner.calls))
 	}
-	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--no-deps", "--no-recreate", "--scale", "web=2", "--", "web") {
+	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--remove-orphans", "--no-deps", "--no-recreate", "--scale", "web=2", "--", "web") {
 		t.Errorf("expected the canary scale-up; docker calls=%v", dockerArgv(runner.calls))
 	}
 }
@@ -561,7 +563,7 @@ func TestRollout_UpsNonRolledBeforeCuttingOverRolled(t *testing.T) {
 		t.Fatalf("first command should be an in-place up of the non-rolled db; got %v", argv)
 	}
 	// …then the rolled web cuts over.
-	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--no-deps", "--no-recreate", "--scale", "web=2", "--", "web") {
+	if !dockerArgvContains(runner.calls, "compose", "up", "-d", "--remove-orphans", "--no-deps", "--no-recreate", "--scale", "web=2", "--", "web") {
 		t.Errorf("expected web to cut over after db; docker calls=%v", argv)
 	}
 	// The rolled service is never brought up in place.
@@ -802,4 +804,478 @@ func TestRollout_ReadsWithTheStackEnvFiles(t *testing.T) {
 	if len(runner.outputCalls) == 0 {
 		t.Fatal("expected the rollout to read container state")
 	}
+}
+
+const wholeStackUp = "compose up -d --remove-orphans"
+
+// upLines returns the argv of every `up`, joined.
+func upLines(calls []runCall) []string {
+	var out []string
+	for _, argv := range dockerArgv(calls) {
+		if slices.Contains(argv, "up") {
+			out = append(out, strings.Join(argv, " "))
+		}
+	}
+	return out
+}
+
+func stopped(id, service, state string) containerLine {
+	return containerLine{ID: id, Name: id, Service: service, State: state}
+}
+
+// --- services skipper cannot name ---------------------------------------------
+
+func TestDeployStack_RolloutAppliesAChangeOfAnIncludedFile(t *testing.T) {
+	d, runner, run := rolloutSetup(t, "include:\n  - db.yml\n"+composeWithWeb())
+	included := filepath.Join(filepath.Dir(run.composePath), "db.yml")
+	writeFile(t, included, "services:\n  db:\n    image: postgres:16\n")
+	runner.outputFn = func(_ int, args []string) ([]byte, error) {
+		if !slices.Contains(args, "ps") {
+			return nil, nil
+		}
+		return psArray(cl("web1", "web", "healthy")), nil
+	}
+	baseDir := filepath.Dir(filepath.Dir(run.composePath))
+	state := newEmptyState()
+	deploy := func() error {
+		return d.deployStackIfChanged(context.Background(), run.stack, baseDir, "", nil, state)
+	}
+	if err := deploy(); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	recorded := state.Stacks["app"][included]
+
+	writeFile(t, included, "services:\n  db:\n    image: postgres:17\n")
+	runner.calls = nil
+	runner.errOnCommand = "up"
+	if err := deploy(); !errors.Is(err, ErrNewVersionFailed) {
+		t.Fatalf("err = %v, want the failed up to hold the change", err)
+	}
+	if got := state.Stacks["app"][included]; recorded == "" || got != recorded {
+		t.Errorf("recorded hash = %q, want %q kept after the failed up", got, recorded)
+	}
+
+	delete(state.Held, "app")
+	runner.calls = nil
+	runner.errOnCommand = ""
+	if err := deploy(); err != nil {
+		t.Fatalf("second deploy: %v", err)
+	}
+	if got, want := upLines(runner.calls), []string{wholeStackUp}; !slices.Equal(got, want) {
+		t.Errorf("ups = %q, want %q", got, want)
+	}
+	if got := state.Stacks["app"][included]; got == recorded {
+		t.Error("the applied change must be recorded")
+	}
+}
+
+func composeWithWeb() string {
+	return strings.Replace(composeWithHealthcheck("nginx:1.25"), "app:", "web:", 1)
+}
+
+func TestRollout_RollsOnlyWhenEveryServiceIsKnown(t *testing.T) {
+	const canaryUp = "compose up -d --remove-orphans --no-deps --no-recreate --scale web=2 -- web"
+	const addsWorker = "services:\n  worker:\n    image: worker:1\n"
+	const changesWeb = "services:\n  web:\n    image: nginx:1.26\n"
+	for _, tc := range []struct {
+		name       string
+		include    bool
+		overrides  map[string]string
+		projectDir bool
+		want       string
+	}{
+		{name: "main file alone", want: canaryUp},
+		{name: "include", include: true, want: wholeStackUp},
+		{name: "override adds a service", overrides: map[string]string{"docker-compose.override.yml": addsWorker}, want: wholeStackUp},
+		{name: "override includes a file", overrides: map[string]string{"compose.override.yaml": "include:\n  - db.yml\n"}, want: wholeStackUp},
+		{name: "unparseable override", overrides: map[string]string{"compose.override.yml": "services: ["}, want: wholeStackUp},
+		{name: "override changes a known service", overrides: map[string]string{"compose.override.yml": changesWeb}, want: canaryUp},
+		{name: "empty override", overrides: map[string]string{"compose.override.yml": ""}, want: canaryUp},
+		{name: "compose loads only the first override", overrides: map[string]string{"compose.override.yml": changesWeb, "docker-compose.override.yml": addsWorker}, want: canaryUp},
+		{name: "a project directory loads no override", overrides: map[string]string{"compose.override.yml": addsWorker}, projectDir: true, want: canaryUp},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := composeWithWeb()
+			if tc.include {
+				content = "include:\n  - db.yml\n" + content
+			}
+			d, runner, run := rolloutSetup(t, content)
+			newRolloutDocker(runner, map[string]string{"web": "old-web"})
+			for name, override := range tc.overrides {
+				writeFile(t, filepath.Join(filepath.Dir(run.composePath), name), override)
+			}
+			if tc.projectDir {
+				run.projectDir = t.TempDir()
+				tc.want = strings.Replace(tc.want, "compose", "compose -f "+run.composePath+" --project-directory "+run.projectDir, 1)
+			}
+			cf, err := parseComposeFile(run.composePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if err := d.rollout(context.Background(), run, cf, newEmptyState()); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if got := upLines(runner.calls); !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("ups = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRollout_AnIneligibleServiceFailsAlsoWithAnInclude(t *testing.T) {
+	d, runner, run := rolloutSetup(t, "include:\n  - db.yml\n"+composeWithWeb())
+	run.stack.Rollout.Services = []string{"typo"}
+	cf, err := parseComposeFile(run.composePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = d.rollout(context.Background(), run, cf, newEmptyState())
+
+	if err == nil || !strings.Contains(err.Error(), `service "typo" is not defined`) {
+		t.Fatalf("err = %v, want the unknown service refused", err)
+	}
+	if got := dockerArgv(runner.calls); len(got) != 0 {
+		t.Errorf("docker calls = %v, want none", got)
+	}
+}
+
+// --- services deleted from Git ------------------------------------------------
+
+func TestRollout_RemovesADeletedServiceWhenAllOthersAreRolled(t *testing.T) {
+	for name, ids := range map[string]map[string]string{
+		"cutover":           {"web": "old-web", "worker": "old-worker"},
+		"web never started": {"worker": "old-worker"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), ids)
+			env.docker.unhealthy = nil
+			env.docker.failUp = env.docker.removeOrphan("worker")
+
+			if err := env.rollout(t); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got, ok := env.docker.ids()["worker"]; ok {
+				t.Errorf("the deleted worker still runs as %q; ups = %q", got, upLines(env.docker.runner.calls))
+			}
+		})
+	}
+}
+
+// removeOrphan drops the service on the first deploy `up` that removes orphans.
+func (f *rolloutDocker) removeOrphan(service string) func(args []string) error {
+	return func(args []string) error {
+		if isDeployUp(args) && slices.Contains(args, "--remove-orphans") {
+			delete(f.containers, service)
+		}
+		return nil
+	}
+}
+
+func TestRollout_CanaryFailureBringsBackTheDeletedService(t *testing.T) {
+	base := composeWithWeb() + "  worker:\n    image: worker:1\n"
+	for _, tc := range []struct {
+		name      string
+		failReads bool
+		restoreUp string
+	}{
+		{name: "known containers", restoreUp: "up -d --remove-orphans --no-deps -- worker"},
+		{name: "unreadable containers", failReads: true, restoreUp: "up -d --remove-orphans"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newFailedRolloutEnv(t, base, composeWithWeb(), map[string]string{"web": "old-web", "worker": "old-worker"})
+			env.docker.failUp = env.docker.removeOrphan("worker")
+			env.docker.recreates = map[string]bool{"worker": true}
+			env.docker.failReads = tc.failReads
+
+			if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
+				t.Fatalf("err = %v, want ErrRolledBack", err)
+			}
+			assertRestoreUps(t, env.docker.restoreUps(), tc.restoreUp)
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "worker": "restored-worker"})
+		})
+	}
+}
+
+// --- a rollout cut off while draining -----------------------------------------
+
+func TestRollService_CancelledDrainStillRemovesTheOldContainer(t *testing.T) {
+	d, runner, run := rolloutSetup(t, rolloutCompose, func(c *Config) { c.RolloutDrainOverride = time.Hour })
+	d.runner = cancelAwareRunner{runner}
+	ctx, cancel := context.WithCancel(context.Background())
+	runner.outputFn = func(call int, _ []string) ([]byte, error) {
+		if call == 0 {
+			return psArray(cl("old1", "web", "healthy")), nil
+		}
+		cancel() // shutdown lands once the canary is healthy
+		return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "healthy")), nil
+	}
+
+	if err := d.rollService(ctx, run, "web", time.Second); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !dockerArgvContains(runner.calls, "stop", "--", "old1") || !dockerArgvContains(runner.calls, "rm", "--", "old1") {
+		t.Errorf("old1 must be removed despite the cancelled run; docker calls=%v", dockerArgv(runner.calls))
+	}
+	if dockerArgvMentions(runner.calls, "new1") {
+		t.Errorf("the healthy canary must survive; docker calls=%v", dockerArgv(runner.calls))
+	}
+}
+
+// slowStopRunner is a docker whose `stop` takes a fixed time unless its context ends first.
+type slowStopRunner struct {
+	*recordingRunner
+	takes   time.Duration
+	stopErr error
+}
+
+func (r *slowStopRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
+	if args[0] == "stop" {
+		select {
+		case <-ctx.Done():
+			r.stopErr = ctx.Err()
+		case <-time.After(r.takes):
+		}
+	}
+	return r.recordingRunner.Run(ctx, dir, env, name, args...)
+}
+
+func TestRollService_DrainIsLimitedOnlyAfterTheRunIsCancelled(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		cancelled bool
+		takes     time.Duration
+		wantErr   error
+		wantTook  time.Duration
+	}{
+		{name: "a long stop of a live run", takes: time.Hour, wantTook: time.Hour},
+		{name: "a short stop of a cancelled run", cancelled: true, takes: time.Minute, wantTook: time.Minute},
+		{name: "a hanging stop of a cancelled run", cancelled: true, takes: time.Hour, wantErr: context.Canceled, wantTook: 2 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, runner, run := rolloutSetup(t, rolloutCompose)
+				slow := &slowStopRunner{recordingRunner: runner, takes: tc.takes}
+				d.runner = slow
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				runner.outputFn = func(call int, _ []string) ([]byte, error) {
+					if call == 0 {
+						return psArray(cl("old1", "web", "healthy")), nil
+					}
+					if tc.cancelled {
+						cancel()
+					}
+					return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "healthy")), nil
+				}
+
+				start := time.Now()
+				if err := d.rollService(ctx, run, "web", time.Second); err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if !errors.Is(slow.stopErr, tc.wantErr) {
+					t.Errorf("stop ended with %v, want %v", slow.stopErr, tc.wantErr)
+				}
+				if took := time.Since(start); took != tc.wantTook {
+					t.Errorf("the drain took %s, want %s", took, tc.wantTook)
+				}
+			})
+		})
+	}
+}
+
+// Compose would start the stopped old container as the canary, and the running new version would be drained.
+func TestRollout_RemovesAStoppedContainerBeforeTheCanary(t *testing.T) {
+	for _, state := range []string{"exited", "created", "dead"} {
+		t.Run(state, func(t *testing.T) {
+			env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), map[string]string{"web": "new-web"})
+			env.docker.unhealthy = nil
+			env.docker.containers["web"] = append(env.docker.containers["web"], stopped("old-web", "web", state))
+
+			if err := env.rollout(t); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "canary-web"})
+			calls := dockerArgv(env.docker.runner.calls)
+			if len(calls) == 0 || !slices.Equal(calls[0], []string{"rm", "--", "old-web"}) {
+				t.Errorf("docker calls = %v, want the stopped container removed first", calls)
+			}
+			if !dockerArgvMentions(env.docker.runner.calls, "web=2") {
+				t.Errorf("docker calls = %v, want the stopped container left out of the scale", calls)
+			}
+		})
+	}
+}
+
+func TestRollService_AStoppedContainerThatCannotBeRemovedStopsTheRollout(t *testing.T) {
+	d, runner, run := rolloutSetup(t, rolloutCompose)
+	runner.errOnCommand = "rm"
+	runner.outputFn = func(int, []string) ([]byte, error) {
+		return psArray(cl("new1", "web", "healthy"), stopped("old1", "web", "exited")), nil
+	}
+
+	err := d.rollService(context.Background(), run, "web", time.Second)
+
+	if err == nil || !strings.Contains(err.Error(), `remove stopped container old1 of "web"`) {
+		t.Fatalf("err = %v, want it to name the stopped container", err)
+	}
+	if got := upLines(runner.calls); len(got) != 0 {
+		t.Errorf("ups = %q, want none", got)
+	}
+}
+
+func TestRollService_OnlyStoppedContainersMeansPlainUp(t *testing.T) {
+	d, runner, run := rolloutSetup(t, rolloutCompose)
+	runner.outputFn = func(int, []string) ([]byte, error) {
+		return psArray(stopped("old1", "web", "exited")), nil
+	}
+
+	if err := d.rollService(context.Background(), run, "web", time.Second); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := [][]string{{"compose", "up", "-d", "--remove-orphans", "--no-deps", "--", "web"}}
+	if got := dockerArgv(runner.calls); len(got) != 1 || !slices.Equal(got[0], want[0]) {
+		t.Errorf("docker calls = %v, want %v", got, want)
+	}
+}
+
+// Clearing a stopped leftover changes nothing that ran, so it must not turn a clean canary removal into a restore.
+func TestRollout_CanaryFailureAfterClearingAStoppedContainerRestoresNothing(t *testing.T) {
+	env := newFailedRolloutEnv(t, restoreBaseCompose, restoreBaseCompose, map[string]string{"web": "new-web", "db": "old-db"})
+	env.docker.containers["web"] = append(env.docker.containers["web"], stopped("old-web", "web", "exited"))
+	env.run.stack.Rollback = rollbackPolicy(config.RollbackNever)
+
+	err := env.rollout(t)
+
+	if got := failureStatus(err); got != events.StatusRolledBack {
+		t.Fatalf("status = %q, err = %v, want rolled_back", got, err)
+	}
+	assertRestoreUps(t, env.docker.restoreUps())
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "new-web", "db": "old-db"})
+}
+
+func TestRollService_CrashedCanaryIsRemovedAtOnce(t *testing.T) {
+	env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), map[string]string{"web": "old-web"})
+	list := env.docker.runner.outputFn
+	env.docker.runner.outputFn = func(call int, args []string) ([]byte, error) {
+		if canary := env.docker.containers["web"]; len(canary) == 2 {
+			canary[1].State, canary[1].Health, canary[1].ExitCode = "exited", "", 1
+		}
+		return list(call, args)
+	}
+
+	err := env.d.rollService(context.Background(), env.run, "web", time.Hour)
+
+	if !errors.Is(err, errCanaryUnhealthy) || !strings.Contains(err.Error(), "container canary-web exited with code 1") {
+		t.Fatalf("err = %v, want the crashed canary named", err)
+	}
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web"})
+}
+
+// --- one-off containers ------------------------------------------------------
+
+// oneOff renders the ps line of a `docker compose run web` container with the ID job.
+func oneOff(state string, exitCode int) string {
+	return fmt.Sprintf(`{"ID":"job","Name":"app-web-run-1","Service":"web","State":%q,"ExitCode":%d,"Labels":"com.docker.compose.project=app,com.docker.compose.oneoff=True,com.docker.compose.service=web"}`, state, exitCode)
+}
+
+// assertOneOffUntouched fails when a docker call names the one-off container.
+func assertOneOffUntouched(t *testing.T, env *failedRolloutEnv) {
+	t.Helper()
+	if dockerArgvMentions(env.docker.runner.calls, "job") {
+		t.Errorf("docker calls = %v, want the one-off container left alone", dockerArgv(env.docker.runner.calls))
+	}
+}
+
+func TestRollout_AOneOffContainerIsNoReplica(t *testing.T) {
+	for name, line := range map[string]string{
+		"running":              oneOff("running", 0),
+		"exited":               oneOff("exited", 0),
+		"labels as an object":  `{"ID":"job","Service":"web","State":"running","Labels":{"com.docker.compose.oneoff":"True"}}`,
+		"running and starting": `{"ID":"job","Service":"web","State":"running","Health":"starting","Labels":"com.docker.compose.oneoff=True"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), map[string]string{"web": "old-web"})
+			env.docker.unhealthy = nil
+			env.docker.oneOffs = []string{line}
+
+			if err := env.rollout(t); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "canary-web"})
+			if !dockerArgvMentions(env.docker.runner.calls, "web=2") {
+				t.Errorf("docker calls = %v, want the one-off container left out of the scale", dockerArgv(env.docker.runner.calls))
+			}
+			assertOneOffUntouched(t, env)
+		})
+	}
+}
+
+func TestRollService_OnlyAOneOffContainerMeansPlainUp(t *testing.T) {
+	env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), nil)
+	env.docker.unhealthy = nil
+	env.docker.oneOffs = []string{oneOff("running", 0)}
+
+	if err := env.d.rollService(context.Background(), env.run, "web", time.Hour); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := [][]string{{"compose", "up", "-d", "--remove-orphans", "--no-deps", "--", "web"}}
+	if got := dockerArgv(env.docker.runner.calls); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("docker calls = %v, want %v", got, want)
+	}
+}
+
+// startOneOffWithCanary lists the one-off container from the canary's start on.
+func startOneOffWithCanary(env *failedRolloutEnv, line string) {
+	apply := env.docker.runner.failFn
+	env.docker.runner.failFn = func(name string, args []string) error {
+		if slices.Contains(args, "--scale") {
+			env.docker.oneOffs = []string{line}
+		}
+		return apply(name, args)
+	}
+}
+
+func TestRollService_AOneOffThatFailsBesideTheCanaryDoesNotFailIt(t *testing.T) {
+	env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), map[string]string{"web": "old-web"})
+	env.docker.unhealthy = nil
+	startOneOffWithCanary(env, oneOff("exited", 1))
+	polls := 0
+	list := env.docker.runner.outputFn
+	env.docker.runner.outputFn = func(call int, args []string) ([]byte, error) {
+		if web := env.docker.containers["web"]; len(web) == 2 {
+			polls++
+			web[1].Health = "starting"
+			if polls > 1 {
+				web[1].Health = "healthy"
+			}
+		}
+		return list(call, args)
+	}
+
+	if err := env.d.rollService(context.Background(), env.run, "web", time.Hour); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "canary-web"})
+	assertOneOffUntouched(t, env)
+}
+
+func TestRollout_AOneOffContainerDoesNotCountAsAChange(t *testing.T) {
+	env := newFailedRolloutEnv(t, restoreBaseCompose, restoreBaseCompose, map[string]string{"web": "old-web", "db": "old-db"})
+	startOneOffWithCanary(env, oneOff("running", 0))
+
+	err := env.rollout(t)
+
+	if got := failureStatus(err); got != events.StatusRolledBack {
+		t.Fatalf("status = %q, err = %v, want rolled_back", got, err)
+	}
+	assertRestoreUps(t, env.docker.restoreUps())
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": "old-db"})
+	assertOneOffUntouched(t, env)
 }

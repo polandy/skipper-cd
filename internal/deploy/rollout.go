@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +21,12 @@ var errCanaryUnhealthy = errors.New("canary did not become healthy")
 
 // canaryCleanupTimeout bounds the canary removal that outlives a cancelled run.
 const canaryCleanupTimeout = 30 * time.Second
+
+// drainTimeout bounds the removal of an old container once its run is cancelled.
+const drainTimeout = 2 * time.Minute
+
+// containerStateCreated is the compose state of a container that never started.
+const containerStateCreated = "created"
 
 // defaultRolloutPollInterval is the canary poll pause.
 const defaultRolloutPollInterval = 2 * time.Second
@@ -34,6 +43,10 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	if err := config.ValidateRolloutServices(rc.Services, &cf.File); err != nil {
 		return fmt.Errorf("rollout: %w", err) // nothing touched yet → plain failed, no rollback
 	}
+	if reason := run.undeclaredServices(cf); reason != "" {
+		slog.Warn("rollout: skipper does not know every service of the stack, deploying it in place instead of rolling", "stack", run.stack.Name, "reason", reason)
+		return d.upInPlace(ctx, run, cf, state)
+	}
 
 	rolled := make(map[string]bool, len(rc.Services))
 	for _, s := range rc.Services {
@@ -49,14 +62,11 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	// Non-rolled services first, so a canary's dependencies are up.
 	nonRolled := cf.servicesExcept(rolled)
 	fail := func(switched []string, stage string, cause error) error {
-		f := rolloutFailure{before: before, after: d.snapshotAfterFailure(ctx, run), upped: slices.Concat(nonRolled, switched), uncertain: uncertain}
-		known := before != nil && f.after != nil
-		intact := f.after.unchangedSince(before) || !known && len(f.upped) == 0
-		if errors.Is(cause, errCanaryUnhealthy) && intact && !uncertain {
+		after := d.snapshotAfterFailure(ctx, run)
+		f := rolloutFailure{before: before.withoutCleared(after, rc.Services), after: after, upped: slices.Concat(nonRolled, switched), uncertain: uncertain}
+		if errors.Is(cause, errCanaryUnhealthy) && f.after.unchangedSince(f.before) && !uncertain {
 			// The old version never stopped serving and nothing else changed, so there is nothing to restore.
-			if known {
-				state.upUndone(run.stack.Name, ranBefore)
-			}
+			state.upUndone(run.stack.Name, ranBefore)
 			metrics.DeployRollbacks.WithLabelValues(run.stack.Name).Inc()
 			return fmt.Errorf("%s: %w (%w)%w", stage, cause, ErrRolledBack, errNewVersionMark)
 		}
@@ -87,6 +97,35 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	return fail(switched, fmt.Sprintf("rollout %q", service), err)
 }
 
+// undeclaredServices says why the stack may have services its compose file does not name, "" when it names them all.
+func (r stackRun) undeclaredServices(cf *composeFile) string {
+	if len(cf.Include) > 0 {
+		return "the compose file uses include:"
+	}
+	if r.projectDir != "" || len(r.extraComposeFiles) > 0 {
+		return "" // compose gets -f, so it loads no override
+	}
+	for _, path := range overridePaths(filepath.Dir(r.composePath)) {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		override, err := parseComposeFile(path)
+		if err != nil {
+			return fmt.Sprintf("%s cannot be read: %v", filepath.Base(path), err)
+		}
+		if len(override.Include) > 0 {
+			return filepath.Base(path) + " uses include:"
+		}
+		for _, service := range override.servicesExcept(nil) {
+			if _, declared := cf.Services[service]; !declared {
+				return fmt.Sprintf("%s adds the service %q", filepath.Base(path), service)
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
 // switchedNote names the services already cut over to the new version, "" for none.
 func switchedNote(switched []string) string {
 	if len(switched) == 0 {
@@ -110,21 +149,29 @@ func (d *Deployer) rollServices(ctx context.Context, run stackRun, services []st
 
 // rollService starts a canary, waits healthy, drains the old; an unhealthy canary is removed, one still starting at timeout is kept (errStillStarting).
 func (d *Deployer) rollService(ctx context.Context, run stackRun, service string, timeout time.Duration) error {
-	old, err := d.serviceContainers(ctx, run, service)
+	listed, err := d.serviceContainers(ctx, run, service)
 	if err != nil {
 		return fmt.Errorf("list containers for %q: %w", service, err)
 	}
+	old, stopped := splitStopped(listed)
 	oldIDs := containerIDSet(old)
 
 	if len(oldIDs) == 0 {
 		// Nothing is serving yet — a plain up has no gap to avoid.
 		slog.Info("rollout: first deploy of service, plain up", "stack", run.stack.Name, "service", service)
-		return d.runDockerCompose(ctx, run, "up", "-d", "--no-deps", "--", service)
+		return d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans", "--no-deps", "--", service)
+	}
+
+	// Compose would start a stopped container, an old version included, before it creates the canary.
+	for id := range containerIDSet(stopped) {
+		if err := d.runner.Run(ctx, "", nil, "docker", "rm", "--", id); err != nil {
+			return fmt.Errorf("remove stopped container %s of %q: %w", id, service, withFailureCause(err))
+		}
 	}
 
 	slog.Info("rollout: starting canary alongside running version", "stack", run.stack.Name, "service", service, "replicas", len(oldIDs))
 	scale := fmt.Sprintf("%s=%d", service, len(oldIDs)+1)
-	if err := d.runDockerCompose(ctx, run, "up", "-d", "--no-deps", "--no-recreate", "--scale", scale, "--", service); err != nil {
+	if err := d.runDockerCompose(ctx, run, "up", "-d", "--remove-orphans", "--no-deps", "--no-recreate", "--scale", scale, "--", service); err != nil {
 		d.cleanupCanary(ctx, run, service, oldIDs)
 		return fmt.Errorf("start canary for %q: %w", service, err)
 	}
@@ -152,8 +199,36 @@ func (d *Deployer) rollService(ctx context.Context, run stackRun, service string
 	}
 
 	slog.Info("rollout: draining old version", "stack", run.stack.Name, "service", service)
-	d.removeContainers(ctx, run, keysOf(oldIDs))
+	drainCtx, cancel := drainContext(ctx)
+	defer cancel()
+	d.removeContainers(drainCtx, run, keysOf(oldIDs))
 	return nil
+}
+
+// drainContext outlives a cancelled run by drainTimeout; while the run lives it has no limit, so a long stop grace period holds.
+func drainContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	drainCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-drainCtx.Done():
+		case <-time.After(drainTimeout):
+			cancel()
+		}
+	})
+	return drainCtx, func() { stop(); cancel() }
+}
+
+// splitStopped separates the containers that serve from those compose would have to start.
+func splitStopped(cs []containerLine) (live, stopped []containerLine) {
+	for _, c := range cs {
+		switch strings.ToLower(c.State) {
+		case containerStateCreated, containerStateExited, containerStateDead:
+			stopped = append(stopped, c)
+		default:
+			live = append(live, c)
+		}
+	}
+	return live, stopped
 }
 
 // waitCanaryHealthy polls until a container not in oldIDs is healthy, returning the canary IDs it saw for cleanup (ADR-0072).
@@ -224,16 +299,16 @@ func (d *Deployer) cleanupCanary(ctx context.Context, run stackRun, service stri
 	d.removeContainers(ctx, run, newContainerIDs(current, oldIDs))
 }
 
-// serviceContainers reads one service's containers via `docker compose ps --format json`.
+// serviceContainers reads one service's containers, stopped ones included and one-off ones left out.
 func (d *Deployer) serviceContainers(ctx context.Context, run stackRun, service string) ([]containerLine, error) {
-	lines, err := composeJSONRead[containerLine](ctx, d, run, "ps", "--format", "json", "--", service)
+	lines, err := composeJSONRead[containerLine](ctx, d, run, "ps", "--format", "json", "--all", "--", service)
 	if err != nil {
 		return nil, fmt.Errorf("read compose ps for service %s: %w", service, err)
 	}
 	// Defensive: compose already filters by the service arg.
 	out2 := make([]containerLine, 0, len(lines))
 	for _, l := range lines {
-		if l.Service == "" || l.Service == service {
+		if (l.Service == "" || l.Service == service) && !l.isOneOff() {
 			out2 = append(out2, l)
 		}
 	}
