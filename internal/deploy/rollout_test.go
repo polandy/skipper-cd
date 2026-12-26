@@ -703,7 +703,7 @@ func TestWaitCanaryHealthy_EveryFailureCauseStillClassifiesAsUnhealthy(t *testin
 			outputs: func(int, []string) ([]byte, error) {
 				return psArray(cl("old1", "web", "healthy")), nil
 			},
-			wantMsg: "no canary container appeared",
+			wantMsg: "no canary appeared",
 		},
 		{
 			name: "docker cannot be reached while polling",
@@ -1278,4 +1278,156 @@ func TestRollout_AOneOffContainerDoesNotCountAsAChange(t *testing.T) {
 	assertRestoreUps(t, env.docker.restoreUps())
 	assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": "old-db"})
 	assertOneOffUntouched(t, env)
+}
+
+func TestRollout_ALabelValueCannotMakeAReplicaAOneOff(t *testing.T) {
+	env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), nil)
+	env.docker.unhealthy = nil
+	env.docker.oneOffs = []string{`{"ID":"job","Service":"web","State":"running","Health":"healthy","Labels":"note=a,com.docker.compose.oneoff=True,com.docker.compose.oneoff=False"}`}
+
+	if err := env.rollout(t); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if !dockerArgvMentions(env.docker.runner.calls, "web=2") || !dockerArgvContains(env.docker.runner.calls, "rm", "--", "job") {
+		t.Errorf("docker calls = %v, want the replica cut over", dockerArgv(env.docker.runner.calls))
+	}
+}
+
+// --- the rolled services of a stack deployed in place -------------------------
+
+// inPlaceCase is a change that makes the stack deploy in place, in a stack without a gate.
+type inPlaceCase struct {
+	name     string
+	override bool // an override adds a service, else the compose file gets an include:
+	gateOff  func(*config.Stack)
+}
+
+func inPlaceCases() []inPlaceCase {
+	disabled := false
+	off := func(s *config.Stack) { s.DeployHealthCheck = &config.HealthCheck{Enabled: &disabled} }
+	onDemand := func(s *config.Stack) { s.OnDemandContainers = []string{"job"} }
+	return []inPlaceCase{
+		{name: "include, gate off", gateOff: off},
+		{name: "include, on-demand", gateOff: onDemand},
+		{name: "override, gate off", override: true, gateOff: off},
+		{name: "override, on-demand", override: true, gateOff: onDemand},
+	}
+}
+
+// newInPlaceEnv is a stack whose whole-stack up replaces old-web by the given container.
+func newInPlaceEnv(t *testing.T, tc inPlaceCase, web ...containerLine) *failedRolloutEnv {
+	t.Helper()
+	next := composeWithWeb()
+	if !tc.override {
+		next = "include:\n  - db.yml\n" + next
+	}
+	env := newFailedRolloutEnv(t, composeWithWeb(), next, map[string]string{"web": "old-web"})
+	dir := filepath.Dir(env.run.composePath)
+	if tc.override {
+		writeFile(t, filepath.Join(dir, "compose.override.yml"), "services:\n  db:\n    image: postgres:16\n")
+	} else {
+		writeFile(t, filepath.Join(dir, "db.yml"), "services:\n  db:\n    image: postgres:16\n")
+	}
+	tc.gateOff(&env.run.stack)
+	env.docker.recreates = map[string]bool{"web": true}
+	env.docker.failUp = func(args []string) error {
+		if isDeployUp(args) {
+			env.docker.containers["web"] = web
+		}
+		return nil
+	}
+	return env
+}
+
+func (env *failedRolloutEnv) deploy() error {
+	baseDir := filepath.Dir(filepath.Dir(env.run.composePath))
+	return env.d.deployStackIfChanged(context.Background(), env.run.stack, baseDir, "", nil, env.state)
+}
+
+func TestDeployStack_InPlaceRolloutRollsBackAnUnhealthyServiceWithoutAGate(t *testing.T) {
+	for _, tc := range inPlaceCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInPlaceEnv(t, tc, cl("new-web", "web", "unhealthy"))
+
+			err := env.deploy()
+
+			if got := failureStatus(err); err == nil || got != events.StatusRolledBack {
+				t.Fatalf("status = %q, err = %v, want rolled_back", got, err)
+			}
+			if !strings.Contains(err.Error(), "container new-web is unhealthy") {
+				t.Errorf("err = %v, want it to name the unhealthy container", err)
+			}
+			if _, held := env.state.heldFor("app"); !held {
+				t.Error("the failed change must be held")
+			}
+			if got := env.state.hashesFor("app"); len(got) != 0 {
+				t.Errorf("recorded hashes = %v, want none", got)
+			}
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "restored-web"})
+		})
+	}
+}
+
+func TestDeployStack_InPlaceRolloutSucceedsOnceTheServiceIsHealthy(t *testing.T) {
+	for _, tc := range inPlaceCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInPlaceEnv(t, tc, cl("new-web", "web", "healthy"))
+
+			if err := env.deploy(); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "new-web"})
+			assertRestoreUps(t, env.docker.restoreUps())
+			if got := env.state.hashesFor("app"); len(got) == 0 {
+				t.Error("the applied change must be recorded")
+			}
+		})
+	}
+}
+
+func TestDeployStack_InPlaceRolloutNeedsEveryContainerHealthy(t *testing.T) {
+	for name, tc := range map[string]struct {
+		web  []containerLine
+		want string
+	}{
+		"no container":           {want: "no container appeared"},
+		"finished with code 0":   {web: []containerLine{stopped("new-web", "web", "exited")}, want: "did not become healthy"},
+		"one of two unhealthy":   {web: []containerLine{cl("web-1", "web", "healthy"), cl("web-2", "web", "unhealthy")}, want: "container web-2 is unhealthy"},
+		"one of two not healthy": {web: []containerLine{cl("web-1", "web", "healthy"), stopped("web-2", "web", "exited")}, want: "did not become healthy"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newInPlaceEnv(t, inPlaceCases()[0], tc.web...)
+
+			err := env.deploy()
+
+			if !errors.Is(err, ErrRolledBack) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want a rollback with %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeployStack_InPlaceRolloutHoldsAServiceStillStarting(t *testing.T) {
+	env := newInPlaceEnv(t, inPlaceCases()[0], cl("new-web", "web", "starting"))
+	env.d.rolloutTimeoutOverride = 0
+	env.d.now = steppingClock(10 * time.Second)
+	env.run.stack.Rollout.HealthTimeoutSeconds = 30
+
+	err := env.deploy()
+
+	if err == nil || !errors.Is(err, errStillStarting) || errors.Is(err, ErrRolledBack) {
+		t.Fatalf("err = %v, want a still-starting failure without a rollback", err)
+	}
+	for _, want := range []string{`"web" still starting after 30s`, "not rolled back", "rollout.health_timeout_seconds: 30 is below"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want it to contain %q", err, want)
+		}
+	}
+	if _, held := env.state.heldFor("app"); !held {
+		t.Error("the undecided change must be held")
+	}
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "new-web"})
+	assertRestoreUps(t, env.docker.restoreUps())
 }
