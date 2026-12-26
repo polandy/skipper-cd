@@ -614,6 +614,80 @@ test.describe('UC35: resume while only the roster names the change', () => {
   });
 });
 
+// Keeps the `queue` and `stacks` states from the page until it calls releaseStates.
+async function holdWaitingStates(page: Page) {
+  await page.addInitScript(() => {
+    const held: (() => void)[] = [];
+    let open = false;
+    const add = EventSource.prototype.addEventListener;
+    EventSource.prototype.addEventListener = function (this: EventSource, type: string, listener: EventListener) {
+      if (type !== 'queue' && type !== 'stacks') return add.call(this, type, listener);
+      add.call(this, type, (e: Event) => {
+        const run = () => listener.call(this, e);
+        if (open) run();
+        else held.push(run);
+      });
+    };
+    Object.assign(window, {
+      releaseStates: () => {
+        open = true;
+        held.splice(0).forEach((run) => run());
+      },
+    });
+  });
+}
+
+const releaseStates = (page: Page) => page.evaluate(() => (window as unknown as { releaseStates(): void }).releaseStates());
+
+// UC36 — a Resume pressed before `queue` arrived waits for it.
+test.describe('UC36: resume before the queue has loaded', () => {
+  const presses = [
+    {
+      name: 'the banner',
+      title: 'Resume all deploys?',
+      press: (page: Page) => resumeButton(page).click(),
+    },
+    {
+      name: 'the switch',
+      title: 'Resume web?',
+      press: async (page: Page) => {
+        await openAutosync(page);
+        await page.locator('[data-testid="stack-switch"][data-stack="web"]').click();
+      },
+    },
+  ];
+  for (const { name, title, press } of presses) {
+    test(`${name} sends nothing and asks once the queue is there`, async ({ page, skipper }) => {
+      const posts = autosyncPosts(page);
+      expect(await skipper.postAutosync('', false)).toBe(200);
+      skipper.setStackImage('web', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      await holdWaitingStates(page);
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(banner(page)).toBeVisible();
+
+      await press(page);
+      await releaseStates(page);
+      await expect(confirmDialog(page).locator('h2')).toHaveText(title);
+      expect(posts).toEqual([]);
+    });
+  }
+
+  test('a resume with nothing waiting is sent once the queue is there', async ({ page, skipper }) => {
+    const posts = autosyncPosts(page);
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    await holdWaitingStates(page);
+    await page.goto(`${skipper.baseURL}/`);
+
+    await resumeButton(page).click();
+    expect(posts).toEqual([]);
+    await releaseStates(page);
+    await expect(banner(page)).toBeHidden();
+    await expect(confirmDialog(page)).toBeHidden();
+    expect(posts).toEqual([{ scope: 'global', stack: '', enabled: true }]);
+  });
+});
+
 // UC22 — the banner wraps on narrow screens instead of widening the page, on every view.
 test.describe('UC22: the banner fits narrow screens', () => {
   for (const viewport of [
