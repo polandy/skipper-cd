@@ -349,7 +349,8 @@ test.describe('Maske BC: the detail panel on a phone', () => {
       document.documentElement.style.setProperty('--safe-top', '59px');
       document.documentElement.style.setProperty('--safe-bottom', '34px');
     });
-    const top = (sel: string) => page.locator(sel).evaluate((e) => e.getBoundingClientRect().top);
+    // Found and measured in one page task: a refresh replaces the panel head, and a detached node reads 0.
+    const top = (sel: string) => page.evaluate((s) => document.querySelector(s)!.getBoundingClientRect().top, sel);
     expect(await top('[data-testid="view-toggle"]')).toBeGreaterThanOrEqual(59);
 
     await rosterRow(page, 'api').click();

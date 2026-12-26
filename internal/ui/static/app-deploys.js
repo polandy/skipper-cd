@@ -32,6 +32,10 @@ App.deploys = (function () {
   // Deploy list starts as a skeleton (T4.17); flips once rows arrive or a snapshot confirms none.
   let initialStateSettled = false;
 
+  let mode = activityMode(store.get('activityMode'));
+  // id -> deploy event, what this host's pushes are built from.
+  const pushStore = new Map();
+
   function showTable() {
     if (!hasRows) {
       hasRows = true;
@@ -224,6 +228,7 @@ App.deploys = (function () {
   }
 
   function handleEventRow(evt, isHistory) {
+    if (!seenEventIds.has(evt.id)) storePushEvent(pushStore, evt);
     // Skipped is live-only noise; held repeats the failure row every tick, the roster carries the hold (ADR-0062).
     if (evt.status === STATUS.SKIPPED || evt.status === STATUS.HELD) return;
 
@@ -301,6 +306,7 @@ App.deploys = (function () {
 
   // Brings every success badge in line with the health snapshot; only the newest of a stack can be marked.
   function refreshBadgeHealth() {
+    schedulePushes();
     const rows = Array.from(tbody.querySelectorAll(':scope > [data-testid="deploy-row"]'));
     const newest = newestTerminalDeploys(
       rows.map(function (row) {
@@ -456,6 +462,7 @@ App.deploys = (function () {
       if (!ts) return;
       setTimeCell(cell, ts);
     });
+    schedulePushes();
   }
 
   function renderTimeExample() {
@@ -483,9 +490,12 @@ App.deploys = (function () {
     reset: () => chooseAnswerChip('all'),
   });
 
-  function renderAnswerChips() {
+  function rowChipCounts() {
     const rows = Array.from(tbody.querySelectorAll('.event-row[data-status]'));
-    const counts = statusChipCounts(rows.map((row) => row.dataset.status));
+    return statusChipCounts(rows.map((row) => row.dataset.status));
+  }
+
+  function renderAnswerChips(counts) {
     answerFilter.render(answerChipsHTML(counts, answerChip), answerChip);
   }
 
@@ -494,9 +504,18 @@ App.deploys = (function () {
     applyDeployFilter();
   }
 
+  function filterQuery() {
+    return (deployFilter.value || '').trim().toLowerCase();
+  }
+
   function applyDeployFilter() {
-    const q = (deployFilter.value || '').trim().toLowerCase();
+    const q = filterQuery();
     deployFilterWrap.classList.toggle('has-value', q.length > 0);
+    if (mode === ACTIVITY_MODE.pushes) renderPushes();
+    else filterRows(q);
+  }
+
+  function filterRows(q) {
     let total = 0,
       shown = 0,
       visible = false;
@@ -523,16 +542,18 @@ App.deploys = (function () {
         ? emptyStateHTML('deploysNoMatch')
         : emptyHTML('filtered', filterEmptyText(deployFilter.value.trim()), '', 'Clear filters');
     }
-    renderAnswerChips();
+    renderAnswerChips(rowChipCounts());
     detail.relayout(); // a side panel follows its row out of view
     scheduleRefold();
   }
 
   function refilterDeploys() {
-    if (deployFilterWrap.classList.contains('has-value') || answerChip !== 'all') {
+    if (mode === ACTIVITY_MODE.pushes) {
+      schedulePushes();
+    } else if (deployFilterWrap.classList.contains('has-value') || answerChip !== 'all') {
       applyDeployFilter();
     } else {
-      renderAnswerChips();
+      renderAnswerChips(rowChipCounts());
       scheduleRefold();
     }
     App.chrome.refreshFind(); // an open dialog lists what the event brought
@@ -542,6 +563,216 @@ App.deploys = (function () {
     deployFilter.value = '';
     answerChip = 'all'; // Esc/clear drops the chip with the query
     applyDeployFilter();
+  }
+
+  const pushList = document.getElementById('push-list');
+  const pushLimit = document.getElementById('push-limit');
+  const pushEmpty = document.getElementById('push-empty');
+  const modeSelect = document.getElementById('activity-mode');
+  const pushNodeHTML = new WeakMap();
+  let shownPushes = new Map(); // data-push -> entry
+
+  // The events of every host in view; a peer's queue is not known here.
+  function pushFeeds() {
+    const own = {
+      host: S.selfHost,
+      events: Array.from(pushStore.values()),
+      waiting: S.queueKnown ? S.queueByStack : null,
+    };
+    const peers = (S.peersSnap && S.peersSnap.peers) || [];
+    if (!peers.length) return [own];
+    const selected = App.hosts.selectedHosts();
+    const inView = peers.filter((p) => selected.some((h) => !h.self && h.name === p.name));
+    const feeds = inView.map((p) => ({
+      host: p.name,
+      events: (p.deploys || []).map((rec, i) => pushEventFromRecord(rec, -1 - i)),
+      waiting: null,
+    }));
+    return selected.some((h) => h.self) ? [own].concat(feeds) : feeds;
+  }
+
+  function answeredPushes() {
+    const all = pushFeeds().flatMap(function (feed) {
+      const health = healthMapFor(feed.host);
+      const newest = newestDeploys(feed.events);
+      return pushesFrom(feed.events, feed.host, feed.waiting).map((entry) => ({
+        entry: entry,
+        answer: pushAnswer(entry, health, newest),
+      }));
+    });
+    return all.sort((a, b) => Date.parse(b.entry.at) - Date.parse(a.entry.at));
+  }
+
+  let pushesQueued = false;
+  function schedulePushes() {
+    if (pushesQueued) return;
+    pushesQueued = true;
+    queueMicrotask(function () {
+      pushesQueued = false;
+      renderPushes();
+    });
+  }
+
+  function renderPushes() {
+    if (mode !== ACTIVITY_MODE.pushes || App.chrome.activeView() !== 'deploys') return;
+    const all = answeredPushes();
+    const q = filterQuery();
+    const shown = all.filter(
+      (p) => answerChips(p.answer).includes(answerChip) && pushMatchesQuery(p.entry, q),
+    );
+    const narrowing = q.length > 0 || answerChip !== 'all';
+    deployFilterCount.textContent = narrowing ? shown.length + '/' + all.length : '';
+    renderAnswerChips(answerChipCounts(all.map((p) => p.answer)));
+    pushLimit.hidden = shown.length === 0;
+    pushEmpty.hidden = shown.length > 0;
+    const filtered = answerChip !== 'all' || (narrowing && all.length > 0);
+    // With no row at all the page placeholder says it.
+    const empty =
+      shown.length || !hasRows ? '' : emptyStateHTML(filtered ? 'deploysNoMatch' : 'pushesNone');
+    if (pushEmpty.innerHTML !== empty) pushEmpty.innerHTML = empty;
+    patchPushList(shown);
+  }
+
+  function pushParts(shown) {
+    const peers = (S.peersSnap && S.peersSnap.peers) || [];
+    const colors = peers.length
+      ? assignHostColors(buildHostList(S.peersSnap, S.selfHost).map((h) => h.name))
+      : {};
+    const opts = {
+      multiHost: peers.length > 0,
+      hostSlot: (host) => colors[host],
+      absolute: S.absoluteTime,
+    };
+    const nowMs = Date.now();
+    const parts = [];
+    let day = '';
+    shown.forEach(function (p) {
+      const at = p.entry.at;
+      if (deployDayKey(at) !== day) {
+        day = deployDayKey(at);
+        const label = escapeHtml(deployDayLabel(at, nowMs));
+        parts.push({
+          key: 'day ' + day,
+          html: `<div class="day-sep" data-testid="deploy-day">${label}</div>`,
+        });
+      }
+      parts.push({
+        key: p.entry.id,
+        kind: p.entry.kind,
+        html: pushEntryHTML(p.entry, p.answer, opts),
+      });
+    });
+    return parts;
+  }
+
+  // A push that changed nothing has no rows to lead to, so it is no button.
+  function pushNode(part) {
+    const template = document.createElement('template');
+    template.innerHTML = part.html;
+    let node = template.content.firstElementChild;
+    if (part.kind === PUSH_KIND.nothing) {
+      const plain = document.createElement('div');
+      Array.from(node.attributes).forEach(function (a) {
+        if (a.name !== 'type') plain.setAttribute(a.name, a.value);
+      });
+      plain.append(...node.childNodes);
+      node = plain;
+    }
+    node.dataset.key = part.key;
+    pushNodeHTML.set(node, part.html);
+    return node;
+  }
+
+  // An unchanged node stays in place, so a press on it is not lost; focus follows its entry.
+  function patchPushList(shown) {
+    const held = pushList.contains(document.activeElement)
+      ? document.activeElement.dataset.push
+      : null;
+    const old = new Map(Array.from(pushList.children, (n) => [n.dataset.key, n]));
+    const nodes = pushParts(shown).map(function (part) {
+      const node = old.get(part.key);
+      return node && pushNodeHTML.get(node) === part.html ? node : pushNode(part);
+    });
+    const kept = new Set(nodes);
+    old.forEach(function (node) {
+      if (!kept.has(node)) node.remove();
+    });
+    nodes.forEach(function (node, i) {
+      if (pushList.children[i] !== node) pushList.insertBefore(node, pushList.children[i] || null);
+    });
+    shownPushes = new Map(shown.map((p) => [p.entry.id, p.entry]));
+    if (held === null || pushList.contains(document.activeElement)) return;
+    const again = nodes.find((n) => n.dataset.push === held);
+    if (again) again.focus({ preventScroll: true });
+    else answerFilter.focusChosen({ preventScroll: true });
+  }
+
+  function renderEmptyPlaceholder() {
+    const words =
+      mode === ACTIVITY_MODE.pushes ? EMPTY_STATES.pushesNone : EMPTY_STATES.deploysNone;
+    emptyState.querySelector('.empty-main').textContent = words.text;
+    emptyState.querySelector('.empty-sub').textContent = words.sub;
+  }
+
+  function showMode(next) {
+    mode = next;
+    modeSelect.value = mode;
+    table.dataset.mode = mode;
+    renderEmptyPlaceholder();
+  }
+
+  function setMode(next) {
+    if (next === ACTIVITY_MODE.pushes) detail.dismiss(VIEW); // its row is about to be hidden
+    showMode(next);
+    store.set('activityMode', mode);
+    const counts =
+      mode === ACTIVITY_MODE.pushes
+        ? answerChipCounts(answeredPushes().map((p) => p.answer))
+        : rowChipCounts();
+    answerChip = keptAnswerChip(answerChip, counts);
+    applyDeployFilter();
+  }
+
+  // The list of rows with nothing hiding one: where a push tap and a Now jump land.
+  function showSingleDeploys() {
+    deployFilter.value = '';
+    answerChip = 'all';
+    setMode(ACTIVITY_MODE.deploys);
+  }
+
+  function rowOfEvent(id, host) {
+    const scope =
+      host === S.selfHost ? ':not(.peer-row)' : `.peer-row[data-host="${CSS.escape(host)}"]`;
+    return tbody.querySelector(`.event-row${scope}[data-event-id="${id}"]`);
+  }
+
+  function showRowOfPush(entry) {
+    showSingleDeploys();
+    refoldDeploys();
+    const row = rowOfEvent(entry.items[0].id, entry.host);
+    if (!row) return;
+    if (row.classList.contains('fold-hidden')) {
+      let line = row;
+      while (!line.classList.contains('fold-row')) line = line.previousElementSibling;
+      expandedFolds.add(line.dataset.foldKey);
+      refoldDeploys();
+    }
+    row.querySelector('.row-toggle').focus({ preventScroll: true });
+    App.chrome.flashRow(row);
+  }
+
+  function openPush(entry) {
+    const stack = entry.items[0].stack;
+    const own = entry.host === S.selfHost;
+    if (entry.kind === PUSH_KIND.push) {
+      showRowOfPush(entry);
+    } else if (entry.kind === PUSH_KIND.heal) {
+      App.roster.openStack({ stack: stack, host: own ? '' : entry.host, tab: '' });
+    } else if (own && S.orphansSnap.some((o) => o.project === stack)) {
+      App.roster.revealOrphans();
+    } else {
+      App.chrome.switchView('stacks');
+    }
   }
 
   // The rendered deploys of this host and its peers, as Find reads them.
@@ -561,8 +792,8 @@ App.deploys = (function () {
 
   // Find's landing: the short commit in the field, nothing else hiding the chosen row.
   function showCommit(hit) {
+    showSingleDeploys();
     deployFilter.value = hit.commit.slice(0, 7);
-    answerChip = 'all';
     applyDeployFilter();
     if (hit.row.classList.contains('host-hidden')) App.hosts.showAllHosts();
   }
@@ -587,6 +818,7 @@ App.deploys = (function () {
     const gone = Object.keys(queuedRows).filter((stack) => !S.queueByStack[stack]);
     gone.forEach(removeQueuedRow);
     refreshPendingCauses();
+    schedulePushes();
     if (gone.length) refilterDeploys(); // the chip counts lose the drained rows
   }
   function init() {
@@ -617,6 +849,15 @@ App.deploys = (function () {
     // Deploys arrive and age while the page is open.
     document.getElementById('more-btn').addEventListener('click', renderTimeExample);
 
+    showMode(mode);
+    modeSelect.addEventListener('change', function () {
+      setMode(activityMode(modeSelect.value));
+    });
+    pushList.addEventListener('click', function (e) {
+      const node = e.target.closest('button[data-push]');
+      if (node) openPush(shownPushes.get(node.dataset.push));
+    });
+
     applyTimeMode();
 
     deployFilter.addEventListener('input', applyDeployFilter);
@@ -629,10 +870,12 @@ App.deploys = (function () {
       else deployFilter.blur();
     });
 
-    deployFilterEmpty.addEventListener('click', function (e) {
-      if (!e.target.closest('[data-empty-action]')) return;
-      clearDeployFilter();
-      deployFilter.focus();
+    [deployFilterEmpty, pushEmpty].forEach(function (slot) {
+      slot.addEventListener('click', function (e) {
+        if (!e.target.closest('[data-empty-action]')) return;
+        clearDeployFilter();
+        deployFilter.focus();
+      });
     });
 
     deployFilterClear.addEventListener('click', function () {
@@ -891,9 +1134,10 @@ App.deploys = (function () {
     refreshBadgeHealth,
     refilterDeploys,
     scheduleRefold,
-    clearDeployFilter,
     loadedDeploys,
     showCommit,
+    showSingleDeploys,
+    schedulePushes,
     init,
   };
 })();

@@ -151,6 +151,7 @@ App.stream = (function () {
         break;
       case 'queue':
         S.queueSnap = d;
+        S.queueKnown = true;
         S.queueByStack = {};
         (S.queueSnap.pending || []).forEach(function (it) {
           S.queueByStack[it.stack] = it;

@@ -602,6 +602,7 @@ App.chrome = (function () {
       App.logs.renderLogWindow();
     }
     if (activeView === 'stacks') App.roster.renderRoster();
+    if (activeView === 'deploys') App.deploys.schedulePushes();
     if (activeView === 'now') App.now.render();
     if (activeView === 'updates') App.updates.render();
     App.roster.syncDeepLink(); // the hash names a Stacks selection only while Stacks is up
@@ -662,7 +663,7 @@ App.chrome = (function () {
   function jumpToStack(targetView, stack, host) {
     switchView(targetView);
     if (targetView === 'stacks') App.roster.clearRosterFilter();
-    else App.deploys.clearDeployFilter();
+    else App.deploys.showSingleDeploys();
     const esc = function (s) {
       return window.CSS && CSS.escape ? CSS.escape(s) : s;
     };
@@ -817,6 +818,7 @@ App.chrome = (function () {
           });
       }
       App.roster.tickPeerRows();
+      App.deploys.schedulePushes();
       App.now.render();
       App.updates.render();
       App.detail.tick();

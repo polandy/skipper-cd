@@ -614,6 +614,11 @@ function pauseBannerText(snap, host) {
 const EMPTY_STATES = Object.freeze({
   deploysNone: { kind: 'none', text: 'No deploys yet.', sub: 'Deploys land here as you push.' },
   deploysNoMatch: { kind: 'filtered', text: 'Nothing in this filter', action: 'Show all' },
+  pushesNone: {
+    kind: 'none',
+    text: 'No push yet',
+    sub: 'Every push to the deploy repo appears here with one answer: is it live?',
+  },
   stacksNone: {
     kind: 'none',
     text: 'The list is empty',
@@ -3919,8 +3924,9 @@ function continues(prev, e) {
 }
 
 // ADR-0033's record in the shape pushesFrom reads: the commit has another name, the files are only a count.
-function pushEventFromRecord(rec) {
-  return Object.assign({}, rec, { commit: rec.commit_sha || '', changed_files: [] });
+function pushEventFromRecord(rec, fallbackId) {
+  const own = { id: rec.id || fallbackId, commit: rec.commit_sha || '', changed_files: [] };
+  return Object.assign({}, rec, own);
 }
 
 // stack -> id of its newest deploy outcome; heals, removals and waiting do not count.
@@ -4009,6 +4015,52 @@ function statusChipCounts(statuses) {
     });
   });
   return counts;
+}
+
+// Entries per chip id, from the entries' answers.
+function answerChipCounts(answers) {
+  const counts = Object.fromEntries(PUSH_CHIPS.map((c) => [c[0], 0]));
+  answers.forEach(function (answer) {
+    answerChips(answer).forEach(function (chip) {
+      counts[chip]++;
+    });
+  });
+  return counts;
+}
+
+// The chosen chip after a mode switch: kept while it counts something there.
+function keptAnswerChip(chip, counts) {
+  return counts[chip] ? chip : 'all';
+}
+
+const ACTIVITY_MODE = Object.freeze({ pushes: 'pushes', deploys: 'deploys' });
+
+function activityMode(stored) {
+  return stored === ACTIVITY_MODE.deploys ? ACTIVITY_MODE.deploys : ACTIVITY_MODE.pushes;
+}
+
+// How many deploy events the pushes list is built from.
+const PUSH_STORE_LIMIT = 500;
+
+// store maps id -> event in arrival order; see UI_SPEC "Activity: pushes".
+function storePushEvent(store, evt) {
+  if (evt.status === STATUS.HELD) return;
+  if (evt.supersedes_id) store.delete(evt.supersedes_id);
+  if (evt.status === STATUS.SKIPPED) {
+    const known = Array.from(store.values()).some(
+      (e) => e.status === STATUS.SKIPPED && e.head === evt.head,
+    );
+    if (!evt.head || known) return;
+  }
+  store.set(evt.id, evt);
+  if (store.size > PUSH_STORE_LIMIT) store.delete(store.keys().next().value);
+}
+
+function pushMatchesQuery(entry, q) {
+  return (
+    entry.items.some((i) => deployMatchesQuery(i.stack, i.commit, q)) ||
+    deployMatchesQuery('', entry.head, q)
+  );
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -4207,6 +4259,13 @@ if (typeof module !== 'undefined' && module.exports) {
     answerChips,
     statusChips,
     statusChipCounts,
+    answerChipCounts,
+    keptAnswerChip,
+    ACTIVITY_MODE,
+    activityMode,
+    PUSH_STORE_LIMIT,
+    storePushEvent,
+    pushMatchesQuery,
     autosyncRowState,
     appearanceRow,
     exactTimesState,

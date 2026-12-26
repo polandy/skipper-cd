@@ -214,6 +214,13 @@
 
 <main>
 <h1 class="sr-only" id="view-title" data-testid="view-title">Activity</h1>
+  <label class="roster-sort" id="activity-mode-wrap">
+    <span>Show</span>
+    <select id="activity-mode" data-testid="activity-mode">
+      <option value="pushes">Pushes</option>
+      <option value="deploys">Single deploys</option>
+    </select>
+  </label>
   <section id="now-view" data-testid="now-view"></section>
   <section id="updates-view" data-testid="updates-view"></section>
 
@@ -252,6 +259,12 @@
     <div class="notice" data-tone="warn" id="host-stale-banner" data-testid="host-stale-banner" hidden>
       <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
       <span class="notice-text" id="host-stale-text"></span>
+    </div>
+    <div id="push-view">
+      <p class="push-note">One entry per push, newest first.</p>
+      <div class="event-list sheet-body" id="push-list" data-testid="push-list"></div>
+      <p class="push-note" id="push-limit" hidden>skipper keeps a limited number of recent deploys here. Older outcomes are in each stack’s History.</p>
+      <div class="empty-slot" id="push-empty" data-testid="push-empty" hidden></div>
     </div>
     <div class="detail-layout">
     <div class="detail-list">

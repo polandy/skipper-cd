@@ -847,8 +847,8 @@ The first row that holds wins:
 | Deployed, not healthy | bad | Problems | a stack's newest deploy is this one and the stack is unhealthy now |
 | Live | ok | Live | otherwise |
 
-**Filter chips** (the deploy rows of Activity filter by status with the same
-chips, `UI_SPEC.md`, "Answer filter"), one choice, with counts: `All` · `Problems` · `Waiting` ·
+**Filter chips** (the push entries of Activity filter by answer, its single
+deploy rows by status with the same chips, `UI_SPEC.md`, "Answer filter"), one choice, with counts: `All` · `Problems` · `Waiting` ·
 `Live` · `Self-heal` · `Removed` · `Nothing to deploy`. A chip with no entry is
 hidden unless it is `All` or the active one. A screen reader hears the count as
 "`<label>`, `<n>` entries".
@@ -858,7 +858,7 @@ changes.
 
 - First line: the answer as a badge (with several hosts, the host tag beside it)
   at the left, the time at the right.
-- Second line, cut with `…` when too long: up to three stack names, then `+<n>`,
+- Second line, wrapped, never cut: up to three stack names, then `+<n>`,
   and the 7 character head when known. A self-heal reads "skipper healed
   `<stack>`" or "skipper gave up healing `<stack>`", a removal "`<stack>` left Git".
 - Then the version changes as change chips: at most two, then `+<n>`.
