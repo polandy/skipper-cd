@@ -2354,15 +2354,19 @@ function needsLineHTML(view, key, { service, target, rowless }) {
   );
 }
 
+// The run button; ask: {busy, noModel} is what the last press left.
+function needsRunHTML(run, label, ask) {
+  if (!run) return '';
+  if (ask.noModel) return '<span class="needs-nomodel">No model is set up.</span>';
+  const busy = ask.busy ? ' aria-disabled="true"' : '';
+  return btnHTML(label, { attrs: ` data-needs-run="${escapeAttr(run)}"${busy}` });
+}
+
 // Every state renders the same elements, so nothing moves when it changes.
-function needsPartHTML(view, key) {
+function needsPartHTML(view, key, ask = {}) {
   if (!view) return '';
   const open = needsOpenHTML(view, key);
-  const run = view.action.run
-    ? btnHTML(NEEDS_RUN_LABELS[view.action.run], {
-        attrs: ` data-needs-run="${escapeAttr(view.action.run)}"`,
-      })
-    : '';
+  const run = needsRunHTML(view.action.run, NEEDS_RUN_LABELS[view.action.run], ask);
   return (
     `<div data-needs-key="${escapeAttr(key)}">` +
     '<div class="eyebrow">What it needs</div>' +
@@ -2421,44 +2425,100 @@ function needsFoldHTML(title, items) {
   return `<details><summary>${title}</summary><ul>${items.join('')}</ul></details>`;
 }
 
-function needsStatusText(record, hasModel, nowMs) {
+// The steps view's status row; line is the summary's, which alone knows about a running reading.
+function needsStatusText(record, hasModel, nowMs, line) {
+  if (line && line.state === 'reading') {
+    const at = needsProgress(line);
+    return at ? `Reading ${at.n} of ${at.of}: ${at.tag}…` : 'Reading the release notes…';
+  }
   const releases = record.releases || [];
   // Go's zero time parses to a negative number.
   const readAt = Date.parse(record.read_at);
   if (readAt > 0) {
     const read = releases.filter((r) => r.read).length;
     const seconds = Math.round(record.seconds || 0);
-    return `Read ${read} of ${releases.length} · ${seenTime(readAt, nowMs)} · ${seconds} s`;
+    const model = record.model ? ' · ' + record.model : '';
+    return `Read ${read} of ${releases.length} · ${seenTime(readAt, nowMs)} · ${seconds} s${model}`;
   }
   return hasModel ? 'Not read yet.' : 'No model address is set (update_notes.url).';
 }
 
-// The body of the steps view; opts: {hasModel, nowMs}.
+function needsReadingLinesHTML(line) {
+  const at = needsProgress(line);
+  if (!at) return '';
+  const rows = at.tags.map(function (tag, i) {
+    let word = 'next';
+    if (i < at.n - 1) word = 'read';
+    else if (i === at.n - 1) word = 'reading…';
+    return `<li><span>${escapeHtml(tag)}</span> <span>${word}</span></li>`;
+  });
+  return `<ul class="needs-lines">${rows.join('')}</ul>`;
+}
+
+function needsNothingSentence(read) {
+  const what = read === 1 ? 'release note was read and names' : 'release notes were read and name';
+  return `${read} ${what} no step. That is what the notes say; it is not a promise.`;
+}
+
+// The run button of the steps view; a record without releases has nothing to read.
+function needsViewRun(record, reading, hasModel) {
+  if (reading) return ['stop', NEEDS_RUN_LABELS.stop];
+  if (!hasModel || !(record.releases || []).length) return ['', ''];
+  if (record.state === 'offline') return ['retry', NEEDS_RUN_LABELS.retry];
+  const again = Date.parse(record.read_at) > 0;
+  return ['read', again ? 'Read again' : NEEDS_RUN_LABELS.read];
+}
+
+function needsLeftOutHTML(dropped) {
+  if (!dropped.length) return '';
+  const items = dropped.map((d) => `<li>${escapeHtml(d.text + ' · ' + d.reason)}</li>`);
+  return (
+    `<details><summary>Left out (${dropped.length})</summary><ul>${items.join('')}</ul>` +
+    '<p>A statement is shown only when its passage is found in the notes word for word.</p></details>'
+  );
+}
+
+// The body of the steps view; opts: {hasModel, line, ask, failure}. What changes with a reading is in .needs-model.
 function needsStepsHTML(record, opts) {
-  const view = needsRecordView(record, opts.hasModel);
+  const reading = !!opts.line && opts.line.state === 'reading';
+  const view = reading
+    ? needsView(opts.line, opts.hasModel)
+    : needsRecordView(record, opts.hasModel);
   const steps = record.steps || [];
   const done = record.done || [];
   const ruleSteps = steps.filter((s) => s.origin !== 'notes');
   const notesSteps = steps.filter((s) => s.origin === 'notes');
   const noRuleStep = (record.rule && record.line) || 'No rule for this image.';
   const byModel = opts.hasModel || notesSteps.length > 0 || Date.parse(record.read_at) > 0;
+  const nothing = !reading && record.state === 'nothing' && !!record.model;
+  const sentence = nothing
+    ? needsNothingSentence((record.releases || []).filter((r) => r.read).length)
+    : view && view.sentence;
+  const [run, label] = needsViewRun(record, reading, opts.hasModel);
+  const button = needsRunHTML(run, label, opts.ask || {});
+  const failure = opts.failure
+    ? `<p class="notice" data-tone="warn">${escapeHtml(opts.failure)}</p>`
+    : '';
+  const found = reading
+    ? needsReadingLinesHTML(opts.line)
+    : `<p>${byModel ? NEEDS_MODEL_MARK : NEEDS_NO_MODEL}</p>` +
+      needsStepListHTML(notesSteps, done) +
+      needsLeftOutHTML(record.dropped || []);
   return (
-    `<p>${escapeHtml(view ? view.sentence : '')}</p>` +
-    `<p>${escapeHtml(needsStatusText(record, opts.hasModel, opts.nowMs))}</p>` +
     '<h3 class="eyebrow">By skipper’s rules · no model</h3>' +
     (needsStepListHTML(ruleSteps, done) || `<p>${escapeHtml(noRuleStep)}</p>`) +
     needsFoldHTML('Release notes in between', (record.releases || []).map(needsReleaseHTML)) +
+    '<div class="needs-model">' +
+    `<p>${escapeHtml(sentence || '')}</p>` +
+    failure +
+    button +
     '<h3 class="eyebrow">From the release notes · read by a model</h3>' +
-    `<p>${byModel ? NEEDS_MODEL_MARK : NEEDS_NO_MODEL}</p>` +
-    needsStepListHTML(notesSteps, done) +
-    needsFoldHTML(
-      'Left out',
-      (record.dropped || []).map((d) => `<li>${escapeHtml(d.text + ' · ' + d.reason)}</li>`),
-    ) +
+    found +
     needsFoldHTML(
       'What is remembered',
       NEEDS_REMEMBERED.map((text) => `<li>${escapeHtml(text)}</li>`),
-    )
+    ) +
+    '</div>'
   );
 }
 
@@ -2672,6 +2732,7 @@ if (typeof module !== 'undefined' && module.exports) {
     needsWordHTML,
     needsPartHTML,
     needsLineHTML,
+    needsStatusText,
     needsStepsHTML,
     needsPathHTML,
     needsText,

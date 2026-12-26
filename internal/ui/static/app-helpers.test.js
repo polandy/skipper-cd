@@ -6778,6 +6778,94 @@ describe('push page', () => {
   });
 });
 
+describe('a reading in the sentence of an update', () => {
+  const sentence = (over) =>
+    h.needsView({ state: 'reading', progress: [1, 3], asking: ['a', 'b', 'c'], ...over }, true)
+      .sentence;
+  const head = 'Reading release notes 2 of 3. You can leave; the result is kept.';
+
+  test('counts the releases and names what rules already know', () => {
+    assert.equal(sentence({}), head);
+    assert.equal(
+      sentence({ rule: 'r', steps: 2 }),
+      head + ' 2 steps by skipper’s rules are known already.',
+    );
+    assert.equal(
+      sentence({ rule: 'r', steps: 1 }),
+      head + ' 1 step by skipper’s rules is known already.',
+    );
+    // Steps of an earlier reading are not the rules' own.
+    assert.equal(sentence({ rule: 'r', steps: 2, by_model: true }), head);
+  });
+
+  test('without a release there is no Read button', () => {
+    assert.equal(h.needsView({ state: 'not_read', notes: 0 }, true).action.run, null);
+    assert.equal(h.needsView({ state: 'not_read', notes: 1 }, true).action.run, 'read');
+  });
+});
+
+describe('the waiting change in the questions before a deploy', () => {
+  const entry = {
+    name: 'web',
+    pending_change: {
+      image_changes: [
+        { service: 'app', old: 'r.test/app:1.0', new: 'r.test/app:1.1' },
+        { service: 'db', old: 'db:16', new: 'db:16' },
+        { service: 'new', old: '', new: 'new:1' },
+      ],
+    },
+  };
+  const bumps = { stack: 'web', changes: [{ service: 'app', running: '1.0', target: '1.1' }] };
+
+  test('Retry once and Resume carry the tags that move', () => {
+    assert.deepEqual(h.retryConfirm(entry, '').bumps, bumps);
+    assert.deepEqual(h.resumeStackConfirm(entry, { stack: 'web' }).bumps, bumps);
+  });
+
+  test('a change that moves no tag carries none', () => {
+    assert.equal(h.retryConfirm({ name: 'web' }, '').bumps, undefined);
+    assert.equal(h.resumeStackConfirm(undefined, { stack: 'web' }).bumps, undefined);
+  });
+});
+
+describe('needsConfirmLine', () => {
+  const line = (over) => Object.assign({ state: 'todo', steps: 3, done: 1 }, over);
+  const text = (over) => h.needsConfirmLine(line(over), 'server', '1.22.3', '1.22.6');
+  const head = 'Release notes of server 1.22.3 → 1.22.6: to do, 1 of 3 steps ticked.';
+
+  test('a model reading is marked, also beside a rule', () => {
+    assert.equal(text({ by_model: true }), head + ' Read by a model; may be wrong.');
+    assert.equal(
+      text({ by_model: true, rule: 'database' }),
+      head + ' Read by a model; may be wrong.',
+    );
+  });
+
+  test('a rule alone says so', () => {
+    assert.equal(text({ rule: 'database' }), head + ' By skipper’s rules.');
+  });
+
+  test('without a rule or a model no source is named, and no steps means no ticks', () => {
+    assert.equal(
+      text({ state: 'no_notes', steps: 0, done: 0 }),
+      'Release notes of server 1.22.3 → 1.22.6: no notes.',
+    );
+    assert.equal(
+      text({ steps: 1, done: 0 }),
+      'Release notes of server 1.22.3 → 1.22.6: to do, 0 of 1 step ticked.',
+    );
+  });
+
+  test('without a line there is nothing to say', () => {
+    assert.equal(h.needsConfirmLine(undefined, 'server', '1.22.3', '1.22.6'), '');
+    assert.equal(text({ state: 'something_new' }), '');
+  });
+
+  test('notes that were not read add no line', () => {
+    assert.equal(text({ state: 'not_read' }), '');
+  });
+});
+
 describe('askableCommit', () => {
   test('7 to 64 hex characters, trimmed and lower-cased', () => {
     assert.equal(h.askableCommit(' ABCDEF1 '), 'abcdef1');

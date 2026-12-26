@@ -346,7 +346,7 @@ test.describe('design-system notices', () => {
 
     expect([...deploys.checked, ...stacks.checked].sort()).toEqual(['host-stale-banner', 'load-error']);
     expect([...deploys.bad, ...stacks.bad]).toEqual([]);
-    expect(stacks.live).toEqual(['a11y-announce', 'find-announce', 'needs-tick-error', 'notice-bar', 'offline-banner', 'pause-banner', 'toast']);
+    expect(stacks.live).toEqual(['a11y-announce', 'find-announce', 'needs-status', 'needs-tick-error', 'notice-bar', 'offline-banner', 'pause-banner', 'toast']);
     expect(await noticeState(page)).toEqual({ active: 'none', visible: [] });
   });
 

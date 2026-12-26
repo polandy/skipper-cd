@@ -3048,6 +3048,29 @@ the real server.
 - **UBO27 — Read while saving.** A record fetched with a tick on its way keeps the
   box as set.
 
+### 4.69 UI — Maske BP: reading the notes with a model
+
+`ubp-update-reading.spec.ts`, behaviour only. The test sets `update_notes` in the
+page and answers the record and read routes itself; UBP5 and UBP6 hold or queue a
+real change.
+
+- **UBP1 — Read and Stop.** The pressed button is `aria-disabled` and focused and
+  a second press sends nothing; the reading sentence and **Stop**; nothing past
+  the viewport at the three sizes.
+- **UBP2 — Refused.** A 500 shows the notice; a 409 replaces the button by
+  `No model is set up.` until a state names a model.
+- **UBP3 — Nothing moves.** At the three sizes, verdict, status row, rule step and
+  releases fold keep their top before, during (release 2 of 3) and after a
+  reading; the status row, the release lines and the result.
+- **UBP4 — Nothing to do.** The sentence that it is no promise, and **Read
+  again**.
+- **UBP5 — Retry once.** The line, **See the steps** opens the steps view, no
+  retry is sent and the focus returns.
+- **UBP6 — Resume.** The line, and none for a record of another target.
+- **UBP7 — Focus on a link.** A release link keeps the focus across new progress,
+  the end of a reading and a re-read, also beside a second link to the same
+  address.
+
 ## 5. Visual snapshot strategy
 
 Snapshots are Playwright `toHaveScreenshot` baselines, deliberately scoped to a
@@ -3311,8 +3334,8 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   notices found are named, so an empty page cannot pass. The only `role="status"`
   / `aria-live` elements are the announcer, Find's
   own announcer (in the closed dialog), the notice bar, the (here hidden)
-  offline line and pause banner, the (hidden) toast and the (empty) failed-tick
-  row of the steps view; the bar is empty (`data-notice-active="none"`).
+  offline line and pause banner, the (hidden) toast, and the steps view’s status
+  row and (empty) failed-tick row; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -4193,6 +4216,13 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO25** | quick ticks of one box are sent in order, only the last failure counts | `ubo-update-needs.spec.ts` |
 | **UBO26** | a tick that fails after closing is said in a toast | `ubo-update-needs.spec.ts` |
 | **UBO27** | a record read while a tick is on its way keeps the box | `ubo-update-needs.spec.ts` |
+| **UBP1** | Read the notes waits for the next state, then Stop | `ubp-update-reading.spec.ts` |
+| **UBP2** | a refused read says why | `ubp-update-reading.spec.ts` |
+| **UBP3** | a reading moves nothing above the model block | `ubp-update-reading.spec.ts` |
+| **UBP4** | nothing to do by a model is no promise | `ubp-update-reading.spec.ts` |
+| **UBP5** | Retry once names the notes and leads to the steps | `ubp-update-reading.spec.ts` |
+| **UBP6** | Resume adds the line only for the right target | `ubp-update-reading.spec.ts` |
+| **UBP7** | a focused release link keeps the focus across a repaint | `ubp-update-reading.spec.ts` |
 
 ### 6.3 Known gaps
 

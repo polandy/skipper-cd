@@ -787,8 +787,10 @@ configured model:
 `why` when it has one, else the rule's line; `rule`, `text` and `by_model` are
 left out when empty. `notes` counts the releases in between, `flagged` those of
 them with an upgrade word or a name of the stack. While an update is being read
-its `state` is `reading` and `progress` is `[<parts read>, <parts to read>]`;
-`progress` is left out otherwise and until the first request. `by_model` is set
+its `state` is `reading`, `progress` is `[<parts read>, <parts to read>]` and
+`asking` lists the release tag of each part to read, in order, so that
+`asking[progress[0]]` is the release being read; both are left out otherwise and
+until the first request. `by_model` is set
 once the record names the model that read it.
 
 ## UI
@@ -796,4 +798,6 @@ once the record names the model that read it.
 The Updates view and the stack page show each update's state and a steps view
 (`internal/ui/UI_SPEC.md`, "What an update needs"; wording:
 `ui-design-concept.md`, "What it needs"), where steps are
-[ticked](#ticking-a-step).
+[ticked](#ticking-a-step). A reading is started and stopped there, and the
+questions before a deploy name what the notes ask ("What it needs", "Before a
+deploy").

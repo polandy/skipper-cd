@@ -59,6 +59,7 @@ type reading struct {
 	cancel    context.CancelFunc
 	cancelled bool // by a person
 	done, of  int
+	asking    []string // the release tag of each part
 }
 
 // NewQueue returns a Queue; Run does its work.
@@ -135,14 +136,14 @@ func (q *Queue) AfterBuild(records []Record) {
 	q.signal()
 }
 
-// Progress is how many parts the running reading of an update has read, of how many.
-func (q *Queue) Progress(stack, service string) (done, of int, ok bool) {
+// Progress is how many parts the running reading has read, of how many, and the release of each.
+func (q *Queue) Progress(stack, service string) (done, of int, asking []string, ok bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if r := q.running; r != nil && r.ref == (ref{stack, service}) {
-		return r.done, r.of, true
+		return r.done, r.of, r.asking[:r.of], true
 	}
-	return 0, 0, false
+	return 0, 0, nil, false
 }
 
 func (q *Queue) readsAhead(rec Record) bool {
@@ -232,13 +233,23 @@ func (q *Queue) ask(ctx context.Context, r *reading, rec Record) (Record, error)
 	if err != nil {
 		return rec, err
 	}
+	tags := releaseOfEachPart(rec, notes)
 	progress := func(done, of int) {
 		q.mu.Lock()
-		r.done, r.of = done, of
+		r.done, r.of, r.asking = done, of, tags
 		q.mu.Unlock()
 		q.c.OnChange()
 	}
 	return read(ctx, q.c.Model, rec, facts, notes, progress, q.c.Now)
+}
+
+func releaseOfEachPart(rec Record, notes []Note) []string {
+	out := withoutReading(rec)
+	var tags []string
+	for _, p := range partsToAsk(&out, notes) {
+		tags = append(tags, p.note.Tag)
+	}
+	return tags
 }
 
 // settle stores the end of a reading of rec; ended is false when the notes could not be fetched.

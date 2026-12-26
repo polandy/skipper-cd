@@ -756,12 +756,17 @@ What an available update asks of the reader, from the record of
 | State | Word | Icon | Sentence |
 |---|---|---|---|
 | `not_read` | not read | info | see below |
-| `reading` | reading… | retry | "Reading the release notes. You can leave; the result is kept." |
+| `reading` | reading… | retry | "Reading release notes `<n>` of `<m>`. You can leave; the result is kept." (below) |
 | `nothing` | nothing to do | ok | read by a model: "`<n>` release notes read. None names a step." / "1 release note read. It names no step." · else the server’s text |
 | `todo` | to do | warn | read by a model: "`<n>` steps to do. `<done>` of `<n>` ticked." ("1 step") · else the server’s text and "`<done>` of `<n>` ticked." (no ticks without a step) |
 | `unclear` | unclear | info | the server’s text |
 | `no_notes` | no notes | info | the server’s text |
 | `offline` | reader offline | info | the server’s text |
+
+`reading`: `<m>` counts the releases that are asked about and `<n>` is the one
+being read; before the first is named it says "Reading the release notes. …".
+With steps of a rule and no earlier reading it goes on "`<k>` steps by skipper’s
+rules are known already." ("1 step by skipper’s rules is known already.").
 
 `not_read`:
 
@@ -786,7 +791,15 @@ says "a model is reading the notes" instead:
 **The part** "What it needs": word, source, sentence, and one action row that
 stays in place without a button: **See the steps** (with steps, else
 **Details**), and with a model set up **Read the notes** (`not_read`, `unclear`,
-`nothing`) or **Try again** (`offline`); **Stop** while reading.
+`nothing`, each with at least one release) or **Try again** (`offline`); **Stop**
+while reading.
+
+**A pressed button** (**Read the notes**, **Read again**, **Try again**,
+**Stop**) is `aria-disabled` and keeps the focus until the next state names the
+update. A 409 puts `No model is set up.` in its place until a state names a model. Another failure of a read
+shows the warn notice `The read could not be started: <error>.` above the groups
+of the Updates view and, in the steps view, above the model block; a failed
+**Stop** toasts `Could not stop the reading: <error>.`
 
 The part is no live region of its own: the caller voices a changed sentence
 through the announcer.
@@ -809,21 +822,40 @@ position and never makes the content shorter.
 
 **The steps view** (title `What this update needs`; buttons `Copy as text`,
 `Open stack`; `Try again` under `The steps could not be loaded: <status>.`),
-top to bottom: the state’s sentence; "Read `<n>` of `<m>` ·
-`<time>` · `<s>` s", else "Not read yet.", else without a model "No model
-address is set (update_notes.url)."; "By skipper’s rules · no model" with the
-rule steps, else the rule’s line, else "No rule for this image."; the fold
-"Release notes in between", each release with "says: …", "names …", "only a
-link, no text", "cut at the size limit"; "From the release notes · read by a
-model" with "Written by a language model on your own network. It can be wrong or
-miss a step. Each step shows its passage from the notes; a step without one is
-dropped." and the steps from the notes; the fold "Left out". Without a model and
-without an earlier reading the mark is "No language model is set up, so the
-release notes were not read. Everything above comes from skipper’s own rules."
-Last the fold "What is remembered": "Ticks are stored on this skipper, not in
+top to bottom:
+
+1. The verdict line (word, source, required stop), of fixed height.
+2. The status row, of fixed height, a live region
+   (`role="status"`, polite): "Read `<n>` of `<m>` · `<time>` · `<s>` s ·
+   `<model>`", else "Not read yet.", else without a model "No model address is
+   set (update_notes.url)."; while reading "Reading `<n>` of `<m>`: `<tag>`…",
+   which changes once per release.
+3. "By skipper’s rules · no model" with the rule steps, else the rule’s line,
+   else "No rule for this image."
+4. The fold "Release notes in between", each release with "says: …", "names …",
+   "only a link, no text", "cut at the size limit".
+5. The model block: the state’s sentence; **Read the notes**, **Read again**
+   (once read) or **Try again** (`offline`), only with a model and a release, or
+   **Stop**; "From the release notes · read by a model"; then either, while
+   reading, one line per asked release with `read` (its turn is over, also when it
+   failed; **Left out** names it), `reading…` or `next`, or the
+   mark ([Wording](#marks-of-what-a-model-wrote)), the steps from the notes and
+   the fold "Left out (`<n>`)".
+
+For `nothing` read by a model the sentence is "`<n>` release notes were read and
+name no step. That is what the notes say; it is not a promise." ("1 release note
+was read and names no step. …").
+
+A reading moves nothing above the model block, and the model block is never
+shorter than it was: the result replaces the lines in one piece, without
+streaming. Empty folds are left out. The "Left out" fold lists every dropped
+statement with its reason and ends "A statement is shown only when its passage
+is found in the notes word for word."
+
+The model block ends with the fold "What is remembered": "Ticks are stored on this skipper, not in
 your browser. They change nothing else: no deploy waits for them." · "When a
 newer version appears, ticked steps stay ticked and new ones are added." · "When
-the update is live, the list goes away with it." Other empty folds are left out.
+the update is live, the list goes away with it."
 A tick that fails says "The tick could not be saved: `<error>`." A peer's view
 with steps says "Tick this on `<host>`."
 
@@ -853,6 +885,14 @@ between. Line breaks inside a text or quote become spaces, so a stranger’s wor
 cannot add lines. The button reads `Copied` while the toast `Copied the text.`
 shows; a refused clipboard says `Could not copy the text.` Without steps, "No step known." and the state’s sentence take
 the place of "Steps:".
+
+**Before a deploy.** The questions of **Resume** and **Retry once** have, after
+their first point, one line per service whose tag the waiting change moves and
+whose update record has that target: "Release notes of `<service>` `<running>` →
+`<target>`: `<word>`, `<done>` of `<n>` steps ticked." ("1 step"; no ticks
+without a step), then "Read by a model; may be wrong." once a model read it,
+else "By skipper’s rules." with a rule. No line for `not_read`. **See the steps**
+beside it closes the question, which then does nothing, and opens the steps view.
 
 ## Pushes and answers
 
@@ -1112,6 +1152,17 @@ Below 1000 px a list shows one chip row with its three most used chips and a `Fi
   badges, buttons) do not. An empty state's main line is a sentence.
 - **Numbers**: see [P10](#p10--time-and-numbers).
 
+### Marks of what a model wrote
+
+The one source of these sentences:
+
+| Where | Words |
+|---|---|
+| beside the word of an update | "read by a model · may be wrong"; with a rule too "rules + read by a model · may be wrong" |
+| above the steps of the steps view | "Written by a language model on your own network. It can be wrong or miss a step. Each step shows its passage from the notes; a step without one is dropped." |
+| there, without a model and without an earlier reading | "No language model is set up, so the release notes were not read. Everything above comes from skipper’s own rules." |
+| the line before a deploy | "Read by a model; may be wrong." |
+
 ### Glossary (exactly one word per thing)
 
 | Term | Meaning | Not |
@@ -1130,6 +1181,9 @@ Below 1000 px a list shows one chip row with its three most used chips and a `Fi
 | host · peer | this instance · another instance in multi-host | node, server |
 | orphan | a running project without a stack in the repo | unmanaged |
 | update available | the registry has a newer tag (`⇡`, amber) | outdated, new version |
+| read | a model goes through release notes: **Read the notes**, "Read 3 of 3" | analyse, scan, summarise |
+| steps | what an update asks to do or check | tasks, actions, instructions |
+| passage | the words of a release note that prove a step, shown under it | excerpt, citation ("Quoted from …" stays in the copy text) |
 
 ### Button verbs
 
