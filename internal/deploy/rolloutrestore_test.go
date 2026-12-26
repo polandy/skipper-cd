@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -44,7 +45,8 @@ type rolloutDocker struct {
 	unhealthy  map[string]bool            // services whose canary is unhealthy
 	restored   []string                   // services of the restored compose files, read while the up is in flight
 	failUp     func(args []string) error
-	failReads  bool // every whole-stack listing fails
+	failReads  bool     // every whole-stack listing fails
+	oneOffs    []string // JSON lines of `docker compose run` containers of web, which compose lists with --all only
 }
 
 func newRolloutDocker(runner *recordingRunner, ids map[string]string) *rolloutDocker {
@@ -156,7 +158,19 @@ func (f *rolloutDocker) list(args []string) ([]byte, error) {
 			}
 		}
 	}
-	return psArray(lines...), nil
+	out := []string{string(psArray(lines...))}
+	if slices.Contains(args, "--all") && (len(services) == 0 || slices.Contains(services, "web")) {
+		out = nil
+		for _, l := range lines {
+			b, err := json.Marshal(l)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, string(b))
+		}
+		out = append(out, f.oneOffs...)
+	}
+	return []byte(strings.Join(out, "\n")), nil
 }
 
 // ids returns the container IDs that run, by service.

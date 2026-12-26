@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1172,4 +1173,109 @@ func TestRollService_CrashedCanaryIsRemovedAtOnce(t *testing.T) {
 		t.Fatalf("err = %v, want the crashed canary named", err)
 	}
 	assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web"})
+}
+
+// --- one-off containers ------------------------------------------------------
+
+// oneOff renders the ps line of a `docker compose run web` container with the ID job.
+func oneOff(state string, exitCode int) string {
+	return fmt.Sprintf(`{"ID":"job","Name":"app-web-run-1","Service":"web","State":%q,"ExitCode":%d,"Labels":"com.docker.compose.project=app,com.docker.compose.oneoff=True,com.docker.compose.service=web"}`, state, exitCode)
+}
+
+// assertOneOffUntouched fails when a docker call names the one-off container.
+func assertOneOffUntouched(t *testing.T, env *failedRolloutEnv) {
+	t.Helper()
+	if dockerArgvMentions(env.docker.runner.calls, "job") {
+		t.Errorf("docker calls = %v, want the one-off container left alone", dockerArgv(env.docker.runner.calls))
+	}
+}
+
+func TestRollout_AOneOffContainerIsNoReplica(t *testing.T) {
+	for name, line := range map[string]string{
+		"running":              oneOff("running", 0),
+		"exited":               oneOff("exited", 0),
+		"labels as an object":  `{"ID":"job","Service":"web","State":"running","Labels":{"com.docker.compose.oneoff":"True"}}`,
+		"running and starting": `{"ID":"job","Service":"web","State":"running","Health":"starting","Labels":"com.docker.compose.oneoff=True"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), map[string]string{"web": "old-web"})
+			env.docker.unhealthy = nil
+			env.docker.oneOffs = []string{line}
+
+			if err := env.rollout(t); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "canary-web"})
+			if !dockerArgvMentions(env.docker.runner.calls, "web=2") {
+				t.Errorf("docker calls = %v, want the one-off container left out of the scale", dockerArgv(env.docker.runner.calls))
+			}
+			assertOneOffUntouched(t, env)
+		})
+	}
+}
+
+func TestRollService_OnlyAOneOffContainerMeansPlainUp(t *testing.T) {
+	env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), nil)
+	env.docker.unhealthy = nil
+	env.docker.oneOffs = []string{oneOff("running", 0)}
+
+	if err := env.d.rollService(context.Background(), env.run, "web", time.Hour); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := [][]string{{"compose", "up", "-d", "--remove-orphans", "--no-deps", "--", "web"}}
+	if got := dockerArgv(env.docker.runner.calls); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("docker calls = %v, want %v", got, want)
+	}
+}
+
+// startOneOffWithCanary lists the one-off container from the canary's start on.
+func startOneOffWithCanary(env *failedRolloutEnv, line string) {
+	apply := env.docker.runner.failFn
+	env.docker.runner.failFn = func(name string, args []string) error {
+		if slices.Contains(args, "--scale") {
+			env.docker.oneOffs = []string{line}
+		}
+		return apply(name, args)
+	}
+}
+
+func TestRollService_AOneOffThatFailsBesideTheCanaryDoesNotFailIt(t *testing.T) {
+	env := newFailedRolloutEnv(t, composeWithWeb(), composeWithWeb(), map[string]string{"web": "old-web"})
+	env.docker.unhealthy = nil
+	startOneOffWithCanary(env, oneOff("exited", 1))
+	polls := 0
+	list := env.docker.runner.outputFn
+	env.docker.runner.outputFn = func(call int, args []string) ([]byte, error) {
+		if web := env.docker.containers["web"]; len(web) == 2 {
+			polls++
+			web[1].Health = "starting"
+			if polls > 1 {
+				web[1].Health = "healthy"
+			}
+		}
+		return list(call, args)
+	}
+
+	if err := env.d.rollService(context.Background(), env.run, "web", time.Hour); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "canary-web"})
+	assertOneOffUntouched(t, env)
+}
+
+func TestRollout_AOneOffContainerDoesNotCountAsAChange(t *testing.T) {
+	env := newFailedRolloutEnv(t, restoreBaseCompose, restoreBaseCompose, map[string]string{"web": "old-web", "db": "old-db"})
+	startOneOffWithCanary(env, oneOff("running", 0))
+
+	err := env.rollout(t)
+
+	if got := failureStatus(err); got != events.StatusRolledBack {
+		t.Fatalf("status = %q, err = %v, want rolled_back", got, err)
+	}
+	assertRestoreUps(t, env.docker.restoreUps())
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": "old-db"})
+	assertOneOffUntouched(t, env)
 }
