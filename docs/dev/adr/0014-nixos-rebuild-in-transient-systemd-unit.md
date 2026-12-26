@@ -30,4 +30,4 @@ Because nix hashes are persisted before the rebuild (ADR-0005), the killed updat
 - The rebuild's output no longer streams into skipper's log pipeline (ADR-0013); it lives in the journal (`journalctl -u skipper-nixos-rebuild`).
 - A rebuild still running when another is dispatched makes `systemd-run` fail loudly on the fixed unit name; the run aborts and the next sync retries. Runs serialize, so this only happens across an abandoned wait.
 - `systemd-run` must be on the service PATH (the NixOS module adds `pkgs.systemd` when `nixosRebuild` is enabled); non-systemd hosts cannot use `nixos_rebuild`.
-- A rebuild killed while skipper is down is still reconciled into a success on the next startup (ADR-0025).
+- A rebuild killed while skipper is down or stopping (a host reboot) is still reconciled into a success on the next startup (ADR-0025).

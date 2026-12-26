@@ -167,7 +167,7 @@ type Deployer struct {
 	// mu serializes deploy runs (Invariant 7) and guards the fields below.
 	mu             sync.Mutex
 	plan           []string        // stacks planned to deploy this run, in order
-	bootstrapRun   bool            // nothing was recorded yet: converge without force-refreshing images (ADR-0051)
+	bootstrapRun   bool            // no stack and no commit recorded yet: converge without force-refreshing images (ADR-0051)
 	systemDrv      systemDrvCache  // last evaluated system derivation and its commit (ADR-0065)
 	unpinnedImages *configErrorLog // unpinned image references already warned about, per stack
 	shortTimeouts  *configErrorLog // timeouts below the healthcheck budget already warned about, per stack
