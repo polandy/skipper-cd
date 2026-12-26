@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.46.0](https://github.com/polandy/skipper-cd/compare/v0.45.0...v0.46.0) (2026-12-26)
+
+
+### Features
+
+* **ui:** "Is it live?" for any commit ([#723](https://github.com/polandy/skipper-cd/issues/723)) ([838640c](https://github.com/polandy/skipper-cd/commit/838640cf3f2f4d575479d6ece35f86171067d1c3))
+* **ui:** a push has its own page that answers "Is it live?" ([#719](https://github.com/polandy/skipper-cd/issues/719)) ([9338630](https://github.com/polandy/skipper-cd/commit/9338630984076264d319ee759c594abf2622da4d))
+* **ui:** a stack opens as a page with Back; beside the list only on a wide screen ([#703](https://github.com/polandy/skipper-cd/issues/703)) ([a2fdb16](https://github.com/polandy/skipper-cd/commit/a2fdb16ffa99eb6c0df886b8cdadae46b65dd43a))
+* **ui:** a stack's History holds each deploy's output and what changed ([#707](https://github.com/polandy/skipper-cd/issues/707)) ([63df1fc](https://github.com/polandy/skipper-cd/commit/63df1fc8d89c704f2b266ddf3a506921ee13f8f2))
+* **ui:** Activity filters its deploys by answer: Problems, Waiting, Live ([#704](https://github.com/polandy/skipper-cd/issues/704)) ([4acf41a](https://github.com/polandy/skipper-cd/commit/4acf41ae7e16b2d2f9c4f9de5ef6fa8206ce3d1a))
+* **ui:** Activity lists pushes, each with one answer ([#718](https://github.com/polandy/skipper-cd/issues/718)) ([99181b2](https://github.com/polandy/skipper-cd/commit/99181b29012458d9043866f06a75fe65b4ec1701))
+* **ui:** each update says what it needs, with a steps view and a text to copy ([#720](https://github.com/polandy/skipper-cd/issues/720)) ([12f09ba](https://github.com/polandy/skipper-cd/commit/12f09ba92fc1ea301de4d6bb9fe52244c9d9583f))
+* **ui:** Logs and Setup are tabs of the stack page ([#708](https://github.com/polandy/skipper-cd/issues/708)) ([a58085c](https://github.com/polandy/skipper-cd/commit/a58085c0887d885d3003f66f779c2a16b0f9d8e6))
+* **ui:** one chip row and a Filter sheet above the lists on small screens ([#713](https://github.com/polandy/skipper-cd/issues/713)) ([6d4c948](https://github.com/polandy/skipper-cd/commit/6d4c9488f2ddcd5700499467e218b4281bb6ded3))
+* **ui:** one view shows the difference between Git and what runs ([#709](https://github.com/polandy/skipper-cd/issues/709)) ([7d65a99](https://github.com/polandy/skipper-cd/commit/7d65a99289349d6dbae9ace41b7a1a8eae97d4d1))
+* **ui:** read the notes, see the reading and every mark that a model wrote it ([#725](https://github.com/polandy/skipper-cd/issues/725)) ([2165d59](https://github.com/polandy/skipper-cd/commit/2165d5936675407776a4394c836d5e7c0ed7b7d1))
+* **ui:** Stacks can filter by "Changed on host", and the stack page says which container differs ([#712](https://github.com/polandy/skipper-cd/issues/712)) ([d0d427b](https://github.com/polandy/skipper-cd/commit/d0d427b1bf9df2c54d017f1e99f08f65d243d7ea))
+* **ui:** the stack page says what each service update needs ([#721](https://github.com/polandy/skipper-cd/issues/721)) ([bfaf13d](https://github.com/polandy/skipper-cd/commit/bfaf13d448e2a21c1b337842f18251e49baede7b))
+* **ui:** Updates is the fifth tab ([#717](https://github.com/polandy/skipper-cd/issues/717)) ([0c5be6f](https://github.com/polandy/skipper-cd/commit/0c5be6f840e70474d4c534ee9e64a8d1116fafc0))
+* **update-notes:** steps can be ticked off and the ticks are kept ([#724](https://github.com/polandy/skipper-cd/issues/724)) ([33b9142](https://github.com/polandy/skipper-cd/commit/33b914265fd0d26e6ffe627022790729fa59a923))
+
+
+### Bug Fixes
+
+* **ui:** a health poll leaves an unchanged version cell in place ([#714](https://github.com/polandy/skipper-cd/issues/714)) ([f6a6294](https://github.com/polandy/skipper-cd/commit/f6a6294ddfe15074ee1d23af5e628dd9a5028dd6))
+* **ui:** an emptied group heading hands focus to the chip without scrolling ([#706](https://github.com/polandy/skipper-cd/issues/706)) ([f947825](https://github.com/polandy/skipper-cd/commit/f947825e7fb5adc2cba965efa8cf5613a5b5c3b9))
+* **ui:** an unchanged stacks snapshot and a new app link no longer rebuild the open panel ([#716](https://github.com/polandy/skipper-cd/issues/716)) ([483aa02](https://github.com/polandy/skipper-cd/commit/483aa021c16aa0e7ba7f49b99314206f798c677e))
+* **ui:** Enter and Space on a detail tab keep the focus on it ([#715](https://github.com/polandy/skipper-cd/issues/715)) ([01d9de6](https://github.com/polandy/skipper-cd/commit/01d9de6c92b6d3d7da44927d97527602c8612fc7))
+* **ui:** the stack verdict no longer promises to undo differences that stay ([#710](https://github.com/polandy/skipper-cd/issues/710)) ([b7da753](https://github.com/polandy/skipper-cd/commit/b7da7539523266c823e55df954b91aa07d72251a))
+
 ## [0.45.0](https://github.com/polandy/skipper-cd/compare/v0.44.1...v0.45.0) (2026-12-25)
 
 
