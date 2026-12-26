@@ -56,7 +56,7 @@ A line over the bottom edge of the page says something exactly when there is som
 
 One control, **Find** (`stack-search-btn`), is in the header on every view and at every width: magnifier and the word `Find` from 701 px, the magnifier alone below (`aria-label="Find"`, `aria-haspopup="dialog"`). It opens a modal `<dialog>` (`find-dialog`) titled **Find a stack or a commit**, with a focused field (`find-input`, placeholder `Stack name or commit id`), a result area and a close button. Above 700 px it is centred near the top, at most 560 px wide; at 700 px and below it fills the screen with the field at the top. Its height is fixed and the result area scrolls, so typing never resizes or moves it. **×**, `Esc` and a click on the backdrop close it and return focus to Find.
 
-Results follow the typed text at once, from what the browser already holds; nothing is requested.
+Results follow the typed text at once, from what the browser already holds; nothing is requested until the reader [asks about a commit](#find-ask-about-a-commit).
 
 - **Stacks** — every stack of every host that the [Stacks search](#stacks-view) matches. With several hosts the text also matches the host name, and each result names its host; a lone host is named nowhere, so it is not searched. At most 8, ordered by state, then name, then this host before the others. A result carries icon, name, host and state word. With more matches a last button **All <n> matches in Stacks** follows.
 - **Deploys** — for 4 to 64 hex digits, the loaded deploys (this host and peers) whose commit id starts with them: stack, status, time and 7-character commit, newest first, at most 8.
@@ -65,6 +65,24 @@ Results follow the typed text at once, from what the browser already holds; noth
 A tap closes the dialog and leads there: a stack opens in the Stacks view with its detail; **All <n> matches in Stacks** shows that view with the text in its search field, chip `All`, lifting a [host filter](#multi-host-federated-ui) that hides a match; a deploy shows Activity in [`Single deploys`](#deploy-table) with the 7-character commit in its [filter](#deploys-filter), with the answer chip back on `All` and a host filter that would hide the row lifted.
 
 Arrow down and up move focus through the results (down from the field to the first, up from the first back to the field, no wrap at the end); `Enter` opens the focused result, or from the field the first one. Keys typed in the dialog do not reach the view behind it.
+
+#### Find: ask about a commit
+
+**Offer.** When the typed text, trimmed and lower-cased, is 7 to 64 hex digits, the result area ends with the button **Ask skipper about commit <first 7>** (`find-ask`). While no loaded deploy matches, it carries the note `Not among the recent pushes` and replaces the `Nothing found` hint; below a loaded deploy it has no note. Before the first snapshot the loading hint stands above it, without the note. Without a connection the line `No connection to skipper.` takes the button's place. It is a result like the others for the arrow keys and `Enter`.
+
+**Request.** A tap sends `GET /api/v1/commits/<text>` to this host only, and the area reads `Asking skipper…`, with focus on the area. Typing and closing the dialog abort it, so at most one is running and a dropped one shows nothing.
+
+**Answer** (`commit-answer`), in the form of a [push page](#push-page): **Back to results** (the list again, the text kept, focus in the field), the eyebrow `Is it live?`, the sentence (`commit-sentence`, `data-tone`; [sentences](../../docs/dev/ui-design-concept.md#pushes-and-answers)), the line `Answer of <host> about commit <first 7>, as of the synced commit <first 7>.` (`<host>` is this instance's name, `this host` without peers; with several hosts followed by `Other hosts are not asked from here; open their skipper.`), then why and what to do, where the sentence has them. One block per stack (`commit-item`, `data-stack`): the name, a button that closes the dialog and opens the stack in the [Stacks view](#stacks-view), and a badge `live` (applied), `not live` (failed) or `waiting` (queued, blocked, pending, deploying). A failed stack shows its error whole, a waiting one its reason; the scopes `stack` and `global` of a paused stack read `autosync paused for this stack` and `autosync paused for every stack`. The answer and an error are announced.
+
+**Errors** (`commit-error`, a warn notice, below **Back to results**):
+
+| Status | Text | Try again |
+|---|---|---|
+| 400 | `“<text>” is not one commit: it is no commit id or more than one commit starts with it. Type more characters.` | no |
+| 429 | `Too many questions at once. Try again in a moment.` | yes |
+| 503, any other, network error | `skipper did not answer. Try again.` | yes |
+
+The dialog keeps its size in every one of these states; the result area scrolls.
 
 ### Header pop-outs
 
@@ -1228,6 +1246,9 @@ assert on.
 | `retry-msg` | The reason a **Retry once…** was refused, on the verdict (empty and hidden until a refusal; the announcer voices it) | Own stacks only, beside `retry-btn` |
 | `stack-search-btn` | Find button among the header controls, on every view and width | Opens `find-dialog`; word `Find` from 701 px |
 | `find-dialog` | The Find dialog | Modal `<dialog>`; holds field, results, close |
+| `find-ask` | The offer to ask skipper about a commit | [Find: ask about a commit](#find-ask-about-a-commit) |
+| `commit-answer` / `commit-sentence` / `commit-item` | The answer, its sentence, one stack's block | `commit-item` carries `data-stack`; the sentence `data-tone` |
+| `commit-error` | The notice of a failed lookup | With **Try again** except on a 400 |
 | `find-input` | Its field | Focused on open |
 | `filter-open` | The `Filter` button of a [chip row](#one-chip-row-and-the-filter-sheet) | `data-view` = `stacks`/`activity`; hidden from 1000 px on; `aria-pressed` while something is set |
 | `filter-dialog` / `filter-sheet-chips` | The Filter sheet and its chips | One `<dialog>` for both views; the chips are rendered only while it is open |

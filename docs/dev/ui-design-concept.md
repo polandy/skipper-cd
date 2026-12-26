@@ -880,6 +880,25 @@ hidden unless it is `All` or the active one. A screen reader hears the count as
 Each stack on the page has its own word: `live`, `not live`, `waiting` or
 `nothing to deploy`. The page itself: `UI_SPEC.md`, "Push page".
 
+**A commit asked about** in Find reads the same way. The sentence follows the
+state `GET /api/v1/commits/{sha}` answers:
+
+| State | Sentence | Tone | Why |
+|---|---|---|---|
+| `applied` | "Yes. It is live." | ok | |
+| `applied`, a stack unhealthy | "It was deployed, but it is not healthy." | bad | |
+| `failed` | "No." | bad | |
+| `failed`, no stack failed, no abort, one blocked | "Not yet." | warn | "A stack waits: `<reason>`." or, without one, "A stack waits for another one." |
+| `pending` | "Not yet." | warn | "No finished deploy run has looked at this commit yet, or a stack is waiting." |
+| `deploying` | "Not yet. The deploy is running." | accent | |
+| `no_change` | "Nothing to deploy." | muted | "The commit touched no file of any stack on this host." |
+| `unknown` | "skipper does not know this commit." | muted | "It is not the commit skipper has synced nor one before it: not pushed to the followed branch yet, or not synced yet." Then: "Check that the commit is on the branch skipper follows, then ask again." |
+
+With `aborted_by` set, a further why reads "The last run stopped before it reached
+the stacks (`<aborted_by>`): `<error>`", without the colon when no message is
+recorded. It never says "healthy": the answer covers only the stacks the commit
+touched.
+
 **Entry**: one button, at least 56 px high, so its height stays when the answer
 changes.
 
