@@ -2552,16 +2552,6 @@ function pushPageBlocks(m) {
   return blocks;
 }
 
-function pushPageHTML(m) {
-  return (
-    '<div class="detail-panel" data-testid="push-page">' +
-    pushPageBlocks(m)
-      .map((b) => b.html)
-      .join('') +
-    '</div>'
-  );
-}
-
 // The Now page's latest push; card is nowModel's latestPush.
 function nowLatestPushHTML(card, absolute) {
   if (!card) return '';
@@ -2626,7 +2616,6 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterChipsHTML,
     pushEntryHTML,
     pushPageBlocks,
-    pushPageHTML,
     nowLatestPushHTML,
     answerChipsHTML,
     rosterStatusHTML,

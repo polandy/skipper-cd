@@ -4199,11 +4199,15 @@ describe('push page', () => {
     commits: [],
     ...over,
   });
-  const html = (over) => r.pushPageHTML(model(over));
+  const page = (m) =>
+    r
+      .pushPageBlocks(m)
+      .map((b) => b.html)
+      .join('');
+  const html = (over) => page(model(over));
 
   test('a live push states the answer, its facts and each stack', () => {
     const out = html();
-    assert.match(out, /data-testid="push-page"/);
     assert.match(out, /Is it live\?/);
     assert.match(out, /data-testid="push-answer" data-tone="ok">Yes\. It is live and healthy\./);
     assert.match(out, /href="https:\/\/forge\.example\/r\/commit\/abc1234def5678"[^>]*>abc1234</);
@@ -4272,8 +4276,8 @@ describe('push page', () => {
   });
 
   test('loading and an unknown id', () => {
-    assert.match(r.pushPageHTML({ state: 'loading' }), /data-kind="loading"/);
-    const gone = r.pushPageHTML({ state: 'gone' });
+    assert.match(page({ state: 'loading' }), /data-kind="loading"/);
+    const gone = page({ state: 'gone' });
     assert.ok(
       gone.includes(
         'This push is no longer in the list. Older outcomes are in each stack’s History.',
