@@ -280,22 +280,6 @@ func TestUpdateBeyondPatch_UnparsedComposeIsUnknown(t *testing.T) {
 	}
 }
 
-// The override's images are not compared, so patch_only cannot classify a change to it.
-func TestDeployAllStacks_RollbackPatchOnlySkipsTheRestoreOfAChangedOverride(t *testing.T) {
-	images := map[string]string{"db": "postgres:15"}
-	env := newPolicyEnv(t, config.RollbackPatchOnly, images, images, "")
-	writeFile(t, filepath.Join(env.cfg.StacksBaseDir, "mystack", "docker-compose.override.yml"), composeWithImages(map[string]string{"db": "postgres:16"}))
-
-	env.d.DeployAllStacks(context.Background(), env.cfg)
-	if got := upArgs(env.runner.calls); !slices.EqualFunc(got, [][]string{fullUpArgs}, slices.Equal) {
-		t.Errorf("up calls = %v, want only the failed deploy up", got)
-	}
-	last := env.emitted[len(env.emitted)-1]
-	if want := "rollback skipped: docker-compose.override.yml changed, so the update level is unknown"; last.Status != events.StatusFailed || !strings.Contains(last.Error, want) {
-		t.Errorf("last event = %+v, want failed saying %q", last, want)
-	}
-}
-
 // An unchanged override still builds and includes images, which patch_only cannot classify either.
 func TestDeployStack_RollbackPatchOnlyCountsWhatTheOverrideContributes(t *testing.T) {
 	const build = "services:\n  job:\n    build: job\n"
@@ -305,14 +289,14 @@ func TestDeployStack_RollbackPatchOnlyCountsWhatTheOverrideContributes(t *testin
 		edit       string
 		wantReason string // "" is a rollback
 	}{
-		{"Dockerfile of its own build", build, "job/Dockerfile", "job is built from a Dockerfile, so its update level is unknown"},
-		{"any change beside its own build", build, "stack.env", "job is built from a Dockerfile, so its update level is unknown"},
-		{"included file", "include: [db.yml]\n", "db.yml", "db.yml changed, so the update level is unknown"},
-		{"any change beside its include", "include: [db.yml]\n", "stack.env", "the compose override uses include:, so its update level is unknown"},
-		{"extends", "services:\n  db:\n    extends:\n      file: db.yml\n      service: db\n", "stack.env", "db uses extends:, so its update level is unknown"},
-		{"image with a variable", dbWithImage("postgres:${TAG}"), "stack.env", "db's image postgres:${TAG} uses a variable, so its update level is unknown"},
-		{"unparseable", "services: [\n", "stack.env", "the compose override could not be parsed, so its update level is unknown"},
-		{"literal image", dbWithImage("postgres:16"), "stack.env", ""},
+		{"Dockerfile of its own build", build, "job/Dockerfile", "a compose override builds job, so its update level is unknown"},
+		{"any change beside its own build", build, "stack.env", "a compose override builds job, so its update level is unknown"},
+		{"included file", "include: [db.yml]\n", "db.yml", "a compose override uses include:, so its update level is unknown"},
+		{"any change beside its include", "include: [db.yml]\n", "stack.env", "a compose override uses include:, so its update level is unknown"},
+		{"extends", "services:\n  db:\n    extends:\n      file: db.yml\n      service: db\n", "stack.env", "a compose override uses extends: for db, so its update level is unknown"},
+		{"image with a variable", dbWithImage("postgres:${TAG}"), "stack.env", "a compose override sets db's image, so its update level is unknown"},
+		{"unparseable", "services: [\n", "stack.env", "a compose override could not be read, so its update level is unknown"},
+		{"no image", harmlessOverride, "stack.env", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newInputEnv(t, composeWithImage("nginx:1.25"))

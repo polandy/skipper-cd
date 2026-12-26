@@ -17,10 +17,6 @@ type serviceImageByName map[string]string
 // composeFile wraps the shared compose parse with the deploy helpers; parsed once per stack deploy.
 type composeFile struct {
 	compose.File
-
-	override        *composeFile // the auto-loaded override withOverride merged in; nil for none
-	overrideFiles   []string     // the files the override pulls in through include: and extends:
-	overrideUnknown bool         // the override does not parse
 }
 
 // parseComposeFile reads and parses a docker-compose.yml.
@@ -135,7 +131,7 @@ func (cf *composeFile) buildSpecs() map[string]buildSpec {
 	return specs
 }
 
-// withOverride returns the file with the override's build: sections merged in, as compose does, and the override beside it; its images stay unmerged.
+// withOverride returns the file with the override's build: sections merged in, as compose does; its images stay unmerged.
 func (cf *composeFile) withOverride(overridePath string) *composeFile {
 	if overridePath == "" {
 		return cf
@@ -143,9 +139,9 @@ func (cf *composeFile) withOverride(overridePath string) *composeFile {
 	override, err := parseComposeFile(overridePath)
 	if err != nil {
 		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
-		return &composeFile{File: cf.File, overrideUnknown: true}
+		return cf
 	}
-	merged := &composeFile{File: cf.File, override: override, overrideFiles: compose.ReferencedFiles(overridePath)}
+	merged := &composeFile{File: cf.File}
 	merged.Services = make(map[string]compose.Service, len(cf.Services))
 	maps.Copy(merged.Services, cf.Services)
 	for name, svc := range override.Services {

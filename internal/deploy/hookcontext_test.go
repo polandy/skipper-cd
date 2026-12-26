@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
-	"github.com/polandy/skipper-cd/internal/events"
 )
 
 // hookContextOf returns the deploy-context variables of a hook call, in the order skipper appends them.
@@ -337,39 +336,8 @@ func TestDeployStack_HookUpdateLevelAfterADeployThatMayStillRun(t *testing.T) {
 	}
 }
 
-// The override's images are in no image line, so any change to it may move one.
-func TestDeployStack_HookUpdateLevelUnclassifiableForAChangedOverride(t *testing.T) {
-	env := newInputEnv(t, composeWithImage("postgres:16"))
-	env.stack.Hooks = config.Hooks{PreDeploy: []string{"before"}}
-	commits := &fakeCommitReader{files: map[string][]byte{"base:" + filepath.Join(env.dir, "docker-compose.yml"): []byte(composeWithImage("postgres:16"))}}
-	env.d.commitReader = commits
-	env.expectRun("first run", events.StatusSuccess, "pull", "up")
-	env.state.LastDeployedCommit = "base"
-
-	for _, step := range []struct {
-		name string
-		edit func()
-	}{
-		{"added", func() { env.write("docker-compose.override.yml", composeWithImage("postgres:17")) }},
-		{"changed", func() { env.write("docker-compose.override.yml", composeWithImage("postgres:18")) }},
-		{"deleted", func() { env.remove("docker-compose.override.yml") }},
-	} {
-		step.edit()
-		env.runner.calls = nil
-		env.expectRun(step.name, events.StatusSuccess, "up")
-		i := indexOfShellCommand(env.runner.calls, "before")
-		if i < 0 {
-			t.Fatalf("%s: hook did not run", step.name)
-		}
-		if got := lastHookEnv(env.runner.calls[i].env)[hookEnvUpdateLevel]; got != "unclassifiable" {
-			t.Errorf("%s: update level = %q, want unclassifiable", step.name, got)
-		}
-	}
-}
-
 // The unchanged override contributes images too, so what moves them must not read as "no image change".
 func TestDeployStack_HookUpdateLevelCountsWhatTheOverrideContributes(t *testing.T) {
-	const literal = "services:\n  db:\n    image: postgres:16.1\n"
 	for _, tc := range []struct {
 		name     string
 		override string
@@ -383,8 +351,8 @@ func TestDeployStack_HookUpdateLevelCountsWhatTheOverrideContributes(t *testing.
 		{"interpolated image", dbWithImage("postgres:${TAG}"), [2]string{"stack.env", "TAG=17\n"}, "env", "unclassifiable"},
 		{"unparseable", "services: [\n", [2]string{"stack.env", "TAG=17\n"}, "env", "unclassifiable"},
 		{"floating tag pulled along", composeWithImage("nginx:latest"), [2]string{"docker-compose.yml", composeWithImage("nginx:1.25.2")}, "compose", "unclassifiable"},
-		{"literal image, env file changes", literal, [2]string{"stack.env", "TAG=17\n"}, "env", ""},
-		{"literal image, patch bump beside it", literal, [2]string{"docker-compose.yml", composeWithImage("nginx:1.25.2")}, "compose", "patch"},
+		{"no image, env file changes", harmlessOverride, [2]string{"stack.env", "TAG=17\n"}, "env", ""},
+		{"no image, patch bump beside it", harmlessOverride, [2]string{"docker-compose.yml", composeWithImage("nginx:1.25.2")}, "compose", "patch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := composeWithImage("nginx:1.25.1")

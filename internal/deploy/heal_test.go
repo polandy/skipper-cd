@@ -451,8 +451,6 @@ func TestHealStack_RunsFromTheCloneOnceTheUnrestoredChangeIsReverted(t *testing.
 	}
 }
 
-const overrideName = "docker-compose.override.yml"
-
 // healOverrideEnv is stack "web" deployed at v1 with the given override, "" for none, tracked in Git or not.
 func healOverrideEnv(t *testing.T, override string, tracked bool) (d *Deployer, r *recordingRunner, cfg *config.Config, overridePath string) {
 	t.Helper()
