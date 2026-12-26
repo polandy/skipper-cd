@@ -284,7 +284,7 @@ type stackRun struct {
 	// recreateContainers makes every up of the run replace the containers, since one of the stack's networks changed (ADR-0078).
 	recreateContainers bool
 
-	// changedOverride is the auto-loaded override this deploy changes, "" for none; patch_only cannot classify its images (ADR-0074).
+	// changedOverride is the auto-loaded override this deploy changes, "" for none; its images are not compared, so the update level is unknown.
 	changedOverride string
 
 	// hookEnv tells the hooks what this deploy changes; only a deploy sets it.

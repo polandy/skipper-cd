@@ -71,12 +71,17 @@ func (s *persistedState) commitBasesView() map[string]string {
 	return out
 }
 
-// ComposeInputs returns the Dockerfiles and included files the compose file at path names, recorded by a deploy or not.
-func ComposeInputs(path string) []string {
-	out := compose.ReferencedFiles(path)
+// ComposeInputs returns the override, Dockerfiles and included files a deploy of the stack in dir uses, recorded by a deploy or not.
+func ComposeInputs(stack config.Stack, dir string) []string {
+	path := filepath.Join(dir, compose.FileName)
+	override, err := loadedOverride(stack, dir)
+	if err != nil {
+		override = "" // the deploy reports it
+	}
+	out := referencedComposeFiles(path, override)
 	cf, err := parseComposeFile(path)
 	if err != nil {
 		return out // the deploy reports an unreadable compose file
 	}
-	return slices.AppendSeq(out, maps.Keys(cf.dockerfileServices(filepath.Dir(path))))
+	return slices.AppendSeq(out, maps.Keys(cf.withOverrideBuilds(override).dockerfileServices(dir)))
 }
