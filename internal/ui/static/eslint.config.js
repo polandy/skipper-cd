@@ -43,6 +43,8 @@ module.exports = [
         needsView: 'readonly',
         needsWordHTML: 'readonly',
         needsPartHTML: 'readonly',
+        needsLineHTML: 'readonly',
+        describesUpdate: 'readonly',
         needsStepsHTML: 'readonly',
         needsPathHTML: 'readonly',
         needsText: 'readonly',

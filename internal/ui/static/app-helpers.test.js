@@ -5888,6 +5888,26 @@ describe('needsView', () => {
   });
 });
 
+describe('describesUpdate', () => {
+  const upd = { running: '1.0.0', in_major: '1.0.1', latest: '2.0.0', level: 'patch' };
+
+  test('holds for the near and the major target, and for no other', () => {
+    ['1.0.1', '2.0.0'].forEach((target) => assert.equal(h.describesUpdate({ target }, upd), true));
+    ['1.0.0', '2.0.1', ''].forEach((target) =>
+      assert.equal(h.describesUpdate({ target }, upd), false),
+    );
+  });
+
+  test('a rebuild is described under the running tag', () => {
+    assert.equal(h.describesUpdate({ target: 'v3' }, { running: 'v3', rebuilt: true }), true);
+  });
+
+  test('nothing without a line or an update', () => {
+    assert.equal(h.describesUpdate(null, upd), false);
+    assert.equal(h.describesUpdate({ target: '1.0.1' }, undefined), false);
+  });
+});
+
 describe('findResults', () => {
   const row = (name, host, rank = 3, self = host === 'alpha', health) => ({
     host,

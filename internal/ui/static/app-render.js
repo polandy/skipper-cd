@@ -2326,12 +2326,32 @@ function needsWordHTML(view) {
   return `<span class="badge" data-needs="${escapeAttr(view.state)}">${icon}${escapeHtml(view.word)}</span>`;
 }
 
+function needsOpenHTML(view, key, size) {
+  return btnHTML(view.action.open === 'steps' ? 'See the steps' : 'Details', {
+    size,
+    attrs: ` data-needs-open="${escapeAttr(key)}" aria-haspopup="dialog"`,
+  });
+}
+
+// The stack page's line under a service; a service without a container row is named.
+function needsLineHTML(view, key, { service, target, rowless }) {
+  if (!view) return '';
+  const name = rowless ? `<span class="hp-name">${escapeHtml(service)}</span>` : '';
+  return (
+    `<div class="hp-needs" data-testid="svc-needs" data-service="${escapeAttr(service)}">` +
+    name +
+    `<span class="hp-needs-word">${needsWordHTML(view)}</span>` +
+    `<span class="hp-needs-target">→ ${escapeHtml(target)}</span>` +
+    `<span class="hp-needs-by">${escapeHtml(view.by)}</span>` +
+    needsOpenHTML(view, key, 'sm') +
+    '</div>'
+  );
+}
+
 // Every state renders the same elements, so nothing moves when it changes.
 function needsPartHTML(view, key) {
   if (!view) return '';
-  const open = btnHTML(view.action.open === 'steps' ? 'See the steps' : 'Details', {
-    attrs: ` data-needs-open="${escapeAttr(key)}" aria-haspopup="dialog"`,
-  });
+  const open = needsOpenHTML(view, key);
   const run = view.action.run
     ? btnHTML(NEEDS_RUN_LABELS[view.action.run], {
         attrs: ` data-needs-run="${escapeAttr(view.action.run)}"`,
@@ -2641,6 +2661,7 @@ if (typeof module !== 'undefined' && module.exports) {
     noticeHTML,
     needsWordHTML,
     needsPartHTML,
+    needsLineHTML,
     needsStepsHTML,
     needsPathHTML,
     needsText,
