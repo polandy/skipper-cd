@@ -29,6 +29,7 @@ var appScripts = []string{
 	"app-logs",
 	"app-clog",
 	"app-now",
+	"app-updates",
 	"app-stream",
 }
 

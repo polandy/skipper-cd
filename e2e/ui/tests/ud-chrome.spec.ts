@@ -170,7 +170,7 @@ test.describe('Maske D: the narrowest phone', () => {
     expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
     await expect(page.locator('[data-testid="deploy-indicator"]')).toContainText(' Next: ');
     await expect(need).toBeVisible();
-    await expect(page.locator('[data-testid="update-badge"]')).toBeVisible();
+    await expect(page.locator('[data-testid="tab-updates"]')).toBeVisible();
     await expect(page.locator('[data-testid="hosts-btn"]')).toBeVisible();
     await expectNoSidewaysScroll(page, [
       { width: 1000, height: 800 },
@@ -219,9 +219,9 @@ test.describe('Maske D: named tabs', () => {
       beforeScripts: el.nextElementSibling?.tagName === 'SCRIPT',
     }));
   const box = async (locator: import('@playwright/test').Locator) => (await locator.boundingBox())!;
-  const WORDS = ['Now', 'Stacks', 'Activity', 'Log'];
+  const WORDS = ['Now', 'Stacks', 'Activity', 'Updates', 'Log'];
 
-  test('UD18: four named tabs in the header at 1440 px', async ({ page, skipper }) => {
+  test('UD18: five named tabs in the header at 1440 px', async ({ page, skipper }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${skipper.baseURL}/`);
     await expect(nav(page).locator('button')).toHaveText(WORDS);
@@ -276,11 +276,11 @@ test.describe('Maske D: named tabs', () => {
     expect(bar.y + bar.height).toBe(844);
     expect(bar.height).toBe(60);
     const items = await nav(page).locator('button').all();
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     for (const item of items) {
       const size = await box(item);
       expect(size.height).toBeGreaterThanOrEqual(60);
-      expect(size.width).toBeCloseTo(390 / 4, 0);
+      expect(size.width).toBeCloseTo(390 / 5, 0);
       const icon = await box(item.locator('.vt-ico'));
       const word = await box(item.locator('.vt-lbl'));
       expect(word.y).toBeGreaterThanOrEqual(icon.y + icon.height);
@@ -386,7 +386,7 @@ test.describe('Maske D: named tabs', () => {
   test.describe('at 320 px', () => {
     test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
 
-    test('UD23: at 320 px the four items fit', async ({ page, skipper }) => {
+    test('UD23: at 320 px the five items fit', async ({ page, skipper }) => {
       await page.goto(`${skipper.baseURL}/`);
       await expect.poll(() => home(page)).toEqual({ parent: 'body', beforeScripts: true });
       expect(

@@ -172,9 +172,17 @@ test('UG9: beside a chip-only count the narrow placeholder is not drawn', async 
   await page.getByTestId('filter-done').click();
   await expect(page.locator('#deploy-filter-count')).toHaveText('3/3');
 
-  const drawn = await input(page).screenshot({ animations: 'disabled' });
+  // The content box only: Chromium may re-raster the rounded corners one shade off after the sheet closes.
+  const clip = await input(page).evaluate((el: HTMLInputElement) => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const left = el.clientLeft + parseFloat(style.paddingLeft);
+    const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return { x: box.x + left, y: box.y, width, height: box.height };
+  });
+  const drawn = await page.screenshot({ clip, animations: 'disabled' });
   await input(page).evaluate((el: HTMLInputElement) => (el.placeholder = ''));
-  const blank = await input(page).screenshot({ animations: 'disabled' });
+  const blank = await page.screenshot({ clip, animations: 'disabled' });
   expect(drawn.equals(blank)).toBe(true);
 });
 

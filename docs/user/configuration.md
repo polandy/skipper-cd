@@ -985,7 +985,7 @@ A newer major version is a separate fact: with `16.4` running and `16.6` and
 only when no service of the stack has an update you can apply; the containers
 panel shows both, as `⇡` markers on each service's version chip. With `notify: true` each is sent once.
 
-The expanded containers panel marks each affected service and shows when the registry was last asked. A counter in the header says how many stacks have an update; clicking it filters the Stacks view down to exactly those, and clicking it again clears the filter. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
+The expanded containers panel marks each affected service and shows when the registry was last asked. The **Updates** tab counts the available updates and groups them by what each asks of you: how to apply it, what runs before the deploy and what happens if the new version fails. **See updates** on a stack leads there. The **Has update** chip of the Stacks view narrows the list to the stacks with one. The check reports in the UI only; set `notify: true` (and configure [notifications](#notifications)) to also have each update's first appearance sent once — deploying it (or a newer one appearing) re-arms the message.
 
 ```yaml
 update_check:

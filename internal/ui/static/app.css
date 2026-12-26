@@ -801,29 +801,6 @@
   .health-pill[data-health="unhealthy"] .hdot { animation: hpulse 1.4s ease-in-out infinite; }
   @keyframes hpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
-  /* Update badge (UI_SPEC.md "Updates filter"): a pill in the queued amber; counts STACKS (the rows that come back) and is a filter, never a trigger. */
-  .update-badge {
-    display: inline-flex; align-items: center; gap: var(--sp-3); cursor: pointer;
-    font: inherit; font-size: var(--fs-sm); font-weight: 600; font-family: var(--font-mono);
-    color: var(--queued-text);
-    /* Not --queued-dim (14%): too faint on the light ground. */
-    background: color-mix(in srgb, var(--queued) 22%, transparent);
-    border: 0;
-    border-radius: var(--r-pill); padding: var(--sp-2) var(--sp-5) var(--sp-2) var(--sp-4);
-    transition: background var(--dur-base);
-  }
-  .update-badge:hover { background: color-mix(in srgb, var(--queued) 32%, transparent); }
-  .update-badge:focus-visible { outline: 2px solid var(--queued); outline-offset: 2px; }
-  /* Steady while its own preset is the whole filter. */
-  .update-badge.active {
-    background: color-mix(in srgb, var(--queued) 38%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--queued) 70%, transparent);
-  }
-  .update-badge .ub-icon { font-size: var(--fs-md); line-height: 1; }
-  /* The component's display beats the UA [hidden] rule; hide at zero explicitly or an empty 42px pill shows. */
-  .update-badge[hidden] { display: none; }
-
-
   /* Variant A: open row and panel share a health-coloured (--hc) left bar and tint, so the panel always reads as tied to its row. */
 
   .health-panel {
@@ -1582,6 +1559,7 @@
     text-align: center; white-space: nowrap;
     background: var(--danger); color: var(--bg-sunken);
   }
+  .tab-need[data-tone="queued"] { background: color-mix(in srgb, var(--queued) 22%, var(--bg-base)); color: var(--queued-text); }
 
   .view-toggle button:hover:not(.active) { color: var(--text-secondary); }
 
@@ -1605,7 +1583,7 @@
 
   body > .view-toggle {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-pop);
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0;
     padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
     background: color-mix(in srgb, var(--bg-base) 82%, transparent);
     backdrop-filter: blur(20px) saturate(1.2);
@@ -2175,6 +2153,30 @@
   body.view-stacks #deploy-table, body.view-stacks #activity-mode-wrap, body.view-stacks #empty-state { display: none !important; }
   /* Fullscreen is a fixed overlay whose `display: flex` would outrank `#log-view { display: none }` and cover another view; applyView clears the class, this is the backstop. */
   body:not(.view-logs) #log-view { display: none !important; }
+
+  /* Updates view (docs/dev/ui-design-concept.md "Updates") */
+  #updates-view { display: none; max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
+  body.view-updates #updates-view { display: flex; flex-direction: column; gap: var(--sp-5); }
+  body.view-updates #deploy-table, body.view-updates #activity-mode-wrap, body.view-updates #empty-state, body.view-updates #loading-state { display: none !important; }
+  .up-head, .up-lost, .up-group-note { font-size: var(--fs-sm); color: var(--text-muted); }
+  .up-group { display: flex; flex-direction: column; gap: var(--sp-3); }
+  /* A re-render must not replay the notice's entry animation. */
+  #updates-view .notice { animation: none; }
+  .up-entry { min-width: 0; font-size: var(--fs-md); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+  div.up-entry:not(:has(> .up-line)) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+  .up-line {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-4);
+    width: 100%; min-height: 44px; padding: var(--sp-4); cursor: pointer;
+    font: inherit; text-align: left; color: inherit; background: none; border: 0; border-radius: inherit;
+  }
+  .up-stack, .up-service, .up-versions, .up-text { min-width: 0; max-width: 100%; }
+  .up-stack { font-weight: 600; }
+  .up-service, .up-text { color: var(--text-secondary); }
+  .up-versions { font-family: var(--font-mono); font-size: var(--fs-sm); }
+  .up-line .td-upd { margin-left: auto; font-size: var(--fs-sm); font-weight: 600; color: var(--queued-text); }
+  .up-line .td-upd[data-level="major"] { font-weight: 500; color: var(--text-secondary); }
+  .up-body { display: flex; flex-direction: column; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-4); }
+  .up-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-3); }
 
   /* Now page (docs/dev/ui-design-concept.md "Now") */
   #now-view { display: none; max-width: 720px; margin: 0 auto; }
@@ -2781,12 +2783,12 @@
     .detail-side .dp-head { padding-top: calc(var(--sp-5) + var(--safe-top)); }
     .dp-head .btn[data-action="close"] { display: none; }
     .detail-side .detail-panel > .notice[data-testid="stack-lost"] { margin-top: var(--sp-5); }
-    body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open),
+    body:not(.view-stacks):not(.view-logs):not(.view-now):not(.view-updates):has(#deploy-table .side-open),
     body.view-stacks:has(#stacks-view .side-open) { overflow: hidden; }
     /* The page sits in main, whose stacking context is below the header's. */
-    body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open) main,
+    body:not(.view-stacks):not(.view-logs):not(.view-now):not(.view-updates):has(#deploy-table .side-open) main,
     body.view-stacks:has(#stacks-view .side-open) main { z-index: var(--z-notice); }
-    body:not(.view-stacks):not(.view-logs):not(.view-now):has(#deploy-table .side-open) .status-lines:has(> .toast:not([hidden])) > .notice,
+    body:not(.view-stacks):not(.view-logs):not(.view-now):not(.view-updates):has(#deploy-table .side-open) .status-lines:has(> .toast:not([hidden])) > .notice,
     body.view-stacks:has(#stacks-view .side-open) .status-lines:has(> .toast:not([hidden])) > .notice { opacity: 0; pointer-events: none; }
   }
 
@@ -2839,8 +2841,6 @@
     .view-options.open { animation: none; }
     /* Hosts compacts to its glyph plus the red dot (state, not decoration); the count and chevron restate what the drawer says. */
     .hosts-btn .hb-count, .hosts-btn .hb-chev { display: none; }
-    /* The update badge compacts to one token + count so it fits the 48px row. */
-    .update-badge { padding: var(--sp-1) var(--sp-4); gap: var(--sp-2); font-size: var(--fs-xs); }
     main { --status-room: calc(5 * var(--sp-8)); margin: var(--sp-6) auto; padding: 0 var(--sp-5) calc(var(--status-room) + var(--safe-bottom) + var(--tabbar-h)); }
 
     .event-list-header { display: none; }
@@ -2886,8 +2886,6 @@
   @media (max-width: 499px) {
     header { padding-left: var(--sp-3); padding-right: var(--sp-3); }
     .status-area { gap: var(--sp-2); margin-left: auto; }
-    .update-badge .ub-icon { display: none; }
-    .update-badge { padding-left: var(--sp-3); padding-right: var(--sp-3); }
   }
   @media (max-width: 389px) {
     .brand { display: none; }

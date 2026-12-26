@@ -306,14 +306,14 @@ test.describe('with a peer update', () => {
     },
   });
 
-  test('UBJ22: the update badge counts a folded row', async ({ page, skipper }) => {
+  test('UBJ22: the Has update chip counts a folded row', async ({ page, skipper }) => {
+    const chip = (p: typeof page) => p.locator('[data-testid="roster-chips"] [data-chip="update"]');
     await page.goto(`${skipper.baseURL}/`);
     await page.locator('[data-testid="view-toggle"] button[data-view="stacks"]').click();
-    await expect(page.getByTestId('update-badge-count')).toHaveText('1');
+    await expect(chip(page)).toHaveAttribute('aria-label', 'Has update, 1 stack');
     await head(page, 'healthy').click();
     await expect(row(page, 'gitea')).toHaveCount(0);
-    await expect(page.getByTestId('update-badge')).toBeVisible();
-    await expect(page.getByTestId('update-badge-count')).toHaveText('1');
+    await expect(chip(page)).toHaveAttribute('aria-label', 'Has update, 1 stack');
   });
 });
 
