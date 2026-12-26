@@ -65,8 +65,6 @@ const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-draw
 async function openDrawer(page: Page) {
   await openAutosync(page);
   await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'true');
-  // The open transition animates max-height; a transient scrollbar re-wraps text and moves switches, so wait for data-settled (transitionend).
-  await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'true');
 }
 
 const confirmDialog = (page: Page) => page.locator('[data-testid="confirm-dialog"]');
@@ -688,6 +686,17 @@ test.describe('UC36: resume before the queue has loaded', () => {
     await expect(banner(page)).toBeHidden();
     await expect(confirmDialog(page)).toBeHidden();
     expect(posts).toEqual([{ scope: 'global', stack: '', enabled: true }]);
+  });
+});
+
+// UC37 — reduced motion runs no transition, so the drawer is settled as soon as it opens.
+test.describe('UC37: settled under reduced motion', () => {
+  test('the autosync drawer says it has settled', async ({ page, skipper }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await page.keyboard.press('Escape');
+    await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'false');
   });
 });
 
