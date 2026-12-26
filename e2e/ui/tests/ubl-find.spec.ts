@@ -325,6 +325,8 @@ test.describe('with a peer', () => {
 const askBtn = (page: Page) => page.getByTestId('find-ask');
 const commitAnswer = (page: Page) => page.getByTestId('commit-answer');
 const sentence = (page: Page) => page.getByTestId('commit-sentence');
+// Inside the dialog: everything outside a modal dialog is inert, so nothing there is read.
+const announced = (page: Page) => dialog(page).getByTestId('find-announce');
 const ZEROS = '0'.repeat(40);
 
 // Deploys a change to web and returns its commit, once skipper answers that it is applied.
@@ -366,6 +368,8 @@ test('UBL15: a deployed commit that is not in the list gets Yes. It is live.', a
 
   await askBtn(page).click();
   await expect(sentence(page)).toHaveText('Yes. It is live.');
+  await expect(announced(page)).toHaveText('Yes. It is live.');
+  await expect(announced(page)).toHaveAttribute('aria-live', 'polite');
   await expect(commitAnswer(page)).toContainText(
     `Answer of this host about commit ${sha.slice(0, 7)}, as of the synced commit ${sha.slice(0, 7)}.`,
   );
@@ -402,8 +406,23 @@ test('UBL17: a failing answer offers Try again', async ({ page, skipper }) => {
   await expect(page.getByTestId('commit-error')).toContainText(
     'skipper did not answer. Try again.',
   );
+  await expect(announced(page)).toHaveText('skipper did not answer. Try again.');
+
+  // The field must not take focus on the way: it would raise a phone's keyboard.
+  await input(page).evaluate((el) =>
+    el.addEventListener('focus', () => el.setAttribute('data-refocused', 'true')),
+  );
   await dialog(page).getByRole('button', { name: 'Try again' }).click();
   await expect(sentence(page)).toHaveText('skipper does not know this commit.');
+  await expect(announced(page)).toHaveText('skipper does not know this commit.');
+  await expect(input(page)).not.toHaveAttribute('data-refocused');
+
+  const back = dialog(page).getByRole('button', { name: 'Back to results' });
+  await input(page).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(askBtn(page)).toBeVisible();
 });
 
 test('UBL18: a stack in the answer opens that stack', async ({ page, skipper }) => {

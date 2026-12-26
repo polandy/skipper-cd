@@ -4413,6 +4413,18 @@ describe('commitViewHTML', () => {
     assert.doesNotMatch(html, /<image>|<paused>|<b>|<h>/);
   });
 
+  test('a run phase such as _nixos is plain text: it has no stack to open', () => {
+    const html = answer(
+      status('applied', [
+        { stack: '_nixos', state: 'applied' },
+        { stack: 'web', state: 'applied' },
+      ]),
+    );
+    assert.match(html, /<span class="pi-name">_nixos<\/span>/);
+    assert.doesNotMatch(html, /data-ask="open" data-stack="_nixos"/);
+    assert.match(html, /data-ask="open" data-stack="web"/);
+  });
+
   test('unknown: why and todo', () => {
     const html = answer(status('unknown'));
     assert.match(html, />skipper does not know this commit\.</);
