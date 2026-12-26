@@ -73,7 +73,7 @@ Rollout replaces exactly one step of the per-stack sequence — the `up` block i
 
 ```
 pre_deploy hooks                     ── unchanged; runs while the OLD version is still up (backup point)
-  → pull (if images changed) → build (if Dockerfiles)
+  → pull (if images changed) → build (if a service has `build:`)
   → APPLY:                              ── rollout replaces the plain `up` here
       up -d --remove-orphans <non-rolled services>   (in-place, as today)
       for each rolled service (sequentially):

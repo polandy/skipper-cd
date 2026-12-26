@@ -85,7 +85,7 @@ Going back is the reverse: remove the container, start the service again. Nix ch
 
 ## Locally Built Images
 
-Services with a `build:` section are automatically detected. skipper-cd runs `docker compose build --pull` for them and excludes them from `docker compose pull`. If a build service also has an `image:` field (tagging the built image), any other service referencing that same image name is also excluded from pull — since the image is produced locally, not available on a registry.
+Services with a `build:` section, in the compose file or in the override file Docker Compose loads by itself, are automatically detected, whether the context is in the repo, remote (`https://…git#v1`) or an absolute path, and also with `dockerfile_inline:`. When such a stack deploys, skipper-cd runs `docker compose build --pull` for them. It excludes the ones in the compose file from `docker compose pull`. If a build service also has an `image:` field (tagging the built image), any other service referencing that same image name is also excluded from pull — since the image is produced locally, not available on a registry.
 
 **Example:**
 

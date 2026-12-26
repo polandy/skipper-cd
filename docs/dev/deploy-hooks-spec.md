@@ -53,7 +53,8 @@ label), so a wrong name fails the hook and a first deploy still passes.
   - `SKIPPER_HOOK` — `pre_deploy` or `post_deploy`.
   - `SKIPPER_COMMIT` — HEAD of the synced clone; empty when it cannot be read.
   - `SKIPPER_CHANGE_KINDS` — the distinct change kinds of the changed files,
-    sorted, comma-separated.
+    sorted, comma-separated. A file under none of the other kinds (an override
+    or included file, a file that is no input anymore) counts as `watch`.
   - `SKIPPER_IMAGE_CHANGES` — one `service=old->new` line per changed `image:`,
     sorted by service; references as written in the compose file.
   - `SKIPPER_UPDATE_LEVEL` — the largest image step (`imageref.Compare`), empty
@@ -65,6 +66,8 @@ label), so a wrong name fails the hook and a first deploy still passes.
       a tag;
     - the compose file changed and the previously deployed one had any of those,
       or cannot be read;
+    - the override file compose loads by itself was added, changed or deleted:
+      its images are not in the image lines;
     - an `image:` changed, so skipper pulls, and a pulled service has a
       non-version tag and no digest;
     - a failed or still-starting version may be running (`possibly_running` in
@@ -94,7 +97,7 @@ Exact position in the per-stack deploy sequence (from `deployStackIfChanged`):
 ```
 pre_deploy hooks
   → pull (if images changed)
-  → build (if Dockerfiles)
+  → build (if a service has `build:`)
   → up -d + readiness wait (ADR-0072)   ── health gate 1
   → HTTP probe (if deploy_health_check.url)     ── health gate 2
   → post_deploy hooks
