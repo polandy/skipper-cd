@@ -2973,6 +2973,34 @@ The Stacks and Activity lists on a small screen, at 412x915 unless said.
 - **UBM17 — Crossing with focus.** The focus goes from the closing sheet to the
   chosen chip, and from a hidden chip or a moved select to the row's tab stop.
 
+### 4.68 UI — Maske BO: what each update needs
+
+`ubo-update-needs.spec.ts`, behaviour only. The test sets `update_notes` and the
+peers state in the page and answers the record route itself; UBO10 runs against
+the real server.
+
+- **UBO1 — The word.** Each of the seven states has its word in a slot of one
+  width.
+- **UBO2 — The part.** It is first in an opened entry; at 390 and 1194 px no state
+  change moves "How to apply" or the next entry, the part's height stays, its
+  action row is 44 px and nothing scrolls sideways.
+- **UBO3 — The dialog.** Heading focused, address set, nothing past the viewport at
+  360x800, 390x844 and 1194x834; Escape gives the focus back and clears the
+  address.
+- **UBO4 — A link.** The address opens the view, also after a reload.
+- **UBO5 — Arrival.** While the request is held the verdict line and
+  `Loading the steps…` show; the answer moves neither and disables the boxes.
+- **UBO6 — Failure.** The message and **Try again**.
+- **UBO7 — Re-fetch.** Only for a new state, step count or tick; scroll and height
+  stay.
+- **UBO8 — Copy.** The clipboard holds the text, the button reads `Copied` and
+  returns; a refusal says so.
+- **UBO9 — No notes.** The rows render and there is no `[data-needs]` element.
+- **UBO10 — Real server.** `no notes`, the served record, **Open stack**.
+- **UBO11 — Peer.** The sentence, the link to that host, no run or copy button.
+- **UBO12 — Read and Stop.** The two routes, a refusal, and the focus stays on the
+  button.
+
 ## 5. Visual snapshot strategy
 
 Snapshots are Playwright `toHaveScreenshot` baselines, deliberately scoped to a
@@ -4061,6 +4089,18 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBN18** | a peer’s push is listed, filtered and tapped | `ubn-pushes.spec.ts` |
 | **UBN19** | a focused entry leaving the chip hands it the focus | `ubn-pushes.spec.ts` |
 | **UBN20** | a Find deploy result shows its row | `ubn-pushes.spec.ts` |
+| **UBO1** | each state has its word in a slot of one width | `ubo-update-needs.spec.ts` |
+| **UBO2** | the part is first and moves nothing when the state changes | `ubo-update-needs.spec.ts` |
+| **UBO3** | the steps view takes the focus, has an address and gives the focus back | `ubo-update-needs.spec.ts` |
+| **UBO4** | a link and a reload open the steps view | `ubo-update-needs.spec.ts` |
+| **UBO5** | the record arrives without moving what is read | `ubo-update-needs.spec.ts` |
+| **UBO6** | a failed request says why and Try again loads | `ubo-update-needs.spec.ts` |
+| **UBO7** | the record is fetched again only for a new state, step count or tick | `ubo-update-needs.spec.ts` |
+| **UBO8** | Copy as text copies and says so | `ubo-update-needs.spec.ts` |
+| **UBO9** | without update_notes the rows say nothing | `ubo-update-needs.spec.ts` |
+| **UBO10** | the real server serves the record and Open stack leads on | `ubo-update-needs.spec.ts` |
+| **UBO11** | a peer's update shows the sentence and leads to that host | `ubo-update-needs.spec.ts` |
+| **UBO12** | Read the notes and Stop call their routes | `ubo-update-needs.spec.ts` |
 
 ### 6.3 Known gaps
 

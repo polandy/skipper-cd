@@ -244,11 +244,12 @@ test('UAO8: a patch update is under Small updates and says how to apply it', asy
   await line(page, 'small', 'gitea').click();
   await expect(line(page, 'small', 'gitea')).toHaveAttribute('aria-expanded', 'true');
   await expect(headings(page, 'small', 'gitea')).toHaveText([
+    'What it needs',
     'How to apply',
     'Before it deploys',
     'If the new version fails',
   ]);
-  await expect(entry(page, 'small', 'gitea').locator('.up-body p').first()).toHaveText(
+  await expect(entry(page, 'small', 'gitea').locator('.up-body > p').first()).toHaveText(
     'Change the tag of server to 1.22.6 in the stack’s compose file in Git and push. skipper deploys it like any push.',
   );
   await line(page, 'major', 'mq').click();
