@@ -826,6 +826,8 @@ UI suite reuses.
   no input besides its switches.
 - **UC35 — The roster ahead of the queue.** With a change only the `stacks` state
   names, the banner and the switch still ask and send nothing.
+- **UC36 — Before the queue.** With `queue` and `stacks` held back, the banner and
+  the switch send nothing; once released they ask, or resume when nothing waits.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -3597,6 +3599,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC33** | Undo deploys a change that arrived meanwhile without asking | `uc-autosync.spec.ts` |
 | **UC34** | the autosync list has no filter and lists every stack | `uc-autosync.spec.ts` |
 | **UC35** | resume asks while only the roster names the waiting change | `uc-autosync.spec.ts` |
+| **UC36** | a resume pressed before the queue loaded waits for it | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | the deploy line names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |

@@ -85,11 +85,25 @@ App.autosync = (function () {
     });
   }
 
+  // A resume pressed before the first queue snapshot, run once that arrives.
+  let heldResume = null;
+
+  function holdUntilQueue(resume) {
+    if (App.chrome.requireOnline()) heldResume = resume;
+  }
+
+  function queueArrived() {
+    const resume = heldResume;
+    heldResume = null;
+    if (resume) resume();
+  }
+
   // A waiting change deploys on resume, so that asks first.
   function askResumeStack(stack, opener) {
     const pending = waitingChanges(S.queueSnap.pending, S.rosterSnap).find(function (it) {
       return it.stack === stack;
     });
+    if (!pending && !S.queueKnown) return holdUntilQueue(() => askResumeStack(stack, opener));
     if (!pending) return resumeStack(stack);
     if (!App.chrome.requireOnline()) return;
     const entry = (S.rosterSnap || []).find(function (e) {
@@ -223,6 +237,7 @@ App.autosync = (function () {
     const send = function () {
       if (App.chrome.requireOnline()) autosyncPost('global', '', true);
     };
+    if (waiting.length === 0 && !S.queueKnown) return holdUntilQueue(() => resumeAll(opener));
     if (waiting.length === 0) return send();
     opener.focus();
     App.chrome.confirm(resumeAllConfirm(peerHost(), waiting), send);
@@ -378,5 +393,5 @@ App.autosync = (function () {
     renderAutosync();
   }
 
-  return { applyAutosyncSnapshot, renderAutosync, setDrawer, askResumeStack, toggleStack, init };
+  return { applyAutosyncSnapshot, renderAutosync, setDrawer, askResumeStack, toggleStack, queueArrived, init };
 })();
