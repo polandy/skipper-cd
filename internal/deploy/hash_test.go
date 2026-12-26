@@ -378,3 +378,35 @@ func TestDeployStack_RedeploysWhenAnInputIsDeleted(t *testing.T) {
 		})
 	}
 }
+
+// State does not say what a dropped input was, so its diff must not trust it to hold no secret.
+func TestDeployStack_MasksTheDiffOfADroppedInputLikeAnEnvFile(t *testing.T) {
+	const diff = "@@ -1 +0,0 @@\n-GREETING=hello\n"
+	for _, tc := range []struct{ name, file, want string }{
+		{"env file", "app.env", "@@ -1 +0,0 @@\n-GREETING=***\n"},
+		{"file in a directory still watched", "conf/b.conf", diff},
+		{"compose override", "docker-compose.override.yml", diff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			path := filepath.Join(env.dir, tc.file)
+			env.stack.WatchDirs = []string{filepath.Join(env.dir, "conf")}
+			env.write("conf/a.conf", "A=1\n")
+			env.write(tc.file, "{}\n")
+			if tc.name == "env file" {
+				env.write(tc.file, "GREETING=hello\n")
+				env.stack.EnvFiles = []string{path}
+			}
+			env.d.commitReader = &fakeCommitReader{diffs: map[string]string{path: diff}}
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+			env.state.LastDeployedCommit = "old-sha"
+
+			env.stack.EnvFiles = nil
+			env.remove(tc.file)
+			env.expectRun("input dropped", events.StatusSuccess, "up")
+			if got := env.emitted[len(env.emitted)-1].Diffs; len(got) != 1 || got[path] != tc.want {
+				t.Errorf("diffs = %q, want %q for %s", got, tc.want, path)
+			}
+		})
+	}
+}
