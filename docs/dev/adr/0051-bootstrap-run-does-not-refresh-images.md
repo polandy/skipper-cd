@@ -37,7 +37,7 @@ exposed, and it is triggered by an event rather than by an intent.
 
 ## Decision
 
-**A bootstrap run — one that finds nothing recorded — converges the host as
+**A bootstrap run — one that finds no stack and no commit recorded — converges the host as
 usual but does not refresh images that are already on it.** `pull` is skipped,
 and a `build:` service builds without `--pull` (which would refresh its
 Dockerfile base image, the same unasked-for jump). Everything else is unchanged:
@@ -58,18 +58,20 @@ guessing what "already correct" means:
   differs, so `up` recreates from the image already on the host. The stack
   converges to the repo *without* a surprise version jump.
 
-`state.isEmpty()` is evaluated **before** the NixOS phase, which writes its own
-hashes into the state ahead of the stack phase (ADR-0005) and would otherwise
-make an empty state look populated. The nixos rebuild itself is unaffected:
+`state.isEmpty()` ignores the reserved `_nixos` entry. The NixOS phase saves it
+ahead of the stack phase (ADR-0005), so a first run that its own rebuild
+restarts, or that is stopped before its end, leaves exactly that entry behind;
+the run after it is still a bootstrap run. The nixos rebuild itself is unaffected:
 re-applying a configuration the host already runs is a cheap, idempotent no-op,
 and skipping it would risk leaving the host unconverged.
 
 ## Consequences
 
 - **Nothing to configure.** The host converges the same way on every run; only
-  the image refresh is held back, and only while nothing is recorded. There is
+  the image refresh is held back, and only while no stack is recorded. There is
   no mode to select and no state for the operator to vouch for.
-- **Suppression lasts exactly one run.** Once state exists, `pull` follows the
+- **Suppression lasts exactly one completed run.** Once a stack or a commit is
+  recorded, `pull` follows the
   ordinary rule (Invariant 5): it runs when an `image:` reference changed.
 - **A bootstrap run can leave an image slightly stale.** If the repo has moved
   on *and* the local image under that tag is older than the registry's, the

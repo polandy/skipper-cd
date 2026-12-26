@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
 // bootstrapEnv is a deployer over two stack dirs with a fresh state dir, so the first run is a bootstrap run.
@@ -154,5 +155,69 @@ func TestDeployAllStacks_BootstrapBuildsWithoutPull(t *testing.T) {
 	}
 	if slices.Contains(buildArgs, "--pull") {
 		t.Errorf("build args = %v, want no --pull on a bootstrap run", buildArgs)
+	}
+}
+
+// A rebuild that restarts skipper on the first run leaves only the host's hashes; the resumed run is still the first one (ADR-0051).
+func TestDeployAllStacks_FirstRunInterruptedByTheRebuildResumesWithoutPulling(t *testing.T) {
+	env := newBootstrapEnv(t)
+	nixFile := filepath.Join(env.cfg.StacksBaseDir, "flake.nix")
+	writeFile(t, nixFile, "{ }")
+	enabled := true
+	env.cfg.NixOSRebuild = &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles}
+	hashes, err := nixos.HashFiles(env.cfg.StacksBaseDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	interrupted := emptyStateFor(env.cfg.StacksBaseDir)
+	interrupted.recordStack(NixosStateKey, hashes)
+	interrupted.markNixOSRebuildInFlight([]string{nixFile})
+	if err := saveDeployState(env.stateDir, interrupted); err != nil {
+		t.Fatal(err)
+	}
+
+	env.d.DeployAllStacks(context.Background(), env.cfg)
+
+	if got, want := env.statusesFor(NixosStateKey), []events.Status{events.StatusSuccess}; !slices.Equal(got, want) {
+		t.Errorf("_nixos statuses = %v, want %v from the marker", got, want)
+	}
+	if got := env.countCalls("up"); got != 2 {
+		t.Errorf("up calls = %d, want 2", got)
+	}
+	if got := env.countCalls("pull"); got != 0 {
+		t.Errorf("pull calls = %d, want 0 on a resumed first run", got)
+	}
+
+	// The run is complete now, so an image change pulls again.
+	writeFile(t, filepath.Join(env.cfg.StacksBaseDir, "api", "docker-compose.yml"), composeWithImage("nginx:1.26"))
+	env.d.DeployAllStacks(context.Background(), env.cfg)
+	if got := env.countCalls("pull"); got != 1 {
+		t.Errorf("after an image change: pull calls = %d, want 1", got)
+	}
+}
+
+func TestIsEmpty_OnlyAStackOrACommitEndsTheBootstrap(t *testing.T) {
+	for name, tc := range map[string]struct {
+		commit string
+		stacks []string
+		want   bool
+	}{
+		"nothing recorded":          {want: true},
+		"only the host's rebuild":   {stacks: []string{NixosStateKey}, want: true},
+		"a stack":                   {stacks: []string{"api"}},
+		"the rebuild and a stack":   {stacks: []string{NixosStateKey, "api"}},
+		"the rebuild and a commit":  {commit: "abc123", stacks: []string{NixosStateKey}},
+		"a commit without a record": {commit: "abc123"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newEmptyState()
+			s.LastDeployedCommit = tc.commit
+			for _, stack := range tc.stacks {
+				s.recordStack(stack, stackFileHashes{"f": "h"})
+			}
+			if got := s.isEmpty(); got != tc.want {
+				t.Errorf("isEmpty() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

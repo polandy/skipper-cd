@@ -167,7 +167,7 @@ type Deployer struct {
 	// mu serializes deploy runs (Invariant 7) and guards the fields below.
 	mu             sync.Mutex
 	plan           []string        // stacks planned to deploy this run, in order
-	bootstrapRun   bool            // nothing was recorded yet: converge without force-refreshing images (ADR-0051)
+	bootstrapRun   bool            // no stack and no commit recorded yet: converge without force-refreshing images (ADR-0051)
 	systemDrv      systemDrvCache  // last evaluated system derivation and its commit (ADR-0065)
 	unpinnedImages *configErrorLog // unpinned image references already warned about, per stack
 	shortTimeouts  *configErrorLog // timeouts below the healthcheck budget already warned about, per stack
@@ -534,7 +534,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 		state = emptyStateFor(d.repoDir)
 	}
 
-	// Bootstrap run (ADR-0051): decided before the nixos phase, whose hashes would make the state non-empty.
+	// Bootstrap run (ADR-0051).
 	d.bootstrapRun = state.isEmpty()
 	if d.bootstrapRun {
 		slog.Info("no deploy state recorded: converging every stack without refreshing images already on the host")

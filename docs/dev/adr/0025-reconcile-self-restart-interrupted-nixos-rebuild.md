@@ -36,9 +36,15 @@ exists for the same "the switch may restart skipper" reason
 
 - **Before the rebuild**, alongside pre-saving the nix hashes, record the changed
   files in `state.NixOSRebuildInFlight` and persist them.
-- **On the shutdown path** (`shutdownRequested()`), do *not* emit a failure or
-  count an error — leave the marker set and return. The canceled wait is not a
-  rebuild failure.
+- **On the shutdown path** (`shutdownRequested()`), once the rebuild has started,
+  do *not* emit a failure or count an error — leave the marker set and return.
+  The canceled wait is not a rebuild failure.
+- **A rebuild that never started leaves no marker.** A run that finds the
+  shutdown already requested returns before the pre-save and records nothing. If
+  the shutdown arrives between the pre-save and the start, `systemd-run` fails
+  (`nixos.ErrNotStarted`) and the hashes and the marker are reverted. Neither
+  emits an event nor counts a failure; the next startup sees the change again
+  and rebuilds.
 - **On a genuine failure while skipper is alive**, clear the marker (in addition
   to reverting the hashes per
   [ADR-0015](0015-revert-nix-hashes-on-surviving-rebuild-failure.md)) and emit
@@ -60,6 +66,9 @@ reconciled success event still names what changed.
   The false `skipper_deploy_errors_total{stack="_nixos"}` increments are gone.
 - The reconciliation is race-free: the success is emitted on a clean startup, not
   during teardown.
+- A shutdown that kills `systemd-run` just after systemd accepted the unit also
+  reads as not started. The next startup then rebuilds a configuration that may
+  already be applied; repeating a switch is harmless, missing one is not.
 - Residual gap (unchanged from before): the marker records *intent*, not a
   verified switch result. If a switch fails *after* it restarts skipper (rare —
   the service restart is late in the switch), the reconciliation still reports
