@@ -99,7 +99,9 @@ Key decisions:
   file. With `include:`, or with an auto-loaded override file that adds a service,
   uses `include:` or cannot be read, a named `up` would miss services and still
   record the change as deployed. Such a deploy logs a warning and runs the plain
-  whole-stack `up -d --remove-orphans`. It then waits for the rolled services
+  whole-stack `up -d --remove-orphans`, then `up -d --no-deps` with the rolled services
+  named, since compose leaves a service behind an inactive profile out of an unnamed
+  `up`. It then waits for the rolled services
   together, each on its own `healthcheck:`, for `health_timeout_seconds`, because the
   stack may have no gate (`deploy_health_check: false`, `on_demand_containers`) and
   the old container is already gone. The stack's own gate, if any, follows,
@@ -224,6 +226,8 @@ service (a stopped container the rollout cleared away before a canary does not c
 If the restored services are unhealthy after a failed canary, skipper does not
 roll forward (ADR-0072): that would replace the container that still serves with
 a version already seen unhealthy. The deploy is `rolled_back_unhealthy`.
+When another failure does lead to a roll-forward, also after a stack deployed in
+place, every rolled service must become healthy again as part of it.
 
 A canary still starting is not a decided failure: `failed`, held, nothing
 restored, and the error names the services already switched.

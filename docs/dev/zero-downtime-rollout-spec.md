@@ -98,7 +98,15 @@ the whole stack instead of rolling. With a `project_directory` compose loads no
 override, so none is looked at. The eligibility rules below are checked first and
 still fail the deploy.
 
-After that `up` skipper waits for all rolled services together, each on its own
+**A whole-stack `up` that applies a version is followed by one that names the rolled
+services** (`up -d --no-deps -- <services>`): in an in-place deploy, a whole-stack
+restore, the roll-forward and the converge after a revert. Compose leaves a service
+behind an inactive `profiles:` entry out of an `up` that does not name it, so its
+old container would keep running and pass for the healthy new one. Any other
+service already has its new container, so the second `up` recreates nothing. A service the restored version does not
+declare is not named.
+
+After those `up`s skipper waits for all rolled services together, each on its own
 `healthcheck:`, for the canary's timeout once (`rollout.health_timeout_seconds`
 or its default), also when the stack has no gate (`deploy_health_check: false`, or
 `on_demand_containers` without an explicit one). Every container of the service
@@ -198,7 +206,10 @@ stack's container IDs from before the rollout with those after the failure:
   `rolled_back_unhealthy` and the error names no services. Without a gate a
   failing `up` is `failed` and names them as above.
 
-There is no roll-forward after an unhealthy canary. The full rules, including an
+There is no roll-forward after an unhealthy canary. In every other roll-forward of
+a stack with a rollout (ADR-0072), each rolled service must become `healthy` within
+the canary's timeout before the gate runs: the gate alone takes a container that
+exits 0, or that reports no health, as ready. The full rules, including an
 unreadable container list, are in
 [ADR-0040](adr/0040-zero-downtime-rollout-traefik.md#restoring-a-failed-rollout).
 
@@ -298,11 +309,15 @@ Table tests with the recording Runner + a fake `Output` returning canned
   `up -d --remove-orphans <names>` first; the rolled service cuts over after;
   `--no-deps` prevents re-touching the DB.
 - **Unknown services**: with `include:` or an override that adds a service, the
-  only `up` is the whole-stack one, and a failed one records no hashes. With the
-  stack gate off or `on_demand_containers`, an unhealthy rolled service is rolled
+  `up`s are the whole-stack one and the one naming the rolled services, and a
+  failed one records no hashes. With the stack gate off or `on_demand_containers`, an unhealthy rolled service is rolled
   back and held, and one still starting is held. Beside one still starting, an
   unhealthy, missing or later failing rolled service and a gated included service
   that crashed are rolled back.
+- **Inactive profile**: a rolled service behind one is replaced by an in-place
+  deploy, a restore, a roll-forward and a revert.
+- **Roll-forward**: a rolled service that exits 0 or has no health value ends it as
+  `rolled_back_unhealthy`, held, with no hashes recorded, in place and when rolling.
 - **Deleted service**: with only rolled services left, the deleted one is removed,
   and a canary failure brings it back.
 - **Cut off while draining**: a cancelled run still stops and removes the old

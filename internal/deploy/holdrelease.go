@@ -25,7 +25,7 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 	if len(prep.dockerfilePaths) > 0 {
 		upArgs = append(upArgs, "--build")
 	}
-	if err := d.runDockerCompose(ctx, run, upArgs...); err != nil {
+	if err := d.runWholeUp(ctx, run, upArgs); err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", errReleaseConverge, err)
 	}
 	d.stopOnDemandContainers(ctx, run.stack, prep.compose)

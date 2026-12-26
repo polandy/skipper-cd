@@ -810,7 +810,10 @@ func TestRollout_ReadsWithTheStackEnvFiles(t *testing.T) {
 	}
 }
 
-const wholeStackUp = "compose up -d --remove-orphans"
+const (
+	wholeStackUp = "compose up -d --remove-orphans"
+	namedWebUp   = "compose up -d --no-deps -- web"
+)
 
 // upLines returns the argv of every `up`, joined.
 func upLines(calls []runCall) []string {
@@ -865,7 +868,7 @@ func TestDeployStack_RolloutAppliesAChangeOfAnIncludedFile(t *testing.T) {
 	if err := deploy(); err != nil {
 		t.Fatalf("second deploy: %v", err)
 	}
-	if got, want := upLines(runner.calls), []string{wholeStackUp}; !slices.Equal(got, want) {
+	if got, want := upLines(runner.calls), []string{wholeStackUp, namedWebUp}; !slices.Equal(got, want) {
 		t.Errorf("ups = %q, want %q", got, want)
 	}
 	if got := state.Stacks["app"][included]; got == recorded {
@@ -878,7 +881,8 @@ func composeWithWeb() string {
 }
 
 func TestRollout_RollsOnlyWhenEveryServiceIsKnown(t *testing.T) {
-	const canaryUp = "compose up -d --remove-orphans --no-deps --no-recreate --scale web=2 -- web"
+	canaryUp := []string{"compose up -d --remove-orphans --no-deps --no-recreate --scale web=2 -- web"}
+	inPlace := []string{wholeStackUp, namedWebUp}
 	const addsWorker = "services:\n  worker:\n    image: worker:1\n"
 	const changesWeb = "services:\n  web:\n    image: nginx:1.26\n"
 	for _, tc := range []struct {
@@ -886,13 +890,13 @@ func TestRollout_RollsOnlyWhenEveryServiceIsKnown(t *testing.T) {
 		include    bool
 		overrides  map[string]string
 		projectDir bool
-		want       string
+		want       []string
 	}{
 		{name: "main file alone", want: canaryUp},
-		{name: "include", include: true, want: wholeStackUp},
-		{name: "override adds a service", overrides: map[string]string{"docker-compose.override.yml": addsWorker}, want: wholeStackUp},
-		{name: "override includes a file", overrides: map[string]string{"compose.override.yaml": "include:\n  - db.yml\n"}, want: wholeStackUp},
-		{name: "unparseable override", overrides: map[string]string{"compose.override.yml": "services: ["}, want: wholeStackUp},
+		{name: "include", include: true, want: inPlace},
+		{name: "override adds a service", overrides: map[string]string{"docker-compose.override.yml": addsWorker}, want: inPlace},
+		{name: "override includes a file", overrides: map[string]string{"compose.override.yaml": "include:\n  - db.yml\n"}, want: inPlace},
+		{name: "unparseable override", overrides: map[string]string{"compose.override.yml": "services: ["}, want: inPlace},
 		{name: "override changes a known service", overrides: map[string]string{"compose.override.yml": changesWeb}, want: canaryUp},
 		{name: "empty override", overrides: map[string]string{"compose.override.yml": ""}, want: canaryUp},
 		{name: "compose loads only the first override", overrides: map[string]string{"compose.override.yml": changesWeb, "docker-compose.override.yml": addsWorker}, want: canaryUp},
@@ -910,7 +914,7 @@ func TestRollout_RollsOnlyWhenEveryServiceIsKnown(t *testing.T) {
 			}
 			if tc.projectDir {
 				run.projectDir = t.TempDir()
-				tc.want = strings.Replace(tc.want, "compose", "compose -f "+run.composePath+" --project-directory "+run.projectDir, 1)
+				tc.want = []string{strings.Replace(tc.want[0], "compose", "compose -f "+run.composePath+" --project-directory "+run.projectDir, 1)}
 			}
 			cf, err := parseComposeFile(run.composePath)
 			if err != nil {
@@ -921,7 +925,7 @@ func TestRollout_RollsOnlyWhenEveryServiceIsKnown(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			if got := upLines(runner.calls); !slices.Equal(got, []string{tc.want}) {
+			if got := upLines(runner.calls); !slices.Equal(got, tc.want) {
 				t.Errorf("ups = %q, want %q", got, tc.want)
 			}
 		})
@@ -983,10 +987,10 @@ func TestRollout_CanaryFailureBringsBackTheDeletedService(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		failReads bool
-		restoreUp string
+		restoreUp []string
 	}{
-		{name: "known containers", restoreUp: "up -d --remove-orphans --no-deps -- worker"},
-		{name: "unreadable containers", failReads: true, restoreUp: "up -d --remove-orphans"},
+		{name: "known containers", restoreUp: []string{"up -d --remove-orphans --no-deps -- worker"}},
+		{name: "unreadable containers", failReads: true, restoreUp: []string{"up -d --remove-orphans", "up -d --no-deps -- web"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newFailedRolloutEnv(t, base, composeWithWeb(), map[string]string{"web": "old-web", "worker": "old-worker"})
@@ -997,7 +1001,7 @@ func TestRollout_CanaryFailureBringsBackTheDeletedService(t *testing.T) {
 			if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
 				t.Fatalf("err = %v, want ErrRolledBack", err)
 			}
-			assertRestoreUps(t, env.docker.restoreUps(), tc.restoreUp)
+			assertRestoreUps(t, env.docker.restoreUps(), tc.restoreUp...)
 			assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "worker": "restored-worker"})
 		})
 	}
@@ -1628,6 +1632,9 @@ func (f *imageDocker) apply(args []string) error {
 			}
 		}
 	}
+	if slices.Contains(args, "--remove-orphans") {
+		maps.DeleteFunc(f.containers, func(service string, _ []imageContainer) bool { return images[service] == "" })
+	}
 	for _, name := range names {
 		image, ok := images[name]
 		if !ok {
@@ -1801,6 +1808,9 @@ func TestDeployStack_InPlaceRolloutReplacesAServiceBehindAnInactiveProfile(t *te
 		env := newImageEnv(t, base, profiledWeb, true, map[string][]containerLine{"web:1": {cl("", "", "unhealthy")}})
 
 		env.assertHeldAs(t, env.deploy(), events.StatusRolledBack)
+		if got := env.docker.ids("web"); got != "" {
+			t.Errorf("web runs %q, want it removed", got)
+		}
 	})
 }
 

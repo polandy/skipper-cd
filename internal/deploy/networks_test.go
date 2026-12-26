@@ -259,7 +259,7 @@ func TestDeployStack_NetworkChangeReplacesRolloutWithRecreate(t *testing.T) {
 	if err := env.deploy(t); err != nil {
 		t.Fatal(err)
 	}
-	assertUps(t, env.ups(), recreateUp)
+	assertUps(t, env.ups(), recreateUp, strings.Fields(namedWebUp))
 }
 
 // attempt runs one deploy with the clone at files, committed as sha; fail names the compose subcommand that fails ("" for none).

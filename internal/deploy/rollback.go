@@ -72,7 +72,7 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 			if errors.Is(rbErr, errStillStarting) || errors.Is(cause, errCanaryUnhealthy) {
 				return fmt.Errorf("%s: %w (%w)%w", stage, cause, rbErr, errNewVersionMark)
 			}
-			fwdErr := d.rollForward(ctx, run, state)
+			fwdErr := d.rollForward(ctx, run, compose, state)
 			if fwdErr == nil {
 				slog.Warn("rolled forward: the new version passed its gates on the second try", "stack", run.stack.Name, "first_failure", cause)
 				return fmt.Errorf("%s: %w (%w)", stage, cause, errRolledForward)
@@ -125,12 +125,19 @@ func (d *Deployer) rollbackStack(ctx context.Context, run stackRun, state *persi
 	return nil
 }
 
-// rollForward reapplies the new version once after an unhealthy rollback (ADR-0072): a plain up, since a rollout cutover has nothing healthy left to protect, then the same gates.
-func (d *Deployer) rollForward(ctx context.Context, run stackRun, state *persistedState) error {
+// rollForward reapplies the new version once after an unhealthy rollback (ADR-0072): a plain up, since a rollout cutover has nothing healthy left to protect, then the wait for the rollout services and the same gates.
+func (d *Deployer) rollForward(ctx context.Context, run stackRun, compose *composeFile, state *persistedState) error {
+	run.untouched = nil
 	slog.Warn("rolling forward to the new version once", "stack", run.stack.Name)
 	run.recreateContainers = run.recreateContainers || d.networksChanged(ctx, run, state.possiblyRunningCommits(run.stack.Name))
 	if err := d.upStack(ctx, run, state, "--remove-orphans"); err != nil {
 		return fmt.Errorf("docker compose up: %w", err)
+	}
+	if run.stack.Rollout != nil {
+		// The gate takes an exit 0 or a missing health value as ready; a rolled service must be healthy.
+		if _, err := d.waitNewHealthy(ctx, run, run.stack.Rollout.Services, nil, "container", d.rolloutTimeout(run.stack, compose)); err != nil {
+			return fmt.Errorf("health check: %w", err)
+		}
 	}
 	if stage, err := d.verifyNewVersion(ctx, run); err != nil {
 		return fmt.Errorf("%s: %w", stage, err)
