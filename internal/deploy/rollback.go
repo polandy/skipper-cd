@@ -50,9 +50,9 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 		return fmt.Errorf("%s: %w%w", stage, cause, errLeftRunningMark)
 	case config.RollbackPatchOnly:
 		// Restoring an older image over data a bigger update migrated (ADR-0074).
-		reason := updateBeyondPatch(compose, state.imagesFor(run.stack.Name))
-		if run.changedOverride != "" {
-			reason = filepath.Base(run.changedOverride) + " changed, so the update level is unknown"
+		reason := run.overrideBeyondPatch()
+		if reason == "" {
+			reason = updateBeyondPatch(compose, state.imagesFor(run.stack.Name))
 		}
 		if reason != "" {
 			state.dropBaseline(run.stack.Name)

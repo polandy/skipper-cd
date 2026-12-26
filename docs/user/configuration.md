@@ -420,7 +420,7 @@ stacks:
 skipper compares each service's image with the one the stack last deployed. The largest step across services decides:
 
 - **Rolled back:** no image changed (a config-only change), the same version tag with a different pinned digest (`app:1.2.3@sha256:…`), or a bump of the third or a later number (`1.2.3` → `1.2.4`).
-- **Left running and held, as with `false`:** a bump of the second number (`1.2` → `1.3`, minor) or the first (`15` → `16`, major), and anything that cannot be classified — a tag that is not a version (`latest`, a git SHA), a tag of another shape (`1.2` → `1.2.3`, `-alpine` → `-bookworm`), a new digest under a non-version tag, another image, an added or removed service, any service with `build:`, and an added, changed or deleted [override file](#what-a-rollback-restores), whose images are not compared.
+- **Left running and held, as with `false`:** a bump of the second number (`1.2` → `1.3`, minor) or the first (`15` → `16`, major), and anything that cannot be classified — a tag that is not a version (`latest`, a git SHA), a tag of another shape (`1.2` → `1.2.3`, `-alpine` → `-bookworm`), a new digest under a non-version tag, another image, an added or removed service, any service with `build:` (also one that only the [override file](#what-a-rollback-restores) builds), an override file that does not parse, and an added, changed or deleted override file or a change to a file it includes or extends, whose images are not compared.
 
 The `failed` event says why the rollback was skipped, e.g. `rollback skipped: postgres 15 -> 16 is a major update`.
 
@@ -490,10 +490,10 @@ skipper sets these for every hook, possibly to the empty string. All but `SKIPPE
 
 - `SKIPPER_UPDATE_LEVEL` is `unclassifiable` whenever an image could change unseen:
   - on a first deploy;
-  - when the compose file does not parse, or has `build:`, `include:`, `extends:` or a `$` in an `image:`, on every deploy, whatever changed;
-  - when the [override file](#what-a-rollback-restores) Docker Compose loads by itself was added, changed or deleted;
+  - when the compose file or the [override file](#what-a-rollback-restores) Docker Compose loads by itself does not parse, or has `build:`, `include:`, `extends:` or a `$` in an `image:`, on every deploy, whatever changed;
+  - when that override file was added, changed or deleted;
   - when the compose file changed and the previously deployed one had any of those, or cannot be read;
-  - when an `image:` changed and a pulled service has a tag that is not a version (`latest`, no tag) and no digest;
+  - when an `image:` changed and a pulled service, or an image in the override file, has a tag that is not a version (`latest`, no tag) and no digest;
   - when a failed or still-starting version may be running, for example after a failure with `rollback: false`;
   - when an `image:` line changed in a way that names no version step, such as another digest algorithm.
 - Not counted:

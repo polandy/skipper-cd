@@ -19,7 +19,6 @@ import (
 type stackPrep struct {
 	run           stackRun
 	compose       *composeFile // nil when the compose file failed to parse
-	hasBuild      bool         // a service of the stack is built, wherever its Dockerfile is
 	currentImages serviceImageByName
 	currentHashes stackFileHashes
 }
@@ -45,15 +44,15 @@ func (d *Deployer) prepareStackRun(ctx context.Context, stack config.Stack, base
 		currentImages = compose.images()
 	}
 
-	currentHashes, hasBuild, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
+	currentHashes, effective, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
 	if err != nil {
 		return stackPrep{}, fmt.Errorf("compute per-file hashes: %w", err)
 	}
+	run.effective = effective
 
 	return stackPrep{
 		run:           run,
 		compose:       compose,
-		hasBuild:      hasBuild,
 		currentImages: currentImages,
 		currentHashes: currentHashes,
 	}, nil
@@ -95,7 +94,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	// Paused: defer without recording hashes, so the stack stays dirty and deploys once sync resumes.
 	att := attribution{
 		composePath:   prep.run.composePath,
-		compose:       prep.compose,
+		compose:       prep.run.effective,
 		stack:         stack,
 		varsFile:      varsFile,
 		stacksBaseDir: baseDir,
@@ -140,8 +139,8 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		cs.imageChanges = imageChanges(prep.currentImages, state.imagesFor(stack.Name))
 	}
 	prep.run.commit = d.headCommit(ctx)
-	prep.run.changedOverride = changedOverride(changed, filepath.Dir(prep.run.composePath))
-	prep.run.hookEnv = d.hookContextEnv(ctx, prep.run, prep.compose, cs, base, state.mayRunAnotherVersion(stack.Name, base))
+	prep.run.changedOverride = prep.run.changedOverrideInput(changed)
+	prep.run.hookEnv = d.hookContextEnv(ctx, prep.run, cs, base, state.mayRunAnotherVersion(stack.Name, base))
 	// A gated success reports a verified deploy, not just a completed one.
 	cs.healthGated = prep.run.stack.DeployHealthCheck != nil
 	// Every error below emits its terminal event here; the success path returns nil, so this never double-fires.
@@ -207,7 +206,7 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		return fmt.Errorf("docker compose pull: %w", err)
 	}
 
-	if prep.hasBuild {
+	if prep.run.effective.hasBuild() {
 		slog.Info("building images", "stack", stack.Name)
 		buildArgs := []string{"build"}
 		if !d.bootstrapRun {

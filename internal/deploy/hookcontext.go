@@ -20,7 +20,7 @@ const (
 )
 
 // hookContextEnv describes the deploy to the stack's hooks; nil when it has none.
-func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) []string {
+func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cs changeSet, lastDeployedCommit string, otherMayRun bool) []string {
 	if len(run.stack.Hooks.PreDeploy)+len(run.stack.Hooks.PostDeploy) == 0 {
 		return nil
 	}
@@ -28,7 +28,7 @@ func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cf *compose
 		hookEnvCommit + "=" + run.commit,
 		hookEnvChangeKinds + "=" + changeKinds(cs.fileChanges),
 		hookEnvImageChanges + "=" + imageChangeLines(cs.imageChanges),
-		hookEnvUpdateLevel + "=" + d.hookUpdateLevel(ctx, run, cf, cs, lastDeployedCommit, otherMayRun),
+		hookEnvUpdateLevel + "=" + d.hookUpdateLevel(ctx, run, cs, lastDeployedCommit, otherMayRun),
 	}
 }
 
@@ -52,7 +52,7 @@ func imageChangeLines(changes []events.ServiceImageChange) string {
 }
 
 // hookUpdateLevel names the largest image step, or "" when no image can change.
-func (d *Deployer) hookUpdateLevel(ctx context.Context, run stackRun, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) string {
+func (d *Deployer) hookUpdateLevel(ctx context.Context, run stackRun, cs changeSet, lastDeployedCommit string, otherMayRun bool) string {
 	level := imageref.LevelNone
 	for _, c := range cs.imageChanges {
 		step := imageref.Compare(c.Old, c.New)
@@ -64,8 +64,8 @@ func (d *Deployer) hookUpdateLevel(ctx context.Context, run stackRun, cf *compos
 	switch {
 	case otherMayRun,
 		run.changedOverride != "",
-		cf.hidesImages(),
-		len(cs.imageChanges) > 0 && cf.pullsFloatingTag(),
+		run.effective.hidesImages(),
+		len(cs.imageChanges) > 0 && run.effective.pullsFloatingTag(),
 		slices.Contains(cs.files, run.composePath) && d.deployedComposeHidImages(ctx, run.composePath, lastDeployedCommit):
 		level = imageref.LevelUnknown
 	}
@@ -81,9 +81,9 @@ func (s *persistedState) mayRunAnotherVersion(stack, base string) bool {
 	return recorded && !slices.Equal(commits, []string{base})
 }
 
-// hidesImages reports whether an image can move without an image: line showing it; true without a parse.
+// hidesImages reports whether an image can move without an image: line showing it, the merged override included; true without a parse.
 func (cf *composeFile) hidesImages() bool {
-	if cf == nil || len(cf.Include) > 0 || len(cf.builtServices()) > 0 {
+	if cf == nil || cf.overrideUnknown || len(cf.Include) > 0 || len(cf.builtServices()) > 0 {
 		return true
 	}
 	for _, svc := range cf.Services {
@@ -92,11 +92,14 @@ func (cf *composeFile) hidesImages() bool {
 			return true
 		}
 	}
-	return false
+	return cf.override != nil && cf.override.hidesImages()
 }
 
-// pullsFloatingTag reports a pulled image whose tag is no version and not pinned by digest.
+// pullsFloatingTag reports a pulled image, the merged override included, whose tag is no version and not pinned by digest.
 func (cf *composeFile) pullsFloatingTag() bool {
+	if cf.override != nil && cf.override.pullsFloatingTag() {
+		return true
+	}
 	return slices.ContainsFunc(cf.pullableServices(), func(service string) bool {
 		_, tag, digest := imageref.Split(cf.Services[service].Image)
 		_, versioned := imageref.ParseShape(tag)

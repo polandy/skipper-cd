@@ -17,6 +17,10 @@ type serviceImageByName map[string]string
 // composeFile wraps the shared compose parse with the deploy helpers; parsed once per stack deploy.
 type composeFile struct {
 	compose.File
+
+	override        *composeFile // the auto-loaded override withOverride merged in; nil for none
+	overrideFiles   []string     // the files the override pulls in through include: and extends:
+	overrideUnknown bool         // the override does not parse
 }
 
 // parseComposeFile reads and parses a docker-compose.yml.
@@ -49,8 +53,11 @@ func (cf *composeFile) hasHealthcheck() bool {
 	return false
 }
 
-// hasBuild reports whether any service has a build: section.
+// hasBuild reports whether any service has a build: section; false without a parse.
 func (cf *composeFile) hasBuild() bool {
+	if cf == nil {
+		return false
+	}
 	for _, svc := range cf.Services {
 		if svc.Build != nil {
 			return true
@@ -128,17 +135,17 @@ func (cf *composeFile) buildSpecs() map[string]buildSpec {
 	return specs
 }
 
-// withOverrideBuilds returns the file with the override's build: sections merged in, as compose does; an override it cannot parse adds nothing.
-func (cf *composeFile) withOverrideBuilds(overridePath string) *composeFile {
+// withOverride returns the file with the override's build: sections merged in, as compose does, and the override beside it; its images stay unmerged.
+func (cf *composeFile) withOverride(overridePath string) *composeFile {
 	if overridePath == "" {
 		return cf
 	}
 	override, err := parseComposeFile(overridePath)
 	if err != nil {
 		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
-		return cf
+		return &composeFile{File: cf.File, overrideUnknown: true}
 	}
-	merged := &composeFile{File: cf.File}
+	merged := &composeFile{File: cf.File, override: override, overrideFiles: compose.ReferencedFiles(overridePath)}
 	merged.Services = make(map[string]compose.Service, len(cf.Services))
 	maps.Copy(merged.Services, cf.Services)
 	for name, svc := range override.Services {

@@ -83,5 +83,5 @@ func ComposeInputs(stack config.Stack, dir string) []string {
 	if err != nil {
 		return out // the deploy reports an unreadable compose file
 	}
-	return slices.AppendSeq(out, maps.Keys(cf.withOverrideBuilds(override).dockerfileServices(dir)))
+	return slices.AppendSeq(out, maps.Keys(cf.withOverride(override).dockerfileServices(dir)))
 }

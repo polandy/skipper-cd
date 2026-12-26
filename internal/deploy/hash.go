@@ -13,25 +13,24 @@ import (
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
-// hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; cf is nil for an unparseable compose file. hasBuild reports whether a service, override included, is built.
-func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (hashes stackFileHashes, hasBuild bool, err error) {
+// hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; effective is cf with the override merged in, both nil for an unparseable compose file.
+func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (hashes stackFileHashes, effective *composeFile, err error) {
 	override, err := loadedOverride(stack, repoDir)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	var extra []string
 	if cf != nil {
-		builds := cf.withOverrideBuilds(override)
-		hasBuild = builds.hasBuild()
-		extra = builds.dockerfilePaths(repoDir)
+		effective = cf.withOverride(override)
+		extra = effective.dockerfilePaths(repoDir)
 	}
 	extra = append(extra, referencedComposeFiles(filepath.Join(repoDir, compose.FileName), override)...)
 	hashes, err = computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	d.addStackConfigHash(hashes, stack, baseDir)
-	return hashes, hasBuild, nil
+	return hashes, effective, nil
 }
 
 // referencedComposeFiles returns what shapes the effective compose config beside the compose file: the override, if any, and the include:/extends: files of both.

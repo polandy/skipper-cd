@@ -19,7 +19,7 @@ import (
 // attribution carries what resolving a stack's changed files to services needs.
 type attribution struct {
 	composePath   string
-	compose       *composeFile // nil when the compose file failed to parse
+	compose       *composeFile // the override merged in; nil when the compose file failed to parse
 	stack         config.Stack
 	varsFile      string
 	stacksBaseDir string

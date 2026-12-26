@@ -182,10 +182,11 @@ func (d *Deployer) inspectChanges(ctx context.Context, stack config.Stack, baseD
 		stacksBaseDir: baseDir,
 	}
 
-	currentHashes, _, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
+	currentHashes, effective, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
 	if err != nil {
 		return nil, att, ""
 	}
+	att.compose = effective
 	changed := changedFiles(currentHashes, state.hashesFor(stack.Name))
 	att.dropped = droppedInputs(currentHashes, state.hashesFor(stack.Name))
 	return changed, att, currentHashes.fingerprint()

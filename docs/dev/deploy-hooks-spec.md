@@ -61,15 +61,15 @@ label), so a wrong name fails the hook and a first deploy still passes.
     when no image can change. A backup script skips when it is set and empty
     (versions before 0.41.0 do not set it), so it is
     `unclassifiable` whenever an image can move unseen:
-    - the compose file does not parse, or has `build:`, `include:`, `extends:`
-      or `$` in an `image:` — whatever changed, since an unhashed `.env` can move
-      a tag;
+    - the compose file or the override file compose loads by itself does not
+      parse, or has `build:`, `include:`, `extends:` or `$` in an `image:` —
+      whatever changed, since an unhashed `.env` can move a tag;
     - the compose file changed and the previously deployed one had any of those,
       or cannot be read;
     - the override file compose loads by itself was added, changed or deleted:
       its images are not in the image lines;
-    - an `image:` changed, so skipper pulls, and a pulled service has a
-      non-version tag and no digest;
+    - an `image:` changed, so skipper pulls, and a pulled service (or an image in
+      the override file) has a non-version tag and no digest;
     - a failed or still-starting version may be running (`possibly_running` in
       `state.yaml`, ADR-0078), so the recorded images are not what gets replaced;
     - a changed `image:` line that `imageref.Compare` reads as no step (another
