@@ -571,6 +571,7 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	// Debug: the run outcome is logged at the end (ADR-0042).
 	slog.Debug("starting deploy run", "stacks", len(cfg.Stacks))
 	head := d.run.head
+	d.upgradeHolds(ctx, cfg, state)
 	d.deployStacksGated(ctx, cfg, baseEnv, state, stackErrs, head)
 	if d.bootstrapRun && ctx.Err() != nil {
 		// Like a killed bootstrap run: an empty state makes the resume a bootstrap run too (ADR-0051).

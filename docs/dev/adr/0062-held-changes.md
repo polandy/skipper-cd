@@ -59,9 +59,14 @@ reaches the history, the audit log or a notification. The run returns `ErrHeld`,
 so changed dependents are `blocked` as they would be behind a failure.
 
 The fingerprint covers the inputs of the skipper that stored it. An upgrade that
-tracks more inputs of the stack ([ADR-0002](0002-hash-based-change-detection.md))
-therefore releases the hold: the change is attempted once more without a push,
-and held again if it fails again.
+tracks more inputs ([ADR-0002](0002-hash-based-change-detection.md)) must not
+read them as a push, so each run first compares a stack's hold from an older
+skipper over the older input set and, when that matches, moves it to the current
+one; its time and attempts stay. The fingerprints of current holds start with
+`inputs2:`, so only an older hold is compared this way and an override added
+later as the fix still releases a current one. An override change that arrives
+with the first run after the upgrade cannot be told from an older one and stays
+held until a retry or the next push.
 
 A hold is released by:
 

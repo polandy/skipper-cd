@@ -183,3 +183,18 @@ func TestDeployAllStacks_AddedOverrideReleasesACurrentHold(t *testing.T) {
 	env.write("docker-compose.override.yml", heldOverride)
 	env.expect("override added as the fix", false)
 }
+
+func TestDeployAllStacks_HoldOfAnOlderSkipperSurvivesUnreadableInputs(t *testing.T) {
+	env := newUpgradeEnv(t, map[string]string{"docker-compose.override.yml": heldOverride}, rolledBackHold(), "docker-compose.override.yml")
+	before := env.state().Held["signal"]
+	env.cfg.Stacks[0].WatchDirs = []string{filepath.Join(env.dir, "missing")}
+	if statuses, ups := env.run("signal"); ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusFailed}) {
+		t.Fatalf("unreadable inputs: statuses %v with %d up calls, want failed without one", statuses, ups)
+	}
+	if after := env.state().Held["signal"]; after != before {
+		t.Errorf("hold = %+v, want it unchanged: %+v", after, before)
+	}
+
+	env.cfg.Stacks[0].WatchDirs = nil
+	env.expect("readable again", true)
+}

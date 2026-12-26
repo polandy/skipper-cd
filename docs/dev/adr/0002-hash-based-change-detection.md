@@ -49,7 +49,7 @@ skipping a changed one is not.
 - State loss degrades to a slow-but-correct full redeploy.
 - A stack whose recorded hashes lack an input skipper now tracks (an override
   file, a Dockerfile in an absolute context), or name a file deleted earlier,
-  redeploys once after the upgrade. That includes a held change
+  redeploys once after the upgrade. A held change stays held
   ([ADR-0062](0062-held-changes.md)).
 - Anything that influences a deployment must be added to the hashed input
   set (CLAUDE.md invariant 2), otherwise changes go unnoticed.

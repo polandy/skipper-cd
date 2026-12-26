@@ -118,7 +118,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	// Deploying now: no longer an autosync deferral, whatever the outcome.
 	d.clearQueued(stack.Name)
 
-	if d.isHeld(stack.Name, fingerprint, state, d.now()) {
+	if d.isHeld(stack.Name, holdFingerprint(fingerprint), state, d.now()) {
 		// Live-only: the causing failure is already in history, and this recurs every tick.
 		logHeld(stack.Name, state)
 		d.emit(events.StatusHeld, stack.Name, 0, "", changeSet{files: changed})
@@ -156,9 +156,9 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		case ctx.Err() != nil:
 			// Cut short by shutdown: says nothing about the change, even one tagged ErrNewVersionFailed.
 		case errors.Is(err, ErrNewVersionFailed):
-			state.hold(stack.Name, heldChange{Fingerprint: fingerprint, Since: d.now(), Status: failureStatus(err), Commit: newestCommit(cs)})
+			state.hold(stack.Name, heldChange{Fingerprint: holdFingerprint(fingerprint), Since: d.now(), Status: failureStatus(err), Commit: newestCommit(cs)})
 		default:
-			h := state.recordPreStartFailure(stack.Name, fingerprint, deployStart, d.now(), newestCommit(cs))
+			h := state.recordPreStartFailure(stack.Name, holdFingerprint(fingerprint), deployStart, d.now(), newestCommit(cs))
 			logPreStartFailure(stack.Name, h)
 		}
 		if h, held := state.heldFor(stack.Name); held && ctx.Err() == nil {
