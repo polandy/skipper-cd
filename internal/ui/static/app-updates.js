@@ -66,6 +66,9 @@ App.updates = (function () {
     return updateHeadHTML(model) + groups.join('') + lost.join('');
   }
 
+  const needsControl = (el) =>
+    (el.dataset.needsOpen && 'needs-open') || (el.dataset.needsRun && 'needs-run') || '';
+
   // What a re-render finds the focused control by.
   function focusKey(el) {
     const entry = el.closest('.up-entry');
@@ -75,12 +78,16 @@ App.updates = (function () {
       entry && entry.dataset.host,
       entry && entry.dataset.stack,
       entry && entry.dataset.service,
-      // An entry line's text moves with the versions it names.
-      el.classList.contains('up-line') ? '' : el.textContent,
+      // An entry line's text moves with its versions, a needs button's with the state.
+      el.classList.contains('up-line') ? '' : needsControl(el) || el.textContent,
     ].join('\n');
   }
 
-  function write(html) {
+  function write(page, model) {
+    const next = document.createElement('template');
+    next.innerHTML = page;
+    if (model) App.needs.decorate(next.content, model);
+    const html = next.innerHTML;
     // A rewrite of an unchanged page would drop a click that spans it.
     if (shown === html) return;
     shown = html;
@@ -107,7 +114,7 @@ App.updates = (function () {
     const data = hostData();
     const model = currentModel(data);
     setCount(updatesCount(model));
-    if (onView) write(pageHTML(model, data.perHost));
+    if (onView) write(pageHTML(model, data.perHost), model);
   }
 
   // The stack page's way in: that stack's first entry, opened.

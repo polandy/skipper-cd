@@ -685,8 +685,8 @@ note can reach a message.
 - After the first line, a line `<level>.`, followed by the rule's line when a
   rule fired. A rebuild (level `digest`) is the rule's line alone.
 - With `ui_url`, the link `<ui_url>/#updates/<stack>/<service>/needs`, both parts
-  path-escaped, with `,` and `;` as `%2C` and `%3B`. The web UI has no view at
-  that address yet.
+  path-escaped, with `,` and `;` as `%2C` and `%3B`. The web UI opens the steps
+  view there.
 - `signal`: the link is the last line. `ntfy`: a view action `Steps`, the only
   action of an update message.
 - `generic`: the field `message` holds the same text as `signal`, without the
@@ -774,4 +774,6 @@ once the record names the model that read it.
 
 ## UI
 
-Added by a later change.
+The Updates view shows each update's state and a steps view
+(`internal/ui/UI_SPEC.md`, "What an update needs"; wording:
+`ui-design-concept.md`, "What it needs"). Ticking a step is not built yet.

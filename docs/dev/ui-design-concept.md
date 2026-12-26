@@ -409,7 +409,7 @@ classes that fold into the component (target state, by slice).
 |---|---|---|---|---|---|
 | K1 | Sheet `.sheet-head` / `.sheet-body` | frame of every list | Deploys, Stacks (its orphans group included); empty shows K13 | `app.css`, `index.html` | – |
 | K2 | Row `.event-row` / `.roster-row` | one row, four tracks (`--row-cols`) | deploy, roster, peer row; hover, open, new, filtered-out, host-hidden, peer-stale, gutter via `[data-status]` | `app-render.js` `rowHTML` | `.expanded` → `.side-open` |
-| K3 | Status badge `.badge[data-status]`, `.badge[data-tone]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held), a toned word that is no deploy state (ok, warn, accent, muted: "Git and running"), `data-needs` for an update’s notes state ("What it needs"; no style of its own yet) | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
+| K3 | Status badge `.badge[data-status]`, `.badge[data-tone]` | terminal state of a deploy | quiet (success, healed, skipped, removed), tinted (failed, rolled_back, success of an unhealthy stack: two-line), solid two-line (rolled_back_unhealthy, heal_exhausted), spinner (deploying), amber (queued, blocked, held), a toned word that is no deploy state (ok, warn, accent, muted: "Git and running"), `data-needs` for an update’s notes state ("What it needs") | `app-render.js` `badgeHTML`, `app-helpers.js` `statusIcon` | `.badge-<status>` → `data-status` + `--st`; text via `--*-text` (S3, S2) |
 | K4 | Health pill `.health-pill[data-health]` | container health, clickable | healthy, unhealthy, starting, stopped, unknown; pulsing; click affordance is a chevron or underline on hover/focus, not only the fill | `app-render.js` | five `--hc` maps → one; colour in the dot, word in text colour (S3) |
 | K5 | Version / change chip `.tag-delta` | what changed / what runs | delta (old → new), current, update (`⇡`; a newer major is a second, dimmed one in `--text-secondary`, untinted when alone), rebuilt (`↻`), kind (env/compose/watch), count (`+N`, `--text-secondary`); ellipsised in the row, complete in the panel | `app-render.js` `versionChipHTML` / `serviceVersionHTML` | – |
 | K6 | Host chip `.host-chip[data-size]` | host identity, multi-host | inline (row), tag (drawer, with dot); filter-active halo | `app-render.js` | `.host-mono` + `.host-tag` → one class, one mix (S11) |
@@ -756,9 +756,9 @@ What an available update asks of the reader, from the record of
 | `reading` | reading… | retry | "Reading the release notes. You can leave; the result is kept." |
 | `nothing` | nothing to do | ok | read by a model: "`<n>` release notes read. None names a step." / "1 release note read. It names no step." · else the server’s text |
 | `todo` | to do | warn | read by a model: "`<n>` steps to do. `<done>` of `<n>` ticked." ("1 step") · else the server’s text and "`<done>` of `<n>` ticked." (no ticks without a step) |
-| `unclear` | unclear | warn | the server’s text |
+| `unclear` | unclear | info | the server’s text |
 | `no_notes` | no notes | info | the server’s text |
-| `offline` | reader offline | warn | the server’s text |
+| `offline` | reader offline | info | the server’s text |
 
 `not_read`:
 
@@ -788,7 +788,19 @@ stays in place without a button: **See the steps** (with steps, else
 The part is no live region of its own: the caller voices a changed sentence
 through the announcer.
 
-**The steps view**, top to bottom: the state’s sentence; "Read `<n>` of `<m>` ·
+Word colours (`[data-needs]`): `to do` warning, `nothing to do` ok, `reading…`
+accent with a turning icon, `unclear` and `reader offline` neutral, `not read`
+and `no notes` muted.
+
+**A result that arrives later never moves what is being read.** The part has the
+same height in every state. The steps view is a dialog of fixed size whose
+verdict line comes from the summary before the record is there; the record takes
+the place of `Loading the steps…` below it, and a later render keeps the scroll
+position and never makes the content shorter.
+
+**The steps view** (title `What this update needs`; buttons `Copy as text`,
+`Open stack`; `Try again` under `The steps could not be loaded: <status>.`),
+top to bottom: the state’s sentence; "Read `<n>` of `<m>` ·
 `<time>` · `<s>` s", else "Not read yet.", else without a model "No model
 address is set (update_notes.url)."; "By skipper’s rules · no model" with the
 rule steps, else the rule’s line, else "No rule for this image."; the fold
@@ -824,7 +836,8 @@ skipper-cd does not change Git.
 A ticked step is `[x]`. The quote and link lines belong to notes steps, as does
 the line about the language model; its links are those of all releases in
 between. Line breaks inside a text or quote become spaces, so a stranger’s words
-cannot add lines. Without steps, "No step known." and the state’s sentence take
+cannot add lines. The button reads `Copied` while the toast `Copied the text.`
+shows; a refused clipboard says `Could not copy the text.` Without steps, "No step known." and the state’s sentence take
 the place of "Steps:".
 
 ## Pushes and answers
