@@ -35,7 +35,7 @@ only when no step is larger than a patch:
 | third or later numeric component (`1.2.3 -> 1.2.4`) | patch | yes |
 | second component (`1.2 -> 1.3`) | minor | no |
 | first component (`15 -> 16`) | major | no |
-| non-version tag, shape change, another repository, digest moved under a floating tag, service added or removed, any `build:` service, an image with a variable (`app:${TAG}`), `include:` or `extends:`, compose file not parsed | unclassifiable | no |
+| non-version tag, shape change, another repository, digest moved under a floating tag, service added or removed, any `build:` service, an image with a variable (`app:${TAG}`), `include:` or `extends:`, compose file not parsed, an auto-loaded override that can move an image | unclassifiable | no |
 
 The comparison sees the `image:` lines as written, not resolved. An image that
 can move without its line changing therefore counts as unclassifiable even when
@@ -43,6 +43,19 @@ the lines are equal: an env file or `vars_file` can move `${TAG}` from 1.2 to
 2.0, and an included or extended file can move an image the compose file does
 not show. The conditions are the ones that make a hook's `SKIPPER_UPDATE_LEVEL`
 unclassifiable (`composeFile.hiddenImage`, ADR-0038).
+
+Without `project_directory`, compose also loads an override file (ADR-0004), and
+the comparison does not see it. Both the override on disk and the one a deploy
+of the base commit loaded are read, since the failed change may have removed an
+image pin. Every YAML document of the file counts, as compose merges them all.
+Either override makes the update unclassifiable when a service in it sets
+`image:`, `build:` or `extends:`, when it uses `include:`, when `!reset` or
+`!override` replaces `services` or a whole service, or when it cannot be read
+(`Deployer.overrideHiddenImage`). A base-commit lookup that a shutdown cut
+short is no finding. An override without any of these, such as one
+adding ports or environment, changes nothing about the level.
+A hook's `SKIPPER_UPDATE_LEVEL` uses the same check, so a backup script does
+not skip on an override's image.
 
 The largest step across services decides. A skipped rollback behaves exactly
 like `rollback: false`: the failed version stays up, the plain error carries
@@ -79,6 +92,9 @@ kept the rollback on for. It is opt-in for the stateful stacks it exists for.
 - **Resolving the variable from the old and the new env files** — the value can
   also come from the host environment or an unhashed `.env`, which have no
   history, so the resolved step could read as smaller than it was.
+- **Merging the override's images into the comparison** — the last settled
+  references (`state.Images`) come from the compose file alone, so this needs
+  compose's merge rules on both sides for a rare setup.
 - **Reading the running images (`state.RunningImages`)** — they report what ran
   (ADR-0053) and carry short image ids for floating tags; the decision compares
   desired references, the same input the pull decision uses (Invariant 5).
@@ -90,6 +106,7 @@ kept the rollback on for. It is opt-in for the stateful stacks it exists for.
   images were tracked, or lost) sees every service as new and does not roll
   back until it has settled once.
 - A stack on `patch_only` with a `build:` service, a variable in an image,
-  `include:` or `extends:` never rolls back, not even a config-only change; such
+  `include:` or `extends:`, or an override that can move an image, never rolls
+  back, not even a config-only change; such
   a stack is better served by `true` or `false`, or by the tag written out in
   the compose file.
