@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/polandy/skipper-cd/internal/compose"
@@ -17,6 +18,9 @@ type serviceImageByName map[string]string
 // composeFile wraps the shared compose parse with the deploy helpers; parsed once per stack deploy.
 type composeFile struct {
 	compose.File
+
+	// own is the file before withOverride merged builds into it, nil when unmerged; its Dockerfiles stay inputs, since a merged path may be unresolvable.
+	own *composeFile
 }
 
 // parseComposeFile reads and parses a docker-compose.yml.
@@ -119,7 +123,7 @@ func (cf *composeFile) buildSpecs() map[string]buildSpec {
 			if c, ok := v["context"].(string); ok && c != "" {
 				spec.context = c
 			}
-			if df, ok := v["dockerfile"].(string); ok {
+			if df, ok := v["dockerfile"].(string); ok && df != "" {
 				spec.dockerfile = df
 			}
 		default:
@@ -141,7 +145,7 @@ func (cf *composeFile) withOverride(overridePath string) *composeFile {
 		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
 		return cf
 	}
-	merged := &composeFile{File: cf.File}
+	merged := &composeFile{File: cf.File, own: cf}
 	merged.Services = make(map[string]compose.Service, len(cf.Services))
 	maps.Copy(merged.Services, cf.Services)
 	for name, svc := range override.Services {
@@ -187,13 +191,18 @@ func (cf *composeFile) dockerfileServices(workDir string) map[string][]string {
 		path := dockerfilePath(workDir, spec)
 		services[path] = append(services[path], name)
 	}
+	if cf.own != nil {
+		for path, names := range cf.own.dockerfileServices(workDir) {
+			services[path] = slices.Compact(slices.Sorted(slices.Values(append(services[path], names...))))
+		}
+	}
 	for _, names := range services {
 		sort.Strings(names)
 	}
 	return services
 }
 
-// dockerfilePaths returns the absolute Dockerfile paths of build: services; missing ones are skipped with a warning.
+// dockerfilePaths returns the absolute Dockerfile paths of build: services, those the override replaces included; a missing one is skipped, with a warning unless replaced.
 func (cf *composeFile) dockerfilePaths(workDir string) []string {
 	seen := make(map[string]struct{})
 	var paths []string
@@ -212,6 +221,14 @@ func (cf *composeFile) dockerfilePaths(workDir string) []string {
 		}
 	}
 
+	if cf.own != nil {
+		for _, spec := range cf.own.buildSpecs() {
+			path := dockerfilePath(workDir, spec)
+			if _, err := os.Stat(path); err == nil && !slices.Contains(paths, path) {
+				paths = append(paths, path)
+			}
+		}
+	}
 	return paths
 }
 

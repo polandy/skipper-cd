@@ -101,6 +101,10 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		dropped:       droppedInputs(prep.currentHashes, state.hashesFor(stack.Name)),
 	}
 
+	if err := d.upgradeHold(ctx, stack, baseDir, varsFile, prep.currentHashes, state); err != nil {
+		d.emitDeployFailure(stack.Name, 0, err, changeSet{}) // unknown inputs must not release the hold
+		return err
+	}
 	fingerprint := prep.currentHashes.fingerprint()
 	if d.isPaused(stack.Name) {
 		d.takeRetryRequest(stack.Name) // must not deploy a held change once autosync resumes

@@ -4,9 +4,10 @@ package deploy
 
 import (
 	"context"
-	"log/slog"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/polandy/skipper-cd/internal/compose"
@@ -21,63 +22,70 @@ func holdFingerprint(fingerprint string) string {
 	return holdInputsMark + fingerprint
 }
 
-// upgradeHolds moves each hold of an older skipper whose inputs are unchanged to today's input set; any other hold stays as it is.
-func (d *Deployer) upgradeHolds(ctx context.Context, cfg *config.Config, state *persistedState) {
-	for _, stack := range cfg.Stacks {
-		h, held := state.heldFor(stack.Name)
-		if !held || strings.HasPrefix(h.Fingerprint, holdInputsMark) {
-			continue
-		}
-		older, current, err := d.olderAndCurrentFingerprint(ctx, stack, cfg.StacksBaseDir, cfg.VarsFile)
-		if err != nil {
-			slog.Warn("could not compare a held change with its inputs", "stack", stack.Name, "err", err)
-			continue
-		}
-		if older != h.Fingerprint {
-			continue
-		}
-		d.upgradePending(stack.Name, older, current)
-		h.Fingerprint = holdFingerprint(current)
-		state.hold(stack.Name, h)
+// upgradeHold moves an older skipper's hold to today's input set when hashes, the inputs read at the stack's turn, still hold its content; any other hold stays as it is.
+func (d *Deployer) upgradeHold(ctx context.Context, stack config.Stack, baseDir, varsFile string, hashes stackFileHashes, state *persistedState) error {
+	h, held := state.heldFor(stack.Name)
+	if !held || strings.HasPrefix(h.Fingerprint, holdInputsMark) {
+		return nil
 	}
+	older, err := olderHashes(ctx, stack, baseDir, varsFile, hashes)
+	if err != nil {
+		return fmt.Errorf("compare the held change with its inputs: %w", err)
+	}
+	if older.fingerprint() != h.Fingerprint {
+		return nil
+	}
+	current := hashes.fingerprint()
+	d.upgradePending(stack.Name, h.Fingerprint, current)
+	h.Fingerprint = holdFingerprint(current)
+	state.hold(stack.Name, h)
+	return nil
 }
 
-// olderAndCurrentFingerprint returns the stack's fingerprint over the inputs an older skipper tracked and over today's.
-func (d *Deployer) olderAndCurrentFingerprint(ctx context.Context, stack config.Stack, baseDir, varsFile string) (older, current string, err error) {
+// olderHashes reduces hashes to the inputs an older skipper tracked, so both sets come from one read.
+func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile string, hashes stackFileHashes) (stackFileHashes, error) {
 	repoDir := filepath.Join(baseDir, stack.Name)
 	composePath := filepath.Join(repoDir, compose.FileName)
-	cf, _ := parseComposeFile(composePath) // the deploy reports a parse error
+	tracked := slices.Concat(stack.EnvFiles, compose.ReferencedFiles(composePath))
+	tracked = append(tracked, composePath, varsFile, filepath.Join(baseDir, config.RepoConfigFileName))
 
-	extra := compose.ReferencedFiles(composePath)
-	if cf != nil {
-		extra = append(extra, olderDockerfilePaths(cf, repoDir)...)
+	older := stackFileHashes{}
+	if cf, err := parseComposeFile(composePath); err == nil { // the deploy reports a parse error
+		dockerfiles, misread := olderDockerfilePaths(cf, repoDir)
+		tracked = append(tracked, dockerfiles...)
+		for _, path := range misread {
+			hash, err := hashFile(ctx, path)
+			if err != nil {
+				return nil, fmt.Errorf("hash file %s: %w", path, err)
+			}
+			older[path] = hash
+		}
 	}
-	olderHashes, err := computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
-	if err != nil {
-		return "", "", err
+	for path, hash := range hashes {
+		watched := slices.ContainsFunc(stack.WatchDirs, func(dir string) bool {
+			_, inside := RelToDir(dir, path)
+			return inside
+		})
+		if watched || slices.Contains(tracked, path) {
+			older[path] = hash
+		}
 	}
-	d.addStackConfigHash(olderHashes, stack, baseDir)
-
-	hashes, _, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
-	if err != nil {
-		return "", "", err
-	}
-	return olderHashes.fingerprint(), hashes.fingerprint(), nil
+	return older, nil
 }
 
-// olderDockerfilePaths resolves the Dockerfiles as an older skipper did: without the override, and an absolute context below the stack directory.
-func olderDockerfilePaths(cf *composeFile, repoDir string) []string {
-	var paths []string
+// olderDockerfilePaths returns the Dockerfiles an older skipper tracked, without the override's; misread are files it found by joining an absolute context to the stack directory.
+func olderDockerfilePaths(cf *composeFile, repoDir string) (dockerfiles, misread []string) {
 	for _, spec := range cf.buildSpecs() {
-		path := filepath.Clean(spec.dockerfile)
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(repoDir, spec.context, path)
+		if !filepath.IsAbs(spec.context) || filepath.IsAbs(spec.dockerfile) {
+			dockerfiles = append(dockerfiles, dockerfilePath(repoDir, spec))
+			continue
 		}
+		path := filepath.Join(repoDir, spec.context, spec.dockerfile)
 		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			paths = append(paths, path)
+			misread = append(misread, path)
 		}
 	}
-	return paths
+	return dockerfiles, misread
 }
 
 // upgradePending moves the stack's record of the same change along, so Since stays; the next note reads the change anew.

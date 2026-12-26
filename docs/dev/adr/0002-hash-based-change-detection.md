@@ -24,7 +24,9 @@ is gone. Change detection always reads from the repo clone
 **The override file** is the first of the four names compose looks for
 ([ADR-0004](0004-rollback-via-old-compose-file-from-git.md)); its own
 `include:`/`extends:` files and the Dockerfiles of its `build:` sections, merged
-into the compose file's as compose does, are inputs too. With
+into the compose file's as compose does, are inputs too. The compose file's own
+Dockerfiles stay inputs beside the merged ones: an override may name one with a
+variable, which skipper does not resolve. With
 `project_directory` compose gets `-f` and loads no override, so none is hashed.
 
 **An input that is gone is a change**: a deleted watched file or override, or a
