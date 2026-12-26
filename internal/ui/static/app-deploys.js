@@ -879,7 +879,9 @@ App.deploys = (function () {
   detail.registerPane(DETAIL_TAB.push, {
     openClass: 'push-open',
     toggleOf: function (row) {
-      return pushList.querySelector(`button[data-push="${CSS.escape(row.dataset.push)}"]`);
+      const entry = pushList.querySelector(`button[data-push="${CSS.escape(row.dataset.push)}"]`);
+      // Search or chip can hide the entry while its page is open.
+      return entry || { focus: () => answerFilter.focusChosen() };
     },
     onClose: function (row) {
       row.remove();
@@ -1083,7 +1085,15 @@ App.deploys = (function () {
         (e.target && e.target.isContentEditable)
       )
         return;
-      if (App.chrome.activeView() !== 'deploys' || !hasRows) return;
+      if (App.chrome.activeView() !== 'deploys') return;
+      // Inside the page rowKeydown closes it; its entry and a deep link's focus are outside.
+      const onList = e.target === document.body || pushView.contains(e.target);
+      if (e.key === 'Escape' && openPushId() && onList) {
+        e.preventDefault();
+        detail.dismiss(VIEW);
+        return;
+      }
+      if (!hasRows) return;
       if (e.key === 'Escape') {
         clearDeployFilter();
         return;

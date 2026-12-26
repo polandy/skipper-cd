@@ -133,8 +133,10 @@ Rows are prepended (newest first) with a slide-in animation, played **once**: th
 A tap on a [push entry](#activity-pushes) that is a push or changed nothing opens
 its page. It is [placed](#detail-placement) as a detail is, in the Deploys side
 column: below 1200 px a page with **Back**, from 1200 px beside the push list
-with **Close**; Escape closes it, and so does a second tap on its entry. The open
-entry carries `aria-current`, and takes the focus back when the page closes. The
+with **Close**; Escape closes it (with the focus on the page, on the push list or
+on nothing), and so does a second tap on its entry. The open entry carries
+`aria-current`, and takes the focus back when the page closes; when the search or
+chip hides it, the chosen answer chip does. The
 page looks the push up on every host, whatever the [Hosts
 selection](#multi-host-federated-ui) shows.
 
