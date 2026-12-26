@@ -86,7 +86,7 @@ func (r *Rebuilder) recordedOutcome(unit, resultPath string, timeout time.Durati
 		return err
 	case res.cutOff():
 		return ErrInterrupted
-	case res.code == "exited" && res.status == "0":
+	case res.service == "success" && res.code == "exited" && res.status == "0":
 		return nil
 	case res.code == "exited" && res.status == switchUnitsFailedStatus:
 		return r.unitsFailed(unit, res.invocationID)

@@ -38,24 +38,31 @@ The rebuild unit records its own end, and only that record counts as success.
 
 | record | meaning | what happens |
 |---|---|---|
-| exited 0 | applied | `_nixos` success |
+| exited 0, service result `success` | applied | `_nixos` success |
 | exited 4 | applied, units failed | `_nixos` failed naming the units, no repeat ([ADR-0071](0071-rebuild-with-failed-units-is-applied.md)) |
-| none, or stopped from outside | cut off | `_nixos` failed, rebuild again in the same run |
-| anything else (exit status, runtime limit, crash) | failed | `_nixos` failed, rebuild again in the same run |
+| none, or stopped from outside | cut off | `_nixos` failed, counted; rebuild again in the same run until the hold |
+| anything else (exit status, runtime limit, crash) | failed | `_nixos` failed, counted; rebuild after the backoff |
 
   A rebuild that did not apply has its pre-saved hashes blanked in state, so it
   stays due while autosync is paused and after a repeat that fails.
+- **Every attempt that did not apply counts** towards the hold of
+  [ADR-0064](0064-failures-before-start-back-off-then-hold.md), whether it ended
+  while skipper ran or was down. A failure waits 5, then 10 minutes. A cut-off
+  repeats without waiting: at once after a restart, else on the next sync. The
+  third attempt with the same nix files, of either kind, holds the rebuild until
+  a nix file changes or an operator retries it.
 - **A unit state that cannot be read** (or a shutdown during the wait) leaves
   the outcome open: the marker stays and the stack deploys abort.
 - **The same check covers a skipper that keeps running.** A rebuild unit stopped
-  from outside is a `_nixos` failure without the backoff of
-  [ADR-0064](0064-failures-before-start-back-off-then-hold.md): the next run repeats it.
+  from outside is a cut-off like one found after a restart.
 
 ## Consequences
 
 - `_nixos` success means the switch ran to its end.
-- A cut-off rebuild runs again at once, with no limit: a rebuild that itself
-  takes the host down would repeat after each boot.
+- A rebuild that itself takes the host down or ends its own unit runs three
+  times, then is held.
+- Three unrelated cut-offs of the same nix files (host reboots, say) hold it too,
+  and need a retry.
 - A record that cannot be written (full disk) reads as cut off, and the rebuild
   repeats; repeating an applied configuration changes nothing.
 - The files a settled rebuild lists are the marker's, so they survive the

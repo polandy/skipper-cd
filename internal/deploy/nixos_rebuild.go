@@ -97,12 +97,15 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, cfg *config.
 
 	marker := state.NixOSRebuildInFlight
 	files := markedFiles(marker)
+	// The interrupted run never advanced LastDeployedCommit, so it is still the diff base.
+	cs := d.collectChange(ctx, files, state.LastDeployedCommit, nil)
 	succeeded := err == nil
 	applied := succeeded || errors.Is(err, nixos.ErrActivatedUnitsFailed)
 	if applied {
 		state.release(NixosStateKey)
 	} else {
-		// Never applied: unrecord the pre-saved hashes so the rebuild stays due (ADR-0015).
+		// Never applied: count the attempt and unrecord the pre-saved hashes (ADR-0015, ADR-0025).
+		d.countFailedRebuild(state, state.hashesFor(NixosStateKey).fingerprint(), startTime, cs, err)
 		state.invalidateNixOSRebuild(marker)
 	}
 	state.clearNixOSRebuildInFlight()
@@ -110,8 +113,6 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, cfg *config.
 		slog.Error("could not save deploy state", "err", err)
 	}
 
-	// The interrupted run never advanced LastDeployedCommit, so it is still the diff base.
-	cs := d.collectChange(ctx, files, state.LastDeployedCommit, nil)
 	if succeeded {
 		metrics.DeploysTriggered.WithLabelValues(NixosStateKey).Inc()
 		metrics.LastDeployTimestamp.WithLabelValues(NixosStateKey).Set(float64(time.Now().Unix()))
@@ -203,10 +204,6 @@ func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, fin
 	}
 	appliedWithFailedUnits := errors.Is(err, nixos.ErrActivatedUnitsFailed)
 	switch {
-	case errors.Is(err, nixos.ErrInterrupted):
-		// Cut off, not broken: no backoff.
-		slog.Error("nixos-rebuild was cut off, aborting all stack deploys", "err", err)
-		state.revertStack(NixosStateKey, sys.recorded)
 	case appliedWithFailedUnits:
 		// Applied: keep the hashes; a rebuild cannot fix the units, and one waiting on a stack needs the stack phase (ADR-0071).
 		state.release(NixosStateKey)
@@ -215,10 +212,7 @@ func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, fin
 		// Never applied: revert so the next sync retries (ADR-0015).
 		slog.Error("nixos-rebuild failed, aborting all stack deploys", "err", err)
 		state.revertStack(NixosStateKey, sys.recorded)
-		// Back off like a pre-start stack failure, so a broken config is not rebuilt on every tick (ADR-0064).
-		h := state.recordPreStartFailure(NixosStateKey, fingerprint, startTime, d.now(), newestCommit(cs))
-		logPreStartFailure(NixosStateKey, h)
-		d.publishHeld(state)
+		d.countFailedRebuild(state, fingerprint, startTime, cs, err)
 	}
 	state.clearNixOSRebuildInFlight()
 	if err := saveDeployState(d.stateDir, state); err != nil {
@@ -228,6 +222,17 @@ func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, fin
 	d.emit(events.StatusFailed, NixosStateKey, time.Since(startTime), err.Error(), cs)
 	d.standNixOS(err.Error())
 	return appliedWithFailedUnits
+}
+
+// countFailedRebuild backs off and then holds like a pre-start stack failure (ADR-0064); a cut-off rebuild is due at once until the hold.
+func (d *Deployer) countFailedRebuild(state *persistedState, fingerprint string, started time.Time, cs changeSet, err error) {
+	h := state.recordPreStartFailure(NixosStateKey, fingerprint, started, d.now(), newestCommit(cs))
+	if h.backingOff() && errors.Is(err, nixos.ErrInterrupted) {
+		h.RetryAt = h.Since
+		state.hold(NixosStateKey, h)
+	}
+	logPreStartFailure(NixosStateKey, h)
+	d.publishHeld(state)
 }
 
 // abortNixOSPhase reports a failure before anything was persisted; the stack deploys abort.
