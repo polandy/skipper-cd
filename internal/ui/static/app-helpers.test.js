@@ -6507,3 +6507,85 @@ describe('Changed on host', () => {
     }
   });
 });
+
+describe('the pushes mode', () => {
+  const S = h.STATUS;
+  const ev = (id, stack, status, over) =>
+    Object.assign({ id, stack, status, head: 'aaa1111' }, over);
+  const stored = (events) => {
+    const store = new Map();
+    events.forEach((e) => h.storePushEvent(store, e));
+    return Array.from(store.keys());
+  };
+
+  test('keptAnswerChip keeps a chip that counts something in the other mode', () => {
+    assert.equal(h.keptAnswerChip('problems', { all: 3, problems: 1 }), 'problems');
+    assert.equal(h.keptAnswerChip('all', { all: 0 }), 'all');
+  });
+
+  test('keptAnswerChip goes back to All at a count of zero', () => {
+    assert.equal(h.keptAnswerChip('nothing', { all: 3, nothing: 0 }), 'all');
+    assert.equal(h.keptAnswerChip('live', {}), 'all');
+  });
+
+  test('answerChipCounts counts every entry under all and its answer’s chips', () => {
+    const counts = h.answerChipCounts([h.PUSH_ANSWER.live, h.PUSH_ANSWER.gaveup]);
+    assert.deepEqual(
+      [counts.all, counts.live, counts.problems, counts.selfheal, counts.nothing],
+      [2, 1, 1, 1, 0],
+    );
+  });
+
+  test('pushEventFromRecord gives a record without an id the fallback', () => {
+    assert.equal(h.pushEventFromRecord({ stack: 'web' }, -3).id, -3);
+    assert.equal(h.pushEventFromRecord({ id: 7 }, -3).id, 7);
+  });
+
+  test('activityMode reads anything but deploys as pushes', () => {
+    assert.equal(h.activityMode('deploys'), 'deploys');
+    assert.equal(h.activityMode('pushes'), 'pushes');
+    assert.equal(h.activityMode(null), 'pushes');
+    assert.equal(h.activityMode('rows'), 'pushes');
+  });
+
+  test('storePushEvent drops the event a repeat supersedes', () => {
+    const events = [ev(1, 'web', S.FAILED), ev(2, 'web', S.FAILED, { supersedes_id: 1 })];
+    assert.deepEqual(stored(events), [2]);
+  });
+
+  test('storePushEvent never keeps held', () => {
+    assert.deepEqual(stored([ev(1, 'web', S.HELD)]), []);
+  });
+
+  test('storePushEvent keeps the first skipped event of a head only', () => {
+    const events = [
+      ev(1, 'web', S.SKIPPED),
+      ev(2, 'db', S.SKIPPED),
+      ev(3, 'web', S.SKIPPED, { head: 'bbb2222' }),
+      ev(4, 'web', S.SKIPPED, { head: '' }),
+      ev(5, 'web', S.SUCCESS),
+    ];
+    assert.deepEqual(stored(events), [1, 3, 5]);
+  });
+
+  test('storePushEvent lets the oldest go beyond the limit', () => {
+    const events = [];
+    for (let id = 1; id <= h.PUSH_STORE_LIMIT + 2; id++) events.push(ev(id, 'web', S.SUCCESS));
+    const ids = stored(events);
+    assert.equal(ids.length, 500);
+    assert.equal(ids[0], 3);
+  });
+
+  test('pushMatchesQuery matches any stack name, or a head or commit by prefix', () => {
+    const entry = {
+      head: 'abcdef1234',
+      items: [{ stack: 'web' }, { stack: 'db', commit: '1234abcd' }],
+    };
+    ['', 'we', 'DB', 'abcd', 'ABCDEF1', '1234ab'].forEach((q) =>
+      assert.equal(h.pushMatchesQuery(entry, q), true, q),
+    );
+    // Too short for a commit, not a prefix, and no such name.
+    ['abc', 'bcde', 'cache'].forEach((q) => assert.equal(h.pushMatchesQuery(entry, q), false, q));
+    assert.equal(h.pushMatchesQuery({ head: '', items: [{ stack: 'web' }] }, 'abcd'), false);
+  });
+});

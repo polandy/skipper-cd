@@ -1952,6 +1952,24 @@
   .event-list .fold-row:hover, .event-list .fold-row:focus-visible { color: var(--text-secondary); background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
   .event-list .fold-row[aria-expanded="true"] { color: var(--text-secondary); }
 
+  /* Activity: the Show select and the two lists it switches between. */
+  #activity-mode-wrap { margin: 0 var(--sp-1) var(--sp-4); }
+  #deploy-table[data-mode="pushes"] > .detail-layout, #deploy-table[data-mode="deploys"] > #push-view { display: none; }
+  .push-note { margin: var(--sp-4) var(--sp-1); font-size: var(--fs-xs); color: var(--text-muted); }
+  #push-list:empty { display: none; }
+  .push-entry {
+    display: flex; flex-direction: column; justify-content: center; gap: var(--sp-2);
+    width: 100%; min-width: 0; min-height: calc(2 * var(--sp-8)); padding: var(--sp-4) var(--sp-7);
+    font: inherit; text-align: left; color: inherit; background: none; border: 0;
+  }
+  button.push-entry { cursor: pointer; }
+  button.push-entry:hover { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
+  .pe-top, .pe-sub, .pe-changes { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+  .pe-changes { flex-wrap: wrap; }
+  .pe-time { margin-left: auto; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
+  .pe-names { min-width: 0; overflow-wrap: anywhere; }
+  .pe-head { flex: none; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
+
   /* The last group of the Stacks list (ADR-0036): projects skipper does not manage; read-only. */
   .orphans { display: none; }
   .orphans.shown { display: block; }
@@ -2090,7 +2108,7 @@
   body.view-logs #log-pane.clog-body { font-size: var(--fs-sm); }
   /* position: relative anchors the "N new lines" pill; on `body.view-logs #log-view` it would out-specify the fullscreen rule's `position: fixed`, hence the :not(.clog-fullscreen) rule. */
   #log-view:not(.clog-fullscreen) { position: relative; }
-  body.view-logs #deploy-table, body.view-logs #empty-state { display: none !important; }
+  body.view-logs #deploy-table, body.view-logs #activity-mode-wrap, body.view-logs #empty-state { display: none !important; }
   /* Shown on .revealed (the deploys/stacks filter bars' class), the opposite polarity of .clog-search's .clog-hide. */
   #log-filter-wrap { display: none; }
   #log-filter-wrap.revealed { display: flex; }
@@ -2139,14 +2157,14 @@
   /* Stacks view (roster, docs/dev/stack-roster-spec.md) */
   #stacks-view { display: none; }
   body.view-stacks #stacks-view { display: block; }
-  body.view-stacks #deploy-table, body.view-stacks #empty-state { display: none !important; }
+  body.view-stacks #deploy-table, body.view-stacks #activity-mode-wrap, body.view-stacks #empty-state { display: none !important; }
   /* Fullscreen is a fixed overlay whose `display: flex` would outrank `#log-view { display: none }` and cover another view; applyView clears the class, this is the backstop. */
   body:not(.view-logs) #log-view { display: none !important; }
 
   /* Now page (docs/dev/ui-design-concept.md "Now") */
   #now-view { display: none; max-width: 720px; margin: 0 auto; }
   body.view-now #now-view { display: flex; flex-direction: column; gap: var(--sp-5); }
-  body.view-now #deploy-table, body.view-now #empty-state, body.view-now #loading-state { display: none !important; }
+  body.view-now #deploy-table, body.view-now #activity-mode-wrap, body.view-now #empty-state, body.view-now #loading-state { display: none !important; }
   .now-headline { font-size: var(--fs-xl); line-height: var(--lh-tight); }
   .now-headline[data-tone="ok"] { color: var(--success-text); }
   .now-headline[data-tone="bad"] { color: var(--danger-text); }

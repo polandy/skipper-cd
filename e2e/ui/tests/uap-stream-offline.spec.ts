@@ -79,6 +79,8 @@ async function queueAChange(page: Page, skipper: Skipper) {
   skipper.setStackImage('web', '1.26');
   expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
   await expect(deployRowOf(page, 'queued')).toHaveCount(1);
+  // The row comes from the deploy event; Resume asks only once the queue snapshot is in too.
+  await expect(page.locator('[data-testid="pending-pill"]')).toBeVisible();
 }
 
 // A non-2xx stream is fatal to EventSource, so the page's own retry is under test; flip `unreachable` to let it through.
