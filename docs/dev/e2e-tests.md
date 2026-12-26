@@ -3010,6 +3010,18 @@ the real server.
 - **UBO15 — Required stop.** Its path stands under the verdict.
 - **UBO16 — A peer's address.** Loaded anew, it shows the peer's sentence and
   **Open `<host>`**, also when this host's line looks the same.
+- **UBO17 — Stack page.** The service's line has the word, target and source,
+  nothing is past the viewport at 360x800, 390x844 and 1194x834; its button opens
+  the steps and Escape gives the focus back on the same address.
+- **UBO18 — Stack page, new state.** Word and icon change, the line keeps its
+  height and the button its focus.
+- **UBO19 — Stack page, which record.** No line without a record or for another
+  target; one for the near and the major target.
+- **UBO20 — Stack page, peer.** The line comes from the peer's state, starts with
+  the name of a service without a container at all three sizes and leads to that
+  host.
+- **UBO21 — Stack page, differing and gone.** A service with a difference row and
+  a line is named once.
 
 ## 5. Visual snapshot strategy
 
@@ -4137,6 +4149,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO14** | a changed sentence of the opened entry is announced | `ubo-update-needs.spec.ts` |
 | **UBO15** | a required stop’s path stands under the verdict | `ubo-update-needs.spec.ts` |
 | **UBO16** | a peer's address shows that peer's sentence after a load | `ubo-update-needs.spec.ts` |
+| **UBO17** | the stack page says what a service update needs and opens the steps | `ubo-update-needs.spec.ts` |
+| **UBO18** | a new state changes the line's word and icon and moves nothing | `ubo-update-needs.spec.ts` |
+| **UBO19** | the line is only there for the update its record describes | `ubo-update-needs.spec.ts` |
+| **UBO20** | a peer's stack page shows its line and leads to its steps | `ubo-update-needs.spec.ts` |
+| **UBO21** | a differing service without a container is named once | `ubo-update-needs.spec.ts` |
 
 ### 6.3 Known gaps
 

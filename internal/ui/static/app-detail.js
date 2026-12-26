@@ -260,6 +260,7 @@ App.detail = (function () {
     });
     if (!inside) return null;
     if (nodes.includes(a)) return ''; // the panel's own data-tab names no control
+    if (a.dataset.needsOpen) return `[data-needs-open="${CSS.escape(a.dataset.needsOpen)}"]`;
     if (a.dataset.tab) return '.dp-tab[data-tab="' + a.dataset.tab + '"]';
     if (a.dataset.action) return '[data-action="' + a.dataset.action + '"]';
     return '';

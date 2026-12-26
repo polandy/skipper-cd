@@ -3642,6 +3642,37 @@ describe('what an update needs', () => {
     assert.equal(r.needsWordHTML(null), '');
   });
 
+  const lineView = (state, steps) => h.needsView({ state, steps, done: 0, by_model: true }, true);
+
+  test('a stack page line names the word, the target, the source and the way to the steps', () => {
+    const html = r.needsLineHTML(lineView('todo', 2), 'h/wiki/app', {
+      service: 'app',
+      target: '2.0.0',
+    });
+    assert.match(html, /^<div class="hp-needs" data-testid="svc-needs" data-service="app">/);
+    assert.match(html, /data-needs="todo"/);
+    assert.match(html, />→ 2\.0\.0</);
+    assert.match(html, />read by a model · may be wrong</);
+    assert.match(html, /data-needs-open="h\/wiki\/app" aria-haspopup="dialog"/);
+    assert.match(html, />See the steps</);
+    // The read and stop controls stay in the Updates view.
+    assert.doesNotMatch(html, /data-needs-run|data-needs-key|hp-name/);
+  });
+
+  test('a stack page line without steps leads to the details, a rowless one names its service', () => {
+    const html = r.needsLineHTML(lineView('not_read', 0), 'k', {
+      service: '<db>',
+      target: '17',
+      rowless: true,
+    });
+    assert.match(html, />Details</);
+    assert.match(html, /<span class="hp-name">&lt;db&gt;<\/span>/);
+  });
+
+  test('a stack page line without a view is empty', () => {
+    assert.equal(r.needsLineHTML(null, 'k', { service: 'app', target: '1' }), '');
+  });
+
   test('the part keeps the same elements in every state', () => {
     const part = (state, hasModel) =>
       r.needsPartHTML(h.needsView({ state, steps: 0, done: 0, notes: 1 }, hasModel), 'wiki/app');

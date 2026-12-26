@@ -788,6 +788,12 @@ stays in place without a button: **See the steps** (with steps, else
 The part is no live region of its own: the caller voices a changed sentence
 through the announcer.
 
+**The stack page's line**, under a service on the Containers tab: word,
+`→ <target>`, source, and **See the steps** or **Details**. It has no sentence
+and no run button, so it has the same height in every state; the sentence is in
+the steps view. A service without a container is named once: the line starts
+with its name, or follows the row that says how it differs from Git.
+
 Word colours (`[data-needs]`): `to do` warning, `nothing to do` ok, `reading…`
 accent with a turning icon, `unclear` and `reader offline` neutral, `not read`
 and `no notes` muted.

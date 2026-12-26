@@ -3605,6 +3605,13 @@ function updateEntries(base, upd) {
   return out;
 }
 
+// Whether an update_notes line is about an update this service still has.
+function describesUpdate(line, upd) {
+  if (!line || !upd) return false;
+  const { small, major } = updateEntries({}, upd);
+  return [small, major].some((e) => !!e && e.target === line.target);
+}
+
 function addHostUpdates(rows, h, roster, fmt, nowMs) {
   const snap = h.updates;
   serviceRows(snap.stacks).forEach(function ([stack, service, upd]) {
@@ -4333,6 +4340,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updatesCount,
     updateKey,
     firstUpdateKey,
+    describesUpdate,
     updateAdvice,
     filterButtonLabel,
     isSecondaryChip,

@@ -425,3 +425,122 @@ test('UBO12: Read the notes and Stop call their routes and say when refused', as
     'POST /api/update-notes/gitea/server/cancel',
   ]);
 });
+
+const panel = (page: Page) => page.getByTestId('health-panel');
+const svcLine = (page: Page) => panel(page).getByTestId('svc-needs');
+const lineButton = (page: Page) => svcLine(page).locator('[data-needs-open]');
+
+// The version chip's marker is the signal that the check has run and the panel is painted.
+async function openStackPage(page: Page, baseURL: string, stack: string): Promise<void> {
+  await page.goto(`${baseURL}/#stacks/${stack}`);
+  await page.getByRole('tab', { name: /^Containers/ }).click();
+  await expect(panel(page).getByRole('button', { name: 'See updates' })).toBeVisible();
+}
+
+const stackOverflow = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.documentElement;
+    const past = [...document.querySelectorAll('.health-panel *')].filter(
+      (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > root.clientWidth + 0.5,
+    );
+    return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+  });
+
+test('UBO17: the stack page says what a service update needs and opens the steps', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  await page.route(RECORD_ROUTE, (route) => answer(route));
+  await openStackPage(page, skipper.baseURL, 'gitea');
+  await expect(svcLine(page)).toHaveAttribute('data-service', 'server');
+  await expect(svcLine(page).locator('[data-needs]')).toHaveText('to do');
+  await expect(svcLine(page)).toContainText('→ 1.22.6');
+  await expect(svcLine(page)).toContainText('read by a model · may be wrong');
+  for (const size of PHONE_AND_TABLET) {
+    await page.setViewportSize(size);
+    await expect(svcLine(page)).toBeVisible();
+    expect(await stackOverflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+  }
+  await lineButton(page).focus();
+  await lineButton(page).press('Enter');
+  await expect(title(page)).toBeFocused();
+  await expect(steps(page)).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(lineButton(page)).toBeFocused();
+  expect(new URL(page.url()).hash).toBe('#stacks/gitea');
+});
+
+// One test per viewport: seven states each are a test's worth of renders.
+for (const size of PHONE_AND_TABLET) {
+  test(`UBO18: a new state changes the word and its icon and moves nothing at ${size.width}`, async ({ page, skipper }) => {
+    await page.setViewportSize(size);
+    await stubNotes(page, notes(todo()));
+    await openStackPage(page, skipper.baseURL, 'gitea');
+    const word = svcLine(page).locator('[data-needs]');
+    const icon = () => word.locator('svg').innerHTML();
+    await expect(word).toHaveText('to do');
+    const [before, was] = [await height(svcLine(page)), await icon()];
+    await lineButton(page).focus();
+    for (const [state, label, extra] of STATES) {
+      await setNotes(page, notes(todo({ state, ...extra })));
+      await expect(word).toHaveText(label);
+      expect(await height(svcLine(page)), state).toBe(before);
+      await expect(lineButton(page)).toBeFocused();
+    }
+    await setNotes(page, notes(todo({ state: 'reading', steps: 0 })));
+    await expect(word).toHaveText('reading…');
+    await expect(lineButton(page)).toHaveText('Details');
+    expect(await icon()).not.toBe(was);
+  });
+}
+
+test('UBO19: the line is only there for the update its record describes', async ({ page, skipper }) => {
+  await stubNotes(page, null);
+  await openStackPage(page, skipper.baseURL, 'db');
+  await expect(svcLine(page)).toHaveCount(0);
+  const db = (target: string) => ({ stacks: { db: { postgres: todo({ target }) } } });
+  await setNotes(page, db('17.2'));
+  await expect(svcLine(page)).toContainText('→ 17.2');
+  await setNotes(page, db('16.5'));
+  await expect(svcLine(page)).toHaveCount(0);
+  await setNotes(page, db('16.6'));
+  await expect(svcLine(page)).toContainText('→ 16.6');
+});
+
+async function openPeerStackPage(page: Page, baseURL: string, peers: unknown): Promise<void> {
+  await stubNotes(page, null);
+  await openUpdates(page, baseURL);
+  await page.evaluate((d) => (window as unknown as { __setPeers: (d: unknown) => void }).__setPeers(d), peers);
+  await lineOf(page, 'web').click();
+  await entry(page, 'web').getByRole('button', { name: 'Open stack' }).click();
+  await page.getByRole('tab', { name: /^Containers/ }).click();
+}
+
+const bottom = (target: Locator) => target.evaluate((el) => el.getBoundingClientRect().bottom);
+
+test("UBO20: a peer's stack page shows its line and leads to its steps", async ({ page, skipper }) => {
+  await openPeerStackPage(page, skipper.baseURL, PEERS);
+  // The peer reports no containers, so the line names its service itself.
+  await expect(svcLine(page).locator('.hp-name')).toHaveText('app');
+  await expect(svcLine(page).locator('[data-needs]')).toHaveText('unclear');
+  for (const size of PHONE_AND_TABLET) {
+    await page.setViewportSize(size);
+    const nameEnd = await bottom(svcLine(page).locator('.hp-name'));
+    for (const below of [svcLine(page).locator('[data-needs]'), lineButton(page)]) {
+      expect(await top(below), `${size.width}x${size.height}`).toBeGreaterThanOrEqual(nameEnd);
+    }
+    expect(await stackOverflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+  }
+  await lineButton(page).click();
+  await expect(dialog(page).getByRole('link', { name: 'Open host-b' })).toBeVisible();
+});
+
+test('UBO21: a differing service without a container is named once', async ({ page, skipper }) => {
+  const peers = structuredClone(PEERS);
+  Object.assign(peers.peers[0].state.stacks.roster[0], {
+    deviation: { items: [{ service: 'app', kind: 'missing', deployed: 'app:1.0.0' }] },
+  });
+  await openPeerStackPage(page, skipper.baseURL, peers);
+  await expect(panel(page).getByTestId('svc-missing')).toContainText('app');
+  await expect(svcLine(page).locator('[data-needs]')).toHaveText('unclear');
+  await expect(panel(page).locator('.hp-name')).toHaveText(['app']);
+});
