@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -68,28 +69,30 @@ func nixosRebuildCalled(calls []runCall) bool {
 	return false
 }
 
-// shutdownAwareRunner blocks the rebuild until its context is canceled, like systemd-run --wait while the switch stops skipper.
+// shutdownAwareRunner starts a rebuild unit that never ends, so only a shutdown ends the wait for it.
 type shutdownAwareRunner struct {
 	calls          []runCall
 	rebuildStarted chan struct{}
+	output         string // stdout of every read but the unit state's
 }
 
-func (r *shutdownAwareRunner) Run(ctx context.Context, dir string, _ []string, name string, args ...string) error {
+func (r *shutdownAwareRunner) Run(_ context.Context, dir string, _ []string, name string, args ...string) error {
 	r.calls = append(r.calls, runCall{dir: dir, name: name, args: args})
 	if name == "systemd-run" {
 		close(r.rebuildStarted)
-		<-ctx.Done()
-		return ctx.Err()
 	}
 	return nil
 }
 
-func (r *shutdownAwareRunner) Output(context.Context, string, string, ...string) ([]byte, error) {
-	return nil, nil
+func (r *shutdownAwareRunner) Output(ctx context.Context, dir string, name string, args ...string) ([]byte, error) {
+	return r.OutputEnv(ctx, dir, nil, name, args...)
 }
 
-func (r *shutdownAwareRunner) OutputEnv(context.Context, string, []string, string, ...string) ([]byte, error) {
-	return nil, nil
+func (r *shutdownAwareRunner) OutputEnv(_ context.Context, _ string, _ []string, _ string, args ...string) ([]byte, error) {
+	if slices.Contains(args, "ActiveState") {
+		return []byte("ActiveState=active\nResult=success\n"), nil
+	}
+	return []byte(r.output), nil
 }
 
 func TestDeployAllStacks_ShutdownDuringRebuildAbortsStackDeploys(t *testing.T) {
@@ -272,6 +275,111 @@ func TestDeployAllStacks_KeepsNixHashesWhenRebuildAbandonedOnShutdown(t *testing
 	}
 	if got := state.hashesFor(NixosStateKey); len(got) == 0 {
 		t.Fatal("expected _nixos hashes to be kept after a shutdown-abandoned rebuild")
+	}
+}
+
+// startRefusingRunner fails a systemd-run under a cancelled context, as os/exec does, and requests the shutdown just before it.
+type startRefusingRunner struct {
+	*recordingRunner
+	requestShutdown context.CancelFunc
+}
+
+func (r *startRefusingRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
+	if name == "systemctl" && slices.Contains(args, "reset-failed") {
+		r.requestShutdown()
+		<-ctx.Done() // the shutdown reaches the rebuild's context asynchronously
+	}
+	if name == "systemd-run" && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return r.recordingRunner.Run(ctx, dir, env, name, args...)
+}
+
+// nixosStartTried reports whether a rebuild got as far as freeing the unit name, the step before systemd-run.
+func nixosStartTried(calls []runCall) bool {
+	return slices.ContainsFunc(calls, func(c runCall) bool { return slices.Contains(c.args, "reset-failed") })
+}
+
+// A rebuild that never started leaves no trace, so the next process rebuilds instead of reporting a success (ADR-0025).
+func TestDeployAllStacks_ShutdownBeforeTheRebuildStartsRecordsNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		shutdownFirst bool // requested before the run; otherwise between the pre-save and systemd-run
+		recorded      bool // an earlier rebuild is recorded
+	}{
+		"before the run":                          {shutdownFirst: true, recorded: true},
+		"before the first run":                    {shutdownFirst: true},
+		"just before systemd-run":                 {recorded: true},
+		"just before systemd-run, on a first run": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			baseDir, stateDir := t.TempDir(), t.TempDir()
+			nixFile := filepath.Join(baseDir, "flake.nix")
+			writeFile(t, nixFile, "{ }")
+			before := newEmptyState()
+			before.repoDir = baseDir
+			if tc.recorded {
+				before.LastDeployedCommit = "old-sha"
+				before.recordStack(NixosStateKey, stackFileHashes{nixFile: "old-hash"})
+			}
+			if err := saveDeployState(stateDir, before); err != nil {
+				t.Fatal(err)
+			}
+			enabled := true
+			cfg := &config.Config{
+				RepoURL:       "ssh://git@example.com/repo.git",
+				StacksBaseDir: baseDir,
+				NixOSRebuild:  &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles},
+			}
+			var emitted []events.Status
+			record := func(e events.DeployEvent) {
+				if e.Stack == NixosStateKey {
+					emitted = append(emitted, e.Status)
+				}
+			}
+
+			shutdownCtx, requestShutdown := context.WithCancel(context.Background())
+			defer requestShutdown()
+			stopping := &startRefusingRunner{recordingRunner: &recordingRunner{}, requestShutdown: requestShutdown}
+			if tc.shutdownFirst {
+				requestShutdown()
+			}
+			d := New(Config{Runner: stopping, Outputter: stopping, RepoDir: baseDir, StateDir: stateDir, ShutdownCtx: shutdownCtx, EventSink: record})
+			d.DeployAllStacks(context.Background(), cfg)
+
+			if n := rebuildAttempts(stopping.calls); n != 0 {
+				t.Fatalf("rebuilds started during the shutdown = %d, want 0", n)
+			}
+			if tried := nixosStartTried(stopping.calls); tried == tc.shutdownFirst {
+				t.Errorf("start tried = %v, want %v", tried, !tc.shutdownFirst)
+			}
+			if len(emitted) != 0 {
+				t.Errorf("_nixos events = %v, want none for a rebuild that never started", emitted)
+			}
+			after, err := loadPersistedDeployState(stateDir, baseDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := after.hashesFor(NixosStateKey), before.hashesFor(NixosStateKey); !maps.Equal(got, want) {
+				t.Errorf("_nixos hashes = %v, want the unchanged %v", got, want)
+			}
+			if len(after.NixOSRebuildInFlight) != 0 {
+				t.Errorf("in-flight marker = %v, want none", after.NixOSRebuildInFlight)
+			}
+			if len(after.Held) != 0 {
+				t.Errorf("held = %v, want no backoff after a shutdown", after.Held)
+			}
+
+			restarted := &recordingRunner{}
+			d = New(Config{Runner: restarted, Outputter: restarted, RepoDir: baseDir, StateDir: stateDir, EventSink: record})
+			d.DeployAllStacks(context.Background(), cfg)
+
+			if n := rebuildAttempts(restarted.calls); n != 1 {
+				t.Errorf("rebuilds after the restart = %d, want 1", n)
+			}
+			if want := []events.Status{events.StatusSuccess}; !slices.Equal(emitted, want) {
+				t.Errorf("_nixos events after the restart = %v, want %v", emitted, want)
+			}
+		})
 	}
 }
 
