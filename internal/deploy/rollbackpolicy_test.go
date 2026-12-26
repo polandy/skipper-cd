@@ -240,3 +240,19 @@ func TestUpdateBeyondPatch_UnparsedComposeIsUnknown(t *testing.T) {
 		t.Errorf("updateBeyondPatch(nil) = %q, want the unparsed reason", got)
 	}
 }
+
+// The override's images are not compared, so patch_only cannot classify a change to it.
+func TestDeployAllStacks_RollbackPatchOnlySkipsTheRestoreOfAChangedOverride(t *testing.T) {
+	images := map[string]string{"db": "postgres:15"}
+	env := newPolicyEnv(t, config.RollbackPatchOnly, images, images, "")
+	writeFile(t, filepath.Join(env.cfg.StacksBaseDir, "mystack", "docker-compose.override.yml"), composeWithImages(map[string]string{"db": "postgres:16"}))
+
+	env.d.DeployAllStacks(context.Background(), env.cfg)
+	if got := upArgs(env.runner.calls); !slices.EqualFunc(got, [][]string{fullUpArgs}, slices.Equal) {
+		t.Errorf("up calls = %v, want only the failed deploy up", got)
+	}
+	last := env.emitted[len(env.emitted)-1]
+	if want := "rollback skipped: docker-compose.override.yml changed, so the update level is unknown"; last.Status != events.StatusFailed || !strings.Contains(last.Error, want) {
+		t.Errorf("last event = %+v, want failed saying %q", last, want)
+	}
+}

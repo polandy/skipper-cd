@@ -5,10 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
@@ -193,4 +195,148 @@ func TestHashStackInputs_TracksIncludedAndExtendedComposeFiles(t *testing.T) {
 	if got := changedFiles(after, before); len(got) != 1 || got[0] != filepath.Join(dir, "shared.yml") {
 		t.Errorf("changedFiles = %v, want only the edited include", got)
 	}
+}
+
+// inputEnv deploys one stack repeatedly over files a test edits between the runs.
+type inputEnv struct {
+	t       *testing.T
+	d       *Deployer
+	runner  *recordingRunner
+	emitted []events.DeployEvent
+	baseDir string
+	dir     string
+	stack   config.Stack
+	state   *persistedState
+}
+
+func newInputEnv(t *testing.T, composeContent string) *inputEnv {
+	t.Helper()
+	env := &inputEnv{t: t, runner: &recordingRunner{}, baseDir: t.TempDir(), stack: config.Stack{Name: "app"}, state: newEmptyState()}
+	env.dir = filepath.Join(env.baseDir, "app")
+	if err := os.MkdirAll(env.dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env.write("docker-compose.yml", composeContent)
+	env.d = New(Config{Runner: env.runner, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) { env.emitted = append(env.emitted, e) }})
+	return env
+}
+
+func (e *inputEnv) write(name, content string) {
+	e.t.Helper()
+	path := filepath.Join(e.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	writeFile(e.t, path, content)
+}
+
+func (e *inputEnv) remove(name string) {
+	e.t.Helper()
+	if err := os.Remove(filepath.Join(e.dir, name)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// run deploys the stack once and returns the run's compose subcommands and its last event's status.
+func (e *inputEnv) run() (subcommands []string, status events.Status) {
+	e.t.Helper()
+	from := len(e.runner.calls)
+	if err := e.d.deployStackIfChanged(context.Background(), e.stack, e.baseDir, "", nil, e.state); err != nil {
+		e.t.Fatal(err)
+	}
+	for _, c := range e.runner.calls[from:] {
+		for _, sub := range []string{"pull", "build", "up"} {
+			if slices.Contains(c.args, sub) {
+				subcommands = append(subcommands, sub)
+			}
+		}
+	}
+	return subcommands, e.emitted[len(e.emitted)-1].Status
+}
+
+func (e *inputEnv) expectRun(what string, wantStatus events.Status, want ...string) {
+	e.t.Helper()
+	if got, status := e.run(); !slices.Equal(got, want) || status != wantStatus {
+		e.t.Fatalf("%s: compose calls %v with status %s, want %v with %s", what, got, status, want, wantStatus)
+	}
+}
+
+func TestDeployStack_RedeploysWhenOnlyTheOverrideChanged(t *testing.T) {
+	for _, name := range overrideFileNames {
+		t.Run(name, func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			env.write(name, oldOverride)
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+			env.expectRun("nothing changed", events.StatusSkipped)
+
+			env.write(name, newOverride)
+			env.expectRun("override changed", events.StatusSuccess, "up")
+			env.expectRun("override applied", events.StatusSkipped)
+		})
+	}
+}
+
+func TestDeployStack_RedeploysWhenAnOverrideIsAdded(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("override added", events.StatusSuccess, "up")
+}
+
+// With a project_directory compose gets -f and loads no override.
+func TestDeployStack_IgnoresTheOverrideWithAProjectDirectory(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.stack.ProjectDirectory = t.TempDir()
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+	env.write("docker-compose.override.yml", newOverride)
+	env.expectRun("override changed", events.StatusSkipped)
+}
+
+// Compose loads only the first override that exists.
+func TestDeployStack_IgnoresAnOverrideComposeDoesNotLoad(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.write("compose.override.yml", oldOverride)
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+	env.write("docker-compose.override.yml", newOverride)
+	env.expectRun("shadowed override changed", events.StatusSkipped)
+}
+
+func TestDeployStack_RedeploysWhenAFileTheOverrideReferencesChanged(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.write("docker-compose.override.yml", "include:\n  - extra.yml\nservices:\n  app:\n    build: ./img\n")
+	env.write("extra.yml", "services: {}\n")
+	env.write("img/Dockerfile", "FROM nginx:1.25\n")
+	env.expectRun("first run", events.StatusSuccess, "pull", "build", "up")
+
+	env.write("extra.yml", "services:\n  cache:\n    image: redis:7\n")
+	env.expectRun("included file changed", events.StatusSuccess, "build", "up")
+	env.write("img/Dockerfile", "FROM nginx:1.27\n")
+	env.expectRun("Dockerfile changed", events.StatusSuccess, "build", "up")
+}
+
+// Compose merges the override into the build section, so its context stays the compose file's.
+func TestDeployStack_TracksTheDockerfileAnOverrideNamesInTheComposeFilesContext(t *testing.T) {
+	env := newInputEnv(t, "services:\n  app:\n    build: ./img\n")
+	env.write("docker-compose.override.yml", "services:\n  app:\n    build:\n      dockerfile: Dockerfile.prod\n")
+	env.write("img/Dockerfile.prod", "FROM nginx:1.25\n")
+	env.expectRun("first run", events.StatusSuccess, "build", "up")
+
+	env.write("img/Dockerfile.prod", "FROM nginx:1.27\n")
+	env.expectRun("Dockerfile changed", events.StatusSuccess, "build", "up")
+}
+
+// Compose reports a broken override at up; skipper still tracks it, so the fix deploys.
+func TestDeployStack_TracksAnOverrideItCannotParse(t *testing.T) {
+	env := newInputEnv(t, "services:\n  app:\n    build: .\n")
+	env.write("Dockerfile", "FROM nginx:1.25\n")
+	env.write("docker-compose.override.yml", "services: [broken")
+	env.expectRun("broken override", events.StatusSuccess, "build", "up")
+
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("fixed override", events.StatusSuccess, "build", "up")
 }
