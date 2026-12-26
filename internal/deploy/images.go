@@ -49,6 +49,16 @@ func (cf *composeFile) hasHealthcheck() bool {
 	return false
 }
 
+// hasBuild reports whether any service has a build: section.
+func (cf *composeFile) hasBuild() bool {
+	for _, svc := range cf.Services {
+		if svc.Build != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // servicesExcept returns the sorted services not in the set: those a rollout deploys in place.
 func (cf *composeFile) servicesExcept(exclude map[string]bool) []string {
 	var names []string
@@ -156,12 +166,15 @@ func mergeBuild(base, over any) map[string]any {
 	return merged
 }
 
-// dockerfilePath resolves a Dockerfile against workDir, the stack dir in the clone; an absolute dockerfile: is taken as is.
+// dockerfilePath resolves a Dockerfile against workDir, the stack dir in the clone; an absolute context or dockerfile: is taken as is.
 func dockerfilePath(workDir string, spec buildSpec) string {
 	if filepath.IsAbs(spec.dockerfile) {
 		return filepath.Clean(spec.dockerfile)
 	}
-	return filepath.Clean(filepath.Join(workDir, spec.context, spec.dockerfile))
+	if filepath.IsAbs(spec.context) {
+		return filepath.Join(spec.context, spec.dockerfile)
+	}
+	return filepath.Join(workDir, spec.context, spec.dockerfile)
 }
 
 // dockerfileServices maps each Dockerfile to the services building from it; pure, it never stats, since only hashed paths are looked up.
@@ -186,7 +199,7 @@ func (cf *composeFile) dockerfilePaths(workDir string) []string {
 		dfPath := dockerfilePath(workDir, spec)
 
 		if _, err := os.Stat(dfPath); err != nil {
-			slog.Warn("dockerfile not found, skipping", "service", name, "path", dfPath)
+			slog.Warn("dockerfile not found, its changes are not tracked", "service", name, "path", dfPath)
 			continue
 		}
 

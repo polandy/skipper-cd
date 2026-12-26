@@ -17,11 +17,11 @@ import (
 
 // stackPrep bundles what deployStackIfChanged resolves before change detection.
 type stackPrep struct {
-	run             stackRun
-	compose         *composeFile // nil when the compose file failed to parse
-	dockerfilePaths []string
-	currentImages   serviceImageByName
-	currentHashes   stackFileHashes
+	run           stackRun
+	compose       *composeFile // nil when the compose file failed to parse
+	hasBuild      bool         // a service of the stack is built, wherever its Dockerfile is
+	currentImages serviceImageByName
+	currentHashes stackFileHashes
 }
 
 // prepareStackRun resolves the run values (Invariant 1), compose parse, deploy gate and input hashes (Invariant 2).
@@ -45,17 +45,17 @@ func (d *Deployer) prepareStackRun(ctx context.Context, stack config.Stack, base
 		currentImages = compose.images()
 	}
 
-	currentHashes, dockerfilePaths, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
+	currentHashes, hasBuild, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
 	if err != nil {
 		return stackPrep{}, fmt.Errorf("compute per-file hashes: %w", err)
 	}
 
 	return stackPrep{
-		run:             run,
-		compose:         compose,
-		dockerfilePaths: dockerfilePaths,
-		currentImages:   currentImages,
-		currentHashes:   currentHashes,
+		run:           run,
+		compose:       compose,
+		hasBuild:      hasBuild,
+		currentImages: currentImages,
+		currentHashes: currentHashes,
 	}, nil
 }
 
@@ -207,8 +207,8 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		return fmt.Errorf("docker compose pull: %w", err)
 	}
 
-	if len(prep.dockerfilePaths) > 0 {
-		slog.Info("building images from Dockerfile", "stack", stack.Name, "dockerfiles", prep.dockerfilePaths)
+	if prep.hasBuild {
+		slog.Info("building images", "stack", stack.Name)
 		buildArgs := []string{"build"}
 		if !d.bootstrapRun {
 			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.

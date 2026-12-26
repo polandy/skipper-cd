@@ -7,34 +7,35 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
-// hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; cf is nil for an unparseable compose file.
-func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (stackFileHashes, []string, error) {
+// hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; cf is nil for an unparseable compose file. hasBuild reports whether a service, override included, is built.
+func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (hashes stackFileHashes, hasBuild bool, err error) {
 	override, err := loadedOverride(stack, repoDir)
 	if err != nil {
-		return nil, nil, err
+		return nil, false, err
 	}
-	var dockerfilePaths []string
+	var extra []string
 	if cf != nil {
-		dockerfilePaths = cf.withOverrideBuilds(override).dockerfilePaths(repoDir)
+		builds := cf.withOverrideBuilds(override)
+		hasBuild = builds.hasBuild()
+		extra = builds.dockerfilePaths(repoDir)
 	}
 	// include:/extends: files shape the effective compose config, so they are inputs too; they are not Dockerfiles.
-	extra := append(slices.Clone(dockerfilePaths), compose.ReferencedFiles(filepath.Join(repoDir, compose.FileName))...)
+	extra = append(extra, compose.ReferencedFiles(filepath.Join(repoDir, compose.FileName))...)
 	if override != "" {
 		extra = append(append(extra, override), compose.ReferencedFiles(override)...)
 	}
-	hashes, err := computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
+	hashes, err = computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
 	if err != nil {
-		return nil, nil, err
+		return nil, false, err
 	}
 	d.addStackConfigHash(hashes, stack, baseDir)
-	return hashes, dockerfilePaths, nil
+	return hashes, hasBuild, nil
 }
 
 // maxHashedFileBytes caps one hashed input so a giant file cannot stall the deploy mutex.
