@@ -4313,3 +4313,123 @@ describe('push page', () => {
     assert.equal(r.nowLatestPushHTML(null), '');
   });
 });
+
+describe('findResultsHTML: asking about a commit', () => {
+  const opts = (extra) => ({
+    q: 'abcdef123',
+    loading: false,
+    absolute: false,
+    multiHost: false,
+    hostTag: (name) => name,
+    ask: { sha: 'abcdef123', online: true },
+    ...extra,
+  });
+  const none = { stacks: [], deploys: [], moreStacks: 0 };
+  const loaded = {
+    ...none,
+    deploys: [{ stack: 'web', commit: 'abcdef123456', status: 'success', ts: '' }],
+  };
+
+  test('nothing loaded: the button with its note, no hint', () => {
+    const html = r.findResultsHTML(none, opts());
+    assert.match(html, /data-find="ask" data-testid="find-ask"/);
+    assert.match(html, />Ask skipper about commit abcdef1</);
+    assert.match(html, />Not among the recent pushes</);
+    assert.doesNotMatch(html, /Nothing found/);
+  });
+
+  test('a loaded match: the button below it, without the note', () => {
+    const html = r.findResultsHTML(loaded, opts());
+    assert.ok(html.indexOf('data-find="deploy"') < html.indexOf('data-find="ask"'));
+    assert.doesNotMatch(html, /Not among/);
+  });
+
+  test('still loading: the hint, the button and no note', () => {
+    const html = r.findResultsHTML(none, opts({ loading: true }));
+    assert.match(html, /Loading the state of your stacks…/);
+    assert.match(html, /data-find="ask"/);
+    assert.doesNotMatch(html, /Not among/);
+  });
+
+  test('offline: no button, a line instead', () => {
+    const html = r.findResultsHTML(none, opts({ ask: { sha: 'abcdef123', online: false } }));
+    assert.match(html, /No connection to skipper\./);
+    assert.doesNotMatch(html, /data-find="ask"/);
+  });
+});
+
+describe('commitViewHTML', () => {
+  const sha = 'abcdef1234567890';
+  const status = (state, stacks, extra) => ({
+    state,
+    commit: sha,
+    head: '9a8b7c6d5e4f',
+    stacks: stacks || [],
+    ...extra,
+  });
+  const view = (ask, o) => r.commitViewHTML({ sha: 'abcdef1', ...ask }, o || { host: '' });
+  const answer = (s, o) => view({ state: 'answer', status: s }, o);
+
+  test('asking', () => {
+    const html = view({ state: 'asking' });
+    assert.match(html, /Asking skipper…/);
+    assert.doesNotMatch(html, /commit-answer/);
+  });
+
+  test('applied: the sentence, the host line, a button per stack', () => {
+    const html = answer(status('applied', [{ stack: 'web', state: 'applied' }]));
+    assert.match(html, /data-testid="commit-answer"/);
+    assert.match(html, />Is it live\?</);
+    assert.match(html, /data-tone="ok">Yes\. It is live\.</);
+    assert.match(html, /data-ask="open" data-stack="web"/);
+    assert.match(html, /data-tone="ok">live</);
+    assert.match(
+      html,
+      />Answer of this host about commit abcdef1, as of the synced commit 9a8b7c6\.</,
+    );
+    assert.match(html, /data-ask="back"/);
+  });
+
+  test('several hosts name this one and say the others are not asked', () => {
+    const html = answer(status('applied'), { host: 'alpha', several: true });
+    assert.match(
+      html,
+      />Answer of alpha about commit abcdef1, as of the synced commit 9a8b7c6\. Other hosts are not asked from here; open their skipper\.</,
+    );
+  });
+
+  test('failed: the error and the reason, escaped', () => {
+    const html = answer(
+      status('failed', [
+        { stack: '<b>', state: 'failed', error: 'no <image> & more' },
+        { stack: 'web', state: 'queued', reason: '<paused>' },
+      ]),
+      { host: '<h>' },
+    );
+    assert.match(html, /no &lt;image&gt; &amp; more/);
+    assert.match(html, /&lt;paused&gt;/);
+    assert.match(html, /&lt;b&gt;/);
+    assert.match(html, /Answer of &lt;h&gt; about/);
+    assert.doesNotMatch(html, /<image>|<paused>|<b>|<h>/);
+  });
+
+  test('unknown: why and todo', () => {
+    const html = answer(status('unknown'));
+    assert.match(html, />skipper does not know this commit\.</);
+    assert.match(html, /nor one before it/);
+    assert.match(
+      html,
+      />Check that the commit is on the branch skipper follows, then ask again\.</,
+    );
+  });
+
+  test('an error offers Try again, except a 400', () => {
+    const html = view({ state: 'error', code: 503 });
+    assert.match(html, /skipper did not answer\. Try again\./);
+    assert.match(html, /data-ask="retry"/);
+    assert.match(html, /data-ask="back"/);
+    const bad = view({ state: 'error', code: 400 });
+    assert.match(bad, /is not one commit/);
+    assert.doesNotMatch(bad, /data-ask="retry"/);
+  });
+});
