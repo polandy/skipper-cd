@@ -44,6 +44,25 @@ func (s containerSnapshot) sameContainers(other containerSnapshot, service strin
 	return maps.EqualFunc(s[service], other[service], func(bool, bool) bool { return true })
 }
 
+// withoutCleared leaves out the stopped containers of the rolled services that are gone in after: a rollout removes them before its canary.
+func (s containerSnapshot) withoutCleared(after containerSnapshot, rolled []string) containerSnapshot {
+	if s == nil || after == nil {
+		return s
+	}
+	out := maps.Clone(s)
+	for _, service := range rolled {
+		kept := maps.Clone(s[service])
+		maps.DeleteFunc(kept, func(id string, running bool) bool {
+			_, still := after[service][id]
+			return !running && !still
+		})
+		if out[service] = kept; len(kept) == 0 {
+			delete(out, service)
+		}
+	}
+	return out
+}
+
 // unchangedSince reports whether every service still has the containers of before; false when either is unknown.
 func (s containerSnapshot) unchangedSince(before containerSnapshot) bool {
 	if s == nil || before == nil {

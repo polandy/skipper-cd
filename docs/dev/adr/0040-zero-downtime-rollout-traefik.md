@@ -59,8 +59,9 @@ today (correct for databases); listed services cut over one at a time:
 ```
 up -d --remove-orphans <non-rolled services>          (in place, as today)
 for each rolled service (sequentially):
-  snapshot old container IDs (compose ps --format json)
-  up -d --no-deps --no-recreate --scale <svc>=<n+1> <svc>  (start canary alongside old)
+  snapshot old container IDs (compose ps --format json --all)
+  docker rm <stopped containers of svc>                    (compose would start them as the canary)
+  up -d --remove-orphans --no-deps --no-recreate --scale <svc>=<n+1> <svc>  (start canary alongside old)
   wait canary healthy (poll ps, health_timeout_seconds)    (Traefik shifts traffic)
   docker stop <old> && docker rm <old>                     (Traefik deregisters)
 ```
@@ -91,7 +92,27 @@ Key decisions:
   Git, see [Restoring a failed rollout](#restoring-a-failed-rollout). Non-health
   docker errors mid-cutover take the same restore.
 - **First deploy of a service** (no running container) skips the canary dance —
-  a plain `up -d --no-deps <svc>`, since nothing is serving to keep alive.
+  a plain `up -d --remove-orphans --no-deps <svc>`, since nothing is serving to
+  keep alive.
+- **A stack with services skipper cannot name deploys in place.** A rollout names
+  every service it ups, and skipper reads only the services of the stack's compose
+  file. With `include:`, or with an auto-loaded override file that adds a service,
+  uses `include:` or cannot be read, a named `up` would miss services and still
+  record the change as deployed. Such a deploy logs a warning and runs the plain
+  whole-stack `up -d --remove-orphans` with the usual gates and rollback; the
+  eligibility rules are still checked first. Refusing the rollout instead was
+  rejected: stack discovery would exclude stacks that deploy today, and the
+  check at discovery does not read the override.
+- **Services deleted from Git are removed by every `up` of the rollout**
+  (`--remove-orphans`), since a stack may have no service left outside it.
+- **A stopped container never becomes the canary.** Compose starts a stopped
+  container before it creates one, and after a crash between `docker stop` and
+  `docker rm` that container is the old version. skipper removes the stopped
+  containers of the service first; if that fails, the rollout fails before the
+  canary starts. With no running container left, the plain `up` replaces them.
+- **A cancelled run still drains.** Once the canary is healthy, the old container
+  is removed also when shutdown cancels the run, within 2 minutes of the cancel.
+  Without a cancel the removal has no limit, so a long `stop_grace_period` holds.
 - **`rollout` is excluded from change detection** (Invariant 2): not a hashed
   input, and excluded from `Stack.ConfigHash` in discovery mode — joining
   `icon`/`self_heal`/`depends_on`/`hooks`. Switching a service to/from rollout
@@ -161,7 +182,7 @@ services were already switched.
 
 skipper therefore lists the stack's containers (`compose ps --format json --all`)
 before the rollout and again when it fails, and compares the container IDs per
-service:
+service (a stopped container the rollout cleared away before a canary does not count):
 
 - **Nothing changed:** `rolled_back` without a restore, also with rollback
   disabled. The baseline stays, since the recorded containers still run, and

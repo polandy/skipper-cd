@@ -322,7 +322,7 @@ UI suite reuses.
 - **P5 — Wrong branch → 200 ignored.** The ignored push moves neither the stub
   docker log nor the deploy counters; a following valid push emits a second
   `success` (not `skipped`), proving the ignored one deployed nothing.
-- **Include/extends hashing and the later-canary rollout restore** have no pipeline case on purpose: the stub docker cannot run `include:` resolution or a multi-service canary, so both are covered at the unit layer (`TestHashStackInputs_TracksIncludedAndExtendedComposeFiles`, `TestRollout_SecondCanaryFailureRestoresAlreadySwitchedServices`) against the exact argv.
+- **Include/extends hashing and the later-canary rollout restore** have no pipeline case on purpose: the stub docker cannot run `include:` resolution or a multi-service canary, so both are covered at the unit layer (`TestHashStackInputs_TracksIncludedAndExtendedComposeFiles`, `TestRollout_SecondCanaryFailureRestoresAlreadySwitchedServices`) against the exact argv. So are the in-place deploy of a rollout stack with an `include:` and the removal of a stopped container before the canary (`TestRollout_RollsOnlyWhenEveryServiceIsKnown`, `TestRollout_RemovesAStoppedContainerBeforeTheCanary`).
 - **P6 — `/healthz`** 200 on good sync, 503 with the error on a failing sync.
 - **P7 — `/metrics`** exposes `skipper_webhooks_received_total` and a
   deploy-triggered counter for the stack.
@@ -387,12 +387,12 @@ UI suite reuses.
 - **P24 — A rollout cuts over without a gap** (ADR-0040,
   `STUB_DOCKER_ROLLOUT_FILE`): a stack with `rollout: {services: [app]}` whose
   service is routed by Traefik labels (no host port, a `healthcheck:`) starts
-  with a plain `up`; a pushed image bump then runs exactly `up --no-recreate
-  --scale app=2`, `stop -- old` and `rm -- old`, in that order, and reports
+  with a plain `up`; a pushed image bump then runs exactly `up --remove-orphans
+  --no-deps --no-recreate --scale app=2`, `stop -- old` and `rm -- old`, in that order, and reports
   `success` (never `rolled_back`).
 - **P25 — An unhealthy canary keeps the old container** (ADR-0040,
   `STUB_DOCKER_CANARY_HEALTH=unhealthy`): the same stack with
-  `health_timeout_seconds: 1` runs `up --no-recreate --scale app=2`, then
+  `health_timeout_seconds: 1` runs the same scale-up as P24, then
   `stop -- canary` and `rm -- canary` and nothing else — the old container is
   never stopped, no git-restore `up` — emits `rolled_back`, and the container
   table holds only `old`.

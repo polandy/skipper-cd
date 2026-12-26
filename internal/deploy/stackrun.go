@@ -233,11 +233,8 @@ func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *c
 		if err := d.rollout(ctx, run, compose, state); err != nil {
 			return err
 		}
-	} else {
-		// --remove-orphans removes containers for services deleted from docker-compose.yml.
-		if err := d.upStack(ctx, run, state, "--remove-orphans"); err != nil {
-			return d.rollBackFailedDeploy(ctx, run, compose, state, "docker compose up", err)
-		}
+	} else if err := d.upInPlace(ctx, run, compose, state); err != nil {
+		return err
 	}
 	stage, err := d.verifyNewVersion(ctx, run)
 	if err == nil {
@@ -248,6 +245,14 @@ func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *c
 		return stillStartingError(run, err, healthCheckShortfall(run.stack, compose))
 	}
 	return d.rollBackFailedDeploy(ctx, run, compose, state, stage, err)
+}
+
+// upInPlace ups the whole stack, rolling back when that fails; --remove-orphans removes containers for services deleted from docker-compose.yml.
+func (d *Deployer) upInPlace(ctx context.Context, run stackRun, compose *composeFile, state *persistedState) error {
+	if err := d.upStack(ctx, run, state, "--remove-orphans"); err != nil {
+		return d.rollBackFailedDeploy(ctx, run, compose, state, "docker compose up", err)
+	}
+	return nil
 }
 
 // verifyNewVersion runs the readiness wait, the HTTP probe (ADR-0022) and the post_deploy hooks, a user-authored gate (ADR-0038); returns the failing stage.
