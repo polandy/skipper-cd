@@ -19,7 +19,7 @@ func rollbackPolicyOf(stack config.Stack) config.RollbackPolicy {
 // updateBeyondPatch says why the image step exceeds a patch or pinned digest, or ""; the largest step decides, unclassifiable counts as too far (ADR-0074).
 func updateBeyondPatch(cf *composeFile, previous serviceImageByName) string {
 	if hidden := cf.hiddenImage(); hidden != "" {
-		return hidden + ", so its update level is unknown"
+		return unknownLevel(hidden)
 	}
 	worst, reason := imageref.LevelNone, ""
 	for _, c := range imageChanges(cf.images(), previous) {
@@ -33,13 +33,15 @@ func updateBeyondPatch(cf *composeFile, previous serviceImageByName) string {
 	return reason
 }
 
+func unknownLevel(why string) string { return why + ", so its update level is unknown" }
+
 // describeUpdate renders one step: "postgres 15 -> 16 is a major update".
 func describeUpdate(service, oldRef, newRef string, level imageref.Level) string {
 	switch {
 	case oldRef == "":
-		return fmt.Sprintf("%s is a new service, so its update level is unknown", service)
+		return unknownLevel(service + " is a new service")
 	case newRef == "":
-		return fmt.Sprintf("%s was removed, so its update level is unknown", service)
+		return unknownLevel(service + " was removed")
 	case level == imageref.LevelUnknown:
 		return fmt.Sprintf("%s %s -> %s is not a classifiable update", service, oldRef, newRef)
 	}

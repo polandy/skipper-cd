@@ -65,6 +65,8 @@ label), so a wrong name fails the hook and a first deploy still passes.
       a tag;
     - the compose file changed and the previously deployed one had any of those,
       or cannot be read;
+    - an auto-loaded override, on disk or at the stack's base commit, can move
+      an image (ADR-0074);
     - an `image:` changed, so skipper pulls, and a pulled service has a
       non-version tag and no digest;
     - a failed or still-starting version may be running (`possibly_running` in
