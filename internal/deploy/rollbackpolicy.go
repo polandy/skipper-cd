@@ -18,11 +18,8 @@ func rollbackPolicyOf(stack config.Stack) config.RollbackPolicy {
 
 // updateBeyondPatch says why the image step exceeds a patch or pinned digest, or ""; the largest step decides, unclassifiable counts as too far (ADR-0074).
 func updateBeyondPatch(cf *composeFile, previous serviceImageByName) string {
-	if cf == nil {
-		return "the compose file could not be parsed, so its update level is unknown"
-	}
-	if built := cf.builtServices(); len(built) > 0 {
-		return fmt.Sprintf("%s is built from a Dockerfile, so its update level is unknown", built[0])
+	if hidden := cf.hiddenImage(); hidden != "" {
+		return hidden + ", so its update level is unknown"
 	}
 	worst, reason := imageref.LevelNone, ""
 	for _, c := range imageChanges(cf.images(), previous) {

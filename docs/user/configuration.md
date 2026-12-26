@@ -385,7 +385,7 @@ An env file **outside** the clone (a host secret such as `/etc/skipper/app.env`)
 
 ## Rollback and `include:` / `extends:`
 
-A rollback restores the stack's compose file from the previous commit into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly.
+A rollback restores the stack's compose file from the previous commit into a temporary location. A compose file that pulls in other files by relative path (`include:`, `extends: {file: …}`) cannot be restored that way: the restore fails and the deploy is reported as a failed rollback, with the new containers left running. Such a stack should set `rollback: false` so the failure is reported plainly; `rollback: patch_only` never attempts the restore for it either.
 
 ## Disabling rollback
 
@@ -419,8 +419,8 @@ stacks:
 
 skipper compares each service's image with the one the stack last deployed. The largest step across services decides:
 
-- **Rolled back:** no image changed (a config-only change), the same version tag with a different pinned digest (`app:1.2.3@sha256:…`), or a bump of the third or a later number (`1.2.3` → `1.2.4`).
-- **Left running and held, as with `false`:** a bump of the second number (`1.2` → `1.3`, minor) or the first (`15` → `16`, major), and anything that cannot be classified — a tag that is not a version (`latest`, a git SHA), a tag of another shape (`1.2` → `1.2.3`, `-alpine` → `-bookworm`), a new digest under a non-version tag, another image, an added or removed service, and any service with `build:`.
+- **Rolled back:** no image changed (a config-only change; for the exceptions see below), the same version tag with a different pinned digest (`app:1.2.3@sha256:…`), or a bump of the third or a later number (`1.2.3` → `1.2.4`).
+- **Left running and held, as with `false`:** a bump of the second number (`1.2` → `1.3`, minor) or the first (`15` → `16`, major), and anything that cannot be classified — a tag that is not a version (`latest`, a git SHA), a tag of another shape (`1.2` → `1.2.3`, `-alpine` → `-bookworm`), a new digest under a non-version tag, another image, an added or removed service, any service with `build:`, an image with a variable (`app:${TAG}`), and a compose file with `include:` or `extends:`. With `build:`, a variable, `include:` or `extends:` the image can move without its line changing, so no failed change of that stack is rolled back, not even a config-only one. For a variable, write the tag into the compose file to have its patch updates rolled back.
 
 The `failed` event says why the rollback was skipped, e.g. `rollback skipped: postgres 15 -> 16 is a major update`.
 
