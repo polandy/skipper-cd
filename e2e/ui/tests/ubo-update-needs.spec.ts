@@ -80,7 +80,7 @@ async function stubNotes(page: Page, initial: unknown): Promise<void> {
         if (name === 'peers') peers = fn;
         if (name !== 'stacks') return super.addEventListener(name, handle);
         super.addEventListener(name, (e) => {
-          last = { handle: fn, data: JSON.parse((e as MessageEvent).data) };
+          last = { handle: fn, data: JSON.parse((e as MessageEvent<string>).data) };
           send();
         });
       }
