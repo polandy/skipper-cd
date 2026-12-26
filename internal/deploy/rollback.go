@@ -50,7 +50,13 @@ func (d *Deployer) rollBackFailedDeploy(ctx context.Context, run stackRun, compo
 		return fmt.Errorf("%s: %w%w", stage, cause, errLeftRunningMark)
 	case config.RollbackPatchOnly:
 		// Restoring an older image over data a bigger update migrated (ADR-0074).
-		if reason := updateBeyondPatch(compose, state.imagesFor(run.stack.Name)); reason != "" {
+		reason := updateBeyondPatch(compose, state.imagesFor(run.stack.Name))
+		if reason == "" {
+			if hidden := d.overrideHiddenImage(ctx, run, state.baseCommitFor(run.stack.Name)); hidden != "" {
+				reason = unknownLevel(hidden)
+			}
+		}
+		if reason != "" {
 			state.dropBaseline(run.stack.Name)
 			slog.Error(stage+" failed; rollback skipped (rollback: patch_only), leaving the failed version running for inspection", "stack", run.stack.Name, "reason", reason, "err", cause)
 			return fmt.Errorf("%s: %w (rollback skipped: %s)%w", stage, cause, reason, errLeftRunningMark)
