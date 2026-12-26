@@ -511,6 +511,19 @@ function waitingChangeLead(entry) {
   return 'Its waiting change' + named + ' deploys at once.';
 }
 
+// The tags a waiting change moves, for the release-notes line of a question; absent without one.
+function waitingBumps(stack, entry) {
+  const images = (entry && entry.pending_change && entry.pending_change.image_changes) || [];
+  const changes = images
+    .map((c) => ({
+      service: c.service,
+      running: shortImageTag(c.old),
+      target: shortImageTag(c.new),
+    }))
+    .filter((c) => c.running && c.target && c.running !== c.target);
+  return changes.length ? { bumps: { stack, changes } } : {};
+}
+
 // The question asked before a retry; host is '' on a single-host instance.
 function retryConfirm(entry, host) {
   const stack = entry.name;
@@ -521,6 +534,7 @@ function retryConfirm(entry, host) {
     lead: 'skipper deploys ' + what + onHost(host) + ' again, exactly as it is in Git.',
     points: [...deployPoints(entry), ...hostChangePoints(entry), NO_UNDO_POINT],
     okLabel: 'Retry once',
+    ...waitingBumps(stack, entry),
   };
 }
 
@@ -531,6 +545,7 @@ function resumeStackConfirm(entry, pending) {
     lead: waitingChangeLead(entry),
     points: [...(entry ? [...deployPoints(entry), ...hostChangePoints(entry)] : []), NO_UNDO_POINT],
     okLabel: 'Resume and deploy',
+    ...waitingBumps(pending.stack, entry),
   };
 }
 
@@ -3804,12 +3819,34 @@ function needsUnreadSentence(line) {
   return `${span} ${whose} ${found}. Read ${them} before you update.`;
 }
 
+// The release being read, counted over the releases that are asked about; null before the first.
+function needsProgress(line) {
+  const asking = (line && line.asking) || [];
+  if (!asking.length) return null;
+  const at = Math.min((line.progress || [0])[0], asking.length - 1);
+  const tags = asking.filter((tag, i) => asking.indexOf(tag) === i);
+  const n = tags.indexOf(asking[at]) + 1;
+  return { n, of: tags.length, tag: asking[at], tags };
+}
+
+function needsReadingSentence(line) {
+  const at = needsProgress(line);
+  const what = at ? `Reading release notes ${at.n} of ${at.of}.` : 'Reading the release notes.';
+  const sentence = what + ' You can leave; the result is kept.';
+  // Steps of a model's earlier reading are being replaced, so only a rule's own count.
+  const steps = line.rule && !line.by_model ? line.steps || 0 : 0;
+  if (!steps) return sentence;
+  const known =
+    steps === 1 ? '1 step by skipper’s rules is' : `${steps} steps by skipper’s rules are`;
+  return `${sentence} ${known} known already.`;
+}
+
 function needsSentence(line) {
   const steps = line.steps || 0;
   const ticked = `${line.done || 0} of ${steps} ticked.`;
   switch (line.state) {
     case 'reading':
-      return 'Reading the release notes. You can leave; the result is kept.';
+      return needsReadingSentence(line);
     case 'todo':
       if (line.by_model) return `${steps} ${steps === 1 ? 'step' : 'steps'} to do. ${ticked}`;
       return [line.text, steps ? ticked : ''].filter(Boolean).join(' ');
@@ -3825,9 +3862,10 @@ function needsSentence(line) {
   }
 }
 
-function needsRun(state, hasModel) {
+function needsRun(state, hasModel, notes) {
   if (state === 'reading') return 'stop';
-  if (!hasModel) return null;
+  // The server refuses a reading without a release; a peer of an older version sends no count.
+  if (!hasModel || notes === 0) return null;
   if (state === 'offline') return 'retry';
   return ['not_read', 'unclear', 'nothing'].indexOf(state) === -1 ? null : 'read';
 }
@@ -3840,8 +3878,26 @@ function needsView(line, hasModel) {
     word: NEEDS_WORDS[line.state],
     by: needsBy(line),
     sentence: needsSentence(line),
-    action: { open: line.steps > 0 ? 'steps' : 'details', run: needsRun(line.state, hasModel) },
+    action: {
+      open: line.steps > 0 ? 'steps' : 'details',
+      run: needsRun(line.state, hasModel, line.notes),
+    },
   };
+}
+
+// The line the questions before a deploy add for one service; '' when there is nothing to say.
+function needsConfirmLine(line, service, running, target) {
+  if (!line || line.state === 'not_read') return '';
+  if (!Object.prototype.hasOwnProperty.call(NEEDS_WORDS, line.state)) return '';
+  const steps = line.steps || 0;
+  const ticked = steps
+    ? `, ${line.done || 0} of ${steps} ${steps === 1 ? 'step' : 'steps'} ticked`
+    : '';
+  let source = '';
+  if (line.by_model) source = ' Read by a model; may be wrong.';
+  else if (line.rule) source = ' By skipper’s rules.';
+  const word = NEEDS_WORDS[line.state];
+  return `Release notes of ${service} ${running} → ${target}: ${word}${ticked}.${source}`;
 }
 
 // Queued and blocked recur on every run until the stack deploys.
@@ -4345,6 +4401,8 @@ if (typeof module !== 'undefined' && module.exports) {
     filterButtonLabel,
     isSecondaryChip,
     needsView,
+    needsProgress,
+    needsConfirmLine,
     pushesFrom,
     pushDeepLink,
     parsePushDeepLink,

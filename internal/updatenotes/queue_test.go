@@ -335,7 +335,7 @@ func TestQueue_ReadingStateIsPublishedWithProgress(t *testing.T) {
 	r.start()
 
 	<-r.model.entered
-	done, of, ok := r.q.Progress("db", "pg")
+	done, of, _, ok := r.q.Progress("db", "pg")
 	first := r.lines()
 	stored := r.get("db", "pg").State
 	r.model.answer <- modelReply{content: emptyAnswer}
@@ -356,7 +356,7 @@ func TestQueue_ReadingStateIsPublishedWithProgress(t *testing.T) {
 	if stored != StateNotRead {
 		t.Errorf("stored state while reading = %s, want not_read", stored)
 	}
-	if _, _, ok := r.q.Progress("db", "pg"); ok {
+	if _, _, _, ok := r.q.Progress("db", "pg"); ok {
 		t.Error("Progress still ok after the reading")
 	}
 }

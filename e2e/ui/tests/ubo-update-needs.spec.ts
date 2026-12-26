@@ -1,31 +1,12 @@
 import { test, expect } from '../fixtures/test';
-import type { Locator, Page, Route } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { NEEDS_START, type Line, todo, notes, RECORD, stubNotes, setNotes, RECORD_ROUTE, answer, view, entry, lineOf, slot, part, dialog, openButton, title, loading, steps, openUpdates, openEntry, top, height, PHONE_AND_TABLET, overflow } from '../fixtures/needs';
 
 // Maske BO: what each update needs, and the steps view. See docs/dev/e2e-tests.md §4.68.
 // The `stacks` state's update_notes and the peers state are set from the test (stubNotes), and the record route is
 // answered by the test, so no case waits for a model or a forge; UBO10 runs against the real server.
 
-const running = (service: string, image: string) => [
-  { Service: service, Name: `${service}-1`, Image: `{{registry}}/${image}`, State: 'running', Health: 'healthy' },
-];
-
-test.use({
-  startOptions: {
-    stacks: ['gitea', 'db'],
-    healthPoll: 1,
-    initialCompose: {
-      gitea: 'services:\n  server:\n    image: {{registry}}/gitea/gitea:1.22.3\n',
-      db: 'services:\n  postgres:\n    image: {{registry}}/postgres:16.4\n',
-    },
-    initialHealth: { gitea: running('server', 'gitea/gitea:1.22.3'), db: running('postgres', 'postgres:16.4') },
-    updateCheck: { tags: { 'gitea/gitea': ['1.22.3', '1.22.6'], postgres: ['16.4', '16.6', '17.2'] } },
-  },
-});
-
-type Line = Record<string, unknown>;
-
-const todo = (extra: Line = {}): Line => ({ target: '1.22.6', state: 'todo', steps: 2, done: 0, by_model: true, ...extra });
-const notes = (gitea: Line) => ({ stacks: { gitea: { server: gitea } }, model: 'test-model' });
+test.use({ startOptions: NEEDS_START });
 
 const STATES: [string, string, Line][] = [
   ['not_read', 'not read', { steps: 0, notes: 3, flagged: 2 }],
@@ -36,30 +17,6 @@ const STATES: [string, string, Line][] = [
   ['no_notes', 'no notes', { text: 'No notes.' }],
   ['offline', 'reader offline', { text: 'The reader did not answer.' }],
 ];
-
-const RECORD = {
-  stack: 'gitea',
-  service: 'server',
-  image: 'gitea/gitea',
-  running: '1.22.3',
-  target: '1.22.6',
-  level: 'patch',
-  rule: '',
-  line: '',
-  stop: '',
-  state: 'todo',
-  why: '',
-  steps: [
-    { id: 'a', when: 'before', text: 'Back up the data', origin: 'rule', why: 'The format changes.' },
-    { id: 'b', when: 'after', text: 'Run the migration', origin: 'notes', quote: 'run migrate', version: '1.22.5', url: 'https://example.test/r' },
-  ],
-  done: [] as string[],
-  releases: [{ tag: '1.22.5', url: 'https://example.test/r', read: true }],
-  dropped: [],
-  model: 'test-model',
-  read_at: '2026-01-01T00:00:00Z',
-  seconds: 4,
-};
 
 const PEERS = {
   self: 'host-a',
@@ -80,86 +37,6 @@ const PEERS = {
     },
   ],
 };
-
-// stubNotes replaces update_notes on every `stacks` state and lets the test send one again, or a peers state.
-// A page loaded with a peer's address gets `onPeerLink` right after its first `stacks` state, as a server's baseline does.
-async function stubNotes(page: Page, initial: unknown, onPeerLink: unknown = null): Promise<void> {
-  await page.addInitScript(([first, baseline]) => {
-    const peerLink = location.hash.startsWith('#updates/host-b/');
-    const w = window as unknown as Record<string, unknown>;
-    let current: unknown = first;
-    let last: { handle: (e: { data: string }) => void; data: Record<string, unknown> } | null = null;
-    let peers: ((e: { data: string }) => void) | null = null;
-    const send = () => last!.handle({ data: JSON.stringify({ ...last!.data, update_notes: current }) });
-    w.__setNotes = (next: unknown) => {
-      current = next;
-      send();
-    };
-    w.__setPeers = (data: unknown) => peers!({ data: JSON.stringify(data) });
-    window.EventSource = class extends window.EventSource {
-      addEventListener(name: string, handle: (e: never) => void) {
-        const fn = handle as unknown as (e: { data: string }) => void;
-        if (name === 'peers') peers = fn;
-        if (name !== 'stacks') return super.addEventListener(name, handle);
-        super.addEventListener(name, (e) => {
-          last = { handle: fn, data: JSON.parse((e as MessageEvent<string>).data) };
-          send();
-          if (peerLink && baseline) peers!({ data: JSON.stringify(baseline) });
-        });
-      }
-    } as typeof EventSource;
-  }, [initial, onPeerLink]);
-}
-
-const setNotes = (page: Page, next: unknown) =>
-  page.evaluate((n) => (window as unknown as { __setNotes: (n: unknown) => void }).__setNotes(n), next);
-
-const RECORD_ROUTE = '**/api/v1/update-notes/**';
-const answer = (route: Route, record: unknown = RECORD) => route.fulfill({ json: record });
-
-const view = (page: Page) => page.getByTestId('updates-view');
-const entry = (page: Page, stack: string, group = 'small') =>
-  view(page).locator(`[data-group="${group}"] .up-entry[data-stack="${stack}"]`);
-const lineOf = (page: Page, stack: string) => entry(page, stack).getByTestId('update-entry');
-const slot = (page: Page) => entry(page, 'gitea').locator('.up-needs');
-const part = (page: Page) => entry(page, 'gitea').locator('[data-needs-key]');
-const dialog = (page: Page) => page.getByTestId('needs-dialog');
-const openButton = (page: Page) => part(page).locator('[data-needs-open]');
-const title = (page: Page) => dialog(page).getByRole('heading', { name: 'What this update needs' });
-const loading = (page: Page) => dialog(page).getByText('Loading the steps…');
-const steps = (page: Page) => dialog(page).locator('input[data-step]');
-
-// Three entries: gitea and db (small), db (major); the count is the signal that the check has run.
-async function openUpdates(page: Page, baseURL: string): Promise<void> {
-  await page.goto(`${baseURL}/`);
-  await expect(page.getByTestId('tab-updates')).toHaveText('3');
-  await page.locator('[data-testid="view-toggle"] button[data-view="updates"]').click();
-  await expect(view(page)).toBeVisible();
-}
-
-async function openEntry(page: Page, baseURL: string): Promise<void> {
-  await openUpdates(page, baseURL);
-  await lineOf(page, 'gitea').click();
-  await expect(part(page)).toBeVisible();
-}
-
-const top = (target: Locator) => target.evaluate((el) => el.getBoundingClientRect().top);
-const height = (target: Locator) => target.evaluate((el) => el.getBoundingClientRect().height);
-
-const PHONE_AND_TABLET = [
-  { width: 360, height: 800 },
-  { width: 390, height: 844 },
-  { width: 1194, height: 834 },
-];
-
-const overflow = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.documentElement;
-    const past = [...document.querySelectorAll('#updates-view *, #needs-dialog[open] *')].filter(
-      (el) => el.getBoundingClientRect().right > root.clientWidth + 0.5,
-    );
-    return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
-  });
 
 test('UBO1: every state has its word in a slot of one width', async ({ page, skipper }) => {
   await stubNotes(page, notes(todo()));
@@ -368,7 +245,7 @@ test('UBO10: the real server says no notes and serves the record, and Open stack
   await expect(slot(page)).toHaveText('no notes');
   await lineOf(page, 'gitea').click();
   await openButton(page).click();
-  await expect(dialog(page).locator('#needs-steps')).toContainText('No model address is set (update_notes.url).');
+  await expect(dialog(page).locator('#needs-status')).toHaveText('No model address is set (update_notes.url).');
   await dialog(page).getByRole('button', { name: 'Open stack' }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(page.locator('[data-testid="detail-panel"][data-stack="gitea"]')).toBeVisible();

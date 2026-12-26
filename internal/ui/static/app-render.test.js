@@ -3734,20 +3734,98 @@ describe('what an update needs', () => {
     assert.doesNotMatch(html, /<a /);
   });
 
-  test('the status row says whether and when the notes were read', () => {
+  test('the status row says whether and when the notes were read, and by which model', () => {
     const releases = [
       { tag: '1.5.0', url: 'https://e/1', read: true },
       { tag: '2.0.0', url: 'https://e/2' },
     ];
     const read = record({ releases, read_at: '2026-12-24T11:00:00Z', seconds: 12.4 });
     const at = h.seenTime(Date.parse(read.read_at), NOW);
-    assert.ok(steps(read, true).includes(`<p>Read 1 of 2 · ${at} · 12 s</p>`));
-    assert.ok(steps(record({ releases }), true).includes('<p>Not read yet.</p>'));
+    const status = (rec, hasModel) => r.needsStatusText(rec, hasModel, NOW);
+    assert.equal(status(read, true), `Read 1 of 2 · ${at} · 12 s`);
+    assert.equal(status({ ...read, model: 'gemma' }, true), `Read 1 of 2 · ${at} · 12 s · gemma`);
+    assert.equal(status(record({ releases }), true), 'Not read yet.');
+    assert.equal(
+      status(record({ releases }), false),
+      'No model address is set (update_notes.url).',
+    );
+  });
+
+  const reading = {
+    state: 'reading',
+    progress: [2, 4],
+    asking: ['1.5.0', '1.5.0', '1.6.0', '2.0.0'],
+  };
+
+  test('a running reading counts releases, not the parts of a long one', () => {
+    const status = (line) => r.needsStatusText(record({}), true, NOW, line);
+    assert.equal(status(reading), 'Reading 2 of 3: 1.6.0…');
+    assert.equal(status({ ...reading, progress: [1, 4] }), 'Reading 1 of 3: 1.5.0…');
+    assert.equal(status({ ...reading, progress: [4, 4] }), 'Reading 3 of 3: 2.0.0…');
+    assert.equal(status({ state: 'reading' }), 'Reading the release notes…');
+  });
+
+  test('a running reading lists each release and offers Stop', () => {
+    const html = r.needsStepsHTML(record({ steps: [notesStep] }), {
+      hasModel: true,
+      line: reading,
+    });
     assert.ok(
-      steps(record({ releases }), false).includes(
-        '<p>No model address is set (update_notes.url).</p>',
+      html.includes(
+        '<ul class="needs-lines"><li><span>1.5.0</span> <span>read</span></li>' +
+          '<li><span>1.6.0</span> <span>reading…</span></li>' +
+          '<li><span>2.0.0</span> <span>next</span></li></ul>',
       ),
     );
+    assert.match(html, /data-needs-run="stop"/);
+    assert.doesNotMatch(html, /Written by a language model|<blockquote>/);
+  });
+
+  test('the run button follows the record: read, read again, try again, none', () => {
+    const releases = [{ tag: '2.0.0', url: 'https://e/1' }];
+    const button = (over, hasModel = true, ask) => {
+      const html = r.needsStepsHTML(record(over), { hasModel, ask });
+      return (html.match(/<button[^>]*data-needs-run.*?<\/button>/) || [''])[0];
+    };
+    assert.match(button({ releases }), />Read the notes</);
+    assert.match(button({ releases, read_at: '2026-12-24T11:00:00Z' }), />Read again</);
+    assert.match(button({ releases, state: 'offline' }), />Try again</);
+    assert.match(button({ releases }, true, { busy: true }), /aria-disabled="true"/);
+    assert.equal(button({ releases }, false), '');
+    assert.equal(button({}), '');
+    const refused = r.needsStepsHTML(record({ releases }), {
+      hasModel: true,
+      ask: { noModel: true },
+    });
+    assert.ok(refused.includes('No model is set up.'));
+    assert.doesNotMatch(refused, /data-needs-run/);
+  });
+
+  test('nothing to do by a model says it is no promise', () => {
+    const over = {
+      state: 'nothing',
+      model: 'gemma',
+      releases: [
+        { tag: '1.5.0', read: true },
+        { tag: '2.0.0', read: true },
+      ],
+    };
+    assert.ok(
+      steps(record(over), true).includes(
+        '2 release notes were read and name no step. That is what the notes say; it is not a promise.',
+      ),
+    );
+    assert.ok(
+      steps(record({ ...over, releases: [{ tag: '2.0.0', read: true }] }), true).includes(
+        '1 release note was read and names no step.',
+      ),
+    );
+  });
+
+  test('a read that did not start is said in the view', () => {
+    const failure = 'The read could not be started: Not Found.';
+    const html = r.needsStepsHTML(record({}), { hasModel: true, failure });
+    assert.ok(html.includes(`<p class="notice" data-tone="warn">${failure}</p>`));
   });
 
   test('the model part says when no model is set up', () => {
@@ -3775,7 +3853,7 @@ describe('what an update needs', () => {
     });
     const sentence =
       '1 release lies between the two versions. Its note contains upgrade words or names something of this stack. Read it before you update.';
-    assert.ok(steps(rec, true).startsWith(`<p>${sentence}</p>`));
+    assert.ok(steps(rec, true).includes(`<div class="needs-model"><p>${sentence}</p>`));
     assert.ok(r.needsText(rec).split('\n').includes(sentence));
   });
 
@@ -3803,7 +3881,7 @@ describe('what an update needs', () => {
     );
     assert.match(
       html,
-      /<summary>Left out<\/summary><ul><li>Do a thing\. · quote too short<\/li><\/ul>/,
+      /<summary>Left out \(1\)<\/summary><ul><li>Do a thing\. · quote too short<\/li><\/ul><p>A statement is shown only when its passage is found in the notes word for word\.<\/p>/,
     );
     const bare = steps(record({}), true);
     assert.doesNotMatch(bare, /<details>/);

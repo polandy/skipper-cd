@@ -2511,6 +2511,13 @@
   .confirm[data-m="needs"] { height: min(88vh, 760px); max-height: 100%; overflow: hidden; }
   .confirm[data-m="needs"][open] { display: flex; flex-direction: column; } .confirm[data-m="needs"] .confirm-box { flex: 1; min-height: 0; }
   @media (min-width: 701px) { .confirm[data-m="needs"] { width: 680px; } }
+  #needs-verdict { height: 3lh; overflow: hidden; }
+  #needs-status { height: 2lh; overflow: hidden; color: var(--text-muted); }
+  .needs-model { display: flex; flex-direction: column; gap: var(--sp-4); }
+  .needs-model > .btn { align-self: flex-start; }
+  .needs-lines li { display: flex; justify-content: space-between; gap: var(--sp-4); font-family: var(--font-mono); }
+  .needs-nomodel { color: var(--text-muted); }
+  .btn[aria-disabled="true"] { cursor: default; opacity: 0.62; }
   .needs-what { font-family: var(--font-mono); color: var(--text-muted); }
   .needs-copy { min-width: var(--needs-w); justify-content: center; }
   .needs-copy[hidden] { display: none; }

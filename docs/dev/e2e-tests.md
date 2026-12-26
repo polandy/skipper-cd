@@ -3023,6 +3023,26 @@ the real server.
 - **UBO21 — Stack page, differing and gone.** A service with a difference row and
   a line is named once.
 
+### 4.69 UI — Maske BP: reading the notes with a model
+
+`ubp-update-reading.spec.ts`, behaviour only. The test sets `update_notes` in the
+page and answers the record and read routes itself; UBP5 and UBP6 hold or queue a
+real change.
+
+- **UBP1 — Read and Stop.** The pressed button is `aria-disabled` and focused and
+  a second press sends nothing; the reading sentence and **Stop**; nothing past
+  the viewport at the three sizes.
+- **UBP2 — Refused.** A 500 shows the notice; a 409 replaces the button by
+  `No model is set up.`
+- **UBP3 — Nothing moves.** At the three sizes, verdict, status row, rule step and
+  releases fold keep their top before, during (release 2 of 3) and after a
+  reading; the status row, the release lines and the result.
+- **UBP4 — Nothing to do.** The sentence that it is no promise, and **Read
+  again**.
+- **UBP5 — Retry once.** The line, **See the steps** opens the steps view, no
+  retry is sent and the focus returns.
+- **UBP6 — Resume.** The line, and none for a record of another target.
+
 ## 5. Visual snapshot strategy
 
 Snapshots are Playwright `toHaveScreenshot` baselines, deliberately scoped to a
@@ -3285,7 +3305,8 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   notices found are named, so an empty page cannot pass. The only `role="status"`
   / `aria-live` elements are the announcer, the
-  notice bar, the (here hidden) offline line and pause banner and the (hidden) toast; the bar is empty (`data-notice-active="none"`).
+  notice bar, the (here hidden) offline line and pause banner, the (hidden) toast
+  and the steps view’s status row (in a closed dialog); the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -4154,6 +4175,12 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO19** | the line is only there for the update its record describes | `ubo-update-needs.spec.ts` |
 | **UBO20** | a peer's stack page shows its line and leads to its steps | `ubo-update-needs.spec.ts` |
 | **UBO21** | a differing service without a container is named once | `ubo-update-needs.spec.ts` |
+| **UBP1** | Read the notes waits for the next state, then Stop | `ubp-update-reading.spec.ts` |
+| **UBP2** | a refused read says why | `ubp-update-reading.spec.ts` |
+| **UBP3** | a reading moves nothing above the model block | `ubp-update-reading.spec.ts` |
+| **UBP4** | nothing to do by a model is no promise | `ubp-update-reading.spec.ts` |
+| **UBP5** | Retry once names the notes and leads to the steps | `ubp-update-reading.spec.ts` |
+| **UBP6** | Resume adds the line only for the right target | `ubp-update-reading.spec.ts` |
 
 ### 6.3 Known gaps
 

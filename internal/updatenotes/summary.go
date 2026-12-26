@@ -21,6 +21,8 @@ type Line struct {
 	ByModel bool   `json:"by_model,omitempty"`
 	// Progress is the parts read and to read, while reading.
 	Progress [2]int `json:"progress,omitzero"`
+	// Asking is the release tag of each part being read, in order.
+	Asking []string `json:"asking,omitempty"`
 }
 
 // Summarize is nil for no records and no model.
@@ -39,14 +41,14 @@ func Summarize(records []Record, model string) *Summary {
 }
 
 // WithProgress marks the updates whose notes are being read.
-func (s *Summary) WithProgress(progress func(stack, service string) (done, of int, ok bool)) *Summary {
+func (s *Summary) WithProgress(progress func(stack, service string) (done, of int, asking []string, ok bool)) *Summary {
 	if s == nil {
 		return nil
 	}
 	for stack, services := range s.Stacks {
 		for service, line := range services {
-			if done, of, ok := progress(stack, service); ok {
-				line.State, line.Progress = StateReading, [2]int{done, of}
+			if done, of, asking, ok := progress(stack, service); ok {
+				line.State, line.Progress, line.Asking = StateReading, [2]int{done, of}, asking
 				services[service] = line
 			}
 		}

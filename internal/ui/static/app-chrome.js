@@ -164,18 +164,30 @@ App.chrome = (function () {
   const confirmDialog = document.getElementById('confirm-dialog');
   let confirmPending = null;
 
+  // A release-notes line, whose button leaves the question for the steps view.
+  function confirmNote({ stack, service, text }, opener) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${escapeHtml(text)}</span> ${btnHTML('See the steps', { size: 'sm' })}`;
+    li.querySelector('button').addEventListener('click', function () {
+      confirmDialog.close();
+      App.needs.open({ stack, service, host: '' }, opener);
+    });
+    return li;
+  }
+
   function confirmAction(text, onOk) {
     const opener = document.activeElement;
     closeOtherSurfaces(confirmDialog);
     document.getElementById('confirm-title').textContent = text.title;
     document.getElementById('confirm-lead').textContent = text.lead;
-    document.getElementById('confirm-points').replaceChildren(
-      ...text.points.map(function (point) {
-        const li = document.createElement('li');
-        li.textContent = point;
-        return li;
-      }),
-    );
+    const points = text.points.map(function (point) {
+      const li = document.createElement('li');
+      li.textContent = point;
+      return li;
+    });
+    const notes = text.bumps ? App.needs.confirmNotes(text.bumps) : [];
+    points.splice(1, 0, ...notes.map((note) => confirmNote(note, opener)));
+    document.getElementById('confirm-points').replaceChildren(...points);
     confirmDialog.querySelector('#confirm-ok .btn-lbl').textContent = text.okLabel;
     confirmDialog.returnValue = '';
     confirmPending = { opener, onOk };
