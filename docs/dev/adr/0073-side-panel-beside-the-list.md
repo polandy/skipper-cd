@@ -5,8 +5,8 @@ Date: 2026-11-20
 
 ## Context
 
-The Deploys and Stacks views each open one detail panel at a time
-(`App.detail`). A panel inserted under its row costs two things. The rows
+The Activity and Stacks views each open one detail panel at a time
+(`App.detail`; in Activity a deploy's detail or a push's page). A panel inserted under its row costs two things. The rows
 below the open one are pushed off screen by a panel that is often taller than
 the viewport, so comparing the open stack with its neighbours means closing it
 again. And the panel inherits the list's width (up to ~1400 px), which
@@ -27,10 +27,10 @@ visible, the layout carries `side-open`.
 The list narrows to a 470 px column and the panel takes the rest. The panel is
 sticky under the header and scrolls on its own.
 
-- **The narrowed list keeps identity and status.** Deploys keep Stack and
-  Result and drop Change and When. Stacks keep Stack, Health and the last
-  deploy's badge, and drop Version and the time and commit. Everything dropped
-  is in the open panel.
+- **The narrowed list keeps identity and status.** Single deploys keep Stack
+  and Result and drop Change and When. Stacks switch to their two-line list
+  (name and state word; host, health count, version, update and time), which
+  has no deploy badge and no commit. Everything dropped is in the open panel.
 - **Nothing is shown in the side column while no detail is open.** The list
   then keeps its full width and all columns. A placeholder would cost every
   wide screen half the table to say "click a row".
@@ -82,7 +82,7 @@ sticky under the header and scrolls on its own.
   Narrowing the list further cuts the stack name below its 7-character floor.
 - **A permanent side column.** This means an empty-state panel while nothing
   is selected. It is rejected for the cost stated above. It would also turn
-  the Deploys log into a master-detail screen even for an operator who only
+  the Activity list into a master-detail screen even for an operator who only
   scans it.
 - **The detail as a drawer on a wide screen.** This covers the list it belongs
   to. The drawers are for global settings, not per-row data.
