@@ -82,6 +82,7 @@ const DETAIL_VIEW = Object.freeze({ deploys: 'deploys', stacks: 'stacks' });
 const DETAIL_TAB = Object.freeze({
   deploy: 'deploy',
   overview: 'overview',
+  push: 'push',
 });
 
 // List navigation: arrows step one row and stop at the ends, Home/End jump; -1 for any other key.
@@ -639,6 +640,11 @@ const EMPTY_STATES = Object.freeze({
     sub: 'Deploys of this stack are listed here.',
   },
   historyLoading: { kind: 'loading', text: 'Loading history…' },
+  pushLoading: { kind: 'loading', text: 'Loading this push…' },
+  pushGone: {
+    kind: 'none',
+    text: 'This push is no longer in the list. Older outcomes are in each stack’s History.',
+  },
   servicesNone: { kind: 'none', text: 'No services reported.' },
   logLoading: { kind: 'loading', text: 'Awaiting log output…' },
   logNoMatch: { kind: 'filtered', text: 'No line matches.' },
@@ -2469,8 +2475,24 @@ function nowHostsCard(rows, hosts, fmt, failures) {
   };
 }
 
+// The newest push of a reachable host; pushes: [{entry, answer}].
+function nowLatestPush(pushes, hosts) {
+  const lost = new Set(hosts.filter(nowHostLost).map((h) => h.name));
+  const latest = (pushes || [])
+    .filter((p) => p.entry.kind === PUSH_KIND.push && !lost.has(p.entry.host))
+    .sort((a, b) => Date.parse(b.entry.at) - Date.parse(a.entry.at))[0];
+  if (!latest) return null;
+  return {
+    id: latest.entry.id,
+    answerLabel: latest.answer.label,
+    tone: latest.answer.tone,
+    stacks: latest.entry.items.map((i) => i.stack),
+    at: latest.entry.at,
+  };
+}
+
 // rows: {host, self, entry, state, input}, input being stackState's; live: {connected, asOfMs, deploying}.
-function nowModel(rows, orphans, hosts, live, fmt, failing) {
+function nowModel(rows, orphans, hosts, live, fmt, failing, pushes) {
   const known = rows
     .filter(function (r) {
       return r.state.cat !== 'stale';
@@ -2490,6 +2512,7 @@ function nowModel(rows, orphans, hosts, live, fmt, failing) {
     sub: head ? nowSubLine(counts, head[1], hosts, live, fmt) : '',
     groups: head ? nowGroups(known, orphans, hosts, fmt, failures) : [],
     hostsCard: nowHostsCard(known, hosts, fmt, failures),
+    latestPush: nowLatestPush(pushes, hosts),
     empty: !some,
   };
 }
@@ -3925,7 +3948,11 @@ function continues(prev, e) {
 
 // ADR-0033's record in the shape pushesFrom reads: the commit has another name, the files are only a count.
 function pushEventFromRecord(rec, fallbackId) {
-  const own = { id: rec.id || fallbackId, commit: rec.commit_sha || '', changed_files: [] };
+  const own = {
+    id: rec.id || fallbackId,
+    commit: rec.commit_sha || '',
+    changed_files: rec.changed_files || 0,
+  };
   return Object.assign({}, rec, own);
 }
 
@@ -3958,6 +3985,67 @@ function pushAnswer(entry, healthByStack, newestByStack) {
     return newestByStack[i.stack] === i.id && !!h && h.status === HEALTH.UNHEALTHY;
   });
   return sick ? PUSH_ANSWER.unhealthy : PUSH_ANSWER.live;
+}
+
+const PUSH_HASH = '#activity/push/';
+
+function pushDeepLink(id) {
+  return PUSH_HASH + encodeURIComponent(id);
+}
+
+// The id is passed whole: a host name may hold a colon.
+function parsePushDeepLink(hash) {
+  const m = /^#activity\/push\/([^/?]+)$/.exec(hash || '');
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null; // a malformed %-escape
+  }
+}
+
+const PUSH_SENTENCES = Object.freeze({
+  live: 'Yes. It is live.',
+  notlive: 'No.',
+  notyet: 'Not yet.',
+  deploying: 'Not yet. The deploy is running.',
+  unhealthy: 'It was deployed, but it is not healthy.',
+  nothing: 'Nothing to deploy.',
+});
+
+// The push page's answer; healthByStack is that of the entry's host.
+function pushSentence(key, entry, healthByStack) {
+  const healthy = entry.items.every((i) => healthByStack[i.stack]?.status === HEALTH.HEALTHY);
+  return key === PUSH_ANSWER.live.key && healthy
+    ? 'Yes. It is live and healthy.'
+    : PUSH_SENTENCES[key];
+}
+
+// One stack's own word on the push page.
+function pushItemWord(status) {
+  if (status === STATUS.SUCCESS) return { word: 'live', tone: 'ok' };
+  if (AUDIT_BAD_STATUSES.includes(status)) return { word: 'not live', tone: 'bad' };
+  if (status === STATUS.SKIPPED) return { word: 'nothing to deploy', tone: 'muted' };
+  return { word: 'waiting', tone: status === STATUS.DEPLOYING ? 'accent' : 'warn' };
+}
+
+// Only an outcome recorded with files has a diff to ask for; a fallback id names no event.
+function pushHasDiff(item) {
+  const done = item.status === STATUS.SUCCESS || AUDIT_BAD_STATUSES.includes(item.status);
+  return done && item.id > 0 && changedFileCount(item) > 0;
+}
+
+// The commits of several diff responses, each once, newest first.
+function pushCommits(lists) {
+  const bySHA = new Map(lists.flatMap((l) => l || []).map((c) => [c.sha, c]));
+  return Array.from(bySHA.values()).sort(
+    (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0),
+  );
+}
+
+// Whether an id that is not loaded is really gone; an id that names a host waits for the peers.
+function pushDecided(id, replayed, hasPeers) {
+  return replayed && (id.startsWith(':') || hasPeers);
 }
 
 const PUSH_ANSWER = Object.freeze({
@@ -4250,6 +4338,13 @@ if (typeof module !== 'undefined' && module.exports) {
     isSecondaryChip,
     needsView,
     pushesFrom,
+    pushDeepLink,
+    parsePushDeepLink,
+    pushSentence,
+    pushItemWord,
+    pushHasDiff,
+    pushCommits,
+    pushDecided,
     pushEventFromRecord,
     newestDeploys,
     pushAnswer,

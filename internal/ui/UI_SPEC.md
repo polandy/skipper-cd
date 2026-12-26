@@ -115,9 +115,9 @@ The Activity view shows the same deploys two ways, chosen with the **Show** sele
 describes. The choice is stored in the browser (`activityMode`; any other value
 counts as `pushes`). The select shows on every Activity state, the skeleton and the
 empty placeholder included. Every switch is stored, also the three the app makes
-itself: a tap on a [push entry](#activity-pushes), a
-[jump from Now](#cross-view-stack-jump) and a deploy result of [Find](#find) all
-switch to `Single deploys`.
+itself: a [jump from Now](#cross-view-stack-jump) and a deploy result of
+[Find](#find) switch to `Single deploys`, a [push page](#push-page) opened from
+Now or by its link to `Pushes`.
 
 4-column grid (`minmax(0,1.25fr) 120px minmax(0,1fr) minmax(0,0.9fr)`): **Stack · Result · Change · When** — the Stacks table ([Stacks view](#stacks-view)) shares its row frame, so the two views read as one look. The columns live in the `--row-cols` variable on `#deploy-table` (the roster sets its own on `#stacks-view`) so the header and the rows stay in lockstep; the [tablet layout](#responsive--tablet--1000-px) narrows the tracks (When drops its duration). Like a roster row, a deploy row carries **no controls**: a click anywhere on it opens its [detail panel](#expandable-panels), where the actions (Logs, Show in Stacks) live.
 
@@ -127,6 +127,56 @@ switch to `Single deploys`.
 - **When** — the relative (or absolute) time, the duration muted, and the short commit SHA (`data-testid="row-sha"`, a forge link when the repo has a browse URL) once known.
 
 Rows are prepended (newest first) with a slide-in animation, played **once**: the row drops its `new-row` class when the entrance ends or is cancelled, so showing the Deploys view again (a view switch, a filter un-hiding the row) never replays it, and a settling `deploying` row keeps its entrance spent. Every cell is one line, so rows are **centred** (`align-items: center`) — a cause line under the name centres the rest against both lines — with a hairline separator between them. Rows sit flush on the [sheet](../../docs/dev/ui-design-concept.md#rows) with no gap, so the hairline is what says where one row ends — present whatever the Change column is doing, and drawn on every child of the list, so an expanded panel is separated from the next row the same way. Time cells show relative or absolute time depending on the Exact times switch in [More](#more). Relative times refresh every 30 s; tooltip always shows the other format. A row that changed one or more service images names them in its **Change** column — the [image delta](#image-delta) — and a row whose change carried no new image names the services it reached there too ([change attribution](#change-attribution)).
+
+### Push page
+
+A tap on a [push entry](#activity-pushes) that is a push or changed nothing opens
+its page. It is [placed](#detail-placement) as a detail is, in the Deploys side
+column: below 1200 px a page with **Back**, from 1200 px beside the push list
+with **Close**; Escape closes it (with the focus on the page, on the push list or
+on nothing), and so does a second tap on its entry. The open entry carries
+`aria-current`, and takes the focus back when the page closes; when the search or
+chip hides it, the chosen answer chip does. The
+page looks the push up on every host, whatever the [Hosts
+selection](#multi-host-federated-ui) shows.
+
+**Content**, top to bottom (`data-testid="push-page"`):
+
+- The eyebrow `Is it live?` and the answer
+  ([sentences](../../docs/dev/ui-design-concept.md#pushes-and-answers)).
+- One line of facts: the 7 character head (a forge link when the repo address is
+  known; left out when unknown), the host tag with several hosts, the time.
+- One block per stack (`push-item`, `data-stack`): the name (a button that opens
+  the stack in the [Stacks view](#stacks-view); a system phase such as `_nixos`
+  has no stack and is plain text) and a badge with the stack's own word, `live`,
+  `not live` (failed, rolled back), `waiting` (queued, blocked, deploying) or
+  `nothing to deploy` (skipped). A waiting stack shows the reason of its queue
+  item, when there is one; a peer's queue is not known. A failure shows its
+  output as the deploy detail's Output tab does, clamped with `Show all <n>
+  lines`.
+- Under a stack with an outcome and recorded files, the line `What changed · <n>
+  files` opens and closes its diff (`push-diff`, `data-state`). The diff is
+  fetched when the block is first opened, with the states of a
+  [History](#deploy-history) entry: loading, the diff, no longer kept, and
+  `Could not load what changed.` with **Try again** (a peer's goes through the
+  [peer proxy](#multi-host-federated-ui)). The first failed stack is open from
+  the start, the others are closed; until one is opened the page requests
+  nothing.
+- `Commits in this push <n>`: the commits of the loaded diffs, each once, newest
+  first. Left out while there is none.
+
+**Deep link.** `#activity/push/<id>`, the id of the entry passed whole through
+`encodeURIComponent` (`pushDeepLink`, `parsePushDeepLink`; see [Deep
+link](#stack-detail-panel)). Opening it shows Activity in the `Pushes` mode with
+the page open. An id that is not among the loaded pushes reads `This push is no
+longer in the list. Older outcomes are in each stack’s History.`, once the replay
+of the stream has ended; an id that names a host (it does not start with `:`)
+also waits for the first `peers` snapshot. Until then the page reads `Loading
+this push…`.
+
+**Updates.** The page is redrawn with the push list, block by block: an unchanged
+block is left in place, so an opened diff and the focus stay, and a running push
+reads its new sentence without a tap. A lost connection keeps the page.
 
 ### Day separators and folding
 
@@ -345,13 +395,13 @@ The base comes from the `stacks` state (`repo_web_url`), set explicitly via the 
 
 ### Detail placement
 
-Where an open detail sits depends on the viewport width (ADR-0073); what it shows does not. There are two places, for the Stacks and the Deploys detail alike.
+Where an open detail sits depends on the viewport width (ADR-0073); what it shows does not. There are two places, for the Stacks detail, the Deploys detail and the [push page](#push-page) alike.
 
 - **≥ 1200 px — beside the list.** Each view's list shares a grid with its side column (`.detail-side`, `data-testid="detail-side"`, `data-detail-view` = `deploys`/`stacks`). While a detail is open, the list narrows to 470 px and the panel fills the rest, sticky under the header and scrolling on its own. The narrowed list keeps each row's identity and status: Deploys show Stack and Result, and Stacks show Stack, Health and the last deploy's badge. Change, When, Version and the time and commit come back when the detail closes, and the open panel carries all of them meanwhile. With nothing open the side column is not shown and the list keeps its full width. The detail closes by its **Close** button, by Escape, or by a tap on its row. Every action in the panel shows its word, except the Containers tab's per-service log button, which is a glyph.
 - **< 1200 px — a page over the list.** The same side column turns into a fixed page that covers the list and the header, scrolled to its top when it opens; the panel head stays at its top while the page scrolls. Opening it moves the focus onto the panel (`tabindex=-1`), since the page covers the row that had it. The list underneath is locked, so **Back** (or Escape) returns to it at the scroll position it had and the focus to the row's toggle.
 - **Modal page** — below 1200 px the page is a `role="dialog"` with `aria-modal`, and Tab stays in it; the column is neither.
 - **Leaving by a jump** — **Show in Stacks** from a deploy page closes it and takes its history entry with it, then switches.
-- **Browser Back** — a detail opened by a tap below 1200 px adds one history entry (`history.state.detail`); browser Back takes it and closes the page, and so do the head's Back and Escape. A detail opened by a [deep link](#stack-detail-panel) adds none: Back and Escape close it directly and clear the hash, and browser Back leaves the page as it would any link. A page that closes for another reason (its stack left, the window was widened and **Close** used) leaves its entry behind, so the next browser Back does nothing visible. An entry whose URL names a stack (Forward, a hash edited by hand) is left to the deep link, which opens that stack.
+- **Browser Back** — a detail opened by a tap below 1200 px adds one history entry (`history.state.detail`); browser Back takes it and closes the page, and so do the head's Back and Escape. A detail opened by a [deep link](#stack-detail-panel) adds none: Back and Escape close it directly and clear the hash, and browser Back leaves the page as it would any link. A page that closes for another reason (its stack left, the window was widened and **Close** used) leaves its entry behind, so the next browser Back does nothing visible. An entry whose URL names a stack or a push (Forward, a hash edited by hand) is left to the deep link, which opens it.
 - **Resize** — crossing 1200 px moves an open detail between column and page without closing it; its row stays `audit-open`.
 - **Filters** — a filter or host toggle that hides the open row hides its column or page too, so the list never shows a detail whose row it does not show.
 - **Order** — in the side column the panel follows the list in Tab order.
@@ -486,7 +536,7 @@ One panel (`data-testid="detail-panel"`, `.detail-panel`; `data-stack`, `data-ho
 - **Keyboard and screen readers** (the ARIA tabs pattern, shared by the deploy detail): each tab has an id and `aria-controls` the one pane (`role=tabpanel`, `tabindex=0`), which is `aria-labelledby` the selected tab. Only the selected tab (else the first) is a Tab stop (`tabindex=0`, the rest `-1`); ←/→ move to the previous/next tab, wrapping, and Home/End to the first/last, selecting it as the focus lands. Selecting a focused tab by Enter or Space keeps the focus on it in the redrawn strip (on a phone the full-screen log of the Logs tab takes it, by arrow keys too). In the deploy detail the focus also stays on its control when the diff arrives; Retry on a failed diff, which the redraw removes, hands it to the panel. The ids are `stack-detail-*` here and `deploy-detail-*` in the deploy detail — each view keeps one detail open.
 - **Survives a republish** — a changed `stacks` snapshot rebuilds every row, so the open panel is re-opened on the same row afterwards, **on the same tab**, carrying the new snapshot — the run that republished is exactly when it has something new to say, and dropping it there would take the answer away mid-read. The same restore covers the roster's other full rebuilds (view switch, time-mode toggle); only a stack that has left the set (parked, removed from the repo) loses it, having no row left to carry it. The panel is rebuilt on those renders, not on every health poll; the focus stays on the panel itself or on the same tab or action.
 - **Peers** — a peer's roster row opens the same panel (`.peer-panel`), from that host's fanned-in data: health, history and logs go through the primary's [peer proxies](#multi-host-federated-ui), the head has no Pause, and the verdict no action. Under the head a notice (`peer-notice`) reads `Seen through <this host>. Reading works from here; to retry or pause, open that host.` with a link `Open <peer host>` to the peer's address in a new tab (no link when that address is not `http`/`https`).
-- **Deep link** — the URL hash names the open panel, so the address bar can be shared or bookmarked: `#stacks/<stack>` for an own stack, `#stacks/<host>/<stack>` for a peer's, plus `?tab=<tab>` (`containers`/`history`/`logs`/`setup`) only once the reader moved off the default tab, and `diff=1`, last, while the [difference view](#difference-view) is open. The values of the retired `triggers`, `hooks` and `rollout` tabs open Setup. Loading a link with `diff=1` opens the stack and then the view, unless nothing differs. Written with `history.replaceState` — a selection is not a history entry — and cleared when the panel closes or another view comes up (switching back restores it with the kept selection). Loading such a URL, or editing the hash in place (`hashchange`), switches to the Stacks view, clears its search filter and opens that stack's panel on that tab, landing like a [cross-view jump](#cross-view-stack-jump); a row that has not arrived yet (a peer's, before its first poll) opens as soon as it does, unless the reader opens or closes a panel first. An unknown tab falls back to the default and drops out of the hash. The Deploys detail has no link: its event ids age out of the bounded history.
+- **Deep link** — the URL hash names the open panel, so the address bar can be shared or bookmarked: `#stacks/<stack>` for an own stack, `#stacks/<host>/<stack>` for a peer's, plus `?tab=<tab>` (`containers`/`history`/`logs`/`setup`) only once the reader moved off the default tab, and `diff=1`, last, while the [difference view](#difference-view) is open. The values of the retired `triggers`, `hooks` and `rollout` tabs open Setup. Loading a link with `diff=1` opens the stack and then the view, unless nothing differs. Written with `history.replaceState` — a selection is not a history entry — and cleared when the panel closes or another view comes up (switching back restores it with the kept selection). Loading such a URL, or editing the hash in place (`hashchange`), switches to the Stacks view, clears its search filter and opens that stack's panel on that tab, landing like a [cross-view jump](#cross-view-stack-jump); a row that has not arrived yet (a peer's, before its first poll) opens as soon as it does, unless the reader opens or closes a panel first. An unknown tab falls back to the default and drops out of the hash. On Activity the hash names the open [push page](#push-page) instead, `#activity/push/<id>`, written, cleared and followed the same way. The deploy detail has no link: its event ids age out of the bounded history.
 
 ### Difference view
 
@@ -590,10 +640,8 @@ push, newest first.` heads a list of one entry per push, each with one answer to
   changes its answer in place, a health change turns `Live` into `Deployed, not
   healthy` and back. An unchanged entry is not replaced, and a focused one keeps
   the focus (found by `data-push`; if it left the list, the chosen chip takes it).
-- **Tap.** A push switches to `Single deploys` with the chip `All` and an empty
-  search, unfolds a [fold](#day-separators-and-folding) over the row of its first
-  stack, scrolls to it and flashes it. A push that changed nothing has no rows and
-  is not a button. A self-heal opens that stack in the [Stacks view](#stacks-view).
+- **Tap.** A push, also one that changed nothing, opens its [push
+  page](#push-page). A self-heal opens that stack in the [Stacks view](#stacks-view).
   A removal switches to Stacks and, when this host's stack still runs, unfolds and
   scrolls to [Running, but not in Git](#orphans).
 - **Search and chips.** See [Deploys filter](#deploys-filter) and
@@ -681,7 +729,16 @@ non-stale peer's, lead `Needs you` (`data-kind="failure"`) and count on the tab
 ([wording](../../docs/dev/ui-design-concept.md#standing-failures)). A tap opens
 the Activity view at the stack's newest row and flashes it.
 
-**Content**, top to bottom: headline and sub line; the groups `Needs you`,
+**Latest push.** The newest entry of kind push ([pushes](#activity-pushes)) of
+any reachable host is a card under the sub line: the eyebrow `Latest push`, the
+answer badge and the time, then the stack names (up to three, then `+<n>`). The
+badge and the time share a line of their own, so a changed answer does not change
+the card's height. The card is a button that opens the [push page](#push-page)
+(`data-testid="now-latest-push"`). With no such push, and in the empty state,
+there is no card. `nowModel` takes the pushes as `{entry, answer}` over all hosts
+and returns `latestPush`; `nowLatestPushHTML` draws it.
+
+**Content**, top to bottom: headline and sub line; the card “Latest push”; the groups `Needs you`,
 `Waiting`, `Worth a look`; the card “All stacks” (its title counts stacks and
 hosts). The page shows every host: the Hosts drawer's selection does not filter
 it. A row handed to `nowModel` is `{host, self, entry, state, input}`: the Stacks
@@ -720,7 +777,7 @@ interactive.
 
 Test hooks: `now-view`, `now-headline` (`data-tone`), `now-sub`, `now-group`
 (`data-group`), `now-entry` (`data-stack`, `data-host`, `data-kind`),
-`now-open-stacks`.
+`now-latest-push` (`data-push`), `now-open-stacks`.
 
 ---
 
@@ -1249,7 +1306,11 @@ assert on.
 | `heal-drift` | The deploy detail's Drift tab | One `li` per drifted service |
 | `activity-mode` | The **Show** select of Activity | `pushes` or `deploys` |
 | `push-list` | The list of push entries | Shown in the `Pushes` mode |
-| `push-entry` | One push | `data-push` = entry id, `data-answer`; a `div` for a push that changed nothing |
+| `push-entry` | One push | `data-push` = entry id, `data-answer`; `aria-current` while its page is open |
+| `push-page` | The [push page](#push-page) | In the Deploys side column |
+| `push-answer` | The page's answer sentence | `data-tone` |
+| `push-item` | One stack's block on the page | `data-stack` |
+| `push-diff` | The opened diff of a block | `data-state` = `loading`, `ok`, `gone`, `error` |
 | `push-empty` | Empty state of the pushes list | `No push yet` or `Nothing in this filter` |
 | `deploy-filter-wrap` | The filter bar container | Always shown on Activity |
 | `deploy-filter` | Deploys filter input | Always shown; typing on the view lands in it |
