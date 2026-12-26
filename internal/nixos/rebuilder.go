@@ -22,6 +22,12 @@ import (
 // rebuildUnit is fixed for easy journalctl; deploys serialize, so only one runs at a time.
 const rebuildUnit = "skipper-nixos-rebuild"
 
+// signalExitScript runs its arguments and turns a stop signal into exit 143, even if they catch it (ADR-0014).
+const signalExitScript = `trap "exit 143" TERM INT HUP; "$@"; exit $?`
+
+// stopSignalStatus is signalExitScript's exit status.
+const stopSignalStatus = "143"
+
 // ErrNotStarted marks a rebuild whose unit skipper could not start; nothing was applied.
 var ErrNotStarted = errors.New("nixos-rebuild unit was not started")
 
@@ -86,6 +92,8 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 		// The unit records its own end: a stopped one reads like a finished one.
 		"--setenv=" + resultEnv + "=" + resultPath,
 		"--property=" + recordResult,
+		// Absolute, since the NixOS service PATH has no sh; the first nixos-rebuild is only the script's $0.
+		"/bin/sh", "-c", signalExitScript, "nixos-rebuild",
 		"nixos-rebuild", "switch", "--flake", flake,
 	}
 	if err := r.runner.Run(ctx, repoDir, nil, "systemd-run", args...); err != nil {
@@ -112,10 +120,7 @@ func (r *Rebuilder) waitForUnit(ctx context.Context, unit, resultPath string, ti
 		case state.running():
 			unreadable = 0
 		case state.failed():
-			if failed, ok := r.activatedWithFailedUnits(unit); ok {
-				return failed
-			}
-			return switchFailed(unit, timeout)
+			return r.failedOutcome(unit, state.result, timeout)
 		default:
 			return r.recordedOutcome(unit, resultPath, timeout)
 		}

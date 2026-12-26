@@ -39,8 +39,8 @@ The rebuild unit records its own end, and only that record counts as success.
 | record | meaning | what happens |
 |---|---|---|
 | exited 0, service result `success` | applied | `_nixos` success |
-| exited 4 | applied, units failed | `_nixos` failed naming the units, no repeat ([ADR-0071](0071-rebuild-with-failed-units-is-applied.md)) |
-| none, or stopped from outside | cut off | `_nixos` failed, counted; rebuild again in the same run until the hold |
+| exited 4, service result `exit-code` | applied, units failed | `_nixos` failed naming the units, no repeat ([ADR-0071](0071-rebuild-with-failed-units-is-applied.md)) |
+| none, or stopped from outside (a signal, or the wrapper's 143 of [ADR-0014](0014-nixos-rebuild-in-transient-systemd-unit.md)) | cut off | `_nixos` failed, counted; rebuild again in the same run until the hold |
 | anything else (exit status, runtime limit, crash) | failed | `_nixos` failed, counted; rebuild after the backoff |
 
   A rebuild that did not apply has its pre-saved hashes blanked in state, so it
@@ -53,8 +53,10 @@ The rebuild unit records its own end, and only that record counts as success.
   a nix file changes or an operator retries it.
 - **A unit state that cannot be read** (or a shutdown during the wait) leaves
   the outcome open: the marker stays and the stack deploys abort.
-- **The same check covers a skipper that keeps running.** A rebuild unit stopped
-  from outside is a cut-off like one found after a restart.
+- **The same rules cover a skipper that keeps running.** A unit that reads
+  failed is judged by its service result, `ExecMainCode` and `ExecMainStatus`
+  as the record is: a status counts only for a process that exited, else it is
+  a signal number.
 
 ## Consequences
 

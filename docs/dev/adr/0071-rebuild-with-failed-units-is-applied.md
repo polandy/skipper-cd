@@ -19,13 +19,14 @@ that only a human can break.
 
 ## Decision
 
-After the transient unit ends failed, read `ExecMainStatus` and
-`InvocationID` (`systemctl show`). Status 4 becomes
+After the transient unit ends failed, read `ExecMainCode`, `ExecMainStatus`
+and `InvocationID` (`systemctl show`). A process that exited with status 4, in
+a unit with service result `exit-code`, becomes
 `nixos.ErrActivatedUnitsFailed`, carrying the failed units parsed from that
 invocation's journal. The deploy side then keeps the pre-saved hashes,
 clears the in-flight marker, emits a `_nixos` `failed` event naming the units,
-counts the error and **continues to the stack phase**. Every other status
-(and an unreadable one) keeps the ADR-0015 behaviour: revert and abort.
+counts the error and **continues to the stack phase**. Every other outcome
+(a signal, a runtime limit or an unreadable status) keeps the ADR-0015 behaviour: revert and abort.
 
 Rejected: keep aborting on status 4 — re-running a switch that already
 applied cannot start the units and starves the stacks they depend on.

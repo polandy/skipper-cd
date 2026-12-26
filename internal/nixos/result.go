@@ -70,7 +70,8 @@ func readResult(path string) (unitResult, error) {
 
 // cutOff reports a missing record, or a process stopped from outside; a runtime limit or a crash is a failure.
 func (res unitResult) cutOff() bool {
-	return res == unitResult{} || (res.service == "success" && res.code != "exited")
+	stopped := res.service == "exit-code" && res.code == "exited" && res.status == stopSignalStatus
+	return res == unitResult{} || (res.service == "success" && res.code != "exited") || stopped
 }
 
 // Resume settles a rebuild an earlier skipper process started, waiting while its unit still runs.
@@ -81,14 +82,20 @@ func (r *Rebuilder) Resume(ctx context.Context, resultPath string, timeout time.
 // recordedOutcome judges a unit that no longer reads failed; only its record proves it ran to its end.
 func (r *Rebuilder) recordedOutcome(unit, resultPath string, timeout time.Duration) error {
 	res, err := readResult(resultPath)
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
+	}
+	return r.judge(unit, res, timeout)
+}
+
+// judge tells how a rebuild ended, by the same rules for a record and a failed unit.
+func (r *Rebuilder) judge(unit string, res unitResult, timeout time.Duration) error {
+	switch {
 	case res.cutOff():
 		return ErrInterrupted
 	case res.service == "success" && res.code == "exited" && res.status == "0":
 		return nil
-	case res.code == "exited" && res.status == switchUnitsFailedStatus:
+	case res.service == "exit-code" && res.code == "exited" && res.status == switchUnitsFailedStatus:
 		return r.unitsFailed(unit, res.invocationID)
 	}
 	return switchFailed(unit, timeout)
