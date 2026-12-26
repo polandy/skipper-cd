@@ -49,7 +49,8 @@ commit too.
 
 `last_deployed_commit` stays, with a narrower job: the diff base of the run
 phases that are not a stack (`_nixos`) and the fallback above. It keeps the
-rule that it does not advance while a change is queued. A stack's own base
+rule that it does not advance while a change is queued, nor when a first run is cut
+short (ADR-0051). A stack's own base
 advances regardless, since the stack itself did deploy at `HEAD`.
 
 The bases are also published outside a run, together with the HEAD the last run

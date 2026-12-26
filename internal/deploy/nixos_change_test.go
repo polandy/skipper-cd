@@ -395,13 +395,12 @@ func TestNixOSPhase_Derivation_RevertsDrvOnSurvivingFailure(t *testing.T) {
 
 func TestNixOSPhase_Derivation_KeepsDrvAndMarkerOnShutdown(t *testing.T) {
 	p := newDerivationPhase(t)
-	p.evalOut = testDrvB
-	blocking := &shutdownAwareRunner{rebuildStarted: make(chan struct{})}
+	blocking := &shutdownAwareRunner{rebuildStarted: make(chan struct{}), output: testDrvB}
 	shutdownCtx, requestShutdown := context.WithCancel(context.Background())
 	defer requestShutdown()
 	d := New(Config{
 		Runner:       blocking,
-		Outputter:    p.runner,
+		Outputter:    blocking,
 		RepoDir:      p.repoDir,
 		StateDir:     p.stateDir,
 		CommitReader: p.reader,
