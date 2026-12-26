@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -115,7 +116,7 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	case len(differing) == 0:
 		run.recreateContainers = d.networksChanged(ctx, run, state.possiblyRunningCommits(run.stack.Name))
 		return run, "", func() {}, nil
-	case !slices.Equal(differing, []string{run.composePath}):
+	case !run.restorable(differing):
 		return stackRun{}, "", nil, fmt.Errorf("%w: pending change in %v", ErrHealDeferred, d.repoRelativePaths(differing))
 	case state.Unrestored[run.stack.Name]:
 		return stackRun{}, "", nil, fmt.Errorf("%w: the failed new version was left running because its rollback was skipped; revert the change in Git, push a fix or retry it", ErrHealDeferred)
@@ -129,18 +130,63 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	if err != nil {
 		return stackRun{}, "", nil, err
 	}
+	if override := changedOverride(differing, filepath.Dir(run.composePath)); override != "" {
+		isRecorded, err := restored.hasRecordedOverride(ctx, override, recorded)
+		if err != nil || !isRecorded {
+			cleanup()
+		}
+		if err != nil {
+			return stackRun{}, "", nil, err
+		}
+		if !isRecorded {
+			return stackRun{}, "", nil, fmt.Errorf("%w: pending change in %s, whose recorded version Git does not hold", ErrHealDeferred, d.repoRelative(override))
+		}
+	}
 	restored.recreateContainers = d.networksDifferBetween(ctx, run, base, state.possiblyRunningCommits(run.stack.Name))
 	return restored, base, cleanup, nil
 }
 
-// differingInputs lists, sorted, every input whose hash differs, including one present on only one side.
-func differingInputs(current, recorded stackFileHashes) []string {
-	differing := changedFiles(current, recorded)
-	for path := range recorded {
-		if _, ok := current[path]; !ok {
-			differing = append(differing, path)
+// restorable reports whether every differing input is one runAtCommit restores: the compose file or the override a deploy auto-loads.
+func (r stackRun) restorable(differing []string) bool {
+	files := []string{r.composePath}
+	if r.projectDir == "" {
+		files = append(files, overridePaths(filepath.Dir(r.composePath))...)
+	}
+	return !slices.ContainsFunc(differing, func(path string) bool { return !slices.Contains(files, path) })
+}
+
+// hasRecordedOverride reports whether the restored run carries the override the recorded version ran with, not a pending one Git has no history of.
+func (r stackRun) hasRecordedOverride(ctx context.Context, pending string, recorded stackFileHashes) (bool, error) {
+	recordedHash := ""
+	for _, path := range overridePaths(filepath.Dir(pending)) {
+		if hash, ok := recorded[path]; ok {
+			recordedHash = hash
 		}
 	}
+	if len(r.extraComposeFiles) == 0 {
+		return recordedHash == "", nil
+	}
+	restored := r.extraComposeFiles[0]
+	if recordedHash == "" {
+		return !sameFile(restored, pending), nil
+	}
+	hash, err := hashFile(ctx, restored)
+	if err != nil {
+		return false, fmt.Errorf("hash the restored compose override: %w", err)
+	}
+	return hash == recordedHash, nil
+}
+
+// sameFile reports whether both paths lead to one existing file.
+func sameFile(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+}
+
+// differingInputs is changedFiles, sorted.
+func differingInputs(current, recorded stackFileHashes) []string {
+	differing := changedFiles(current, recorded)
 	slices.Sort(differing)
 	return differing
 }

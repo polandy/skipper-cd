@@ -450,3 +450,141 @@ func TestHealStack_RunsFromTheCloneOnceTheUnrestoredChangeIsReverted(t *testing.
 		t.Errorf("heal applied %q, want the recorded version %q", *applied, want)
 	}
 }
+
+const overrideName = "docker-compose.override.yml"
+
+// healOverrideEnv is stack "web" deployed at v1 with the given override, "" for none, tracked in Git or not.
+func healOverrideEnv(t *testing.T, override string, tracked bool) (d *Deployer, r *recordingRunner, cfg *config.Config, overridePath string) {
+	t.Helper()
+	r = &recordingRunner{}
+	cfg = healConfig(t, "web")
+	dir := filepath.Join(cfg.StacksBaseDir, "web")
+	overridePath = filepath.Join(dir, overrideName)
+	cr := &fakeCommitReader{files: map[string][]byte{"v1:" + filepath.Join(dir, "docker-compose.yml"): []byte(composeWithImage("nginx:1.25"))}}
+	if override != "" {
+		writeFile(t, overridePath, override)
+		if tracked {
+			cr.files["v1:"+overridePath] = []byte(override)
+		}
+	}
+	d = New(Config{Runner: r, CommitReader: cr, RepoDir: cfg.StacksBaseDir, StateDir: t.TempDir()})
+	recordDeployed(t, d, cfg, "web", "v1")
+	return d, r, cfg, overridePath
+}
+
+// restoredFiles records the content of every -f file of each `up`.
+func restoredFiles(t *testing.T, r *recordingRunner) *[]string {
+	t.Helper()
+	contents := &[]string{}
+	r.failFn = func(_ string, args []string) error {
+		if !slices.Contains(args, "up") {
+			return nil
+		}
+		for i, arg := range args {
+			if arg != "-f" {
+				continue
+			}
+			content, err := os.ReadFile(args[i+1])
+			if err != nil {
+				t.Errorf("read applied compose file: %v", err)
+			}
+			*contents = append(*contents, string(content))
+		}
+		return nil
+	}
+	return contents
+}
+
+func TestHealStack_RestoresTheRecordedOverrideWhileItsChangeIsPending(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		recorded string
+		pend     func(t *testing.T, d *Deployer, path string)
+		want     []string
+	}{
+		{"override changed", oldOverride, func(t *testing.T, _ *Deployer, path string) { writeFile(t, path, newOverride) },
+			[]string{composeWithImage("nginx:1.25"), oldOverride}},
+		{"override and compose file changed", oldOverride, func(t *testing.T, _ *Deployer, path string) {
+			writeFile(t, path, newOverride)
+			writeFile(t, filepath.Join(filepath.Dir(path), "docker-compose.yml"), composeWithImage("nginx:1.27"))
+		}, []string{composeWithImage("nginx:1.25"), oldOverride}},
+		{"override deleted", oldOverride, func(t *testing.T, _ *Deployer, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{composeWithImage("nginx:1.25"), oldOverride}},
+		{"override added", "", func(t *testing.T, d *Deployer, path string) {
+			writeFile(t, path, newOverride)
+			d.commitReader.(*fakeCommitReader).files["HEAD:"+path] = []byte(newOverride)
+		}, []string{composeWithImage("nginx:1.25")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, r, cfg, path := healOverrideEnv(t, tc.recorded, true)
+			tc.pend(t, d, path)
+
+			got := restoredFiles(t, r)
+			ran, err := d.HealStack(context.Background(), cfg, "web", nil)
+			if !ran || err != nil {
+				t.Fatalf("expected the heal to run, got ran=%v err=%v", ran, err)
+			}
+			if !slices.Equal(*got, tc.want) {
+				t.Errorf("heal applied %q, want the recorded version %q", *got, tc.want)
+			}
+		})
+	}
+}
+
+// State written before overrides were tracked names none, but the base commit holds it.
+func TestHealStack_RestoresAnOverrideTheStateDoesNotRecordYet(t *testing.T) {
+	d, r, cfg, path := healOverrideEnv(t, oldOverride, true)
+	state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(state.Stacks["web"], path)
+	if err := saveDeployState(d.stateDir, state); err != nil {
+		t.Fatal(err)
+	}
+
+	got := restoredFiles(t, r)
+	ran, err := d.HealStack(context.Background(), cfg, "web", nil)
+	if !ran || err != nil {
+		t.Fatalf("expected the heal to run, got ran=%v err=%v", ran, err)
+	}
+	if want := []string{composeWithImage("nginx:1.25"), oldOverride}; !slices.Equal(*got, want) {
+		t.Errorf("heal applied %q, want %q", *got, want)
+	}
+}
+
+// Git holds no old version of an untracked override, so a heal would apply the pending one.
+func TestHealStack_DefersWhenAnUntrackedOverrideHasAPendingChange(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		recorded string
+		pend     func(t *testing.T, path string)
+	}{
+		{"changed", oldOverride, func(t *testing.T, path string) { writeFile(t, path, newOverride) }},
+		{"added", "", func(t *testing.T, path string) { writeFile(t, path, newOverride) }},
+		{"deleted", oldOverride, func(t *testing.T, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, r, cfg, path := healOverrideEnv(t, tc.recorded, false)
+			tc.pend(t, path)
+
+			ran, err := d.HealStack(context.Background(), cfg, "web", nil)
+			if ran || !errors.Is(err, ErrHealDeferred) {
+				t.Fatalf("expected a deferred heal, got ran=%v err=%v", ran, err)
+			}
+			if !strings.Contains(err.Error(), overrideName) {
+				t.Errorf("expected the deferral to name the override, got %v", err)
+			}
+			if len(r.calls) != 0 {
+				t.Fatalf("no docker call expected for a deferred heal, got %+v", r.calls)
+			}
+		})
+	}
+}

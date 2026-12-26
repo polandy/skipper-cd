@@ -5,10 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
@@ -34,6 +36,14 @@ func TestChangedFiles_DetectsNewFile(t *testing.T) {
 	changed := changedFiles(current, last)
 	if len(changed) != 1 || changed[0] != "app.env" {
 		t.Errorf("expected [app.env], got %v", changed)
+	}
+}
+
+func TestChangedFiles_DetectsRemovedFile(t *testing.T) {
+	current := stackFileHashes{"docker-compose.yml": "abc"}
+	last := stackFileHashes{"docker-compose.yml": "abc", "conf/b.yml": "def"}
+	if changed := changedFiles(current, last); !slices.Equal(changed, []string{"conf/b.yml"}) {
+		t.Errorf("changedFiles = %v, want [conf/b.yml]", changed)
 	}
 }
 
@@ -193,4 +203,252 @@ func TestHashStackInputs_TracksIncludedAndExtendedComposeFiles(t *testing.T) {
 	if got := changedFiles(after, before); len(got) != 1 || got[0] != filepath.Join(dir, "shared.yml") {
 		t.Errorf("changedFiles = %v, want only the edited include", got)
 	}
+}
+
+// inputEnv deploys one stack repeatedly over files a test edits between the runs.
+type inputEnv struct {
+	t       *testing.T
+	d       *Deployer
+	runner  *recordingRunner
+	emitted []events.DeployEvent
+	baseDir string
+	dir     string
+	stack   config.Stack
+	state   *persistedState
+}
+
+func newInputEnv(t *testing.T, composeContent string) *inputEnv {
+	t.Helper()
+	env := &inputEnv{t: t, runner: &recordingRunner{}, baseDir: t.TempDir(), stack: config.Stack{Name: "app"}, state: newEmptyState()}
+	env.dir = filepath.Join(env.baseDir, "app")
+	if err := os.MkdirAll(env.dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env.write("docker-compose.yml", composeContent)
+	env.d = New(Config{Runner: env.runner, StateDir: t.TempDir(), EventSink: func(e events.DeployEvent) { env.emitted = append(env.emitted, e) }})
+	return env
+}
+
+func (e *inputEnv) write(name, content string) {
+	e.t.Helper()
+	path := filepath.Join(e.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	writeFile(e.t, path, content)
+}
+
+func (e *inputEnv) remove(name string) {
+	e.t.Helper()
+	if err := os.Remove(filepath.Join(e.dir, name)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// run deploys the stack once and returns the run's compose subcommands and its last event's status.
+func (e *inputEnv) run() (subcommands []string, status events.Status) {
+	e.t.Helper()
+	from := len(e.runner.calls)
+	if err := e.d.deployStackIfChanged(context.Background(), e.stack, e.baseDir, "", nil, e.state); err != nil {
+		e.t.Fatal(err)
+	}
+	for _, c := range e.runner.calls[from:] {
+		for _, sub := range []string{"pull", "build", "up"} {
+			if slices.Contains(c.args, sub) {
+				subcommands = append(subcommands, sub)
+			}
+		}
+	}
+	return subcommands, e.emitted[len(e.emitted)-1].Status
+}
+
+func (e *inputEnv) expectRun(what string, wantStatus events.Status, want ...string) {
+	e.t.Helper()
+	if got, status := e.run(); !slices.Equal(got, want) || status != wantStatus {
+		e.t.Fatalf("%s: compose calls %v with status %s, want %v with %s", what, got, status, want, wantStatus)
+	}
+}
+
+func TestDeployStack_RedeploysWhenOnlyTheOverrideChanged(t *testing.T) {
+	for _, name := range overrideFileNames {
+		t.Run(name, func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			env.write(name, oldOverride)
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+			env.expectRun("nothing changed", events.StatusSkipped)
+
+			env.write(name, newOverride)
+			env.expectRun("override changed", events.StatusSuccess, "up")
+			env.expectRun("override applied", events.StatusSkipped)
+		})
+	}
+}
+
+func TestDeployStack_RedeploysWhenAnOverrideIsAdded(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("override added", events.StatusSuccess, "up")
+}
+
+// With a project_directory compose gets -f and loads no override.
+func TestDeployStack_IgnoresTheOverrideWithAProjectDirectory(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.stack.ProjectDirectory = t.TempDir()
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+	env.write("docker-compose.override.yml", newOverride)
+	env.expectRun("override changed", events.StatusSkipped)
+}
+
+// Compose loads only the first override that exists.
+func TestDeployStack_IgnoresAnOverrideComposeDoesNotLoad(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.write("compose.override.yml", oldOverride)
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+	env.write("docker-compose.override.yml", newOverride)
+	env.expectRun("shadowed override changed", events.StatusSkipped)
+}
+
+func TestDeployStack_RedeploysWhenAFileTheOverrideReferencesChanged(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.write("docker-compose.override.yml", "include:\n  - extra.yml\nservices:\n  app:\n    build: ./img\n")
+	env.write("extra.yml", "services: {}\n")
+	env.write("img/Dockerfile", "FROM nginx:1.25\n")
+	env.expectRun("first run", events.StatusSuccess, "pull", "build", "up")
+
+	env.write("extra.yml", "services:\n  cache:\n    image: redis:7\n")
+	env.expectRun("included file changed", events.StatusSuccess, "build", "up")
+	env.write("img/Dockerfile", "FROM nginx:1.27\n")
+	env.expectRun("Dockerfile changed", events.StatusSuccess, "build", "up")
+}
+
+// Compose merges the override into the build section, so its context stays the compose file's.
+func TestDeployStack_TracksTheDockerfileAnOverrideNamesInTheComposeFilesContext(t *testing.T) {
+	env := newInputEnv(t, "services:\n  app:\n    build: ./img\n")
+	env.write("docker-compose.override.yml", "services:\n  app:\n    build:\n      dockerfile: Dockerfile.prod\n")
+	env.write("img/Dockerfile.prod", "FROM nginx:1.25\n")
+	env.expectRun("first run", events.StatusSuccess, "build", "up")
+
+	env.write("img/Dockerfile.prod", "FROM nginx:1.27\n")
+	env.expectRun("Dockerfile changed", events.StatusSuccess, "build", "up")
+}
+
+// Compose reports a broken override at up; skipper still tracks it, so the fix deploys.
+func TestDeployStack_TracksAnOverrideItCannotParse(t *testing.T) {
+	env := newInputEnv(t, "services:\n  app:\n    build: .\n")
+	env.write("Dockerfile", "FROM nginx:1.25\n")
+	env.write("docker-compose.override.yml", "services: [broken")
+	env.expectRun("broken override", events.StatusSuccess, "build", "up")
+
+	env.write("docker-compose.override.yml", oldOverride)
+	env.expectRun("fixed override", events.StatusSuccess, "build", "up")
+}
+
+func TestDeployStack_RedeploysWhenAnInputIsDeleted(t *testing.T) {
+	for _, tc := range []struct{ name, file string }{
+		{"watched file", "conf/b.yml"},
+		{"compose override", "docker-compose.override.yml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			env.stack.WatchDirs = []string{filepath.Join(env.dir, "conf")}
+			env.write("conf/a.yml", "a: 1\n")
+			env.write(tc.file, "services: {}\n")
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+
+			env.remove(tc.file)
+			env.expectRun("input deleted", events.StatusSuccess, "up")
+			if last := env.emitted[len(env.emitted)-1]; !slices.Equal(last.ChangedFiles, []string{filepath.Join(env.dir, tc.file)}) {
+				t.Errorf("changed files = %v, want the deleted one", last.ChangedFiles)
+			}
+			env.expectRun("deletion applied", events.StatusSkipped)
+
+			if err := saveDeployState(env.d.stateDir, env.state); err != nil {
+				t.Fatal(err)
+			}
+			cfg := &config.Config{StacksBaseDir: env.baseDir, Stacks: []config.Stack{env.stack}}
+			if ran, err := env.d.HealStack(context.Background(), cfg, "app", nil); !ran || err != nil {
+				t.Errorf("heal after the deletion: ran=%v err=%v, want it to run", ran, err)
+			}
+		})
+	}
+}
+
+// State does not say what a dropped input was, so its diff must not trust it to hold no secret.
+func TestDeployStack_MasksTheDiffOfADroppedInputLikeAnEnvFile(t *testing.T) {
+	const diff = "@@ -1 +0,0 @@\n-GREETING=hello\n"
+	for _, tc := range []struct{ name, file, want string }{
+		{"env file", "app.env", "@@ -1 +0,0 @@\n-GREETING=***\n"},
+		{"file in a directory still watched", "conf/b.conf", diff},
+		{"compose override", "docker-compose.override.yml", diff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			path := filepath.Join(env.dir, tc.file)
+			env.stack.WatchDirs = []string{filepath.Join(env.dir, "conf")}
+			env.write("conf/a.conf", "A=1\n")
+			env.write(tc.file, "{}\n")
+			if tc.name == "env file" {
+				env.write(tc.file, "GREETING=hello\n")
+				env.stack.EnvFiles = []string{path}
+			}
+			env.d.commitReader = &fakeCommitReader{diffs: map[string]string{path: diff}}
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+			env.state.LastDeployedCommit = "old-sha"
+
+			env.stack.EnvFiles = nil
+			env.remove(tc.file)
+			env.expectRun("input dropped", events.StatusSuccess, "up")
+			if got := env.emitted[len(env.emitted)-1].Diffs; len(got) != 1 || got[path] != tc.want {
+				t.Errorf("diffs = %q, want %q for %s", got, tc.want, path)
+			}
+		})
+	}
+}
+
+// A deferred stack publishes the same diff, through its own change detection.
+func TestDeployStackGated_MasksTheDiffOfADroppedEnvFile(t *testing.T) {
+	for _, tc := range []struct {
+		outcome depOutcome
+		status  events.Status
+	}{
+		{depBlocked, events.StatusBlocked},
+		{depQueued, events.StatusQueued},
+	} {
+		t.Run(string(tc.status), func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			path := filepath.Join(env.dir, "app.env")
+			env.write("app.env", "GREETING=hello\n")
+			env.stack.EnvFiles = []string{path}
+			env.d.commitReader = &fakeCommitReader{diffs: map[string]string{path: "@@ -1 +0,0 @@\n-GREETING=hello\n"}}
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+			env.state.LastDeployedCommit = "old-sha"
+
+			env.stack.EnvFiles = nil
+			env.remove("app.env")
+			got := env.d.deployStackGated(context.Background(), env.stack, env.baseDir, "", nil, env.state, gateDecision{outcome: tc.outcome, depName: "db"})
+			last := env.emitted[len(env.emitted)-1]
+			if got != tc.outcome || last.Status != tc.status {
+				t.Fatalf("outcome %v with status %s, want %v with %s", got, last.Status, tc.outcome, tc.status)
+			}
+			if want := "@@ -1 +0,0 @@\n-GREETING=***\n"; len(last.Diffs) != 1 || last.Diffs[path] != want {
+				t.Errorf("diffs = %q, want %q for %s", last.Diffs, want, path)
+			}
+		})
+	}
+}
+
+// A Dockerfile that is gone must fail the build, not leave the old image running unnoticed.
+func TestDeployStack_BuildsWhenTheDockerfileIsDeleted(t *testing.T) {
+	env := newInputEnv(t, "services:\n  app:\n    build: .\n")
+	env.write("Dockerfile", "FROM nginx:1.25\n")
+	env.expectRun("first run", events.StatusSuccess, "build", "up")
+
+	env.remove("Dockerfile")
+	env.expectRun("Dockerfile deleted", events.StatusSuccess, "build", "up")
 }

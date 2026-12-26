@@ -22,7 +22,7 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 
 	before := d.runningImages(ctx, prep.run)
 	upArgs := run.upArgs("--remove-orphans")
-	if len(prep.dockerfilePaths) > 0 {
+	if prep.run.effective.hasBuild() {
 		upArgs = append(upArgs, "--build")
 	}
 	if err := d.runDockerCompose(ctx, run, upArgs...); err != nil {

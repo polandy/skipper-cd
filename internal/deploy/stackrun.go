@@ -17,11 +17,10 @@ import (
 
 // stackPrep bundles what deployStackIfChanged resolves before change detection.
 type stackPrep struct {
-	run             stackRun
-	compose         *composeFile // nil when the compose file failed to parse
-	dockerfilePaths []string
-	currentImages   serviceImageByName
-	currentHashes   stackFileHashes
+	run           stackRun
+	compose       *composeFile // nil when the compose file failed to parse
+	currentImages serviceImageByName
+	currentHashes stackFileHashes
 }
 
 // prepareStackRun resolves the run values (Invariant 1), compose parse, deploy gate and input hashes (Invariant 2).
@@ -45,17 +44,17 @@ func (d *Deployer) prepareStackRun(ctx context.Context, stack config.Stack, base
 		currentImages = compose.images()
 	}
 
-	currentHashes, dockerfilePaths, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
+	currentHashes, effective, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
 	if err != nil {
 		return stackPrep{}, fmt.Errorf("compute per-file hashes: %w", err)
 	}
+	run.effective = effective
 
 	return stackPrep{
-		run:             run,
-		compose:         compose,
-		dockerfilePaths: dockerfilePaths,
-		currentImages:   currentImages,
-		currentHashes:   currentHashes,
+		run:           run,
+		compose:       compose,
+		currentImages: currentImages,
+		currentHashes: currentHashes,
 	}, nil
 }
 
@@ -95,10 +94,11 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	// Paused: defer without recording hashes, so the stack stays dirty and deploys once sync resumes.
 	att := attribution{
 		composePath:   prep.run.composePath,
-		compose:       prep.compose,
+		compose:       prep.run.effective,
 		stack:         stack,
 		varsFile:      varsFile,
 		stacksBaseDir: baseDir,
+		dropped:       droppedInputs(prep.currentHashes, state.hashesFor(stack.Name)),
 	}
 
 	fingerprint := prep.currentHashes.fingerprint()
@@ -139,7 +139,8 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		cs.imageChanges = imageChanges(prep.currentImages, state.imagesFor(stack.Name))
 	}
 	prep.run.commit = d.headCommit(ctx)
-	prep.run.hookEnv = d.hookContextEnv(ctx, prep.run, prep.compose, cs, base, state.mayRunAnotherVersion(stack.Name, base))
+	prep.run.changedOverride = prep.run.changedOverrideInput(changed)
+	prep.run.hookEnv = d.hookContextEnv(ctx, prep.run, cs, base, state.mayRunAnotherVersion(stack.Name, base))
 	// A gated success reports a verified deploy, not just a completed one.
 	cs.healthGated = prep.run.stack.DeployHealthCheck != nil
 	// Every error below emits its terminal event here; the success path returns nil, so this never double-fires.
@@ -205,8 +206,8 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		return fmt.Errorf("docker compose pull: %w", err)
 	}
 
-	if len(prep.dockerfilePaths) > 0 {
-		slog.Info("building images from Dockerfile", "stack", stack.Name, "dockerfiles", prep.dockerfilePaths)
+	if prep.run.effective.hasBuild() {
+		slog.Info("building images", "stack", stack.Name)
 		buildArgs := []string{"build"}
 		if !d.bootstrapRun {
 			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.

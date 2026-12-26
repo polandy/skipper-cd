@@ -284,6 +284,12 @@ type stackRun struct {
 	// recreateContainers makes every up of the run replace the containers, since one of the stack's networks changed (ADR-0078).
 	recreateContainers bool
 
+	// effective is the compose file with the auto-loaded override merged in; nil when the compose file failed to parse.
+	effective *composeFile
+
+	// changedOverride is the auto-loaded override, or a file it pulls in, that this deploy changes, "" for none; its images are not compared, so the update level is unknown.
+	changedOverride string
+
 	// hookEnv tells the hooks what this deploy changes; only a deploy sets it.
 	hookEnv []string
 }

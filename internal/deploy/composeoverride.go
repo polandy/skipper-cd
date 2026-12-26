@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/polandy/skipper-cd/internal/config"
 )
 
 // overrideFileNames are the names compose looks for beside the compose file; it loads the first that exists.
@@ -18,6 +20,62 @@ var overrideFileNames = []string{
 	"compose.override.yaml",
 	"docker-compose.override.yml",
 	"docker-compose.override.yaml",
+}
+
+// loadedOverride returns the override a deploy of the stack auto-loads from dir, "" for none; with a project directory compose gets -f and loads none.
+func loadedOverride(stack config.Stack, dir string) (string, error) {
+	if stack.ProjectDirectory != "" {
+		return "", nil
+	}
+	for _, path := range overridePaths(dir) {
+		_, err := os.Stat(path)
+		if err == nil {
+			return path, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("look for a compose override: %w", err)
+		}
+	}
+	return "", nil
+}
+
+// changedOverride returns the first override file of dir among the changed paths, "" for none.
+func changedOverride(changed []string, dir string) string {
+	for _, path := range overridePaths(dir) {
+		if slices.Contains(changed, path) {
+			return path
+		}
+	}
+	return ""
+}
+
+// changedOverrideInput is changedOverride, or else the first changed file the override pulls in.
+func (r stackRun) changedOverrideInput(changed []string) string {
+	if override := changedOverride(changed, filepath.Dir(r.composePath)); override != "" || r.effective == nil {
+		return override
+	}
+	for _, path := range r.effective.overrideFiles {
+		if slices.Contains(changed, path) {
+			return path
+		}
+	}
+	return ""
+}
+
+// overrideBeyondPatch says why what the override contributes leaves the update level unknown, or "" (ADR-0074).
+func (r stackRun) overrideBeyondPatch() string {
+	switch {
+	case r.changedOverride != "":
+		return filepath.Base(r.changedOverride) + " changed, so the update level is unknown"
+	case r.effective == nil:
+		return "" // updateBeyondPatch reports the unparsed compose file
+	case r.effective.overrideUnknown:
+		return "the compose override could not be parsed, so its update level is unknown"
+	case r.effective.override == nil:
+		return ""
+	}
+	// Compared with itself, only its builds can exceed a patch.
+	return updateBeyondPatch(r.effective.override, r.effective.override.images())
 }
 
 // overrideAtCommit returns the override a deploy of the commit auto-loads, "" for none: a temp copy, or the file itself when Git does not hold it.

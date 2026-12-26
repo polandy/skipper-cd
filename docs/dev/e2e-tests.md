@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P54 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P55 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -530,6 +530,11 @@ UI suite reuses.
   `STUB_DOCKER_FAIL_NTH_UP=2`): a push deletes `docker-compose.override.yml` and
   bumps the image; the failing deploy passes no `-f`, the rollback passes the
   restored compose file and the restored override.
+- **P55 — Override, deletion and remote build deploy** (ADR-0002): with
+  `watch_dirs` on `web`, four pushes each deploy once: one adds
+  `docker-compose.override.yml` with a remote `build:`, one moves that build to
+  another ref (both also run `build`), one deletes the override and one deletes
+  a watched file.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
@@ -3511,6 +3516,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P52** | `TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices` | `pipeline_test.go` |
 | **P53** | `TestE2E_RollbackPassesTheOverrideFile` | `pipeline_test.go` |
 | **P54** | `TestE2E_UpdateCheckServesUpdateNotes` | `updatecheck_test.go` |
+| **P55** | `TestE2E_DeploysOverrideDeletionAndRemoteBuild` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 

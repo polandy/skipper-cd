@@ -135,20 +135,20 @@ func (r commitStatusReader) touched(ctx context.Context, sha string, changed []s
 func (r commitStatusReader) inputs() map[string]commitstatus.Inputs {
 	tracked := r.deployer.CurrentTrackedFiles()
 	out := map[string]commitstatus.Inputs{}
-	add := func(name string, dirs []string, files ...string) {
-		composePath := filepath.Join(r.cfg.StacksBaseDir, name, compose.FileName)
-		files = append(append(files, composePath), deploy.ComposeInputs(composePath)...)
-		out[name] = commitstatus.Inputs{Files: append(files, tracked[name]...), Dirs: dirs}
+	add := func(s config.Stack, files ...string) {
+		dir := filepath.Join(r.cfg.StacksBaseDir, s.Name)
+		files = append(append(files, filepath.Join(dir, compose.FileName)), deploy.ComposeInputs(s, dir)...)
+		out[s.Name] = commitstatus.Inputs{Files: append(files, tracked[s.Name]...), Dirs: s.WatchDirs}
 	}
 	disabled := r.deployer.CurrentDisabledStacks()
 	// A discovered stack with a config error is missing from the stack set, but its commit has failed all the same.
 	for _, name := range r.deployer.CurrentDiscoveredStacks() {
 		if !slices.Contains(disabled, name) {
-			add(name, nil)
+			add(config.Stack{Name: name})
 		}
 	}
 	for _, s := range r.stacks() {
-		add(s.Name, s.WatchDirs, append(slices.Clone(s.EnvFiles), r.cfg.VarsFile)...)
+		add(s, append(slices.Clone(s.EnvFiles), r.cfg.VarsFile)...)
 	}
 	if r.cfg.NixOSRebuild.IsEnabled() {
 		out[deploy.NixosStateKey] = commitstatus.Inputs{Files: tracked[deploy.NixosStateKey]}

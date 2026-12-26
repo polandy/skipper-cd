@@ -35,7 +35,7 @@ only when no step is larger than a patch:
 | third or later numeric component (`1.2.3 -> 1.2.4`) | patch | yes |
 | second component (`1.2 -> 1.3`) | minor | no |
 | first component (`15 -> 16`) | major | no |
-| non-version tag, shape change, another repository, digest moved under a floating tag, service added or removed, any `build:` service, compose file not parsed | unclassifiable | no |
+| non-version tag, shape change, another repository, digest moved under a floating tag, service added or removed, any `build:` service (the auto-loaded override's included), compose or override file not parsed, override file or a file it includes or extends changed (their images are not compared) | unclassifiable | no |
 
 The largest step across services decides. A skipped rollback behaves exactly
 like `rollback: false`: the failed version stays up, the plain error carries
