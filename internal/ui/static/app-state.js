@@ -28,6 +28,9 @@ window.App = {
     // {stacks, checked_at} (ADR-0054), or null while the check is disabled or has not run.
     updatesSnap: null,
 
+    // {stacks, model} of update_notes, or null without a record and a model.
+    updateNotes: null,
+
     // Forge browse URL or ''; local set only, a peer's SHAs use that peer's own (may be another forge).
     repoWebURL: '',
 
@@ -70,6 +73,11 @@ window.App = {
   function updatesFor(host) {
     return resolveUpdates(S.peersSnap, S.selfHost, host, S.updatesSnap);
   }
+  function updateNotesFor(host) {
+    const p = resolvePeerView(S.peersSnap, S.selfHost, host);
+    if (!p) return S.updateNotes;
+    return (p.state && p.state.stacks && p.state.stacks.update_notes) || null;
+  }
   function stackUpdatesFor(stack, host) {
     const u = updatesFor(host);
     return (u && u.stacks && u.stacks[stack]) || null;
@@ -84,6 +92,7 @@ window.App = {
     appLinksMapFor,
     repoWebURLFor,
     updatesFor,
+    updateNotesFor,
     stackUpdatesFor,
     stackHealthFor,
   };

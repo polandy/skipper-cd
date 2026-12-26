@@ -33,6 +33,29 @@ module.exports = [
     },
   },
   {
+    files: ['app-needs.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        ...globals.browser,
+        App: 'readonly',
+        escapeHtml: 'readonly',
+        needsView: 'readonly',
+        needsWordHTML: 'readonly',
+        needsPartHTML: 'readonly',
+        needsStepsHTML: 'readonly',
+        needsPathHTML: 'readonly',
+        needsText: 'readonly',
+        iconHTML: 'readonly',
+        btnHTML: 'readonly',
+        httpURL: 'readonly',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { caughtErrorsIgnorePattern: '^_' }],
+    },
+  },
+  {
     files: ['app-now.js'],
     languageOptions: {
       sourceType: 'script',
@@ -91,6 +114,7 @@ module.exports = [
         resolveHealthwatchMap: 'readonly',
         resolveRepoWebURL: 'readonly',
         resolveUpdates: 'readonly',
+        resolvePeerView: 'readonly',
       },
     },
   },

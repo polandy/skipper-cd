@@ -198,9 +198,11 @@ App.stream = (function () {
         S.repoWebURL = (d && d.repo_web_url) || '';
         deploys.relinkRowCommits();
         S.updatesSnap = (d && d.updates) || null;
+        S.updateNotes = (d && d.update_notes) || null;
         renderRoster();
         App.updates.render();
         refreshDetail();
+        App.needs.sync();
         break;
       }
       case 'app_links':
@@ -217,6 +219,7 @@ App.stream = (function () {
         applyPeers(d);
         autosync.renderAutosync(); // the pause banner names the host only with peers
         App.updates.render();
+        App.needs.sync();
         break;
     }
   }
@@ -383,6 +386,7 @@ App.stream = (function () {
   logs.init();
   App.now.init();
   App.updates.init();
+  App.needs.init();
   App.detail.init();
   stream.init();
   logs.renderLogQuickChips(); // paint the persisted filter before the first lines land
