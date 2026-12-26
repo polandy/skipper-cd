@@ -43,6 +43,10 @@ func (d *Deployer) rebuildNixOSIfChanged(ctx context.Context, cfg *config.Config
 		d.standNixOS("")
 		return false
 	}
+	if d.shutdownRequested() {
+		slog.Warn("shutdown before nixos-rebuild: not starting it; the next startup rebuilds")
+		return false
+	}
 	return d.runRebuildRecorded(ctx, cfg, state, sys, fingerprint, cs, startTime)
 }
 
@@ -148,6 +152,16 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 
 // recordFailedRebuild settles a failed rebuild and reports whether the stack deploys may still run.
 func (d *Deployer) recordFailedRebuild(state *persistedState, sys nixSystem, fingerprint string, cs changeSet, startTime time.Time, err error) bool {
+	if d.shutdownRequested() && errors.Is(err, nixos.ErrNotStarted) {
+		// Not a self-restart: a kept marker would read as a success at the next startup (ADR-0025).
+		slog.Warn("shutdown before nixos-rebuild started: the next startup rebuilds", "err", err)
+		state.revertStack(NixosStateKey, sys.recorded)
+		state.clearNixOSRebuildInFlight()
+		if err := saveDeployState(d.stateDir, state); err != nil {
+			slog.Error("could not save deploy state", "err", err)
+		}
+		return false
+	}
 	if d.shutdownRequested() {
 		// A self-restart, not a failure: keep hashes and marker for the next startup (ADR-0014, ADR-0025).
 		slog.Warn("shutdown during nixos-rebuild: the rebuild keeps running in its transient unit; stack deploys abort and reconcile on the next sync", "err", err)

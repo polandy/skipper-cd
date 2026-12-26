@@ -22,6 +22,9 @@ import (
 // rebuildUnit is fixed for easy journalctl; deploys serialize, so only one runs at a time.
 const rebuildUnit = "skipper-nixos-rebuild"
 
+// ErrNotStarted marks a rebuild whose unit skipper could not start; nothing was applied.
+var ErrNotStarted = errors.New("nixos-rebuild unit was not started")
+
 const defaultPollInterval = 2 * time.Second
 
 // Rebuilder runs nixos-rebuild when nix files change.
@@ -83,7 +86,7 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 		"nixos-rebuild", "switch", "--flake", flake,
 	}
 	if err := r.runner.Run(ctx, repoDir, nil, "systemd-run", args...); err != nil {
-		return fmt.Errorf("start nixos-rebuild unit: %w", err)
+		return fmt.Errorf("%w: %w", ErrNotStarted, err)
 	}
 	return r.waitForUnit(ctx, unit, timeout)
 }
