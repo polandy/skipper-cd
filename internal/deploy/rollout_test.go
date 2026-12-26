@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +15,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
@@ -1551,5 +1555,287 @@ func TestDeployStack_InPlaceRolloutHoldsAStartingServiceWhateverTheGateSees(t *t
 			assertIDs(t, env.docker.ids(), map[string]string{"web": "new-web", "api": "new-api", "db": "new-db"})
 			assertRestoreUps(t, env.docker.restoreUps())
 		})
+	}
+}
+
+// --- profiles and the roll-forward ---------------------------------------------
+
+// imageDocker models compose by image: an up replaces a container whose image differs, and one without names leaves out profiled services.
+type imageDocker struct {
+	composePath string
+	containers  map[string][]imageContainer
+	outcomes    map[string][]containerLine // by image, one per start, the last repeats
+	starts      map[string]int
+}
+
+type imageContainer struct {
+	containerLine
+	image string
+}
+
+func (f *imageDocker) start(service, image string) imageContainer {
+	c := containerLine{State: "running"}
+	if o := f.outcomes[image]; len(o) > 0 {
+		c = o[min(f.starts[image], len(o)-1)]
+	}
+	f.starts[image]++
+	c.ID = fmt.Sprintf("%s#%d", image, f.starts[image])
+	c.Name, c.Service = c.ID, service
+	return imageContainer{c, image}
+}
+
+func (f *imageDocker) apply(args []string) error {
+	if args[0] == "rm" {
+		for service, cs := range f.containers {
+			f.containers[service] = slices.DeleteFunc(cs, func(c imageContainer) bool { return c.ID == args[len(args)-1] })
+		}
+		return nil
+	}
+	if !slices.Contains(args, "up") {
+		return nil
+	}
+	paths := []string{f.composePath, filepath.Join(filepath.Dir(f.composePath), "compose.override.yml")}
+	if slices.Contains(args, "-f") {
+		paths = nil
+		for i, arg := range args {
+			if arg == "-f" {
+				paths = append(paths, args[i+1])
+			}
+		}
+	}
+	images, names := map[string]string{}, afterDashes(args)
+	for _, path := range paths {
+		content, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var file struct {
+			Services map[string]struct {
+				Image    string
+				Profiles []string
+			}
+		}
+		if err := yaml.Unmarshal(content, &file); err != nil {
+			return err
+		}
+		for name, svc := range file.Services {
+			images[name] = svc.Image
+			if afterDashes(args) == nil && len(svc.Profiles) == 0 {
+				names = append(names, name)
+			}
+		}
+	}
+	for _, name := range names {
+		image, ok := images[name]
+		if !ok {
+			return fmt.Errorf("no such service: %s", name)
+		}
+		if slices.Contains(args, "--scale") {
+			f.containers[name] = append(f.containers[name], f.start(name, image))
+			continue
+		}
+		if cs := f.containers[name]; len(cs) != 1 || cs[0].image != image {
+			f.containers[name] = []imageContainer{f.start(name, image)}
+		}
+	}
+	return nil
+}
+
+func (f *imageDocker) output(args []string) ([]byte, error) {
+	if args[0] == "inspect" {
+		return []byte(strings.Repeat("null\n", len(afterDashes(args)))), nil // no container here has a healthcheck without reporting it
+	}
+	if !slices.Contains(args, "ps") {
+		return nil, nil
+	}
+	var lines []containerLine
+	for _, service := range slices.Sorted(maps.Keys(f.containers)) {
+		if names := afterDashes(args); len(names) > 0 && !slices.Contains(names, service) {
+			continue
+		}
+		for _, c := range f.containers[service] {
+			lines = append(lines, c.containerLine)
+		}
+	}
+	return psArray(lines...), nil
+}
+
+func (f *imageDocker) ids(service string) string {
+	var ids []string
+	for _, c := range f.containers[service] {
+		ids = append(ids, c.ID)
+	}
+	return strings.Join(ids, ",")
+}
+
+// imageEnv is a stack at base whose clone holds next; an override that adds worker makes it deploy in place.
+type imageEnv struct {
+	*Deployer
+	docker *imageDocker
+	run    stackRun
+	state  *persistedState
+}
+
+func newImageEnv(t *testing.T, base, next string, inPlace bool, outcomes map[string][]containerLine) *imageEnv {
+	t.Helper()
+	cr := &fakeCommitReader{files: map[string][]byte{}}
+	d, runner, run := rolloutSetup(t, base, func(c *Config) { c.CommitReader = cr })
+	cr.files["base-sha:"+run.composePath] = []byte(base)
+	if inPlace {
+		const override = "services:\n  worker:\n    image: worker:1\n"
+		path := filepath.Join(filepath.Dir(run.composePath), "compose.override.yml")
+		writeFile(t, path, override)
+		cr.files["base-sha:"+path] = []byte(override)
+	}
+	docker := &imageDocker{composePath: run.composePath, containers: map[string][]imageContainer{}, outcomes: outcomes, starts: map[string]int{}}
+	runner.failFn = func(_ string, args []string) error { return docker.apply(args) }
+	runner.outputFn = func(_ int, args []string) ([]byte, error) { return docker.output(args) }
+	env := &imageEnv{Deployer: d, docker: docker, run: run, state: newEmptyState()}
+	cf, err := parseComposeFile(run.composePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, svc := range cf.Services {
+		docker.containers[name] = []imageContainer{{cl("old-"+name, name, "healthy"), svc.Image}}
+	}
+	env.state.LastDeployedCommit = "base-sha"
+	writeFile(t, run.composePath, next)
+	return env
+}
+
+func (env *imageEnv) deploy() error {
+	return env.deployStackIfChanged(context.Background(), env.run.stack, filepath.Dir(filepath.Dir(env.run.composePath)), "", nil, env.state)
+}
+
+func (env *imageEnv) assertHeldAs(t *testing.T, err error, want events.Status) {
+	t.Helper()
+	if got := failureStatus(err); err == nil || got != want {
+		t.Fatalf("status = %q, err = %v, want %q", got, err, want)
+	}
+	if _, held := env.state.heldFor("app"); !held {
+		t.Error("the failed change must be held")
+	}
+	if got := env.state.hashesFor("app"); len(got) != 0 {
+		t.Errorf("recorded hashes = %v, want none", got)
+	}
+}
+
+const (
+	webAndDBBase = "services:\n  web:\n    image: web:1\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n  db:\n    image: db:1\n"
+	profiledWeb  = "services:\n  web:\n    image: web:1\n    profiles: [edge]\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n"
+)
+
+func toVersion2(compose string) string { return strings.ReplaceAll(compose, ":1\n", ":2\n") }
+
+func TestDeployStack_RollForwardNeedsTheRolledServicesHealthy(t *testing.T) {
+	unhealthy, healthy := cl("", "", "unhealthy"), cl("", "", "healthy")
+	finished, noHealth := stopped("", "", "exited"), cl("", "", "")
+	for _, tc := range []struct {
+		name     string
+		inPlace  bool
+		outcomes map[string][]containerLine
+		wantErr  string // "" for a roll-forward that succeeds
+	}{
+		{name: "in place, exits 0 twice", inPlace: true, wantErr: "did not become healthy",
+			outcomes: map[string][]containerLine{"web:2": {finished}, "web:1": {unhealthy}}},
+		{name: "in place, no health value", inPlace: true, wantErr: "did not become healthy",
+			outcomes: map[string][]containerLine{"web:2": {noHealth}, "web:1": {unhealthy}}},
+		{name: "in place, unhealthy then exits 0", inPlace: true, wantErr: "did not become healthy",
+			outcomes: map[string][]containerLine{"web:2": {unhealthy, finished}, "web:1": {unhealthy}}},
+		{name: "in place, healthy on the second try", inPlace: true,
+			outcomes: map[string][]containerLine{"web:2": {unhealthy, healthy}, "web:1": {unhealthy}}},
+		{name: "rolling, db recovers but web exits 0", wantErr: "did not become healthy",
+			outcomes: map[string][]containerLine{"web:2": {finished}, "db:2": {unhealthy, healthy}, "db:1": {unhealthy}}},
+		{name: "rolling, db and web healthy on the second try",
+			outcomes: map[string][]containerLine{"web:2": {healthy}, "db:2": {unhealthy, healthy}, "db:1": {unhealthy}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newImageEnv(t, webAndDBBase, toVersion2(webAndDBBase), tc.inPlace, tc.outcomes)
+
+			err := env.deploy()
+
+			if env.docker.starts["db:1"] == 0 {
+				t.Fatal("the restore must run before the roll-forward")
+			}
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			env.assertHeldAs(t, err, events.StatusRolledBackUnhealthy)
+			if _, forward, ok := strings.Cut(err.Error(), "roll-forward also failed"); !ok || !strings.Contains(forward, tc.wantErr) {
+				t.Errorf("err = %v, want the roll-forward to fail with %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestDeployStack_InPlaceRolloutReplacesAServiceBehindAnInactiveProfile(t *testing.T) {
+	t.Run("healthy", func(t *testing.T) {
+		env := newImageEnv(t, profiledWeb, toVersion2(profiledWeb), true, map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
+
+		if err := env.deploy(); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if got := env.docker.ids("web"); got != "web:2#1" {
+			t.Errorf("web runs %q, want the new version", got)
+		}
+	})
+	t.Run("unhealthy", func(t *testing.T) {
+		env := newImageEnv(t, profiledWeb, toVersion2(profiledWeb), true, map[string][]containerLine{"web:2": {cl("", "", "unhealthy")}, "web:1": {cl("", "", "healthy")}})
+
+		err := env.deploy()
+
+		env.assertHeldAs(t, err, events.StatusRolledBack)
+		if got := env.docker.ids("web"); got != "web:1#1" {
+			t.Errorf("web runs %q, want the restored version", got)
+		}
+	})
+	t.Run("the base version has no such service", func(t *testing.T) {
+		base := "services:\n  db:\n    image: db:1\n"
+		env := newImageEnv(t, base, profiledWeb, true, map[string][]containerLine{"web:1": {cl("", "", "unhealthy")}})
+
+		env.assertHeldAs(t, env.deploy(), events.StatusRolledBack)
+	})
+}
+
+// With rollback off the failed version stays; the revert must replace it although compose leaves the service out of a plain up.
+func TestDeployStack_RevertReplacesAFailedServiceBehindAnInactiveProfile(t *testing.T) {
+	env := newImageEnv(t, profiledWeb, profiledWeb, true, map[string][]containerLine{"web:2": {cl("", "", "unhealthy")}, "web:1": {cl("", "", "healthy")}})
+	env.run.stack.Rollback = rollbackPolicy(config.RollbackNever)
+	if err := env.deploy(); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	writeFile(t, env.run.composePath, toVersion2(profiledWeb))
+	if err := env.deploy(); !errors.Is(err, ErrNewVersionFailed) || env.docker.ids("web") != "web:2#1" {
+		t.Fatalf("err = %v, web runs %q, want the failed version left running", err, env.docker.ids("web"))
+	}
+
+	writeFile(t, env.run.composePath, profiledWeb)
+	if err := env.deploy(); err != nil {
+		t.Fatalf("revert: %v", err)
+	}
+
+	if got := env.docker.ids("web"); got != "web:1#1" {
+		t.Errorf("web runs %q, want the recorded version", got)
+	}
+}
+
+func TestDeployStack_RollForwardReplacesARolledServiceBehindAnInactiveProfile(t *testing.T) {
+	base := profiledWeb + "  db:\n    image: db:1\n"
+	unhealthy, healthy := cl("", "", "unhealthy"), cl("", "", "healthy")
+	env := newImageEnv(t, base, toVersion2(base), false, map[string][]containerLine{"web:2": {healthy}, "db:2": {unhealthy, healthy}, "db:1": {unhealthy}})
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if got := env.docker.ids("web"); got != "web:2#1" {
+		t.Errorf("web runs %q, want the new version", got)
 	}
 }
