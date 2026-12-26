@@ -58,6 +58,11 @@ it. It emits a live-only `held` event instead. Like `skipped`, that event never
 reaches the history, the audit log or a notification. The run returns `ErrHeld`,
 so changed dependents are `blocked` as they would be behind a failure.
 
+The fingerprint covers the inputs of the skipper that stored it. An upgrade that
+tracks more inputs of the stack ([ADR-0002](0002-hash-based-change-detection.md))
+therefore releases the hold: the change is attempted once more without a push,
+and held again if it fails again.
+
 A hold is released by:
 
 - inputs that no longer match the fingerprint, meaning a new push;

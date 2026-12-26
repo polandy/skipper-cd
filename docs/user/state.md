@@ -60,7 +60,7 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 - the Dockerfile of each `build:` service, in the repo or in an absolute context. A remote context or a `dockerfile_inline:` has no file to hash: its change shows in the compose file,
 - with [stack discovery](configuration.md#stack-discovery), the stack's deploy settings from `skipper.yml`.
 
-When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once.
+When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once. That releases a [held](configuration.md#held-changes) change of such a stack as well: skipper attempts it once more without a push, and holds it again if it fails again. To avoid that, revert the change or [pause autosync](autosync.md) for the stack before the upgrade.
 
 ## Pending changes
 

@@ -30,8 +30,8 @@ into the compose file's as compose does, are inputs too. With
 **An input that is gone is a change**: a deleted watched file or override, or a
 file the stack no longer uses. State does not say what such a file was, so its
 change kind is `watch`, and its diff is masked like an env file's
-([ADR-0070](0070-secret-redaction-in-published-text.md)) unless it lies in a
-directory still watched or has an override's name.
+([ADR-0070](0070-secret-redaction-in-published-text.md)) unless it has an
+override's name.
 
 **Whether to build is not read from the hashes.** `docker compose build` runs
 whenever a service, override included, has a `build:` section. A remote context
@@ -49,6 +49,7 @@ skipping a changed one is not.
 - State loss degrades to a slow-but-correct full redeploy.
 - A stack whose recorded hashes lack an input skipper now tracks (an override
   file, a Dockerfile in an absolute context), or name a file deleted earlier,
-  redeploys once after the upgrade.
+  redeploys once after the upgrade. That includes a held change
+  ([ADR-0062](0062-held-changes.md)).
 - Anything that influences a deployment must be added to the hashed input
   set (CLAUDE.md invariant 2), otherwise changes go unnoticed.
