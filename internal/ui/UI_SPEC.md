@@ -991,7 +991,7 @@ The named stacks are those with a [waiting change](#pause-and-resume-one-stack),
 
 **A re-render never swaps a switch out from under a click.** The queued and all-stacks lists are patched in place while their rows and order are unchanged, and rebuilt only when the row set actually changes. Rebuilding wholesale on every `autosync`/`queue` event replaced the switch nodes, and a switch replaced between mousedown and mouseup takes the `click` with it — the browser fires it on the common ancestor, where the delegated handler finds no switch and does nothing (it also dropped keyboard focus on every tick).
 
-**The drawer says when its geometry has settled.** The open/close animation transitions `max-height` with `overflow-y: auto`, so while it runs a transient scrollbar can re-wrap text and move the right-aligned switches. `data-settled` is set to `"false"` whenever the drawer is toggled and flips to `"true"` on the open transition's `transitionend` — a caller (the e2e suite's `openDrawer`) waits for it instead of clicking into moving geometry. A click that does land astray is recorded on `window.__uiNotes` with its geometry (pointer position, the target switch's box, `document.fonts.status`), and the fonts' own arrival is timestamped as `fonts: settled`, so a missed toggle names the layout shift that ate it.
+**The drawer says when its geometry has settled.** The open/close animation transitions `max-height` with `overflow-y: auto`, so while it runs a transient scrollbar can re-wrap text and move the right-aligned switches. `data-settled` is set to `"false"` whenever the drawer is toggled and flips to `"true"` on the open transition's `transitionend`; under reduced motion there is no transition, so opening sets `"true"` at once. A caller (the e2e suite's `openAutosync` and `openHostsDrawer`) waits for it instead of clicking into moving geometry. A click that does land astray is recorded on `window.__uiNotes` with its geometry (pointer position, the target switch's box, `document.fonts.status`), and the fonts' own arrival is timestamped as `fonts: settled`, so a missed toggle names the layout shift that ate it.
 
 **Diagnostics survive the console.** Anything the UI reports about its own
 failures goes through `uiNote`, which logs to the console *and* keeps a bounded
@@ -1404,7 +1404,7 @@ assert on.
 | `log-newpill` | `↓ N new lines` pill over the pane's lower edge | Only while the reader is above the end and matching lines arrived; click jumps to the end |
 | `log-filter-wrap` / `log-filter` | Logs in-view search bar / input | Revealed by `log-search` or typing; no separate clear button — closing the search tool clears it |
 | `log-filter-count` | Logs search hit count | |
-| `autosync-drawer` | The autosync drawer | `data-ready` — `"false"` until the first `autosync` snapshot, then `"true"`; `data-settled` — `"true"` once the open transition has finished (geometry no longer moving) |
+| `autosync-drawer` | The autosync drawer | `data-ready` — `"false"` until the first `autosync` snapshot, then `"true"`; `data-settled` — `"true"` once the drawer is open and no longer moving |
 | `global-switch` | Global autosync switch | `aria-disabled="true"` and inert while the drawer is not ready |
 | `toast` / `toast-text` / `toast-action` | The [toast](#toast), its text and its action | `toast-action` is hidden without an action |
 | `pause-banner` | The [pause banner](#pause-all-and-resume-all) | Shown only while global autosync is off |

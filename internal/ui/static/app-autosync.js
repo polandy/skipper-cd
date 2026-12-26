@@ -297,7 +297,7 @@ App.autosync = (function () {
     asBtn.classList.toggle('open', open);
     asBtn.setAttribute('aria-expanded', String(open));
     // data-settled marks the end of the max-height transition (a transient scrollbar re-wraps text) so tests can wait for the drawer to stop moving (T8).
-    asDrawer.dataset.settled = 'false';
+    App.chrome.markDrawerToggled(asDrawer);
     // Always open at the top: a leftover scroll offset would hide the global switch.
     if (open) asDrawer.scrollTop = 0;
     App.chrome.manageSurfaceFocus(asDrawer, moreBtn, open);
