@@ -67,7 +67,7 @@ func TestRebuildCommand_ASignalEndsInAFailingExitCode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer stdin.Close()
+			defer func() { _ = stdin.Close() }()
 			stdout, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)
