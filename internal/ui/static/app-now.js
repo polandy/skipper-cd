@@ -9,7 +9,7 @@ App.now = (function () {
   });
   let shown = '';
 
-  function currentModel() {
+  function currentModel(onNow) {
     const deploying = S.rosterSnap
       .map(function (e) {
         return e.name;
@@ -23,6 +23,7 @@ App.now = (function () {
       { connected: App.stream.isOpen(), asOfMs: S.lastStreamAt, deploying: deploying },
       FMT,
       nowFailures(S.selfHost, S.failingSnap, S.peersSnap),
+      onNow ? App.deploys.latestPushes() : [],
     );
   }
 
@@ -33,7 +34,8 @@ App.now = (function () {
     const groups = model.groups.map(function (g) {
       return nowGroupHTML(g, hosts > 1);
     });
-    return nowHeadHTML(model) + groups.join('') + card;
+    const latest = nowLatestPushHTML(model.latestPush, S.absoluteTime);
+    return nowHeadHTML(model) + latest + groups.join('') + card;
   }
 
   // What a re-render finds the focused control by.
@@ -65,7 +67,7 @@ App.now = (function () {
       if (onNow) write(App.stream.offlineNoticeShown() ? '' : nowLoadingHTML(), '');
       return;
     }
-    const model = currentModel();
+    const model = currentModel(onNow);
     const need = model.groups.find((g) => g.key === 'need');
     App.chrome.setNeedCount(need ? need.entries.length : 0);
     if (!onNow) return;
@@ -78,6 +80,11 @@ App.now = (function () {
   function onClick(e) {
     if (e.target.closest('[data-testid="now-open-stacks"]')) {
       App.chrome.switchView('stacks');
+      return;
+    }
+    const latest = e.target.closest('[data-testid="now-latest-push"]');
+    if (latest) {
+      App.deploys.showPush(latest.dataset.push);
       return;
     }
     const entry = e.target.closest('.now-entry');

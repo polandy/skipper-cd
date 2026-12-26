@@ -538,6 +538,6 @@ test.describe('the page of a running push', () => {
     skipper.release();
 
     await expect(sentence(page)).toHaveText('Yes. It is live.');
-    expect(await root!.evaluate((node) => node.isConnected)).toBe(true);
+    expect(await root.evaluate((node) => node.isConnected)).toBe(true);
   });
 });

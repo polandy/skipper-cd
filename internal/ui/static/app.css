@@ -1954,7 +1954,7 @@
 
   /* Activity: the Show select and the two lists it switches between. */
   #activity-mode-wrap { margin: 0 var(--sp-1) var(--sp-4); }
-  #deploy-table[data-mode="pushes"] > .detail-layout, #deploy-table[data-mode="deploys"] > #push-view { display: none; }
+  #deploy-table[data-mode="pushes"] .detail-list, #deploy-table[data-mode="deploys"] #push-view { display: none; }
   .push-note { margin: var(--sp-4) var(--sp-1); font-size: var(--fs-xs); color: var(--text-muted); }
   #push-list:empty { display: none; }
   .push-entry {
@@ -1963,12 +1963,27 @@
     font: inherit; text-align: left; color: inherit; background: none; border: 0;
   }
   button.push-entry { cursor: pointer; }
-  button.push-entry:hover { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
+  button.push-entry:hover, .push-entry[aria-current="true"] { background: color-mix(in srgb, var(--overlay2) 6%, transparent); }
   .pe-top, .pe-sub, .pe-changes { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
   .pe-changes { flex-wrap: wrap; }
   .pe-time { margin-left: auto; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
   .pe-names { min-width: 0; overflow-wrap: anywhere; }
   .pe-head { flex: none; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
+
+  /* The push page: blocks under the detail head. */
+  .dp-head[data-page="push"] > [data-action="close"] { margin-left: auto; }
+  .detail-panel[data-kind="push"] > :not(.dp-head) { padding-inline: var(--sp-7); min-width: 0; overflow-wrap: anywhere; }
+  .push-summary { display: flex; flex-direction: column; gap: var(--sp-3); padding-block: var(--sp-5); }
+  .push-summary .now-headline { margin: 0; }
+  .push-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }
+  .push-item { border-top: 1px solid var(--border); }
+  .pi-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); min-width: 0; }
+  .pi-head .btn { min-width: 0; white-space: normal; text-align: left; overflow-wrap: anywhere; color: var(--text-primary); font-weight: 600; }
+  .pi-head .btn, .push-item > .btn[data-action="push-diff"] { padding-inline: 0; }
+  .pi-name { font-weight: 600; }
+  .pi-reason { margin: 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+  .push-item > .btn[data-action="push-diff"] { align-self: flex-start; }
+  .push-item > .btn[aria-expanded="true"] > svg { transform: rotate(90deg); }
 
   /* The last group of the Stacks list (ADR-0036): projects skipper does not manage; read-only. */
   .orphans { display: none; }
@@ -2185,7 +2200,10 @@
   .now-name { font-weight: 600; }
   .now-sentence { color: var(--text-secondary); }
   .now-entry .held-chip { white-space: normal; }
-  .now-hosts {
+  .now-push { width: 100%; font: inherit; color: var(--text-primary); text-align: left; cursor: pointer; }
+  .now-push:hover { border-color: var(--border-lit); }
+  .now-push > .pe-top { align-self: stretch; }
+  .now-hosts, .now-push {
     display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4);
     padding: var(--sp-5); background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--r-sheet);
   }

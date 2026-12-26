@@ -851,6 +851,20 @@ deploy rows by status with the same chips, `UI_SPEC.md`, "Answer filter"), one c
 hidden unless it is `All` or the active one. A screen reader hears the count as
 "`<label>`, `<n>` entries".
 
+**Push page**: the eyebrow "Is it live?" and one sentence per answer.
+
+| Answer | Sentence |
+|---|---|
+| Live | "Yes. It is live and healthy." when the health of every touched stack is known and healthy, else "Yes. It is live." |
+| Not live | "No." |
+| Not live yet | "Not yet." |
+| Deploying | "Not yet. The deploy is running." |
+| Deployed, not healthy | "It was deployed, but it is not healthy." |
+| Nothing to deploy | "Nothing to deploy." |
+
+Each stack on the page has its own word: `live`, `not live`, `waiting` or
+`nothing to deploy`. The page itself: `UI_SPEC.md`, "Push page".
+
 **Entry**: one button, at least 56 px high, so its height stays when the answer
 changes.
 

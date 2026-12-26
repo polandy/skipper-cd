@@ -4253,7 +4253,9 @@ describe('push page', () => {
         }),
         item({ stack: '_nixos', link: false, files: 0 }),
       ],
-      commits: [{ sha: 'abc1234def', subject: 'bump', author: 'ann', date: '2026-12-01T10:00:00Z' }],
+      commits: [
+        { sha: 'abc1234def', subject: 'bump', author: 'ann', date: '2026-12-01T10:00:00Z' },
+      ],
     });
     assert.match(out, /autosync paused for this stack/);
     assert.equal(out.match(/What changed/g).length, 1);

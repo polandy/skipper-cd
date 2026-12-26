@@ -1927,13 +1927,15 @@ function deployPanelHTML(evt, o) {
   );
 }
 
-function deployOutputHTML(error, expanded) {
+// stack names the block on a page that shows several outputs.
+function deployOutputHTML(error, expanded, stack) {
   const n = String(error || '').split('\n').length;
   const long = n > DEPLOY_OUTPUT_LINES;
   const cls = long && !expanded ? 'dp-output clamped' : 'dp-output';
-  const id = DEPLOY_DETAIL_ID + '-output';
+  const own = stack ? ` data-stack="${escapeAttr(stack)}"` : '';
+  const id = stack ? `push-output-${encodeURIComponent(stack)}` : DEPLOY_DETAIL_ID + '-output';
   const toggle = long
-    ? `<button type="button" class="dp-more-btn" data-action="output-more" aria-expanded="${!!expanded}" aria-controls="${id}">${expanded ? 'Show less' : 'Show all ' + n + ' lines'}</button>`
+    ? `<button type="button" class="dp-more-btn" data-action="output-more"${own} aria-expanded="${!!expanded}" aria-controls="${id}">${expanded ? 'Show less' : 'Show all ' + n + ' lines'}</button>`
     : '';
   return `<pre class="${cls}" id="${id}" data-testid="deploy-output">${escapeHtml(error)}</pre>${toggle}`;
 }
@@ -2471,6 +2473,111 @@ function answerChipsHTML(counts, active) {
   return rosterChipsHTML(counts, active, PUSH_CHIPS, ['entry', 'entries']);
 }
 
+// One stack's block of the push page; see UI_SPEC "Push page".
+function pushItemHTML(item, repoBase) {
+  const stack = escapeAttr(item.stack);
+  const { word, tone } = pushItemWord(item.status);
+  const name = item.link
+    ? btnHTML(item.stack, {
+        variant: 'ghost',
+        attrs: ` data-action="push-stack" data-stack="${stack}"`,
+      })
+    : `<span class="pi-name">${escapeHtml(item.stack)}</span>`;
+  let html =
+    `<section class="ar-body push-item" data-testid="push-item" data-stack="${stack}">` +
+    `<div class="pi-head">${name}<span class="badge" data-tone="${tone}">${word}</span></div>`;
+  if (item.reason) html += `<p class="pi-reason">${escapeHtml(item.reason)}</p>`;
+  if (item.error) {
+    html += `<div>${deployOutputHTML(item.error, item.expanded, item.stack)}</div>`;
+  }
+  if (item.files) {
+    const n = item.files;
+    html += btnHTML(`What changed · ${n} file${n === 1 ? '' : 's'}`, {
+      variant: 'ghost',
+      icon: iconHTML('action-chevron'),
+      attrs: ` data-action="push-diff" data-stack="${stack}" aria-expanded="${item.open}"`,
+    });
+    if (item.open && item.diff) {
+      html += `<div class="ar-diff" data-testid="push-diff" data-state="${item.diff.state}">${historyDiffHTML(item.diff, repoBase)}</div>`;
+    }
+  }
+  return html + '</section>';
+}
+
+// m: answer, sentence, head, repoBase, host ('' with one host), slot, at, absolute.
+function pushSummaryHTML(m) {
+  const t = timeLabelPair(m.at, m.absolute);
+  const facts = [
+    m.head ? commitLinkHTML(m.head, { cls: 'm-sha', base: m.repoBase, title: m.head }) : '',
+    m.host ? hostTagHTML(m.host, m.slot) : '',
+    `<span${titleAttr(t.title)}>${escapeHtml(t.text)}</span>`,
+  ];
+  return (
+    '<div class="push-summary">' +
+    '<div class="eyebrow">Is it live?</div>' +
+    `<h2 class="now-headline" data-testid="push-answer" data-tone="${m.answer.tone}">${escapeHtml(m.sentence)}</h2>` +
+    `<p class="push-facts">${facts.filter(Boolean).join('<span class="m-sep">·</span>')}</p>` +
+    '</div>'
+  );
+}
+
+// The page in keyed blocks, so a redraw replaces only what changed. m.state: ok, loading or gone.
+function pushPageBlocks(m) {
+  const head = {
+    key: 'head',
+    html:
+      '<div class="dp-head" data-page="push">' +
+      headActionHTML('back', 'detail-back', '', BACK_ICON, 'Back', '', 'ghost') +
+      headActionHTML('close', 'detail-close', '', CLOSE_ICON, 'Close', '', 'ghost') +
+      '</div>',
+  };
+  if (m.state !== 'ok') {
+    const name = m.state === 'loading' ? 'pushLoading' : 'pushGone';
+    return [head, { key: m.state, html: emptyStateHTML(name) }];
+  }
+  const blocks = [head, { key: 'summary', html: pushSummaryHTML(m) }];
+  m.items.forEach(function (item) {
+    blocks.push({ key: 'item ' + item.stack, html: pushItemHTML(item, m.repoBase) });
+  });
+  if (m.commits.length) {
+    blocks.push({
+      key: 'commits',
+      html:
+        '<div class="ar-body">' +
+        `<div class="eyebrow">Commits in this push <span class="dp-n">${m.commits.length}</span></div>` +
+        commitListHTML(m.commits, m.repoBase, true) +
+        '</div>',
+    });
+  }
+  return blocks;
+}
+
+function pushPageHTML(m) {
+  return (
+    '<div class="detail-panel" data-testid="push-page">' +
+    pushPageBlocks(m)
+      .map((b) => b.html)
+      .join('') +
+    '</div>'
+  );
+}
+
+// The Now page's latest push; card is nowModel's latestPush.
+function nowLatestPushHTML(card, absolute) {
+  if (!card) return '';
+  const rest = card.stacks.length - PUSH_STACK_NAMES;
+  const names = card.stacks.slice(0, PUSH_STACK_NAMES).join(', ') + (rest > 0 ? ` +${rest}` : '');
+  const t = timeLabelPair(card.at, absolute);
+  return (
+    `<button type="button" class="now-push" data-testid="now-latest-push" data-push="${escapeAttr(card.id)}">` +
+    '<span class="eyebrow">Latest push</span>' +
+    `<span class="pe-top"><span class="badge" data-tone="${card.tone}">${card.answerLabel}</span>` +
+    `<span class="pe-time"${titleAttr(t.title)}>${escapeHtml(t.text)}</span></span>` +
+    `<span class="pe-names">${escapeHtml(names)}</span>` +
+    '</button>'
+  );
+}
+
 // Dual-use export: skipped in the browser, used by `node --test`.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -2518,6 +2625,9 @@ if (typeof module !== 'undefined' && module.exports) {
     rosterVersionCellHTML,
     rosterChipsHTML,
     pushEntryHTML,
+    pushPageBlocks,
+    pushPageHTML,
+    nowLatestPushHTML,
     answerChipsHTML,
     rosterStatusHTML,
     rosterStateCellHTML,

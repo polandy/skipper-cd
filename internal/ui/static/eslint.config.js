@@ -11,6 +11,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        nowLatestPushHTML: 'readonly',
         ...globals.browser,
         App: 'readonly',
         PSEUDO_STACKS: 'readonly',
@@ -142,6 +143,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        parsePushDeepLink: 'readonly',
         ...globals.browser,
         App: 'readonly',
         detailMatchesRow: 'readonly',
@@ -195,6 +197,8 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        parsePushDeepLink: 'readonly',
+        pushDeepLink: 'readonly',
         ROSTER_CHIPS: 'readonly',
         PHONE_QUERY: 'readonly',
         RETRY_LABEL: 'readonly',
@@ -274,6 +278,13 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        pushSentence: 'readonly',
+        pushHasDiff: 'readonly',
+        pushCommits: 'readonly',
+        pushDecided: 'readonly',
+        pushPageBlocks: 'readonly',
+        WAITING_STATUSES: 'readonly',
+        AUDIT_BAD_STATUSES: 'readonly',
         PUSH_CHIPS: 'readonly',
         ACTIVITY_MODE: 'readonly',
         PUSH_KIND: 'readonly',
@@ -446,6 +457,7 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: {
+        pushItemWord: 'readonly',
         deployBadgeHealth: 'readonly',
         updateAdvice: 'readonly',
         needsView: 'readonly',

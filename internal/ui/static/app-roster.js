@@ -1153,6 +1153,7 @@ App.roster = (function () {
   // Deep link: docs/dev/ui-redesign-plan.md Q5
   let pendingLink = null;
 
+  // The one writer of the hash: the open stack on Stacks, the open push on Activity.
   function syncDeepLink() {
     if (pendingLink) return; // the hash still names what is about to open
     const row = detail.openRow(VIEW);
@@ -1167,6 +1168,9 @@ App.roster = (function () {
       const link = { host: host, stack: row.dataset.stack, tab: pinned ? tab : '' };
       if (shown && shown.stack === row.dataset.stack && shown.host === host) link.diff = true;
       hash = stackDeepLink(link);
+    } else if (App.chrome.activeView() === DETAIL_VIEW.deploys) {
+      const push = App.deploys.openPushId();
+      if (push) hash = pushDeepLink(push);
     }
     if (hash === location.hash) return;
     history.replaceState(history.state, '', hash || location.pathname + location.search);
@@ -1175,6 +1179,8 @@ App.roster = (function () {
   function followDeepLink() {
     const link = parseStackDeepLink(location.hash);
     if (link) openStack(Object.assign(link, { linked: true }));
+    const push = parsePushDeepLink(location.hash);
+    if (push !== null) App.deploys.showPush(push, true);
   }
 
   // link: {host, stack, tab, linked}, host '' for this host; linked when the URL itself named it.
@@ -1513,7 +1519,7 @@ App.roster = (function () {
     orphansEl.querySelector('.roster-group-head').addEventListener('click', toggleOrphans);
 
     detail.onChange(function (view) {
-      if (view !== VIEW) return;
+      if (view !== VIEW) return syncDeepLink();
       pendingLink = null; // a selection of the viewer's own wins over a waiting link
       // A row kept for its open detail goes now; its focus moves to the chip.
       const focused = rosterList.contains(document.activeElement) ? document.activeElement : null;

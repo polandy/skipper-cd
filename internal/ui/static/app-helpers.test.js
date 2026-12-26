@@ -5255,14 +5255,14 @@ describe('pushAnswer', () => {
     assert.deepEqual(got, { web: 5, app: 4 });
   });
 
-  test('pushEventFromRecord renames the commit and drops the file count', () => {
+  test('pushEventFromRecord renames the commit and keeps the file count', () => {
     const rec = { id: 1, stack: 'web', commit_sha: 'c1', changed_files: 3 };
     assert.deepEqual(h.pushEventFromRecord(rec), {
       id: 1,
       stack: 'web',
       commit_sha: 'c1',
       commit: 'c1',
-      changed_files: [],
+      changed_files: 3,
     });
     assert.equal(h.pushEventFromRecord({ id: 2 }).commit, '');
     assert.equal(rec.changed_files, 3);

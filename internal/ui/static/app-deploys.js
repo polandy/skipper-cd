@@ -31,6 +31,8 @@ App.deploys = (function () {
 
   // Deploy list starts as a skeleton (T4.17); flips once rows arrive or a snapshot confirms none.
   let initialStateSettled = false;
+  // The replay has ended; rows alone settle the list before that.
+  let replayed = false;
 
   let mode = activityMode(store.get('activityMode'));
   // id -> deploy event, what this host's pushes are built from.
@@ -49,11 +51,13 @@ App.deploys = (function () {
 
   // Runs once on the first applied snapshot. A failed snapshot does not settle, so an outage never masquerades as "no deployments".
   function settleInitialState() {
+    replayed = true;
+    schedulePushes();
     if (initialStateSettled) return;
     initialStateSettled = true;
     loadingState.style.display = 'none';
     App.stream.clearOfflineNotice();
-    if (!hasRows) emptyState.style.display = '';
+    if (!hasRows && !openPushId()) emptyState.style.display = '';
   }
 
   function pendingReason(stack) {
@@ -571,9 +575,13 @@ App.deploys = (function () {
   const modeSelect = document.getElementById('activity-mode');
   const pushNodeHTML = new WeakMap();
   let shownPushes = new Map(); // data-push -> entry
+  const pushView = document.getElementById('push-view');
+  const deploySide = document.getElementById('deploy-side');
+  const PUSH_DIFF_ERROR = 'Could not load what changed.';
+  let redrawPushPage = null;
 
   // The events of every host in view; a peer's queue is not known here.
-  function pushFeeds() {
+  function pushFeeds(everyHost) {
     const own = {
       host: S.selfHost,
       events: Array.from(pushStore.values()),
@@ -582,17 +590,20 @@ App.deploys = (function () {
     const peers = (S.peersSnap && S.peersSnap.peers) || [];
     if (!peers.length) return [own];
     const selected = App.hosts.selectedHosts();
-    const inView = peers.filter((p) => selected.some((h) => !h.self && h.name === p.name));
+    const inView = everyHost
+      ? peers
+      : peers.filter((p) => selected.some((h) => !h.self && h.name === p.name));
     const feeds = inView.map((p) => ({
       host: p.name,
       events: (p.deploys || []).map((rec, i) => pushEventFromRecord(rec, -1 - i)),
       waiting: null,
     }));
-    return selected.some((h) => h.self) ? [own].concat(feeds) : feeds;
+    return everyHost || selected.some((h) => h.self) ? [own].concat(feeds) : feeds;
   }
 
-  function answeredPushes() {
-    const all = pushFeeds().flatMap(function (feed) {
+  // everyHost ignores the Hosts selection: the page and Now show any push.
+  function answeredPushes(everyHost) {
+    const all = pushFeeds(everyHost).flatMap(function (feed) {
       const health = healthMapFor(feed.host);
       const newest = newestDeploys(feed.events);
       return pushesFrom(feed.events, feed.host, feed.waiting).map((entry) => ({
@@ -615,6 +626,7 @@ App.deploys = (function () {
 
   function renderPushes() {
     if (mode !== ACTIVITY_MODE.pushes || App.chrome.activeView() !== 'deploys') return;
+    if (redrawPushPage) redrawPushPage();
     const all = answeredPushes();
     const q = filterQuery();
     const shown = all.filter(
@@ -631,6 +643,7 @@ App.deploys = (function () {
       shown.length || !hasRows ? '' : emptyStateHTML(filtered ? 'deploysNoMatch' : 'pushesNone');
     if (pushEmpty.innerHTML !== empty) pushEmpty.innerHTML = empty;
     patchPushList(shown);
+    markOpenPush();
   }
 
   function pushParts(shown) {
@@ -658,26 +671,16 @@ App.deploys = (function () {
       }
       parts.push({
         key: p.entry.id,
-        kind: p.entry.kind,
         html: pushEntryHTML(p.entry, p.answer, opts),
       });
     });
     return parts;
   }
 
-  // A push that changed nothing has no rows to lead to, so it is no button.
   function pushNode(part) {
     const template = document.createElement('template');
     template.innerHTML = part.html;
-    let node = template.content.firstElementChild;
-    if (part.kind === PUSH_KIND.nothing) {
-      const plain = document.createElement('div');
-      Array.from(node.attributes).forEach(function (a) {
-        if (a.name !== 'type') plain.setAttribute(a.name, a.value);
-      });
-      plain.append(...node.childNodes);
-      node = plain;
-    }
+    const node = template.content.firstElementChild;
     node.dataset.key = part.key;
     pushNodeHTML.set(node, part.html);
     return node;
@@ -722,7 +725,8 @@ App.deploys = (function () {
   }
 
   function setMode(next) {
-    if (next === ACTIVITY_MODE.pushes) detail.dismiss(VIEW); // its row is about to be hidden
+    // What the open detail hangs on is about to be hidden.
+    if (next !== mode && detail.openRow(VIEW)) detail.dismiss(VIEW);
     showMode(next);
     store.set('activityMode', mode);
     const counts =
@@ -740,32 +744,34 @@ App.deploys = (function () {
     setMode(ACTIVITY_MODE.deploys);
   }
 
-  function rowOfEvent(id, host) {
-    const scope =
-      host === S.selfHost ? ':not(.peer-row)' : `.peer-row[data-host="${CSS.escape(host)}"]`;
-    return tbody.querySelector(`.event-row${scope}[data-event-id="${id}"]`);
+  function openPushId() {
+    const row = detail.openRow(VIEW);
+    return (row && row.dataset.push) || '';
   }
 
-  function showRowOfPush(entry) {
-    showSingleDeploys();
-    refoldDeploys();
-    const row = rowOfEvent(entry.items[0].id, entry.host);
-    if (!row) return;
-    if (row.classList.contains('fold-hidden')) {
-      let line = row;
-      while (!line.classList.contains('fold-row')) line = line.previousElementSibling;
-      expandedFolds.add(line.dataset.foldKey);
-      refoldDeploys();
-    }
-    row.querySelector('.row-toggle').focus({ preventScroll: true });
-    App.chrome.flashRow(row);
+  // The page hangs on its own anchor: a list entry is replaced or filtered away while it is open.
+  function openPushPage(id, linked) {
+    if (openPushId() === id) return;
+    const anchor = document.createElement('div');
+    anchor.dataset.push = id;
+    pushView.append(anchor);
+    detail.show(VIEW, anchor, DETAIL_TAB.push, {}, linked);
+  }
+
+  // Where the Now card and a deep link land.
+  function showPush(id, linked) {
+    App.chrome.switchView(VIEW);
+    if (openPushId() !== id) detail.close(VIEW);
+    if (mode !== ACTIVITY_MODE.pushes) setMode(ACTIVITY_MODE.pushes);
+    openPushPage(id, linked);
   }
 
   function openPush(entry) {
     const stack = entry.items[0].stack;
     const own = entry.host === S.selfHost;
-    if (entry.kind === PUSH_KIND.push) {
-      showRowOfPush(entry);
+    if (entry.kind === PUSH_KIND.push || entry.kind === PUSH_KIND.nothing) {
+      if (openPushId() === entry.id) detail.dismiss(VIEW);
+      else openPushPage(entry.id);
     } else if (entry.kind === PUSH_KIND.heal) {
       App.roster.openStack({ stack: stack, host: own ? '' : entry.host, tab: '' });
     } else if (own && S.orphansSnap.some((o) => o.project === stack)) {
@@ -774,6 +780,185 @@ App.deploys = (function () {
       App.chrome.switchView('stacks');
     }
   }
+
+  function markOpenPush() {
+    const id = openPushId();
+    Array.from(pushList.querySelectorAll('[data-push]'), function (node) {
+      if (node.dataset.push === id) node.setAttribute('aria-current', 'true');
+      else node.removeAttribute('aria-current');
+    });
+  }
+
+  // With no deploy row the table is hidden, and the page sits in it.
+  function showTableForPage(open) {
+    if (hasRows) return;
+    table.style.display = open ? '' : 'none';
+    emptyState.style.display = open || !initialStateSettled ? 'none' : '';
+  }
+
+  function pushPageModel(id, view) {
+    const found = answeredPushes(true).find(
+      (p) =>
+        p.entry.id === id &&
+        (p.entry.kind === PUSH_KIND.push || p.entry.kind === PUSH_KIND.nothing),
+    );
+    if (!found) {
+      return { state: pushDecided(id, replayed, !!S.peersSnap) ? 'gone' : 'loading' };
+    }
+    const entry = found.entry;
+    const own = entry.host === S.selfHost;
+    const peers = (S.peersSnap && S.peersSnap.peers) || [];
+    const failed = entry.items.find((i) => AUDIT_BAD_STATUSES.includes(i.status) && pushHasDiff(i));
+    if (!view.autoOpened && replayed && failed) {
+      view.autoOpened = true;
+      view.open.add(failed.stack);
+    }
+    return {
+      state: 'ok',
+      entry: entry,
+      answer: found.answer,
+      sentence: pushSentence(found.answer.key, entry, healthMapFor(entry.host)),
+      head: entry.head,
+      repoBase: own ? S.repoWebURL : repoWebURLFor(entry.host),
+      host: peers.length ? entry.host : '',
+      slot: assignHostColors(buildHostList(S.peersSnap, S.selfHost).map((h) => h.name))[entry.host],
+      at: entry.at,
+      absolute: S.absoluteTime,
+      items: entry.items.map(function (item) {
+        const queued = own && S.queueByStack[item.stack];
+        const open = view.open.has(item.stack) && pushHasDiff(item);
+        return {
+          stack: item.stack,
+          status: item.status,
+          link: !isPseudoStack(item.stack),
+          reason:
+            WAITING_STATUSES.includes(item.status) && queued && queued.reason
+              ? deployRowCause(item.status, item.error, queued.reason)
+              : '',
+          error: AUDIT_BAD_STATUSES.includes(item.status) ? item.error || '' : '',
+          expanded: view.expanded.has(item.stack),
+          files: pushHasDiff(item) ? changedFileCount(item) : 0,
+          open: open,
+          diff: open ? view.diffs[item.id] || { state: 'loading' } : undefined,
+        };
+      }),
+      commits: pushCommits(entry.items.map((i) => view.diffs[i.id] && view.diffs[i.id].commits)),
+    };
+  }
+
+  // Replaces only the blocks that changed, so an opened diff and the focus stay.
+  function paintPushPage(panel, blocks) {
+    const active = panel.contains(document.activeElement) ? document.activeElement : null;
+    const old = new Map(Array.from(panel.children, (n) => [n.dataset.key, n]));
+    const nodes = blocks.map(function (block) {
+      const node = old.get(block.key);
+      if (node && pushNodeHTML.get(node) === block.html) return node;
+      const template = document.createElement('template');
+      template.innerHTML = block.html;
+      const made = template.content.firstElementChild;
+      made.dataset.key = block.key;
+      pushNodeHTML.set(made, block.html);
+      return made;
+    });
+    old.forEach(function (node) {
+      if (!nodes.includes(node)) node.remove();
+    });
+    nodes.forEach(function (node, i) {
+      if (panel.children[i] !== node) panel.insertBefore(node, panel.children[i] || null);
+    });
+    if (!active || panel.contains(active)) return;
+    const { action, stack } = active.dataset;
+    const again =
+      action &&
+      panel.querySelector(
+        `[data-action="${action}"]` + (stack ? `[data-stack="${CSS.escape(stack)}"]` : ''),
+      );
+    (again || panel).focus({ preventScroll: true });
+  }
+
+  detail.registerPane(DETAIL_TAB.push, {
+    openClass: 'push-open',
+    toggleOf: function (row) {
+      return pushList.querySelector(`button[data-push="${CSS.escape(row.dataset.push)}"]`);
+    },
+    onClose: function (row) {
+      row.remove();
+      redrawPushPage = null;
+      deploySide.setAttribute('aria-label', 'Deploy detail');
+      showTableForPage(false);
+    },
+    build: function (row, slot) {
+      const id = row.dataset.push;
+      const view = { open: new Set(), expanded: new Set(), diffs: {}, autoOpened: false };
+      let model = null;
+      const panel = document.createElement('div');
+      panel.className = 'detail-panel';
+      panel.dataset.testid = 'push-page';
+      panel.dataset.kind = 'push';
+      panel.tabIndex = -1;
+
+      const render = function () {
+        model = pushPageModel(id, view);
+        paintPushPage(panel, pushPageBlocks(model));
+        if (model.state !== 'ok') return;
+        model.entry.items.forEach(function (item) {
+          if (!view.open.has(item.stack) || !pushHasDiff(item)) return;
+          const state = view.diffs[item.id];
+          if (!state) load(item);
+          else if (state.state === 'error') offerRetry(item);
+        });
+      };
+
+      const load = function (item) {
+        const host = model.entry.host === S.selfHost ? '' : model.entry.host;
+        view.diffs[item.id] = { state: 'loading' };
+        fetchDeployDiff(host, item.id, function (diffs, commits, err) {
+          if (!slot.live()) return; // closed or replaced while loading
+          if (err) {
+            view.diffs[item.id] = { state: 'error' };
+            App.chrome.announceOutcome(PUSH_DIFF_ERROR);
+          } else {
+            view.diffs[item.id] = diffs
+              ? { state: 'ok', diffs: diffs, commits: commits }
+              : { state: 'gone' };
+          }
+          render();
+        });
+      };
+
+      const offerRetry = function (item) {
+        const own = `[data-stack="${CSS.escape(item.stack)}"]`;
+        const slotEl = panel.querySelector(`.push-item${own} .ar-diff`);
+        if (slotEl.firstChild) return;
+        const retry = function () {
+          panel.querySelector(`[data-action="push-diff"]${own}`).focus({ preventScroll: true });
+          delete view.diffs[item.id];
+          render();
+        };
+        slotEl.append(createLoadError(PUSH_DIFF_ERROR, retry, { label: 'Try again', quiet: true }));
+      };
+
+      panel.addEventListener('click', function (e) {
+        const act = e.target.closest('[data-action]');
+        if (!act) return;
+        const stack = act.dataset.stack;
+        const flip = function (set) {
+          if (!set.delete(stack)) set.add(stack);
+          render();
+        };
+        if (act.dataset.action === 'push-diff') flip(view.open);
+        else if (act.dataset.action === 'output-more') flip(view.expanded);
+        else if (act.dataset.action === 'push-stack') showInStacks(stack, model.entry.host, null);
+      });
+
+      redrawPushPage = render;
+      deploySide.setAttribute('aria-label', 'Push detail');
+      showTableForPage(true);
+      slot.onRefresh(render);
+      render();
+      slot.set(panel);
+    },
+  });
 
   // The rendered deploys of this host and its peers, as Find reads them.
   function loadedDeploys() {
@@ -850,6 +1035,11 @@ App.deploys = (function () {
     document.getElementById('more-btn').addEventListener('click', renderTimeExample);
 
     showMode(mode);
+    // Beside the push list, as beside the rows.
+    tbody.closest('.detail-layout').prepend(pushView);
+    detail.onChange(function (view) {
+      if (view === VIEW) markOpenPush();
+    });
     modeSelect.addEventListener('change', function () {
       setMode(activityMode(modeSelect.value));
     });
@@ -1138,6 +1328,9 @@ App.deploys = (function () {
     showCommit,
     showSingleDeploys,
     schedulePushes,
+    showPush,
+    openPushId,
+    latestPushes: () => answeredPushes(true),
     init,
   };
 })();
