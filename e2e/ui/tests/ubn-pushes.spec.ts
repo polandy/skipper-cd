@@ -127,6 +127,22 @@ test.describe('two stacks', () => {
     await expect(page.locator('#deploy-filter-count')).toHaveText('1/2');
   });
 
+  test('UBN20: a Find deploy result shows its row in Single deploys', async ({ page, skipper }) => {
+    await openActivity(page, skipper);
+    await push(skipper, 'web');
+    await expect(entries(page)).toHaveCount(2);
+    await expect(answer(page)).toHaveText('Live');
+    const sha = skipper.originHead().slice(0, 7);
+
+    await page.getByTestId('stack-search-btn').click();
+    await page.getByTestId('find-input').fill(sha);
+    await page.getByTestId('find-dialog').locator('button[data-find="deploy"]').click();
+
+    await expect(mode(page)).toHaveValue('deploys');
+    await expect(search(page)).toHaveValue(sha);
+    await expect(row(page, 'web')).toBeVisible();
+  });
+
   test('UBN13: a push that changes no stack is not a button', async ({ page, skipper }) => {
     await openActivity(page, skipper);
 

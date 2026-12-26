@@ -3044,6 +3044,7 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
 - **UBN17 — Self-heal.** A heal's entry opens that stack.
 - **UBN18 — Two hosts.** A peer's push is listed with its host tag, leaves with the host selection (as this host's does) and leads to its row.
 - **UBN19 — Focus leaves with its entry.** A focused entry that drops out of the chosen chip hands the focus to the chip.
+- **UBN20 — Find.** A deploy picked in Find while Activity is on `Pushes` shows its row in `Single deploys`, the commit in the search.
 
 ### 4.57 UI — Maske BD: day separators and the fold of routine deploys
 
@@ -4030,6 +4031,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBN17** | a tap on a heal opens that stack | `ubn-pushes.spec.ts` |
 | **UBN18** | a peer’s push is listed, filtered and tapped | `ubn-pushes.spec.ts` |
 | **UBN19** | a focused entry leaving the chip hands it the focus | `ubn-pushes.spec.ts` |
+| **UBN20** | a Find deploy result shows its row | `ubn-pushes.spec.ts` |
 
 ### 6.3 Known gaps
 
