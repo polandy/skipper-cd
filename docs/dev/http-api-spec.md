@@ -263,6 +263,9 @@ The record of one available update, or 404
 exist: [update-notes-spec.md](update-notes-spec.md#api). Not served with the
 update check off.
 
+Ticking a step (`POST /api/update-notes/{stack}/{service}/steps/{id}`) is
+outside this contract: [update-notes-spec.md](update-notes-spec.md#ticking-a-step).
+
 ### `GET /api/v1/audit`
 
 Durable deploy audit records (append-only NDJSON, ADR-0033)

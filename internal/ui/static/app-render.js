@@ -2320,6 +2320,12 @@ function needsRecordView(record, hasModel) {
   );
 }
 
+const NEEDS_REMEMBERED = [
+  'Ticks are stored on this skipper, not in your browser. They change nothing else: no deploy waits for them.',
+  'When a newer version appears, ticked steps stay ticked and new ones are added.',
+  'When the update is live, the list goes away with it.',
+];
+
 function needsWordHTML(view) {
   if (!view) return '';
   const icon = iconHTML(NEEDS_ICONS[view.state], 'badge-ico');
@@ -2448,6 +2454,10 @@ function needsStepsHTML(record, opts) {
     needsFoldHTML(
       'Left out',
       (record.dropped || []).map((d) => `<li>${escapeHtml(d.text + ' · ' + d.reason)}</li>`),
+    ) +
+    needsFoldHTML(
+      'What is remembered',
+      NEEDS_REMEMBERED.map((text) => `<li>${escapeHtml(text)}</li>`),
     )
   );
 }
