@@ -506,16 +506,41 @@ test('UBO19: the line is only there for the update its record describes', async 
   await expect(svcLine(page)).toContainText('→ 16.6');
 });
 
-test("UBO20: a peer's stack page shows its line and leads to its steps", async ({ page, skipper }) => {
+async function openPeerStackPage(page: Page, baseURL: string, peers: unknown): Promise<void> {
   await stubNotes(page, null);
-  await openUpdates(page, skipper.baseURL);
-  await page.evaluate((d) => (window as unknown as { __setPeers: (d: unknown) => void }).__setPeers(d), PEERS);
+  await openUpdates(page, baseURL);
+  await page.evaluate((d) => (window as unknown as { __setPeers: (d: unknown) => void }).__setPeers(d), peers);
   await lineOf(page, 'web').click();
   await entry(page, 'web').getByRole('button', { name: 'Open stack' }).click();
   await page.getByRole('tab', { name: /^Containers/ }).click();
+}
+
+const bottom = (target: Locator) => target.evaluate((el) => el.getBoundingClientRect().bottom);
+
+test("UBO20: a peer's stack page shows its line and leads to its steps", async ({ page, skipper }) => {
+  await openPeerStackPage(page, skipper.baseURL, PEERS);
   // The peer reports no containers, so the line names its service itself.
   await expect(svcLine(page).locator('.hp-name')).toHaveText('app');
   await expect(svcLine(page).locator('[data-needs]')).toHaveText('unclear');
+  for (const size of PHONE_AND_TABLET) {
+    await page.setViewportSize(size);
+    const nameEnd = await bottom(svcLine(page).locator('.hp-name'));
+    for (const below of [svcLine(page).locator('[data-needs]'), lineButton(page)]) {
+      expect(await top(below), `${size.width}x${size.height}`).toBeGreaterThanOrEqual(nameEnd);
+    }
+    expect(await stackOverflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+  }
   await lineButton(page).click();
   await expect(dialog(page).getByRole('link', { name: 'Open host-b' })).toBeVisible();
+});
+
+test('UBO21: a differing service without a container is named once', async ({ page, skipper }) => {
+  const peers = structuredClone(PEERS);
+  Object.assign(peers.peers[0].state.stacks.roster[0], {
+    deviation: { items: [{ service: 'app', kind: 'missing', deployed: 'app:1.0.0' }] },
+  });
+  await openPeerStackPage(page, skipper.baseURL, peers);
+  await expect(panel(page).getByTestId('svc-missing')).toContainText('app');
+  await expect(svcLine(page).locator('[data-needs]')).toHaveText('unclear');
+  await expect(panel(page).locator('.hp-name')).toHaveText(['app']);
 });
