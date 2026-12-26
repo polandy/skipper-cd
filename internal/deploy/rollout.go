@@ -45,7 +45,10 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	}
 	if reason := run.undeclaredServices(cf); reason != "" {
 		slog.Warn("rollout: skipper does not know every service of the stack, deploying it in place instead of rolling", "stack", run.stack.Name, "reason", reason)
-		return d.upInPlace(ctx, run, cf, state)
+		if err := d.upInPlace(ctx, run, cf, state); err != nil {
+			return err
+		}
+		return d.awaitRolledInPlace(ctx, run, cf, state)
 	}
 
 	rolled := make(map[string]bool, len(rc.Services))
@@ -95,6 +98,21 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 		return stillStartingError(run, fmt.Errorf("rollout %q: %w; the canary keeps running beside the old version%s", service, err, switchedNote(switched)), rolloutShortfall(run.stack, cf))
 	}
 	return fail(switched, fmt.Sprintf("rollout %q", service), err)
+}
+
+// awaitRolledInPlace waits for the rollout services after an in-place up, also in a stack without a gate; a decided failure rolls back.
+func (d *Deployer) awaitRolledInPlace(ctx context.Context, run stackRun, cf *composeFile, state *persistedState) error {
+	for _, service := range run.stack.Rollout.Services {
+		_, err := d.waitNewHealthy(ctx, run, service, nil, "container", d.rolloutTimeout(run.stack, cf))
+		if errors.Is(err, errStillStarting) {
+			state.dropBaseline(run.stack.Name) // the new version is left running
+			return stillStartingError(run, err, rolloutShortfall(run.stack, cf))
+		}
+		if err != nil {
+			return d.rollBackFailedDeploy(ctx, run, cf, state, "health check", err)
+		}
+	}
+	return nil
 }
 
 // undeclaredServices says why the stack may have services its compose file does not name, "" when it names them all.
@@ -231,8 +249,13 @@ func splitStopped(cs []containerLine) (live, stopped []containerLine) {
 	return live, stopped
 }
 
-// waitCanaryHealthy polls until a container not in oldIDs is healthy, returning the canary IDs it saw for cleanup (ADR-0072).
+// waitCanaryHealthy waits for the containers beside oldIDs, returning the canary IDs it saw for cleanup (ADR-0072).
 func (d *Deployer) waitCanaryHealthy(ctx context.Context, run stackRun, service string, oldIDs map[string]bool, timeout time.Duration) ([]string, error) {
+	return d.waitNewHealthy(ctx, run, service, oldIDs, "canary", timeout)
+}
+
+// waitNewHealthy polls until the service has containers not in oldIDs and all of them are healthy, returning their IDs; noun names them in errors.
+func (d *Deployer) waitNewHealthy(ctx context.Context, run stackRun, service string, oldIDs map[string]bool, noun string, timeout time.Duration) ([]string, error) {
 	deadline := d.now().Add(timeout)
 	interval := d.rolloutPollInterval
 	if interval <= 0 {
@@ -241,7 +264,7 @@ func (d *Deployer) waitCanaryHealthy(ctx context.Context, run stackRun, service 
 
 	// lastErr says why the wait ran out; a docker read error keeps the last verdict on starting.
 	var newIDs []string
-	lastErr := errors.New("no canary container appeared")
+	lastErr := fmt.Errorf("no %s appeared", noun)
 	starting := false
 	for {
 		current, err := d.serviceContainers(ctx, run, service)
@@ -249,12 +272,12 @@ func (d *Deployer) waitCanaryHealthy(ctx context.Context, run stackRun, service 
 			lastErr = err
 		} else {
 			newIDs = newContainerIDs(current, oldIDs)
-			if anyHealthy(current, oldIDs) {
+			if allHealthy(canaries(current, oldIDs)) {
 				return newIDs, nil
 			}
 			waiting, failure := readinessOf(canaries(current, oldIDs))
 			if failure != nil {
-				return newIDs, fmt.Errorf("canary for %q failed: %w", service, failure)
+				return newIDs, fmt.Errorf("%s for %q failed: %w", noun, service, failure)
 			}
 			starting = waiting != ""
 			if starting {
@@ -263,13 +286,13 @@ func (d *Deployer) waitCanaryHealthy(ctx context.Context, run stackRun, service 
 		}
 		if !d.now().Before(deadline) {
 			if starting {
-				return newIDs, fmt.Errorf("canary for %q %w after %s (%w)", service, errStillStarting, timeout, lastErr)
+				return newIDs, fmt.Errorf("%s for %q %w after %s (%w)", noun, service, errStillStarting, timeout, lastErr)
 			}
-			return newIDs, fmt.Errorf("canary for %q did not become healthy within %s: %w", service, timeout, lastErr)
+			return newIDs, fmt.Errorf("%s for %q did not become healthy within %s: %w", noun, service, timeout, lastErr)
 		}
 		select {
 		case <-ctx.Done():
-			return newIDs, fmt.Errorf("canary for %q: %w", service, ctx.Err())
+			return newIDs, fmt.Errorf("%s for %q: %w", noun, service, ctx.Err())
 		case <-time.After(interval):
 		}
 	}
@@ -376,14 +399,9 @@ func newContainerIDs(cs []containerLine, oldIDs map[string]bool) []string {
 	return ids
 }
 
-// anyHealthy reports whether any container not in oldIDs is Health "healthy".
-func anyHealthy(cs []containerLine, oldIDs map[string]bool) bool {
-	for _, c := range cs {
-		if !oldIDs[c.ID] && strings.EqualFold(c.Health, "healthy") {
-			return true
-		}
-	}
-	return false
+// allHealthy reports whether there is a container and every one is healthy.
+func allHealthy(cs []containerLine) bool {
+	return len(cs) > 0 && !slices.ContainsFunc(cs, func(c containerLine) bool { return !strings.EqualFold(c.Health, containerHealthy) })
 }
 
 // keysOf returns the keys of a set in no particular order.

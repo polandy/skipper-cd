@@ -75,7 +75,7 @@ Rollout replaces exactly one step of the per-stack sequence — the `up` block i
 pre_deploy hooks                     ── unchanged; runs while the OLD version is still up (backup point)
   → pull (if images changed) → build (if Dockerfiles)
   → APPLY:                              ── rollout replaces the plain `up` here
-      include: or an override adding services? → up -d --remove-orphans, no rollout
+      include: or an override adding services? → up -d --remove-orphans, wait for the rolled services, no rollout
       up -d --remove-orphans <non-rolled services>   (in-place, as today)
       for each rolled service (sequentially):
         rollOne(service)
@@ -94,11 +94,23 @@ left to serve beside a canary. The whole stack is recreated in place with
 services of the stack's `docker-compose.yml` only. If that file uses `include:`,
 or an override file compose loads by itself adds a service, uses `include:` or
 cannot be read, the deploy logs a warning and runs `up -d --remove-orphans` for
-the whole stack instead of rolling, then the usual gates. A relative `include:`
-cannot be restored, so a failed deploy of such a stack leaves the new containers
-running. With a
-`project_directory` compose loads no override, so none is looked at. The
-eligibility rules below are checked first and still fail the deploy.
+the whole stack instead of rolling. With a `project_directory` compose loads no
+override, so none is looked at. The eligibility rules below are checked first and
+still fail the deploy.
+
+After that `up` skipper waits for each rolled service on its own `healthcheck:`,
+one after another, for the canary's timeout each (`rollout.health_timeout_seconds`
+or its default), also when the stack has no gate (`deploy_health_check: false`, or
+`on_demand_containers` without an explicit one). Every container of the service
+must be `healthy`:
+
+- An unhealthy or crashed container, or none that becomes healthy: rolled back
+  from Git and held, like any failed deploy.
+- Still starting at the timeout: `failed` and held, not rolled back.
+
+The stack's gate, if it has one, the HTTP probe and the `post_deploy` hooks
+follow. A relative `include:` cannot be restored, so a failed deploy of such a
+stack leaves the new containers running.
 
 `pre_deploy` still runs first, before any container is touched — the old
 container is still up, so a backup captures the running old version exactly as
@@ -281,7 +293,9 @@ Table tests with the recording Runner + a fake `Output` returning canned
   `up -d --remove-orphans <names>` first; the rolled service cuts over after;
   `--no-deps` prevents re-touching the DB.
 - **Unknown services**: with `include:` or an override that adds a service, the
-  only `up` is the whole-stack one, and a failed one records no hashes.
+  only `up` is the whole-stack one, and a failed one records no hashes. With the
+  stack gate off or `on_demand_containers`, an unhealthy rolled service is rolled
+  back and held, and one still starting is held.
 - **Deleted service**: with only rolled services left, the deleted one is removed,
   and a canary failure brings it back.
 - **Cut off while draining**: a cancelled run still stops and removes the old

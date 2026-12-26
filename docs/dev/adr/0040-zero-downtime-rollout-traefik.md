@@ -99,7 +99,11 @@ Key decisions:
   file. With `include:`, or with an auto-loaded override file that adds a service,
   uses `include:` or cannot be read, a named `up` would miss services and still
   record the change as deployed. Such a deploy logs a warning and runs the plain
-  whole-stack `up -d --remove-orphans` with the usual gates and rollback; the
+  whole-stack `up -d --remove-orphans`. It then waits for each rolled service on its
+  own `healthcheck:` for `health_timeout_seconds`, as a canary would be, because the
+  stack may have no gate (`deploy_health_check: false`, `on_demand_containers`) and
+  the old container is already gone. The stack's own gate, if any, follows. A
+  failure is rolled back and held like that of any deploy; the
   eligibility rules are still checked first. The cost: a relative `include:` cannot
   be restored, so after a failed deploy of such a stack the new containers stay.
   Refusing the rollout instead was rejected: stack discovery would exclude stacks

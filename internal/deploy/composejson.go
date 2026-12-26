@@ -25,17 +25,20 @@ type containerLine struct {
 	Labels json.RawMessage `json:"Labels,omitempty"`
 }
 
-// oneOffLabel is "True" on a container created by `docker compose run`.
+// oneOffLabel is "True" on a container created by `docker compose run`, "False" on every other.
 const (
 	oneOffLabel = "com.docker.compose.oneoff"
 	oneOffTrue  = "True"
+	oneOffFalse = "False"
 )
 
 // isOneOff reports whether `docker compose run` created the container, so it is no replica of its service.
 func (c containerLine) isOneOff() bool {
 	var joined string
 	if json.Unmarshal(c.Labels, &joined) == nil {
-		return slices.Contains(strings.Split(joined, ","), oneOffLabel+"="+oneOffTrue)
+		pairs := strings.Split(joined, ",")
+		// Compose marks every replica "False", so a "True" inside another label's value does not count.
+		return slices.Contains(pairs, oneOffLabel+"="+oneOffTrue) && !slices.Contains(pairs, oneOffLabel+"="+oneOffFalse)
 	}
 	var labels map[string]string
 	return json.Unmarshal(c.Labels, &labels) == nil && labels[oneOffLabel] == oneOffTrue
