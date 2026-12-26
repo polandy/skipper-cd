@@ -393,5 +393,13 @@ App.autosync = (function () {
     renderAutosync();
   }
 
-  return { applyAutosyncSnapshot, renderAutosync, setDrawer, askResumeStack, toggleStack, queueArrived, init };
+  return {
+    applyAutosyncSnapshot,
+    renderAutosync,
+    setDrawer,
+    askResumeStack,
+    toggleStack,
+    queueArrived,
+    init,
+  };
 })();
