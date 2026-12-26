@@ -13,9 +13,6 @@ import (
 	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
-// rebuildResultName is the unit's completion record in state_dir.
-const rebuildResultName = "nixos-rebuild.result"
-
 // interruptedEnv is a restarted skipper that finds the marker and pre-saved hashes of an earlier rebuild.
 type interruptedEnv struct {
 	d        *Deployer
@@ -160,5 +157,90 @@ func TestRebuildNixOS_RemovesTheOldRecordBeforeTheMarker(t *testing.T) {
 
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("old record still there (err = %v)", err)
+	}
+}
+
+// A marker the unit state cannot settle stays for the next run.
+func TestRebuildNixOS_UnreadableUnitKeepsTheMarker(t *testing.T) {
+	env := newInterruptedEnv(t, "")
+	env.d.outputter = nil
+
+	if env.run(t) {
+		t.Fatal("an open outcome must abort the stack deploys")
+	}
+
+	if want := []events.Status{events.StatusFailed}; !slices.Equal(*env.statuses, want) {
+		t.Errorf("statuses = %v, want %v", *env.statuses, want)
+	}
+	if len(env.state.NixOSRebuildInFlight) == 0 {
+		t.Error("the marker must stay")
+	}
+}
+
+func TestRebuildNixOS_ShutdownWhileResumingKeepsTheMarker(t *testing.T) {
+	env := newInterruptedEnv(t, "")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	env.d.shutdownCtx = ctx
+
+	if env.d.rebuildNixOSIfChanged(context.Background(), env.cfg, env.state) {
+		t.Fatal("shutdown must abort the stack deploys")
+	}
+	if len(*env.statuses) != 0 || len(env.state.NixOSRebuildInFlight) == 0 {
+		t.Errorf("want no event and the marker kept, got %v, %v", *env.statuses, env.state.NixOSRebuildInFlight)
+	}
+}
+
+// Units failed after an applied switch are reported, not rebuilt (ADR-0071).
+func TestRebuildNixOS_ResumedSwitchWithFailedUnitsIsNotRepeated(t *testing.T) {
+	env := newInterruptedEnv(t, "exit-code exited 4 id")
+
+	if !env.run(t) {
+		t.Fatal("an applied switch must not abort the run")
+	}
+
+	if want := []events.Status{events.StatusFailed}; !slices.Equal(*env.statuses, want) {
+		t.Errorf("statuses = %v, want %v", *env.statuses, want)
+	}
+	if nixosRebuildCalled(env.runner.calls) {
+		t.Error("an applied switch must not be repeated")
+	}
+	if got := env.d.StandingFailures(); !slices.Contains(got, NixosStateKey) {
+		t.Errorf("standing failures = %v, want %s", got, NixosStateKey)
+	}
+}
+
+// A repeat that fails must stay due, though the files match what was pre-saved before the cut.
+func TestRebuildNixOS_FailedRepeatIsRetried(t *testing.T) {
+	env := newInterruptedEnv(t, "")
+	clock := newTestClock()
+	env.d.now = clock.Now
+	env.runner.errOnCommand = "switch"
+	env.run(t)
+
+	env.runner.errOnCommand = ""
+	clock.Advance(preStartBackoffBase)
+	env.runner.calls = nil
+
+	if !env.run(t) || !nixosRebuildCalled(env.runner.calls) {
+		t.Errorf("the failed repeat must be retried, statuses = %v", *env.statuses)
+	}
+}
+
+func TestNixOSPhase_Derivation_RunsACutOffDrvOnlyRebuildAgain(t *testing.T) {
+	p := newDerivationPhase(t)
+	p.evalOut = testDrvB
+	state := stateWith(p.currentHashes(), testDrvB)
+	state.markNixOSRebuildInFlight([]string{nixos.SystemDrvKey})
+
+	if ok := p.d.rebuildNixOSIfChanged(context.Background(), derivationCfg(), state); !ok {
+		t.Fatal("the repeated rebuild succeeded, the run must not abort")
+	}
+
+	if want := []events.Status{events.StatusFailed, events.StatusSuccess}; !slices.Equal(p.statuses(), want) {
+		t.Errorf("statuses = %v, want %v", p.statuses(), want)
+	}
+	if !nixosRebuildCalled(p.runner.calls) {
+		t.Error("an unchanged derivation must not excuse a cut-off rebuild")
 	}
 }

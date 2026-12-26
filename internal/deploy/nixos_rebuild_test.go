@@ -655,7 +655,7 @@ func TestRebuildNixOS_ReconcileWithoutChangeEmitsNoSkipped(t *testing.T) {
 	writeFile(t, nixFile, "{ }")
 
 	var nixStatuses []events.Status
-	d := New(Config{Runner: &recordingRunner{}, RepoDir: baseDir, StateDir: recordedSuccessDir(t), EventSink: func(e events.DeployEvent) {
+	d := New(Config{Runner: &recordingRunner{}, Outputter: &recordingRunner{}, RepoDir: baseDir, StateDir: recordedSuccessDir(t), EventSink: func(e events.DeployEvent) {
 		if e.Stack == NixosStateKey {
 			nixStatuses = append(nixStatuses, e.Status)
 		}

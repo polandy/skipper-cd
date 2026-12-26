@@ -70,11 +70,16 @@ func (r *Rebuilder) activatedWithFailedUnits(unit string) (*UnitsFailedError, bo
 	if props["ExecMainStatus"] != switchUnitsFailedStatus {
 		return nil, false
 	}
+	return r.unitsFailed(unit, props["InvocationID"]), true
+}
+
+// unitsFailed names the failed units from the journal of that invocation.
+func (r *Rebuilder) unitsFailed(unit, invocationID string) *UnitsFailedError {
 	failed := &UnitsFailedError{Unit: unit}
-	if id := props["InvocationID"]; id != "" {
-		failed.Units = parseFailedUnits(r.readOutput("journalctl", "_SYSTEMD_INVOCATION_ID="+id, "-n", journalTailLines, "--no-pager", "-o", "cat"))
+	if invocationID != "" {
+		failed.Units = parseFailedUnits(r.readOutput("journalctl", "_SYSTEMD_INVOCATION_ID="+invocationID, "-n", journalTailLines, "--no-pager", "-o", "cat"))
 	}
-	return failed, true
+	return failed
 }
 
 // readOutput returns stdout or "" on failure, using a background context so shutdown cannot cut the post-mortem.

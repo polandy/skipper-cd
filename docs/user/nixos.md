@@ -29,6 +29,8 @@ nixos_rebuild:
 
 The rebuild runs in a transient systemd unit (`skipper-nixos-rebuild`) outside skipper's own cgroup, so a rebuild that restarts the skipper service itself keeps running. Nix hashes are saved to state *before* the rebuild because the rebuild may restart skipper; if the rebuild fails while skipper is still alive, the pre-saved hashes are reverted so the next sync retries. A config that keeps failing is not rebuilt on every sync: the retry waits 5 minutes, then 10, and the third failure with the same nix files holds the rebuild until a nix file changes or you retry it from the UI (the stacks stay undeployed meanwhile). Deleting a nix file counts as a change and rebuilds.
 
+A rebuild counts as done only when its unit recorded that it ran to its end (`nixos-rebuild.result` in `state_dir`). A rebuild cut off by a host reboot, a shutdown or a stopped unit is reported as failed and run again: at once after skipper-cd restarts, or on the next sync if skipper-cd kept running.
+
 ### Change detection
 
 With `change_detection: derivation` (the default), skipper-cd evaluates the derivation of the configured system for every new commit and rebuilds only when it differs from the one recorded at the last rebuild. It builds nothing for that:

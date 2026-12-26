@@ -246,6 +246,7 @@ func TestNixOSPhase_Derivation_RebuildsWhenOnlyNonNixInputChanged(t *testing.T) 
 func TestNixOSPhase_Derivation_ReconcilesDrvOnlyMarkerWithoutFiles(t *testing.T) {
 	p := newDerivationPhase(t)
 	p.evalOut = testDrvB
+	writeFile(t, filepath.Join(p.stateDir, rebuildResultName), "success exited 0 id\n")
 	state := stateWith(p.currentHashes(), testDrvB)
 	state.markNixOSRebuildInFlight([]string{nixos.SystemDrvKey})
 

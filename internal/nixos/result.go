@@ -1,0 +1,95 @@
+package nixos
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/polandy/skipper-cd/internal/regularfile"
+)
+
+var (
+	// ErrInterrupted marks a rebuild that was cut off before it ran to its end.
+	ErrInterrupted = errors.New("nixos-rebuild was cut off before it ended (host reboot, shutdown or stopped unit)")
+	// ErrUnitUnreadable marks a unit whose state cannot be read, so its outcome is still open.
+	ErrUnitUnreadable = errors.New("read the state of the rebuild unit")
+)
+
+// resultEnv names the record's path inside the unit.
+const resultEnv = "SKIPPER_REBUILD_RESULT"
+
+// recordResult is the unit's ExecStopPost; `$$` is systemd's escape for `$`.
+const recordResult = `ExecStopPost=/bin/sh -c 'echo "$$SERVICE_RESULT $$EXIT_CODE $$EXIT_STATUS $$INVOCATION_ID" >"$$` + resultEnv +
+	`.tmp" && mv "$$` + resultEnv + `.tmp" "$$` + resultEnv + `"'`
+
+// maxResultBytes is far above one record line.
+const maxResultBytes = 1024
+
+// unitResult is how the unit's main process ended, as systemd told ExecStopPost.
+type unitResult struct {
+	service, code, status, invocationID string
+}
+
+// ClearResult removes the record, so an earlier run's cannot vouch for the next one.
+func ClearResult(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove the old rebuild record: %w", err)
+	}
+	return nil
+}
+
+// readResult returns the zero record when there is none or it is incomplete.
+func readResult(path string) (unitResult, error) {
+	f, err := regularfile.Open(path, regularfile.FollowLinks)
+	if errors.Is(err, fs.ErrNotExist) {
+		return unitResult{}, nil
+	}
+	if err != nil {
+		return unitResult{}, fmt.Errorf("open the rebuild record: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxResultBytes))
+	if err != nil {
+		return unitResult{}, fmt.Errorf("read the rebuild record: %w", err)
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) < 3 {
+		return unitResult{}, nil
+	}
+	res := unitResult{service: fields[0], code: fields[1], status: fields[2]}
+	if len(fields) > 3 {
+		res.invocationID = fields[3]
+	}
+	return res, nil
+}
+
+// cutOff reports a missing record, or a process stopped from outside; a runtime limit or a crash is a failure.
+func (res unitResult) cutOff() bool {
+	return res == unitResult{} || (res.service == "success" && res.code != "exited")
+}
+
+// Resume settles a rebuild an earlier skipper process started, waiting while its unit still runs.
+func (r *Rebuilder) Resume(ctx context.Context, resultPath string, timeout time.Duration) error {
+	return r.waitForUnit(ctx, rebuildUnit+".service", resultPath, timeout)
+}
+
+// recordedOutcome judges a unit that no longer reads failed; only its record proves it ran to its end.
+func (r *Rebuilder) recordedOutcome(unit, resultPath string, timeout time.Duration) error {
+	res, err := readResult(resultPath)
+	switch {
+	case err != nil:
+		return err
+	case res.cutOff():
+		return ErrInterrupted
+	case res.code == "exited" && res.status == "0":
+		return nil
+	case res.code == "exited" && res.status == switchUnitsFailedStatus:
+		return r.unitsFailed(unit, res.invocationID)
+	}
+	return switchFailed(unit, timeout)
+}

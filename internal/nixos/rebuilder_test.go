@@ -30,6 +30,8 @@ type fakeUnitRunner struct {
 	journal     string // `journalctl` stdout for the unit's invocation
 	outputErr   error  // fails every output read
 	outputCalls []runCall
+
+	record string // what the unit's ExecStopPost writes on start; empty means "ran to its end", "-" writes nothing
 }
 
 type runCall struct {
@@ -45,6 +47,15 @@ func (r *fakeUnitRunner) Run(_ context.Context, dir string, _ []string, name str
 	}
 	if name == "systemd-run" && r.failStart {
 		return errors.New("simulated systemd-run start failure")
+	}
+	for _, a := range args {
+		if path, ok := strings.CutPrefix(a, "--setenv=SKIPPER_REBUILD_RESULT="); ok && r.record != "-" {
+			record := r.record
+			if record == "" {
+				record = "success exited 0 id"
+			}
+			return os.WriteFile(path, []byte(record+"\n"), 0o600)
+		}
 	}
 	return nil // reset-failed and anything else succeed silently
 }
@@ -199,7 +210,7 @@ func TestRebuild_StartsFireAndForgetTransientUnitThenReportsSuccess(t *testing.T
 	r := New(runner, runner)
 	r.pollInterval = 0 // no real sleeping in tests
 
-	if err := r.Rebuild(context.Background(), dir, ".#host-a", time.Hour); err != nil {
+	if err := r.Rebuild(context.Background(), dir, ".#host-a", time.Hour, resultPath(t)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -241,7 +252,7 @@ func TestRebuild_ReturnsErrorWhenUnitFails(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 	if err == nil || !strings.Contains(err.Error(), "nixos-rebuild switch failed") {
 		t.Fatalf("err = %v, want it to contain %q", err, "nixos-rebuild switch failed")
 	}
@@ -255,7 +266,7 @@ func TestRebuild_ReturnsErrorWhenStartFails(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err == nil || !strings.Contains(err.Error(), "start nixos-rebuild unit: simulated systemd-run start failure") {
+	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t)); err == nil || !strings.Contains(err.Error(), "start nixos-rebuild unit: simulated systemd-run start failure") {
 		t.Fatalf("err = %v, want it to contain %q", err, "start nixos-rebuild unit: simulated systemd-run start failure")
 	}
 }
@@ -266,7 +277,7 @@ func TestRebuild_BoundsTheUnitRuntime(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", 90*time.Minute); err != nil {
+	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", 90*time.Minute, resultPath(t)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	c := findCall(t, runner, "systemd-run")
@@ -283,7 +294,7 @@ func TestRebuild_FailureNamesTheTimeoutKey(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 	if err == nil {
 		t.Fatal("expected error when the rebuild unit ends failed")
 	}
@@ -310,7 +321,7 @@ func TestRebuild_ExitStatusFourReportsTheFailedUnits(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 	var unitsFailed *UnitsFailedError
 	if !errors.As(err, &unitsFailed) || !errors.Is(err, ErrActivatedUnitsFailed) {
@@ -338,7 +349,7 @@ func TestRebuild_ExitStatusFourWithoutAUnitListStillMeansActivated(t *testing.T)
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 	if !errors.Is(err, ErrActivatedUnitsFailed) {
 		t.Fatalf("expected ErrActivatedUnitsFailed, got %v", err)
@@ -360,7 +371,7 @@ func TestRebuild_OtherExitStatusesStayARebuildFailure(t *testing.T) {
 			r := New(runner, runner)
 			r.pollInterval = 0
 
-			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 			if err == nil || !strings.Contains(err.Error(), "nixos-rebuild switch failed") || errors.Is(err, ErrActivatedUnitsFailed) {
 				t.Fatalf("expected a plain rebuild failure, got %v", err)
@@ -378,7 +389,7 @@ func TestRebuild_UnreadableUnitStatusStaysARebuildFailure(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 	if err == nil || !strings.Contains(err.Error(), "nixos-rebuild switch failed") || errors.Is(err, ErrActivatedUnitsFailed) {
 		t.Fatalf("expected a plain rebuild failure, got %v", err)
@@ -393,7 +404,7 @@ func TestRebuild_WithoutAnOutputterTheUnitStateCannotBeRead(t *testing.T) {
 	r := New(runner, nil)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 	if err == nil || !strings.Contains(err.Error(), "no output-capturing runner") {
 		t.Fatalf("expected the missing outputter named, got %v", err)
@@ -417,7 +428,7 @@ func TestRebuild_UnitStateReadsDecideTheOutcome(t *testing.T) {
 			r := New(runner, runner)
 			r.pollInterval = 0
 
-			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 			if tc.wantErr == "" {
 				if err != nil {
@@ -438,7 +449,7 @@ func TestRebuild_KeepsWaitingWhileTheUnitIsActivatingOrStopping(t *testing.T) {
 	r := New(out, out)
 	r.pollInterval = 0
 
-	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err != nil {
+	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t)); err != nil {
 		t.Fatalf("expected success once the unit ended inactive, got %v", err)
 	}
 	if reads != len(states)+1 {
@@ -471,7 +482,7 @@ func TestRebuild_AToleratedBlipInTheStateReadDoesNotFailTheRebuild(t *testing.T)
 	r := New(flaky, flaky)
 	r.pollInterval = 0
 
-	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err != nil {
+	if err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t)); err != nil {
 		t.Fatalf("expected success after a few unreadable polls, got %v", err)
 	}
 }
@@ -494,7 +505,7 @@ func TestRebuild_PersistentlyUnreadableUnitStateFailsInsteadOfLookingFinished(t 
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 	if err == nil || !strings.Contains(err.Error(), "systemctl show failed") {
 		t.Fatalf("expected the read failure surfaced, got %v", err)
@@ -510,7 +521,7 @@ func TestRebuild_AnAnswerWithoutActiveStateIsNotFinished(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 
 	if err == nil || !strings.Contains(err.Error(), "no ActiveState") {
 		t.Fatalf("expected an unreadable state error, got %v", err)
@@ -529,7 +540,7 @@ func TestRebuild_AbandonsWaitOnContextCancel(t *testing.T) {
 	r := New(runner, runner)
 	r.pollInterval = 0
 
-	err := r.Rebuild(ctx, t.TempDir(), ".#host-a", time.Hour)
+	err := r.Rebuild(ctx, t.TempDir(), ".#host-a", time.Hour, resultPath(t))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled (abandoned wait), got %v", err)
 	}
@@ -594,4 +605,9 @@ func TestParseUnitsFailed_ReadsBackTheError(t *testing.T) {
 	if _, ok := ParseUnitsFailed("nixos-rebuild switch failed: exit status 1"); ok {
 		t.Error("ParseUnitsFailed on a plain failure = true")
 	}
+}
+
+func resultPath(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), "nixos-rebuild.result")
 }
