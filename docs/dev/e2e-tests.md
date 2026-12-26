@@ -3068,6 +3068,11 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
 - **UBN25 — Back.** At 390 px both the head's Back and browser Back return to the list, the focus on the entry and the hash cleared.
 - **UBN26 — Follow.** An open page of a running push reads the new sentence when it ends, in place.
 - **UBN27 — Widths.** The open page with a diff never scrolls sideways from 320 to 1280 px; only a diff line scrolls inside its own box.
+- **UBN28 — Escape.** Escape closes the page with the focus on its entry, which keeps it, and after a deep link.
+- **UBN29 — Second tap.** A tap on the open entry closes its page.
+- **UBN30 — Stack name.** The stack name on the page opens that stack in Stacks.
+- **UBN31 — Deselected host.** With this host deselected, the Now card and the page it opens still show its push.
+- **UBN32 — Filtered-out entry.** Closing the page of an entry the search hides hands the focus to the chosen answer chip.
 
 ### 4.57 UI — Maske BD: day separators and the fold of routine deploys
 
@@ -4075,6 +4080,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBN25** | Back returns to the list at 390 px | `ubn-pushes.spec.ts` |
 | **UBN26** | the page follows a running push to its end | `ubn-pushes.spec.ts` |
 | **UBN27** | the push page fits the phone and tablet widths | `ubn-pushes.spec.ts` |
+| **UBN28** | Escape closes the push page | `ubn-pushes.spec.ts` |
+| **UBN29** | a second tap closes the push page | `ubn-pushes.spec.ts` |
+| **UBN30** | a stack name on the page opens the stack | `ubn-pushes.spec.ts` |
+| **UBN31** | a deselected host’s push still shows | `ubn-pushes.spec.ts` |
+| **UBN32** | a filtered-out entry hands the focus to the chip | `ubn-pushes.spec.ts` |
 
 ### 6.3 Known gaps
 

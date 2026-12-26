@@ -406,7 +406,7 @@ test.describe('two hosts', () => {
     await peer.click();
 
     await expect(sentence(page)).toHaveText('Yes. It is live.');
-    await expect(item(page, 'gitea')).toContainText('live');
+    await expect(item(page, 'gitea').locator('.badge')).toHaveText('live');
     await item(page, 'gitea').getByRole('button', { name: /What changed/ }).click();
     await expect(item(page, 'gitea').getByTestId('push-diff')).toContainText('Could not load what changed.');
     await page.unroute('**/api/peers/host-b/events/42/diffs');
@@ -424,7 +424,7 @@ test.describe('the push page', () => {
     await expect(pushPage(page)).toContainText('Is it live?');
     await expect(sentence(page)).toHaveText('Yes. It is live.');
     await expect(pushPage(page)).toContainText(skipper.originHead().slice(0, 7));
-    await expect(item(page, 'web')).toContainText('live');
+    await expect(item(page, 'web').locator('.badge')).toHaveText('live');
     await expect(item(page, 'db')).toHaveCount(0);
   });
 
@@ -504,6 +504,92 @@ test.describe('the push page', () => {
   });
 });
 
+test.describe('closing and leaving the push page', () => {
+  test.use({ startOptions: { stacks: ['web'] }, viewport: { width: 1280, height: 800 } });
+
+  test('UBN28: Escape closes the page from its entry and after a deep link', async ({ page, skipper }) => {
+    await openPushPage(page, skipper);
+    await expect(pushPage(page)).toBeVisible();
+    await expect(newest(page)).toBeFocused();
+
+    await page.keyboard.press('Escape');
+
+    await expect(pushPage(page)).toHaveCount(0);
+    await expect(newest(page)).toBeFocused();
+    await newest(page).click();
+    await page.reload();
+    await expect(sentence(page)).toHaveText('Yes. It is live.');
+
+    await page.keyboard.press('Escape');
+
+    await expect(pushPage(page)).toHaveCount(0);
+    expect(await page.evaluate(() => location.hash)).toBe('');
+  });
+
+  test('UBN29: a second tap on the open entry closes the page', async ({ page, skipper }) => {
+    await openPushPage(page, skipper);
+    await expect(pushPage(page)).toBeVisible();
+
+    await newest(page).click();
+
+    await expect(pushPage(page)).toHaveCount(0);
+  });
+
+  test('UBN30: a stack name on the page opens that stack', async ({ page, skipper }) => {
+    await openPushPage(page, skipper);
+
+    await item(page, 'web').getByRole('button', { name: 'web', exact: true }).click();
+
+    await expect(page.getByTestId('stacks-view')).toBeVisible();
+    await expect(page.locator('[data-testid="detail-panel"][data-stack="web"]')).toBeVisible();
+  });
+
+  test('UBN32: closing the page of a filtered-out entry hands the focus to the chip', async ({ page, skipper }) => {
+    await openPushPage(page, skipper);
+    await search(page).fill('no-such-stack');
+    await expect(entries(page)).toHaveCount(0);
+
+    await page.getByTestId('detail-close').click();
+
+    await expect(pushPage(page)).toHaveCount(0);
+    await expect(chip(page, 'all')).toBeFocused();
+  });
+});
+
+test.describe('a deselected host', () => {
+  const at = new Date(Date.now() - 3600_000).toISOString();
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: { stacks: { roster: [], disabled: [] }, health: { stacks: {} }, app_links: { stacks: {} } },
+          audit: [{ id: 42, stack: 'gitea', status: 'success', timestamp: at, commit_sha: 'aaa1111', changed_files: 1 }],
+        },
+      ],
+    },
+  });
+
+  test('UBN31: the Now card and the page still show its push', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(entries(page)).toHaveCount(2);
+    await openHostsDrawer(page);
+    await page.locator('[data-testid="host-row"][data-host="host-a"]').click();
+    await expect(entries(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+
+    await page.locator('[data-testid="view-toggle"] button[data-view="now"]').click();
+    const card = page.getByTestId('now-latest-push');
+    await expect(card).toContainText('web');
+    await card.click();
+
+    await expect(sentence(page)).toHaveText('Yes. It is live.');
+    await expect(item(page, 'web')).toHaveCount(1);
+  });
+});
+
 test.describe('the page of a failed push', () => {
   test.use({ startOptions: { stacks: ['web', 'db'], stubEnv: { STUB_DOCKER_FAIL_NTH_UP: '3' } } });
 
@@ -516,7 +602,7 @@ test.describe('the page of a failed push', () => {
 
     await expect(sentence(page)).toHaveText('No.');
     await expect(item(page, 'web')).toContainText('not live');
-    await expect(item(page, 'web').getByTestId('deploy-output')).toContainText('up');
+    await expect(item(page, 'web').getByTestId('deploy-output')).toContainText('exit status 1');
     await expect(changed(page, 'web')).toHaveAttribute('aria-expanded', 'true');
     await expect(item(page, 'web').getByTestId('diff-panel')).toBeVisible();
   });
