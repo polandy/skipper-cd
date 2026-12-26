@@ -3011,15 +3011,33 @@ the real server.
 - **UBO15 — Required stop.** Its path stands under the verdict.
 - **UBO16 — A peer's address.** Loaded anew, it shows the peer's sentence and
   **Open `<host>`**, also when this host's line looks the same.
-- **UBO17 — A tick is kept.** Against the real server: the box keeps the focus
+- **UBO17 — Stack page.** The service's line has the word, target and source,
+  nothing is past the viewport at 360x800, 390x844 and 1194x834; its button opens
+  the steps and Escape gives the focus back on the same address.
+- **UBO18 — Stack page, new state.** Word and icon change, the line keeps its
+  height and the button its focus.
+- **UBO19 — Stack page, which record.** No line without a record or for another
+  target; one for the near and the major target.
+- **UBO20 — Stack page, peer.** The line comes from the peer's state, starts with
+  the name of a service without a container at all three sizes and leads to that
+  host.
+- **UBO21 — Stack page, differing and gone.** A service with a difference row and
+  a line is named once.
+- **UBO22 — A tick is kept.** Against the real server: the box keeps the focus
   through the re-render, the step is struck through at the same height, and a
   reload shows the tick and, after unticking, its absence.
-- **UBO18 — A failed tick.** At 360x800, 390x844 and 1194x834 the box goes back,
-  keeps the focus and the reason stands in a row that moves nothing; nothing
-  scrolls sideways; the next tick clears it. The request carries the step and
+- **UBO23 — A failed tick.** At 360x800, 390x844 and 1194x834 the box goes back,
+  keeps the focus and the reason stands in a row that moves nothing and is a
+  live region inside the dialog; nothing scrolls sideways; the next tick clears it. The request carries the step and
   `done`.
-- **UBO19 — Remembered.** The fold's three sentences; a peer's view says where to
-  tick.
+- **UBO24 — Remembered.** The fold's three sentences; a peer's view says where to
+  tick, and not without steps.
+- **UBO25 — Quick ticks.** One box's requests go one after another; a failure
+  followed by another request changes nothing, the last failure restores the
+  saved value.
+- **UBO26 — Failed after closing.** The reason is a toast.
+- **UBO27 — Read while saving.** A record fetched with a tick on its way keeps the
+  box as set.
 
 ## 5. Visual snapshot strategy
 
@@ -3283,7 +3301,7 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   a `.notice-ico` first, a `.notice-text` second and only `.btn`s after. The
   notices found are named, so an empty page cannot pass. The only `role="status"`
   / `aria-live` elements are the announcer, the
-  notice bar, the (here hidden) offline line and pause banner and the (hidden) toast; the bar is empty (`data-notice-active="none"`).
+  notice bar, the (here hidden) offline line and pause banner the (hidden) toast and the (empty) failed-tick row of the steps view; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -4147,9 +4165,17 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO14** | a changed sentence of the opened entry is announced | `ubo-update-needs.spec.ts` |
 | **UBO15** | a required stop’s path stands under the verdict | `ubo-update-needs.spec.ts` |
 | **UBO16** | a peer's address shows that peer's sentence after a load | `ubo-update-needs.spec.ts` |
-| **UBO17** | a tick is kept on the server and survives a reload | `ubo-update-needs.spec.ts` |
-| **UBO18** | a failed tick goes back and says why without moving anything | `ubo-update-needs.spec.ts` |
-| **UBO19** | the fold says where ticks are kept, a peer where to tick | `ubo-update-needs.spec.ts` |
+| **UBO17** | the stack page says what a service update needs and opens the steps | `ubo-update-needs.spec.ts` |
+| **UBO18** | a new state changes the line's word and icon and moves nothing | `ubo-update-needs.spec.ts` |
+| **UBO19** | the line is only there for the update its record describes | `ubo-update-needs.spec.ts` |
+| **UBO20** | a peer's stack page shows its line and leads to its steps | `ubo-update-needs.spec.ts` |
+| **UBO21** | a differing service without a container is named once | `ubo-update-needs.spec.ts` |
+| **UBO22** | a tick is kept on the server and survives a reload | `ubo-update-needs.spec.ts` |
+| **UBO23** | a failed tick goes back and says why without moving anything | `ubo-update-needs.spec.ts` |
+| **UBO24** | the fold says where ticks are kept, a peer where to tick | `ubo-update-needs.spec.ts` |
+| **UBO25** | quick ticks of one box are sent in order, only the last failure counts | `ubo-update-needs.spec.ts` |
+| **UBO26** | a tick that fails after closing is said in a toast | `ubo-update-needs.spec.ts` |
+| **UBO27** | a record read while a tick is on its way keeps the box | `ubo-update-needs.spec.ts` |
 
 ### 6.3 Known gaps
 

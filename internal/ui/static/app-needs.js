@@ -1,4 +1,4 @@
-// app-needs.js — what each update needs: the word and part in the Updates list and the steps view. Attached as App.needs.
+// app-needs.js — what each update needs: the Updates list's word and part, the stack page's line, the steps view. Attached as App.needs.
 App.needs = (function () {
   const S = App.state;
   const { updatesFor, updateNotesFor } = App.resolve;
@@ -81,6 +81,17 @@ App.needs = (function () {
     });
   }
 
+  // The stack page's line for one service; '' unless a record describes one of its updates.
+  function serviceLine(host, stack, service, upd, rowless) {
+    const line = lineFor(host, stack, service);
+    if (!describesUpdate(line, upd)) return '';
+    return needsLineHTML(viewFor(host, stack, service), keyOf(host || S.selfHost, stack, service), {
+      service,
+      target: line.target,
+      rowless,
+    });
+  }
+
   function openerFor(key) {
     return Array.from(document.querySelectorAll(`[data-needs-open="${CSS.escape(key)}"]`)).find(
       (el) => el.getClientRects().length > 0,
@@ -134,7 +145,6 @@ App.needs = (function () {
 
   function paintTickError(text) {
     tickError.innerHTML = text ? window.noticeHTML(text, { tone: 'danger' }) : '';
-    if (text) App.chrome.announceOutcome(text);
   }
 
   function setDone(record, id, done) {
@@ -375,5 +385,5 @@ App.needs = (function () {
     });
   }
 
-  return { init, sync, decorate };
+  return { init, sync, decorate, serviceLine };
 })();

@@ -392,7 +392,9 @@ checkboxes), and mask UAA tests it. This floor adds:
   one phrase ("rolled back, unhealthy").
 - **Live regions**: exactly two — the connection status and the announcer — plus
   the global notice bar (K12) and the pause banner (P7). Local panel notices are
-  announced through the announcer, not as their own region.
+  announced through the announcer, not as their own region. One exception: the
+  failed-tick row of the steps view is a region inside that modal dialog, since
+  the announcer outside it is inert then.
 - **Tooltips**: `title=` is redundant or gone. Information that lives only in a
   `title` does not exist on a phone. Allowed as a repeat of the visible label
   (icon-only buttons carry `aria-label`; the title is comfort). S10 classifies
@@ -787,6 +789,12 @@ stays in place without a button: **See the steps** (with steps, else
 
 The part is no live region of its own: the caller voices a changed sentence
 through the announcer.
+
+**The stack page's line**, under a service on the Containers tab: word,
+`→ <target>`, source, and **See the steps** or **Details**. It has no sentence
+and no run button, so it has the same height in every state; the sentence is in
+the steps view. A service without a container is named once: the line starts
+with its name, or follows the row that says how it differs from Git.
 
 Word colours (`[data-needs]`): `to do` warning, `nothing to do` ok, `reading…`
 accent with a turning icon, `unclear` and `reader offline` neutral, `not read`

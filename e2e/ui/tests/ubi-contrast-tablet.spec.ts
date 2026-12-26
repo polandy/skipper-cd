@@ -334,7 +334,7 @@ function noticeReport(page: Page) {
 }
 
 test.describe('design-system notices', () => {
-  // UBI7 — stale-host notice and a load error at once: each is .notice with one known tone, icon first, text second; the only notice live regions are the bar, the pause banner and the offline line (the toast is no notice).
+  // UBI7 — stale-host notice and a load error at once: each is .notice with one known tone, icon first, text second; the only notice live regions are the bar, the pause banner and the offline line (the toast is no notice, nor is the steps view's failed-tick row).
   test('UBI7: every visible notice has one anatomy and only the bar, the pause banner and the offline line are live', async ({ page, skipper }) => {
     await page.route('**/api/audit**', (route) => route.fulfill({ status: 503, body: 'down' }));
     await page.goto(`${skipper.baseURL}/`);
@@ -346,7 +346,7 @@ test.describe('design-system notices', () => {
 
     expect([...deploys.checked, ...stacks.checked].sort()).toEqual(['host-stale-banner', 'load-error']);
     expect([...deploys.bad, ...stacks.bad]).toEqual([]);
-    expect(stacks.live).toEqual(['a11y-announce', 'notice-bar', 'offline-banner', 'pause-banner', 'toast']);
+    expect(stacks.live).toEqual(['a11y-announce', 'needs-tick-error', 'notice-bar', 'offline-banner', 'pause-banner', 'toast']);
     expect(await noticeState(page)).toEqual({ active: 'none', visible: [] });
   });
 

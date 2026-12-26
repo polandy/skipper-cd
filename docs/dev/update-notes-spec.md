@@ -793,7 +793,7 @@ once the record names the model that read it.
 
 ## UI
 
-The Updates view shows each update's state and a steps view
+The Updates view and the stack page show each update's state and a steps view
 (`internal/ui/UI_SPEC.md`, "What an update needs"; wording:
 `ui-design-concept.md`, "What it needs"), where steps are
 [ticked](#ticking-a-step).

@@ -426,10 +426,129 @@ test('UBO12: Read the notes and Stop call their routes and say when refused', as
   ]);
 });
 
+const panel = (page: Page) => page.getByTestId('health-panel');
+const svcLine = (page: Page) => panel(page).getByTestId('svc-needs');
+const lineButton = (page: Page) => svcLine(page).locator('[data-needs-open]');
+
+// The version chip's marker is the signal that the check has run and the panel is painted.
+async function openStackPage(page: Page, baseURL: string, stack: string): Promise<void> {
+  await page.goto(`${baseURL}/#stacks/${stack}`);
+  await page.getByRole('tab', { name: /^Containers/ }).click();
+  await expect(panel(page).getByRole('button', { name: 'See updates' })).toBeVisible();
+}
+
+const stackOverflow = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.documentElement;
+    const past = [...document.querySelectorAll('.health-panel *')].filter(
+      (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().right > root.clientWidth + 0.5,
+    );
+    return { page: root.scrollWidth - root.clientWidth, past: past.map((el) => el.className) };
+  });
+
+test('UBO17: the stack page says what a service update needs and opens the steps', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  await page.route(RECORD_ROUTE, (route) => answer(route));
+  await openStackPage(page, skipper.baseURL, 'gitea');
+  await expect(svcLine(page)).toHaveAttribute('data-service', 'server');
+  await expect(svcLine(page).locator('[data-needs]')).toHaveText('to do');
+  await expect(svcLine(page)).toContainText('→ 1.22.6');
+  await expect(svcLine(page)).toContainText('read by a model · may be wrong');
+  for (const size of PHONE_AND_TABLET) {
+    await page.setViewportSize(size);
+    await expect(svcLine(page)).toBeVisible();
+    expect(await stackOverflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+  }
+  await lineButton(page).focus();
+  await lineButton(page).press('Enter');
+  await expect(title(page)).toBeFocused();
+  await expect(steps(page)).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(lineButton(page)).toBeFocused();
+  expect(new URL(page.url()).hash).toBe('#stacks/gitea');
+});
+
+// One test per viewport: seven states each are a test's worth of renders.
+for (const size of PHONE_AND_TABLET) {
+  test(`UBO18: a new state changes the word and its icon and moves nothing at ${size.width}`, async ({ page, skipper }) => {
+    await page.setViewportSize(size);
+    await stubNotes(page, notes(todo()));
+    await openStackPage(page, skipper.baseURL, 'gitea');
+    const word = svcLine(page).locator('[data-needs]');
+    const icon = () => word.locator('svg').innerHTML();
+    await expect(word).toHaveText('to do');
+    const [before, was] = [await height(svcLine(page)), await icon()];
+    await lineButton(page).focus();
+    for (const [state, label, extra] of STATES) {
+      await setNotes(page, notes(todo({ state, ...extra })));
+      await expect(word).toHaveText(label);
+      expect(await height(svcLine(page)), state).toBe(before);
+      await expect(lineButton(page)).toBeFocused();
+    }
+    await setNotes(page, notes(todo({ state: 'reading', steps: 0 })));
+    await expect(word).toHaveText('reading…');
+    await expect(lineButton(page)).toHaveText('Details');
+    expect(await icon()).not.toBe(was);
+  });
+}
+
+test('UBO19: the line is only there for the update its record describes', async ({ page, skipper }) => {
+  await stubNotes(page, null);
+  await openStackPage(page, skipper.baseURL, 'db');
+  await expect(svcLine(page)).toHaveCount(0);
+  const db = (target: string) => ({ stacks: { db: { postgres: todo({ target }) } } });
+  await setNotes(page, db('17.2'));
+  await expect(svcLine(page)).toContainText('→ 17.2');
+  await setNotes(page, db('16.5'));
+  await expect(svcLine(page)).toHaveCount(0);
+  await setNotes(page, db('16.6'));
+  await expect(svcLine(page)).toContainText('→ 16.6');
+});
+
+async function openPeerStackPage(page: Page, baseURL: string, peers: unknown): Promise<void> {
+  await stubNotes(page, null);
+  await openUpdates(page, baseURL);
+  await page.evaluate((d) => (window as unknown as { __setPeers: (d: unknown) => void }).__setPeers(d), peers);
+  await lineOf(page, 'web').click();
+  await entry(page, 'web').getByRole('button', { name: 'Open stack' }).click();
+  await page.getByRole('tab', { name: /^Containers/ }).click();
+}
+
+const bottom = (target: Locator) => target.evaluate((el) => el.getBoundingClientRect().bottom);
+
+test("UBO20: a peer's stack page shows its line and leads to its steps", async ({ page, skipper }) => {
+  await openPeerStackPage(page, skipper.baseURL, PEERS);
+  // The peer reports no containers, so the line names its service itself.
+  await expect(svcLine(page).locator('.hp-name')).toHaveText('app');
+  await expect(svcLine(page).locator('[data-needs]')).toHaveText('unclear');
+  for (const size of PHONE_AND_TABLET) {
+    await page.setViewportSize(size);
+    const nameEnd = await bottom(svcLine(page).locator('.hp-name'));
+    for (const below of [svcLine(page).locator('[data-needs]'), lineButton(page)]) {
+      expect(await top(below), `${size.width}x${size.height}`).toBeGreaterThanOrEqual(nameEnd);
+    }
+    expect(await stackOverflow(page), `${size.width}x${size.height}`).toEqual({ page: 0, past: [] });
+  }
+  await lineButton(page).click();
+  await expect(dialog(page).getByRole('link', { name: 'Open host-b' })).toBeVisible();
+});
+
+test('UBO21: a differing service without a container is named once', async ({ page, skipper }) => {
+  const peers = structuredClone(PEERS);
+  Object.assign(peers.peers[0].state.stacks.roster[0], {
+    deviation: { items: [{ service: 'app', kind: 'missing', deployed: 'app:1.0.0' }] },
+  });
+  await openPeerStackPage(page, skipper.baseURL, peers);
+  await expect(panel(page).getByTestId('svc-missing')).toContainText('app');
+  await expect(svcLine(page).locator('[data-needs]')).toHaveText('unclear');
+  await expect(panel(page).locator('.hp-name')).toHaveText(['app']);
+});
+
 const tickRow = (page: Page) => dialog(page).locator('#needs-tick-error');
 const tickError = (page: Page) => tickRow(page).locator('.notice');
 
-test('UBO17: a tick is kept on the server and survives a reload', async ({ page, skipper }) => {
+test('UBO22: a tick is kept on the server and survives a reload', async ({ page, skipper }) => {
   await openUpdates(page, skipper.baseURL);
   await page.goto(`${skipper.baseURL}/#updates/db/postgres/needs`);
   const box = steps(page).first();
@@ -454,7 +573,7 @@ test('UBO17: a tick is kept on the server and survives a reload', async ({ page,
   await expect(steps(page).first()).not.toBeChecked();
 });
 
-test('UBO18: a tick that cannot be saved goes back and says why without moving anything', async ({ page, skipper }) => {
+test('UBO23: a tick that cannot be saved goes back and says why without moving anything', async ({ page, skipper }) => {
   await stubNotes(page, notes(todo()));
   await page.route(RECORD_ROUTE, (route) => answer(route));
   const bodies: unknown[] = [];
@@ -477,6 +596,8 @@ test('UBO18: a tick that cannot be saved goes back and says why without moving a
     await expect(box).toBeChecked();
     await route.fulfill({ status: 500, json: { error: 'disk is full' } });
     await expect(tickError(page)).toHaveText('The tick could not be saved: disk is full.');
+    // Outside a modal dialog everything is inert, so the live region has to be inside it.
+    await expect(dialog(page).getByRole('status')).toHaveText('The tick could not be saved: disk is full.');
     await expect(box).not.toBeChecked();
     await expect(box).toBeFocused();
     const after = { box: await top(box), foot: await top(dialog(page).locator('.confirm-actions')) };
@@ -498,7 +619,7 @@ test('UBO18: a tick that cannot be saved goes back and says why without moving a
   ]);
 });
 
-test('UBO19: the fold says where ticks are kept, and a peer says where to tick', async ({ page, skipper }) => {
+test('UBO24: the fold says where ticks are kept, and a peer says where to tick', async ({ page, skipper }) => {
   await stubNotes(page, notes(todo()));
   await page.route(RECORD_ROUTE, (route) => answer(route));
   await openEntry(page, skipper.baseURL);
@@ -517,4 +638,97 @@ test('UBO19: the fold says where ticks are kept, and a peer says where to tick',
   await lineOf(page, 'web').click();
   await entry(page, 'web').locator('[data-needs-open]').click();
   await expect(dialog(page).locator('#needs-steps')).toContainText('Tick this on host-b.');
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await page.evaluate((d) => (window as unknown as { __setPeers: (d: unknown) => void }).__setPeers(d), PEERS);
+  await entry(page, 'web').locator('[data-needs-open]').click();
+  await expect(dialog(page).locator('#needs-steps p')).toHaveText('Read the notes first.');
+});
+
+// heldTicks holds every tick request; next() resolves with them in the order they were made.
+async function heldTicks(page: Page): Promise<() => Promise<Route>> {
+  const routes: Route[] = [];
+  const waiting: ((route: Route) => void)[] = [];
+  await page.route('**/api/update-notes/*/*/steps/*', (route) => {
+    const take = waiting.shift();
+    if (take) take(route);
+    else routes.push(route);
+  });
+  return () => {
+    const route = routes.shift();
+    return route ? Promise.resolve(route) : new Promise((resolve) => waiting.push(resolve));
+  };
+}
+
+// Records each tick request as the page makes it, before any network round trip.
+const spyTicks = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __ticks: string[]; fetch: typeof fetch };
+    const real = w.fetch.bind(window);
+    w.__ticks = [];
+    w.fetch = ((url: string, init?: RequestInit) => {
+      if (url.includes('/steps/')) w.__ticks.push(init?.body as string);
+      return real(url, init);
+    }) as typeof fetch;
+  });
+const sentTicks = (page: Page) => page.evaluate(() => (window as unknown as { __ticks: string[] }).__ticks);
+
+const FAILED = { status: 500, json: { error: 'disk is full' } };
+const FAILED_TEXT = 'The tick could not be saved: disk is full.';
+
+async function openSteps(page: Page, baseURL: string): Promise<void> {
+  await openEntry(page, baseURL);
+  await openButton(page).click();
+  await expect(steps(page)).toHaveCount(2);
+}
+
+test('UBO25: quick ticks of one box are sent one after another and only the last failure counts', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  await page.route(RECORD_ROUTE, (route) => answer(route));
+  const next = await heldTicks(page);
+  await openSteps(page, skipper.baseURL);
+  await spyTicks(page);
+  const box = steps(page).first();
+  await box.check();
+  await box.uncheck();
+  await box.check();
+  expect(await sentTicks(page)).toEqual(['{"done":true}']);
+  await (await next()).fulfill(FAILED);
+  // The second request is only made after the first answer was handled.
+  const second = await next();
+  expect(second.request().postDataJSON()).toEqual({ done: false });
+  await expect(box).toBeChecked();
+  await expect(tickError(page)).toHaveCount(0);
+  await second.fulfill({ status: 204 });
+  await (await next()).fulfill(FAILED);
+  await expect(tickError(page)).toHaveText(FAILED_TEXT);
+  // Back to what was last saved, not to what the box showed before the last click.
+  await expect(box).not.toBeChecked();
+});
+
+test('UBO26: a tick that fails after the view was closed is said in a toast', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  await page.route(RECORD_ROUTE, (route) => answer(route));
+  const next = await heldTicks(page);
+  await openSteps(page, skipper.baseURL);
+  await steps(page).first().check();
+  const route = await next();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await expect(dialog(page)).toBeHidden();
+  await route.fulfill(FAILED);
+  await expect(page.getByTestId('toast-text')).toHaveText(FAILED_TEXT);
+});
+
+test('UBO27: a record read while a tick is on its way keeps the box as set', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  const later = { ...RECORD, steps: [{ ...RECORD.steps[0], text: 'Back up the data twice' }, RECORD.steps[1]] };
+  let calls = 0;
+  await page.route(RECORD_ROUTE, (route) => answer(route, ++calls === 1 ? RECORD : later));
+  const next = await heldTicks(page);
+  await openSteps(page, skipper.baseURL);
+  await steps(page).first().check();
+  const route = await next();
+  await setNotes(page, notes(todo({ done: 1 })));
+  await expect(dialog(page).locator('#needs-steps label').first()).toContainText('Back up the data twice');
+  await expect(steps(page).first()).toBeChecked();
+  await route.fulfill({ status: 204 });
 });
