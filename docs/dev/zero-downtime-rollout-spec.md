@@ -98,19 +98,24 @@ the whole stack instead of rolling. With a `project_directory` compose loads no
 override, so none is looked at. The eligibility rules below are checked first and
 still fail the deploy.
 
-After that `up` skipper waits for each rolled service on its own `healthcheck:`,
-one after another, for the canary's timeout each (`rollout.health_timeout_seconds`
+After that `up` skipper waits for all rolled services together, each on its own
+`healthcheck:`, for the canary's timeout once (`rollout.health_timeout_seconds`
 or its default), also when the stack has no gate (`deploy_health_check: false`, or
 `on_demand_containers` without an explicit one). Every container of the service
 must be `healthy`:
 
 - An unhealthy or crashed container, or none that becomes healthy: rolled back
   from Git and held, like any failed deploy.
-- Still starting at the timeout: `failed` and held, not rolled back.
+- Still starting at the timeout, with no such failure in another rolled service:
+  the stack's gate, if it has one, still waits for the whole stack, up to its own
+  timeout. If it finds a decided failure, for example a crashed included service,
+  the deploy is rolled back and held. Otherwise it is `failed` and held, not rolled
+  back, even if the service became healthy during that wait. The HTTP probe and the
+  `post_deploy` hooks do not run, since a slow start would fail them.
 
-The stack's gate, if it has one, the HTTP probe and the `post_deploy` hooks
-follow. A relative `include:` cannot be restored, so a failed deploy of such a
-stack leaves the new containers running.
+Once every rolled service is healthy, the stack's gate, if it has one, the HTTP
+probe and the `post_deploy` hooks follow. A relative `include:` cannot be
+restored, so a failed deploy of such a stack leaves the new containers running.
 
 `pre_deploy` still runs first, before any container is touched — the old
 container is still up, so a backup captures the running old version exactly as
@@ -295,7 +300,9 @@ Table tests with the recording Runner + a fake `Output` returning canned
 - **Unknown services**: with `include:` or an override that adds a service, the
   only `up` is the whole-stack one, and a failed one records no hashes. With the
   stack gate off or `on_demand_containers`, an unhealthy rolled service is rolled
-  back and held, and one still starting is held.
+  back and held, and one still starting is held. Beside one still starting, an
+  unhealthy, missing or later failing rolled service and a gated included service
+  that crashed are rolled back.
 - **Deleted service**: with only rolled services left, the deleted one is removed,
   and a canary failure brings it back.
 - **Cut off while draining**: a cancelled run still stops and removes the old

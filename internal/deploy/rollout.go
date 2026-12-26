@@ -100,19 +100,21 @@ func (d *Deployer) rollout(ctx context.Context, run stackRun, cf *composeFile, s
 	return fail(switched, fmt.Sprintf("rollout %q", service), err)
 }
 
-// awaitRolledInPlace waits for the rollout services after an in-place up, also in a stack without a gate; a decided failure rolls back.
+// awaitRolledInPlace waits for the rollout services after an in-place up, also in a stack without a gate; a decided failure of any service rolls back, before one still starting is held.
 func (d *Deployer) awaitRolledInPlace(ctx context.Context, run stackRun, cf *composeFile, state *persistedState) error {
-	for _, service := range run.stack.Rollout.Services {
-		_, err := d.waitNewHealthy(ctx, run, service, nil, "container", d.rolloutTimeout(run.stack, cf))
-		if errors.Is(err, errStillStarting) {
+	_, err := d.waitNewHealthy(ctx, run, run.stack.Rollout.Services, nil, "container", d.rolloutTimeout(run.stack, cf))
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, errStillStarting) {
+		gateErr := d.awaitReady(ctx, run)
+		if gateErr == nil || errors.Is(gateErr, errStillStarting) {
 			state.dropBaseline(run.stack.Name) // the new version is left running
 			return stillStartingError(run, err, rolloutShortfall(run.stack, cf))
 		}
-		if err != nil {
-			return d.rollBackFailedDeploy(ctx, run, cf, state, "health check", err)
-		}
+		err = gateErr
 	}
-	return nil
+	return d.rollBackFailedDeploy(ctx, run, cf, state, "health check", err)
 }
 
 // undeclaredServices says why the stack may have services its compose file does not name, "" when it names them all.
@@ -251,51 +253,102 @@ func splitStopped(cs []containerLine) (live, stopped []containerLine) {
 
 // waitCanaryHealthy waits for the containers beside oldIDs, returning the canary IDs it saw for cleanup (ADR-0072).
 func (d *Deployer) waitCanaryHealthy(ctx context.Context, run stackRun, service string, oldIDs map[string]bool, timeout time.Duration) ([]string, error) {
-	return d.waitNewHealthy(ctx, run, service, oldIDs, "canary", timeout)
+	return d.waitNewHealthy(ctx, run, []string{service}, oldIDs, "canary", timeout)
 }
 
-// waitNewHealthy polls until the service has containers not in oldIDs and all of them are healthy, returning their IDs; noun names them in errors.
-func (d *Deployer) waitNewHealthy(ctx context.Context, run stackRun, service string, oldIDs map[string]bool, noun string, timeout time.Duration) ([]string, error) {
+// healthWait is the last verdict on one service's new containers; a docker read error keeps it.
+type healthWait struct {
+	service  string
+	ids      []string
+	healthy  bool
+	starting bool
+	lastErr  error // why the service is not healthy yet
+}
+
+// observe judges one listing of the new containers; an error is a decided failure.
+func (w *healthWait) observe(created []containerLine) error {
+	w.ids = newContainerIDs(created, nil)
+	w.healthy, w.starting = allHealthy(created), false
+	if w.healthy {
+		return nil
+	}
+	waiting, failure := readinessOf(created)
+	if failure != nil {
+		return failure
+	}
+	if w.starting = waiting != ""; w.starting {
+		w.lastErr = errors.New(waiting)
+	}
+	return nil
+}
+
+// waitNewHealthy polls the services together until each has containers not in oldIDs and all of them are healthy, returning their IDs; noun names them in errors.
+func (d *Deployer) waitNewHealthy(ctx context.Context, run stackRun, services []string, oldIDs map[string]bool, noun string, timeout time.Duration) ([]string, error) {
 	deadline := d.now().Add(timeout)
 	interval := d.rolloutPollInterval
 	if interval <= 0 {
 		interval = defaultRolloutPollInterval
 	}
 
-	// lastErr says why the wait ran out; a docker read error keeps the last verdict on starting.
-	var newIDs []string
-	lastErr := fmt.Errorf("no %s appeared", noun)
-	starting := false
+	waits := make([]healthWait, len(services))
+	for i, service := range services {
+		waits[i] = healthWait{service: service, lastErr: fmt.Errorf("no %s appeared", noun)}
+	}
 	for {
-		current, err := d.serviceContainers(ctx, run, service)
-		if err != nil {
-			lastErr = err
-		} else {
-			newIDs = newContainerIDs(current, oldIDs)
-			if allHealthy(canaries(current, oldIDs)) {
-				return newIDs, nil
+		for i := range waits {
+			w := &waits[i]
+			current, err := d.serviceContainers(ctx, run, w.service)
+			if err != nil {
+				w.lastErr = err
+				continue
 			}
-			waiting, failure := readinessOf(canaries(current, oldIDs))
-			if failure != nil {
-				return newIDs, fmt.Errorf("%s for %q failed: %w", noun, service, failure)
-			}
-			starting = waiting != ""
-			if starting {
-				lastErr = errors.New(waiting)
+			if failure := w.observe(canaries(current, oldIDs)); failure != nil {
+				return newIDsOf(waits), fmt.Errorf("%s for %q failed: %w", noun, w.service, failure)
 			}
 		}
+		open := firstOpen(waits)
+		if open == nil {
+			return newIDsOf(waits), nil
+		}
 		if !d.now().Before(deadline) {
-			if starting {
-				return newIDs, fmt.Errorf("%s for %q %w after %s (%w)", noun, service, errStillStarting, timeout, lastErr)
+			if open.starting {
+				return newIDsOf(waits), fmt.Errorf("%s for %q %w after %s (%w)", noun, open.service, errStillStarting, timeout, open.lastErr)
 			}
-			return newIDs, fmt.Errorf("%s for %q did not become healthy within %s: %w", noun, service, timeout, lastErr)
+			return newIDsOf(waits), fmt.Errorf("%s for %q did not become healthy within %s: %w", noun, open.service, timeout, open.lastErr)
 		}
 		select {
 		case <-ctx.Done():
-			return newIDs, fmt.Errorf("%s for %q: %w", noun, service, ctx.Err())
+			return newIDsOf(waits), fmt.Errorf("%s for %q: %w", noun, open.service, ctx.Err())
 		case <-time.After(interval):
 		}
 	}
+}
+
+// firstOpen returns the wait that decides a timeout: one not even starting before one still starting, nil when all are healthy.
+func firstOpen(waits []healthWait) *healthWait {
+	var starting *healthWait
+	for i := range waits {
+		w := &waits[i]
+		if w.healthy {
+			continue
+		}
+		if !w.starting {
+			return w
+		}
+		if starting == nil {
+			starting = w
+		}
+	}
+	return starting
+}
+
+// newIDsOf returns the IDs of every new container the waits saw.
+func newIDsOf(waits []healthWait) []string {
+	var ids []string
+	for _, w := range waits {
+		ids = append(ids, w.ids...)
+	}
+	return ids
 }
 
 // canaries returns the lines of containers not in oldIDs.
