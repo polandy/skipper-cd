@@ -366,3 +366,50 @@ func TestDeployStack_HookUpdateLevelUnclassifiableForAChangedOverride(t *testing
 		}
 	}
 }
+
+// The unchanged override contributes images too, so what moves them must not read as "no image change".
+func TestDeployStack_HookUpdateLevelCountsWhatTheOverrideContributes(t *testing.T) {
+	const literal = "services:\n  db:\n    image: postgres:16.1\n"
+	for _, tc := range []struct {
+		name     string
+		override string
+		edit     [2]string // file and its new content
+		kinds    string
+		level    string
+	}{
+		{"included file", "include: [db.yml]\n", [2]string{"db.yml", dbWithImage("postgres:17")}, "watch", "unclassifiable"},
+		{"extended file", "services:\n  db:\n    extends:\n      file: db.yml\n      service: db\n", [2]string{"db.yml", dbWithImage("postgres:17")}, "watch", "unclassifiable"},
+		{"Dockerfile of its own build", "services:\n  job:\n    build: job\n", [2]string{"job/Dockerfile", "FROM alpine:3.21\n"}, "build", "unclassifiable"},
+		{"interpolated image", dbWithImage("postgres:${TAG}"), [2]string{"stack.env", "TAG=17\n"}, "env", "unclassifiable"},
+		{"unparseable", "services: [\n", [2]string{"stack.env", "TAG=17\n"}, "env", "unclassifiable"},
+		{"floating tag pulled along", composeWithImage("nginx:latest"), [2]string{"docker-compose.yml", composeWithImage("nginx:1.25.2")}, "compose", "unclassifiable"},
+		{"literal image, env file changes", literal, [2]string{"stack.env", "TAG=17\n"}, "env", ""},
+		{"literal image, patch bump beside it", literal, [2]string{"docker-compose.yml", composeWithImage("nginx:1.25.2")}, "compose", "patch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := composeWithImage("nginx:1.25.1")
+			env := newInputEnv(t, base)
+			env.d.commitReader = &fakeCommitReader{files: map[string][]byte{"base:" + filepath.Join(env.dir, "docker-compose.yml"): []byte(base)}}
+			env.stack.Hooks = config.Hooks{PreDeploy: []string{"before"}}
+			env.stack.EnvFiles = []string{filepath.Join(env.dir, "stack.env")}
+			env.write("stack.env", "TAG=16\n")
+			env.write("db.yml", dbWithImage("postgres:16"))
+			env.write("job/Dockerfile", "FROM alpine:3.20\n")
+			env.write("docker-compose.override.yml", tc.override)
+			env.run()
+			env.state.LastDeployedCommit = "base"
+
+			env.write(tc.edit[0], tc.edit[1])
+			env.runner.calls = nil
+			env.run()
+			i := indexOfShellCommand(env.runner.calls, "before")
+			if i < 0 {
+				t.Fatal("hook did not run")
+			}
+			got := lastHookEnv(env.runner.calls[i].env)
+			if got[hookEnvChangeKinds] != tc.kinds || got[hookEnvUpdateLevel] != tc.level {
+				t.Errorf("kinds, level = %q, %q; want %q, %q", got[hookEnvChangeKinds], got[hookEnvUpdateLevel], tc.kinds, tc.level)
+			}
+		})
+	}
+}

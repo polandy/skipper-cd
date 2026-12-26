@@ -411,6 +411,38 @@ func TestDeployStack_MasksTheDiffOfADroppedInputLikeAnEnvFile(t *testing.T) {
 	}
 }
 
+// A deferred stack publishes the same diff, through its own change detection.
+func TestDeployStackGated_MasksTheDiffOfADroppedEnvFile(t *testing.T) {
+	for _, tc := range []struct {
+		outcome depOutcome
+		status  events.Status
+	}{
+		{depBlocked, events.StatusBlocked},
+		{depQueued, events.StatusQueued},
+	} {
+		t.Run(string(tc.status), func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			path := filepath.Join(env.dir, "app.env")
+			env.write("app.env", "GREETING=hello\n")
+			env.stack.EnvFiles = []string{path}
+			env.d.commitReader = &fakeCommitReader{diffs: map[string]string{path: "@@ -1 +0,0 @@\n-GREETING=hello\n"}}
+			env.expectRun("first run", events.StatusSuccess, "pull", "up")
+			env.state.LastDeployedCommit = "old-sha"
+
+			env.stack.EnvFiles = nil
+			env.remove("app.env")
+			got := env.d.deployStackGated(context.Background(), env.stack, env.baseDir, "", nil, env.state, gateDecision{outcome: tc.outcome, depName: "db"})
+			last := env.emitted[len(env.emitted)-1]
+			if got != tc.outcome || last.Status != tc.status {
+				t.Fatalf("outcome %v with status %s, want %v with %s", got, last.Status, tc.outcome, tc.status)
+			}
+			if want := "@@ -1 +0,0 @@\n-GREETING=***\n"; len(last.Diffs) != 1 || last.Diffs[path] != want {
+				t.Errorf("diffs = %q, want %q for %s", last.Diffs, want, path)
+			}
+		})
+	}
+}
+
 // A Dockerfile that is gone must fail the build, not leave the old image running unnoticed.
 func TestDeployStack_BuildsWhenTheDockerfileIsDeleted(t *testing.T) {
 	env := newInputEnv(t, "services:\n  app:\n    build: .\n")
