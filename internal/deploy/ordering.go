@@ -123,6 +123,7 @@ func (d *Deployer) deployStackGated(ctx context.Context, stack config.Stack, bas
 
 // deferForDependency emits blocked or queued for a held-back change and marks it pending, which pins the diff/rollback base; hashes stay unrecorded so it retries.
 func (d *Deployer) deferForDependency(ctx context.Context, stack config.Stack, changed []string, att attribution, state *persistedState, gate gateDecision, fingerprint string, images []events.ServiceImageChange) depOutcome {
+	d.takeRetryRequest(stack.Name) // must not deploy a held change once the dependency is ready
 	base := state.baseCommitFor(stack.Name)
 	cs := d.collectChange(ctx, changed, base, att.envFiles())
 	cs.fileChanges = d.attributeChanges(ctx, att, changed, base)

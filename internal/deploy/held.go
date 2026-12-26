@@ -31,6 +31,9 @@ var ErrHeld = errors.New("change held: its new version failed after it started")
 // ErrNothingHeld refuses a retry of a stack without a held change.
 var ErrNothingHeld = errors.New("no held change to retry")
 
+// ErrRetryPaused refuses a retry while autosync is paused: the run would only queue the change.
+var ErrRetryPaused = errors.New("autosync is paused; resume it, then retry")
+
 // heldChange is one stack's hold, as persisted in state.yaml.
 type heldChange struct {
 	// Fingerprint identifies the failed inputs; any change releases the hold.
@@ -151,6 +154,9 @@ func (d *Deployer) HeldStacks() map[string]HeldStack {
 func (d *Deployer) RequestRetry(stack string) error {
 	if _, ok := d.HeldStacks()[stack]; !ok {
 		return fmt.Errorf("stack %s: %w", stack, ErrNothingHeld)
+	}
+	if d.isPaused(stack) {
+		return fmt.Errorf("stack %s: %w", stack, ErrRetryPaused)
 	}
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()

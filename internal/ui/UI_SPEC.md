@@ -1018,7 +1018,7 @@ A read-only panel listing the **current deploy run** in deploy order, opened by 
 
 `GET /api/autosync`, `POST /api/autosync`, `GET /api/queue`, and the `autosync` / `queue` SSE events on `/api/events` are specified in [`docs/dev/autosync-spec.md`](../../docs/dev/autosync-spec.md). The `POST` shares the trust level of the other endpoints (unauthenticated at the process; edge auth in front).
 
-`POST /api/stacks/{stack}/retry` asks for one more attempt at a [held](../../docs/user/configuration.md#held-changes) change and starts a run (ADR-0062). It answers `202` with `{"stack": "<name>"}`, or `409` when the stack has nothing held. It is same-origin guarded like the autosync `POST`.
+`POST /api/stacks/{stack}/retry` asks for one more attempt at a [held](../../docs/user/configuration.md#held-changes) change and starts a run (ADR-0062). It answers `202` with `{"stack": "<name>"}`, or `409` with a plain-text reason when the stack has nothing held (`stack <name>: no held change to retry`) or its autosync is paused (`stack <name>: autosync is paused; resume it, then retry`). The button stays on a paused stack; its `retry-msg` shows that reason. It is same-origin guarded like the autosync `POST`.
 
 ---
 

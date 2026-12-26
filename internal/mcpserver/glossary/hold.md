@@ -5,7 +5,7 @@ A change whose new version failed after it started (`up`, the health gate, a pos
 A hold is released only by:
 
 - a new push that changes the stack's tracked inputs: compose file, env files, vars file, watched directories, Dockerfiles, its config;
-- a retry (`POST /api/stacks/<name>/retry`, or the retry button in the UI): one more attempt of the held change, held again if it fails;
+- a retry (`POST /api/stacks/<name>/retry`, or the retry button in the UI): one more attempt of the held change, held again if it fails; refused while autosync is paused for the stack, and used up without a deploy while a dependency blocks it;
 - a revert in Git to the last deployed inputs: skipper first converges the containers with one `docker compose up -d --remove-orphans` of the recorded version, keeping the hold if that `up` fails;
 - removing the stack from the deploy repo.
 
