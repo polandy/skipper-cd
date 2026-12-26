@@ -99,6 +99,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		stack:         stack,
 		varsFile:      varsFile,
 		stacksBaseDir: baseDir,
+		dropped:       droppedInputs(prep.currentHashes, state.hashesFor(stack.Name)),
 	}
 
 	fingerprint := prep.currentHashes.fingerprint()

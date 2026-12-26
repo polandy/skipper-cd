@@ -76,7 +76,7 @@ func computePerFileHashes(ctx context.Context, workDir string, envFiles []string
 	return hashes, nil
 }
 
-// changedFiles returns the paths of files whose hash differs between current and last.
+// changedFiles returns the paths whose hash differs between current and last, including one present on only one side.
 func changedFiles(current, last stackFileHashes) []string {
 	var changed []string
 	for path, hash := range current {
@@ -84,7 +84,18 @@ func changedFiles(current, last stackFileHashes) []string {
 			changed = append(changed, path)
 		}
 	}
-	return changed
+	return append(changed, droppedInputs(current, last)...)
+}
+
+// droppedInputs returns the recorded paths that are no input anymore: deleted files and files the stack stopped using.
+func droppedInputs(current, last stackFileHashes) []string {
+	var dropped []string
+	for path := range last {
+		if _, ok := current[path]; !ok {
+			dropped = append(dropped, path)
+		}
+	}
+	return dropped
 }
 
 // hashFile follows a symlink (an env file may be a host secret behind one) but requires a regular target: a FIFO or device would block.

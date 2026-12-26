@@ -184,14 +184,9 @@ func sameFile(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
-// differingInputs lists, sorted, every input whose hash differs, including one present on only one side.
+// differingInputs is changedFiles, sorted.
 func differingInputs(current, recorded stackFileHashes) []string {
 	differing := changedFiles(current, recorded)
-	for path := range recorded {
-		if _, ok := current[path]; !ok {
-			differing = append(differing, path)
-		}
-	}
 	slices.Sort(differing)
 	return differing
 }

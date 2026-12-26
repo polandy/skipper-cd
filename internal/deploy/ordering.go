@@ -187,6 +187,7 @@ func (d *Deployer) inspectChanges(ctx context.Context, stack config.Stack, baseD
 		return nil, att, ""
 	}
 	changed := changedFiles(currentHashes, state.hashesFor(stack.Name))
+	att.dropped = droppedInputs(currentHashes, state.hashesFor(stack.Name))
 	return changed, att, currentHashes.fingerprint()
 }
 
