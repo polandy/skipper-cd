@@ -105,7 +105,7 @@ func TestNixOSPhase_OperatorRetryLiftsAHold(t *testing.T) {
 		p.clock.Advance(24 * preStartBackoffBase)
 	}
 
-	if !p.d.RequestRetry(NixosStateKey) {
+	if p.d.RequestRetry(NixosStateKey) != nil {
 		t.Fatal("a held _nixos must accept a retry request")
 	}
 	p.rebuild(state)

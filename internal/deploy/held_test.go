@@ -221,7 +221,7 @@ func TestDeployAllStacks_RetryRequestDeploysHeldChangeOnce(t *testing.T) {
 	env.failStart = true
 	env.run("signal")
 
-	if !env.d.RequestRetry("signal") {
+	if env.d.RequestRetry("signal") != nil {
 		t.Fatal("RequestRetry must accept a held stack")
 	}
 	statuses, ups := env.run("signal")
@@ -240,11 +240,11 @@ func TestRequestRetry_RejectsStackThatIsNotHeld(t *testing.T) {
 	env := newHeldEnv(t)
 	env.run("signal") // deploys fine
 
-	if env.d.RequestRetry("signal") {
-		t.Error("RequestRetry must refuse a stack that is not held")
+	if err := env.d.RequestRetry("signal"); !errors.Is(err, ErrNothingHeld) {
+		t.Errorf("RequestRetry of a stack that is not held = %v, want ErrNothingHeld", err)
 	}
-	if env.d.RequestRetry("unknown") {
-		t.Error("RequestRetry must refuse an unknown stack")
+	if err := env.d.RequestRetry("unknown"); !errors.Is(err, ErrNothingHeld) {
+		t.Errorf("RequestRetry of an unknown stack = %v, want ErrNothingHeld", err)
 	}
 }
 
@@ -255,7 +255,9 @@ func TestDeployAllStacks_SuccessfulRetryClearsHold(t *testing.T) {
 	env.run("signal")
 
 	env.failStart = false
-	env.d.RequestRetry("signal")
+	if err := env.d.RequestRetry("signal"); err != nil {
+		t.Fatal(err)
+	}
 	statuses, _ := env.run("signal")
 	if !slices.Contains(statuses, events.StatusSuccess) {
 		t.Fatalf("statuses %v, want the retry to succeed", statuses)
@@ -392,7 +394,7 @@ func TestDeployAllStacks_RetryRequestSkipsTheBackoff(t *testing.T) {
 	env.failPull = true
 	env.run("signal")
 
-	if !env.d.RequestRetry("signal") {
+	if env.d.RequestRetry("signal") != nil {
 		t.Fatal("RequestRetry must accept a stack that is backing off")
 	}
 	env.advance(time.Minute)
@@ -420,7 +422,9 @@ func TestDeployAllStacks_RetryOfHoldAfterFailuresBeforeStart(t *testing.T) {
 		env.advance(time.Hour)
 	}
 
-	env.d.RequestRetry("signal")
+	if err := env.d.RequestRetry("signal"); err != nil {
+		t.Fatal(err)
+	}
 	before := env.pulls("signal")
 	env.run("signal")
 	if env.pulls("signal") != before+1 {
@@ -431,7 +435,9 @@ func TestDeployAllStacks_RetryOfHoldAfterFailuresBeforeStart(t *testing.T) {
 	}
 
 	env.failPull = false
-	env.d.RequestRetry("signal")
+	if err := env.d.RequestRetry("signal"); err != nil {
+		t.Fatal(err)
+	}
 	statuses, _ := env.run("signal")
 	if !slices.Contains(statuses, events.StatusSuccess) {
 		t.Fatalf("statuses %v, want the second retry to deploy", statuses)

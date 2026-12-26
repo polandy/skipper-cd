@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,11 +9,11 @@ import (
 )
 
 // serveRetry routes one POST through a mux so {stack} resolves as in production.
-func serveRetry(t *testing.T, stack string, held bool) (code int, body string, requested []string, triggered int) {
+func serveRetry(t *testing.T, stack string, refusal error) (code int, body string, requested []string, triggered int) {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/stacks/{stack}/retry", RetryHandler(
-		func(s string) bool { requested = append(requested, s); return held },
+		func(s string) error { requested = append(requested, s); return refusal },
 		func() { triggered++ },
 	))
 	rec := httptest.NewRecorder()
@@ -21,7 +22,7 @@ func serveRetry(t *testing.T, stack string, held bool) (code int, body string, r
 }
 
 func TestRetryHandler_AcceptsHeldStackAndTriggersRun(t *testing.T) {
-	code, body, requested, triggered := serveRetry(t, "signal", true)
+	code, body, requested, triggered := serveRetry(t, "signal", nil)
 	if code != http.StatusAccepted {
 		t.Fatalf("code = %d, want 202", code)
 	}
@@ -36,8 +37,8 @@ func TestRetryHandler_AcceptsHeldStackAndTriggersRun(t *testing.T) {
 	}
 }
 
-func TestRetryHandler_RejectsStackWithNothingHeld(t *testing.T) {
-	code, body, requested, triggered := serveRetry(t, "web", false)
+func TestRetryHandler_RefusesWithTheReason(t *testing.T) {
+	code, body, requested, triggered := serveRetry(t, "web", errors.New("stack web: no held change to retry"))
 	if code != http.StatusConflict {
 		t.Fatalf("code = %d, want 409", code)
 	}
@@ -45,9 +46,9 @@ func TestRetryHandler_RejectsStackWithNothingHeld(t *testing.T) {
 		t.Errorf("requested = %v, want the request checked once", requested)
 	}
 	if triggered != 0 {
-		t.Errorf("triggered = %d, want no run for a stack with nothing held", triggered)
+		t.Errorf("triggered = %d, want no run for a refused retry", triggered)
 	}
-	if !strings.Contains(body, "web") {
-		t.Errorf("body = %q, want the error to name the stack", body)
+	if strings.TrimSpace(body) != "stack web: no held change to retry" {
+		t.Errorf("body = %q, want the refusal's reason", body)
 	}
 }

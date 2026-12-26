@@ -396,7 +396,7 @@ func TestDeployAllStacks_BlockedStackDeploysWhenDependencyRecovers(t *testing.T)
 	}
 
 	// db's change failed after it started, so it is held until retried (ADR-0062).
-	if !env.d.RequestRetry("db") {
+	if env.d.RequestRetry("db") != nil {
 		t.Fatal("precondition: db should be held after its failed start")
 	}
 	env.runner.failFn = nil

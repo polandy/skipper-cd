@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"sort"
@@ -26,6 +27,9 @@ const (
 
 // ErrHeld marks a held change: no failure event, but changed dependents are blocked.
 var ErrHeld = errors.New("change held: its new version failed after it started")
+
+// ErrNothingHeld refuses a retry of a stack without a held change.
+var ErrNothingHeld = errors.New("no held change to retry")
 
 // heldChange is one stack's hold, as persisted in state.yaml.
 type heldChange struct {
@@ -143,10 +147,10 @@ func (d *Deployer) HeldStacks() map[string]HeldStack {
 	return maps.Clone(*p)
 }
 
-// RequestRetry asks the next run to retry a held stack once; false when it is not held. The caller triggers the run.
-func (d *Deployer) RequestRetry(stack string) bool {
+// RequestRetry asks the next run to retry a held stack once, or says why it cannot. The caller triggers the run.
+func (d *Deployer) RequestRetry(stack string) error {
 	if _, ok := d.HeldStacks()[stack]; !ok {
-		return false
+		return fmt.Errorf("stack %s: %w", stack, ErrNothingHeld)
 	}
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
@@ -154,7 +158,7 @@ func (d *Deployer) RequestRetry(stack string) bool {
 		d.retryRequests = map[string]bool{}
 	}
 	d.retryRequests[stack] = true
-	return true
+	return nil
 }
 
 // takeRetryRequest reports and consumes a retry request: one request, one attempt.
