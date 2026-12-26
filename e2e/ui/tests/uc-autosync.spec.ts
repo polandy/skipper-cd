@@ -580,6 +580,40 @@ test.describe('UC21: resume with a waiting change', () => {
   });
 });
 
+// UC35 — the `stacks` state can name a waiting change before `queue` does; both resume questions still ask.
+test.describe('UC35: resume while only the roster names the change', () => {
+  test('the banner and the switch ask and send nothing', async ({ page, skipper }) => {
+    const posts = autosyncPosts(page);
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="pending-pill"]')).toHaveText('1');
+    await page.waitForFunction(() => {
+      type Shell = { state: { rosterSnap: { name: string; pending_change?: object }[] } };
+      const app = (window as unknown as { App: Shell }).App;
+      return app.state.rosterSnap.some((e) => e.name === 'web' && !!e.pending_change);
+    });
+    // The page as it is before the queue state arrives.
+    await page.evaluate(() => {
+      type Shell = { state: { queueSnap: { pending: object[] }; queueByStack: object } };
+      const app = (window as unknown as { App: Shell }).App;
+      app.state.queueSnap = { pending: [] };
+      app.state.queueByStack = {};
+    });
+
+    await resumeButton(page).click();
+    await expect(confirmDialog(page).locator('li').first()).toHaveText('1 waiting change deploys at once: web.');
+    await page.locator('[data-testid="confirm-cancel"]').click();
+
+    await openAutosync(page);
+    await page.locator('[data-testid="stack-switch"][data-stack="web"]').click();
+    await expect(confirmDialog(page).locator('h2')).toHaveText('Resume web?');
+    await page.locator('[data-testid="confirm-cancel"]').click();
+    expect(posts).toEqual([]);
+  });
+});
+
 // UC22 — the banner wraps on narrow screens instead of widening the page, on every view.
 test.describe('UC22: the banner fits narrow screens', () => {
   for (const viewport of [

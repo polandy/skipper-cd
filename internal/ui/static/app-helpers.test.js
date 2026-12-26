@@ -3092,6 +3092,25 @@ describe('pause all / resume all', () => {
     assert.deepEqual(h.waitingForGlobal(undefined, undefined), []);
   });
 
+  test('waitingChanges adds the changes the roster names before the queue has them', () => {
+    const entry = (name, kind) => ({ name, pending_change: kind ? { kind } : undefined });
+    const queued = [{ stack: 'db' }];
+    const roster = [
+      entry('gitea', 'paused'),
+      entry('db', 'paused'),
+      entry('web', 'waiting'),
+      entry('held', 'held'),
+      entry('retrying', 'retrying'),
+      entry('blocked', 'blocked'),
+      entry('idle'),
+    ];
+    const names = (items) => items.map((it) => it.stack);
+    assert.deepEqual(names(h.waitingChanges(queued, roster)), ['db', 'gitea', 'web']);
+    assert.deepEqual(names(h.waitingChanges(queued, undefined)), ['db']);
+    assert.deepEqual(names(h.waitingChanges(undefined, roster)), ['gitea', 'db', 'web']);
+    assert.deepEqual(h.waitingChanges(undefined, []), []);
+  });
+
   test('pauseBannerText is empty while global is on or before the first snapshot', () => {
     assert.equal(h.pauseBannerText(null, 'nuc'), '');
     assert.equal(h.pauseBannerText(snap(true, null, false, []), ''), '');
