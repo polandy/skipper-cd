@@ -46,6 +46,11 @@ func TestDeployAllStacks_RollbackPatchOnlyReadsTheOverride(t *testing.T) {
 			wantReason: "a compose override uses !reset on services"},
 		{name: "does not parse", onDisk: map[string]string{overrideName: "services: [\n"},
 			wantReason: "a compose override could not be read"},
+		{name: "sets an image in its second document", onDisk: map[string]string{overrideName: harmlessOverride + "---\n" + imageOverride},
+			wantReason: "a compose override sets app's image"},
+		{name: "does not parse in its second document", onDisk: map[string]string{overrideName: harmlessOverride + "---\nservices: [\n"},
+			wantReason: "a compose override could not be read"},
+		{name: "names no image in any document", onDisk: map[string]string{overrideName: "---\n" + harmlessOverride + "---\n" + harmlessOverride + "---\n"}},
 		{name: "cannot be looked up at the base commit", listErr: errors.New("git is broken"),
 			wantReason: "a compose override could not be read"},
 		{name: "names no image", atBase: map[string]string{overrideName: harmlessOverride}, onDisk: map[string]string{overrideName: harmlessOverride}},
@@ -87,6 +92,30 @@ func TestDeployAllStacks_RollbackPatchOnlyReadsTheOverride(t *testing.T) {
 				t.Errorf("event error = %q, want it to say %q", last.Error, want)
 			}
 		})
+	}
+}
+
+// A shutdown fails the base-commit lookup, which says nothing about the override.
+func TestDeployAllStacks_ShutdownCutOverrideLookupIsNoSkippedRollback(t *testing.T) {
+	env := newPolicyEnv(t, config.RollbackPatchOnly, map[string]string{"app": "app:1.2.3"}, map[string]string{"app": "app:1.2.4"}, "")
+	ctx, shutDown := context.WithCancel(context.Background())
+	env.runner.failFn = func(_ string, args []string) error {
+		if !isDeployUp(args) {
+			return nil
+		}
+		shutDown()
+		env.reader.listErr = context.Canceled
+		return context.Canceled
+	}
+
+	env.d.DeployAllStacks(ctx, env.cfg)
+
+	if len(env.emitted) == 0 {
+		t.Fatal("no event emitted")
+	}
+	last := env.emitted[len(env.emitted)-1]
+	if want := "rollback also failed"; !strings.Contains(last.Error, want) || strings.Contains(last.Error, "rollback skipped") {
+		t.Errorf("event error = %q, want it to say %q and skip nothing", last.Error, want)
 	}
 }
 
