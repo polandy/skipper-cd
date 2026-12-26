@@ -1431,3 +1431,125 @@ func TestDeployStack_InPlaceRolloutHoldsAServiceStillStarting(t *testing.T) {
 	assertIDs(t, env.docker.ids(), map[string]string{"web": "new-web"})
 	assertRestoreUps(t, env.docker.restoreUps())
 }
+
+// newInPlaceTwoServicesEnv is an include: stack whose whole-stack up replaces the rolled api and web and the included db by the given containers.
+func newInPlaceTwoServicesEnv(t *testing.T, after ...containerLine) *failedRolloutEnv {
+	t.Helper()
+	env := newFailedRolloutEnv(t, rolloutTwoServicesCompose, "include:\n  - db.yml\n"+rolloutTwoServicesCompose, map[string]string{"web": "old-web", "api": "old-api"})
+	writeFile(t, filepath.Join(filepath.Dir(env.run.composePath), "db.yml"), "services:\n  db:\n    image: postgres:16\n")
+	env.run.stack.Rollout = &config.Rollout{Services: []string{"api", "web"}, HealthTimeoutSeconds: 30}
+	env.d.rolloutTimeoutOverride = 0
+	env.d.now = steppingClock(10 * time.Second)
+	env.docker.recreates = map[string]bool{"web": true, "api": true}
+	env.docker.failUp = func(args []string) error {
+		if isDeployUp(args) {
+			env.docker.containers = map[string][]containerLine{}
+			for _, c := range after {
+				env.docker.containers[c.Service] = append(env.docker.containers[c.Service], c)
+			}
+		}
+		return nil
+	}
+	return env
+}
+
+func TestDeployStack_InPlaceRolloutRollsBackADecidedFailureBesideAStartingService(t *testing.T) {
+	crashedDB := stopped("new-db", "db", "exited")
+	crashedDB.ExitCode = 1
+	healthyDB := cl("new-db", "db", "healthy")
+	for _, tc := range []struct {
+		name    string
+		gateOff bool
+		rolled  []string
+		after   []containerLine
+		want    string
+	}{
+		{name: "later rolled service unhealthy", gateOff: true, rolled: []string{"web", "api"},
+			after: []containerLine{cl("new-web", "web", "starting"), cl("new-api", "api", "unhealthy"), healthyDB}, want: "container new-api is unhealthy"},
+		{name: "earlier rolled service unhealthy", gateOff: true, rolled: []string{"api", "web"},
+			after: []containerLine{cl("new-web", "web", "starting"), cl("new-api", "api", "unhealthy"), healthyDB}, want: "container new-api is unhealthy"},
+		{name: "later rolled service missing", gateOff: true, rolled: []string{"web", "api"},
+			after: []containerLine{cl("new-web", "web", "starting"), healthyDB}, want: `"api" did not become healthy within 30s`},
+		{name: "gated included service crashed", rolled: []string{"web", "api"},
+			after: []containerLine{cl("new-web", "web", "starting"), cl("new-api", "api", "healthy"), crashedDB}, want: "container new-db exited with code 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInPlaceTwoServicesEnv(t, tc.after...)
+			env.run.stack.Rollout.Services = tc.rolled
+			if tc.gateOff {
+				disabled := false
+				env.run.stack.DeployHealthCheck = &config.HealthCheck{Enabled: &disabled}
+			}
+
+			err := env.deploy()
+
+			if got := failureStatus(err); err == nil || got != events.StatusRolledBack {
+				t.Fatalf("status = %q, err = %v, want rolled_back", got, err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want it to contain %q", err, tc.want)
+			}
+			if _, held := env.state.heldFor("app"); !held {
+				t.Error("the failed change must be held")
+			}
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "restored-web", "api": "restored-api"})
+		})
+	}
+}
+
+func TestDeployStack_InPlaceRolloutSeesAHealthyServiceFailWhileAnotherStarts(t *testing.T) {
+	env := newInPlaceTwoServicesEnv(t, cl("new-web", "web", "starting"), cl("new-api", "api", "healthy"))
+	disabled := false
+	env.run.stack.DeployHealthCheck = &config.HealthCheck{Enabled: &disabled}
+	env.docker.runner.outputFn = func(_ int, args []string) ([]byte, error) {
+		out, err := env.docker.list(args)
+		if api := env.docker.containers["api"]; slices.Equal(afterDashes(args), []string{"api"}) && len(api) == 1 && api[0].ID == "new-api" {
+			env.docker.containers["api"] = []containerLine{cl("new-api", "api", "unhealthy")} // healthy on the first read only
+		}
+		return out, err
+	}
+
+	err := env.deploy()
+
+	if !errors.Is(err, ErrRolledBack) || !strings.Contains(err.Error(), "container new-api is unhealthy") {
+		t.Fatalf("err = %v, want a rollback that names new-api", err)
+	}
+	assertIDs(t, env.docker.ids(), map[string]string{"web": "restored-web", "api": "restored-api"})
+}
+
+// The gate only looks for a decided failure here: a slow start must not fail on the post_deploy hook, nor turn into a success.
+func TestDeployStack_InPlaceRolloutHoldsAStartingServiceWhateverTheGateSees(t *testing.T) {
+	for name, healthyAtTheGate := range map[string]bool{"still starting": false, "healthy by then": true} {
+		t.Run(name, func(t *testing.T) {
+			env := newInPlaceTwoServicesEnv(t, cl("new-web", "web", "starting"), cl("new-api", "api", "healthy"), cl("new-db", "db", "healthy"))
+			env.run.stack.Hooks.PostDeploy = []string{"smoke"}
+			gateReads := 0
+			env.docker.runner.outputFn = func(_ int, args []string) ([]byte, error) {
+				if slices.Contains(args, "ps") && slices.Contains(args, "--all") && len(afterDashes(args)) == 0 {
+					gateReads++
+					if healthyAtTheGate {
+						env.docker.containers["web"] = []containerLine{cl("new-web", "web", "healthy")}
+					}
+				}
+				return env.docker.list(args)
+			}
+
+			err := env.deploy()
+
+			if !errors.Is(err, errStillStarting) || errors.Is(err, ErrRolledBack) || !strings.Contains(err.Error(), `"web" still starting after 30s`) {
+				t.Fatalf("err = %v, want web held as still starting", err)
+			}
+			if gateReads == 0 {
+				t.Error("the gate must look at the whole stack")
+			}
+			if slices.ContainsFunc(env.docker.runner.calls, func(c runCall) bool { return slices.Contains(c.args, "smoke") }) {
+				t.Error("the post_deploy hook must not run")
+			}
+			if _, held := env.state.heldFor("app"); !held {
+				t.Error("the undecided change must be held")
+			}
+			assertIDs(t, env.docker.ids(), map[string]string{"web": "new-web", "api": "new-api", "db": "new-db"})
+			assertRestoreUps(t, env.docker.restoreUps())
+		})
+	}
+}
