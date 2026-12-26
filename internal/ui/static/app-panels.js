@@ -546,7 +546,17 @@ App.panels = (function () {
       `</div>`;
     const svcs = (h && h.services) || [];
     const changed = changedServices(deviation, svcs);
-    const rowless = changed.rowless.map((r) => svcRowlessHTML(r.service, r.items)).join('');
+    const needs = (service, rowless) =>
+      App.needs.serviceLine(host, stack, service, upd[service], rowless);
+    // Updated services without a container still say what they need.
+    const needsRowless = Object.keys(upd)
+      .filter((service) => !svcs.some((s) => s.name === service))
+      .sort()
+      .map((service) => needs(service, true));
+    const rowless = changed.rowless
+      .map((r) => svcRowlessHTML(r.service, r.items))
+      .concat(needsRowless)
+      .join('');
     if (!svcs.length) {
       el.innerHTML = head + (rowless || emptyStateHTML('servicesNone'));
       return el;
@@ -563,7 +573,7 @@ App.panels = (function () {
           // After the service's last container, so replicas get one line.
           const line = svcs.slice(i + 1).some((o) => o.name === s.name)
             ? ''
-            : svcChangedHTML(s.name, changed.lines[s.name]);
+            : svcChangedHTML(s.name, changed.lines[s.name]) + needs(s.name, false);
           // One status per line (backend class, healthClass fallback); the raw `health:` value is never shown, it duplicates the status.
           const st = s.status || healthClass(s);
           // Health watch: current phase age + status timeline (ADR-0031).
