@@ -2895,6 +2895,8 @@ in the page (the fixture's `rosterPatch`).
 - **UBK27 — The wordmark is not clipped.** With every header control lit it is shown unclipped at 1001, 1079,
   1080, 1101 and 1200 px.
 - **UBK28 — A queued stack without a deploy record.** Next in a held deploy, with no `last_status` (dropped from the roster entry in the page) and unhealthy containers, it reads `waiting` and is under Needs you, not under Waiting.
+- **UBK29 — Latest push.** Now shows the newest push with its answer and stacks; a tap opens its page on Activity.
+- **UBK30 — No push.** With stacks but no push of a reachable host, Now has a headline and no card.
 
 ### 4.65 UI — Maske BL: Find
 
@@ -3031,20 +3033,25 @@ masked the pane's layout diffs run-to-run. UB2's value — the level-badge mappi
 - **UBN4 — Problems.** The chip counts the failed push and leaves it alone.
 - **UBN5 — Phones.** An entry with five stacks: at 320, 360, 390 and 1194 px nothing scrolls sideways and nothing passes the viewport.
 - **UBN6 — Filter without match.** `Nothing in this filter`; **Show all** clears the search and selects `All`.
-- **UBN7 — Tap on a push.** `Single deploys` is chosen, chip `All`, empty search, the row of the first stack flashes.
 - **UBN8 — A waiting push.** A paused stack's push reads `Not live yet`; resumed, the same focused entry reads `Live`.
 - **UBN9 — The mode is stored.** `Single deploys` survives a reload.
 - **UBN10 — Health.** An unhealthy stack turns its push to `Deployed, not healthy` and back.
 - **UBN11 — No push.** With no stack the page reads `No push yet` and its sub line; `Single deploys` reads `No deploys yet.`.
 - **UBN12 — Search by head.** The head's 7 characters leave that push, counted `1/2`.
-- **UBN13 — Nothing to deploy.** A push that changes no stack is no button; its chip resets to `All` in `Single deploys`.
-- **UBN14 — Folded row.** A tap on an older push unfolds the fold over its row.
+- **UBN13 — Nothing to deploy.** A push that changes no stack opens its page, which says `Nothing to deploy.`; its chip resets to `All` in `Single deploys`.
 - **UBN15 — Jump from Now.** A failed phase on Now lands on its row in `Single deploys`.
 - **UBN16 — Removal.** A removal's entry leads to Stacks with the folded orphan group unfolded and in view.
 - **UBN17 — Self-heal.** A heal's entry opens that stack.
-- **UBN18 — Two hosts.** A peer's push is listed with its host tag, leaves with the host selection (as this host's does) and leads to its row.
+- **UBN18 — Two hosts.** A peer's push is listed with its host tag, leaves with the host selection (as this host's does) and opens its page; a failing peer proxy reads `Could not load what changed.` with `Try again`.
 - **UBN19 — Focus leaves with its entry.** A focused entry that drops out of the chosen chip hands the focus to the chip.
 - **UBN20 — Find.** A deploy picked in Find while Activity is on `Pushes` shows its row in `Single deploys`, the commit in the search.
+- **UBN21 — Push page.** A live push opens a page reading `Is it live?` / `Yes. It is live.`, with the head and one block per stack it touched.
+- **UBN22 — Failed push page.** It says `No.`, shows the failing stack's output, and that block is open with its diff.
+- **UBN23 — What changed.** No diff is asked for until a block is opened; then its diff and `Commits in this push` show, and the focus stays on the line.
+- **UBN24 — Deep link.** A reload on `#activity/push/<id>` opens the page again; an unknown id reads that the push is no longer in the list.
+- **UBN25 — Back.** At 390 px both the head's Back and browser Back return to the list, the focus on the entry and the hash cleared.
+- **UBN26 — Follow.** An open page of a running push reads the new sentence when it ends, in place.
+- **UBN27 — Widths.** The open page with a diff never scrolls sideways from 320 to 1280 px; only a diff line scrolls inside its own box.
 
 ### 4.57 UI — Maske BD: day separators and the fold of routine deploys
 
@@ -3981,6 +3988,8 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBK25** | an entry is at least 56px high | `ubk-now.spec.ts` |
 | **UBK26** | a time from another day carries its date | `ubk-now.spec.ts` |
 | **UBK27** | the lit header clips no wordmark | `ubk-now.spec.ts` |
+| **UBK29** | the latest push is on Now and opens its page | `ubk-now.spec.ts` |
+| **UBK30** | no push, no card | `ubk-now.spec.ts` |
 | **UBL1** | Find is in the header on every view | `ubl-find.spec.ts` |
 | **UBL2** | typing a name lists the stack and a tap opens it | `ubl-find.spec.ts` |
 | **UBL3** | typing a commit id lists the deploy and a tap shows Activity filtered to it | `ubl-find.spec.ts` |
@@ -4018,20 +4027,25 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBN4** | Problems leaves the failed push and counts it | `ubn-pushes.spec.ts` |
 | **UBN5** | an entry with five stacks fits | `ubn-pushes.spec.ts` |
 | **UBN6** | a filter without match offers Show all | `ubn-pushes.spec.ts` |
-| **UBN7** | a tap on a push shows its deploys | `ubn-pushes.spec.ts` |
 | **UBN8** | a resumed stack turns its push to Live | `ubn-pushes.spec.ts` |
 | **UBN9** | the mode survives a reload | `ubn-pushes.spec.ts` |
 | **UBN10** | an unhealthy stack turns its push | `ubn-pushes.spec.ts` |
 | **UBN11** | no push: the empty state | `ubn-pushes.spec.ts` |
 | **UBN12** | the search finds a push by its head | `ubn-pushes.spec.ts` |
-| **UBN13** | a push that changes no stack is not a button | `ubn-pushes.spec.ts` |
-| **UBN14** | a tap unfolds the fold that hides the row | `ubn-pushes.spec.ts` |
+| **UBN13** | a push that changes no stack opens its page | `ubn-pushes.spec.ts` |
 | **UBN15** | a Now failure lands on its row | `ubn-pushes.spec.ts` |
 | **UBN16** | a removal leads to the group of what still runs | `ubn-pushes.spec.ts` |
 | **UBN17** | a tap on a heal opens that stack | `ubn-pushes.spec.ts` |
-| **UBN18** | a peer’s push is listed, filtered and tapped | `ubn-pushes.spec.ts` |
+| **UBN18** | a peer’s push is listed, filtered and opens its page | `ubn-pushes.spec.ts` |
 | **UBN19** | a focused entry leaving the chip hands it the focus | `ubn-pushes.spec.ts` |
 | **UBN20** | a Find deploy result shows its row | `ubn-pushes.spec.ts` |
+| **UBN21** | a push page says Yes. It is live | `ubn-pushes.spec.ts` |
+| **UBN22** | a failed push says No. and shows the output | `ubn-pushes.spec.ts` |
+| **UBN23** | What changed shows the diff of a stack | `ubn-pushes.spec.ts` |
+| **UBN24** | the push link opens the page after a reload | `ubn-pushes.spec.ts` |
+| **UBN25** | Back returns to the list at 390 px | `ubn-pushes.spec.ts` |
+| **UBN26** | the page follows a running push to its end | `ubn-pushes.spec.ts` |
+| **UBN27** | the push page fits the phone and tablet widths | `ubn-pushes.spec.ts` |
 
 ### 6.3 Known gaps
 

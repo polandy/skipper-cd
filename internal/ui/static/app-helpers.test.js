@@ -6589,3 +6589,144 @@ describe('the pushes mode', () => {
     assert.equal(h.pushMatchesQuery({ head: '', items: [{ stack: 'web' }] }, 'abcd'), false);
   });
 });
+
+describe('push page', () => {
+  test('pushDeepLink and parsePushDeepLink round trip', () => {
+    const ids = [
+      'nuc:abc1234def',
+      ':abc1234def',
+      'nuc:8080:abc1234',
+      'my.host:r123',
+      'my host:e7',
+      'a/b?c#d%:abc',
+    ];
+    for (const id of ids) {
+      const link = h.pushDeepLink(id);
+      assert.ok(link.startsWith('#activity/push/'), link);
+      assert.equal(h.parsePushDeepLink(link), id);
+    }
+    assert.equal(h.pushDeepLink('nuc:abc'), '#activity/push/nuc%3Aabc');
+  });
+
+  test('parsePushDeepLink refuses what is not a push hash', () => {
+    for (const hash of [
+      '',
+      null,
+      '#activity',
+      '#activity/push/',
+      '#activity/push/a/b',
+      '#activity/push/a?tab=x',
+      '#activity/push/%E0%A4%A',
+      '#stacks/web',
+    ])
+      assert.equal(h.parsePushDeepLink(hash), null, String(hash));
+    assert.equal(h.parseStackDeepLink(h.pushDeepLink('nuc:abc')), null);
+  });
+
+  test('pushSentence answers each key, live by the health of every stack', () => {
+    const entry = { items: [{ stack: 'web' }, { stack: 'db' }] };
+    const ok = { status: 'healthy' };
+    assert.equal(
+      h.pushSentence('live', entry, { web: ok, db: ok }),
+      'Yes. It is live and healthy.',
+    );
+    assert.equal(h.pushSentence('live', entry, { web: ok }), 'Yes. It is live.');
+    assert.equal(
+      h.pushSentence('live', entry, { web: ok, db: { status: 'starting' } }),
+      'Yes. It is live.',
+    );
+    const rest = {
+      notlive: 'No.',
+      notyet: 'Not yet.',
+      deploying: 'Not yet. The deploy is running.',
+      unhealthy: 'It was deployed, but it is not healthy.',
+      nothing: 'Nothing to deploy.',
+    };
+    for (const [key, sentence] of Object.entries(rest))
+      assert.equal(h.pushSentence(key, entry, { web: ok, db: ok }), sentence);
+  });
+
+  test('pushItemWord names each status', () => {
+    const word = (s) => h.pushItemWord(s);
+    assert.deepEqual(word('success'), { word: 'live', tone: 'ok' });
+    for (const s of ['failed', 'rolled_back', 'rolled_back_unhealthy'])
+      assert.deepEqual(word(s), { word: 'not live', tone: 'bad' });
+    for (const s of ['queued', 'blocked'])
+      assert.deepEqual(word(s), { word: 'waiting', tone: 'warn' });
+    assert.deepEqual(word('deploying'), { word: 'waiting', tone: 'accent' });
+    assert.deepEqual(word('skipped'), { word: 'nothing to deploy', tone: 'muted' });
+  });
+
+  test('pushHasDiff: only an outcome with files and an id', () => {
+    const item = (status, over) => ({ id: 4, status, changed_files: ['a'], ...over });
+    for (const s of ['success', 'failed', 'rolled_back', 'rolled_back_unhealthy'])
+      assert.equal(h.pushHasDiff(item(s)), true, s);
+    for (const s of ['queued', 'blocked', 'deploying', 'skipped'])
+      assert.equal(h.pushHasDiff(item(s)), false, s);
+    assert.equal(h.pushHasDiff(item('success', { changed_files: [] })), false);
+    assert.equal(h.pushHasDiff(item('success', { changed_files: 2 })), true);
+    assert.equal(h.pushHasDiff(item('success', { id: -1 })), false);
+  });
+
+  test('pushCommits de-duplicates and orders newest first', () => {
+    const c = (sha, date) => ({ sha, date });
+    const merged = h.pushCommits([
+      [c('a', '2026-12-01T10:00:00Z'), c('b', '2026-12-02T10:00:00Z')],
+      null,
+      [c('b', '2026-12-02T10:00:00Z'), c('c', '2026-12-03T10:00:00Z')],
+    ]);
+    assert.deepEqual(
+      merged.map((x) => x.sha),
+      ['c', 'b', 'a'],
+    );
+    assert.deepEqual(h.pushCommits([]), []);
+  });
+
+  test('pushDecided waits for the replay, and for peers when the id names a host', () => {
+    assert.equal(h.pushDecided(':abc', false, false), false);
+    assert.equal(h.pushDecided(':abc', true, false), true);
+    assert.equal(h.pushDecided('nuc:abc', true, false), false);
+    assert.equal(h.pushDecided('nuc:abc', false, true), false);
+    assert.equal(h.pushDecided('nuc:abc', true, true), true);
+  });
+
+  test('nowModel names the latest push of a reachable host', () => {
+    const fmt = { clock: () => '', seen: () => '', ago: () => '' };
+    const host = (name, over) => ({
+      name,
+      url: '',
+      self: false,
+      reachable: true,
+      stale: false,
+      lastSeen: '',
+      ...over,
+    });
+    const hosts = [host('nuc', { self: true }), host('gone', { reachable: false })];
+    const push = (id, host, at, kind = 'push') => ({
+      entry: { id, host, at, kind, items: [{ stack: 'web' }, { stack: 'db' }] },
+      answer: h.PUSH_ANSWER.notlive,
+    });
+    const rows = [];
+    const failing = [{ host: 'nuc', self: true, name: '_nixos' }];
+    const model = (pushes) =>
+      h.nowModel(rows, [], hosts, { connected: true }, fmt, failing, pushes);
+
+    assert.deepEqual(
+      model([
+        push('nuc:a', 'nuc', '2026-12-01T10:00:00Z'),
+        push('gone:b', 'gone', '2026-12-03T10:00:00Z'),
+        push('nuc:n', 'nuc', '2026-12-03T10:00:00Z', 'nothing'),
+        push('nuc:c', 'nuc', '2026-12-02T10:00:00Z'),
+      ]).latestPush,
+      {
+        id: 'nuc:c',
+        answerLabel: 'Not live',
+        tone: 'bad',
+        stacks: ['web', 'db'],
+        at: '2026-12-02T10:00:00Z',
+      },
+    );
+    assert.equal(model([]).latestPush, null);
+    assert.equal(model(undefined).latestPush, null);
+  });
+});

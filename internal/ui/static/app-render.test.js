@@ -4171,3 +4171,139 @@ describe('the Containers difference', () => {
     assert.ok(html.includes('data-service="&lt;a&gt;&quot;"'), html);
   });
 });
+
+describe('push page', () => {
+  const item = (over) => ({
+    stack: 'web',
+    status: STATUS.SUCCESS,
+    link: true,
+    reason: '',
+    error: '',
+    expanded: false,
+    files: 1,
+    open: false,
+    diff: undefined,
+    ...over,
+  });
+  const model = (over) => ({
+    state: 'ok',
+    answer: h.PUSH_ANSWER.live,
+    sentence: 'Yes. It is live and healthy.',
+    head: 'abc1234def5678',
+    repoBase: 'https://forge.example/r',
+    host: '',
+    slot: undefined,
+    at: '2026-12-01T10:00:00Z',
+    absolute: false,
+    items: [item()],
+    commits: [],
+    ...over,
+  });
+  const html = (over) => r.pushPageHTML(model(over));
+
+  test('a live push states the answer, its facts and each stack', () => {
+    const out = html();
+    assert.match(out, /data-testid="push-page"/);
+    assert.match(out, /Is it live\?/);
+    assert.match(out, /data-testid="push-answer" data-tone="ok">Yes\. It is live and healthy\./);
+    assert.match(out, /href="https:\/\/forge\.example\/r\/commit\/abc1234def5678"[^>]*>abc1234</);
+    assert.match(out, /data-testid="push-item" data-stack="web"/);
+    assert.match(out, /data-action="push-stack" data-stack="web"/);
+    assert.match(out, /data-tone="ok">live</);
+    assert.match(out, /aria-expanded="false"[^>]*>.*What changed · 1 file</);
+    assert.doesNotMatch(out, /data-testid="push-diff"/);
+    assert.doesNotMatch(out, /Commits in this push/);
+    assert.match(out, /data-action="back"/);
+    assert.match(out, /data-action="close"/);
+  });
+
+  test('a failed push shows the output and the first failed item open', () => {
+    const out = html({
+      answer: h.PUSH_ANSWER.notlive,
+      sentence: 'No.',
+      items: [
+        item({
+          status: STATUS.FAILED,
+          error: 'up: boom <x>',
+          files: 2,
+          open: true,
+          diff: { state: 'loading' },
+        }),
+        item({ stack: 'db' }),
+      ],
+    });
+    assert.match(out, /data-testid="push-answer" data-tone="bad">No\./);
+    assert.match(out, /data-testid="deploy-output">up: boom &lt;x&gt;</);
+    assert.match(out, /data-tone="bad">not live</);
+    assert.match(out, /aria-expanded="true"[^>]*>.*What changed · 2 files/);
+    assert.match(out, /data-testid="push-diff" data-state="loading">Loading what changed…/);
+    assert.equal(out.match(/data-testid="push-diff"/g).length, 1);
+    const ids = [...out.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length);
+  });
+
+  test('a waiting item has its reason and no diff line; a diff and commits show', () => {
+    const out = html({
+      items: [
+        item({ status: STATUS.QUEUED, reason: 'autosync paused for this stack', files: 0 }),
+        item({
+          stack: 'db',
+          open: true,
+          diff: { state: 'ok', diffs: { 'db/docker-compose.yml': '+a' } },
+        }),
+        item({ stack: '_nixos', link: false, files: 0 }),
+      ],
+      commits: [{ sha: 'abc1234def', subject: 'bump', author: 'ann', date: '2026-12-01T10:00:00Z' }],
+    });
+    assert.match(out, /autosync paused for this stack/);
+    assert.equal(out.match(/What changed/g).length, 1);
+    assert.match(out, /data-testid="diff-panel"/);
+    assert.match(out, /Commits in this push <span[^>]*>1</);
+    assert.match(out, /bump/);
+    assert.doesNotMatch(out, /data-action="push-stack" data-stack="_nixos"/);
+  });
+
+  test('facts: the host with several hosts, no head when unknown', () => {
+    const out = html({ head: '', host: 'host-b', slot: 2 });
+    assert.match(out, /host-b/);
+    assert.doesNotMatch(out, /\/commit\//);
+  });
+
+  test('loading and an unknown id', () => {
+    assert.match(r.pushPageHTML({ state: 'loading' }), /data-kind="loading"/);
+    const gone = r.pushPageHTML({ state: 'gone' });
+    assert.ok(
+      gone.includes(
+        'This push is no longer in the list. Older outcomes are in each stack’s History.',
+      ),
+    );
+    assert.match(gone, /data-action="back"/);
+    assert.doesNotMatch(gone, /Is it live/);
+  });
+
+  test('hostile names stay text', () => {
+    const bad = '"><img src=x onerror=alert(1)>';
+    const out = html({
+      host: bad,
+      items: [item({ stack: bad, reason: bad, error: bad })],
+      commits: [{ sha: bad, subject: bad, author: bad, date: '' }],
+    });
+    assert.doesNotMatch(out, /<img/);
+  });
+
+  test('the Now card: answer, at most three stacks, time', () => {
+    const card = {
+      id: 'nuc:<a>',
+      answerLabel: 'Live',
+      tone: 'ok',
+      stacks: ['a', 'b', 'c', '<d>', 'e'],
+      at: '2026-12-01T10:00:00Z',
+    };
+    const out = r.nowLatestPushHTML(card);
+    assert.match(out, /data-testid="now-latest-push" data-push="nuc:&lt;a&gt;"/);
+    assert.match(out, /Latest push/);
+    assert.match(out, /data-tone="ok">Live</);
+    assert.match(out, />a, b, c \+2</);
+    assert.equal(r.nowLatestPushHTML(null), '');
+  });
+});
