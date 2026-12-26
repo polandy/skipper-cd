@@ -1006,7 +1006,7 @@ func TestE2E_RolloutCutoverDrainsOldAfterCanary(t *testing.T) {
 		}
 	}
 	want := []string{
-		"up -d --no-deps --no-recreate --scale app=2 -- app",
+		"up -d --remove-orphans --no-deps --no-recreate --scale app=2 -- app",
 		"stop -- old",
 		"rm -- old",
 	}
@@ -1049,7 +1049,7 @@ func TestE2E_RolloutUnhealthyCanaryKeepsOldContainer(t *testing.T) {
 		}
 	}
 	want := []string{
-		"up -d --no-deps --no-recreate --scale app=2 -- app",
+		"up -d --remove-orphans --no-deps --no-recreate --scale app=2 -- app",
 		"stop -- canary",
 		"rm -- canary",
 	}
@@ -1094,7 +1094,7 @@ func TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices(t *testing.T) {
 	}
 	want := []string{
 		"-d --remove-orphans -- worker restored=false",
-		"-d --no-deps --no-recreate --scale app=2 -- app restored=false",
+		"-d --remove-orphans --no-deps --no-recreate --scale app=2 -- app restored=false",
 		"-d --remove-orphans --no-deps -- worker restored=true",
 	}
 	if !slices.Equal(ups, want) {

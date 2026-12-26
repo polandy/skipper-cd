@@ -83,6 +83,10 @@ func (f *rolloutDocker) apply(args []string) error {
 		if f.unhealthy[service] {
 			health = "unhealthy"
 		}
+		if i := slices.IndexFunc(f.containers[service], isStopped); i >= 0 {
+			f.containers[service][i] = cl(f.containers[service][i].ID, service, health) // compose starts a stopped container before it creates one
+			return nil
+		}
 		f.containers[service] = append(f.containers[service], cl("canary-"+service, service, health))
 	case isDeployUp(args):
 		f.up(afterDashes(args), "new-")
@@ -131,6 +135,8 @@ func (f *rolloutDocker) restore(args []string) error {
 	return nil
 }
 
+func isStopped(c containerLine) bool { return c.State != "running" }
+
 func (f *rolloutDocker) list(args []string) ([]byte, error) {
 	if !slices.Contains(args, "ps") {
 		return nil, nil
@@ -141,8 +147,13 @@ func (f *rolloutDocker) list(args []string) ([]byte, error) {
 	}
 	var lines []containerLine
 	for _, service := range slices.Sorted(maps.Keys(f.containers)) {
-		if len(services) == 0 || slices.Contains(services, service) {
-			lines = append(lines, f.containers[service]...)
+		if len(services) > 0 && !slices.Contains(services, service) {
+			continue
+		}
+		for _, c := range f.containers[service] {
+			if slices.Contains(args, "--all") || !isStopped(c) {
+				lines = append(lines, c)
+			}
 		}
 	}
 	return psArray(lines...), nil
