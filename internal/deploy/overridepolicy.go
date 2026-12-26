@@ -1,9 +1,11 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -34,6 +36,9 @@ func (d *Deployer) overrideHiddenImage(ctx context.Context, run stackRun, base s
 	previous, cleanup, err := d.overrideAtCommit(ctx, run, base)
 	if err != nil {
 		slog.Debug("could not read the previous compose override", "stack", run.stack.Name, "commit", base, "err", err)
+		if ctx.Err() != nil {
+			return "" // a shutdown says nothing about the override
+		}
 		return unreadableOverride
 	}
 	defer cleanup()
@@ -59,34 +64,46 @@ func hiddenImageInOverride(path string) string {
 	if path == "" {
 		return ""
 	}
+	data, err := regularfile.ReadFile(path, compose.MaxFileBytes, regularfile.FollowLinks)
+	documents := yaml.NewDecoder(bytes.NewReader(data))
+	reason := ""
+	for err == nil && reason == "" {
+		reason, err = hiddenImageInDocument(documents) // compose merges every document of a file
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		slog.Debug("could not read a compose override", "file", path, "err", err)
+		return unreadableOverride
+	}
+	return reason
+}
+
+// hiddenImageInDocument judges the next YAML document; io.EOF after the last one.
+func hiddenImageInDocument(documents *yaml.Decoder) (string, error) {
 	var file struct {
 		Include  []any     `yaml:"include"`
 		Services yaml.Node `yaml:"services"`
 	}
 	var services map[string]yaml.Node
-	data, err := regularfile.ReadFile(path, compose.MaxFileBytes, regularfile.FollowLinks)
-	if err == nil {
-		err = yaml.Unmarshal(data, &file)
+	if err := documents.Decode(&file); err != nil {
+		return "", err
 	}
-	if err == nil && replacesContent(file.Services) {
-		return fmt.Sprintf("a compose override uses %s on services", file.Services.Tag)
+	if replacesContent(file.Services) {
+		return fmt.Sprintf("a compose override uses %s on services", file.Services.Tag), nil
 	}
-	if err == nil && !file.Services.IsZero() {
-		err = file.Services.Decode(&services)
-	}
-	if err != nil {
-		slog.Debug("could not read a compose override", "file", path, "err", err)
-		return unreadableOverride
+	if !file.Services.IsZero() {
+		if err := file.Services.Decode(&services); err != nil {
+			return "", err
+		}
 	}
 	if len(file.Include) > 0 {
-		return "a compose override uses include:"
+		return "a compose override uses include:", nil
 	}
 	for _, name := range slices.Sorted(maps.Keys(services)) {
 		if reason := hiddenImageInService(name, services[name]); reason != "" {
-			return reason
+			return reason, nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 func hiddenImageInService(name string, node yaml.Node) string {

@@ -47,10 +47,12 @@ unclassifiable (`composeFile.hiddenImage`, ADR-0038).
 Without `project_directory`, compose also loads an override file (ADR-0004), and
 the comparison does not see it. Both the override on disk and the one a deploy
 of the base commit loaded are read, since the failed change may have removed an
-image pin. Either one makes the update unclassifiable when a service in it sets
+image pin. Every YAML document of the file counts, as compose merges them all.
+Either override makes the update unclassifiable when a service in it sets
 `image:`, `build:` or `extends:`, when it uses `include:`, when `!reset` or
 `!override` replaces `services` or a whole service, or when it cannot be read
-(`Deployer.overrideHiddenImage`). An override without any of these, such as one
+(`Deployer.overrideHiddenImage`). A base-commit lookup that a shutdown cut
+short is no finding. An override without any of these, such as one
 adding ports or environment, changes nothing about the level.
 A hook's `SKIPPER_UPDATE_LEVEL` uses the same check, so a backup script does
 not skip on an override's image.
