@@ -91,12 +91,13 @@ App.detail = (function () {
     });
   }
 
-  // Forward, or a hash edited by hand, names a stack: the hashchange listener opens it.
+  // Forward, or a hash edited by hand, names a stack or push: the hashchange listener opens it.
   function popped(e) {
     leaving = false;
     const then = afterBack;
     afterBack = null;
-    if (!then && ((e.state && e.state.detail) || parseStackDeepLink(location.hash))) return;
+    const linked = parseStackDeepLink(location.hash) || parsePushDeepLink(location.hash);
+    if (!then && ((e.state && e.state.detail) || linked)) return;
     // The difference view belongs to the page that Back leaves.
     App.panels.closeDifference();
     close(App.chrome.activeView());
@@ -313,7 +314,7 @@ App.detail = (function () {
     e.row.classList.remove(pane.openClass);
     setExpanded(e.row, false);
     if (pane.onClose) pane.onClose(e.row);
-    const toggle = e.row.querySelector('.row-toggle');
+    const toggle = pane.toggleOf ? pane.toggleOf(e.row) : e.row.querySelector('.row-toggle');
     if (focusWasInPane && toggle) toggle.focus();
     return true;
   }

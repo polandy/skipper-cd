@@ -532,3 +532,47 @@ test.describe('every header control lit', () => {
     skipper.release();
   });
 });
+
+test.describe('the latest push', () => {
+  test.use({ startOptions: { stacks: ['web'] } });
+
+  test('UBK29: the latest push is on Now and opens its page', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    const card = page.getByTestId('now-latest-push');
+    await expect(card).toContainText('Latest push');
+    await expect(card.locator('.badge')).toHaveText('Live');
+    await expect(card).toContainText('web');
+
+    await card.click();
+
+    await expect(page.getByTestId('push-answer')).toHaveText('Yes. It is live.');
+    await expect(viewBtn(page, 'deploys')).toHaveClass(/\bactive\b/);
+  });
+});
+
+test.describe('no push of this host', () => {
+  test.use({
+    startOptions: {
+      stacks: [],
+      hostName: 'host-a',
+      peers: [
+        {
+          name: 'host-b',
+          snapshot: {
+            stacks: { roster: [{ name: 'gitea', last_status: 'success' }], disabled: [] },
+            health: { stacks: {} },
+            app_links: { stacks: {} },
+          },
+          audit: [],
+        },
+      ],
+    },
+  });
+
+  test('UBK30: no push, no card', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(headline(page)).toBeVisible();
+
+    await expect(page.getByTestId('now-latest-push')).toHaveCount(0);
+  });
+});
