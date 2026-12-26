@@ -297,11 +297,13 @@ test('UBO6: a failed request says why and Try again loads the steps', async ({ p
   await expect(steps(page)).toHaveCount(2);
 });
 
-test('UBO7: the record is fetched again only for a new state, step count or tick', async ({ page, skipper }) => {
+test('UBO7: the record is fetched again only for a new target, state, step count or tick', async ({ page, skipper }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   await stubNotes(page, notes(todo()));
   let calls = 0;
-  await page.route(RECORD_ROUTE, (route) => answer(route, ++calls === 1 ? RECORD : { ...RECORD, steps: [], done: ['a'] }));
+  const later = { ...RECORD, steps: [], done: ['a'] };
+  const answers = [RECORD, later, { ...later, target: '1.22.7' }];
+  await page.route(RECORD_ROUTE, (route) => answer(route, answers[calls++]));
   await openEntry(page, skipper.baseURL);
   await openButton(page).click();
   await expect(steps(page)).toHaveCount(2);
@@ -321,6 +323,9 @@ test('UBO7: the record is fetched again only for a new state, step count or tick
   await expect(fold).toHaveAttribute('open', '');
   expect(await body.evaluate((el) => el.scrollTop)).toBe(40);
   expect(await height(block)).toBeGreaterThanOrEqual(tall);
+  await setNotes(page, notes(todo({ done: 1, target: '1.22.7' })));
+  await expect(dialog(page).locator('#needs-what')).toHaveText('gitea · server 1.22.3 → 1.22.7');
+  expect(calls).toBe(3);
 });
 
 test('UBO8: Copy as text copies the text and says so', async ({ page, skipper }) => {

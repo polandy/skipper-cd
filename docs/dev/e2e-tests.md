@@ -4103,7 +4103,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO4** | a link and a reload open the steps view | `ubo-update-needs.spec.ts` |
 | **UBO5** | the record arrives without moving what is read | `ubo-update-needs.spec.ts` |
 | **UBO6** | a failed request says why and Try again loads | `ubo-update-needs.spec.ts` |
-| **UBO7** | the record is fetched again only for a new state, step count or tick | `ubo-update-needs.spec.ts` |
+| **UBO7** | the record is fetched again only for a new target, state, step count or tick | `ubo-update-needs.spec.ts` |
 | **UBO8** | Copy as text copies and says so | `ubo-update-needs.spec.ts` |
 | **UBO9** | without update_notes the rows say nothing | `ubo-update-needs.spec.ts` |
 | **UBO10** | the real server serves the record and Open stack leads on | `ubo-update-needs.spec.ts` |
