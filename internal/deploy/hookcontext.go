@@ -30,7 +30,7 @@ func (d *Deployer) hookContextEnv(ctx context.Context, run stackRun, cf *compose
 		hookEnvCommit + "=" + run.commit,
 		hookEnvChangeKinds + "=" + changeKinds(cs.fileChanges),
 		hookEnvImageChanges + "=" + imageChangeLines(cs.imageChanges),
-		hookEnvUpdateLevel + "=" + d.hookUpdateLevel(ctx, run.composePath, cf, cs, lastDeployedCommit, otherMayRun),
+		hookEnvUpdateLevel + "=" + d.hookUpdateLevel(ctx, run, cf, cs, lastDeployedCommit, otherMayRun),
 	}
 }
 
@@ -54,7 +54,7 @@ func imageChangeLines(changes []events.ServiceImageChange) string {
 }
 
 // hookUpdateLevel names the largest image step, or "" when no image can change.
-func (d *Deployer) hookUpdateLevel(ctx context.Context, composePath string, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) string {
+func (d *Deployer) hookUpdateLevel(ctx context.Context, run stackRun, cf *composeFile, cs changeSet, lastDeployedCommit string, otherMayRun bool) string {
 	level := imageref.LevelNone
 	for _, c := range cs.imageChanges {
 		step := imageref.Compare(c.Old, c.New)
@@ -67,7 +67,8 @@ func (d *Deployer) hookUpdateLevel(ctx context.Context, composePath string, cf *
 	case otherMayRun,
 		cf.hidesImages(),
 		len(cs.imageChanges) > 0 && cf.pullsFloatingTag(),
-		slices.Contains(cs.files, composePath) && d.deployedComposeHidImages(ctx, composePath, lastDeployedCommit):
+		slices.Contains(cs.files, run.composePath) && d.deployedComposeHidImages(ctx, run.composePath, lastDeployedCommit),
+		d.overrideHiddenImage(ctx, run, lastDeployedCommit) != "":
 		level = imageref.LevelUnknown
 	}
 	if level == imageref.LevelNone {
