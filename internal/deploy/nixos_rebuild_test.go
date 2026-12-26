@@ -632,7 +632,7 @@ func (r *failedUnitRunner) Output(ctx context.Context, dir string, name string, 
 	switch name {
 	case "systemctl":
 		r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
-		return []byte("ExecMainStatus=" + r.mainStatus + "\nInvocationID=0f3e\n"), nil
+		return []byte("ExecMainCode=1\nExecMainStatus=" + r.mainStatus + "\nInvocationID=0f3e\n"), nil
 	case "journalctl":
 		r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args})
 		return []byte("warning: the following units failed: nextcloud-oidc-provider.service\n"), nil

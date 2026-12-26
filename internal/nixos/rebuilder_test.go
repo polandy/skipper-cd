@@ -320,7 +320,7 @@ switching to system configuration /nix/store/abc-nixos-system failed (status 4)
 func TestRebuild_ExitStatusFourReportsTheFailedUnits(t *testing.T) {
 	runner := &fakeUnitRunner{
 		activePolls: 1, unitFailed: true,
-		unitShow: "ExecMainStatus=4\nInvocationID=0f3e\n",
+		unitShow: "ExecMainCode=1\nExecMainStatus=4\nInvocationID=0f3e\n",
 		journal:  switchJournal,
 	}
 	r := New(runner, runner)
@@ -350,7 +350,7 @@ func TestRebuild_ExitStatusFourReportsTheFailedUnits(t *testing.T) {
 }
 
 func TestRebuild_ExitStatusFourWithoutAUnitListStillMeansActivated(t *testing.T) {
-	runner := &fakeUnitRunner{activePolls: 1, unitFailed: true, unitShow: "ExecMainStatus=4\nInvocationID=\n"}
+	runner := &fakeUnitRunner{activePolls: 1, unitFailed: true, unitShow: "ExecMainCode=1\nExecMainStatus=4\nInvocationID=\n"}
 	r := New(runner, runner)
 	r.pollInterval = 0
 
@@ -370,6 +370,8 @@ func TestRebuild_OtherExitStatusesStayARebuildFailure(t *testing.T) {
 		"build failed":             "ExecMainStatus=1\nInvocationID=0f3e\n",
 		"killed by the timeout":    "ExecMainStatus=15\nInvocationID=0f3e\n",
 		"status unreadable":        "",
+		"killed by SIGILL":         "ExecMainCode=2\nExecMainStatus=4\nInvocationID=0f3e\n",
+		"dumped on SIGILL":         "ExecMainCode=3\nExecMainStatus=4\nInvocationID=0f3e\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &fakeUnitRunner{activePolls: 1, unitFailed: true, unitShow: show, journal: switchJournal}
@@ -390,7 +392,7 @@ func TestRebuild_OtherExitStatusesStayARebuildFailure(t *testing.T) {
 }
 
 func TestRebuild_UnreadableUnitStatusStaysARebuildFailure(t *testing.T) {
-	runner := &fakeUnitRunner{activePolls: 1, unitFailed: true, unitShow: "ExecMainStatus=4\n", outputErr: errors.New("systemctl show failed")}
+	runner := &fakeUnitRunner{activePolls: 1, unitFailed: true, unitShow: "ExecMainCode=1\nExecMainStatus=4\n", outputErr: errors.New("systemctl show failed")}
 	r := New(runner, runner)
 	r.pollInterval = 0
 
@@ -615,4 +617,35 @@ func TestParseUnitsFailed_ReadsBackTheError(t *testing.T) {
 func resultPath(t *testing.T) string {
 	t.Helper()
 	return filepath.Join(t.TempDir(), "nixos-rebuild.result")
+}
+
+func TestRebuild_JudgesAFailedUnitByResultAndExit(t *testing.T) {
+	const exit4 = "ExecMainCode=1\nExecMainStatus=4\nInvocationID=0f3e\n"
+	const exit143 = "ExecMainCode=1\nExecMainStatus=143\nInvocationID=0f3e\n"
+	for name, tc := range map[string]struct {
+		result, show string
+		cutOff       bool
+	}{
+		"limit, exit 4":   {result: "timeout", show: exit4},
+		"limit, wrapper":  {result: "timeout", show: exit143},
+		"stopped by hand": {result: "exit-code", show: exit143, cutOff: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runner := &fakeUnitRunner{endState: "ActiveState=failed\nResult=" + tc.result + "\n", unitShow: tc.show, journal: switchJournal}
+			r := New(runner, runner)
+			r.pollInterval = 0
+
+			err := r.Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t))
+
+			if errors.Is(err, ErrActivatedUnitsFailed) {
+				t.Fatalf("err = %v, must not read as applied", err)
+			}
+			if errors.Is(err, ErrInterrupted) != tc.cutOff {
+				t.Fatalf("err = %v, want cut off = %v", err, tc.cutOff)
+			}
+			if !tc.cutOff && (err == nil || !strings.Contains(err.Error(), "nixos-rebuild switch failed")) {
+				t.Fatalf("err = %v, want a rebuild failure", err)
+			}
+		})
+	}
 }

@@ -43,6 +43,9 @@ func TestResume_JudgesAGoneUnitByItsRecord(t *testing.T) {
 		"limit, exit 0":        {record: "timeout exited 0 id", text: failed},
 		"killed for memory":    {record: "oom-kill killed KILL id", text: failed},
 		"exit status":          {record: "exit-code exited 1 id", text: failed},
+		"stopped, wrapper":     {record: "exit-code exited 143 id", want: ErrInterrupted},
+		"limit, wrapper":       {record: "timeout exited 143 id", text: failed},
+		"limit, exit 4":        {record: "timeout exited 4 id", text: failed},
 		"units failed":         {record: "exit-code exited 4 id", want: ErrActivatedUnitsFailed, text: "a.service"},
 		"units, no invocation": {record: "exit-code exited 4", want: ErrActivatedUnitsFailed, text: "some units failed"},
 	} {
