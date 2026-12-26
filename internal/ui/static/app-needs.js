@@ -34,10 +34,7 @@ App.needs = (function () {
 
   const hashFor = (v) =>
     '#updates/' +
-    (isSelf(v.host) ? [] : [v.host])
-      .concat(v.stack, v.service)
-      .map(encodeURIComponent)
-      .join('/') +
+    (isSelf(v.host) ? [] : [v.host]).concat(v.stack, v.service).map(encodeURIComponent).join('/') +
     '/needs';
 
   const pick = (snap, stack, service) =>
@@ -104,7 +101,9 @@ App.needs = (function () {
   function paintFrame() {
     const { host, stack, service, record } = shown;
     const view = viewFor(host, stack, service);
-    const running = record ? record.running : (pick(updatesFor(host), stack, service) || {}).running;
+    const running = record
+      ? record.running
+      : (pick(updatesFor(host), stack, service) || {}).running;
     const target = record ? record.target : (lineFor(host, stack, service) || {}).target;
     document.getElementById('needs-what').textContent =
       `${stack} · ${service}` + (running && target ? ` ${running} → ${target}` : '');
@@ -122,7 +121,10 @@ App.needs = (function () {
   function paintSteps(html) {
     const inner = document.getElementById('needs-steps');
     const top = body.scrollTop;
-    const folds = Array.from(inner.querySelectorAll('details[open] > summary'), (s) => s.textContent);
+    const folds = Array.from(
+      inner.querySelectorAll('details[open] > summary'),
+      (s) => s.textContent,
+    );
     inner.style.minHeight = inner.offsetHeight + 'px';
     inner.innerHTML = html;
     inner.querySelectorAll('input[data-step]').forEach(function (box) {
