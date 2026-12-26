@@ -431,6 +431,7 @@ module.exports = [
         autosyncSwitchTitle: 'readonly',
         escapeHtml: 'readonly',
         ownOnCount: 'readonly',
+        waitingChanges: 'readonly',
         waitingForGlobal: 'readonly',
         pauseAllConfirm: 'readonly',
         resumeAllConfirm: 'readonly',

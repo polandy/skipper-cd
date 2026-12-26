@@ -824,6 +824,8 @@ UI suite reuses.
   no dialog, and the change deploys.
 - **UC34 — The whole list.** With five stacks the drawer lists all five and holds
   no input besides its switches.
+- **UC35 — The roster ahead of the queue.** With a change only the `stacks` state
+  names, the banner and the switch still ask and send nothing.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -3594,6 +3596,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC32** | a toast goes after 8 s, a replacement starts them again | `uc-autosync.spec.ts` |
 | **UC33** | Undo deploys a change that arrived meanwhile without asking | `uc-autosync.spec.ts` |
 | **UC34** | the autosync list has no filter and lists every stack | `uc-autosync.spec.ts` |
+| **UC35** | resume asks while only the roster names the waiting change | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | the deploy line names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |

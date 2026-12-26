@@ -87,7 +87,9 @@ App.autosync = (function () {
 
   // A waiting change deploys on resume, so that asks first.
   function askResumeStack(stack, opener) {
-    const pending = S.queueByStack[stack];
+    const pending = waitingChanges(S.queueSnap.pending, S.rosterSnap).find(function (it) {
+      return it.stack === stack;
+    });
     if (!pending) return resumeStack(stack);
     if (!App.chrome.requireOnline()) return;
     const entry = (S.rosterSnap || []).find(function (e) {
@@ -216,7 +218,8 @@ App.autosync = (function () {
 
   function resumeAll(opener) {
     if (!App.chrome.requireOnline()) return;
-    const waiting = waitingForGlobal(S.queueSnap.pending, autosyncStacks());
+    const changes = waitingChanges(S.queueSnap.pending, S.rosterSnap);
+    const waiting = waitingForGlobal(changes, autosyncStacks());
     const send = function () {
       if (App.chrome.requireOnline()) autosyncPost('global', '', true);
     };
