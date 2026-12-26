@@ -12,6 +12,7 @@ import (
 
 	dto "github.com/prometheus/client_model/go"
 
+	"github.com/polandy/skipper-cd/internal/autosync"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/metrics"
@@ -245,6 +246,97 @@ func TestRequestRetry_RejectsStackThatIsNotHeld(t *testing.T) {
 	}
 	if err := env.d.RequestRetry("unknown"); !errors.Is(err, ErrNothingHeld) {
 		t.Errorf("RequestRetry of an unknown stack = %v, want ErrNothingHeld", err)
+	}
+}
+
+// A paused stack would only queue the retry, so it is refused with the reason, and works again after the pause.
+func TestRequestRetry_RefusesPausedStack(t *testing.T) {
+	off := false
+	for _, tt := range []struct {
+		name  string
+		pause func(c *autosync.Controller, v *bool)
+	}{
+		{"stack paused", func(c *autosync.Controller, v *bool) { c.SetStack("signal", v) }},
+		{"everything paused", func(c *autosync.Controller, v *bool) { c.SetGlobal(v) }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			env := newHeldEnv(t)
+			ctrl := autosync.NewController(nil, nil)
+			env.d.autosync = ctrl
+			env.failStart = true
+			env.run("signal")
+
+			tt.pause(ctrl, &off)
+			err := env.d.RequestRetry("signal")
+			if err == nil || err.Error() != "stack signal: autosync is paused; resume it, then retry" {
+				t.Errorf("RequestRetry while paused = %v, want a refusal that names the pause", err)
+			}
+
+			tt.pause(ctrl, nil)
+			statuses, ups := env.run("signal")
+			if ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusHeld}) {
+				t.Errorf("after the pause: statuses %v, deploy ups %d; want still held", statuses, ups)
+			}
+			if err := env.d.RequestRetry("signal"); err != nil {
+				t.Errorf("RequestRetry after the pause = %v, want accepted", err)
+			}
+		})
+	}
+}
+
+// A request accepted just before the pause must not redeploy the bad version when autosync resumes.
+func TestDeployAllStacks_PausedRunDropsRetryRequest(t *testing.T) {
+	off := false
+	env := newHeldEnv(t)
+	ctrl := autosync.NewController(nil, nil)
+	env.d.autosync = ctrl
+	env.failStart = true
+	env.run("signal")
+	if err := env.d.RequestRetry("signal"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctrl.SetStack("signal", &off)
+	statuses, ups := env.run("signal")
+	if ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusQueued}) {
+		t.Fatalf("paused run: statuses %v, deploy ups %d; want queued", statuses, ups)
+	}
+
+	ctrl.SetStack("signal", nil)
+	statuses, ups = env.run("signal")
+	if ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusHeld}) {
+		t.Errorf("after resuming: statuses %v, deploy ups %d; want held", statuses, ups)
+	}
+}
+
+// A run that blocks the held stack behind its dependency uses the request up, like a paused one.
+func TestDeployAllStacks_BlockedRunDropsRetryRequest(t *testing.T) {
+	env := newHeldEnv(t, config.Stack{Name: "signal"}, config.Stack{Name: "app", DependsOn: []string{"signal"}})
+	failing := "app"
+	env.runner.failFn = func(dir string, args []string) error {
+		if isDeployUp(args) && filepath.Base(dir) == failing {
+			return errors.New("new version failed to start")
+		}
+		return nil
+	}
+	env.run("app")
+
+	failing = "signal"
+	writeFile(t, env.composePath, composeWithImage("signal:3"))
+	env.run("signal")
+	if err := env.d.RequestRetry("app"); err != nil {
+		t.Fatal(err)
+	}
+	statuses, ups := env.run("app")
+	if ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusBlocked}) {
+		t.Fatalf("blocked run: statuses %v, deploy ups %d; want blocked", statuses, ups)
+	}
+
+	failing = ""
+	writeFile(t, env.composePath, composeWithImage("signal:4"))
+	statuses, ups = env.run("app")
+	if ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusHeld}) {
+		t.Errorf("after the dependency recovered: statuses %v, deploy ups %d; want held", statuses, ups)
 	}
 }
 
