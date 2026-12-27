@@ -25,7 +25,12 @@ func FreeText(text string) string {
 	text = pemPrivate.ReplaceAllString(text, "${1}"+Mask+"${2}")
 	text = authHeader.ReplaceAllString(text, "${1} "+Mask)
 	text = tokenPrefix.ReplaceAllString(text, Mask)
-	return maskKeyValues(text)
+	// Line by line first, or a pair spanning lines could take the key of the next line's secret.
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = maskKeyValues(l)
+	}
+	return maskKeyValues(strings.Join(lines, "\n"))
 }
 
 // maskKeyValues masks secret pairs, rescanning a non-secret pair's value for an inner one.

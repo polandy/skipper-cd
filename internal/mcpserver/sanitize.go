@@ -30,8 +30,8 @@ const (
 	srcContainerState = "container_state"
 )
 
-// ansiSeq matches CSI and OSC terminal escape sequences.
-var ansiSeq = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)
+// ansiSeq matches CSI and OSC terminal escape sequences; an unterminated OSC ends with its line.
+var ansiSeq = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?`)
 
 // Untrusted frames text skipper did not write itself; Source names where it came from.
 type Untrusted struct {
