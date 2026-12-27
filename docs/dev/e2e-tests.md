@@ -914,8 +914,8 @@ UI suite reuses.
   exactly those three, each with its word and the word as `aria-label`.
 - **UD34 — Without a peer.** The right side holds Find and More.
 - **UD26 — What More lists.** On every view: Autosync, appearance, Exact times,
-  Manual, each row at least 44 px high, with its state text;
-  the manual link opens the docs site in a new tab and shows the build.
+  What's new, Manual, each row at least 44 px high, with its state text;
+  What's new shows the build; the manual link opens the docs site in a new tab.
 - **UD36 — No tour.** A fresh browser shows the header with More and no
   `header-tour` element.
 - **UD27 — Autosync from More.** A held change puts the pill on More without
@@ -3090,6 +3090,51 @@ real change.
   the end of a reading and a re-read, also beside a second link to the same
   address.
 
+### 4.70 UI — Maske BQ: what's new after an update
+
+`ubq-whats-new.spec.ts`, behaviour only. Two builds, 10.9.0 and 10.10.1, carry
+`fixtures/whatsnew.md` in place of the shipped text (`go build -overlay`), so an
+update and a rollback are a swap of the binary on the same origin, and no case
+depends on a release. `html[data-whatsnew-ready]` is the positive signal for
+"nothing is shown". The service worker is blocked except in UBQ9.
+
+- **UBQ1 — First use.** No line; the running version is stored.
+- **UBQ2 — Update.** The line and its sentence, no window; drawn twice it is still
+  not seen; `×` stores the version, moves the focus to More, and a reload shows
+  nothing.
+- **UBQ3 — Skipped versions.** From 9.10.0: 10.10.0, 10.9.0 and 9.12.0, three points
+  at most each, with their place; opening the list stores the version; no axe
+  violation; focus on the title and back to More.
+- **UBQ4 — Rollback.** Nothing on the older version, also after reading its full
+  list, and nothing after the update that follows; the seen version stays.
+- **UBQ5 — Nothing visible.** A release without points shows nothing and moves
+  the seen version.
+- **UBQ6 — The full list.** From **Show everything** and from the More row with the
+  version: every version and point; the release notes link; the backdrop closes.
+- **UBQ7 — Escape.** Closes More first, does nothing from a text field, then closes
+  the line, from inside it and from the page.
+- **UBQ8 — No jump, one voice.** With the app scripts held back the line already
+  stands where it stays; no animation under reduced motion; the announcer says
+  the sentence once.
+- **UBQ9 — Update notice first.** It outranks the line; Escape stores nothing
+  meanwhile; after **Reload** the line shows.
+- **UBQ10 — Failed list.** The notice with **Try again**; the line stays and nothing
+  is stored until the list was shown.
+- **UBQ11 — Blocked storage.** No line.
+- **UBQ12 — Fit.** With the pause banner below it, line and list at 320x640, 360x800,
+  390x844 and 1194x834: nothing scrolls sideways or passes the viewport.
+- **UBQ13 — Under a phone page.** Escape does not close the line while a stack page
+  covers it.
+- **UBQ14 — Closing a detail.** At 1280x900 with the line in view, the Escape that
+  closes the stack detail leaves the line and stores nothing; the next one closes it.
+- **UBQ15 — Closing a push page.** The same with the focus on the page itself.
+- **UBQ16 — Closing an embedded log.** The same for the log in a deploy's detail,
+  which stays open.
+- **UBQ17 — Closing the app addresses.** The same with the focus on the page itself;
+  the stack detail stays open.
+- **UBQ18 — Dropped app addresses.** An open address list that a re-render removed does
+  not hold Escape back from the line.
+
 ## 5. Visual snapshot strategy
 
 Snapshots are Playwright `toHaveScreenshot` baselines, deliberately scoped to a
@@ -3288,6 +3333,13 @@ snapshot).
   focus itself across the re-render a health change triggers; it does not move
   to the selected tab.
 - **UBG6 — Page focus, Deploys.** The same for the deploy detail's page.
+- **UBG7 — Late diff.** The diff request is held while a log opens in the deploy
+  detail. Its answer redraws the detail: the log is still inside, with the focus on
+  its wrap button, and Escape closes only the log.
+- **UBG8 — Focus in the log.** The wrap button of the log in the Logs tab keeps the
+  focus across the re-render a health change triggers.
+- **UBG9 — Focus in the log, list rebuild.** The same when a `stacks` snapshot
+  rebuilds the rows and the detail.
 
 ### 4.61 UI — Maske BH: a reopened stream does not repeat deploy rows
 
@@ -3354,7 +3406,7 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   / `aria-live` elements are the announcer, Find's
   own announcer (in the closed dialog), the notice bar, the (here hidden)
   offline line and pause banner, the (hidden) toast, and the steps view’s status
-  row and (empty) failed-tick row; the bar is empty (`data-notice-active="none"`).
+  row and (empty) failed-tick row; only the what's new line may be `aria-live="off"`; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -3642,7 +3694,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UD23** | at 320 px the five items fit | `ud-chrome.spec.ts` |
 | **UD24** | loading and a lost connection leave the tabs alone | `ud-chrome.spec.ts` |
 | **UD25** | the header's right side holds Hosts, Find and More | `ud-chrome.spec.ts` |
-| **UD26** | More lists autosync, appearance, exact times and the manual | `ud-chrome.spec.ts` |
+| **UD26** | More lists autosync, appearance, exact times, what's new and the manual | `ud-chrome.spec.ts` |
 | **UD27** | Autosync in More opens the drawer and shows the waiting count | `ud-chrome.spec.ts` |
 | **UD28** | the appearance row switches the scheme and its text | `ud-chrome.spec.ts` |
 | **UD29** | Exact times switches every time on the page | `ud-chrome.spec.ts` |
@@ -4080,6 +4132,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBG4** | a live re-render keeps the open container log | `ubg-detail-live.spec.ts` |
 | **UBG5** | a live re-render keeps the focused page panel focused | `ubg-detail-live.spec.ts` |
 | **UBG6** | a live re-render keeps the focused deploy page focused | `ubg-detail-live.spec.ts` |
+| **UBG7** | a late diff answer keeps the open log and the focus in it | `ubg-detail-live.spec.ts` |
+| **UBG8** | a live re-render keeps the focus in the log | `ubg-detail-live.spec.ts` |
+| **UBG9** | a list rebuild keeps the focus in the log | `ubg-detail-live.spec.ts` |
 | **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
 | **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 | **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
@@ -4249,6 +4304,24 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBP5** | Retry once names the notes and leads to the steps | `ubp-update-reading.spec.ts` |
 | **UBP6** | Resume adds the line only for the right target | `ubp-update-reading.spec.ts` |
 | **UBP7** | a focused release link keeps the focus across a repaint | `ubp-update-reading.spec.ts` |
+| **UBQ1** | the first use shows nothing and stores the running version | `ubq-whats-new.spec.ts` |
+| **UBQ2** | an update shows one line, × closes it for good | `ubq-whats-new.spec.ts` |
+| **UBQ3** | skipped versions show newest first, at most three, and opening them counts as seen | `ubq-whats-new.spec.ts` |
+| **UBQ4** | a rollback and the update after it show nothing | `ubq-whats-new.spec.ts` |
+| **UBQ5** | a release with nothing visible shows nothing and moves the seen version | `ubq-whats-new.spec.ts` |
+| **UBQ6** | the full list opens from the version in More and from the notice | `ubq-whats-new.spec.ts` |
+| **UBQ7** | Escape closes the line only when nothing lies over it | `ubq-whats-new.spec.ts` |
+| **UBQ8** | the line stands before the app runs, moves nothing and is voiced once | `ubq-whats-new.spec.ts` |
+| **UBQ9** | the update notice comes first, the line follows on the new version | `ubq-whats-new.spec.ts` |
+| **UBQ10** | a list that does not load is not seen | `ubq-whats-new.spec.ts` |
+| **UBQ11** | blocked storage stays quiet | `ubq-whats-new.spec.ts` |
+| **UBQ12** | the line hides neither the pause banner nor the page and never scrolls sideways | `ubq-whats-new.spec.ts` |
+| **UBQ13** | on a phone Escape never closes the line under a stack page | `ubq-whats-new.spec.ts` |
+| **UBQ14** | the Escape that closes a detail leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ15** | the Escape that closes a push page leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ16** | the Escape that closes an embedded log leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ17** | the Escape that closes the app addresses leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ18** | app addresses gone with their detail do not hold Escape back | `ubq-whats-new.spec.ts` |
 
 ### 6.3 Known gaps
 

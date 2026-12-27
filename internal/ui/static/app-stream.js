@@ -374,7 +374,7 @@ App.stream = (function () {
 
 // Bootstrap: each init() registers document-level listeners, so this order decides who sees a key first.
 (function boot() {
-  const { chrome, panels, deploys, roster, autosync, hosts, logs, clog, stream } = App;
+  const { chrome, panels, deploys, roster, autosync, hosts, logs, clog, stream, whatsnew } = App;
   // The chrome first, so every view can register its surfaces with it.
   chrome.init();
   panels.init();
@@ -388,6 +388,7 @@ App.stream = (function () {
   App.now.init();
   App.updates.init();
   App.needs.init();
+  whatsnew.init();
   App.detail.init();
   stream.init();
   logs.renderLogQuickChips(); // paint the persisted filter before the first lines land
@@ -397,6 +398,6 @@ App.stream = (function () {
   // The Logs view's document-level key handler keeps its place in line.
   logs.initControls();
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') clog.escape();
+    if (e.key === 'Escape' && !clog.escape()) whatsnew.escape(e);
   });
 })();

@@ -421,7 +421,7 @@ classes that fold into the component (target state, by slice).
 | K9 | Button `.btn[data-variant][data-tone]` | every clickable label | secondary (default), primary (accent fill, at most one per surface, G5), ghost, link; tone warn; hover, pressed, disabled, busy (spinner + "…ing") | `app.css`, markup per view | `.dp-act .retry-btn .le-retry .update-banner-reload .header-tour-dismiss .hp-fold-toggle .clog-tool` (S9) |
 | K10 | Dismiss `.btn.dismiss` | close/dismiss without a word | `×` 18px; 28px, 44px coarse | `app.css` | `.drawer-close .theme-notice-close .update-banner-close .header-tour-dismiss` (S9); `aria-label` stays "Dismiss" (notice) / "Close" (surface) (G15); `.dp-close` keeps its word (G12) |
 | K11 | Drawer `.drawer` | header-bound list (Hosts, Autosync, Run) | open, scrolled | `app-hosts.js`, `app-autosync.js`, `app-deploys.js` | title → `.eyebrow` (K16) |
-| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > Theme), a status line over the bottom edge (`data-place="line"`: offline, deploy running) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar, the pause banner and the offline line (P7) | `app-chrome.js` (global), `app-stream.js` and `app-deploys.js` (lines), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
+| K12 | Notice `.notice[data-tone]` | one piece of information with an optional action | info, warn, ok, danger; global bar under the header (at most one, priority Update > What's new > Theme), a status line over the bottom edge (`data-place="line"`: offline, deploy running) or local in a panel; dismissable, with primary action, busy; `role="status"` only on the global bar, the pause banner and the offline line (P7) | `app-chrome.js` (global), `app-stream.js` and `app-deploys.js` (lines), `app-panels.js` (local) | `.theme-notice .update-banner .header-tour .host-stale-banner .load-error` → icon · text · [action] · [×] (S10) |
 | K13 | Empty / loading `.empty[data-kind]` | an empty or loading surface | none, filtered (names the filter and offers "Clear filters"; Stacks: "No stack matches." + "Show all stacks"; the Logs pane: "No line matches." + "Show everything"), loading (spinner); error → K12 | `app-render.js` `emptyHTML(kind, text, sub)` | `.empty-state .roster-empty .filter-empty .log-empty .qempty .diff-loading .sk-status` (S1) |
 | K14 | Toggle `.toggle` (`role=switch`) | a boolean setting | with label, compact in a drawer; on/off, disabled | `app.css`, `index.html` | `.filter-toggle` + `.toggle-track`/`.toggle-thumb` |
 | K15 | Popover / menu / tap-tip | small floating surface at its trigger | menu (More: `.view-options`), link pop, tap-tip | `app-chrome.js` | shadow → `--shadow-1/2`, radius → `--r-md`; the tap-tip replaces load-bearing `title=` |
@@ -1066,8 +1066,9 @@ exists or tempts.
 ### P7 · Notices
 
 - **Do**: visible notices are one bar under the header, at most
-  one at a time, priority Update > Theme; the next appears after
-  dismiss. Screen-reader announcements go through the existing announcer; the
+  one at a time, priority Update > What's new > Theme; the next appears after
+  dismiss. News after an update is one line here, never a window or a card that
+  opens unasked; its list opens on request ([whatsnew-spec.md](whatsnew-spec.md)). Screen-reader announcements go through the existing announcer; the
   bar is the `role="status"` region for notices. Anything with an action
   stays until dismissed; pure information may disappear after it was seen.
   One exception: the pause banner is a second warn notice under the bar, a
@@ -1195,13 +1196,14 @@ The one source of these sentences:
 | Open app | secondary | panel actions | – |
 | Logs · Setup · History · Diff · Containers | secondary / tab | panel actions and tabs (nouns for views) | – |
 | Release notes · Copy new tag · Open stack | secondary | an opened update entry; a plain update line has Open stack only | – |
+| What’s new · Release notes | secondary | the line after an update · the foot of its list | – |
 | Ask skipper about commit `<7>` | secondary | Find, for a typed commit id | Asking skipper… |
 | Back to results | ghost | Find, above an answer or a failed lookup | – |
 | Show in Stacks | ghost | panel actions | – |
 | Close | ghost, small | panel action bar (ADR-0073) | – |
 | `×` (Dismiss / Close) | dismiss | notice (`aria-label="Dismiss"`) · drawer (`aria-label="Close"`) | – |
 | Clear filters · Clear search | link | filtered empty state | – |
-| Show everything | link | filtered empty state of the Logs pane | – |
+| Show everything | link; secondary in the list | filtered empty state of the Logs pane; the news list that left something out | – |
 | Show all stacks | link | filtered empty state of the Stacks view | – |
 
 Gone: "Got it" (→ `×`), lower-case "retrying…".

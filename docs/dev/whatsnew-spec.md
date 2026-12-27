@@ -1,9 +1,8 @@
 # What's new after a release
 
 After an update each person sees once what is new. The text ships inside the binary:
-`internal/whatsnew/whatsnew.md`. The screen that shows it is not built yet; the file, its reader
-(`internal/whatsnew`), the check and the skill (`.claude/skills/whatsnew/SKILL.md`) are. Nothing is
-fetched at run time.
+`internal/whatsnew/whatsnew.md`, read by `internal/whatsnew`, checked by its tests and written with the
+skill `.claude/skills/whatsnew/SKILL.md`. Nothing is fetched from outside at run time.
 
 ## Format
 
@@ -87,5 +86,36 @@ when the breach belongs to one.
   drawn. Without one it is stored at once.
 - The notice never opens by itself as a window.
 - The full list holds every release with all its points up to the running version, and is reached from
-  the version label.
+  the version label in More.
 - A released feature reverted later keeps its section. A pending point leaves with the revert PR.
+
+## The screen
+
+What it looks like and its test hooks: `internal/ui/UI_SPEC.md`, "What's new".
+
+- **The line.** One info notice in the notice bar, `skipper-cd v<running> is installed.`, with **What's
+  new** and `×`. The sentence is the same after one or several versions, so its height is known before
+  the first paint. A card on the Now page was rejected: it shows on one of five views, pushes the answer
+  down and is a second home for notices. A window that opens by itself was rejected: it stands between
+  the operator and a failed deploy.
+- **Before the first paint.** The seen value lives in the browser (`localStorage`, `whatsNewSeen`), the
+  rules in Go. The served page carries the running version (`data-version`) and the newest version with
+  points it has (`data-whatsnew`); `app-prepaint.js` shows the line when the seen version is below the
+  latter. That is the one comparison made in the browser, and
+  `TestIndexHandler_TheBakedVersionDecidesAsShowDoes` holds it to `Show`.
+- **The text.** `GET /api/whatsnew?seen=<version>` answers `Show` and `History` in one document. The page
+  asks on load unless the seen version is the running one, and stores the answered value when there is no
+  notice; else it asks when the list is opened.
+- **Seen.** `×`, Escape, or a list that is on the screen. A list that failed to load is not seen: the line
+  stays. Reading the full list on a rolled-back version leaves the seen value as it is.
+- **The list** names each version with its points and their place, without a date: the file has none. The
+  notice's list offers **Show everything** when it left out a point or an older version. A build without
+  a release version says that it has no release text.
+- **The way back** is the row **What's new** in More, which carries the version label. The label in the
+  header is no control: the header takes no further one, and on a phone it is hidden.
+- An image of a feature branch carries a released version number but is no release: it is treated like
+  `dev`. Another host's version never brings a notice.
+- **Escape** closes the line last: an open pop-out or list of app addresses, a page or a fullscreen log over
+  it, a field being typed in, and a detail or embedded log that the key closes come first. A list filter that Escape clears goes with the same press.
+- **Voiced once.** The line is `aria-live="off"` inside the notice bar, because the bar would speak it
+  again when it returns after another notice; the announcer says it once, when the line first shows.

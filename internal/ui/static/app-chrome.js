@@ -38,9 +38,19 @@ App.chrome = (function () {
   const ANNOUNCE_SETTLE_MS = 700;
   let announceReady = false;
   let announceSettleTimer = null;
+  let announceWaiting = null;
   function setAnnounceReady(ready) {
     announceReady = ready;
     if (a11yAnnounce) a11yAnnounce.dataset.announceReady = ready ? '1' : '0';
+    if (!ready || !announceWaiting) return;
+    const text = announceWaiting;
+    announceWaiting = null;
+    announce(text());
+  }
+  // Voices text() now or once the gate opens; an empty text is not voiced.
+  function announceWhenReady(text) {
+    if (announceReady) announce(text());
+    else announceWaiting = text;
   }
   // A reconnect must not announce the backlog (T2.8).
   function announceOutcome(message) {
@@ -1047,7 +1057,7 @@ App.chrome = (function () {
         const head = d.branch && d.branch !== 'main' ? d.branch : base;
         const text = d.commit ? head + ' · ' + d.commit : head;
         el.textContent = text;
-        document.getElementById('manual-version').textContent = text;
+        document.getElementById('whatsnew-version').textContent = text;
         // The label may be clipped or hidden below 1000px, so the identity also rides the logo tooltip/tap-tip.
         el.title = text;
         const icon = document.querySelector('.brand-icon');
@@ -1105,9 +1115,15 @@ App.chrome = (function () {
   return {
     uiNote,
     announceOutcome,
+    announceWhenReady,
     armAnnounceGate,
     registerSurface,
     closeOtherSurfaces,
+    surfaceOpen: surfaces.anyOpen,
+    setNoticeDue,
+    onNoticeShow: function (name, fn) {
+      noticeOnShow[name] = fn;
+    },
     compactFilters,
     onCompactFilters,
     filterGroup,

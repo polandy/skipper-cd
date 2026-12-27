@@ -116,7 +116,7 @@ func serveSSE(t *testing.T, handler http.Handler, req *http.Request, ready strin
 }
 
 func TestIndexHandler_ServesHTML(t *testing.T) {
-	handler := IndexHandler(uitheme.ThemeCatppuccin, false)
+	handler := IndexHandler(uitheme.ThemeCatppuccin, false, WhatsNew{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 
@@ -136,7 +136,7 @@ func TestIndexHandler_ServesHTML(t *testing.T) {
 }
 
 func TestIndexHandler_ServesGzipWhenAccepted(t *testing.T) {
-	handler := IndexHandler(uitheme.ThemeCatppuccin, false)
+	handler := IndexHandler(uitheme.ThemeCatppuccin, false, WhatsNew{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	rec := httptest.NewRecorder()
@@ -226,7 +226,7 @@ func TestBuildInfo_CacheID(t *testing.T) {
 func TestIndexHandler_BakesInConfiguredTheme(t *testing.T) {
 	for _, theme := range uitheme.ValidThemes {
 		t.Run(theme, func(t *testing.T) {
-			handler := IndexHandler(theme, false)
+			handler := IndexHandler(theme, false, WhatsNew{})
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
 			rec := httptest.NewRecorder()
 
@@ -261,7 +261,7 @@ func TestIndexHandler_BakesInThemeSwitcherFlag(t *testing.T) {
 		{"enabled", true, `data-theme-switcher="on"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			handler := IndexHandler(uitheme.ThemeCatppuccin, tc.enabled)
+			handler := IndexHandler(uitheme.ThemeCatppuccin, tc.enabled, WhatsNew{})
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
