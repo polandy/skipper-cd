@@ -360,3 +360,40 @@ func TestAnnounceRemovedStacks_ClearsARefusal(t *testing.T) {
 		t.Errorf("gauge = %v, want it cleared", got)
 	}
 }
+
+// A refusal records nothing, so a stack that never deployed is in neither the state nor the queue.
+func TestAnnounceRemovedStacks_ClearsARefusalOfANeverDeployedStack(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		cfg       func(stack string) *config.Config
+		wantGauge float64
+		// wantReports counts the failed events once the same refusal is met again.
+		wantReports int
+	}{
+		{name: "gone from the set", wantGauge: 0, wantReports: 2,
+			cfg: func(string) *config.Config { return &config.Config{Stacks: []config.Stack{{Name: "other"}}} }},
+		{name: "still in the set", wantGauge: 1, wantReports: 1,
+			cfg: func(stack string) *config.Config { return &config.Config{Stacks: []config.Stack{{Name: stack}}} }},
+		{name: "zero stacks discovered", wantGauge: 1, wantReports: 1,
+			cfg: func(string) *config.Config { return &config.Config{StackDiscovery: true} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newRefusedStack(t)
+			s.state = newEmptyState()
+			s.requireRefused(t)
+			if got := gaugeValue(t, s.run.stack.Name); got != 1 {
+				t.Fatalf("gauge = %v, want it standing before the removal", got)
+			}
+
+			s.d.announceRemovedStacks(context.Background(), tc.cfg(s.run.stack.Name), s.state)
+
+			if got := gaugeValue(t, s.run.stack.Name); got != tc.wantGauge {
+				t.Errorf("gauge = %v, want %v", got, tc.wantGauge)
+			}
+			s.requireRefused(t)
+			if got := failedEvents(s.events, s.run.stack.Name); len(got) != tc.wantReports {
+				t.Errorf("failed events = %d, want %d", len(got), tc.wantReports)
+			}
+		})
+	}
+}
