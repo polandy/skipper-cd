@@ -990,7 +990,7 @@ func TestRollout_CanaryFailureBringsBackTheDeletedService(t *testing.T) {
 		restoreUp []string
 	}{
 		{name: "known containers", restoreUp: []string{"up -d --remove-orphans --no-deps -- worker"}},
-		{name: "unreadable containers", failReads: true, restoreUp: []string{"up -d --remove-orphans", "up -d --no-deps -- web"}},
+		{name: "unreadable containers", failReads: true, restoreUp: []string{"up -d --remove-orphans -- web worker"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newFailedRolloutEnv(t, base, composeWithWeb(), map[string]string{"web": "old-web", "worker": "old-worker"})
@@ -1888,7 +1888,7 @@ func TestDeployStack_NetworkChangeNeedsTheRolledServiceHealthy(t *testing.T) {
 
 					err := env.deploy()
 
-					if !slices.Contains(upLines(env.runner.(*recordingRunner).calls), "compose up -d --remove-orphans --force-recreate") {
+					if !slices.Contains(upLines(env.runner.(*recordingRunner).calls), "compose up -d --remove-orphans --force-recreate -- db web") {
 						t.Fatal("the changed network must recreate the stack in place")
 					}
 					if got := env.docker.ids("web"); got != tc.wantWeb {
@@ -1907,5 +1907,111 @@ func TestDeployStack_NetworkChangeNeedsTheRolledServiceHealthy(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+const (
+	webAndProfiledJob = "services:\n  web:\n    image: web:1\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n  job:\n    image: job:1\n    profiles: [batch]\n"
+)
+
+// A rollout ups job by name, so every later up of the stack must name it too: compose leaves it out of an unnamed one.
+func TestDeployStack_RollbackRestoresANonRolledServiceBehindAnInactiveProfile(t *testing.T) {
+	for shape, inPlace := range map[string]bool{"rolling": false, "in place": true} {
+		t.Run(shape, func(t *testing.T) {
+			env := newImageEnv(t, webAndProfiledJob, toVersion2(webAndProfiledJob), inPlace, map[string][]containerLine{"web:2": {cl("", "", "healthy")}, "web:1": {cl("", "", "healthy")}})
+			env.docker.containers["job"] = []imageContainer{{cl("job-new", "job", "healthy"), "job:2"}}
+			env.run.stack.Hooks.PostDeploy = []string{"false"}
+			env.runner.(*recordingRunner).failFn = func(_ string, args []string) error {
+				if args[0] == "-c" {
+					return errors.New("hook failed")
+				}
+				return env.docker.apply(args)
+			}
+
+			env.assertHeldAs(t, env.deploy(), events.StatusRolledBack)
+
+			if got := env.docker.ids("job"); got != "job:1#1" {
+				t.Errorf("job runs %q, want the restored version", got)
+			}
+		})
+	}
+}
+
+func TestDeployStack_RevertReplacesANonRolledServiceBehindAnInactiveProfile(t *testing.T) {
+	for shape, inPlace := range map[string]bool{"rolling": false, "in place": true} {
+		t.Run(shape, func(t *testing.T) {
+			env := newImageEnv(t, webAndProfiledJob, webAndProfiledJob, inPlace, map[string][]containerLine{"web:1": {cl("", "", "healthy")}})
+			env.run.stack.Rollback = rollbackPolicy(config.RollbackNever)
+			if err := env.deploy(); err != nil {
+				t.Fatalf("first deploy: %v", err)
+			}
+			env.docker.containers["job"] = []imageContainer{{cl("job-new", "job", "healthy"), "job:2"}}
+			env.state.PossiblyRunning = map[string][]string{"app": {"new-sha"}}
+
+			if err := env.deploy(); err != nil {
+				t.Fatalf("revert: %v", err)
+			}
+
+			if got := env.docker.ids("job"); got != "job:1#1" {
+				t.Errorf("job runs %q, want the recorded version", got)
+			}
+		})
+	}
+}
+
+func TestHealStack_UpsAServiceBehindAnInactiveProfile(t *testing.T) {
+	env := newImageEnv(t, webAndProfiledJob, webAndProfiledJob, false, map[string][]containerLine{"web:1": {cl("", "", "healthy")}})
+	if err := env.deploy(); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if err := saveDeployState(env.stateDir, env.state); err != nil {
+		t.Fatal(err)
+	}
+	delete(env.docker.containers, "job")
+	cfg := &config.Config{StacksBaseDir: filepath.Dir(filepath.Dir(env.run.composePath)), Stacks: []config.Stack{env.run.stack}}
+
+	if ran, err := env.HealStack(context.Background(), cfg, "app", nil); !ran || err != nil {
+		t.Fatalf("HealStack = ran=%v err=%v, want ran with no error", ran, err)
+	}
+
+	if got := env.docker.ids("job"); got != "job:1#1" {
+		t.Errorf("job runs %q, want the recorded version", got)
+	}
+}
+
+func TestStackRun_WholeUpServices(t *testing.T) {
+	const main = "services:\n  web:\n    image: web:1\n  job:\n    image: job:1\n    profiles: [batch]\n"
+	for _, tc := range []struct {
+		name         string
+		main, extra  string // "" for no such file
+		untouched    map[string]bool
+		want         []string
+		wantComplete bool
+	}{
+		{name: "compose file only", main: main, want: []string{"job", "web"}, wantComplete: true},
+		{name: "an untouched service is left alone", main: main, untouched: map[string]bool{"web": true}, want: []string{"job"}, wantComplete: true},
+		{name: "extra file overrides a known service", main: main, extra: "services:\n  web:\n    image: web:2\n", want: []string{"job", "web"}, wantComplete: true},
+		{name: "extra file adds a service", main: main, extra: "services:\n  worker:\n    image: worker:1\n", want: []string{"job", "web"}},
+		{name: "rolled service declared by the extra file", main: "services:\n  db:\n    image: db:1\n", extra: "services:\n  web:\n    image: web:1\n", want: []string{"db", "web"}},
+		{name: "extra file includes", main: main, extra: "include:\n  - db.yml\n", want: []string{"job", "web"}},
+		{name: "extra file unreadable", main: main, extra: "services: [", want: []string{"job", "web"}},
+		{name: "compose file unreadable", main: "services: [", extra: "services:\n  web:\n    image: web:1\n  db:\n    image: db:1\n", want: []string{"web"}},
+		{name: "no services", main: "services: {}\n", wantComplete: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			run := stackRun{stack: config.Stack{Name: "app", Rollout: &config.Rollout{Services: []string{"web"}}}, composePath: filepath.Join(dir, "docker-compose.yml"), untouched: tc.untouched}
+			writeFile(t, run.composePath, tc.main)
+			if tc.extra != "" {
+				run.extraComposeFiles = []string{filepath.Join(dir, "extra.yml")}
+				writeFile(t, run.extraComposeFiles[0], tc.extra)
+			}
+
+			got, complete := run.wholeUpServices()
+
+			if !slices.Equal(got, tc.want) || complete != tc.wantComplete {
+				t.Errorf("wholeUpServices() = %q, %v, want %q, %v", got, complete, tc.want, tc.wantComplete)
+			}
+		})
 	}
 }
