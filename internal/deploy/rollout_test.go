@@ -2004,3 +2004,39 @@ func TestDeployStack_RevertRebuildsARolledServiceBehindAnInactiveProfile(t *test
 		t.Errorf("commands = %q, want %q", got, want)
 	}
 }
+
+func TestDeployStack_FailedBuildOfTheNamedRolloutServicesStartsNothing(t *testing.T) {
+	env := newImageEnv(t, profiledBuildWeb, toVersion2(profiledBuildWeb), false, nil)
+	runner := env.runner.(*recordingRunner)
+	boom := errors.New("boom")
+	runner.failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "build") && afterDashes(args) != nil {
+			return boom
+		}
+		return nil
+	}
+
+	err := env.deploy()
+
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "docker compose build") {
+		t.Fatalf("err = %v, want the failed build", err)
+	}
+	if ups := upLines(runner.calls); len(ups) != 0 {
+		t.Errorf("ups = %q, want none", ups)
+	}
+}
+
+// A bootstrap run refreshes no base image, also not in the named build.
+func TestDeployStack_BootstrapNamedBuildDoesNotPull(t *testing.T) {
+	env := newImageEnv(t, profiledBuildWeb, toVersion2(profiledBuildWeb), false, map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
+	env.bootstrapRun = true
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := []string{"build", "build -- web"}
+	if got := buildAndUpLines(env.runner.(*recordingRunner).calls); len(got) < 2 || !slices.Equal(got[:2], want) {
+		t.Errorf("commands = %q, want them to start with %q", got, want)
+	}
+}

@@ -129,7 +129,21 @@ func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string
 	if len(rolled) == 0 {
 		return nil
 	}
-	return d.runDockerCompose(ctx, run, append([]string{"up", "-d", "--no-deps", "--"}, rolled...)...)
+	namedArgs := []string{"up", "-d", "--no-deps"}
+	if slices.Contains(upArgs, "--build") {
+		namedArgs = append(namedArgs, "--build")
+	}
+	return d.runDockerCompose(ctx, run, slices.Concat(namedArgs, []string{"--"}, rolled)...)
+}
+
+// namedBuildServices returns the build services a rollout may up by name; an unnamed build skips those behind an inactive profile.
+func (r stackRun) namedBuildServices(cf *composeFile) []string {
+	if r.stack.Rollout == nil || cf == nil {
+		return nil
+	}
+	return slices.DeleteFunc(cf.servicesExcept(nil), func(service string) bool {
+		return r.effective.Services[service].Build == nil
+	})
 }
 
 // rolledServices returns the rollout services this version declares, without the untouched ones a restore leaves alone.

@@ -53,8 +53,11 @@ Rollout replaces exactly the `up` step of the per-stack sequence; pull, build,
 `pre_deploy`/`post_deploy` hooks, the stack-level HTTP probe, on-demand stop, and
 state save are all unchanged. `pre_deploy` still runs before anything is touched
 (old version up → valid backup point); `post_deploy` runs after a successful
-rollout against the new serving version. Non-listed services recreate in place as
-today (correct for databases); listed services cut over one at a time:
+rollout against the new serving version. Because a rollout ups services by name,
+which also starts those behind an inactive profile, the build step is followed by
+a second `build` naming every build service of the compose file; an unnamed
+`build` skips them. Non-listed services recreate in place as today (correct for
+databases); listed services cut over one at a time:
 
 ```
 up -d --remove-orphans <non-rolled services>          (in place, as today)
