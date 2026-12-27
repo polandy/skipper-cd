@@ -35,6 +35,13 @@ func TestFreeText_MasksSecretShapes(t *testing.T) {
 		{"basic before a pair", "x Basic password: hunter2hunter2", "x Basic ***: ***"},
 		{"bearer value of a secret key", "auth: Bearer tok-12345678", "auth: Bearer ***"},
 		{"bearer credential on the next line", "auth: Bearer\n  tok-12345678", "auth: Bearer ***"},
+		{"bearer in a header dump", "map[X-Auth-Token:[Bearer hunter2hunter2]]", "map[X-Auth-Token:[Bearer ***]]"},
+		{"basic behind a bracket", "auth:(Basic dXNlcjpodW50ZXIy)", "auth:(Basic ***)"},
+		{"bracketed bearer at a line end", "auth: <Bearer\n tok-12345678>", "auth: <Bearer ***>"},
+		{"bearer behind other text", "auth:v1/Bearer hunter2hunter2", "auth:*** ***"},
+		{"secret ending in a scheme word", "password: hunter2-basic", "password: ***"},
+		{"non-ASCII secret ending in a scheme word", "password: пароль-basic", "password: ***"},
+		{"punctuation secret ending in a scheme word", "password: $%!?-basic", "password: ***"},
 		{"cut pem block", "-----BEGIN PRIVATE KEY-----\nMIIEow", "-----BEGIN PRIVATE KEY-----\n***"},
 	}
 	for _, tt := range tests {
