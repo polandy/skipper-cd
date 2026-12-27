@@ -110,6 +110,16 @@ func TestDeployAllStacks_HoldOfAnOlderSkipperSurvivesTheUpgrade(t *testing.T) {
 			[]string{"docker-compose.override.yml", "db.yml"},
 		},
 		{"Dockerfile in an absolute context", map[string]string{"docker-compose.yml": "services:\n  signal:\n    build: " + absContext + "\n"}, []string{absDockerfile}},
+		{
+			"file a later document includes",
+			map[string]string{"docker-compose.yml": composeWithImage("signal:2") + "---\ninclude: [db.yml]\n", "db.yml": "services: {}\n"},
+			[]string{"db.yml"},
+		},
+		{
+			"Dockerfile of a later document's build",
+			map[string]string{"docker-compose.yml": composeWithImage("signal:2") + "---\nservices:\n  signal:\n    build: .\n", "Dockerfile": "FROM signal:2\n"},
+			[]string{"Dockerfile"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newUpgradeEnv(t, tc.files, rolledBackHold(), tc.untracked...)
@@ -135,6 +145,33 @@ func TestDeployAllStacks_HoldSurvivesTheUpgradeWhenTheOverrideReplacesTheDockerf
 	env := newUpgradeEnv(t, map[string]string{"docker-compose.yml": "services:\n  signal:\n    build: .\n", "Dockerfile": "FROM signal:2\n"}, rolledBackHold())
 	env.write("Dockerfile.prod", "FROM signal:2\n")
 	env.write("docker-compose.override.yml", "services:\n  signal:\n    build:\n      dockerfile: Dockerfile.prod\n")
+	env.expect("first run after the upgrade", true)
+}
+
+// An older skipper read the first document only, so it hashed the Dockerfile a later document replaces.
+func TestDeployAllStacks_HoldSurvivesTheUpgradeWhenALaterDocumentReplacesTheDockerfile(t *testing.T) {
+	env := newUpgradeEnv(t, map[string]string{
+		"docker-compose.yml": "services:\n  signal:\n    build: .\n---\nservices:\n  signal:\n    build:\n      dockerfile: Dockerfile.prod\n",
+		"Dockerfile":         "FROM signal:2\n",
+		"Dockerfile.prod":    "FROM signal:2\n",
+	}, rolledBackHold())
+	older := stackFileHashes{}
+	for _, name := range []string{"docker-compose.yml", "Dockerfile"} {
+		path := filepath.Join(env.dir, name)
+		hash, err := hashFile(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		older[path] = hash
+	}
+	state := env.state()
+	h := state.Held["signal"]
+	h.Fingerprint = older.fingerprint()
+	state.hold("signal", h)
+	if err := saveDeployState(env.stateDir, state); err != nil {
+		t.Fatal(err)
+	}
+	env.restart()
 	env.expect("first run after the upgrade", true)
 }
 
