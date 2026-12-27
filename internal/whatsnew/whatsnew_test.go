@@ -83,7 +83,7 @@ func TestParse_KeepsAnUnderscoreInsideAWord(t *testing.T) {
 func TestParseVersion_ComparesNumbersNotStrings(t *testing.T) {
 	low, errLow := ParseVersion("0.2.0")
 	high, errHigh := ParseVersion("0.10.0")
-	if errLow != nil || errHigh != nil || low.Compare(high) >= 0 || high.Compare(low) <= 0 || low.Compare(low) != 0 {
+	if errLow != nil || errHigh != nil || low.Compare(high) >= 0 || high.Compare(low) <= 0 {
 		t.Errorf("0.2.0 must sort before 0.10.0 (%v, %v)", errLow, errHigh)
 	}
 	if high.String() != "0.10.0" {

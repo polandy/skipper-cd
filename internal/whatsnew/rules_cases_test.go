@@ -170,7 +170,7 @@ func TestRuleR5_TheOldestMayGoOnceTwentyAreLeft(t *testing.T) {
 		return out
 	}
 	log := changelogOf(10, 30)
-	base := &tree{text: build(10, 29), changelog: log, manifest: manifestOf("0.30.0")}
+	base := &tree{text: build(10, 29), changelog: log, manifest: manifestOf("0.29.0")}
 	head := tree{text: build(11, 30), changelog: log, manifest: manifestOf("0.30.0")}
 	expect(t, "oldest rotated out", check(head, base))
 }
@@ -192,4 +192,10 @@ func TestRuleR5_BaseWithoutTheFileOrUnreadable(t *testing.T) {
 	head := tree{text: header, changelog: testChangelog, manifest: manifestOf("0.47.1")}
 	expect(t, "the file is new", check(head, &tree{changelog: testChangelog, manifest: manifestOf("0.47.1")}))
 	expect(t, "unreadable base", check(head, &tree{text: "x", changelog: testChangelog, manifest: manifestOf("0.47.1")}), "base")
+}
+
+func TestCheck_AReleaseWithOnlyFixesPassesEveryRule(t *testing.T) {
+	released := header + sectionOf("0.47.0")
+	base := &tree{text: released, changelog: testChangelog, manifest: manifestOf("0.47.0")}
+	expect(t, "fix release", check(tree{text: released, changelog: testChangelog, manifest: manifestOf("0.47.1")}, base))
 }
