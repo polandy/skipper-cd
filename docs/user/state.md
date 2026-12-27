@@ -14,7 +14,7 @@ A `possibly_running` map lists, after a failed deploy of a stack, the commits it
 
 The file carries a `version` field (currently `5`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
 
-- A file without `version`, or with version 1 to 4 (all written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. An older skipper refuses a version 5 file. A version 4 file has the same fields; only the fingerprints under `held` differ. A version 3 file has no `baselines`. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
+- A file without `version`, or with version 1 to 4 (all written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. An older skipper from 0.37.0 on refuses a version 5 file; one before 0.37.0 does not check the version (see [Tracked inputs](#tracked-inputs)). A version 4 file has the same fields; only the fingerprints under `held` differ. A version 3 file has no `baselines`. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
 - A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
 
 ```yaml
@@ -62,7 +62,10 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 
 When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once. A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
 
-After a **downgrade** the older skipper refuses the state file and deploys nothing, so a held change stays undeployed until you upgrade again. Moving the file aside instead redeploys every stack and forgets the holds: revert the held changes in Git first.
+After a **downgrade**, what happens to a held change depends on the older release:
+
+- **0.37.0 or later** refuses the state file and deploys nothing, so a held change stays undeployed until you upgrade again. Moving the file aside instead redeploys every stack and forgets the holds: revert the held changes in Git first.
+- **Before 0.37.0** skipper does not check the version. It reads the file, recognizes neither the hashes nor the holds, and redeploys every stack, held changes included. Revert the held changes in Git before you downgrade that far.
 
 ## Pending changes
 
