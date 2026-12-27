@@ -48,8 +48,15 @@ diff included (ADR-0070). skipper-mcp runs every free-text field through
 `redact.FreeText` again: URL userinfo, private-key PEM blocks, `Bearer`/`Basic`
 credentials, known token formats and `key=value` pairs whose key names a
 secret. A non-secret pair does not hide a secret pair inside its value
-(`failed: DB_PASSWORD=…`). It covers text skipper never parsed as env, such as
-a compose error echoing a variable, or a hook's command line.
+(`failed: DB_PASSWORD=…`). Pairs are masked line by line first and then over the
+whole text, so a pair that spans lines cannot use up the key of the next line's
+secret. `Bearer`/`Basic` credentials follow after the pairs, for the same
+reason; a scheme word that ends a secret key's value (`X-Auth-Token:[Bearer …`)
+therefore stays recognizable until the credential after it is masked. A private
+key is masked from its BEGIN line to its END line, and to the end of the text
+when no line starts with the END line. The redaction covers text skipper never
+parsed as env, such as a compose error echoing a variable, or a hook's command
+line.
 
 **Untrusted framing.** Text the deploy repo or a container controls — deploy
 errors, commit subjects and authors, diffs — is returned as
@@ -71,8 +78,10 @@ the SDK adds for the output schema): the longest list, down to the changed
 files of one event, is halved until it fits (a diff first loses half its
 lines, and is dropped only at one line) and the answer says
 `"truncated": true`.
-Diff lines share one budget per event (`--max-diff-lines`, 300); lines over
-1000 runes and untrusted texts over 4000 runes are cut with a marker.
+Diff lines share one budget per event (`--max-diff-lines`, 300), counted before
+masking; a diff's `shown` counts the lines of the masked text, which is shorter
+once a private key is masked. Lines over 1000 runes and untrusted texts over
+4000 runes are cut with a marker.
 
 **Audit line on stderr.** Each call writes one JSON line: time, client
 (`--client` plus the key fingerprint sshd exposes with `ExposeAuthInfo`), tool,
@@ -88,9 +97,16 @@ the new `GET /api/v1/logs` (stack, minimum level, `since`, at most 500 lines).
 `?follow=false`, so the docker child ends after the backlog and the call
 returns; skipper-mcp keeps only the last `tail` lines (at most 200, a fifth of
 the UI's cap) even when `since` replaces the tail on the server. Each raw line
-is cut to 16 KB before redaction, so a long line cannot hold the stream, and
-then cleaned like every other free text (a secret straddling that cut can
-leave an unrecognized fragment; accepted, as the tool is opt-out). A stream
+is cut to 16 KB before redaction, so a long line cannot hold the stream (a
+secret straddling that cut can leave an unrecognized fragment; accepted, as the
+tool is opt-out). Container lines are then cleaned as one text, since a private
+key spans lines. Compose's prefix or timestamp keeps the END line from matching,
+so the lines after a private key are masked with it: over-masking is the safe
+side (an END line behind a prefix may belong to another container's key), and
+`lines` counts what is left. A key whose BEGIN line is older than the tail is
+not recognized. skipper's own message and attribute values are redacted
+before their newlines are escaped; a key that a command prints line by line is
+one entry per line there and is not recognized. A stream
 that breaks off after some lines (the 15 s request timeout on a long `since`)
 returns those lines with `cut: true` rather than nothing. Both answers are framed untrusted
 (`skipper_log`, `container_log`) and shrink by dropping their oldest half.
