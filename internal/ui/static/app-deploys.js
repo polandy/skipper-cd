@@ -1256,8 +1256,9 @@ App.deploys = (function () {
         const pane = target.querySelector('.dp-pane');
         if (loadError) pane.appendChild(createLoadError(d.error, loadDiff));
         else pane.innerHTML = paneHTML;
-        if (tick) detail.patchInPlace(panel, target);
-        else populateIcon(panel.querySelector('.dp-head .stack-icon'), evt.stack);
+        if (tick) return detail.patchInPlace(panel, target);
+        populateIcon(panel.querySelector('.dp-head .stack-icon'), evt.stack);
+        App.clog.reattach(); // an open log sat in the replaced nodes
       };
 
       const loadDiff = function () {

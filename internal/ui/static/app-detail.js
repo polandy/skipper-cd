@@ -259,6 +259,7 @@ App.detail = (function () {
       return n.contains(a);
     });
     if (!inside) return null;
+    if (a.closest('.clog-panel')) return a; // the log moves over as it is, so its control does too
     if (nodes.includes(a)) return ''; // the panel's own data-tab names no control
     if (a.dataset.needsOpen) return `[data-needs-open="${CSS.escape(a.dataset.needsOpen)}"]`;
     if (a.dataset.tab) return '.dp-tab[data-tab="' + a.dataset.tab + '"]';
@@ -266,7 +267,10 @@ App.detail = (function () {
     return '';
   }
 
-  function refocus(nodes, key) {
+  function refocus(nodes, was) {
+    const moved = was instanceof Element;
+    if (moved && was.isConnected) return was.focus({ preventScroll: true });
+    const key = moved ? '' : was;
     // focusSheet parks the focus on a rebuilt page itself; that is not the control it was on.
     const kept = nodes.some(function (n) {
       return n.contains(document.activeElement) && !(key && n === document.activeElement);
@@ -384,6 +388,7 @@ App.detail = (function () {
     });
     if (!row) return changed(view);
     openEntry(view, row, e.sel.tab, e.opts);
+    App.clog.reattach();
     if (was !== null && open[view]) refocus(open[view].nodes, was);
   }
 
