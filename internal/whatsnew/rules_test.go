@@ -181,7 +181,7 @@ func checkFrozen(doc Doc, base tree, report reporter) {
 				return
 			}
 		case removed:
-			report("R5: an older section than %s is kept but a newer one is gone; released sections are frozen", was.Version)
+			report("R5: section %s is kept but a newer one is gone; released sections are frozen", was.Version)
 			return
 		case !reflect.DeepEqual(doc.Sections[i], was):
 			report("R5: section %s is released and frozen; correct it with a new point", was.Version)

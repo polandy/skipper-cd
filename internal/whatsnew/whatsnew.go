@@ -35,8 +35,8 @@ const (
 var (
 	versionRE = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$`)
 	pointRE   = regexp.MustCompile("^- \\*\\*([^*`]+)\\*\\* ([^`]+) `([^`]+)`$")
-	// Links, issue numbers and emphasis; an underscore inside a word (a config key) is fine.
-	markupRE = regexp.MustCompile(`\*|\[|\]|://|www\.|#\d|(^|\s)_[^_]+_($|[\s.,;:!?])`)
+	// Links, HTML, issue numbers and emphasis; an underscore inside a word (a config key) is fine.
+	markupRE = regexp.MustCompile(`\*|\[|\]|~~|<[A-Za-z/!]|://|www\.|#\d|(^|\s)_[^_]+_($|[\s.,;:!?])`)
 )
 
 // Version is a released version, major.minor.patch.

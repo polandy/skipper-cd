@@ -28,7 +28,7 @@ nothing visible: internals only
   or the single line `nothing visible: <reason>`.
 - A point is one line: bold title, one sentence, the place in backticks. At most 160 characters before
   the place (title, a space, the sentence; the `**` do not count). The place uses the app's labels
-  joined by ` > `, or `everywhere`. No links, issue numbers or other Markdown.
+  joined by ` > `, or `everywhere`. No links, HTML, issue numbers or other Markdown.
 - The file keeps the 20 newest sections.
 - The heading is written by hand, not stamped by release-please: a stamped line would be restamped on
   the next release without news and show old text as new.
@@ -61,7 +61,8 @@ when the breach belongs to one.
 - R5 lets the oldest released sections go once 20 are in the file, lets the section R4 asks for be
   added, and lets a heading that was never released be renamed. The last two repair a red `main`. A
   base without the file has nothing frozen.
-- CI runs R1 to R4 in the `test` job (`go test ./...`). R5 needs the base ref, which that job does not
+- CI runs R1 to R4 in the `test` job (`go test ./...`). The `nix build` check phase runs the package
+  tests too, so a tree that breaks R1 to R4 does not build. R5 needs the base ref, which that job does not
   check out, so it runs in the local gate only.
 - Known gap: a PR left open across a release, its checks not run again, can add a point to a section
   released meanwhile. That point is never shown as new, only in the full list.
