@@ -187,7 +187,7 @@ func TestReferencedFiles_KeepsWhatALaterDocumentReplacesOrResets(t *testing.T) {
 	}
 }
 
-func TestFlatten_ReplacesAndMergesAsComposeDoes(t *testing.T) {
+func TestDecode_ReplacesAndMergesAsComposeDoes(t *testing.T) {
 	for name, tc := range map[string]struct{ first, later, want string }{
 		"command":          {"command: [a]", "command: [b]", "command: [b]"},
 		"entrypoint":       {"entrypoint: [a]", "entrypoint: [b]", "entrypoint: [b]"},
@@ -203,15 +203,12 @@ func TestFlatten_ReplacesAndMergesAsComposeDoes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			document := func(field string) string { return "services:\n  web:\n    " + field + "\n" }
 
-			flat, err := Flatten([]byte(document(tc.first) + "---\n" + document(tc.later)))
+			var got, want any
+			err := Decode([]byte(document(tc.first)+"---\n"+document(tc.later)), &got)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			var got, want any
-			if err := yaml.Unmarshal(flat, &got); err != nil {
-				t.Fatal(err)
-			}
 			if err := yaml.Unmarshal([]byte(document(tc.want)), &want); err != nil {
 				t.Fatal(err)
 			}

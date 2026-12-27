@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -15,16 +19,22 @@ import (
 // ErrLaterDocument marks a file whose first YAML document reads, but not the file as a whole.
 var ErrLaterDocument = errors.New("a later YAML document cannot be read")
 
-// maxExpandedBytes bounds what several documents may marshal to once every alias is written out.
+// maxExpandedBytes bounds the size of several documents with every alias written out.
 const maxExpandedBytes = 8 * MaxFileBytes
 
 // documentEnd is YAML's "..." line; yaml.v3 wants a "---" before the next document.
 var documentEnd = regexp.MustCompile(`^\.\.\.([ \t]+(#.*)?)?\r?$`)
 
-// Flatten returns the one document compose merges the YAML documents of data into; a single document comes back as is.
-func Flatten(data []byte) ([]byte, error) {
-	flat, _, err := flatten(data)
-	return flat, err
+// Decode decodes into out the one document compose merges the YAML documents of data into.
+func Decode(data []byte, out any) error {
+	merged, _, err := mergeDocuments(data)
+	if err != nil {
+		return err
+	}
+	if merged == nil {
+		return yaml.Unmarshal(data, out)
+	}
+	return merged.Decode(out)
 }
 
 // references are what compose resolves in each document on its own, so no later one takes them back.
@@ -47,8 +57,8 @@ func firstDocumentReads(data []byte) bool {
 	return yaml.Unmarshal(data, &f) == nil
 }
 
-// flatten is Flatten with the references of several documents; nil for a single one.
-func flatten(data []byte) ([]byte, *references, error) {
+// mergeDocuments merges several documents and collects their references; both are nil for a single one.
+func mergeDocuments(data []byte) (*yaml.Node, *references, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(separateDocuments(data)))
 	var documents []yaml.Node
 	for {
@@ -63,17 +73,15 @@ func flatten(data []byte) ([]byte, *references, error) {
 		documents = append(documents, document)
 	}
 	if len(documents) < 2 {
-		return data, nil, nil
+		return nil, nil, nil
 	}
 	if err := checkExpandedSize(documents); err != nil {
 		return nil, nil, err
 	}
 	merged, found := map[string]any{}, &references{}
 	for i, document := range documents {
-		applyTags(document.Content[0], merged)
-		pruneReset(&document)
 		var next map[string]any // stays nil for an empty document
-		if err := document.Decode(&next); err != nil {
+		if err := decodeDocument(&document, i == 0, merged, &next); err != nil {
 			return nil, nil, fmt.Errorf("document %d: %w", i+1, err)
 		}
 		expandShortForms(next)
@@ -81,8 +89,68 @@ func flatten(data []byte) ([]byte, *references, error) {
 		dropReplaced(merged, next)
 		merged = mergeMaps(merged, next)
 	}
-	flat, err := yaml.Marshal(merged)
-	return flat, found, err
+	return nodeOf(merged), found, nil
+}
+
+// decodeDocument applies one document's tags to merged and decodes it into next, refusing what a single file would be refused for.
+func decodeDocument(document *yaml.Node, first bool, merged map[string]any, next *map[string]any) error {
+	applyTags(document.Content[0], merged, true)
+	if !first {
+		pruneReset(document) // the first document is checked as written
+	}
+	if err := document.Decode(&File{}); err != nil {
+		return err
+	}
+	pruneReset(document)
+	return document.Decode(next)
+}
+
+// nodeOf builds the node of a decoded value; yaml.Marshal cannot write every string so that it reads back.
+func nodeOf(value any) *yaml.Node {
+	scalar := func(tag, text string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: text} }
+	switch v := value.(type) {
+	case nil:
+		return scalar("!!null", "null")
+	case string:
+		return scalar("!!str", v)
+	case bool:
+		return scalar("!!bool", strconv.FormatBool(v))
+	case int, int64, uint64:
+		return scalar("!!int", fmt.Sprint(v))
+	case float64:
+		switch {
+		case math.IsNaN(v):
+			return scalar("!!float", ".nan")
+		case math.IsInf(v, 1):
+			return scalar("!!float", ".inf")
+		case math.IsInf(v, -1):
+			return scalar("!!float", "-.inf")
+		}
+		return scalar("!!float", strconv.FormatFloat(v, 'g', -1, 64))
+	case time.Time:
+		return scalar("!!timestamp", v.Format(time.RFC3339Nano))
+	case []any:
+		node := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		for _, item := range v {
+			node.Content = append(node.Content, nodeOf(item))
+		}
+		return node
+	case map[string]any:
+		node := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			node.Content = append(node.Content, nodeOf(key), nodeOf(v[key]))
+		}
+		return node
+	case map[any]any: // yaml.v3's shape once any key is not a string
+		node := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		byText := func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) }
+		for _, key := range slices.SortedFunc(maps.Keys(v), byText) {
+			node.Content = append(node.Content, nodeOf(key), nodeOf(v[key]))
+		}
+		return node
+	default: // yaml.v3 decodes into no other type
+		return scalar("!!str", fmt.Sprint(v))
+	}
 }
 
 // separateDocuments adds the "---" yaml.v3 misses after a "..." line.
@@ -106,10 +174,10 @@ func separateDocuments(data []byte) []byte {
 	return bytes.Join(out, []byte("\n"))
 }
 
-// expandedSize estimates what a node marshals to: its bytes, and the lines that each level above indents.
+// expandedSize estimates a node written out: its bytes, and the lines that each level above indents.
 type expandedSize struct{ bytes, lines int }
 
-// indentWidth is what yaml.Marshal indents one level by.
+// indentWidth is what one level of indentation adds to a written line.
 const indentWidth = 4
 
 // checkExpandedSize refuses documents whose aliases multiply beyond maxExpandedBytes, before anything decodes them.
@@ -193,8 +261,8 @@ func resolved(node *yaml.Node) *yaml.Node {
 	return node
 }
 
-// applyTags removes from the earlier documents what a later one's !reset or !override discards, through aliases and a single merge key.
-func applyTags(node *yaml.Node, merged map[string]any) {
+// applyTags removes from the earlier documents what a later one's !reset or !override discards, through aliases and a single merge key below the root.
+func applyTags(node *yaml.Node, merged map[string]any, root bool) {
 	node = resolved(node)
 	if node.Kind != yaml.MappingNode || len(merged) == 0 {
 		return
@@ -203,12 +271,14 @@ func applyTags(node *yaml.Node, merged map[string]any) {
 		key, value := node.Content[i], resolved(node.Content[i+1])
 		switch {
 		case key.ShortTag() == "!!merge":
-			applyTags(value, merged) // compose ignores tags in a list of merges
+			if !root { // compose ignores tags behind a root merge key and in a list of merges
+				applyTags(value, merged, false)
+			}
 		case value.Tag == "!reset" || value.Tag == "!override":
 			delete(merged, key.Value)
 		default:
 			earlier, _ := merged[key.Value].(map[string]any)
-			applyTags(value, earlier)
+			applyTags(value, earlier, false)
 		}
 	}
 }

@@ -12,7 +12,7 @@ func OwnedNetworks(path string, read func(path string) ([]byte, error)) (map[str
 	networks := map[string][]any{}
 	queue := []string{filepath.Clean(path)}
 	seen := map[string]bool{queue[0]: true}
-	for i := 0; i < len(queue) && i <= maxReferencedFiles; i++ {
+	for i := 0; i < len(queue) && i <= 2*maxReferencedFiles; i++ {
 		data, err := read(queue[i])
 		if err != nil {
 			return nil, fmt.Errorf("read compose file %s: %w", queue[i], err)

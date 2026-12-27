@@ -196,9 +196,13 @@ func Parse(path string) (*File, error) {
 // ParseBytes parses the content of a compose file, all its YAML documents merged.
 func ParseBytes(data []byte) (*File, error) {
 	var f File
-	flat, found, err := flatten(data)
-	if err == nil {
-		err = yaml.Unmarshal(flat, &f)
+	merged, found, err := mergeDocuments(data)
+	switch {
+	case err != nil:
+	case merged == nil:
+		err = yaml.Unmarshal(data, &f)
+	default:
+		err = merged.Decode(&f)
 	}
 	if err != nil {
 		if firstDocumentReads(data) {
@@ -225,64 +229,133 @@ func ParseFirstDocument(path string) (*File, error) {
 	return &f, nil
 }
 
-// maxReferencedFiles bounds the include/extends walk, which a Git push controls.
+// maxReferencedFiles bounds the include/extends walk, which a Git push controls; later documents get as many again.
 const maxReferencedFiles = 64
+
+// ErrTooManyReferences marks later documents that lead to more files than the walk follows.
+var ErrTooManyReferences = errors.New("later YAML documents name too many files")
 
 // ReferencedFiles returns the files the compose file at path pulls in through include: and extends: file:,
 // transitively, as existing regular paths (a missing or interpolated one is left to compose to report).
-// The error names the first of these compose files that wraps ErrLaterDocument; the list is then incomplete.
+// What the first documents name is walked as for single-document files; later documents add their own.
+// The error wraps ErrLaterDocument or ErrTooManyReferences; the list is then incomplete.
 func ReferencedFiles(path string) ([]string, error) {
-	return referencedFiles(path, Parse)
+	first := newReferenceWalk(path)
+	first.run(ParseFirstDocument, maxReferencedFiles, func() int { return len(first.files) })
+	if !first.severalDocuments() {
+		return first.files, nil
+	}
+
+	all := newReferenceWalk(path)
+	named := map[string]bool{}
+	for _, file := range first.files {
+		named[file] = true
+	}
+	var later []string
+	further := func() int {
+		for ; all.counted < len(all.files); all.counted++ {
+			if file := all.files[all.counted]; !named[file] {
+				later = append(later, file)
+			}
+		}
+		return len(later)
+	}
+	all.run(Parse, maxReferencedFiles+1, further)
+	err := all.unreadable()
+	if further() > maxReferencedFiles {
+		err = cmp.Or(err, fmt.Errorf("%s: %w: more than %d beyond the first documents; name fewer files in include and extends", path, ErrTooManyReferences, maxReferencedFiles))
+	}
+	return append(first.files, later...), err
 }
 
 // ReferencedFilesOfFirstDocuments is ReferencedFiles as an older skipper saw it, see ParseFirstDocument.
 func ReferencedFilesOfFirstDocuments(path string) []string {
-	files, _ := referencedFiles(path, ParseFirstDocument) // reads no later document
-	return files
+	walk := newReferenceWalk(path)
+	walk.run(ParseFirstDocument, maxReferencedFiles, func() int { return len(walk.files) })
+	return walk.files
 }
 
-func referencedFiles(path string, parse func(string) (*File, error)) (out []string, unreadable error) {
-	seen := map[string]bool{filepath.Clean(path): true}
-	queue := []string{filepath.Clean(path)}
-	envFiles := map[string]bool{} // parsed for references, but no compose files to fail on
-	for len(queue) > 0 && len(out) < maxReferencedFiles {
-		cur := queue[0]
-		queue = queue[1:]
+// referenceWalk follows include: and extends: breadth first.
+type referenceWalk struct {
+	queue, parsed, files []string
+	seen, composeFiles   map[string]bool // composeFiles are named as one, also if env_file names them too
+	broken               map[string]error
+	counted              int
+}
+
+func newReferenceWalk(path string) *referenceWalk {
+	root := filepath.Clean(path)
+	return &referenceWalk{queue: []string{root}, seen: map[string]bool{root: true}, composeFiles: map[string]bool{root: true}, broken: map[string]error{}}
+}
+
+// run parses queued files until size reaches limit.
+func (w *referenceWalk) run(parse func(string) (*File, error), limit int, size func() int) {
+	for len(w.queue) > 0 && size() < limit {
+		cur := w.queue[0]
+		w.queue = w.queue[1:]
+		w.parsed = append(w.parsed, cur)
 		f, err := parse(cur)
-		if errors.Is(err, ErrLaterDocument) && !envFiles[cur] {
-			unreadable = cmp.Or(unreadable, fmt.Errorf("%s: %w", cur, err))
+		if errors.Is(err, ErrLaterDocument) {
+			w.broken[cur] = err
 			f, err = ParseFirstDocument(cur)
 		}
 		if err != nil {
 			continue // compose itself reports an unparseable file at up
 		}
-		for _, env := range resolvePaths(f.includeEnvFiles(), filepath.Dir(cur)) {
-			envFiles[env] = true
+		dir := filepath.Dir(cur)
+		for _, ref := range resolvePaths(f.composeReferences(), dir) {
+			w.composeFiles[ref] = true
 		}
-		for _, ref := range f.references(filepath.Dir(cur)) {
-			if seen[ref] {
+		for _, ref := range f.references(dir) {
+			if w.seen[ref] {
 				continue
 			}
-			seen[ref] = true
+			w.seen[ref] = true
 			if info, err := os.Stat(ref); err != nil || !info.Mode().IsRegular() {
 				continue
 			}
-			out = append(out, ref)
-			queue = append(queue, ref)
+			w.files = append(w.files, ref)
+			w.queue = append(w.queue, ref)
 		}
 	}
-	return out, unreadable
+}
+
+// severalDocuments reports whether any parsed file holds more than one document.
+func (w *referenceWalk) severalDocuments() bool {
+	return slices.ContainsFunc(w.parsed, func(path string) bool {
+		data, err := regularfile.ReadFile(path, MaxFileBytes, regularfile.FollowLinks)
+		if err != nil {
+			return false // Parse reads nothing from it either
+		}
+		merged, _, err := mergeDocuments(data)
+		return merged != nil || err != nil
+	})
+}
+
+// unreadable is the error of the first broken compose file; an env file is none.
+func (w *referenceWalk) unreadable() error {
+	for _, path := range w.parsed {
+		if err := w.broken[path]; err != nil && w.composeFiles[path] {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return nil
 }
 
 // references lists the paths include: and extends: file: name, resolved against dir; env_file of an include entry counts too.
 func (f *File) references(dir string) []string {
-	raw := append(f.includePaths(), f.includeEnvFiles()...)
+	return resolvePaths(append(f.composeReferences(), f.includeEnvFiles()...), dir)
+}
+
+// composeReferences lists the compose files include: and extends: file: name, as written.
+func (f *File) composeReferences() []string {
+	raw := f.includePaths()
 	for _, extends := range f.extendsEntries() {
 		if ext, ok := extends.(map[string]any); ok {
 			raw = append(raw, stringsOf(ext["file"])...)
 		}
 	}
-	return resolvePaths(raw, dir)
+	return raw
 }
 
 // IncludedEnvFiles returns the env_file entries of the include: sections of the compose file at path and the files it pulls in.

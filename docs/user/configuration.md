@@ -595,11 +595,11 @@ Every file skipper reads from a stack — the compose file, env files, the vars 
 
 ### Several documents in one compose file
 
-A compose file may hold several YAML documents, separated by `---` or ended by `...`. skipper reads them all, so an image, `build:`, `include:` or healthcheck counts wherever it is written. A later document adds to or replaces what an earlier one says, `!reset` and `!override` included, also through an anchor or a `<<:` merge key.
+A compose file may hold several YAML documents, separated by `---` or ended by `...`. skipper reads them all, so an image, `build:`, `include:` or healthcheck counts wherever it is written. A later document adds to or replaces what an earlier one says, `!reset` and `!override` included, also through an anchor or a `<<:` merge key. As in Docker Compose, these two tags do nothing behind a `<<:` key at the top level of a document, or inside a list of merges. Each document must also be valid on its own: a value of the wrong type is an error even when a later document replaces it.
 
-This is not Docker Compose's whole merge. Lists such as `ports` and `volumes` are appended: an entry that Docker Compose would fold into an earlier one, such as a second volume for the same target, is read beside it. The files named by `include:` and `extends:` count from every document, also when a later one replaces or resets the entry, since Docker Compose reads them per document.
+This is not Docker Compose's whole merge. Lists such as `ports` and `volumes` are appended: an entry that Docker Compose would fold into an earlier one, such as a second volume for the same target, is read beside it. The files named by `include:` and `extends:` count from every document, also when a later one replaces or resets the entry, since Docker Compose reads them per document. skipper follows the files the first documents name as it does for single-document files, and at most 64 further ones that later documents lead to.
 
-If the first document can be read but the file as a whole cannot, the stack fails on every run and nothing is deployed until the file is fixed. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a later document does not parse, or when the documents with every alias written out exceed 8 MiB.
+If the first document can be read but the file as a whole cannot, the stack fails on every run and nothing is deployed until the file is fixed. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a later document does not parse, when the documents with every alias written out exceed 8 MiB, or when later documents lead to more than 64 further files.
 
 ## Service Icons
 

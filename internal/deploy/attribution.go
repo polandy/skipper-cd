@@ -124,11 +124,8 @@ type composeRevision struct {
 // parseRevision reads a compose revision, all its YAML documents merged.
 func parseRevision(content []byte) (composeRevision, error) {
 	var revision composeRevision
-	flat, err := compose.Flatten(content)
-	if err != nil {
-		return revision, err
-	}
-	return revision, yaml.Unmarshal(flat, &revision)
+	err := compose.Decode(content, &revision)
+	return revision, err
 }
 
 // diffComposeServices returns the services whose definition differs; ok is false on a parse error or a change outside the service blocks.
