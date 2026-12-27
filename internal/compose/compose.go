@@ -29,6 +29,24 @@ type File struct {
 	Include  []any              `yaml:"include"`
 	Services map[string]Service `yaml:"services"`
 	Networks map[string]any     `yaml:"networks"`
+
+	extends []any // every document's extends:, set for several documents only
+}
+
+// UsesExtends reports whether compose resolves any extends:, also one a later document replaced or reset.
+func (f *File) UsesExtends() bool { return len(f.extendsEntries()) > 0 }
+
+func (f *File) extendsEntries() []any {
+	if f.extends != nil {
+		return f.extends
+	}
+	var out []any
+	for _, svc := range f.Services {
+		if svc.Extends != nil {
+			out = append(out, svc.Extends)
+		}
+	}
+	return out
 }
 
 // Service is one compose service. Only the fields skipper acts on are read.
@@ -176,12 +194,15 @@ func Parse(path string) (*File, error) {
 // ParseBytes parses the content of a compose file, all its YAML documents merged.
 func ParseBytes(data []byte) (*File, error) {
 	var f File
-	flat, err := Flatten(data)
+	flat, found, err := flatten(data)
 	if err == nil {
 		err = yaml.Unmarshal(flat, &f)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("parse compose file: %w", err)
+	}
+	if found != nil {
+		f.Include, f.extends = found.include, found.extends
 	}
 	return &f, nil
 }
@@ -242,8 +263,8 @@ func referencedFiles(path string, parse func(string) (*File, error)) []string {
 // references lists the paths include: and extends: file: name, resolved against dir; env_file of an include entry counts too.
 func (f *File) references(dir string) []string {
 	raw := append(f.includePaths(), f.includeEnvFiles()...)
-	for _, svc := range f.Services {
-		if ext, ok := svc.Extends.(map[string]any); ok {
+	for _, extends := range f.extendsEntries() {
+		if ext, ok := extends.(map[string]any); ok {
 			raw = append(raw, stringsOf(ext["file"])...)
 		}
 	}

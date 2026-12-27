@@ -107,6 +107,9 @@ func (cf *composeFile) hiddenImage() string {
 			return fmt.Sprintf("%s's image %s uses a variable", name, svc.Image)
 		}
 	}
+	if cf.UsesExtends() { // a later document replaced or reset it
+		return "the compose file uses extends:"
+	}
 	return ""
 }
 

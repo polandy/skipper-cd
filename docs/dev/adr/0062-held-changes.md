@@ -61,14 +61,17 @@ so changed dependents are `blocked` as they would be behind a failure.
 The fingerprint covers the inputs of the skipper that stored it. An upgrade that
 tracks more inputs ([ADR-0002](0002-hash-based-change-detection.md)) must not
 read them as a push, so a hold from an older skipper is compared over the older
-input set (it read only the first YAML document of a compose file) and, when that
-matches, moved to the current one; its time and attempts stay. That happens at the stack's turn, right before the hold is
+input set and, when that matches, moved to the current one; its time and
+attempts stay. That happens at the stack's turn, right before the hold is
 checked and on the same hashes: a comparison at the start of the run would miss
-an input that is only readable again, or back to its held content, by then. The fingerprints of current holds start with
-`inputs2:`, so only an older hold is compared this way and an override added
-later as the fix still releases a current one. An override change that arrives
-with the first run after the upgrade cannot be told from an older one and stays
-held until a retry or the next push.
+an input that is only readable again, or back to its held content, by then. The
+fingerprints of current holds start with `inputs3:`, so only an older hold is
+compared this way and an override added later as the fix still releases a
+current one. There are two older sets, both read from the first YAML document of
+each compose file only: a hold marked `inputs2:` includes the override file, one
+without a mark does not. A change to a newly tracked file that arrives with the
+first run after the upgrade cannot be told from an older input and stays held
+until a retry or the next push.
 
 A hold is released by:
 

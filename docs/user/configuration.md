@@ -595,7 +595,7 @@ Every file skipper reads from a stack — the compose file, env files, the vars 
 
 ### Several documents in one compose file
 
-A compose file may hold several YAML documents, separated by `---`. skipper reads them all, merged as Docker Compose merges them: a later document adds to or replaces what an earlier one says, `!reset` and `!override` included. So an image, `build:`, `include:` or healthcheck counts wherever it is written. A document that does not parse fails the stack like any other parse error.
+A compose file may hold several YAML documents, separated by `---`. skipper reads them all, merged as Docker Compose merges them: a later document adds to or replaces what an earlier one says, `!reset` and `!override` included. So an image, `build:`, `include:` or healthcheck counts wherever it is written. The files named by `include:` and `extends:` count from every document, also when a later one replaces or resets the entry, since Docker Compose reads them per document. A document that does not parse fails the stack like any other parse error.
 
 ## Service Icons
 

@@ -14,8 +14,11 @@ import (
 	"github.com/polandy/skipper-cd/internal/config"
 )
 
-// holdInputsMark starts the fingerprint of a stack hold over today's input set; one without it is from a skipper that tracked fewer inputs.
-const holdInputsMark = "inputs2:"
+// holdInputsMark starts the fingerprint of a stack hold over today's input set; any other hold is from a skipper that tracked fewer inputs.
+const holdInputsMark = "inputs3:"
+
+// firstDocumentsMark starts the hold of a skipper that tracked the override too, but read the first document of each compose file only.
+const firstDocumentsMark = "inputs2:"
 
 // holdFingerprint is the form a stack's hold stores an input fingerprint in.
 func holdFingerprint(fingerprint string) string {
@@ -28,30 +31,48 @@ func (d *Deployer) upgradeHold(ctx context.Context, stack config.Stack, baseDir,
 	if !held || strings.HasPrefix(h.Fingerprint, holdInputsMark) {
 		return nil
 	}
-	older, err := olderHashes(ctx, stack, baseDir, varsFile, hashes)
+	stored, firstDocuments := strings.CutPrefix(h.Fingerprint, firstDocumentsMark)
+	older, err := olderHashes(ctx, stack, baseDir, varsFile, hashes, firstDocuments)
 	if err != nil {
 		return fmt.Errorf("compare the held change with its inputs: %w", err)
 	}
-	if older.fingerprint() != h.Fingerprint {
+	if older.fingerprint() != stored {
 		return nil
 	}
 	current := hashes.fingerprint()
-	d.upgradePending(stack.Name, h.Fingerprint, current)
+	d.upgradePending(stack.Name, stored, current)
 	h.Fingerprint = holdFingerprint(current)
 	state.hold(stack.Name, h)
 	return nil
 }
 
-// olderHashes reduces hashes to the inputs an older skipper tracked, so both sets come from one read.
-func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile string, hashes stackFileHashes) (stackFileHashes, error) {
+// olderHashes reduces hashes to the inputs an older skipper tracked, so both sets come from one read; withOverride for one that tracked the override.
+func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile string, hashes stackFileHashes, withOverride bool) (stackFileHashes, error) {
 	repoDir := filepath.Join(baseDir, stack.Name)
 	composePath := filepath.Join(repoDir, compose.FileName)
 	tracked := slices.Concat(stack.EnvFiles, compose.ReferencedFilesOfFirstDocuments(composePath))
 	tracked = append(tracked, composePath, varsFile, filepath.Join(baseDir, config.RepoConfigFileName))
 
+	override := ""
+	if withOverride {
+		var err error
+		if override, err = loadedOverride(stack, repoDir); err != nil {
+			return nil, err
+		}
+	}
+	if override != "" {
+		tracked = append(append(tracked, override), compose.ReferencedFilesOfFirstDocuments(override)...)
+	}
+
 	older := stackFileHashes{}
 	if file, err := compose.ParseFirstDocument(composePath); err == nil { // the deploy reports a parse error
-		dockerfiles, unlisted := olderDockerfilePaths(&composeFile{File: *file}, repoDir)
+		cf := &composeFile{File: *file}
+		var dockerfiles, unlisted []string
+		if withOverride {
+			dockerfiles = cf.withFirstDocumentOf(override).dockerfilePaths(repoDir)
+		} else {
+			dockerfiles, unlisted = olderDockerfilePaths(cf, repoDir)
+		}
 		tracked = append(tracked, dockerfiles...)
 		for _, path := range dockerfiles { // one a later document replaces is no input today
 			if _, listed := hashes[path]; !listed && isRegularFile(path) {
@@ -76,6 +97,18 @@ func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile stri
 		}
 	}
 	return older, nil
+}
+
+// withFirstDocumentOf is withOverride over the override's first document only.
+func (cf *composeFile) withFirstDocumentOf(override string) *composeFile {
+	if override == "" {
+		return cf
+	}
+	file, err := compose.ParseFirstDocument(override)
+	if err != nil {
+		return cf // its builds were not tracked
+	}
+	return cf.withBuildsOf(&composeFile{File: *file})
 }
 
 // olderDockerfilePaths returns the Dockerfiles an older skipper tracked, without the override's; misread are files it found by joining an absolute context to the stack directory.

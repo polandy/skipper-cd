@@ -145,6 +145,11 @@ func (cf *composeFile) withOverride(overridePath string) *composeFile {
 		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
 		return cf
 	}
+	return cf.withBuildsOf(override)
+}
+
+// withBuildsOf is withOverride for an already parsed override.
+func (cf *composeFile) withBuildsOf(override *composeFile) *composeFile {
 	merged := &composeFile{File: cf.File, own: cf}
 	merged.Services = make(map[string]compose.Service, len(cf.Services))
 	maps.Copy(merged.Services, cf.Services)
