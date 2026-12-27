@@ -3125,10 +3125,13 @@ depends on a release. `html[data-whatsnew-ready]` is the positive signal for
   390x844 and 1194x834: nothing scrolls sideways or passes the viewport.
 - **UBQ13 — Under a phone page.** Escape does not close the line while a stack page
   covers it.
-- **UBQ14 to UBQ17 — Another taker of Escape.** At 1280x900 with the line in view, one
-  press closes only the stack detail (UBQ14), the push page (UBQ15), the log embedded in
-  a deploy's detail (UBQ16) or the app addresses with the focus on the page (UBQ17).
-  The line stays and nothing is stored; the next press closes the line.
+- **UBQ14 — Closing a detail.** At 1280x900 with the line in view, the Escape that
+  closes the stack detail leaves the line and stores nothing; the next one closes it.
+- **UBQ15 — Closing a push page.** The same with the focus on the page itself.
+- **UBQ16 — Closing an embedded log.** The same for the log in a deploy's detail,
+  which stays open.
+- **UBQ17 — Closing the app addresses.** The same with the focus on the page itself;
+  the stack detail stays open.
 - **UBQ18 — Dropped app addresses.** An open address list that a re-render removed does
   not hold Escape back from the line.
 

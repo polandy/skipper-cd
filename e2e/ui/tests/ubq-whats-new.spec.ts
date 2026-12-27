@@ -318,6 +318,8 @@ test.describe('beside a standing state', () => {
     await openWithSeen(page, skipper, '9.10.0');
     const pause = page.getByTestId('pause-banner');
     await expect(pause).toBeVisible();
+    // The banner slides in from above its place, so its box counts only once the slide is over.
+    await pause.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined));
     // Nothing here may scroll sideways, so there is no allowlist.
     const overflow = () =>
       page.evaluate(() => {
