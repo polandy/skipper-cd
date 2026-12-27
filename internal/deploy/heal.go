@@ -64,7 +64,7 @@ func (d *Deployer) HealStack(ctx context.Context, cfg *config.Config, stackName 
 // healUp ups the recorded version, saving the state only when it names another version that may have run.
 func (d *Deployer) healUp(ctx context.Context, run stackRun, state *persistedState) error {
 	if _, uncertain := state.PossiblyRunning[run.stack.Name]; !uncertain {
-		return d.runDockerCompose(ctx, run, run.upArgs("--remove-orphans")...)
+		return d.runWholeUp(ctx, run, run.upArgs("--remove-orphans"))
 	}
 	run.commit = state.baseCommitFor(run.stack.Name)
 	upErr := d.upStack(ctx, run, state, "--remove-orphans")
