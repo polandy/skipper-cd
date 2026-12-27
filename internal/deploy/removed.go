@@ -27,6 +27,12 @@ func (d *Deployer) announceRemovedStacks(ctx context.Context, cfg *config.Config
 		return
 	}
 	d.prunePending(cfg.Stacks)
+	// A refusal records nothing, so a never-deployed stack is not among the tracked ones.
+	for name := range d.rolloutErrors.reported {
+		if !known[name] {
+			d.clearRolloutRefusal(name)
+		}
+	}
 
 	for _, name := range tracked {
 		if known[name] {
@@ -40,7 +46,6 @@ func (d *Deployer) announceRemovedStacks(ctx context.Context, cfg *config.Config
 		// A stuck queue entry would hold the commit base back for every stack.
 		d.clearQueued(name)
 		state.forgetStack(name)
-		d.clearRolloutRefusal(name)
 	}
 }
 
