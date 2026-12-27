@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 
 	"github.com/polandy/skipper-cd/internal/events"
 )
@@ -20,8 +22,10 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 	}
 	defer cleanup()
 
+	if run.alsoNamed, err = d.leftOutServices(ctx, run); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", errReleaseConverge, err)
+	}
 	before := d.runningImages(ctx, prep.run)
-	run.alsoNamed = d.convergedBesideRolled(ctx, run, prep.compose)
 	upArgs := run.upArgs("--remove-orphans")
 	if prep.run.effective.hasBuild() {
 		upArgs = append(upArgs, "--build")
@@ -33,6 +37,43 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 	after := d.runningImages(ctx, prep.run)
 	changes, _ := runningImageDelta(after, before, prep.compose)
 	return changes, after, nil
+}
+
+// leftOutServices returns the services with a container that an unnamed up leaves out, being behind an inactive profile (ADR-0068).
+func (d *Deployer) leftOutServices(ctx context.Context, run stackRun) ([]string, error) {
+	declared, err := d.composeServices(ctx, run, "--profile", "*")
+	if err != nil {
+		return nil, err
+	}
+	active, err := d.composeServices(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	leftOut := slices.DeleteFunc(declared, func(service string) bool { return slices.Contains(active, service) })
+	if len(leftOut) == 0 {
+		return nil, nil
+	}
+	containers, err := d.listContainers(ctx, run)
+	if err != nil {
+		return nil, fmt.Errorf("list the containers: %w", err)
+	}
+	return slices.DeleteFunc(leftOut, func(service string) bool { return containers[service] == nil }), nil
+}
+
+// composeServices returns the service names compose reads from the stack's files, of the active profiles unless the flags say otherwise.
+func (d *Deployer) composeServices(ctx context.Context, run stackRun, flags ...string) ([]string, error) {
+	if d.outputter == nil {
+		return nil, fmt.Errorf("list the services: no command outputter configured")
+	}
+	dir, env, argv, err := d.composeCommand(run, append(flags, "config", "--services")...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := d.outputter.OutputEnv(ctx, dir, env, "docker", argv...)
+	if err != nil {
+		return nil, fmt.Errorf("list the services: %w", err)
+	}
+	return strings.Fields(string(out)), nil
 }
 
 // settleReverted converges a reverted stack to its recorded version and releases its hold, if any; a failed converge changes neither. Reports whether it emitted the terminal event.

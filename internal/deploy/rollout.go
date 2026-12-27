@@ -127,6 +127,7 @@ func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string
 	}
 	rolled := slices.Concat(run.rolledServices(), run.alsoNamed)
 	slices.Sort(rolled)
+	rolled = slices.Compact(rolled)
 	if len(rolled) == 0 {
 		return nil
 	}
@@ -146,21 +147,6 @@ func (r stackRun) namedBuildServices(cf *composeFile) []string {
 	return slices.DeleteFunc(cf.servicesExcept(nil), func(service string) bool {
 		return r.effective.Services[service].Build == nil || inPlace && !slices.Contains(r.stack.Rollout.Services, service)
 	})
-}
-
-// convergedBesideRolled returns the other services a converge names: all of a rolling stack, of one in place those with a container.
-func (d *Deployer) convergedBesideRolled(ctx context.Context, run stackRun, cf *composeFile) []string {
-	if run.stack.Rollout == nil || cf == nil {
-		return nil
-	}
-	others := slices.DeleteFunc(cf.servicesExcept(nil), func(service string) bool {
-		return slices.Contains(run.stack.Rollout.Services, service)
-	})
-	if run.undeclaredServices(cf) == "" {
-		return others
-	}
-	ran := d.snapshotContainers(ctx, run)
-	return slices.DeleteFunc(others, func(service string) bool { return ran[service] == nil })
 }
 
 // rolledServices returns the rollout services this version declares, without the untouched ones a restore leaves alone.
