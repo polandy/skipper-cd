@@ -91,12 +91,6 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		return nil
 	}
 
-	// Only a new version is refused; the one that runs is skipped, healed and restored as usual.
-	if err := ComposeRefusal(stack, filepath.Dir(prep.run.composePath)); err != nil {
-		d.emitDeployFailure(stack.Name, 0, err, changeSet{})
-		return err
-	}
-
 	// Paused: defer without recording hashes, so the stack stays dirty and deploys once sync resumes.
 	att := attribution{
 		composePath:   prep.run.composePath,
@@ -197,6 +191,11 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 // applyStack runs hooks, pull, build, up or rollout, gates and the on-demand stop; every returned error has been through the rollback path where one applies.
 func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persistedState) error {
 	run, compose := prep.run, prep.compose
+
+	// Only a new version is refused; the one that runs is skipped, healed and restored as usual.
+	if err := ComposeRefusal(run.stack, filepath.Dir(run.composePath)); err != nil {
+		return err
+	}
 
 	// Pinned for the whole apply: a `pull_policy: build` service builds again inside up (ADR-0057).
 	run, cleanup, err := run.withClonedBuildContexts(compose)

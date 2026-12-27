@@ -44,8 +44,8 @@ func TestDeployStack_RefusesANewVersionWithSeveralDocuments(t *testing.T) {
 			if got := env.state.hashesFor("web"); len(changedFiles(got, recorded)) != 0 {
 				t.Errorf("recorded %v, want %v kept", got, recorded)
 			}
-			if len(env.events) != 1 || env.events[0].Status != events.StatusFailed {
-				t.Errorf("events = %v, want one failed", env.events)
+			if last := env.events[len(env.events)-1]; last.Status != events.StatusFailed {
+				t.Errorf("events = %v, want failed last", env.events)
 			}
 		})
 	}
@@ -114,7 +114,7 @@ func runningWithSeveralDocuments(t *testing.T) (*networkEnv, string) {
 	return env, running
 }
 
-func TestDeployStack_ARevertAfterARefusalStartsNothing(t *testing.T) {
+func TestDeployStack_ARevertAfterARefusalStartsNothingNew(t *testing.T) {
 	env, running := runningWithSeveralDocuments(t)
 	composePath := filepath.Join(env.dir, "docker-compose.yml")
 	writeFile(t, composePath, composeWithImage("nginx:2")+laterDocument)
@@ -127,8 +127,10 @@ func TestDeployStack_ARevertAfterARefusalStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(env.runner.calls) != 0 || env.events[len(env.events)-1].Status != events.StatusSkipped {
-		t.Errorf("calls=%v events=%v, want skipped", env.runner.calls, env.events)
+	// The hold is released as any other: one up of the recorded version, which changes nothing (ADR-0068).
+	assertUps(t, env.ups(), plainUp)
+	if _, held := env.state.heldFor("web"); held || env.events[len(env.events)-1].Status != events.StatusSkipped {
+		t.Errorf("held=%v events=%v, want released and skipped", held, env.events)
 	}
 }
 

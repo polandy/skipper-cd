@@ -16,9 +16,12 @@ A new version of a stack is refused when a compose file skipper reads holds
 more than one YAML document: the compose file, the override compose loads by
 itself, and the files `include:` and `extends:` lead to
 (`deploy.ComposeRefusal`). The check runs once a change is found and before
-anything is built, pulled or started. Nothing is recorded, so no hold and no
-backoff form, and the fixed file deploys on the next run. `-validate` reports
-the same refusal.
+hooks, build, pull and `up`. It counts like any failure before a container
+started (ADR-0064): the same inputs back off and are then held. No deployed
+version is recorded, and every file the check reads is a hashed input, so the
+fixed file deploys on the next run. A paused stack queues the change and is
+refused when it deploys. In discovery mode with a clone present,
+`-validate` reports the same refusal.
 
 Only the first document may hold anything: a later one that is empty,
 comment-only or `null` counts as nothing, a later one that does not parse counts.
