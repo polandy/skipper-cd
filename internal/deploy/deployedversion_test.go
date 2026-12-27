@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -267,5 +268,48 @@ func TestDeployStack_RollbackToARefusedFileIgnoresALaterNetwork(t *testing.T) {
 	ups := env.ups()
 	if len(ups) != 2 || slices.Contains(ups[0], "--force-recreate") || slices.Contains(ups[1], "--force-recreate") {
 		t.Errorf("up calls = %v, want a plain deploy and rollback", ups)
+	}
+}
+
+// A refused push hides what the recorded version's later documents name; those files are unchanged.
+func TestHealStack_WithARefusedPushPendingComparesTheFilesLaterDocumentsNamed(t *testing.T) {
+	recorded := composeWithImage("nginx:1") + "---\ninclude: [db.yml]\n"
+	const db = "services:\n  db:\n    image: postgres:16\n"
+	for name, tc := range map[string]struct {
+		pend  func(t *testing.T, dbPath string)
+		heals bool
+	}{
+		"unchanged": {func(*testing.T, string) {}, true},
+		"changed":   {func(t *testing.T, p string) { writeFile(t, p, db+"    restart: always\n") }, false},
+		"deleted": {func(t *testing.T, p string) {
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := &recordingRunner{}
+			cfg := healConfig(t, "web")
+			dir := filepath.Join(cfg.StacksBaseDir, "web")
+			composePath, dbPath := filepath.Join(dir, "docker-compose.yml"), filepath.Join(dir, "db.yml")
+			writeFile(t, composePath, recorded)
+			writeFile(t, dbPath, db)
+			cr := &fakeCommitReader{files: map[string][]byte{"v1:" + composePath: []byte(recorded)}}
+			d := New(Config{Runner: r, CommitReader: cr, RepoDir: cfg.StacksBaseDir, StateDir: t.TempDir()})
+			recordDeployed(t, d, cfg, "web", "v1")
+			writeFile(t, composePath, composeWithImage("nginx:2")+refusedFor("app"))
+			tc.pend(t, dbPath)
+			applied := restoredFiles(t, r)
+
+			ran, err := d.HealStack(context.Background(), cfg, "web", nil)
+
+			if tc.heals {
+				if !ran || err != nil || !slices.Equal(*applied, []string{recorded}) {
+					t.Errorf("ran=%v err=%v applied=%q, want the recorded version", ran, err, *applied)
+				}
+			} else if !errors.Is(err, ErrHealDeferred) || len(upCalls(r.calls)) != 0 {
+				t.Errorf("err=%v ups=%v, want deferred", err, upCalls(r.calls))
+			}
+		})
 	}
 }
