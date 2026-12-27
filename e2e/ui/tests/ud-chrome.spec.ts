@@ -1035,7 +1035,7 @@ test.describe('header: Hosts, Find and More', () => {
         const heights = await popover(page)
           .locator('.vo-row, [data-theme-choice]')
           .evaluateAll((rows) => rows.map((el) => el.getBoundingClientRect().height));
-        expect(heights).toHaveLength(10);
+        expect(heights).toHaveLength(11);
         expect(heights.filter((h) => h < 44)).toEqual([]);
         const outside = await page.evaluate(() =>
           Array.from(document.querySelectorAll('.view-options *'))

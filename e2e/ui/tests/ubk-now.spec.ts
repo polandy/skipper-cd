@@ -461,7 +461,7 @@ test.describe('with the theme switcher', () => {
     const options = page.getByTestId('view-options');
     await expect(options.locator('.vo-palette')).toBeVisible();
     await expect(options.locator('.vo-theme-opt').first()).toBeVisible();
-    await expect(options.locator('.vo-row:visible')).toHaveCount(4);
+    await expect(options.locator('.vo-row:visible')).toHaveCount(5);
   });
 });
 
