@@ -331,6 +331,34 @@ func TestIntegration_FastForwardIgnoresUntrackedFiles(t *testing.T) {
 	}
 }
 
+func TestIntegration_FastForwardKeepsAnIgnoredFileTheUpstreamStartsToTrack(t *testing.T) {
+	requireGit(t)
+	origin := makeOriginRepo(t)
+	writeFile(t, filepath.Join(origin, ".gitignore"), "host.env\n")
+	runGit(t, origin, "add", ".")
+	runGit(t, origin, "commit", "-m", "ignore host.env")
+	clone := makeTrackingClone(t, origin)
+	head := runGit(t, clone, "rev-parse", "HEAD")
+
+	local := filepath.Join(clone, "host.env")
+	writeFile(t, local, "MINE\n")
+	writeFile(t, filepath.Join(origin, "host.env"), "THEIRS\n")
+	runGit(t, origin, "add", "--force", "host.env")
+	runGit(t, origin, "commit", "-m", "track host.env")
+
+	_, _, err := NewCheckout(clone, time.Minute, nil).FastForward(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "fast-forward "+clone) || !strings.Contains(err.Error(), "host.env") {
+		t.Errorf("expected a failed fast-forward of %s that names host.env, got %v", clone, err)
+	}
+	content, err := os.ReadFile(local)
+	if err != nil || string(content) != "MINE\n" {
+		t.Errorf("the fast-forward replaced the ignored local file: %q (%v)", content, err)
+	}
+	if now := runGit(t, clone, "rev-parse", "HEAD"); now != head {
+		t.Errorf("the refusal moved the checkout from %s to %s", head, now)
+	}
+}
+
 func TestIntegration_FastForwardRefusesADivergedCheckout(t *testing.T) {
 	requireGit(t)
 	origin := makeOriginRepo(t)
