@@ -2197,6 +2197,52 @@ function differenceHTML(model, state, opts) {
   );
 }
 
+// What's new (docs/dev/whatsnew-spec.md): answer is /api/whatsnew's or null while it loads; all shows the full list, else the notice's releases.
+function whatsNewView(answer, all) {
+  const view = { title: 'What’s new in skipper-cd', sub: '', html: '' };
+  if (!answer) return { ...view, html: emptyHTML('loading', 'Loading what’s new…') };
+  const { releases, history } = answer;
+  if (all) {
+    if (!history.length) {
+      return {
+        ...view,
+        html: emptyHTML(
+          'none',
+          'This build has no release text.',
+          'A released version lists here what each version brought.',
+        ),
+      };
+    }
+    return { ...view, sub: 'Newest version first', html: whatsNewListHTML(history, true) };
+  }
+  const single = releases.length === 1;
+  const count = (list) => list.reduce((n, r) => n + r.points.length, 0);
+  const more = count(history) > count(releases);
+  return {
+    title: single ? `What’s new in v${releases[0].version}` : view.title,
+    sub: single ? '' : 'Since your last visit, newest version first',
+    html:
+      whatsNewListHTML(releases, !single) +
+      (more
+        ? `<div>${btnHTML('Show everything', { attrs: ' data-whatsnew-all data-testid="whatsnew-all"' })}</div>`
+        : ''),
+  };
+}
+
+function whatsNewListHTML(releases, headings) {
+  const point = (p) =>
+    `<li><strong>${escapeHtml(p.title)}</strong>${escapeHtml(p.text)}` +
+    `<span class="wn-where">Where: ${escapeHtml(p.place)}</span></li>`;
+  return releases
+    .map(
+      (r) =>
+        '<section class="df-part">' +
+        (headings ? `<h3 class="wn-ver">v${escapeHtml(r.version)}</h3>` : '') +
+        `<ul class="wn-list">${r.points.map(point).join('')}</ul></section>`,
+    )
+    .join('');
+}
+
 // The head of the Updates view: counts, the standing notices and the empty state; model is updatesModel's.
 function updateHeadHTML(model) {
   const head = model.head
@@ -2756,6 +2802,7 @@ if (typeof module !== 'undefined' && module.exports) {
     versionChipHTML,
     gitRunningFactHTML,
     differenceHTML,
+    whatsNewView,
     imageDeltaChipsHTML,
     changeChipsHTML,
     changeCellHTML,

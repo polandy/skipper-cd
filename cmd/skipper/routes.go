@@ -26,6 +26,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/ui"
 	"github.com/polandy/skipper-cd/internal/updatecheck"
 	"github.com/polandy/skipper-cd/internal/webhook"
+	"github.com/polandy/skipper-cd/internal/whatsnew"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
@@ -157,9 +158,11 @@ func registerCoreRoutes(runCtx context.Context, mux *http.ServeMux, cfg *config.
 	mux.HandleFunc("GET /healthz", healthzHandler(deployer, deployHangLimit(cfg)))
 }
 
-// registerAppRoutes wires the static app shell and the version endpoint.
+// registerAppRoutes wires the static app shell, the version endpoint and the release text.
 func registerAppRoutes(mux *http.ServeMux, cfg *config.Config, build ui.BuildInfo) {
-	mux.Handle("GET /{$}", ui.IndexHandler(cfg.UITheme, cfg.UIThemeSwitcher))
+	news := ui.NewWhatsNew(whatsnew.Text, build)
+	mux.Handle("GET /{$}", ui.IndexHandler(cfg.UITheme, cfg.UIThemeSwitcher, news))
+	mux.Handle("GET /api/whatsnew", news.Handler())
 	mux.Handle("GET /manifest.webmanifest", ui.ManifestHandler(cfg.UITheme))
 	mux.Handle("GET /sw.js", ui.ServiceWorkerHandler(build))
 	for _, name := range append(ui.Scripts(), "app-prepaint") {

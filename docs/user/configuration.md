@@ -827,6 +827,12 @@ ui_theme_switcher: true   # optional, default: false
 
 The Palette group is a **local, per-browser** override only: it never changes the deployment's `ui_theme` (there is no endpoint to do so) and only affects the browser that set it, applied instantly with no reload. While an override differs from the configured theme, a dismissible notice under the header points it out. Turning the flag back off hides the Palette group and re-pins every browser to the configured theme (a stale override left in a browser's `localStorage` simply lies dormant). See [`internal/ui/UI_SPEC.md`](https://github.com/polandy/skipper-cd/blob/main/internal/ui/UI_SPEC.md#theme-override) for the exact behaviour.
 
+### What's new after an update
+
+After an update of skipper itself, the web UI shows one line under the header, once per browser: the version that is installed, with a **What's new** button that lists what you can do now and where. Closing the line (`×` or `Esc`) or opening the list marks it as read. Skipped versions are listed together, newest first, at most three. The first visit in a browser, a rollback and a release with nothing to see show no line.
+
+The full list stays under **More > What's new**, beside the version number. The texts are part of the binary; nothing is loaded from the internet. There is nothing to configure.
+
 ## Multi-host
 
 Run skipper on several hosts and view them all in **one merged UI**. Every host keeps running its own independent skipper (own clone, own state, own webhook); one instance is additionally the **primary** that reads the others' data and renders it together. Deploys stay per-host and git-driven — the primary only ever *reads* from its peers, never deploys or controls them.

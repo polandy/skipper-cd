@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../fixtures/test';
 import { TempDirs } from '../fixtures/tempdirs';
 import { NEW, OLD, buildWithNews, deploy, openWithSeen, seen } from '../fixtures/whatsnew';
+import { openStackDetail } from '../fixtures/stack-detail';
 import type { Page } from '@playwright/test';
 
 // Maske BQ: what is new, shown once after an update. See docs/dev/e2e-tests.md §4.70.
@@ -187,6 +188,15 @@ test('UBQ7: Escape closes the line only when nothing lies over it', async ({ pag
   await expect(strip(page)).toBeHidden();
   await expect(more(page)).toBeFocused();
   expect(await seen(page)).toBe(NEW);
+
+  // With the focus on the page itself it closes just the same.
+  await page.evaluate((v) => localStorage.setItem('whatsNewSeen', v), OLD);
+  await loadSettled(page, () => page.reload());
+  await expect(strip(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(strip(page)).toBeHidden();
+  await expect(page.locator('body')).toBeFocused();
+  expect(await seen(page)).toBe(NEW);
 });
 
 test('UBQ8: the line stands before the app runs, moves nothing and is voiced once', async ({ page, skipper }) => {
@@ -331,5 +341,20 @@ test.describe('beside a standing state', () => {
       await expect.poll(overflow, `list at ${size.width}`).toEqual({ page: 0, past: [] });
       await expect(dialog(page).getByTestId('whatsnew-done')).toBeInViewport({ ratio: 1 });
     }
+  });
+
+  test('UBQ13: on a phone Escape never closes the line under a stack page', async ({ page, skipper }) => {
+    await deploy(skipper, newBin);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openWithSeen(page, skipper, OLD);
+    await expect(strip(page)).toBeVisible();
+    await openStackDetail(page, 'web');
+    // The focus on the page itself: no handler of the stack page takes the key.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('Escape');
+    expect(await seen(page)).toBe(OLD);
+    await page.getByTestId('detail-back').click();
+    await expect(page.getByTestId('detail-panel')).toHaveCount(0);
+    await expect(strip(page)).toBeInViewport({ ratio: 1 });
   });
 });
