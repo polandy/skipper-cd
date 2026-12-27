@@ -56,10 +56,16 @@ masked the way `git.RedactURL` masks `repo_url`: a password always, a lone
 username (an access token) except on `ssh://`.
 
 Diffs are also masked by position (`maskDiff`), before they are stored or
-logged, console included. An env file's diff keeps keys only; its values are
+logged, console included. An env file (`env_files`, the `vars_file`, the
+`env_file` of an `include:` entry in the compose file, its override or a file
+they include) gets the strict form: its diff keeps keys only; its values are
 verbatim, so one that looks like a YAML block header is masked like any other.
-In any other file
-the value of a key that names a secret by the rule above is replaced, in
+So is the diff of every file that is no input anymore, unless it has an
+override's name: state does not say whether it was an env file (ADR-0002). A file deleted from a
+watched directory is no exception, since the same push may have dropped it from
+`env_files`; the price is that the diff of a deleted plain file hides its values
+too. In any other file the value of a key that names a secret by the rule above
+is replaced, in
 `KEY=value`, `KEY: value` and JSON form; a value spanning lines or starting
 below its key (an open quote, a value in triple quotes, a YAML block scalar, a
 plain scalar or a list) is

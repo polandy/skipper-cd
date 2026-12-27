@@ -50,7 +50,8 @@ value is also the HTTP probe deadline and the canary default of a rollout.
 **Roll forward once.** If the rollback ends in a decided failure of the
 restored version too, the cause is most likely the environment and not the
 change. skipper then applies the new version again with the full gate
-(readiness, probe, `post_deploy` hooks):
+(readiness, probe, `post_deploy` hooks). In a stack with a `rollout`, each rolled
+service must first become healthy, as in the deploy itself (ADR-0040):
 
 - If that passes, the deploy is a plain `success`. The detour is logged at
   Warn only.

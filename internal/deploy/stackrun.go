@@ -17,11 +17,10 @@ import (
 
 // stackPrep bundles what deployStackIfChanged resolves before change detection.
 type stackPrep struct {
-	run             stackRun
-	compose         *composeFile // nil when the compose file failed to parse
-	dockerfilePaths []string
-	currentImages   serviceImageByName
-	currentHashes   stackFileHashes
+	run           stackRun
+	compose       *composeFile // nil when the compose file failed to parse
+	currentImages serviceImageByName
+	currentHashes stackFileHashes
 }
 
 // prepareStackRun resolves the run values (Invariant 1), compose parse, deploy gate and input hashes (Invariant 2).
@@ -45,17 +44,17 @@ func (d *Deployer) prepareStackRun(ctx context.Context, stack config.Stack, base
 		currentImages = compose.images()
 	}
 
-	currentHashes, dockerfilePaths, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
+	currentHashes, effective, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
 	if err != nil {
 		return stackPrep{}, fmt.Errorf("compute per-file hashes: %w", err)
 	}
+	run.effective = effective
 
 	return stackPrep{
-		run:             run,
-		compose:         compose,
-		dockerfilePaths: dockerfilePaths,
-		currentImages:   currentImages,
-		currentHashes:   currentHashes,
+		run:           run,
+		compose:       compose,
+		currentImages: currentImages,
+		currentHashes: currentHashes,
 	}, nil
 }
 
@@ -95,12 +94,17 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	// Paused: defer without recording hashes, so the stack stays dirty and deploys once sync resumes.
 	att := attribution{
 		composePath:   prep.run.composePath,
-		compose:       prep.compose,
+		compose:       prep.run.effective,
 		stack:         stack,
 		varsFile:      varsFile,
 		stacksBaseDir: baseDir,
+		dropped:       droppedInputs(prep.currentHashes, state.hashesFor(stack.Name)),
 	}
 
+	if err := d.upgradeHold(ctx, stack, baseDir, varsFile, prep.currentHashes, state); err != nil {
+		d.emitDeployFailure(stack.Name, 0, err, changeSet{}) // unknown inputs must not release the hold
+		return err
+	}
 	fingerprint := prep.currentHashes.fingerprint()
 	if d.isPaused(stack.Name) {
 		d.takeRetryRequest(stack.Name) // must not deploy a held change once autosync resumes
@@ -118,7 +122,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	// Deploying now: no longer an autosync deferral, whatever the outcome.
 	d.clearQueued(stack.Name)
 
-	if d.isHeld(stack.Name, fingerprint, state, d.now()) {
+	if d.isHeld(stack.Name, holdFingerprint(fingerprint), state, d.now()) {
 		// Live-only: the causing failure is already in history, and this recurs every tick.
 		logHeld(stack.Name, state)
 		d.emit(events.StatusHeld, stack.Name, 0, "", changeSet{files: changed})
@@ -155,9 +159,9 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		case ctx.Err() != nil:
 			// Cut short by shutdown: says nothing about the change, even one tagged ErrNewVersionFailed.
 		case errors.Is(err, ErrNewVersionFailed):
-			state.hold(stack.Name, heldChange{Fingerprint: fingerprint, Since: d.now(), Status: failureStatus(err), Commit: newestCommit(cs)})
+			state.hold(stack.Name, heldChange{Fingerprint: holdFingerprint(fingerprint), Since: d.now(), Status: failureStatus(err), Commit: newestCommit(cs)})
 		default:
-			h := state.recordPreStartFailure(stack.Name, fingerprint, deployStart, d.now(), newestCommit(cs))
+			h := state.recordPreStartFailure(stack.Name, holdFingerprint(fingerprint), deployStart, d.now(), newestCommit(cs))
 			logPreStartFailure(stack.Name, h)
 		}
 		if h, held := state.heldFor(stack.Name); held && ctx.Err() == nil {
@@ -206,8 +210,8 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		return fmt.Errorf("docker compose pull: %w", err)
 	}
 
-	if len(prep.dockerfilePaths) > 0 {
-		slog.Info("building images from Dockerfile", "stack", stack.Name, "dockerfiles", prep.dockerfilePaths)
+	if prep.run.effective.hasBuild() {
+		slog.Info("building images", "stack", stack.Name)
 		buildArgs := []string{"build"}
 		if !d.bootstrapRun {
 			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.
@@ -234,10 +238,11 @@ func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *c
 		if err := d.rollout(ctx, run, compose, state); err != nil {
 			return err
 		}
-	} else {
-		// --remove-orphans removes containers for services deleted from docker-compose.yml.
-		if err := d.upStack(ctx, run, state, "--remove-orphans"); err != nil {
-			return d.rollBackFailedDeploy(ctx, run, compose, state, "docker compose up", err)
+	} else if err := d.upInPlace(ctx, run, compose, state); err != nil {
+		return err
+	} else if run.stack.Rollout != nil {
+		if err := d.awaitRolledInPlace(ctx, run, compose, state); err != nil {
+			return err
 		}
 	}
 	stage, err := d.verifyNewVersion(ctx, run)
@@ -249,6 +254,14 @@ func (d *Deployer) applyNewVersion(ctx context.Context, run stackRun, compose *c
 		return stillStartingError(run, err, healthCheckShortfall(run.stack, compose))
 	}
 	return d.rollBackFailedDeploy(ctx, run, compose, state, stage, err)
+}
+
+// upInPlace ups the whole stack, rolling back when that fails; --remove-orphans removes containers for services deleted from docker-compose.yml.
+func (d *Deployer) upInPlace(ctx context.Context, run stackRun, compose *composeFile, state *persistedState) error {
+	if err := d.upStack(ctx, run, state, "--remove-orphans"); err != nil {
+		return d.rollBackFailedDeploy(ctx, run, compose, state, "docker compose up", err)
+	}
+	return nil
 }
 
 // verifyNewVersion runs the readiness wait, the HTTP probe (ADR-0022) and the post_deploy hooks, a user-authored gate (ADR-0038); returns the failing stage.

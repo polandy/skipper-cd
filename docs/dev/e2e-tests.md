@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P54 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P55 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -322,7 +322,7 @@ UI suite reuses.
 - **P5 — Wrong branch → 200 ignored.** The ignored push moves neither the stub
   docker log nor the deploy counters; a following valid push emits a second
   `success` (not `skipped`), proving the ignored one deployed nothing.
-- **Include/extends hashing and the later-canary rollout restore** have no pipeline case on purpose: the stub docker cannot run `include:` resolution or a multi-service canary, so both are covered at the unit layer (`TestHashStackInputs_TracksIncludedAndExtendedComposeFiles`, `TestRollout_SecondCanaryFailureRestoresAlreadySwitchedServices`) against the exact argv.
+- **Include/extends hashing and the later-canary rollout restore** have no pipeline case on purpose: the stub docker cannot run `include:` resolution or a multi-service canary, so both are covered at the unit layer (`TestHashStackInputs_TracksIncludedAndExtendedComposeFiles`, `TestRollout_SecondCanaryFailureRestoresAlreadySwitchedServices`) against the exact argv. So are the in-place deploy of a rollout stack with an `include:` (`TestRollout_RollsOnlyWhenEveryServiceIsKnown`), the removal of a service deleted from Git (`TestRollout_RemovesADeletedServiceWhenAllOthersAreRolled`), the removal of a stopped container before the canary (`TestRollout_RemovesAStoppedContainerBeforeTheCanary`), the drain after a cancelled run (`TestRollService_CancelledDrainStillRemovesTheOldContainer`) and one-off containers (`TestRollout_AOneOffContainerIsNoReplica`): the stub does not model orphans, stopped or one-off containers, nor a shutdown during the drain.
 - **P6 — `/healthz`** 200 on good sync, 503 with the error on a failing sync.
 - **P7 — `/metrics`** exposes `skipper_webhooks_received_total` and a
   deploy-triggered counter for the stack.
@@ -388,12 +388,12 @@ UI suite reuses.
 - **P24 — A rollout cuts over without a gap** (ADR-0040,
   `STUB_DOCKER_ROLLOUT_FILE`): a stack with `rollout: {services: [app]}` whose
   service is routed by Traefik labels (no host port, a `healthcheck:`) starts
-  with a plain `up`; a pushed image bump then runs exactly `up --no-recreate
-  --scale app=2`, `stop -- old` and `rm -- old`, in that order, and reports
+  with a plain `up`; a pushed image bump then runs exactly `up --remove-orphans
+  --no-deps --no-recreate --scale app=2`, `stop -- old` and `rm -- old`, in that order, and reports
   `success` (never `rolled_back`).
 - **P25 — An unhealthy canary keeps the old container** (ADR-0040,
   `STUB_DOCKER_CANARY_HEALTH=unhealthy`): the same stack with
-  `health_timeout_seconds: 1` runs `up --no-recreate --scale app=2`, then
+  `health_timeout_seconds: 1` runs the same scale-up as P24, then
   `stop -- canary` and `rm -- canary` and nothing else — the old container is
   never stopped, no git-restore `up` — emits `rolled_back`, and the container
   table holds only `old`.
@@ -531,6 +531,11 @@ UI suite reuses.
   `STUB_DOCKER_FAIL_NTH_UP=2`): a push deletes `docker-compose.override.yml` and
   bumps the image; the failing deploy passes no `-f`, the rollback passes the
   restored compose file and the restored override.
+- **P55 — Override, deletion and remote build deploy** (ADR-0002): with
+  `watch_dirs` on `web`, four pushes each deploy once: one adds
+  `docker-compose.override.yml` with a remote `build:`, one moves that build to
+  another ref (both also run `build`), one deletes the override and one deletes
+  a watched file.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
@@ -3522,6 +3527,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P52** | `TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices` | `pipeline_test.go` |
 | **P53** | `TestE2E_RollbackPassesTheOverrideFile` | `pipeline_test.go` |
 | **P54** | `TestE2E_UpdateCheckServesUpdateNotes` | `updatecheck_test.go` |
+| **P55** | `TestE2E_DeploysOverrideDeletionAndRemoteBuild` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 

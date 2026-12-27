@@ -58,6 +58,18 @@ it. It emits a live-only `held` event instead. Like `skipped`, that event never
 reaches the history, the audit log or a notification. The run returns `ErrHeld`,
 so changed dependents are `blocked` as they would be behind a failure.
 
+The fingerprint covers the inputs of the skipper that stored it. An upgrade that
+tracks more inputs ([ADR-0002](0002-hash-based-change-detection.md)) must not
+read them as a push, so a hold from an older skipper is compared over the older
+input set and, when that matches, moved to the current one; its time and
+attempts stay. That happens at the stack's turn, right before the hold is
+checked and on the same hashes: a comparison at the start of the run would miss
+an input that is only readable again, or back to its held content, by then. The fingerprints of current holds start with
+`inputs2:`, so only an older hold is compared this way and an override added
+later as the fix still releases a current one. An override change that arrives
+with the first run after the upgrade cannot be told from an older one and stays
+held until a retry or the next push.
+
 A hold is released by:
 
 - inputs that no longer match the fingerprint, meaning a new push;
@@ -72,9 +84,11 @@ queues the stack (autosync paused), blocks or queues it behind a dependency, or
 ends before it reaches it (failed git sync, unreadable `vars_file` or state,
 failed discovery, aborted NixOS phase, unhashable inputs) drops the request, so
 it cannot deploy the held change days later. A request accepted while a run is
-going is not dropped by that run's early end; it stays for the follow-up run. It answers 409 with the reason for a stack with nothing held and
-for a stack whose autosync is paused, since the run would only queue it. A
-resume leaves the change held; the operator then retries.
+going is not dropped by that run's early end; it stays for the follow-up run.
+
+The endpoint answers 409 with the reason for a stack with nothing held and for a
+stack whose autosync is paused, since the run would only queue it. A resume
+leaves the change held; the operator then retries.
 
 The standing condition is the `skipper_stack_held` gauge together with a `held`
 tag on the Stacks row. The retry button is in the stack's detail, on the primary's

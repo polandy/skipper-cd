@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -44,7 +45,8 @@ type rolloutDocker struct {
 	unhealthy  map[string]bool            // services whose canary is unhealthy
 	restored   []string                   // services of the restored compose files, read while the up is in flight
 	failUp     func(args []string) error
-	failReads  bool // every whole-stack listing fails
+	failReads  bool     // every whole-stack listing fails
+	oneOffs    []string // JSON lines of `docker compose run` containers of web, which compose lists with --all only
 }
 
 func newRolloutDocker(runner *recordingRunner, ids map[string]string) *rolloutDocker {
@@ -83,7 +85,12 @@ func (f *rolloutDocker) apply(args []string) error {
 		if f.unhealthy[service] {
 			health = "unhealthy"
 		}
+		if i := slices.IndexFunc(f.containers[service], isStopped); i >= 0 {
+			f.containers[service][i] = cl(f.containers[service][i].ID, service, health) // compose starts a stopped container before it creates one
+			return nil
+		}
 		f.containers[service] = append(f.containers[service], cl("canary-"+service, service, health))
+	case isDeployUp(args) && !slices.Contains(args, "--remove-orphans"): // names what the whole-stack up just brought up
 	case isDeployUp(args):
 		f.up(afterDashes(args), "new-")
 	default:
@@ -131,6 +138,8 @@ func (f *rolloutDocker) restore(args []string) error {
 	return nil
 }
 
+func isStopped(c containerLine) bool { return c.State != "running" }
+
 func (f *rolloutDocker) list(args []string) ([]byte, error) {
 	if !slices.Contains(args, "ps") {
 		return nil, nil
@@ -141,11 +150,28 @@ func (f *rolloutDocker) list(args []string) ([]byte, error) {
 	}
 	var lines []containerLine
 	for _, service := range slices.Sorted(maps.Keys(f.containers)) {
-		if len(services) == 0 || slices.Contains(services, service) {
-			lines = append(lines, f.containers[service]...)
+		if len(services) > 0 && !slices.Contains(services, service) {
+			continue
+		}
+		for _, c := range f.containers[service] {
+			if slices.Contains(args, "--all") || !isStopped(c) {
+				lines = append(lines, c)
+			}
 		}
 	}
-	return psArray(lines...), nil
+	out := []string{string(psArray(lines...))}
+	if slices.Contains(args, "--all") && (len(services) == 0 || slices.Contains(services, "web")) {
+		out = nil
+		for _, l := range lines {
+			b, err := json.Marshal(l)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, string(b))
+		}
+		out = append(out, f.oneOffs...)
+	}
+	return []byte(strings.Join(out, "\n")), nil
 }
 
 // ids returns the container IDs that run, by service.
@@ -373,7 +399,7 @@ func TestRollout_FailureRemovesACanaryKeptByAnEarlierDeploy(t *testing.T) {
 			if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
 				t.Fatalf("err = %v, want ErrRolledBack", err)
 			}
-			assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans")
+			assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans", "up -d --no-deps -- web")
 			assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": tc.wantDB})
 			if env.state.Unrestored["app"] {
 				t.Error("the restored stack must not stay marked unrestored")
@@ -455,7 +481,7 @@ func TestRollout_FirstCanaryFailureWithUnreadableContainers(t *testing.T) {
 		if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
 			t.Fatalf("err = %v, want ErrRolledBack", err)
 		}
-		assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans")
+		assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans", "up -d --no-deps -- web")
 		assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": "restored-db"})
 	})
 	t.Run("names every service outside the rollout", func(t *testing.T) {

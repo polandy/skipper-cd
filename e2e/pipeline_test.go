@@ -1022,7 +1022,7 @@ func TestE2E_RolloutCutoverDrainsOldAfterCanary(t *testing.T) {
 		}
 	}
 	want := []string{
-		"up -d --no-deps --no-recreate --scale app=2 -- app",
+		"up -d --remove-orphans --no-deps --no-recreate --scale app=2 -- app",
 		"stop -- old",
 		"rm -- old",
 	}
@@ -1065,7 +1065,7 @@ func TestE2E_RolloutUnhealthyCanaryKeepsOldContainer(t *testing.T) {
 		}
 	}
 	want := []string{
-		"up -d --no-deps --no-recreate --scale app=2 -- app",
+		"up -d --remove-orphans --no-deps --no-recreate --scale app=2 -- app",
 		"stop -- canary",
 		"rm -- canary",
 	}
@@ -1110,7 +1110,7 @@ func TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices(t *testing.T) {
 	}
 	want := []string{
 		"-d --remove-orphans -- worker restored=false",
-		"-d --no-deps --no-recreate --scale app=2 -- app restored=false",
+		"-d --remove-orphans --no-deps --no-recreate --scale app=2 -- app restored=false",
 		"-d --remove-orphans --no-deps -- worker restored=true",
 	}
 	if !slices.Equal(ups, want) {
@@ -1151,6 +1151,50 @@ func TestE2E_RollbackPassesTheOverrideFile(t *testing.T) {
 	}
 	if want := []int{0, 2}; !slices.Equal(files, want) {
 		t.Errorf("-f files per up = %v, want %v (the deploy, then the rollback)", files, want)
+	}
+}
+
+// TestE2E_DeploysOverrideDeletionAndRemoteBuild (P55): a push that only changes the override, deletes a
+// watched file or moves a remote build is deployed (ADR-0002).
+func TestE2E_DeploysOverrideDeletionAndRemoteBuild(t *testing.T) {
+	override := func(ref string) string {
+		return "services:\n  sidecar:\n    build: https://git.example.com/app.git#" + ref + "\n"
+	}
+	s := newSkipper(t, nil, "", []string{"web"})
+	s.stackCfg = map[string]string{"web": "    watch_dirs: [web/conf]\n"}
+	if err := os.MkdirAll(filepath.Join(s.origin, "web", "conf"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.seedFiles = map[string]string{"web/conf/a.yml": "a: 1\n", "web/conf/b.yml": "b: 1\n"}
+	s.bootstrap(t)
+	es := s.openEvents()
+	es.awaitStreamReady("web")
+
+	for i, step := range []struct {
+		name       string
+		edit       func()
+		wantBuilds int
+	}{
+		{"override added", func() {
+			writeFile(t, filepath.Join(s.origin, "web", "docker-compose.override.yml"), override("v1"))
+			git(t, s.origin, "add", ".")
+		}, 1},
+		{"remote build in the override moved", func() {
+			writeFile(t, filepath.Join(s.origin, "web", "docker-compose.override.yml"), override("v2"))
+			git(t, s.origin, "add", ".")
+		}, 2},
+		{"override deleted", func() { git(t, s.origin, "rm", "-q", "web/docker-compose.override.yml") }, 2},
+		{"watched file deleted", func() { git(t, s.origin, "rm", "-q", "web/conf/b.yml") }, 2},
+	} {
+		step.edit()
+		git(t, s.origin, "commit", "-m", step.name)
+		if code := s.sendWebhook("refs/heads/main"); code != http.StatusAccepted {
+			t.Fatalf("%s: webhook status = %d, want 202", step.name, code)
+		}
+		es.waitEventCount("web", "success", i+2)
+		if ups, builds := s.dockerUps("web"), s.dockerBuilds("web"); ups != i+2 || builds != step.wantBuilds {
+			t.Fatalf("%s: %d ups and %d builds, want %d and %d", step.name, ups, builds, i+2, step.wantBuilds)
+		}
 	}
 }
 
