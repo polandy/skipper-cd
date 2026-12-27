@@ -259,7 +259,7 @@ func TestDeployStack_NetworkChangeReplacesRolloutWithRecreate(t *testing.T) {
 	if err := env.deploy(t); err != nil {
 		t.Fatal(err)
 	}
-	assertUps(t, env.ups(), recreateUp, strings.Fields(namedWebUp))
+	assertUps(t, env.ups(), append(slices.Clone(recreateUp), "--", "db", "web"))
 	webRead := slices.ContainsFunc(env.runner.outputCalls, func(c runCall) bool {
 		return slices.Contains(c.args, "ps") && slices.Equal(afterDashes(c.args), []string{"web"})
 	})

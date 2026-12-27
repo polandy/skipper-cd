@@ -99,9 +99,8 @@ Key decisions:
   file. With `include:`, or with an auto-loaded override file that adds a service,
   uses `include:` or cannot be read, a named `up` would miss services and still
   record the change as deployed. Such a deploy logs a warning and runs the plain
-  whole-stack `up -d --remove-orphans`, then `up -d --no-deps` with the rolled services
-  named, since compose leaves a service behind an inactive profile out of an unnamed
-  `up`. It then waits for the rolled services
+  whole-stack `up -d --remove-orphans`, then `up -d --no-deps` with the services of
+  the compose file named (see below). It then waits for the rolled services
   together, each on its own `healthcheck:`, for `health_timeout_seconds`, because the
   stack may have no gate (`deploy_health_check: false`, `on_demand_containers`) and
   the old container is already gone. The stack's own gate, if any, follows,
@@ -112,6 +111,16 @@ Key decisions:
   be restored, so after a failed deploy of such a stack the new containers stay.
   Refusing the rollout instead was rejected: stack discovery would exclude stacks
   that deploy today, and the check at discovery does not read the override.
+- **Every whole-stack `up` of a rollout stack names its services:** an in-place
+  deploy, a rollback restore, a revert converge, a roll-forward and a self-heal.
+  A rollout ups the non-rolled services by name, so one behind an inactive profile
+  runs, and compose leaves it out of an unnamed `up`: it would keep the failed
+  version. So every service of the compose file runs, whatever its `profiles:`,
+  except the rolled ones a restore leaves alone. One named `up` does it, keeping
+  dependency order and recreating each container once; where skipper cannot name
+  every service, the two `up`s above do. Naming only the profiled services that
+  have a container was rejected: a service the rollout would start must also come
+  back when its container is gone.
 - **Services deleted from Git are removed by every `up` of the rollout**
   (`--remove-orphans`), since a stack may have no service left outside it.
 - **A stopped container never becomes the canary.** Compose starts a stopped

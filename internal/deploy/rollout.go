@@ -117,40 +117,58 @@ func (d *Deployer) awaitRolledInPlace(ctx context.Context, run stackRun, cf *com
 	return d.rollBackFailedDeploy(ctx, run, cf, state, "health check", err)
 }
 
-// runWholeUp runs an up of the whole stack, then names the rollout services: compose leaves out a service behind an inactive profile unless it is named.
+// runWholeUp runs an up of the whole stack. A rollout stack's services are named: compose leaves one behind an inactive profile out of an unnamed up.
 func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string) error {
-	if err := d.runDockerCompose(ctx, run, upArgs...); err != nil {
+	if run.stack.Rollout == nil || slices.Contains(upArgs, "--") {
+		return d.runDockerCompose(ctx, run, upArgs...)
+	}
+	names, complete := run.wholeUpServices()
+	if complete && len(names) > 0 {
+		return d.runDockerCompose(ctx, run, slices.Concat(upArgs, []string{"--"}, names)...)
+	}
+	if err := d.runDockerCompose(ctx, run, upArgs...); err != nil || len(names) == 0 {
 		return err
 	}
-	if slices.Contains(upArgs, "--") {
-		return nil // the services are named already
-	}
-	rolled := run.rolledServices()
-	if len(rolled) == 0 {
-		return nil
-	}
-	return d.runDockerCompose(ctx, run, append([]string{"up", "-d", "--no-deps", "--"}, rolled...)...)
+	return d.runDockerCompose(ctx, run, append([]string{"up", "-d", "--no-deps", "--"}, names...)...)
 }
 
-// rolledServices returns the rollout services this version declares, without the untouched ones a restore leaves alone.
-func (r stackRun) rolledServices() []string {
-	if r.stack.Rollout == nil {
-		return nil
+// wholeUpServices returns the services a whole up names, without the untouched ones, and whether the stack has no others.
+func (r stackRun) wholeUpServices() (names []string, complete bool) {
+	complete = true
+	services := map[string]bool{}
+	cf, err := parseComposeFile(r.composePath)
+	if err != nil {
+		slog.Warn("rollout: cannot tell which services this version has, not naming those of the unreadable file", "stack", r.stack.Name, "err", err)
+		complete = false
+	} else {
+		complete = r.undeclaredServices(cf) == ""
+		for service := range cf.Services {
+			services[service] = true
+		}
 	}
-	declared := map[string]bool{}
-	for _, path := range append([]string{r.composePath}, r.extraComposeFiles...) {
-		cf, err := parseComposeFile(path)
+	for _, path := range r.extraComposeFiles {
+		extra, err := parseComposeFile(path)
 		if err != nil {
-			slog.Warn("rollout: cannot tell which rolled services this version has, not naming those of the unreadable file", "stack", r.stack.Name, "err", err)
+			slog.Warn("rollout: cannot tell which services this version has, not naming those of the unreadable file", "stack", r.stack.Name, "err", err)
+			complete = false
 			continue
 		}
-		for service := range cf.Services {
-			declared[service] = true
+		complete = complete && len(extra.Include) == 0
+		for service := range extra.Services {
+			if !services[service] {
+				complete = false
+				// A rolled service is named wherever it is declared.
+				services[service] = slices.Contains(r.stack.Rollout.Services, service)
+			}
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(r.stack.Rollout.Services), func(service string) bool {
-		return !declared[service] || r.untouched[service]
-	})
+	for service, named := range services {
+		if named && !r.untouched[service] {
+			names = append(names, service)
+		}
+	}
+	slices.Sort(names)
+	return names, complete
 }
 
 // undeclaredServices says why the stack may have services its compose file does not name, "" when it names them all.
