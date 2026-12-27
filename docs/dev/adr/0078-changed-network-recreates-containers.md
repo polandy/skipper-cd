@@ -29,8 +29,9 @@ counts and a literal moved into a variable does not. An undeclared `default` net
 an empty one. A network present on one side only does not count: the services
 attached to it change with it, and compose recreates those itself.
 
-When a file on either side is refused for its later YAML documents, both sides
-are read from the first document of every file. Reading only one side that way
+When a file on either side is refused for its later YAML documents, or a side
+cannot be read in full (a file only a later document includes is missing), both
+sides are read from the first document of every file. Reading only one side that way
 would report a network written in a later document as changed, and cost a
 rollout stack its cutover. A change written only in a later document is then not
 seen.

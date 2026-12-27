@@ -287,7 +287,7 @@ When a deploy changes the definition of a network the stack owns (for example it
 - Not detected, so recreate the stack by hand after such a change (`docker compose up -d --force-recreate`):
     - a value that changes only in a `.env` file, in the `env_file` of an `include:` entry, or in an env file outside the repo clone;
     - networks declared in an `include:` from a URL (`https://…`, `oci://…`) or with a variable in its path (`${DIR}/net.yml`);
-    - a change written only in a later YAML document, while a compared version is [refused for its later documents](#several-documents-in-one-compose-file).
+    - a change written only in a later YAML document, while a compared version is [refused for its later documents](#several-documents-in-one-compose-file) or one of its files cannot be read.
 
 ## Health-check-gated rollback
 
@@ -610,7 +610,7 @@ skipper merges only what it can merge for certain. In a file with several docume
 - `!reset` or `!override` on a list item, inside a list, on a whole document or on a `<<:` key;
 - a value that changes between a mapping, a list and a single value from one document to another: write both in the same form. The short forms of `build`, `extends`, `environment`, `labels`, `networks`, `depends_on`, `env_file`, `dns`, `dns_search` and `tmpfs` are fine.
 
-If the first document can be read but the file as a whole cannot, the file is refused as a new version: the changed stack fails on every run and is not deployed until the file is fixed, and `-validate` reports it. The version already running is not affected. skipper reads it from its first document alone, as earlier releases did: an unchanged stack is skipped and stays listed, and self-heal and rollback go on for the running version. A comparison of the stack's [networks](#changed-networks) with such a version reads the first document of every file on both sides, so a network change written only in a later document does not recreate containers. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a document does not parse or holds something from the list above, when the documents with every alias written out exceed 8 MiB, or when later documents lead to more than 64 further files.
+If the first document can be read but the file as a whole cannot, the file is refused as a new version: the changed stack fails on every run and is not deployed until the file is fixed, and `-validate` reports it. The version already running is not affected. skipper reads it from its first document alone, as earlier releases did: an unchanged stack is skipped and stays listed, and rollback goes on for the running version. So does self-heal, while the refused push is still pending too: a compose or override file the push changed is restored from the deployed commit, and every other recorded file, those named by later documents included, must be unchanged on disk, else the heal is deferred. A comparison of the stack's [networks](#changed-networks) with such a version reads the first document of every file on both sides, so a network change written only in a later document does not recreate containers. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a document does not parse or holds something from the list above, when the documents with every alias written out exceed 8 MiB, or when later documents lead to more than 64 further files.
 
 ## Service Icons
 

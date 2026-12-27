@@ -90,26 +90,24 @@ func (d *Deployer) networksDifferBetween(ctx context.Context, run stackRun, targ
 	if d.commitReader == nil || len(commits) == 0 {
 		return false
 	}
-	want, refused, err := d.networksAt(ctx, run, target, false)
-	if err != nil {
-		logNetworksUnknown(run.stack.Name, target, err)
-		return false
-	}
+	want, refused, wantErr := d.networksAt(ctx, run, target, false)
 	for _, commit := range commits {
-		have, haveRefused, err := d.networksAt(ctx, run, commit, false)
-		if err != nil {
-			logNetworksUnknown(run.stack.Name, commit, err)
-			continue
-		}
 		compared := want
-		if refused || haveRefused { // both sides must read alike (ADR-0078)
+		have, haveRefused, err := d.networksAt(ctx, run, commit, false)
+		at := commit
+		if wantErr != nil {
+			at, err = target, wantErr
+		}
+		if refused || haveRefused || err != nil { // both sides must read alike (ADR-0078)
+			at = target
 			if compared, _, err = d.networksAt(ctx, run, target, true); err == nil {
+				at = commit
 				have, _, err = d.networksAt(ctx, run, commit, true)
 			}
-			if err != nil {
-				logNetworksUnknown(run.stack.Name, commit, err)
-				continue
-			}
+		}
+		if err != nil {
+			logNetworksUnknown(run.stack.Name, at, err)
+			continue
 		}
 		if name := compared.changedFrom(have); name != "" {
 			slog.Info("a network of the stack changed, recreating its containers", "stack", run.stack.Name, "network", name)
