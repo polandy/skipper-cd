@@ -41,7 +41,7 @@ const turnRun = (over = {}) => ciRun({ id: 30, event: 'push', head_branch: 'fani
 const atTurn = (over = {}) => ({
   ...quickRun(),
   turnRuns: { workflow_runs: [turnRun()] },
-  turnJobs: jobList(job('test', 'skipped'), ...costlyJobs(), fullSet()),
+  turnJobs: jobList(job('test'), ...costlyJobs(), fullSet()),
   ...over,
 });
 
@@ -147,6 +147,7 @@ test('the run on fanin/full is red, pending, cancelled or incomplete: full, also
     full(turn({ turnRuns: { workflow_runs: [turnRun({ status: 'queued', conclusion: null })] } }), /run 30 is queued/);
     full(turn({ turnJobs: jobList(...costlyJobs()) }), /run 30 has no green `full set`/);
     full(turn({ turnJobs: jobList(...costlyJobs('skipped'), fullSet()) }), /job baselines is skipped/);
+    full(turn({ turnJobs: jobList(job('test', 'skipped'), ...costlyJobs(), fullSet()) }), /job test is skipped/);
     full(turn({ turnRuns: {} }), /workflow_runs is missing/);
   }
 });
