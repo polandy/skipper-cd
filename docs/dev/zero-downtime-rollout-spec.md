@@ -75,6 +75,7 @@ Rollout replaces exactly one step of the per-stack sequence — the `up` block i
 pre_deploy hooks                     ── unchanged; runs while the OLD version is still up (backup point)
   → pull (if images changed) → build (if a service has `build:`)
   → APPLY:                              ── rollout replaces the plain `up` here
+      include: or an override adding services? → up -d --remove-orphans, wait for the rolled services, no rollout
       up -d --remove-orphans <non-rolled services>   (in-place, as today)
       for each rolled service (sequentially):
         rollOne(service)
@@ -86,8 +87,44 @@ pre_deploy hooks                     ── unchanged; runs while the OLD versio
 **A changed network of the stack skips the rollout for that deploy.** Compose
 replaces the network by stopping every container on it, so no old version is
 left to serve beside a canary. The whole stack is recreated in place with
-`up -d --remove-orphans --force-recreate` and then passes the usual gates
-([ADR-0078](adr/0078-changed-network-recreates-containers.md)).
+`up -d --remove-orphans --force-recreate`. The rolled services are then named and
+waited for as in a stack that deploys in place, described below, and the usual
+gates follow ([ADR-0078](adr/0078-changed-network-recreates-containers.md)).
+
+**A stack with services skipper cannot name deploys in place.** skipper reads the
+services of the stack's `docker-compose.yml` only. If that file uses `include:`,
+or an override file compose loads by itself adds a service, uses `include:` or
+cannot be read, the deploy logs a warning and runs `up -d --remove-orphans` for
+the whole stack instead of rolling. With a `project_directory` compose loads no
+override, so none is looked at. The eligibility rules below are checked first and
+still fail the deploy.
+
+**A whole-stack `up` that applies a version is followed by one that names the rolled
+services** (`up -d --no-deps -- <services>`): in an in-place deploy, a whole-stack
+restore, the roll-forward and the converge after a revert. Compose leaves a service
+behind an inactive `profiles:` entry out of an `up` that does not name it, so its
+old container would keep running and pass for the healthy new one. Any other
+service already has its new container, so the second `up` recreates nothing. A service the restored version does not
+declare is not named.
+
+After those `up`s skipper waits for all rolled services together, each on its own
+`healthcheck:`, for the canary's timeout once (`rollout.health_timeout_seconds`
+or its default), also when the stack has no gate (`deploy_health_check: false`, or
+`on_demand_containers` without an explicit one). Every container of the service
+must be `healthy`:
+
+- An unhealthy or crashed container, or none that becomes healthy: rolled back
+  from Git and held, like any failed deploy.
+- Still starting at the timeout, with no such failure in another rolled service:
+  the stack's gate, if it has one, still waits for the whole stack, up to its own
+  timeout. If it finds a decided failure, for example a crashed included service,
+  the deploy is rolled back and held. Otherwise it is `failed` and held, not rolled
+  back, even if the service became healthy during that wait. The HTTP probe and the
+  `post_deploy` hooks do not run, since a slow start would fail them.
+
+Once every rolled service is healthy, the stack's gate, if it has one, the HTTP
+probe and the `post_deploy` hooks follow. A relative `include:` cannot be
+restored, so a failed deploy of such a stack leaves the new containers running.
 
 `pre_deploy` still runs first, before any container is touched — the old
 container is still up, so a backup captures the running old version exactly as
@@ -100,16 +137,26 @@ each rolled service cuts over with no gap.
 
 ### `rollOne(service)` — the cutover
 
-1. **Snapshot** the service's current running container IDs via
-   `docker compose ps --format json <service>`. Call the running set *old*.
-   - If *old* is empty (first-ever deploy of this service), there is nothing to
-     keep alive: run a plain `up -d --no-deps <service>` and return. No canary,
+1. **Snapshot** the service's current container IDs via
+   `docker compose ps --format json --all <service>`. Call the running set *old*.
+   Every listing of the rollout leaves out one-off containers (`docker compose run`,
+   label `com.docker.compose.oneoff=True`); they are neither old nor canary.
+   - If *old* is empty (first-ever deploy of this service, or all its containers
+     are stopped), there is nothing to keep alive: run a plain
+     `up -d --remove-orphans --no-deps <service>` and return. No canary,
      no downtime concern — it was not serving.
+   - Otherwise remove the service's stopped containers (`exited`, `created`,
+     `dead`) with `docker rm`. Compose would start one of them instead of creating
+     the canary, and it can be the old version of a rollout that was cut off
+     between `docker stop` and `docker rm`. If a removal fails, the rollout fails
+     before the canary starts.
 2. **Start the canary** without touching the old container:
-   `docker compose up -d --no-deps --no-recreate --scale <service>=<n+1> <service>`
+   `docker compose up -d --remove-orphans --no-deps --no-recreate --scale <service>=<n+1> <service>`
    (n = number of old containers, normally 1). Compose creates another container
    from the *new* definition; `--no-recreate` leaves the old one running;
-   `--no-deps` avoids re-touching dependencies already brought up above.
+   `--no-deps` avoids re-touching dependencies already brought up above;
+   `--remove-orphans` removes services deleted from Git, also when no service is
+   left outside the rollout.
 3. **Wait for the canary to become healthy**: poll `compose ps --format json`
    for the new container ID (the one not in *old*) until its `Health` is
    `healthy`, or `health_timeout_seconds` elapses. Traefik discovers the healthy
@@ -117,7 +164,8 @@ each rolled service cuts over with no gap.
 4. **Drain the old container**: `docker stop <old-id>` then `docker rm <old-id>`.
    Traefik deregisters it on the `die` event; from here only the new version
    serves. (`stop` respects the container's stop-grace so in-flight requests
-   finish.)
+   finish.) A shutdown that cancels the run ends the `drain_seconds` wait but not
+   the drain: `stop` and `rm` still run, for at most 2 minutes after the cancel.
 
 Compose scale bookkeeping is intentionally not reconciled with a trailing `up`:
 the next full deploy resets container naming, and a reconcile risks re-creating a
@@ -136,7 +184,8 @@ drops the service).
 The rest of the stack may already run the new version. skipper compares the
 stack's container IDs from before the rollout with those after the failure:
 
-- **No other container changed:** nothing is restored. The deploy is
+- **No other container changed** (a stopped container cleared away in step 1 does
+  not count): nothing is restored. The deploy is
   `rolled_back`, also with rollback disabled.
 - **Others changed** (services outside the rollout, or rolled services already
   switched): they are restored from the base commit with
@@ -158,7 +207,10 @@ stack's container IDs from before the rollout with those after the failure:
   `rolled_back_unhealthy` and the error names no services. Without a gate a
   failing `up` is `failed` and names them as above.
 
-There is no roll-forward after an unhealthy canary. The full rules, including an
+There is no roll-forward after an unhealthy canary. In every other roll-forward of
+a stack with a rollout (ADR-0072), each rolled service must become `healthy` within
+the canary's timeout before the gate runs: the gate alone takes a container that
+exits 0, or that reports no health, as ready. The full rules, including an
 unreadable container list, are in
 [ADR-0040](adr/0040-zero-downtime-rollout-traefik.md#restoring-a-failed-rollout).
 
@@ -243,7 +295,7 @@ Table tests with the recording Runner + a fake `Output` returning canned
 - **Happy path**: snapshot ps → `up --scale=2 --no-recreate --no-deps` →
   poll ps until healthy → `stop`+`rm` old id → done. Assert the old id is the one
   removed and the new id survives.
-- **First deploy** (empty old set): plain `up -d --no-deps <svc>`, no scale, no
+- **First deploy** (empty old set): plain `up -d --remove-orphans --no-deps <svc>`, no scale, no
   stop/rm.
 - **Canary unhealthy** (ps returns `unhealthy`): the canary id is `stop`+`rm`'d, the old id is **never** touched, the
   event is `rolled_back` via `ErrRolledBack`, no state save. (Safety-critical
@@ -257,6 +309,26 @@ Table tests with the recording Runner + a fake `Output` returning canned
 - **Non-rolled + rolled mix**: non-rolled services get the plain
   `up -d --remove-orphans <names>` first; the rolled service cuts over after;
   `--no-deps` prevents re-touching the DB.
+- **Unknown services**: with `include:` or an override that adds a service, the
+  `up`s are the whole-stack one and the one naming the rolled services, and a
+  failed one records no hashes. With the stack gate off or `on_demand_containers`, an unhealthy rolled service is rolled
+  back and held, and one still starting is held. Beside one still starting, an
+  unhealthy, missing or later failing rolled service and a gated included service
+  that crashed are rolled back.
+- **Changed network**: a rolled service, with or without an inactive profile, that
+  is unhealthy, exits or has no health value is rolled back and held, and one still
+  starting is held, with the stack gate on, off or `on_demand_containers`.
+- **Inactive profile**: a rolled service behind one is replaced by an in-place
+  deploy, a restore, a roll-forward and a revert.
+- **Roll-forward**: a rolled service that exits 0 or has no health value ends it as
+  `rolled_back_unhealthy`, held, with no hashes recorded, in place and when rolling.
+- **Deleted service**: with only rolled services left, the deleted one is removed,
+  and a canary failure brings it back.
+- **Cut off while draining**: a cancelled run still stops and removes the old
+  container; a stopped old container is removed before the scale-up.
+- **One-off containers**: a running or exited `docker compose run` container is
+  never stopped, removed, counted in the scale or taken for the canary, and does
+  not make a failed canary restore anything.
 - **Validation**: unknown service / published `ports:` / missing `healthcheck:`
   each fail before any container command runs, with the specified messages and a
   `failed` event.
