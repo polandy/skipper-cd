@@ -134,7 +134,6 @@ func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string
 
 // wholeUpServices returns the services a whole up names, without the untouched ones, and whether the stack has no others.
 func (r stackRun) wholeUpServices() (names []string, complete bool) {
-	complete = true
 	services := map[string]bool{}
 	cf, err := parseComposeFile(r.composePath)
 	if err != nil {
