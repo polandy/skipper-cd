@@ -148,31 +148,72 @@ func TestDeployAllStacks_HoldSurvivesTheUpgradeWhenTheOverrideReplacesTheDockerf
 	env.expect("first run after the upgrade", true)
 }
 
-// An older skipper read the first document only, so it hashed the Dockerfile a later document replaces.
-func TestDeployAllStacks_HoldSurvivesTheUpgradeWhenALaterDocumentReplacesTheDockerfile(t *testing.T) {
-	env := newUpgradeEnv(t, map[string]string{
-		"docker-compose.yml": "services:\n  signal:\n    build: .\n---\nservices:\n  signal:\n    build:\n      dockerfile: Dockerfile.prod\n",
-		"Dockerfile":         "FROM signal:2\n",
-		"Dockerfile.prod":    "FROM signal:2\n",
-	}, rolledBackHold())
+// holdOver stores the hold as an older skipper did: mark, then the fingerprint over exactly the named files.
+func (e *upgradeEnv) holdOver(mark string, names ...string) {
+	e.t.Helper()
 	older := stackFileHashes{}
-	for _, name := range []string{"docker-compose.yml", "Dockerfile"} {
-		path := filepath.Join(env.dir, name)
+	for _, name := range names {
+		path := filepath.Join(e.dir, name)
 		hash, err := hashFile(context.Background(), path)
 		if err != nil {
-			t.Fatal(err)
+			e.t.Fatal(err)
 		}
 		older[path] = hash
 	}
-	state := env.state()
+	state := e.state()
 	h := state.Held["signal"]
-	h.Fingerprint = older.fingerprint()
+	h.Fingerprint = mark + older.fingerprint()
 	state.hold("signal", h)
-	if err := saveDeployState(env.stateDir, state); err != nil {
-		t.Fatal(err)
+	if err := saveDeployState(e.stateDir, state); err != nil {
+		e.t.Fatal(err)
 	}
-	env.restart()
+	e.restart()
+}
+
+// An older skipper read the first document only, so it hashed what a later one replaces or resets.
+func TestDeployAllStacks_HoldSurvivesTheUpgradeWhenALaterDocumentDropsAnInput(t *testing.T) {
+	image := composeWithImage("signal:2")
+	for _, tc := range []struct {
+		name    string
+		files   map[string]string
+		tracked string // the file beside the compose file the older skipper hashed
+	}{
+		{"Dockerfile replaced", map[string]string{
+			"docker-compose.yml": "services:\n  signal:\n    build: .\n---\nservices:\n  signal:\n    build:\n      dockerfile: Dockerfile.prod\n",
+			"Dockerfile":         "FROM signal:2\n", "Dockerfile.prod": "FROM signal:2\n",
+		}, "Dockerfile"},
+		{"extends file replaced", map[string]string{
+			"docker-compose.yml": image + "    extends: {file: a.yml, service: app}\n---\nservices:\n  app:\n    extends: {file: b.yml}\n",
+			"a.yml":              "services: {}\n", "b.yml": "services: {}\n",
+		}, "a.yml"},
+		{"include reset", map[string]string{
+			"docker-compose.yml": "include: [db.yml]\n" + image + "---\ninclude: !reset []\n",
+			"db.yml":             "services: {}\n",
+		}, "db.yml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newUpgradeEnv(t, tc.files, rolledBackHold())
+			env.holdOver("", "docker-compose.yml", tc.tracked)
+			env.expect("first run after the upgrade", true)
+		})
+	}
+}
+
+// A skipper that stored "inputs2:" tracked the override, but read the first document of each file only.
+func TestDeployAllStacks_HoldOverFirstDocumentsSurvivesTheUpgrade(t *testing.T) {
+	const override = "docker-compose.override.yml"
+	env := newUpgradeEnv(t, map[string]string{
+		"docker-compose.yml": composeWithImage("signal:2") + "---\ninclude: [db.yml]\n",
+		override:             "services:\n  signal:\n    build: .\n---\nservices:\n  signal:\n    build:\n      dockerfile: Dockerfile.prod\n",
+		"db.yml":             "services: {}\n",
+		"Dockerfile":         "FROM signal:2\n",
+		"Dockerfile.prod":    "FROM signal:2\n",
+	}, rolledBackHold())
+	env.holdOver("inputs2:", "docker-compose.yml", override, "Dockerfile")
 	env.expect("first run after the upgrade", true)
+
+	env.write("db.yml", "services: {}\n# fixed\n")
+	env.expect("change of a file a later document includes", false)
 }
 
 func TestDeployAllStacks_BackoffOfAnOlderSkipperKeepsItsAttempts(t *testing.T) {

@@ -3,9 +3,12 @@ package compose
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestParse_MergesEveryDocumentAsComposeDoes(t *testing.T) {
@@ -144,5 +147,77 @@ func TestReferencedFiles_FollowsLaterDocuments(t *testing.T) {
 	want := []string{filepath.Join(dir, "a.yml"), filepath.Join(dir, "b.yml"), filepath.Join(dir, "c.yml")}
 	if !slices.Equal(got, want) {
 		t.Errorf("referenced = %v, want %v", got, want)
+	}
+}
+
+// compose resolves include: and extends: in each document, so a later one cannot drop a file.
+func TestReferencedFiles_KeepsWhatALaterDocumentReplacesOrResets(t *testing.T) {
+	const extendsA = "services:\n  web:\n    extends: {file: a.yml, service: web}\n"
+	for name, tc := range map[string]struct {
+		content string
+		want    []string
+	}{
+		"extends replaced":     {extendsA + "---\nservices:\n  web:\n    extends: {file: b.yml, service: web}\n", []string{"a.yml", "b.yml"}},
+		"extends reset":        {extendsA + "---\nservices:\n  web:\n    extends: !reset null\n", []string{"a.yml"}},
+		"service reset":        {extendsA + "---\nservices:\n  web: !reset {}\n", []string{"a.yml"}},
+		"include reset":        {"include: [a.yml]\n---\ninclude: !reset []\n", []string{"a.yml"}},
+		"include overridden":   {"include: [a.yml]\n---\ninclude: !override [b.yml]\n", []string{"a.yml", "b.yml"}},
+		"include env replaced": {"include: [{path: a.yml, env_file: b.yml}]\n---\ninclude: !override []\n", []string{"a.yml", "b.yml"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := write(t, tc.content)
+			dir := filepath.Dir(path)
+			for _, file := range []string{"a.yml", "b.yml"} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte("services: {}\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var want []string
+			for _, file := range tc.want {
+				want = append(want, filepath.Join(dir, file))
+			}
+
+			got := ReferencedFiles(path)
+
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("referenced = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestFlatten_ReplacesAndMergesAsComposeDoes(t *testing.T) {
+	for name, tc := range map[string]struct{ first, later, want string }{
+		"command":          {"command: [a]", "command: [b]", "command: [b]"},
+		"entrypoint":       {"entrypoint: [a]", "entrypoint: [b]", "entrypoint: [b]"},
+		"healthcheck test": {"healthcheck: {test: [CMD, a], retries: 2}", "healthcheck: {test: [CMD, b]}", "healthcheck: {test: [CMD, b], retries: 2}"},
+		"depends_on": {
+			"depends_on: {x: {condition: service_healthy}}", "depends_on: [y]",
+			"depends_on: {x: {condition: service_healthy}, y: {condition: service_started, required: true}}",
+		},
+		"labels":   {"labels: {a: \"1\"}", "labels: [b=2]", "labels: {a: \"1\", b: \"2\"}"},
+		"networks": {"networks: [a]", "networks: {b: {}}", "networks: {a: null, b: {}}"},
+		"env_file": {"env_file: a.env", "env_file: [b.env]", "env_file: [a.env, b.env]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			document := func(field string) string { return "services:\n  web:\n    " + field + "\n" }
+
+			flat, err := Flatten([]byte(document(tc.first) + "---\n" + document(tc.later)))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var got, want any
+			if err := yaml.Unmarshal(flat, &got); err != nil {
+				t.Fatal(err)
+			}
+			if err := yaml.Unmarshal([]byte(document(tc.want)), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("merged = %v, want %v", got, want)
+			}
+		})
 	}
 }

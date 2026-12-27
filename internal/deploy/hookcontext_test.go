@@ -193,6 +193,7 @@ func TestDeployStack_HookUpdateLevelNeverEmptyWhenAnImageCanMove(t *testing.T) {
 		{name: "include dropped", compose: [2]string{"include: [db.yml]\n" + app, app}, kinds: "compose,watch", level: "unclassifiable"},
 		{name: "include of a later document dropped", compose: [2]string{app + "---\ninclude: [db.yml]\n", app}, kinds: "compose,watch", level: "unclassifiable"},
 		{name: "image moves in a later document", compose: [2]string{app + "---\n" + dbWithImage("mariadb:11.1.1"), app + "---\n" + dbWithImage("mariadb:11.1.2")}, kinds: "compose", level: "patch"},
+		{name: "extends reset in a later document", compose: [2]string{extended + "---\nservices:\n  db:\n    extends: !reset null\n", strings.Replace(extended, "nginx:1.25\n", "nginx:1.25\n    labels: [a=b]\n", 1) + "---\nservices:\n  db:\n    extends: !reset null\n"}, kinds: "compose", level: "unclassifiable"},
 		{name: "built service dropped", compose: [2]string{app + "  job:\n    build: .\n", app}, kinds: "compose,watch", level: "unclassifiable"},
 		{name: "watched .env with an interpolated image", compose: [2]string{tagged, tagged}, watched: [2]string{"TAG=16\n", "TAG=17\n"}, kinds: "watch", level: "unclassifiable"},
 		{name: "vars file with an interpolated image", compose: [2]string{tagged, tagged}, vars: [2]string{"TAG=16\n", "TAG=17\n"}, kinds: "vars", level: "unclassifiable"},
