@@ -561,6 +561,19 @@ function ownOnCount(snap) {
   }).length;
 }
 
+// The `stacks` state can name a change before `queue` does; a held or blocked one does not deploy on resume.
+function waitingChanges(queued, roster) {
+  const items = [...(queued || [])];
+  const known = new Set(items.map((it) => it.stack));
+  for (const entry of roster || []) {
+    const kind = entry.pending_change && entry.pending_change.kind;
+    if ((kind === 'paused' || kind === 'waiting') && !known.has(entry.name)) {
+      items.push({ stack: entry.name });
+    }
+  }
+  return items;
+}
+
 // The waiting stacks a global resume deploys; the queue's reason can be stale, so the snapshot decides.
 function waitingForGlobal(pending, stacks) {
   const ownOff = new Set(
@@ -4377,6 +4390,7 @@ if (typeof module !== 'undefined' && module.exports) {
     retryConfirm,
     resumeStackConfirm,
     ownOnCount,
+    waitingChanges,
     waitingForGlobal,
     pauseAllConfirm,
     resumeAllConfirm,
