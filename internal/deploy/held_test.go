@@ -822,3 +822,84 @@ func TestDeployStack_StillStartingIsRecordedAsUnrestored(t *testing.T) {
 		t.Error("unrestored = false, want true: the new version keeps running")
 	}
 }
+
+// A retry belongs to the run it triggered: one that never reaches the stack uses it up (ADR-0062).
+func TestSyncAndDeployAll_RunThatNeverReachesTheStackDropsTheRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// breakRun makes the next run end early and returns the repair.
+		breakRun func(env *heldEnv) (repair func())
+	}{
+		{"git sync fails", func(env *heldEnv) func() {
+			env.d.syncer = &fakeRepoSyncer{err: errors.New("remote unreachable")}
+			env.d.syncRetryDelay = time.Nanosecond
+			return func() { env.d.syncer = nil }
+		}},
+		{"vars_file cannot be read", func(env *heldEnv) func() {
+			env.cfg.VarsFile = filepath.Join(env.t.TempDir(), "missing.env")
+			return func() { env.cfg.VarsFile = "" }
+		}},
+		{"nixos phase aborts", func(env *heldEnv) func() {
+			env.cfg.NixOSRebuild = derivationCfg().NixOSRebuild
+			healthy := env.runner.failFn
+			env.runner.failFn = func(name string, args []string) error {
+				if name == "nix" {
+					return errors.New("evaluation failed")
+				}
+				return healthy(name, args)
+			}
+			return func() { env.cfg.NixOSRebuild, env.runner.failFn = nil, healthy }
+		}},
+		{"stack inputs cannot be hashed", func(env *heldEnv) func() {
+			env.cfg.Stacks[0].WatchDirs = []string{filepath.Join(env.t.TempDir(), "missing")}
+			return func() { env.cfg.Stacks[0].WatchDirs = nil }
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newHeldEnv(t)
+			env.failStart = true
+			env.run("signal")
+			if err := env.d.RequestRetry("signal"); err != nil {
+				t.Fatal(err)
+			}
+
+			repair := tc.breakRun(env)
+			before := len(env.runner.calls)
+			env.d.SyncAndDeployAll(context.Background(), env.cfg)
+			for _, c := range env.runner.calls[before:] {
+				if isDeployUp(c.args) {
+					t.Fatalf("broken run deployed: %v", c.args)
+				}
+			}
+			repair()
+
+			statuses, ups := env.run("signal")
+			if ups != 0 || !slices.Equal(statuses, []events.Status{events.StatusHeld}) {
+				t.Errorf("after the broken run: statuses %v, deploy ups %d; want held", statuses, ups)
+			}
+		})
+	}
+}
+
+// A retry accepted while a run that ends early is going belongs to the follow-up run.
+func TestSyncAndDeployAll_RetryAcceptedDuringAnAbortedRunIsKept(t *testing.T) {
+	env := newHeldEnv(t)
+	env.failStart = true
+	env.run("signal")
+
+	var accepted error
+	env.d.syncer = &fakeRepoSyncer{
+		err:    errors.New("remote unreachable"),
+		onSync: func() { accepted = env.d.RequestRetry("signal") },
+	}
+	env.d.syncRetryDelay = time.Nanosecond
+	env.d.SyncAndDeployAll(context.Background(), env.cfg)
+	if accepted != nil {
+		t.Fatal(accepted)
+	}
+	env.d.syncer = nil
+
+	if statuses, ups := env.run("signal"); ups != 1 {
+		t.Errorf("follow-up run: statuses %v, deploy ups %d; want the retry", statuses, ups)
+	}
+}
