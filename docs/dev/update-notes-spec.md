@@ -714,8 +714,10 @@ drop its ticks:
   broken compose file, a missing `env_files` path), counts as a failed check for
   all its services. Its records and ticks stay until the error is fixed. A stack
   that is removed, disabled or opted out loses its records.
-- Nothing is built after a check that was cut off by shutdown, or that ran while
-  the stack set was not yet discovered.
+- No check runs while the stack set is not yet discovered. After a restart the
+  check at the end of the first deploy run is the first one.
+- Nothing is built after a check that was cut off by shutdown, or during which
+  the stack set was unknown.
 
 ### Targets
 

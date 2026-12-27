@@ -202,6 +202,7 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 		Registry:  registry.New(nil, registry.DockerConfigCredentials(registry.DockerConfigPath())),
 		Outputter: command.NewShellRunner(timeout),
 		Running:   func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
+		Pending:   views.discoveryPending,
 		Include: func(name string) (bool, error) {
 			notes.noteBlind()
 			return include(name)

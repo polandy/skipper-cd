@@ -157,6 +157,8 @@ type Config struct {
 	Outputter Outputter
 	// Running returns the stack→service→image map to check.
 	Running func() map[string]map[string]string
+	// Pending reports that the stack set is not known yet, when a check would drop every record; nil means it always is.
+	Pending func() bool
 	// Include reports whether a stack takes part; an error fails the check of all its services. Nil includes all.
 	Include func(stack string) (bool, error)
 	// Candidates drops tags that must not count as an update for a service; nil keeps all.
@@ -200,7 +202,7 @@ func New(cfg Config) *Checker {
 // Snapshot returns the latest check (nil before the first); treat it as read-only.
 func (c *Checker) Snapshot() *Snapshot { return c.snapshot.Load() }
 
-// Run checks now, then every Interval until ctx ends; headless so notifications fire with no UI open.
+// Run checks now unless Pending, then every Interval until ctx ends; headless so notifications fire with no UI open.
 func (c *Checker) Run(ctx context.Context) {
 	c.RunOnce(ctx)
 	if c.cfg.Interval <= 0 {
@@ -226,14 +228,16 @@ func (c *Checker) RunOnceIfChanged(ctx context.Context) bool {
 	if unchanged {
 		return false
 	}
-	c.RunOnce(ctx)
-	return true
+	return c.RunOnce(ctx)
 }
 
-// RunOnce checks every included stack, then maintains dedup, publishes and calls OnChange.
-func (c *Checker) RunOnce(ctx context.Context) {
+// RunOnce checks every included stack, then maintains dedup, publishes and calls OnChange; false while the stack set is pending.
+func (c *Checker) RunOnce(ctx context.Context) bool {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
+	if c.cfg.Pending != nil && c.cfg.Pending() {
+		return false
+	}
 	snap := &Snapshot{Stacks: map[string]map[string]ServiceUpdate{}, CheckedAt: c.cfg.Now()}
 	failed := map[string]bool{} // "stack/service" whose check errored — its dedup records stay
 	last := map[string]lastCheck{}
@@ -331,6 +335,7 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	if c.cfg.OnChange != nil {
 		c.cfg.OnChange()
 	}
+	return true
 }
 
 func (c *Checker) include(stack string) (bool, error) {

@@ -1036,6 +1036,7 @@ stacks:
 
 - On by default; the section is only needed to change the cadence or to opt into the messages. `interval_seconds: 0` turns the feature off entirely — skipper then makes no registry requests outside a deploy.
 - After a deploy that changed what runs, the check re-runs immediately, so an applied update's marker clears right away.
+- After a restart of skipper the first check runs at the end of the first deploy run, when the stacks of the repo are known; with `stack_discovery: false` it runs at once. Updates that were sent before the restart are not sent again.
 - Registry credentials come from the host's docker config (`docker login`) — the same ones your pulls use. Public images need none.
 - Each registry request times out after 15 seconds and reads at most 4 MiB. A registry may hand the check only to its own host or domain: a pagination link to another host, or a token server outside the registry's domain (e.g. `auth.docker.io` for Docker Hub is fine) or not on HTTPS, fails that image's check instead of being followed. A repository with more than 10 pages of tags fails its check, as its newest tag is unknown; a rebuild of the running tag is still checked and reported.
 - When a check fails, skipper keeps that service's last result until the next good check or the next image change, and logs the reason; the containers panel then says `check failed, last result from …` (or `check failed, no result yet`).
