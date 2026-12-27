@@ -300,8 +300,8 @@ test('ci.yml ends in `full set`', () => assert.deepEqual(problems(workflow), [])
 
 for (const [name, from, to, problem] of [
   ['a summary job that can be skipped', 'if: always()', "if: ${{ !cancelled() && needs.reuse.outputs.costly != 'false' }}", '`full set` can be skipped'],
-  ['a forgotten costly job', ', nix-flake-check,', ',', '`full set` does not need nix-flake-check'],
-  ['a forgotten quick job', ', lint,', ',', '`full set` does not need lint'],
+  ['a forgotten costly job', 'docker-build, nix-flake-check]', 'docker-build]', '`full set` does not need nix-flake-check'],
+  ['a forgotten quick job', ' lint, lint-workflows,', ' lint-workflows,', '`full set` does not need lint'],
   ['a new job nobody named', '\n  full-set:\n', '\n  shard-9:\n    runs-on: x\n\n  full-set:\n', 'a job is named neither quick nor costly in this test'],
   ['a gate that only plans', 'ci-full.mjs gate', 'ci-full.mjs plan', '`full set` does not run the gate'],
 ]) {

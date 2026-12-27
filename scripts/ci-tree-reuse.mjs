@@ -92,7 +92,7 @@ function passedOnHead(sha, pushed, github) {
     needGreen(run, github, (name) => name === SKIPPABLE_JOB);
     return run.id;
   }
-  needGreen(turn, github, (name) => name !== SUMMARY_JOB && !COSTLY_JOBS.includes(name));
+  needGreen(turn, github, () => false);
   needQuickGreen(run, github);
   return turn.id;
 }

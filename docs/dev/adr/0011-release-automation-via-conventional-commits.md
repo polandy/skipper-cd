@@ -30,10 +30,13 @@ without a personal access token.
 - Version numbers and CHANGELOG.md are derived from commit messages;
   a malformed commit type now affects versioning, not just history hygiene.
 - The release PR is created with a GitHub App token and runs CI. Every merge to
-  `main` rewrites it, so the first attempt of a run does the quick jobs only and
-  the check `full set` stays red. Before merging the release PR, start the rest
-  with the command in the log of `full set`, `gh run rerun <run id>`, and wait
-  for green (`docs/dev/local-ci.md`, "The full set").
+  `main` rewrites it. With the repository variable `FULL_AT_TURN` set to
+  `release` or `true`, the first attempt of a run therefore does the quick jobs
+  only and the check `full set` stays red. Before merging the release PR, start
+  the rest with the command in the log of `full set`, `gh run rerun <run id>`,
+  and wait for green. With the variable unset every run is full. `full set` must
+  be a required check before the variable is set (`docs/dev/local-ci.md`,
+  "Switching the costly jobs to the merge turn").
 - Manual `v*` tags keep working (docker.yml still triggers on tag push),
   but should no longer be needed.
 

@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url';
 
 export const SUMMARY_JOB = 'full set';
 export const COSTLY_JOBS = ['baselines', 'e2e-ui', 'docker-build', 'nix-flake-check'];
+const QUICK_JOBS = ['test', 'ui-unit', 'e2e', 'ui-tokens', 'ui-preview-smoke', 'lint', 'lint-workflows', 'govulncheck'];
 export const FULL_BRANCH = 'fanin/full';
 export const TRAIN_BRANCH = 'fanin/train';
 
 // The costly jobs that main skips when ci-tree-reuse.mjs proved its tree.
 const REUSED_ON_MAIN = ['docker-build', 'nix-flake-check'];
-const RELEASE_PREFIX = 'release-please--';
+const RELEASE_BRANCH = 'release-please--branches--main';
+const RELEASE_AUTHOR = 'polandy-release[bot]';
 
 const rerunCommand = (env) => `gh run rerun ${env.GITHUB_RUN_ID}`;
 
@@ -22,8 +24,8 @@ function eventOf(env) {
 
 function isReleasePR(env) {
   try {
-    const { ref, repo } = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).pull_request.head;
-    return ref.startsWith(RELEASE_PREFIX) && repo.full_name === env.GITHUB_REPOSITORY;
+    const { head, user } = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
+    return head.ref === RELEASE_BRANCH && head.repo.full_name === env.GITHUB_REPOSITORY && user.login === RELEASE_AUTHOR;
   } catch (e) {
     console.log(`not taken for a release pull request: ${e.message.replaceAll(/\s+/g, ' ')}`);
     return false;
@@ -32,18 +34,15 @@ function isReleasePR(env) {
 
 function planOf(env) {
   const event = eventOf(env);
-  const everything = { event, quick: true, costly: true, reason: 'everything runs' };
-  const quickOnly = (reason) => ({ event, quick: true, costly: false, reason });
-  if (event === 'pull_request' && isReleasePR(env)) {
+  const everything = { event, costly: true, reason: 'everything runs' };
+  const quickOnly = (reason) => ({ event, costly: false, reason });
+  const atTurn = env.FULL_AT_TURN === 'true';
+  if (event !== 'pull_request' || !(atTurn || env.FULL_AT_TURN === 'release')) return everything;
+  if (isReleasePR(env)) {
     if (env.GITHUB_RUN_ATTEMPT !== '1') return everything;
     return quickOnly(`a release pull request runs its full set on demand only, start it with: ${rerunCommand(env)}`);
   }
-  if (env.FULL_AT_TURN !== 'true') return everything;
-  if (event === 'pull_request') return quickOnly(`the full set runs at the merge turn, on a push to ${FULL_BRANCH}`);
-  if (event === 'push' && env.GITHUB_REF === `refs/heads/${FULL_BRANCH}`) {
-    return { event, quick: false, costly: true, reason: 'only the costly jobs run' };
-  }
-  return everything;
+  return atTurn ? quickOnly(`the full set runs at the merge turn, on a push to ${FULL_BRANCH}`) : everything;
 }
 
 // Why a skipped costly job was not needed; undefined when it was.
@@ -55,9 +54,9 @@ function notNeeded(job, { event, ref, compare, reuse }) {
 }
 
 function plan(env) {
-  const { event, quick, costly, reason } = planOf(env);
+  const { event, costly, reason } = planOf(env);
   console.log(`${event}: ${reason}`);
-  appendFileSync(env.GITHUB_OUTPUT, `event=${event}\nquick=${quick}\ncostly=${costly}\n`);
+  appendFileSync(env.GITHUB_OUTPUT, `event=${event}\ncostly=${costly}\n`);
 }
 
 function gate(env) {
@@ -70,8 +69,10 @@ function gate(env) {
     return 1;
   }
   const context = { event: eventOf(env), ref: env.GITHUB_REF, compare: env.COMPARE, reuse: needs.reuse };
+  // Checks on these refs replace those of the pull request on the same commit, so they must prove the quick jobs too.
+  const onFaninRef = [FULL_BRANCH, TRAIN_BRANCH].some((branch) => env.GITHUB_REF === `refs/heads/${branch}`);
   const open = [];
-  for (const job of COSTLY_JOBS) {
+  for (const job of onFaninRef ? [...COSTLY_JOBS, ...QUICK_JOBS] : COSTLY_JOBS) {
     const result = needs[job]?.result ?? 'missing';
     const reason = result === 'skipped' ? notNeeded(job, context) : undefined;
     console.log(`${job}: ${reason ? `not needed, ${reason}` : result}`);

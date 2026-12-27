@@ -32,7 +32,6 @@ jobs:
     outputs:
       reuse: ${{ steps.verdict.outputs.reuse }}
       compare: ${{ steps.pixels.outputs.compare }}
-      quick: ${{ steps.plan.outputs.quick }}
       costly: ${{ steps.plan.outputs.costly }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,8 +63,6 @@ jobs:
         run: node scripts/ui-changed.mjs ci
 
   test:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.quick != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -100,8 +97,6 @@ jobs:
 
   # Node's built-in runner, no npm deps for the shipped app (ADR-0035); Prettier/ESLint are dev-only.
   ui-unit:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.quick != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -140,7 +135,7 @@ jobs:
   # The real binary against a local origin and a stub docker; the "e2e" tag keeps it out of `go test ./...`.
   e2e:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.quick != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -157,7 +152,7 @@ jobs:
   # Blocking: a style literal that should be a token, or an allow-list over 10 lines, fails.
   ui-tokens:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.quick != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -169,7 +164,7 @@ jobs:
   # Startup smoke test with the richest config. No path filter: it last broke on an internal/config rename.
   ui-preview-smoke:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.quick != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -262,7 +257,7 @@ jobs:
 
   lint:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.quick != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -279,7 +274,7 @@ jobs:
   # Tool versions come from the flake's pinned nixpkgs, the same as the dev shell.
   lint-workflows:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.quick != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -305,7 +300,7 @@ jobs:
   # Only vulnerabilities reachable from called code.
   govulncheck:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.quick != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -340,7 +335,7 @@ jobs:
   # always(): GitHub takes a skipped required check for a success.
   full-set:
     name: full set
-    needs: [reuse, baselines, e2e-ui, docker-build, nix-flake-check]
+    needs: [reuse, test, ui-unit, e2e, ui-tokens, ui-preview-smoke, lint, lint-workflows, govulncheck, baselines, e2e-ui, docker-build, nix-flake-check]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

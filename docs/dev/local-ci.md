@@ -102,30 +102,35 @@ Every other job is quick. `test` and `e2e` take about 2 min each and stay quick,
 
 A failed, cancelled, missing or otherwise skipped costly job makes it red.
 
-The repository variable `FULL_AT_TURN` moves the costly jobs to the merge turn. Only the exact value `true` switches it on:
+On `fanin/full` and `fanin/train` it also needs every quick job green. GitHub reads the newest check of a name on a commit, so the checks of such a push replace those of the pull request on the same commit. The quick jobs therefore run there too, and none may be skipped, failed or missing.
 
-| Run | Switch off | Switch on |
-|---|---|---|
-| pull request | everything | quick jobs; `full set` is red until the merge turn |
-| pull request from a fork (sees no variables) | everything | everything |
-| push to `fanin/full` | everything | costly jobs and `full set` |
-| push to `fanin/train` | everything | everything |
-| push to `main` | [below](#what-a-push-to-main-runs) | the same |
-| `workflow_dispatch` | everything | everything |
-| call from another workflow (release tag) | everything | everything |
-| release pull request, first attempt | quick jobs; `full set` is red | the same |
-| release pull request, later attempt | everything | everything |
+### Switching the costly jobs to the merge turn
 
-"Everything" on a pull request still leaves out `baselines` without a UI change.
+The repository variable `FULL_AT_TURN` decides which runs are light. A light run leaves out the costly jobs, and its `full set` is red. The value must match exactly:
+
+| `FULL_AT_TURN` | Light runs |
+|---|---|
+| unset, or any other value | none; every run is full |
+| `release` | the first attempt on the release pull request |
+| `true` | every pull request except a later attempt on the release pull request; the costly jobs run on a push to `fanin/full` or `fanin/train` |
+
+Switch it on in this order:
+
+1. Merge the workflow. Nothing becomes light.
+2. Require the check `full set` in the ruleset of `main`. An open pull request without this job gets it by merging `main`.
+3. Set the variable.
+
+With the variable set before step 2, a pull request could merge on a light run: GitHub counts the skipped costly checks as success, and nothing would require the red `full set`. That includes Dependabot updates, which merge by themselves once the required checks are green.
+
+Always full, whatever the value: a push to `main` (apart from the [reuse](#what-a-push-to-main-runs)), to `fanin/full` and to `fanin/train`, a `workflow_dispatch`, a call from another workflow (a release tag) and a pull request from a fork, which sees no variables. A full run of a pull request still leaves out `baselines` without a UI change.
 
 - **Merge turn.** The merge queue pushes the pull request's head to `fanin/full`, so the green `full set` lands on that very commit. `fanin/train` takes a commit that holds several pull requests. `docker.yml` builds no image for the two refs.
-- **Release pull request**: a branch of this repository starting with `release-please--`. Every merge to `main` rewrites it, so its first attempt runs the quick jobs only. The log of `full set` names the command for the rest, `gh run rerun <run id>`. Re-running only the failed job stays red, because the costly jobs are still skipped.
+- **The head must contain `main`.** A push to `fanin/full` tests the head itself, not its merge into `main` as a pull request run does. The merge queue has to bring `main` into the head first; nothing here checks that. A head behind `main` is not reused, so `main` then runs in full after the merge.
+- **Release pull request**: the branch `release-please--branches--main` of this repository, opened by `polandy-release[bot]`. Every merge to `main` rewrites it, so its first attempt is light. The log of `full set` names the command for the rest, `gh run rerun <run id>`. Re-running only the failed job stays red, because the costly jobs are still skipped. A new event, such as a label, starts a new light run.
 - **A call** is recognised by `github.workflow_ref`, which names the calling workflow; its event and ref are the caller's.
 - **If the decision job (`reuse`) fails**, everything runs.
 
-One limit: on `fanin/full` the quick jobs are skipped, and GitHub reads the newest check of a name on a commit. A push to that ref can therefore hide a red quick job of the same commit from a required check. Push a head there only when its quick jobs are green. The reuse on `main` reads the pull request run itself and is not affected.
-
-`scripts/ci-full.mjs` holds the rules. `scripts/ci-full.test.mjs` (`make check-ci-reuse`) plays the job conditions of `ci.yml` for every row above and fails when `full set` could be green or skipped without the costly jobs, or when a new job is named neither quick nor costly.
+`scripts/ci-full.mjs` holds the rules. `scripts/ci-full.test.mjs` (`make check-ci-reuse`) plays the job conditions of `ci.yml` for each kind of run above and fails when `full set` could be green or skipped without the costly jobs, or when a new job is named neither quick nor costly.
 
 ## What a push to main runs
 
@@ -146,7 +151,7 @@ The pull request head, if all of this holds:
 - the pull request head contains the pushed commit's first parent, the previous `main`. A `pull_request` run tests the merge of the head into its base, not the head itself, and only then are the two the same;
 - the head has a green `full set`, and no job failed:
   - without a push of the head to `fanin/full`, the newest `pull_request` run of `ci.yml` on it is successful with every job; only `baselines` may be skipped;
-  - with one, the newest such run is successful with every costly job, and every quick job of the newest `pull_request` run is successful.
+  - with one, the newest such run is successful with every job, none skipped, and every quick job of the newest `pull_request` run is successful.
 
 Otherwise the commit pushed to `fanin/train`: the newest push run there whose commit has the same tree is successful with every job, `full set` included, none skipped.
 
