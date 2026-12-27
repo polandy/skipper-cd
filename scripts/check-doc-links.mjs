@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CODE_SPAN, slug } from './md-slug.mjs';
 
 const ROOT = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url));
 const MKDOCS_DIR = 'docs/user/';
@@ -88,8 +89,6 @@ function withoutCodeBlocks(text) {
   return lines.join('\n');
 }
 
-// A code span never crosses a blank line.
-const CODE_SPAN = /(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)/g;
 // One pattern, so whichever opens first wins: `<!--` in code is text, a backtick in a comment too.
 const CODE_OR_COMMENT = new RegExp(`${CODE_SPAN.source}|<!--[\\s\\S]*?-->`, 'g');
 
@@ -106,20 +105,6 @@ function mask(text, hide) {
 }
 const prose = (text) => mask(text, () => true);
 const uncommented = (text) => mask(text, (match) => match.startsWith('<!--'));
-
-function slug(heading, mkdocs) {
-  const text = heading
-    .replace(/!?\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, '$1')
-    .replace(CODE_SPAN, (_, ticks, code) => code.replace(/</g, '\u0001'))
-    .split(/<\/?[a-zA-Z][^<>]*>/)
-    .join('')
-    .trim()
-    .toLowerCase();
-  if (mkdocs) {
-    return text.normalize('NFKD').replace(/[^a-z0-9_\s-]/g, '').trim().replace(/[\s-]+/g, '-');
-  }
-  return text.replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, '').replace(/\s/g, '-');
-}
 
 const anchorCache = new Map();
 function anchorsOf(path) {
