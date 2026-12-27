@@ -170,10 +170,28 @@ func Parse(path string) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read compose file: %w", err)
 	}
-	return parseBytes(data)
+	return ParseBytes(data)
 }
 
-func parseBytes(data []byte) (*File, error) {
+// ParseBytes parses the content of a compose file, all its YAML documents merged.
+func ParseBytes(data []byte) (*File, error) {
+	var f File
+	flat, err := Flatten(data)
+	if err == nil {
+		err = yaml.Unmarshal(flat, &f)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("parse compose file: %w", err)
+	}
+	return &f, nil
+}
+
+// ParseFirstDocument reads path as an older skipper did, ignoring every document after the first.
+func ParseFirstDocument(path string) (*File, error) {
+	data, err := regularfile.ReadFile(path, MaxFileBytes, regularfile.FollowLinks)
+	if err != nil {
+		return nil, fmt.Errorf("read compose file: %w", err)
+	}
 	var f File
 	if err := yaml.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("parse compose file: %w", err)
@@ -187,13 +205,22 @@ const maxReferencedFiles = 64
 // ReferencedFiles returns the files the compose file at path pulls in through include: and extends: file:,
 // transitively, as existing regular paths (a missing or interpolated one is left to compose to report).
 func ReferencedFiles(path string) []string {
+	return referencedFiles(path, Parse)
+}
+
+// ReferencedFilesOfFirstDocuments is ReferencedFiles as an older skipper saw it, see ParseFirstDocument.
+func ReferencedFilesOfFirstDocuments(path string) []string {
+	return referencedFiles(path, ParseFirstDocument)
+}
+
+func referencedFiles(path string, parse func(string) (*File, error)) []string {
 	var out []string
 	seen := map[string]bool{filepath.Clean(path): true}
 	queue := []string{filepath.Clean(path)}
 	for len(queue) > 0 && len(out) < maxReferencedFiles {
 		cur := queue[0]
 		queue = queue[1:]
-		f, err := Parse(cur)
+		f, err := parse(cur)
 		if err != nil {
 			continue // compose itself reports an unparseable file at up
 		}

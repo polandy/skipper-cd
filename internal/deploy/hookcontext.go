@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/events"
 	"github.com/polandy/skipper-cd/internal/imageref"
-	"gopkg.in/yaml.v3"
 )
 
 // Environment variables that tell a hook what the deploy changes (ADR-0038).
@@ -129,10 +129,10 @@ func (d *Deployer) deployedComposeHidImages(ctx context.Context, composePath, co
 		slog.Debug("could not read the previously deployed compose file, reporting an unclassifiable update level", "file", composePath, "err", err)
 		return true
 	}
-	var previous composeFile
-	if err := yaml.Unmarshal(content, &previous.File); err != nil {
+	file, err := compose.ParseBytes(content)
+	if err != nil {
 		slog.Debug("could not parse the previously deployed compose file, reporting an unclassifiable update level", "file", composePath, "err", err)
 		return true
 	}
-	return previous.hidesImages()
+	return (&composeFile{File: *file}).hidesImages()
 }

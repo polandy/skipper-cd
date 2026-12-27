@@ -46,14 +46,19 @@ func (d *Deployer) upgradeHold(ctx context.Context, stack config.Stack, baseDir,
 func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile string, hashes stackFileHashes) (stackFileHashes, error) {
 	repoDir := filepath.Join(baseDir, stack.Name)
 	composePath := filepath.Join(repoDir, compose.FileName)
-	tracked := slices.Concat(stack.EnvFiles, compose.ReferencedFiles(composePath))
+	tracked := slices.Concat(stack.EnvFiles, compose.ReferencedFilesOfFirstDocuments(composePath))
 	tracked = append(tracked, composePath, varsFile, filepath.Join(baseDir, config.RepoConfigFileName))
 
 	older := stackFileHashes{}
-	if cf, err := parseComposeFile(composePath); err == nil { // the deploy reports a parse error
-		dockerfiles, misread := olderDockerfilePaths(cf, repoDir)
+	if file, err := compose.ParseFirstDocument(composePath); err == nil { // the deploy reports a parse error
+		dockerfiles, unlisted := olderDockerfilePaths(&composeFile{File: *file}, repoDir)
 		tracked = append(tracked, dockerfiles...)
-		for _, path := range misread {
+		for _, path := range dockerfiles { // one a later document replaces is no input today
+			if _, listed := hashes[path]; !listed && isRegularFile(path) {
+				unlisted = append(unlisted, path)
+			}
+		}
+		for _, path := range unlisted {
 			hash, err := hashFile(ctx, path)
 			if err != nil {
 				return nil, fmt.Errorf("hash file %s: %w", path, err)
@@ -81,11 +86,16 @@ func olderDockerfilePaths(cf *composeFile, repoDir string) (dockerfiles, misread
 			continue
 		}
 		path := filepath.Join(repoDir, spec.context, spec.dockerfile)
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		if isRegularFile(path) {
 			misread = append(misread, path)
 		}
 	}
 	return dockerfiles, misread
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // upgradePending moves the stack's record of the same change along, so Since stays; the next note reads the change anew.

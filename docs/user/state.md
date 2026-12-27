@@ -60,6 +60,8 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 - the Dockerfile of each `build:` service, in the repo or in an absolute context, and the one `docker-compose.yml` names when the override names another. A path with a variable is not resolved, so a Dockerfile named only that way is not tracked. A remote context or a `dockerfile_inline:` has no file to hash: its change shows in the compose file,
 - with [stack discovery](configuration.md#stack-discovery), the stack's deploy settings from `skipper.yml`.
 
+A compose file with [several YAML documents](configuration.md#several-documents-in-one-compose-file) counts with all of them.
+
 When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once. A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
 
 A **downgrade** does not keep holds: a skipper from before this larger input set does not recognize their fingerprints and deploys each held change once. Revert the held changes in Git before you downgrade.

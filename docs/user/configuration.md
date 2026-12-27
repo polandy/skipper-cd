@@ -593,6 +593,10 @@ The `vars_file` and every `env_files` entry use the same format, and a file that
 
 Every file skipper reads from a stack — the compose file, env files, the vars file, Dockerfiles, `include:`/`extends:` files and the contents of `watch_dirs` — must be a regular file. A symlink is followed (an absolute env file may point at a host secret), but its target must be a regular file too; a FIFO, a device or a directory fails that stack's deploy. A compose file may be at most 1 MB and any other tracked file at most 64 MB.
 
+### Several documents in one compose file
+
+A compose file may hold several YAML documents, separated by `---`. skipper reads them all, merged as Docker Compose merges them: a later document adds to or replaces what an earlier one says, `!reset` and `!override` included. So an image, `build:`, `include:` or healthcheck counts wherever it is written. A document that does not parse fails the stack like any other parse error.
+
 ## Service Icons
 
 When the web UI is enabled, each stack shows an icon in the web UI for at-a-glance recognition. Icons are resolved per stack in priority order:
