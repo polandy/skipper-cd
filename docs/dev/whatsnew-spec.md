@@ -115,7 +115,7 @@ What it looks like and its test hooks: `internal/ui/UI_SPEC.md`, "What's new".
   header is no control: the header takes no further one, and on a phone it is hidden.
 - An image of a feature branch carries a released version number but is no release: it is treated like
   `dev`. Another host's version never brings a notice.
-- **Escape** closes the line last: an open pop-out, a page or a fullscreen log over it, a field being typed in
-  and a handler that took the key come first. A list filter that Escape clears goes with the same press.
+- **Escape** closes the line last: an open pop-out or list of app addresses, a page or a fullscreen log over
+  it, a field being typed in, and a detail or embedded log that the key closes come first. A list filter that Escape clears goes with the same press.
 - **Voiced once.** The line is `aria-live="off"` inside the notice bar, because the bar would speak it
   again when it returns after another notice; the announcer says it once, when the line first shows.

@@ -115,7 +115,9 @@ App.whatsnew = (function () {
     document.addEventListener(
       'keydown',
       function (e) {
-        if (e.key === 'Escape') underEscape = !App.chrome.surfaceOpen() && onTop();
+        if (e.key !== 'Escape') return;
+        underEscape =
+          !App.chrome.surfaceOpen() && !App.panels.appLinkPopoverOpen() && onTop();
       },
       true,
     );

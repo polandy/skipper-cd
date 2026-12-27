@@ -3125,6 +3125,12 @@ depends on a release. `html[data-whatsnew-ready]` is the positive signal for
   390x844 and 1194x834: nothing scrolls sideways or passes the viewport.
 - **UBQ13 — Under a phone page.** Escape does not close the line while a stack page
   covers it.
+- **UBQ14 to UBQ17 — Another taker of Escape.** At 1280x900 with the line in view, one
+  press closes only the stack detail (UBQ14), the push page (UBQ15), the log embedded in
+  a deploy's detail (UBQ16) or the app addresses with the focus on the page (UBQ17).
+  The line stays and nothing is stored; the next press closes the line.
+- **UBQ18 — Dropped app addresses.** An open address list that a re-render removed does
+  not hold Escape back from the line.
 
 ## 5. Visual snapshot strategy
 
@@ -4298,6 +4304,11 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBQ11** | blocked storage stays quiet | `ubq-whats-new.spec.ts` |
 | **UBQ12** | the line hides neither the pause banner nor the page and never scrolls sideways | `ubq-whats-new.spec.ts` |
 | **UBQ13** | on a phone Escape never closes the line under a stack page | `ubq-whats-new.spec.ts` |
+| **UBQ14** | the Escape that closes a detail leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ15** | the Escape that closes a push page leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ16** | the Escape that closes an embedded log leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ17** | the Escape that closes the app addresses leaves the line | `ubq-whats-new.spec.ts` |
+| **UBQ18** | app addresses gone with their detail do not hold Escape back | `ubq-whats-new.spec.ts` |
 
 ### 6.3 Known gaps
 
