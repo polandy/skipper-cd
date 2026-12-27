@@ -161,9 +161,10 @@ func (d *Deployer) RequestRetry(stack string) error {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
 	if d.retryRequests == nil {
-		d.retryRequests = map[string]bool{}
+		d.retryRequests = map[string]uint64{}
 	}
-	d.retryRequests[stack] = true
+	d.retrySeq++
+	d.retryRequests[stack] = d.retrySeq
 	return nil
 }
 
@@ -171,9 +172,28 @@ func (d *Deployer) RequestRetry(stack string) error {
 func (d *Deployer) takeRetryRequest(stack string) bool {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
-	requested := d.retryRequests[stack]
+	_, requested := d.retryRequests[stack]
 	delete(d.retryRequests, stack)
 	return requested
+}
+
+// newestRetry numbers the last request accepted so far; a run takes it when it starts.
+func (d *Deployer) newestRetry() uint64 {
+	d.retryMu.Lock()
+	defer d.retryMu.Unlock()
+	return d.retrySeq
+}
+
+// dropUnusedRetries ends a run's requests it never used; later ones belong to the follow-up run (ADR-0062).
+func (d *Deployer) dropUnusedRetries(upTo uint64) {
+	d.retryMu.Lock()
+	defer d.retryMu.Unlock()
+	for stack, seq := range d.retryRequests {
+		if seq <= upTo {
+			delete(d.retryRequests, stack)
+			slog.Warn("retry dropped: the run ended before it reached the stack, retry again", "stack", stack)
+		}
+	}
 }
 
 // publishHeld publishes the holds; the gauge is set only for a hold without backoff, since a backoff ends on its own.

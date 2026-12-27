@@ -199,7 +199,8 @@ type Deployer struct {
 	pendingNow        atomic.Pointer[map[string]PendingChange]     // changes in Git and not applied (ADR-0080)
 
 	retryMu       sync.Mutex
-	retryRequests map[string]bool // held stacks an operator asked to retry, consumed by the next run
+	retryRequests map[string]uint64 // held stacks an operator asked to retry, by the number of the request
+	retrySeq      uint64            // number of the newest request
 }
 
 // syncOutcome records the result of the most recent repository sync.
@@ -430,6 +431,7 @@ func (d *Deployer) syncAndDeployLocked(ctx context.Context, cfg *config.Config) 
 	defer metrics.RunStartedTimestamp.Set(0)
 	d.runStartedAt.Store(d.now().UnixNano())
 	defer d.runStartedAt.Store(0)
+	defer d.dropUnusedRetries(d.newestRetry())
 	if d.syncer != nil {
 		if err := d.syncRepository(ctx); err != nil {
 			slog.Error("git sync failed, aborting deploy", "err", err)

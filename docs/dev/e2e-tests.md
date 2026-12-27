@@ -2800,7 +2800,8 @@ peer cases take their own. Behaviour-only (no snapshot).
   `The change is no longer waiting.`
 - **UBC35 — The link.** `#stacks/web?diff=1` opens the view; closing it drops
   `diff=1` from the hash.
-
+- **UBC76 — One step.** Escape, **Close**, **×** and the backdrop close the view
+  and drop `diff=1` before their own event has been handled to the end.
 - **UBC36 — A late answer.** The view is closed and opened again while the
   first answer is held: it stays on loading when that one arrives.
 - **UBC37 — Nothing differs.** `#stacks/web?diff=1` opens the stack, no view,
@@ -3063,6 +3064,8 @@ the real server.
 - **UBO26 — Failed after closing.** The reason is a toast.
 - **UBO27 — Read while saving.** A record fetched with a tick on its way keeps the
   box as set.
+- **UBO28 — One step.** When Escape's `cancel` event has been handled, the view
+  is closed and the address is gone.
 
 ### 4.69 UI — Maske BP: reading the notes with a model
 
@@ -4057,6 +4060,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBC73** | an unchanged stacks snapshot rebuilds nothing | `ubc-stack-detail.spec.ts` |
 | **UBC74** | a refresh after a links redraw leaves the panel alone | `ubc-stack-detail.spec.ts` |
 | **UBC75** | Pause and Resume move the row to its group under the open panel | `ubc-stack-detail.spec.ts` |
+| **UBC76** | every way out closes the view and drops diff=1 in one step | `ubc-stack-detail.spec.ts` |
 | **UBD1** | six routine deploys fold into the newest row plus a fold line | `ubd-deploy-fold.spec.ts` |
 | **UBD2** | rows sit under a Today separator | `ubd-deploy-fold.spec.ts` |
 | **UBD3** | a name filter that hides the rows takes the fold line with them | `ubd-deploy-fold.spec.ts` |
@@ -4237,6 +4241,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBO25** | quick ticks of one box are sent in order, only the last failure counts | `ubo-update-needs.spec.ts` |
 | **UBO26** | a tick that fails after closing is said in a toast | `ubo-update-needs.spec.ts` |
 | **UBO27** | a record read while a tick is on its way keeps the box | `ubo-update-needs.spec.ts` |
+| **UBO28** | Escape closes the view and clears its address in one step | `ubo-update-needs.spec.ts` |
 | **UBP1** | Read the notes waits for the next state, then Stop | `ubp-update-reading.spec.ts` |
 | **UBP2** | a refused read says why | `ubp-update-reading.spec.ts` |
 | **UBP3** | a reading moves nothing above the model block | `ubp-update-reading.spec.ts` |

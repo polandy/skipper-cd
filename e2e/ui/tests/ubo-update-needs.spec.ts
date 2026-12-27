@@ -114,6 +114,22 @@ test('UBO3: the steps view takes the focus, has an address and gives the focus b
   expect(new URL(page.url()).hash).toBe('');
 });
 
+test('UBO28: Escape closes the view and clears its address in one step', async ({ page, skipper }) => {
+  await stubNotes(page, notes(todo()));
+  await page.route(RECORD_ROUTE, (route) => answer(route));
+  await openEntry(page, skipper.baseURL);
+  await openButton(page).click();
+  await expect(title(page)).toBeFocused();
+  await dialog(page).evaluate((el) => {
+    el.addEventListener('cancel', () => {
+      const seen = { open: (el as HTMLDialogElement).open, hash: location.hash };
+      document.body.dataset.seen = JSON.stringify(seen);
+    });
+  });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).toHaveAttribute('data-seen', '{"open":false,"hash":""}');
+});
+
 test('UBO4: a link and a reload open the steps view', async ({ page, skipper }) => {
   await stubNotes(page, notes(todo()));
   await page.route(RECORD_ROUTE, (route) => answer(route));
