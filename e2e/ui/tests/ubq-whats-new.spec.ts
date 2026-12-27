@@ -4,6 +4,7 @@ import { TempDirs } from '../fixtures/tempdirs';
 import { NEW, OLD, buildWithNews, deploy, openWithSeen, seen } from '../fixtures/whatsnew';
 import { openStackDetail } from '../fixtures/stack-detail';
 import type { Page } from '@playwright/test';
+import type { Skipper } from '../fixtures/harness';
 
 // Maske BQ: what is new, shown once after an update. See docs/dev/e2e-tests.md §4.70.
 // Two builds of set versions carry fixtures/whatsnew.md, so no case depends on the shipped text or a release.
@@ -356,5 +357,112 @@ test.describe('beside a standing state', () => {
     await page.getByTestId('detail-back').click();
     await expect(page.getByTestId('detail-panel')).toHaveCount(0);
     await expect(strip(page)).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test.describe('beside another taker of Escape', () => {
+  test.use({
+    startOptions: {
+      stacks: ['web'],
+      healthPoll: 1,
+      initialHealth: { web: [{ Service: 'app', State: 'running', Health: 'healthy' }] },
+      appLinks: { web: ['web.e2e.test', 'admin.web.e2e.test'] },
+    },
+  });
+
+  /** Desktop with the line due: a detail opens beside the list, so nothing covers the line. */
+  async function openDue(page: Page, skipper: Skipper): Promise<void> {
+    await deploy(skipper, newBin);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openWithSeen(page, skipper, OLD);
+    await expect(strip(page)).toBeVisible();
+  }
+
+  async function expectLineKept(page: Page): Promise<void> {
+    await expect(strip(page)).toBeInViewport({ ratio: 1 });
+    expect(await seen(page)).toBe(OLD);
+  }
+
+  // The next press has no other taker, which proves the line was within reach of the first.
+  async function expectNextEscapeCloses(page: Page): Promise<void> {
+    await page.keyboard.press('Escape');
+    await expect(strip(page)).toBeHidden();
+    expect(await seen(page)).toBe(NEW);
+  }
+
+  test('UBQ14: the Escape that closes a detail leaves the line', async ({ page, skipper }) => {
+    await openDue(page, skipper);
+    await openStackDetail(page, 'web');
+    const panel = page.getByTestId('detail-panel');
+    await panel.locator('[data-testid="detail-tab"][data-tab="containers"]').focus();
+    await expectLineKept(page);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expectLineKept(page);
+    await expectNextEscapeCloses(page);
+  });
+
+  test.describe('on the push list', () => {
+    test.use({ activityMode: 'pushes' });
+
+    test('UBQ15: the Escape that closes a push page leaves the line', async ({ page, skipper }) => {
+      await openDue(page, skipper);
+      await page.getByTestId('push-entry').first().click();
+      const pushPage = page.getByTestId('push-page');
+      await expect(pushPage).toBeVisible();
+      // With the focus on the page itself the list's own key handler takes it.
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      await expectLineKept(page);
+      await page.keyboard.press('Escape');
+      await expect(pushPage).toHaveCount(0);
+      await expectLineKept(page);
+      await expectNextEscapeCloses(page);
+    });
+  });
+
+  test('UBQ16: the Escape that closes an embedded log leaves the line', async ({ page, skipper }) => {
+    await openDue(page, skipper);
+    await page.locator('[data-testid="deploy-row"][data-stack="web"] .stack-name').first().click();
+    const detail = page.locator('[data-testid="detail-panel"][data-kind="deploy"]');
+    await detail.getByTestId('clog-btn').click();
+    const log = page.getByTestId('clog-panel');
+    await log.locator('[data-clog="wrap"]').focus();
+    await expect(log).not.toHaveClass(/clog-fullscreen/);
+    await expectLineKept(page);
+    await page.keyboard.press('Escape');
+    await expect(log).toHaveCount(0);
+    await expect(detail).toBeVisible();
+    await expectLineKept(page);
+    await expectNextEscapeCloses(page);
+  });
+
+  test('UBQ17: the Escape that closes the app addresses leaves the line', async ({ page, skipper }) => {
+    await openDue(page, skipper);
+    await openStackDetail(page, 'web');
+    await page.getByTestId('detail-open-app').click();
+    const addresses = page.getByTestId('app-link-pop');
+    await expect(addresses).toBeVisible();
+    // With the focus on the page itself the detail does not take the key.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expectLineKept(page);
+    await page.keyboard.press('Escape');
+    await expect(addresses).toBeHidden();
+    await expect(page.getByTestId('detail-panel')).toBeVisible();
+    await expectLineKept(page);
+    await expectNextEscapeCloses(page);
+  });
+
+  test('UBQ18: app addresses gone with their detail do not hold Escape back', async ({ page, skipper }) => {
+    await openDue(page, skipper);
+    await openStackDetail(page, 'web');
+    await page.getByTestId('detail-open-app').click();
+    await expect(page.getByTestId('app-link-pop')).toBeVisible();
+    // A re-render drops the open list without a click or a key.
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="app-link-pop"]')!.closest('.link-wrap')!.remove();
+      (document.activeElement as HTMLElement).blur();
+    });
+    await expectLineKept(page);
+    await expectNextEscapeCloses(page);
   });
 });
