@@ -252,8 +252,9 @@ keeps the commit `pending` until autosync is resumed. `_nixos` appears as a stac
 for a commit changing a tracked nix file; a change that alters the system only
 through other files shows as `no_change`. So does a commit changing a new nix
 file that no run has recorded yet, for example while its rebuild is queued.
-Dockerfiles and included files that the clone's current compose file names count
-as stack inputs even before a deploy recorded them. A stack the commit removed is
+Dockerfiles and included files that the clone's current compose file names, and
+the override file compose loads by itself with what it names, count as stack
+inputs even before a deploy recorded them. A stack the commit removed is
 not listed.
 
 ### `GET /api/v1/update-notes/{stack}/{service}`

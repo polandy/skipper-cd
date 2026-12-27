@@ -22,7 +22,7 @@ the real backend** so those breaks fail CI. Coverage spans all four UI masks,
 asserting **behaviour + visual snapshots**.
 
 > Status: **Go layer landed; Playwright UI project scaffolded, UA1 green.** The Go
-> pipeline harness and P1–P54 (§4.1) exist under `e2e/` behind the `e2e` build tag,
+> pipeline harness and P1–P55 (§4.1) exist under `e2e/` behind the `e2e` build tag,
 > with a dedicated `e2e` CI job (§7). The UI product-code prerequisites are done and
 > recorded in `UI_SPEC.md`: the `data-testid` set (§3) and the embedded self-hosted
 > fonts (§5). The Playwright project (`e2e/ui/`) is scaffolded — a Node twin of the
@@ -531,6 +531,11 @@ UI suite reuses.
   `STUB_DOCKER_FAIL_NTH_UP=2`): a push deletes `docker-compose.override.yml` and
   bumps the image; the failing deploy passes no `-f`, the rollback passes the
   restored compose file and the restored override.
+- **P55 — Override, deletion and remote build deploy** (ADR-0002): with
+  `watch_dirs` on `web`, four pushes each deploy once: one adds
+  `docker-compose.override.yml` with a remote `build:`, one moves that build to
+  another ref (both also run `build`), one deletes the override and one deletes
+  a watched file.
 
 ### 4.2 UI — Maske A: Deploys-View (Playwright)
 
@@ -824,6 +829,12 @@ UI suite reuses.
   no dialog, and the change deploys.
 - **UC34 — The whole list.** With five stacks the drawer lists all five and holds
   no input besides its switches.
+- **UC35 — The roster ahead of the queue.** With a change only the `stacks` state
+  names, the banner and the switch still ask and send nothing.
+- **UC36 — Before the queue.** With `queue` and `stacks` held back, the banner and
+  the switch send nothing; once released they ask, or resume when nothing waits.
+- **UC37 — Reduced motion.** With no transition to run, the drawer carries
+  `data-settled="true"` once open and `"false"` once closed.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -929,7 +940,9 @@ UI suite reuses.
   sideways.
 
 Every case that opens the Autosync drawer goes through `openAutosync(page)`
-(`e2e/ui/fixtures/more.ts`): More, then its Autosync row.
+(`e2e/ui/fixtures/more.ts`): More, then its Autosync row. It returns once the
+drawer carries `data-settled="true"`: while it still grows, a click can miss its
+switch.
 
 - **UD8 — Settings live in More.** `time-mode`, shared by Activity and Stacks,
   is a row of the `view-options` popover opened from `more-btn`, not from the
@@ -1667,6 +1680,8 @@ unit-tested (`app-helpers.test.js`).
   Stacks row has exactly one host tag and no host button.
 - **UV12 — A click spanning a deploy event.** A deploy event that re-renders the
   Hosts drawer between press and release of a host row still toggles that host.
+- **UV13 — Reduced motion.** With no transition to run, the Hosts drawer carries
+  `data-settled="true"` once open.
 
 ### 4.24 UI — Maske W: `_nixos` rebuild row (ADR-0025)
 
@@ -3512,6 +3527,7 @@ row, naming the file that runs it. §4 holds the Given/When/Then for each.
 | **P52** | `TestE2E_RolloutUnhealthyCanaryRestoresTheOtherServices` | `pipeline_test.go` |
 | **P53** | `TestE2E_RollbackPassesTheOverrideFile` | `pipeline_test.go` |
 | **P54** | `TestE2E_UpdateCheckServesUpdateNotes` | `updatecheck_test.go` |
+| **P55** | `TestE2E_DeploysOverrideDeletionAndRemoteBuild` | `pipeline_test.go` |
 
 ### 6.2 UI (Playwright)
 
@@ -3594,6 +3610,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC32** | a toast goes after 8 s, a replacement starts them again | `uc-autosync.spec.ts` |
 | **UC33** | Undo deploys a change that arrived meanwhile without asking | `uc-autosync.spec.ts` |
 | **UC34** | the autosync list has no filter and lists every stack | `uc-autosync.spec.ts` |
+| **UC35** | resume asks while only the roster names the waiting change | `uc-autosync.spec.ts` |
+| **UC36** | a resume pressed before the queue loaded waits for it | `uc-autosync.spec.ts` |
+| **UC37** | the autosync drawer says it has settled under reduced motion | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | the deploy line names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |
@@ -3785,6 +3804,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UV10** | keyboard focus stays on a peer row when the peers snapshot rebuilds it | `uv-multi-host.spec.ts` |
 | **UV11** | an own Stacks row keeps one host tag and no host button across peers snapshots | `uv-multi-host.spec.ts` |
 | **UV12** | a host row click spanning a deploy event still toggles the host | `uv-multi-host.spec.ts` |
+| **UV13** | the Hosts drawer says it has settled under reduced motion | `uv-multi-host.spec.ts` |
 | **UW1** | the _nixos detail has no jump or container-logs action | `uw-nixos.spec.ts` |
 | **UW2** | clicking the _nixos row opens a panel, never nothing | `uw-nixos.spec.ts` |
 | **UX2** | peer roster rows show an inline health pill; the panel carries the app-link | `ux-peer-health.spec.ts` |

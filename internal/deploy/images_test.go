@@ -111,6 +111,46 @@ func TestComposeFile_DockerfilePaths_MissingDockerfileSkipped(t *testing.T) {
 	}
 }
 
+func TestComposeFile_DockerfilePaths_AbsoluteContextIsTakenAsIs(t *testing.T) {
+	workDir, context := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(workDir, "docker-compose.yml"), "services:\n  app:\n    build:\n      context: "+context+"\n      dockerfile: Dockerfile.custom\n")
+	writeFile(t, filepath.Join(context, "Dockerfile.custom"), "FROM nginx:1.25\n")
+
+	paths := mustParseCompose(t, filepath.Join(workDir, "docker-compose.yml")).dockerfilePaths(workDir)
+	if want := []string{filepath.Join(context, "Dockerfile.custom")}; !slices.Equal(paths, want) {
+		t.Errorf("dockerfilePaths = %v, want %v", paths, want)
+	}
+}
+
+func TestDeployStack_BuildsWithoutADockerfileInTheClone(t *testing.T) {
+	build := func(section string) string { return "services:\n  app:\n    build: " + section + "\n" }
+	inline := func(image string) string { return build("\n      dockerfile_inline: |\n        FROM " + image) }
+	for _, tc := range []struct{ name, before, after string }{
+		{"remote context", build("https://git.example.com/app.git#v1"), build("https://git.example.com/app.git#v2")},
+		{"inline Dockerfile", inline("nginx:1.25"), inline("nginx:1.27")},
+		{"absolute context", build("/srv/app-v1"), build("/srv/app-v2")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInputEnv(t, tc.before)
+			env.expectRun("first run", events.StatusSuccess, "build", "up")
+
+			env.write("docker-compose.yml", tc.after)
+			env.expectRun("build changed", events.StatusSuccess, "build", "up")
+			env.expectRun("nothing changed", events.StatusSkipped)
+		})
+	}
+}
+
+// The remote build an override adds is the stack's too.
+func TestDeployStack_BuildsARemoteContextOnlyTheOverrideNames(t *testing.T) {
+	env := newInputEnv(t, composeWithImage("nginx:1.25"))
+	env.write("docker-compose.override.yml", "services:\n  app:\n    build: https://git.example.com/app.git#v1\n")
+	env.expectRun("first run", events.StatusSuccess, "pull", "build", "up")
+
+	env.write("docker-compose.override.yml", "services:\n  app:\n    build: https://git.example.com/app.git#v2\n")
+	env.expectRun("build changed", events.StatusSuccess, "build", "up")
+}
+
 func TestComposeFile_DockerfilePaths_NoBuildServicesReturnsEmpty(t *testing.T) {
 	workDir := t.TempDir()
 	writeFile(t, filepath.Join(workDir, "docker-compose.yml"), composeWithImage("nginx:1.25"))

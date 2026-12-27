@@ -31,8 +31,8 @@ a deploy cut short by a shutdown stores no hold, but its version may run.
 
 - One `docker compose up -d --remove-orphans` of the clone, which is at the
   recorded inputs, through the same project identity, env and pinned build
-  contexts as a deploy (Invariant 1). A stack with Dockerfiles adds `--build`,
-  without `--pull`, so the recorded Dockerfile's build replaces the held one's
+  contexts as a deploy (Invariant 1). A stack with a `build:` section adds `--build`,
+  without `--pull`, so the recorded version's build replaces the held one's
   and no base image moves unasked (the same reasoning as ADR-0051). A stack
   whose failed version may still run on a changed network adds
   `--force-recreate` (ADR-0078).
