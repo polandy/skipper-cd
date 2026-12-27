@@ -9,13 +9,14 @@ const jobIn = (yml, name) => yml.match(new RegExp(`^ {2}${name}:\\n(?:(?: {4}.*)
 const stepIn = (job, line) => job.split(/^ {6}- /m).find((s) => s.split('\n').some((l) => l.trim() === line)) ?? '';
 
 // Evaluates the job's `if` as Actions would, for the few terms it may use.
-function baselinesRun(job, event, compare) {
+function baselinesRun(job, event, compare, costly = '') {
   const condition = job.match(/^ {4}if: (.*)$/m)?.[1].replace(/^\$\{\{ (.*) \}\}$/, '$1');
   if (condition === undefined) return true;
   const expression = condition
     .replaceAll('!cancelled()', 'true')
     .replaceAll('github.event_name', JSON.stringify(event))
-    .replaceAll('needs.reuse.outputs.compare', JSON.stringify(compare));
+    .replaceAll('needs.reuse.outputs.compare', JSON.stringify(compare))
+    .replaceAll('needs.reuse.outputs.costly', JSON.stringify(costly));
   assert.match(expression, /^(?:"[^"]*"|'[^']*'|true|==|!=|&&|\|\||[\s()])+$/, `unknown term in baselines if: ${condition}`);
   return Function(`return (${expression});`)();
 }
@@ -32,7 +33,7 @@ function stepRuns(step, result) {
 // The job must run and its first step must fail: a skipped job would satisfy a required check.
 function baselinesFailureProblems(job) {
   const found = [];
-  if (job.match(/^ {4}if: (.*)$/m)?.[1] !== '${{ !cancelled() }}') {
+  if (job.match(/^ {4}if: (.*)$/m)?.[1] !== "${{ !cancelled() && needs.reuse.outputs.costly != 'false' }}") {
     found.push('e2e-ui is skipped, not red, when baselines fails');
   }
   if (/^ {4,8}continue-on-error:/m.test(job)) found.push('e2e-ui may fail and stay green');
@@ -56,7 +57,7 @@ function problems(yml) {
 
   const step = stepIn(reuse, 'id: pixels');
   need(/^ {8}run: node scripts\/ui-changed\.mjs ci$/m.test(step), 'the pixels step does not run the decision');
-  need(step.includes('EVENT: ${{ github.event_name }}'), 'the pixels step gets no event');
+  need(step.includes('EVENT: ${{ steps.plan.outputs.event }}'), 'the pixels step gets no event');
   need(
     step.includes("SNAPSHOTS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'snapshots') }}"),
     'the pixels step gets no label',
@@ -76,8 +77,9 @@ function problems(yml) {
   }
   need(baselinesRun(baselines, 'pull_request', 'true'), 'a UI pull request would not compare');
   need(baselinesRun(baselines, 'pull_request', ''), 'an unknown decision would not compare');
+  need(!baselinesRun(baselines, 'pull_request', 'true', 'false'), 'a run without the costly jobs would download the baselines');
   need(!baselinesRun(baselines, 'pull_request', 'false'), 'a pull request without UI changes would download the baselines');
-  need(/^ {4}needs: baselines$/m.test(e2eUI), 'e2e-ui does not need baselines');
+  need(/^ {4}needs: \[reuse, baselines\]$/m.test(e2eUI), 'e2e-ui does not need baselines');
   need(
     e2eUI.includes("RUN_SNAPSHOTS: ${{ needs.baselines.result == 'success' && '1' || '' }}"),
     'e2e-ui does not compare when baselines ran',
@@ -104,7 +106,7 @@ for (const [name, from, to, problem] of [
   ['a shallow checkout', /^ +fetch-depth: .*\n/m, '', 'reuse fetches no history, so there is no merge base'],
   [
     'an e2e-ui that skips after a failed download',
-    'if: ${{ !cancelled() }}\n    runs-on',
+    "if: ${{ !cancelled() && needs.reuse.outputs.costly != 'false' }}\n    runs-on",
     "if: ${{ !cancelled() && needs.baselines.result != 'failure' }}\n    runs-on",
     'e2e-ui is skipped, not red, when baselines fails',
   ],

@@ -17,12 +17,43 @@ const paths = {
   compare: `repos/${repo}/compare/${parent}...${head}?per_page=1`,
   runs: `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${head}&event=pull_request&per_page=100`,
   jobs: `repos/${repo}/actions/runs/20/jobs?filter=latest&per_page=100`,
+  turnRuns: `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${head}&event=push&per_page=100`,
+  turnJobs: `repos/${repo}/actions/runs/30/jobs?filter=latest&per_page=100`,
+  trainRuns: `repos/${repo}/actions/workflows/ci.yml/runs?branch=fanin/train&event=push&per_page=100`,
+  trainJobs: `repos/${repo}/actions/runs/40/jobs?filter=latest&per_page=100`,
 };
 
 const pull = (over = {}) => ({ merged_at: '2026-12-22T10:00:00Z', merge_commit_sha: sha, base: { ref: 'main' }, head: { sha: head }, ...over });
 const ciRun = (over = {}) => ({ id: 20, head_sha: head, event: 'pull_request', status: 'completed', conclusion: 'success', ...over });
 const job = (name, conclusion = 'success') => ({ name, conclusion });
 const jobList = (...jobs) => ({ total_count: jobs.length, jobs });
+
+const costly = ['baselines', 'e2e-ui', 'docker-build', 'nix-flake-check'];
+const fullSet = (conclusion = 'success') => job('full set', conclusion);
+const costlyJobs = (conclusion) => costly.map((name) => job(name, conclusion));
+
+// Switch on: the pull_request run did the quick jobs, the push to fanin/full the costly ones.
+const quickRun = () => ({
+  runs: { workflow_runs: [ciRun({ conclusion: 'failure' })] },
+  jobs: jobList(job('test'), ...costlyJobs('skipped'), fullSet('failure')),
+});
+const turnRun = (over = {}) => ciRun({ id: 30, event: 'push', head_branch: 'fanin/full', ...over });
+const atTurn = (over = {}) => ({
+  ...quickRun(),
+  turnRuns: { workflow_runs: [turnRun()] },
+  turnJobs: jobList(job('test', 'skipped'), ...costlyJobs(), fullSet()),
+  ...over,
+});
+
+// A train member: its own head has another tree than main.
+const trainRun = (over = {}) =>
+  ciRun({ id: 40, head_sha: 'f'.repeat(40), event: 'push', head_branch: 'fanin/train', head_commit: { tree_id: tree }, ...over });
+const onTrain = (over = {}) => ({
+  headCommit: { tree: { sha: 'd'.repeat(40) } },
+  trainRuns: { workflow_runs: [trainRun()] },
+  trainJobs: jobList(job('test'), ...costlyJobs(), fullSet()),
+  ...over,
+});
 
 // Answers one green pull request; `over` replaces single answers, a function is called (to throw).
 function fake(over = {}) {
@@ -32,7 +63,9 @@ function fake(over = {}) {
     headCommit: { tree: { sha: tree } },
     compare: { status: 'ahead' },
     runs: { workflow_runs: [ciRun()] },
-    jobs: jobList(job('test'), job('e2e-ui')),
+    jobs: jobList(job('test'), job('e2e-ui'), fullSet()),
+    turnRuns: { workflow_runs: [] },
+    trainRuns: { workflow_runs: [] },
     ...over,
   };
   return (path) => {
@@ -48,10 +81,10 @@ function full(over, reason) {
   assert.match(verdict.reason, reason);
 }
 
-function reused(over) {
+function reused(over, id = 20) {
   const verdict = reuseVerdict(repo, sha, fake(over));
   assert.equal(verdict.reuse, true, verdict.reason);
-  assert.match(verdict.reason, /run 20 passed on the same tree/);
+  assert.equal(verdict.reason, `run ${id} passed on the same tree`);
 }
 
 test('same tree and a green run: reuse', () => reused());
@@ -82,7 +115,77 @@ test('a green run with a failed or cancelled job: full', () => {
 });
 
 test('a skipped baselines job: reuse', () => {
-  reused({ jobs: jobList(job('test'), job('baselines', 'skipped')) });
+  reused({ jobs: jobList(job('test'), job('baselines', 'skipped'), fullSet()) });
+});
+
+test('a green run without a green `full set`: full', () => {
+  full({ jobs: jobList(job('test'), job('e2e-ui')) }, /run 20 has no green `full set`/);
+  full({ jobs: jobList(job('test'), fullSet('skipped')) }, /job full set is skipped/);
+});
+
+test('the quick jobs on the pull request and the full set on fanin/full: reuse', () => {
+  reused(atTurn(), 30);
+  // Switch off: both runs did everything.
+  reused(atTurn({ runs: { workflow_runs: [ciRun()] }, jobs: jobList(job('test'), ...costlyJobs(), fullSet()) }), 30);
+  // An older red run on the ref is replaced by the newer green one.
+  reused(atTurn({ turnRuns: { workflow_runs: [turnRun({ id: 29, conclusion: 'failure' }), turnRun()] } }), 30);
+});
+
+test('no full set on the head: full', () => {
+  full(quickRun(), /run 20 is completed\/failure/);
+  for (const over of [{ head_branch: 'main' }, { head_sha: sha }, { event: 'workflow_dispatch' }, { head_branch: undefined }]) {
+    full(atTurn({ turnRuns: { workflow_runs: [turnRun(over)] } }), /run 20 is completed\/failure/);
+  }
+});
+
+test('the run on fanin/full is red, pending, cancelled or incomplete: full, also beside a green pull request run', () => {
+  for (const pr of [quickRun(), {}]) {
+    const { turnRuns, turnJobs } = atTurn();
+    const turn = (over) => ({ turnRuns, turnJobs, ...pr, ...over });
+    full(turn({ turnRuns: { workflow_runs: [turnRun({ conclusion: 'failure' })] } }), /run 30 is completed\/failure/);
+    full(turn({ turnRuns: { workflow_runs: [turnRun({ conclusion: 'cancelled' })] } }), /run 30 is completed\/cancelled/);
+    full(turn({ turnRuns: { workflow_runs: [turnRun({ status: 'queued', conclusion: null })] } }), /run 30 is queued/);
+    full(turn({ turnJobs: jobList(...costlyJobs()) }), /run 30 has no green `full set`/);
+    full(turn({ turnJobs: jobList(...costlyJobs('skipped'), fullSet()) }), /job baselines is skipped/);
+    full(turn({ turnRuns: {} }), /workflow_runs is missing/);
+  }
+});
+
+test('a quick job is not green beside a green fanin/full: full', () => {
+  for (const conclusion of ['failure', 'cancelled', 'skipped']) {
+    full(atTurn({ jobs: jobList(job('test'), job('lint', conclusion), ...costlyJobs('skipped'), fullSet('failure')) }), new RegExp(`job lint is ${conclusion}`));
+  }
+  full(atTurn({ jobs: jobList(job('test'), job('docker-build', 'failure'), fullSet('failure')) }), /job docker-build is failure/);
+  full(atTurn({ jobs: jobList(...costlyJobs('skipped'), fullSet('failure')) }), /run 20 ran no quick job/);
+  full(atTurn({ runs: { workflow_runs: [ciRun({ status: 'in_progress', conclusion: null })] } }), /run 20 is in_progress/);
+});
+
+test('a green train commit with the same tree: reuse', () => {
+  reused(onTrain(), 40);
+  reused(onTrain({ pulls: [] }), 40);
+});
+
+test('the train commit has another tree, ref or event: full', () => {
+  for (const over of [
+    { head_commit: { tree_id: 'd'.repeat(40) } },
+    { head_commit: null },
+    { head_commit: {} },
+    { head_branch: 'fanin/full' },
+    { event: 'pull_request' },
+  ]) {
+    full(onTrain({ trainRuns: { workflow_runs: [trainRun(over)] } }), /tree differs.*; no push run of ci\.yml on fanin\/train has the same tree/);
+  }
+});
+
+test('the train run is red, pending or incomplete: full', () => {
+  full(onTrain({ trainRuns: { workflow_runs: [trainRun({ conclusion: 'failure' })] } }), /run 40 is completed\/failure/);
+  full(onTrain({ trainRuns: { workflow_runs: [trainRun({ id: 39 }), trainRun({ status: 'in_progress', conclusion: null })] } }), /run 40 is in_progress/);
+  full(onTrain({ trainJobs: jobList(job('test'), ...costlyJobs()) }), /run 40 has no green `full set`/);
+  for (const name of ['test', 'baselines']) {
+    full(onTrain({ trainJobs: jobList(job(name, 'skipped'), fullSet()) }), new RegExp(`job ${name} is skipped`));
+  }
+  full(onTrain({ trainRuns: () => apiError() }), /could not read .*fanin\/train.*HTTP 502/);
+  full(onTrain({ trainJobs: () => apiError() }), /could not read .*runs\/40\/jobs.*HTTP 502/);
 });
 
 test('different tree: full', () => {
@@ -136,8 +239,10 @@ const apiError = () => {
 };
 for (const [call, path] of Object.entries(paths)) {
   test(`API error: full (${call})`, () => {
-    const verdict = reuseVerdict(repo, sha, fake({ [call]: apiError }));
-    assert.deepEqual(verdict, { reuse: false, reason: `could not read ${path}: HTTP 502` });
+    const base = { turnJobs: atTurn(), trainRuns: { pulls: [] }, trainJobs: onTrain() }[call] ?? {};
+    const verdict = reuseVerdict(repo, sha, fake({ ...base, [call]: apiError }));
+    assert.equal(verdict.reuse, false);
+    assert.ok(verdict.reason.includes(`could not read ${path}: HTTP 502`), verdict.reason);
   });
 }
 
