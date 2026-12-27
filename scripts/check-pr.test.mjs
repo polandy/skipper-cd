@@ -361,8 +361,32 @@ test('decisions: prose after the list lends its link to no item', () => {
   assert.equal(decisions(`- Retry twice\n\nSee [Retries](${SPEC}#retries).`).length, 1);
 });
 
+test('decisions: a line anchor shows no decision, so it fails like any unknown anchor', () => {
+  for (const anchor of ['L5', 'L3-L5']) {
+    assert.match(decisions(`- x: [x](${SPEC}#${anchor})`).join(), new RegExp(`has no heading #${anchor}`), anchor);
+  }
+});
+
+test('decisions: Markdown around a link is not part of its anchor', () => {
+  for (const ref of [`**${SPEC}#retries**`, `_${SPEC}#retries_`, `"${SPEC}#retries"`, `'${SPEC}#retries'.`]) {
+    assert.deepEqual(decisions(`- x: ${ref}`), [], ref);
+  }
+});
+
+test('decisions: a query before the anchor keeps the section comparison', () => {
+  assert.deepEqual(decisions(`- x: [x](${SPEC}?plain=1#retries)`), []);
+  assert.match(decisions(`- x: [x](${SPEC}?plain=1#holds)`).join(), /section #holds .* is unchanged/);
+});
+
+test('decisions: the unedited placeholder is no reason', () => {
+  for (const item of ['- A. No spec impact: <reason>', '- A. **No spec impact:** <reason>']) {
+    assert.equal(decisions(item).length, 1, item);
+  }
+  assert.deepEqual(decisions('- A. No spec impact: <details> stays closed'), []);
+});
+
 // The script itself, against a fake `gh` answering from a table of API paths.
-function runScript(body, contents) {
+function runScript(body, contents, listed = SPEC) {
   const dir = mkdtempSync(join(tmpdir(), 'check-pr-'));
   const pr = { number: 7, title: 'docs: x', body, author: { login: 'andy' }, headRefName: 'feat/1-demo', headRefOid: 'head', baseRefOid: 'base' };
   const fake = `#!${process.execPath}
@@ -370,7 +394,7 @@ const args = process.argv.slice(2);
 const path = args.find((a) => a.startsWith('repos/'));
 const contents = ${JSON.stringify(contents)};
 if (args[0] === 'pr') process.stdout.write(${JSON.stringify(JSON.stringify(pr))});
-else if (path.includes('/pulls/7/files')) console.log('${SPEC}');
+else if (path.includes('/pulls/7/files')) console.log(${JSON.stringify(listed)});
 else if (path.endsWith('/compare/base...head')) console.log('fork');
 else {
   const answer = contents[path.split('/contents/')[1]];
@@ -399,4 +423,14 @@ test('script: a document missing at the merge base is new; another API error fai
   const broken = runScript(item, { [`${SPEC}?ref=fork`]: null, [`${SPEC}?ref=head`]: after });
   assert.equal(broken.status, 1);
   assert.match(broken.stderr, /HTTP 500/);
+});
+
+test('script: a renamed document is compared with its old path at the merge base', () => {
+  const listed = `${SPEC}\tdocs/dev/old-spec.md`;
+  const contents = { 'docs/dev/old-spec.md?ref=fork': before, [`${SPEC}?ref=head`]: before };
+  const moved = runScript(item, contents, listed);
+  assert.equal(moved.status, 1, moved.stdout);
+  assert.match(moved.stderr, /section #retries .* is unchanged/);
+  const edited = runScript(item, { ...contents, [`${SPEC}?ref=head`]: after }, listed);
+  assert.equal(edited.status, 0, edited.stderr);
 });
