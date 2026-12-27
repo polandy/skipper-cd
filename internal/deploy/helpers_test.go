@@ -28,6 +28,16 @@ type recordingRunner struct {
 	// outputFn drives Output with the zero-based call index, so a test can serve a changing snapshot; nil returns empty output.
 	outputFn    func(call int, args []string) ([]byte, error)
 	outputCalls []runCall
+
+	// composeConfig answers the rolled-build check's compose config reads, kept out of outputCalls; nil: nothing rolled builds behind a profile.
+	composeConfig func(args []string) ([]byte, error)
+	configCalls   []runCall
+}
+
+// isRolledBuildRead tells the check's two reads from every other compose read.
+func isRolledBuildRead(args []string) bool {
+	at := slices.Index(args, "config")
+	return at >= 0 && (slices.Contains(args[at:], "--services") || slices.Contains(args[at:], "--"))
 }
 
 type runCall struct {
@@ -76,6 +86,16 @@ func (r *recordingRunner) OutputEnv(_ context.Context, dir string, env []string,
 	// Model the polled rebuild unit (internal/nixos.Rebuild) as finished successfully; a failure is errOnCommand:"switch".
 	if name == "systemctl" && slices.Contains(args, "ActiveState") {
 		return []byte("ActiveState=inactive\nResult=success\n"), nil
+	}
+	if isRolledBuildRead(args) {
+		r.configCalls = append(r.configCalls, runCall{dir: dir, name: name, args: args, env: env})
+		switch {
+		case r.composeConfig != nil:
+			return r.composeConfig(args)
+		case slices.Contains(args, "--services"):
+			return nil, nil
+		}
+		return []byte(`{"services":{}}`), nil
 	}
 	call := len(r.outputCalls)
 	r.outputCalls = append(r.outputCalls, runCall{dir: dir, name: name, args: args, env: env})
