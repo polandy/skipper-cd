@@ -2040,3 +2040,116 @@ func TestDeployStack_BootstrapNamedBuildDoesNotPull(t *testing.T) {
 		t.Errorf("commands = %q, want them to start with %q", got, want)
 	}
 }
+
+// db is not rolled and sits behind an inactive profile: only a deploy that names it starts it.
+const profiledBuildStack = profiledBuildWeb + "  db:\n    build: .\n    image: db:1\n    profiles: [edge]\n"
+
+// A rollout ups db by name, so a revert must rebuild and up it by name too (ADR-0068).
+func TestDeployStack_RevertConvergesANonRolledServiceBehindAnInactiveProfile(t *testing.T) {
+	for name, policy := range map[string]config.RollbackPolicy{"rollback on": config.RollbackAlways, "rollback off": config.RollbackNever} {
+		t.Run(name, func(t *testing.T) {
+			env := newImageEnv(t, profiledBuildStack, profiledBuildStack, false, map[string][]containerLine{"web:2": {cl("", "", "unhealthy")}, "web:1": {cl("", "", "healthy")}})
+			env.run.stack.Rollback = rollbackPolicy(policy)
+			if err := env.deploy(); err != nil {
+				t.Fatalf("first deploy: %v", err)
+			}
+			writeFile(t, env.run.composePath, toVersion2(profiledBuildStack))
+			if err := env.deploy(); !errors.Is(err, ErrNewVersionFailed) {
+				t.Fatalf("err = %v, want the failed version held", err)
+			}
+			// Without a rollback the failed db stays; the revert has to replace it.
+			if got := env.docker.ids("db"); policy == config.RollbackNever && !strings.HasPrefix(got, "db:2#") {
+				t.Fatalf("db runs %q after the failed deploy, want the failed version", got)
+			}
+			runner := env.runner.(*recordingRunner)
+			seen := len(runner.calls)
+
+			writeFile(t, env.run.composePath, profiledBuildStack)
+			if err := env.deploy(); err != nil {
+				t.Fatalf("revert: %v", err)
+			}
+
+			want := []string{"up -d --remove-orphans --build", "up -d --no-deps --build -- db web"}
+			if got := buildAndUpLines(runner.calls[seen:]); !slices.Equal(got, want) {
+				t.Errorf("commands = %q, want %q", got, want)
+			}
+			if got := env.docker.ids("db"); !strings.HasPrefix(got, "db:1#") {
+				t.Errorf("db runs %q, want the recorded version", got)
+			}
+		})
+	}
+}
+
+// A recorded version that deploys in place never ups db by name, so only a db with a container is converged.
+func TestDeployStack_InPlaceRevertNamesANonRolledServiceOnlyWithAContainer(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		container bool
+		want      string
+	}{
+		{"never started", false, "up -d --no-deps --build -- web"},
+		{"left by an earlier rollout", true, "up -d --no-deps --build -- db web"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newImageEnv(t, profiledBuildStack, profiledBuildStack, true, nil)
+			if !tc.container {
+				delete(env.docker.containers, "db")
+			}
+			env.state.recordStack("app", nil)
+			env.state.PossiblyRunning = map[string][]string{"app": {"other-sha"}}
+
+			prep := env.run
+			cf, err := parseComposeFile(prep.composePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prep.effective = cf
+			if _, _, err := env.convergeToRecorded(context.Background(), stackPrep{run: prep, compose: cf}); err != nil {
+				t.Fatalf("converge: %v", err)
+			}
+
+			want := []string{"up -d --remove-orphans --build", tc.want}
+			if got := buildAndUpLines(env.runner.(*recordingRunner).calls); !slices.Equal(got, want) {
+				t.Errorf("commands = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A deploy that falls back to in place ups no db, so a broken db build must not fail it.
+func TestDeployStack_InPlaceFallbackDoesNotBuildAnUnstartedService(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setUp func(t *testing.T, env *imageEnv)
+		base  string
+	}{
+		{name: "override adds a service", base: profiledBuildStack},
+		{name: "include", base: "include:\n  - extra.yml\n" + profiledBuildStack,
+			setUp: func(t *testing.T, env *imageEnv) {
+				writeFile(t, filepath.Join(filepath.Dir(env.run.composePath), "extra.yml"), "services: {}\n")
+			}},
+		{name: "changed network", base: profiledBuildStack + "networks:\n  default:\n    ipam:\n      config:\n        - subnet: 10.1.0.0/24\n",
+			setUp: func(t *testing.T, env *imageEnv) {
+				env.state.PossiblyRunning = map[string][]string{"app": {"base-sha"}}
+				env.repoDir = filepath.Dir(filepath.Dir(env.run.composePath))
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next := strings.Replace(toVersion2(tc.base), "10.1.0.0", "10.2.0.0", 1)
+			env := newImageEnv(t, tc.base, next, tc.name == "override adds a service", map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
+			if tc.setUp != nil {
+				tc.setUp(t, env)
+			}
+
+			if err := env.deploy(); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			lines := buildAndUpLines(env.runner.(*recordingRunner).calls)
+			want := []string{"build --pull", "build --pull -- web"}
+			if len(lines) < 2 || !slices.Equal(lines[:2], want) {
+				t.Errorf("commands = %q, want them to start with %q", lines, want)
+			}
+		})
+	}
+}
