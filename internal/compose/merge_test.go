@@ -141,7 +141,7 @@ func TestReferencedFiles_FollowsLaterDocuments(t *testing.T) {
 		}
 	}
 
-	got := ReferencedFiles(path)
+	got, _ := ReferencedFiles(path)
 
 	slices.Sort(got)
 	want := []string{filepath.Join(dir, "a.yml"), filepath.Join(dir, "b.yml"), filepath.Join(dir, "c.yml")}
@@ -177,7 +177,7 @@ func TestReferencedFiles_KeepsWhatALaterDocumentReplacesOrResets(t *testing.T) {
 				want = append(want, filepath.Join(dir, file))
 			}
 
-			got := ReferencedFiles(path)
+			got, _ := ReferencedFiles(path)
 
 			slices.Sort(got)
 			if !slices.Equal(got, want) {
