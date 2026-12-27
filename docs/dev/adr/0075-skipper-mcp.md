@@ -50,7 +50,8 @@ credentials, known token formats and `key=value` pairs whose key names a
 secret. A non-secret pair does not hide a secret pair inside its value
 (`failed: DB_PASSWORD=…`). Pairs are masked line by line first and then over the
 whole text, so a pair that spans lines cannot use up the key of the next line's
-secret. A private key is masked from its BEGIN line to its END line, and to the
+secret. `Bearer`/`Basic` credentials follow after the pairs, for the same
+reason. A private key is masked from its BEGIN line to its END line, and to the
 end of the text when no line starts with the END line. The redaction covers text
 skipper never parsed as env, such as a compose error echoing a variable, or a
 hook's command line.
@@ -99,8 +100,9 @@ secret straddling that cut can leave an unrecognized fragment; accepted, as the
 tool is opt-out). Container lines are then cleaned as one text, since a private
 key spans lines. Compose's prefix or timestamp keeps the END line from matching,
 so the lines after a private key are masked with it: over-masking is the safe
-side, and `lines` counts what is left. A key whose BEGIN line is older than the
-tail is not recognized. skipper's own message and attribute values are redacted
+side (an END line behind a prefix may belong to another container's key), and
+`lines` counts what is left. A key whose BEGIN line is older than the tail is
+not recognized. skipper's own message and attribute values are redacted
 before their newlines are escaped; a key that a command prints line by line is
 one entry per line there and is not recognized. A stream
 that breaks off after some lines (the 15 s request timeout on a long `since`)

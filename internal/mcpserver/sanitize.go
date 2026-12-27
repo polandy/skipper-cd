@@ -84,13 +84,22 @@ func identAll(in []string) []string {
 	return out
 }
 
-// redacted is plain text with secrets masked; a format character hiding a secret is dropped instead of shown.
+// formatMarker matches a format character as plain shows it.
+var formatMarker = regexp.MustCompile(`<U\+[0-9A-F]{4,}>`)
+
+// redacted is plain text with secrets masked; a line where a format character hid a secret drops its markers.
 func redacted(text string) string {
-	bare := strip(text, false)
-	if masked := redact.FreeText(bare); masked != bare {
-		return masked
+	masked := strings.Split(redact.FreeText(strip(text, false)), "\n")
+	shown := strings.Split(redact.FreeText(plain(text)), "\n")
+	if len(shown) != len(masked) {
+		return strings.Join(masked, "\n")
 	}
-	return redact.FreeText(plain(text))
+	for i, l := range shown {
+		if formatMarker.ReplaceAllString(l, "") == masked[i] {
+			masked[i] = l
+		}
+	}
+	return strings.Join(masked, "\n")
 }
 
 // plain strips terminal escapes and control characters and shows format characters (bidi, tags, zero width) as <U+XXXX>.

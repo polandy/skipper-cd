@@ -23,14 +23,15 @@ var (
 func FreeText(text string) string {
 	text = maskURLUserinfo(text)
 	text = pemPrivate.ReplaceAllString(text, "${1}"+Mask+"${2}")
-	text = authHeader.ReplaceAllString(text, "${1} "+Mask)
 	text = tokenPrefix.ReplaceAllString(text, Mask)
 	// Line by line first, or a pair spanning lines could take the key of the next line's secret.
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
 		lines[i] = maskKeyValues(l)
 	}
-	return maskKeyValues(strings.Join(lines, "\n"))
+	text = maskKeyValues(strings.Join(lines, "\n"))
+	// After the pairs, or "Basic" before a secret pair would take its key for the credential.
+	return authHeader.ReplaceAllString(text, "${1} "+Mask)
 }
 
 // maskKeyValues masks secret pairs, rescanning a non-secret pair's value for an inner one.
@@ -60,9 +61,9 @@ func maskKeyValues(text string) string {
 	return b.String()
 }
 
-// isSecretFreeKey is isSecret with "." and "-" also separating the key's words.
+// isSecretFreeKey is isSecret with "." and "-" also separating the key's words; a bare scheme word is left for authHeader.
 func isSecretFreeKey(k, v string) bool {
-	if len(v) < minSecretLen || plainValue.MatchString(v) || v == Mask {
+	if len(v) < minSecretLen || plainValue.MatchString(v) || v == Mask || strings.EqualFold(v, "bearer") {
 		return false
 	}
 	return slices.ContainsFunc(keyWordSep.Split(k, -1), secretWord.MatchString)
