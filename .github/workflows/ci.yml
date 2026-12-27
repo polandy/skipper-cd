@@ -1,9 +1,9 @@
 name: CI
 
 on:
-  # Only main: a branch push would run the suite twice next to its pull_request run.
+  # No other branch: its push would run the suite twice next to its pull_request run.
   push:
-    branches: [main]
+    branches: [main, fanin/full, fanin/train]
   pull_request:
     # labeled: adding the `snapshots` label runs the pixel compare on a PR.
     types: [opened, synchronize, reopened, labeled]
@@ -15,10 +15,10 @@ on:
 permissions:
   contents: read
 
-# A pull_request run is grouped by PR number (a merged PR's ref is main); only it cancels the running one.
+# A pull_request run is grouped by PR number (a merged PR's ref is main); it and a push to a fanin ref cancel the running one.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/fanin/full' || github.ref == 'refs/heads/fanin/train' }}
 
 jobs:
   # Runs on every trigger, so no job depends on a skipped one (docs/dev/local-ci.md).
@@ -32,6 +32,7 @@ jobs:
     outputs:
       reuse: ${{ steps.verdict.outputs.reuse }}
       compare: ${{ steps.pixels.outputs.compare }}
+      costly: ${{ steps.plan.outputs.costly }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,11 +40,15 @@ jobs:
           sparse-checkout: scripts
           # The pixels step needs both parents of the merge ref and their merge base.
           fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - id: plan
+        env:
+          FULL_AT_TURN: ${{ vars.FULL_AT_TURN }}
+        run: node scripts/ci-full.mjs plan
       # The ref check is a release guard: a tag build is also a `push`.
       - id: verdict
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ steps.plan.outputs.event }}
           REF: ${{ github.ref }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
@@ -53,7 +58,7 @@ jobs:
           echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
       - id: pixels
         env:
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ steps.plan.outputs.event }}
           SNAPSHOTS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'snapshots') }}
         run: node scripts/ui-changed.mjs ci
 
@@ -180,7 +185,7 @@ jobs:
   # A pull request without UI changes or the `snapshots` label skips this; a skipped job still satisfies a required check.
   baselines:
     needs: reuse
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.reuse.outputs.compare != 'false') }}
+    if: ${{ !cancelled() && needs.reuse.outputs.costly != 'false' && (github.event_name != 'pull_request' || needs.reuse.outputs.compare != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -197,8 +202,8 @@ jobs:
 
   # Pinned Playwright container so font rasterisation matches the baselines (docs/dev/e2e-tests.md §5, §7).
   e2e-ui:
-    needs: baselines
-    if: ${{ !cancelled() }}
+    needs: [reuse, baselines]
+    if: ${{ !cancelled() && needs.reuse.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -282,7 +287,7 @@ jobs:
   # The Go jobs never evaluate the NixOS module.
   nix-flake-check:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -309,7 +314,7 @@ jobs:
   # docker.yml only builds on release, so Dependabot base-image bumps would go untested.
   docker-build:
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' && needs.reuse.outputs.costly != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -326,3 +331,32 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
+
+  # always(): GitHub takes a skipped required check for a success.
+  full-set:
+    name: full set
+    needs: [reuse, test, ui-unit, e2e, ui-tokens, ui-preview-smoke, lint, lint-workflows, govulncheck, baselines, e2e-ui, docker-build, nix-flake-check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+          # The pixels step needs both parents of the merge ref and their merge base.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - id: plan
+        env:
+          FULL_AT_TURN: ${{ vars.FULL_AT_TURN }}
+        run: node scripts/ci-full.mjs plan
+      - id: pixels
+        env:
+          EVENT: ${{ steps.plan.outputs.event }}
+          SNAPSHOTS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'snapshots') }}
+        run: node scripts/ui-changed.mjs ci
+      - env:
+          FULL_AT_TURN: ${{ vars.FULL_AT_TURN }}
+          NEEDS: ${{ toJSON(needs) }}
+          COMPARE: ${{ steps.pixels.outputs.compare }}
+        run: node scripts/ci-full.mjs gate
