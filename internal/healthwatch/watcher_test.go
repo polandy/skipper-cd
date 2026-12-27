@@ -3,6 +3,7 @@ package healthwatch
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -645,6 +646,119 @@ func TestWatcher_CooldownSettledStoppedResolvesSilently(t *testing.T) {
 
 	if got := env.alerter.all(); len(got) != 2 {
 		t.Fatalf("a stopped service owes no catch-up, got %+v", got)
+	}
+}
+
+// drive accepts each status in turn, a minute apart.
+func drive(env *testEnv, statuses ...health.Status) {
+	for _, status := range statuses {
+		env.clock.advance(time.Minute)
+		env.set(status)
+		env.tick()
+		env.tick() // confirms with a debounce of two
+	}
+}
+
+func TestWatcher_RecoveryThroughAnotherStatusSendsTheAllClear(t *testing.T) {
+	const cooldown = 30 * time.Minute
+	up, down, starting, stopped := health.Healthy, health.Unhealthy, health.Starting, health.Stopped
+	cases := []struct {
+		name     string
+		statuses []health.Status
+		want     []health.Status // where each alert leads to
+		outage   time.Duration   // named by the last alert when it is a recovery
+	}{
+		{"through starting", []health.Status{down, starting, up}, []health.Status{down, up}, 2 * time.Minute},
+		{"through stopped and starting", []health.Status{down, stopped, starting, up}, []health.Status{down, up}, 3 * time.Minute},
+		{"directly", []health.Status{down, up}, []health.Status{down, up}, time.Minute},
+		{"only once", []health.Status{down, starting, up, starting, up}, []health.Status{down, up}, 2 * time.Minute},
+		{"not without a failure", []health.Status{stopped, up, starting, up}, nil, 0},
+		{"not while still starting", []health.Status{down, starting}, []health.Status{down}, 0},
+	}
+	for _, tc := range cases {
+		for mode, newWatcher := range map[string]func(*testEnv) *Watcher{
+			"cooldown on":  func(env *testEnv) *Watcher { return newWatcherWithCooldown(env, cooldown) },
+			"cooldown off": func(env *testEnv) *Watcher { return newWatcherFor(env, 2) },
+		} {
+			t.Run(tc.name+", "+mode, func(t *testing.T) {
+				env := newTestEnv(t)
+				env.watcher = newWatcher(env)
+				env.tick() // baseline healthy
+
+				drive(env, tc.statuses...)
+
+				got := env.alerter.all()
+				var to []health.Status
+				for _, a := range got {
+					to = append(to, a.To)
+				}
+				if !slices.Equal(to, tc.want) {
+					t.Fatalf("alerts lead to %v, want %v", to, tc.want)
+				}
+				if tc.outage > 0 {
+					if last := got[len(got)-1]; last.From != health.Unhealthy || last.PrevDuration != tc.outage {
+						t.Errorf("recovery = from %s after %s, want from unhealthy after %s", last.From, last.PrevDuration, tc.outage)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestWatcher_RecoveryThroughStartingSurvivesARestart(t *testing.T) {
+	env := newTestEnv(t)
+	env.watcher = newWatcherWithCooldown(env, 30*time.Minute)
+	env.tick() // baseline healthy
+	drive(env, health.Unhealthy, health.Starting)
+
+	env.watcher = newWatcherWithCooldown(env, 30*time.Minute)
+	drive(env, health.Healthy)
+
+	if got := env.alerter.all(); len(got) != 2 || got[1].To != health.Healthy {
+		t.Fatalf("alerts = %+v, want the failure and its recovery", got)
+	}
+}
+
+func TestWatcher_CooldownDelaysARecoveryThroughStarting(t *testing.T) {
+	env := newTestEnv(t)
+	env.watcher = newWatcherWithCooldown(env, 30*time.Minute)
+	env.tick()                          // baseline healthy
+	drive(env, health.Unhealthy)        // sent
+	env.clock.advance(28 * time.Minute) // the failure's cooldown ends before the recovery's
+	drive(env, health.Healthy)          // sent
+	env.clock.advance(time.Minute)
+	drive(env, health.Unhealthy) // sent again
+	drive(env, health.Starting, health.Healthy)
+	if got := env.alerter.all(); len(got) != 3 {
+		t.Fatalf("alerts = %+v, want the second recovery held back", got)
+	}
+
+	env.clock.advance(31 * time.Minute)
+	env.tick()
+
+	got := env.alerter.all()
+	if len(got) != 4 || got[3].To != health.Healthy {
+		t.Fatalf("alerts = %+v, want the late recovery", got)
+	}
+	if got[3].From != health.Unhealthy || got[3].PrevDuration != 2*time.Minute {
+		t.Errorf("late recovery = from %s after %s, want from unhealthy after 2m", got[3].From, got[3].PrevDuration)
+	}
+}
+
+func TestWatcher_NoAllClearForAFailureThatWasNeverSent(t *testing.T) {
+	env := newTestEnv(t)
+	env.watcher = newWatcherWithCooldown(env, 30*time.Minute)
+	env.tick()    // baseline healthy
+	flapOnce(env) // sends the failure and the recovery
+
+	drive(env, health.Unhealthy) // held back by the cooldown
+	env.clock.advance(31 * time.Minute)
+	env.set(health.Starting)
+	env.tick()
+	drive(env, health.Healthy)
+
+	if got := env.alerter.all(); len(got) != 2 {
+		t.Fatalf("alerts = %+v, want nothing after the first pair", got)
 	}
 }
 

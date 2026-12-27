@@ -114,9 +114,11 @@ ADR-0014: the deploy goroutine is never blocked by a slow notifier.
 - If the buffer is full (notifier wedged), new events are dropped with a warning
   rather than blocking the sink — same slow-consumer stance as the log ring
   (ADR-0013).
-- On shutdown the worker drains best-effort within a short deadline, then exits;
-  the wait for it is abandoned like the rebuild wait (ADR-0014), never blocking
-  the stop.
+- On shutdown the worker runs on while an in-flight deploy finishes (ADR-0007),
+  because a held change is not reported again after the restart. It stops once
+  that run has ended: it finishes the message being sent, drains the queue
+  best-effort within a short deadline, then exits. The wait for it is abandoned
+  like the rebuild wait (ADR-0014), never blocking the stop.
 
 Deviation messages (ADR-0079) use the same fire-and-forget transport.
 

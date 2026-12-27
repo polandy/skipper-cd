@@ -79,14 +79,23 @@ stacks and compares each service's status to its last accepted status:
   trigger; that trigger fired — see the opt-in below
   `alert_cooldown_seconds`.
 - **Alert policy**: an alert fires only for a transition **into `unhealthy`**
-  ("newly failed") and for **`unhealthy → healthy`** ("recovered"), so a fired
-  alert always gets a matching all-clear. Transitions involving `starting` or
-  `stopped` are **recorded and logged but never alert** — an intentional
-  `docker compose down` must not page. This is also what keeps on-demand
-  (Sablier-style) stacks quiet: an exited `on_demand_containers` container
-  classifies as `stopped` whatever its exit code (see ADR-0027),
-  so skipper's own post-deploy stop and every scheduler-driven idle→run→idle
-  cycle stay silent instead of paging unhealthy/recovered on each deploy.
+  ("newly failed") and for a transition **into `healthy`** from `unhealthy`,
+  or from another status **while the last alert said unhealthy**
+  ("recovered"), so a fired alert always gets a matching all-clear, also when
+  a restart or redeploy leads the service through `starting` or `stopped`.
+  What the last alert said comes from the cooldown's delivery record; without
+  one (cooldown off, or no alert recorded yet) it is the newest earlier phase
+  that is neither `starting` nor `stopped`, within the ten kept phases. A
+  recovery is reported against the latest unhealthy phase: `from` is
+  `unhealthy` and the duration runs from the start of that phase, so it
+  includes the restart. Transitions into `starting` or `stopped` are
+  **recorded and logged but never alert**, and `healthy → stopped → healthy`
+  stays silent — an intentional `docker compose down` must not page. This is
+  also what keeps on-demand (Sablier-style) stacks quiet: an exited
+  `on_demand_containers` container classifies as `stopped` whatever its exit
+  code (see ADR-0027), so skipper's own post-deploy stop and every
+  scheduler-driven idle→run→idle cycle stay silent instead of paging
+  unhealthy/recovered on each deploy.
 - **`unknown` is not a transition.** A failed `ps` (docker hiccup) yields
   `unknown`; the watcher **holds the last known status** for that stack's
   services and does not alert in either direction. This preserves ADR-0027's
