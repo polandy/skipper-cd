@@ -399,7 +399,7 @@ func TestRollout_FailureRemovesACanaryKeptByAnEarlierDeploy(t *testing.T) {
 			if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
 				t.Fatalf("err = %v, want ErrRolledBack", err)
 			}
-			assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans", "up -d --no-deps -- web")
+			assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans -- db web")
 			assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": tc.wantDB})
 			if env.state.Unrestored["app"] {
 				t.Error("the restored stack must not stay marked unrestored")
@@ -481,7 +481,7 @@ func TestRollout_FirstCanaryFailureWithUnreadableContainers(t *testing.T) {
 		if err := env.rollout(t); !errors.Is(err, ErrRolledBack) {
 			t.Fatalf("err = %v, want ErrRolledBack", err)
 		}
-		assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans", "up -d --no-deps -- web")
+		assertRestoreUps(t, env.docker.restoreUps(), "up -d --remove-orphans -- db web")
 		assertIDs(t, env.docker.ids(), map[string]string{"web": "old-web", "db": "restored-db"})
 	})
 	t.Run("names every service outside the rollout", func(t *testing.T) {
