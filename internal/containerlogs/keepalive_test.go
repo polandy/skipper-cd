@@ -181,3 +181,50 @@ type funcStreamer func(ctx context.Context, onLine func(string)) error
 func (f funcStreamer) Stream(ctx context.Context, _ string, _ []string, _ string, _ []string, onLine func(string)) error {
 	return f(ctx, onLine)
 }
+
+// quietClient is a connection whose write deadline has passed again by the next frame, as after a quiet spell.
+type quietClient struct {
+	*clientWriter
+	fresh bool
+}
+
+func (q *quietClient) SetWriteDeadline(d time.Time) error {
+	q.fresh = d.After(time.Now())
+	return nil
+}
+
+func (q *quietClient) Write(p []byte) (int, error) {
+	if !q.fresh {
+		return 0, errStalled
+	}
+	q.fresh = false
+	return q.clientWriter.Write(p)
+}
+
+func (q *quietClient) FlushError() error {
+	q.fresh = false
+	return q.clientWriter.FlushError()
+}
+
+func TestHandler_WritesLinesAndKeepalivesUnderAFreshDeadline(t *testing.T) {
+	tick := make(chan time.Time)
+	fs := funcStreamer(func(ctx context.Context, onLine func(string)) error {
+		onLine("first")
+		onLine("second")
+		// The second tick is taken only once the first keepalive is written.
+		for range 2 {
+			select {
+			case tick <- time.Time{}:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	})
+	w := &quietClient{clientWriter: newClientWriter(100)}
+	waitDone(t, runHandler(t, handler(fs, okResolver("api"), func() (<-chan time.Time, func()) { return tick, func() {} }), w), "handler did not return")
+
+	if got, want := w.body(), "data: first\n\ndata: second\n\n: keepalive\n\n"; !strings.HasPrefix(got, want) {
+		t.Errorf("a healthy client got %q, want %q first", got, want)
+	}
+}
