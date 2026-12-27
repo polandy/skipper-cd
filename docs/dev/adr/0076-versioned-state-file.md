@@ -9,7 +9,7 @@ Date: 2026-12-02
 
 ## Decision
 
-- The file carries `version`. A newer version, or an unknown key or type (strict decoding, like the config), is **refused**: the run deploys nothing, leaves the file untouched and reports the reason once as a `_config` failure (ADR-0055). Only content that is not YAML at all still reads as empty and redeploys everything, with ADR-0051's no-refresh bootstrap.
+- The file carries `version`. A newer version, or an unknown key or type (strict decoding, like the config), is **refused**: the run deploys nothing, leaves the file untouched and reports the reason once as a `_config` failure (ADR-0055). A file that exists but cannot be read (wrong owner, an I/O error) is refused the same way, because its content may be intact. Only content that is not YAML at all still reads as empty and redeploys everything, with ADR-0051's no-refresh bootstrap.
 - A file without `version` is migrated on load; the next save writes the current format.
 - The current format is version 5: 1 introduced the field, 2 the `unrestored` map, 3 `possibly_running`, 4 the per-service `baselines`, 5 the `inputs2:` prefix of a hold's fingerprint. Version 5 adds no field: a version 4 skipper would read the prefixed fingerprint as a new push and deploy the held change. The load keeps an older hold as it is; it is converted at its stack's turn (ADR-0062).
 - Hash keys inside the clone are stored relative to `repo_dir`, so a moved clone changes nothing. Files outside it keep absolute paths.
@@ -22,4 +22,4 @@ Date: 2026-12-02
 
 ## Consequences
 
-A downgrade or hand-edited file stops deploys until the operator upgrades, fixes the file or moves it aside, which is the intended loud failure. Every future format change, a new meaning of an existing field included, needs a version bump and a migration step.
+A downgrade, a hand-edited file or one skipper cannot read stops deploys until the operator upgrades, fixes the file or moves it aside, which is the intended loud failure. Every future format change, a new meaning of an existing field included, needs a version bump and a migration step.

@@ -3,7 +3,6 @@ package deploy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -529,15 +528,11 @@ func (d *Deployer) DeployAllStacks(ctx context.Context, cfg *config.Config) {
 	}
 
 	state, err := loadPersistedDeployState(d.stateDir, d.repoDir)
-	if errors.Is(err, ErrStateIncompatible) {
-		// Deploying on an empty state would overwrite what a newer skipper recorded.
+	if err != nil {
+		// Deploying on an empty state would overwrite what the file still records.
 		d.reportConfigError(ConfigStateKey, fmt.Errorf("no stack deploys this run: %w", err))
 		d.recordAbort(ctx, ConfigStateKey)
 		return
-	}
-	if err != nil {
-		slog.Error("could not load deploy state, deploying all stacks", "err", err)
-		state = emptyStateFor(d.repoDir)
 	}
 
 	// Bootstrap run (ADR-0051): decided before the nixos phase, whose hashes would make the state non-empty.
