@@ -175,11 +175,15 @@ func (cf *composeFile) withOverride(overridePath string) *composeFile {
 	merged.Services = make(map[string]compose.Service, len(cf.Services))
 	maps.Copy(merged.Services, cf.Services)
 	for name, svc := range override.Services {
-		if svc.Build == nil {
+		base, declared := merged.Services[name]
+		switch {
+		case svc.ReplacesBuild && (declared || svc.Build != nil):
+			base.Build = svc.Build // nil for !reset
+		case svc.Build != nil:
+			base.Build = mergeBuild(base.Build, svc.Build)
+		default:
 			continue
 		}
-		base := merged.Services[name]
-		base.Build = mergeBuild(base.Build, svc.Build)
 		merged.Services[name] = base
 	}
 	return merged

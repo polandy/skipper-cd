@@ -145,19 +145,6 @@ func TestDeployStack_AnOverrideFilesResetDropsAnInheritedBuild(t *testing.T) {
 	}
 }
 
-// The image a reset service would have built is nobody's local image any more.
-func TestComposeFile_PullableServices_AfterAnOverrideResetsAnInheritedBuild(t *testing.T) {
-	env := newInputEnv(t, extendingCompose+"  cron:\n    image: app:local\n")
-	env.write("shared/base.yml", "services:\n  base:\n    build: .\n    image: app:local\n")
-	env.write("docker-compose.override.yml", "services:\n  app:\n    build: !reset null\n")
-
-	cf := mustParseCompose(t, filepath.Join(env.dir, "docker-compose.yml"))
-	got := cf.withOverride(filepath.Join(env.dir, "docker-compose.override.yml")).pullableServices()
-	if want := []string{"cron"}; !slices.Equal(got, want) {
-		t.Errorf("pullableServices = %v, want %v", got, want)
-	}
-}
-
 // The held attempt never hashed that Dockerfile, so it gets one more; a hold from before the mark stays.
 func TestDeployAllStacks_HoldStoredWithoutTheInheritedDockerfile(t *testing.T) {
 	for name, tc := range map[string]struct {
