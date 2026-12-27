@@ -452,6 +452,67 @@ func TestDeployAllStacks_NewerStateVersionDeploysNothingAndKeepsTheFile(t *testi
 	}
 }
 
+// unreadableStates put something at path that os.ReadFile fails on for every uid, root included.
+var unreadableStates = map[string]struct {
+	create  func(path string) error
+	mode    os.FileMode
+	wantErr error
+}{
+	"a directory":      {func(path string) error { return os.Mkdir(path, 0o750) }, os.ModeDir, syscall.EISDIR},
+	"a link to itself": {func(path string) error { return os.Symlink(stateFileName, path) }, os.ModeSymlink, syscall.ELOOP},
+}
+
+func TestDeployAllStacks_UnreadableStateDeploysNothingAndKeepsTheFile(t *testing.T) {
+	for name, tc := range unreadableStates {
+		t.Run(name, func(t *testing.T) {
+			baseDir, stateDir := t.TempDir(), t.TempDir()
+			makeStacks(t, baseDir, "alpha")
+			path := filepath.Join(stateDir, stateFileName)
+			if err := tc.create(path); err != nil {
+				t.Fatal(err)
+			}
+
+			runner := &recordingRunner{}
+			var failures []string
+			d := New(Config{Runner: runner, CommitReader: &fakeCommitReader{head: "c1"}, StateDir: stateDir, EventSink: func(e events.DeployEvent) {
+				if e.Stack == ConfigStateKey && e.Status == events.StatusFailed {
+					failures = append(failures, e.Error)
+				}
+			}})
+			cfg := &config.Config{StacksBaseDir: baseDir, Stacks: []config.Stack{{Name: "alpha"}}}
+			d.DeployAllStacks(context.Background(), cfg)
+			d.DeployAllStacks(context.Background(), cfg)
+
+			if len(runner.calls) != 0 {
+				t.Errorf("an unreadable state must deploy nothing, ran %v", runner.calls)
+			}
+			if len(failures) != 1 || !strings.Contains(failures[0], path) || !strings.Contains(failures[0], tc.wantErr.Error()) {
+				t.Errorf("_config failures over two runs = %q, want one naming %s and %q", failures, path, tc.wantErr)
+			}
+			assertLastRun(t, d, RunResult{Head: "c1", AbortedBy: ConfigStateKey})
+			info, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Type() != tc.mode {
+				t.Errorf("the run replaced the unreadable state: type = %v, want %v", info.Mode().Type(), tc.mode)
+			}
+
+			// Readable again: the next run deploys and the failure ends.
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			d.DeployAllStacks(context.Background(), cfg)
+			if len(runner.calls) == 0 {
+				t.Error("nothing deployed once the state could be read")
+			}
+			if got := d.StandingFailures(); len(got) != 0 {
+				t.Errorf("standing failures = %v, want none once the state could be read", got)
+			}
+		})
+	}
+}
+
 func TestLoadState_RefusesReadableYAMLOfTheWrongShape(t *testing.T) {
 	for name, body := range map[string]string{
 		"version is a string": "version: abc\nstacks: {}\n",
