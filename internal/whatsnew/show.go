@@ -12,17 +12,17 @@ const (
 
 // Release is one version's points in the default language.
 type Release struct {
-	Version string
-	Points  []Point
+	Version string  `json:"version"`
+	Points  []Point `json:"points"`
 }
 
 // News is what to show a person after an update.
 type News struct {
 	// Releases is the notice, newest first; empty means no notice.
-	Releases []Release
+	Releases []Release `json:"releases"`
 	// Seen is the value to store: at once without a notice, else when the person closes it
 	// or opens the full list. Empty means store nothing.
-	Seen string
+	Seen string `json:"seen"`
 }
 
 // Show decides the notice from the file, the running version and the person's seen version.

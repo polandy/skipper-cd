@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test';
 import type { Page } from '@playwright/test';
 import { openStackDetail } from '../fixtures/stack-detail';
 
-// Maske BG: an open detail follows the live state (UBG1-UBG6). See docs/dev/e2e-tests.md
+// Maske BG: an open detail follows the live state (UBG1-UBG9). See docs/dev/e2e-tests.md
 // §4.60 and internal/ui/UI_SPEC.md "Expandable panels".
 // The health poller runs every second over the stub's scripted state (skipper.setStackHealth); a second stack's roster row proves a snapshot landed before the panel opened.
 
@@ -89,6 +89,58 @@ test.describe('Maske BG: an open detail follows the live state', () => {
     skipper.setStackHealth('web', degraded);
     await expect(hp).toHaveAttribute('data-health', 'unhealthy');
     await expect(panel(page, 'web')).toBeFocused();
+  });
+
+  const wrap = (page: Page) => page.getByTestId('clog-panel').locator('[data-clog="wrap"]');
+
+  // UBG7 — the diff answer redraws the deploy detail under an open log.
+  test('UBG7: a late diff answer keeps the open log and the focus in it', async ({ page, skipper }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route('**/api/events/*/diffs', async (route) => {
+      await held;
+      return route.continue();
+    });
+    await page.goto(`${skipper.baseURL}/`);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await page.locator('[data-testid="deploy-row"][data-stack="web"][data-has-diffs="1"] .stack-name').click();
+    const detail = panel(page, 'web');
+    await detail.locator('.dp-head [data-testid="clog-btn"]').click();
+    await wrap(page).focus();
+
+    answer();
+    await expect(detail.locator('.dp-subject')).toHaveText('bump web to 1.26');
+    await expect(detail.getByTestId('clog-panel')).toHaveCount(1);
+    await expect(wrap(page)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('clog-panel')).toHaveCount(0);
+    await expect(detail).toBeVisible();
+  });
+
+  // UBG8 — the focus stays on a control of the log in the Logs tab.
+  test('UBG8: a live re-render keeps the focus in the log', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, 'web', 'logs');
+    await wrap(page).focus();
+
+    skipper.setStackHealth('web', degraded);
+    await expect(panel(page, 'web').locator('[data-testid="stack-verdict"]')).toHaveAttribute('data-state', 'not healthy');
+    await expect(wrap(page)).toBeFocused();
+  });
+
+  // UBG9 — the same when a stacks snapshot rebuilds the rows and the detail.
+  test('UBG9: a list rebuild keeps the focus in the log', async ({ page, skipper }) => {
+    await page.goto(`${skipper.baseURL}/`);
+    await openStackDetail(page, 'web', 'logs');
+    await wrap(page).focus();
+    await markPanel(page, 'web');
+
+    skipper.setStackImage('api', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await expect(page.locator('[data-testid="detail-panel"][data-e2e-mark]')).toHaveCount(0);
+    await expect(panel(page, 'web')).toBeVisible();
+    await expect(wrap(page)).toBeFocused();
   });
 });
 

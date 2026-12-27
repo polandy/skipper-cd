@@ -188,9 +188,9 @@ check-e2e-trace:
 	@node scripts/check-e2e-trace.mjs
 
 ## --- check-ci-reuse (part of the ui-unit job) ------------------------------
-# When a push to main may skip jobs; a wrong "reuse" would leave main unchecked.
+# Which jobs a run may skip; a wrong skip would merge or leave unchecked code.
 check-ci-reuse:
-	@node --test scripts/ci-tree-reuse.test.mjs scripts/ci-reuse-guard.test.mjs scripts/ci-gate-guard.test.mjs scripts/ci-pixels-guard.test.mjs scripts/ci-concurrency.test.mjs
+	@node --test scripts/ci-tree-reuse.test.mjs scripts/ci-reuse-guard.test.mjs scripts/ci-gate-guard.test.mjs scripts/ci-pixels-guard.test.mjs scripts/ci-concurrency.test.mjs scripts/ci-full.test.mjs
 
 ## --- check-test-first (part of the test target, the pr-meta workflow in CI) -
 # Self-test first, then the commits of this branch.

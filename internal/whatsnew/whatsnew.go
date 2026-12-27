@@ -67,7 +67,11 @@ func (v Version) Compare(o Version) int {
 func (v Version) String() string { return fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch) }
 
 // Point is one thing a person can do now.
-type Point struct{ Title, Text, Place string }
+type Point struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	Place string `json:"place"`
+}
 
 // Section is one version: either points per language, or why nothing is visible.
 type Section struct {

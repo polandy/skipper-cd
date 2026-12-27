@@ -933,6 +933,17 @@ test('makeSurfaceRegistry with nothing registered closes nothing', () => {
   assert.doesNotThrow(() => r.closeOthers('anything'));
 });
 
+test('makeSurfaceRegistry says whether any surface is open', () => {
+  const r = h.makeSurfaceRegistry();
+  assert.equal(r.anyOpen(), false);
+  const drawer = fakeSurface('drawer', false);
+  r.add(fakeSurface('idle', false));
+  r.add(drawer);
+  assert.equal(r.anyOpen(), false);
+  drawer.open = true;
+  assert.equal(r.anyOpen(), true);
+});
+
 test('makeReconnector doubles the delay up to the cap', () => {
   const t = fakeTimer();
   const r = h.makeReconnector(() => {}, t.setTimer, t.clearTimer);
@@ -2684,12 +2695,14 @@ test('the retry button shows one progress form, capitalised', () => {
 
 // Notice bar (S10, P7): at most one global notice, priority Update > Theme; the next one shows after a dismiss.
 test('activeNotice picks the highest-priority due notice, or none', () => {
-  assert.deepEqual(h.NOTICE_PRIORITY, ['update', 'theme']);
+  assert.deepEqual(h.NOTICE_PRIORITY, ['update', 'whatsnew', 'theme']);
   assert.equal(h.activeNotice({}), 'none');
   assert.equal(h.activeNotice({ tour: true }), 'none');
   assert.equal(h.activeNotice({ theme: true }), 'theme');
   assert.equal(h.activeNotice({ theme: true, update: true }), 'update');
   assert.equal(h.activeNotice({ update: false, theme: true }), 'theme');
+  assert.equal(h.activeNotice({ whatsnew: true, theme: true }), 'whatsnew');
+  assert.equal(h.activeNotice({ whatsnew: true, update: true }), 'update');
   assert.equal(h.activeNotice({ bogus: true }), 'none');
 });
 

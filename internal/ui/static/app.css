@@ -1253,6 +1253,8 @@
     animation: notice-in var(--dur-slow) ease;
   }
   .notice[hidden] { display: none; }
+  /* Before the app runs: app-prepaint.js decided, so nothing jumps in later. */
+  html[data-whatsnew-due] #whatsnew-notice { display: flex; }
   .notice-ico { width: 15px; height: 15px; flex: none; color: var(--nt-text); }
   .notice-text { flex: 1; min-width: 0; word-break: break-word; }
   .notice > .btn { flex: none; }
@@ -2487,6 +2489,11 @@
   .df-state, .df-note { color: var(--text-secondary); } .df-part > .btn { align-self: flex-start; }
   .confirm .df-body ul { padding-left: var(--sp-6); }
   .confirm .df-body .diff-commit-list { padding: 0; font-family: var(--font-mono); font-size: var(--fs-xs); }
+  .wn-ver { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 600; }
+  .confirm .df-body .wn-list { list-style: none; padding-left: 0; gap: var(--sp-5); }
+  .wn-list strong { display: block; color: var(--text-primary); }
+  .wn-where { display: block; }
+  .confirm .wn-sub, .wn-where { font-size: var(--fs-sm); color: var(--text-muted); }
   .df-svc { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; margin-right: var(--sp-3); }
   .df-lines { font-family: var(--font-mono); font-size: var(--fs-xs); line-height: var(--lh-body); white-space: pre-wrap; background: var(--bg-sunken); border-radius: var(--r-md); }
 

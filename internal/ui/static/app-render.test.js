@@ -4556,3 +4556,76 @@ describe('commitViewHTML', () => {
     assert.doesNotMatch(bad, /data-ask="retry"/);
   });
 });
+
+describe('whatsNewView', () => {
+  const point = (title) => ({ title, text: `About ${title}`, place: 'Stacks > a stack' });
+  const release = (version, ...titles) => ({ version, points: titles.map(point) });
+  const count = (html, re) => (html.match(re) || []).length;
+
+  test('one release: its version is the title, no heading, no line below', () => {
+    const only = release('0.47.0', 'A.', 'B.');
+    const v = r.whatsNewView({ releases: [only], history: [only] }, false);
+    assert.equal(v.title, 'What’s new in v0.47.0');
+    assert.equal(v.sub, '');
+    assert.equal(count(v.html, /<h3/g), 0);
+    assert.equal(count(v.html, /<li>/g), 2);
+    assert.match(
+      v.html,
+      /<li><strong>A\.<\/strong>About A\.<span class="wn-where">Where: Stacks &gt; a stack<\/span><\/li>/,
+    );
+    assert.doesNotMatch(v.html, /data-whatsnew-all/);
+  });
+
+  test('several releases: one heading each, in the order given', () => {
+    const releases = [release('0.100.0', 'A.'), release('0.99.0', 'B.')];
+    const v = r.whatsNewView({ releases, history: releases }, false);
+    assert.equal(v.title, 'What’s new in skipper-cd');
+    assert.equal(v.sub, 'Since your last visit, newest version first');
+    assert.deepEqual(v.html.match(/<h3 class="wn-ver">[^<]*/g), [
+      '<h3 class="wn-ver">v0.100.0',
+      '<h3 class="wn-ver">v0.99.0',
+    ]);
+  });
+
+  test('offers everything when a point or an older version was left out', () => {
+    const cut = release('0.48.0', 'A.', 'B.', 'C.');
+    const full = release('0.48.0', 'A.', 'B.', 'C.', 'D.');
+    for (const history of [[full], [cut, release('0.47.0', 'E.')]]) {
+      const v = r.whatsNewView({ releases: [cut], history }, false);
+      assert.match(v.html, /data-whatsnew-all[^>]*><span class="btn-lbl">Show everything</);
+    }
+  });
+
+  test('the full list shows every point of every version and offers nothing more', () => {
+    const history = [release('0.48.0', 'A.', 'B.', 'C.', 'D.')];
+    const v = r.whatsNewView({ releases: [release('0.48.0', 'A.')], history }, true);
+    assert.equal(v.title, 'What’s new in skipper-cd');
+    assert.equal(v.sub, 'Newest version first');
+    assert.equal(count(v.html, /<li>/g), 4);
+    assert.match(v.html, /<h3 class="wn-ver">v0\.48\.0</);
+    assert.doesNotMatch(v.html, /data-whatsnew-all/);
+  });
+
+  test('without any release the full list says so', () => {
+    const v = r.whatsNewView({ releases: [], history: [] }, true);
+    assert.equal(v.title, 'What’s new in skipper-cd');
+    assert.equal(v.sub, '');
+    assert.match(v.html, /class="empty"/);
+    assert.match(v.html, /This build has no release text\./);
+  });
+
+  test('before the answer it is loading', () => {
+    const v = r.whatsNewView(null, false);
+    assert.equal(v.title, 'What’s new in skipper-cd');
+    assert.equal(v.sub, '');
+    assert.match(v.html, /Loading what’s new…/);
+  });
+
+  test('escapes the text', () => {
+    const v = r.whatsNewView(
+      { releases: [], history: [{ version: '0.47.0', points: [point('a < b')] }] },
+      true,
+    );
+    assert.match(v.html, /<strong>a &lt; b<\/strong>About a &lt; b</);
+  });
+});

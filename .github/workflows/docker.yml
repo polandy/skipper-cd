@@ -5,9 +5,12 @@ on:
     tags:
       - "v*"
     # Branch images are deployable and identifiable; main ships via the release tag.
+    # The fanin refs only carry a CI run.
     branches-ignore:
       - main
       - "release-please--**"
+      - fanin/full
+      - fanin/train
   # Manual re-runs against a tag.
   workflow_dispatch:
 
