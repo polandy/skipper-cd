@@ -255,7 +255,7 @@ func (cf *composeFile) warnUnmatchedOnDemandContainers(stackName string, contain
 
 // imageChanges returns per-service image changes sorted by service; empty Old means new, empty New means removed.
 func imageChanges(current, previous serviceImageByName) []events.ServiceImageChange {
-	names := make(map[string]struct{}, len(current)+len(previous))
+	names := map[string]struct{}{}
 	for name := range current {
 		names[name] = struct{}{}
 	}

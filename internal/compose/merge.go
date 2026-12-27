@@ -25,8 +25,7 @@ func (r *references) collect(document map[string]any) {
 	include, _ := document["include"].([]any)
 	r.include = append(r.include, include...)
 	for _, service := range servicesOf(document) {
-		switch extends := service["extends"].(type) {
-		case map[string]any:
+		if extends, ok := service["extends"].(map[string]any); ok {
 			r.extends = append(r.extends, maps.Clone(extends)) // merging writes into the original
 		}
 	}
@@ -129,7 +128,8 @@ func mergeMaps(earlier, later map[string]any) map[string]any {
 			}
 		case []any:
 			if old, ok := earlier[key].([]any); ok {
-				value = append(old, v...)
+				old = append(old, v...)
+				value = old
 			}
 		}
 		earlier[key] = value
