@@ -72,7 +72,7 @@ func (s *persistedState) runsRecordedVersion(stack string) {
 // upStack ups the whole stack and records which version may run afterwards.
 func (d *Deployer) upStack(ctx context.Context, run stackRun, state *persistedState, flags ...string) error {
 	state.upStarting(run.stack.Name, run.commit)
-	if err := d.runDockerCompose(ctx, run, run.upArgs(flags...)...); err != nil {
+	if err := d.runWholeUp(ctx, run, run.upArgs(flags...)); err != nil {
 		return err
 	}
 	state.upSucceeded(run.stack.Name, run.commit)

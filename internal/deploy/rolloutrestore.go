@@ -15,7 +15,7 @@ import (
 // containerSnapshot maps each service of a stack to its container IDs and whether each runs; nil when docker could not be read.
 type containerSnapshot map[string]map[string]bool
 
-// snapshotContainers lists all containers of the stack, services the compose file no longer declares included.
+// snapshotContainers lists all containers of the stack, services the compose file no longer declares included, one-off containers left out.
 func (d *Deployer) snapshotContainers(ctx context.Context, run stackRun) containerSnapshot {
 	lines, err := composeJSONRead[containerLine](ctx, d, run, "ps", "--format", "json", "--all")
 	if err != nil {
@@ -24,6 +24,9 @@ func (d *Deployer) snapshotContainers(ctx context.Context, run stackRun) contain
 	}
 	snapshot := containerSnapshot{}
 	for _, l := range lines {
+		if l.isOneOff() {
+			continue
+		}
 		if snapshot[l.Service] == nil {
 			snapshot[l.Service] = map[string]bool{}
 		}
@@ -42,6 +45,25 @@ func (d *Deployer) snapshotAfterFailure(ctx context.Context, run stackRun) conta
 // sameContainers reports whether the service has the same containers in both, running or not.
 func (s containerSnapshot) sameContainers(other containerSnapshot, service string) bool {
 	return maps.EqualFunc(s[service], other[service], func(bool, bool) bool { return true })
+}
+
+// withoutCleared leaves out the stopped containers of the rolled services that are gone in after: a rollout removes them before its canary.
+func (s containerSnapshot) withoutCleared(after containerSnapshot, rolled []string) containerSnapshot {
+	if s == nil || after == nil {
+		return s
+	}
+	out := maps.Clone(s)
+	for _, service := range rolled {
+		kept := maps.Clone(s[service])
+		maps.DeleteFunc(kept, func(id string, running bool) bool {
+			_, still := after[service][id]
+			return !running && !still
+		})
+		if out[service] = kept; len(kept) == 0 {
+			delete(out, service)
+		}
+	}
+	return out
 }
 
 // unchangedSince reports whether every service still has the containers of before; false when either is unknown.
