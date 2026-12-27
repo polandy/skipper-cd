@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -46,7 +47,7 @@ type uiLayer struct {
 	peerRegistry   *peers.Registry
 }
 
-// buildUILayer constructs the UI-only subsystems, resuming event IDs after the highest persisted one.
+// buildUILayer constructs the UI-only subsystems, starting event IDs above any ID an open tab can have seen (ADR-0039).
 func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 	if !*cfg.UIEnabled {
 		return uiLayer{}
@@ -56,7 +57,7 @@ func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 		broadcaster: events.NewBroadcaster(),
 		stateB:      events.NewStateBroadcaster(),
 	}
-	l.startEventID = l.history.MaxEventID()
+	l.startEventID = max(l.history.MaxEventID(), time.Now().UnixMilli())
 	// Installing the plan sink is what enables the upfront planning pass.
 	stateB := l.stateB
 	l.runPlanSink = func(p deploy.RunPlan) {
@@ -194,22 +195,17 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 	}
 
 	imageSource := notify.DockerImageSource(command.NewShellRunner(timeout))
+	include := updateCheckInclude(cfg, views)
 	var checker *updatecheck.Checker
 	checker = updatecheck.New(updatecheck.Config{
 		Interval:  interval,
 		Registry:  registry.New(nil, registry.DockerConfigCredentials(registry.DockerConfigPath())),
 		Outputter: command.NewShellRunner(timeout),
 		Running:   func() map[string]map[string]string { return ref.get().CurrentRunningImages() },
-		Include: func(name string) bool {
+		Pending:   views.discoveryPending,
+		Include: func(name string) (bool, error) {
 			notes.noteBlind()
-			stacks := views.effective()
-			for _, s := range stacks {
-				if s.Name == name {
-					return cfg.EffectiveUpdateCheck(stacks, name)
-				}
-			}
-			// Not in the effective set: removed or parked — nothing to report on.
-			return false
+			return include(name)
 		},
 		Candidates: func(stack, service string, tags []string) []string {
 			return cfg.UpdateCandidates(views.effective(), stack, service, tags)
@@ -238,6 +234,24 @@ func buildUpdateCheck(ctx context.Context, cfg *config.Config, stateDir string, 
 		"notify", notifyFn != nil,
 	)
 	return checker, nil
+}
+
+// errStackConfig fails the update check of a stack that is in the repo but could not be read.
+var errStackConfig = errors.New("the stack has a configuration error")
+
+// updateCheckInclude decides per stack whether the update check covers it; a config error fails the check, so its records stay.
+func updateCheckInclude(cfg *config.Config, views stackViews) func(name string) (bool, error) {
+	return func(name string) (bool, error) {
+		stacks := views.effective()
+		if slices.ContainsFunc(stacks, func(s config.Stack) bool { return s.Name == name }) {
+			return cfg.EffectiveUpdateCheck(stacks, name), nil
+		}
+		// Not deployable: removed, parked or opted out has nothing to report on.
+		if !views.misconfigured(name) || !cfg.EffectiveUpdateCheck(cfg.Stacks, name) {
+			return false, nil
+		}
+		return false, errStackConfig
+	}
 }
 
 // selfHealSink heals on runCtx, while the poll's own ctx stops further heals (ADR-0029).

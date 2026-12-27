@@ -3,13 +3,25 @@ package main
 import (
 	"context"
 	"time"
+
+	"github.com/polandy/skipper-cd/internal/notify"
 )
 
 // runDrainTimeout is how long shutdown lets an in-flight deploy run on before cancelling it.
 const runDrainTimeout = 10 * time.Minute
 
-// drainRuns waits for the deploy run to go idle; once grace fires it cancels the run and waits for it to stop.
-func drainRuns(idle func(), cancel func(), grace <-chan time.Time) {
+// startNotifier runs the notifier in loops until stop, not until the signal: a run in the drain still reports (ADR-0020).
+func startNotifier(loops *bgLoops, n *notify.Notifier) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	if n.Enabled() {
+		loops.Go("notifier", func() { n.Run(ctx) })
+	}
+	return cancel
+}
+
+// drainRuns waits for the deploy run to go idle, then stops the notifier; once grace fires it cancels the run and waits for it to stop.
+func drainRuns(idle func(), cancel func(), grace <-chan time.Time, stopNotifier func()) {
+	defer stopNotifier()
 	done := make(chan struct{})
 	go func() {
 		idle()
