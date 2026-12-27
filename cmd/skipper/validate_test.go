@@ -237,3 +237,27 @@ webhook_secret: test-secret
 		t.Errorf("output should surface the config warning, got:\n%s", out.String())
 	}
 }
+
+// Validation checks what is about to be deployed, unlike discovery.
+func TestValidateConfigFile_UnmergeableComposeIsInvalid(t *testing.T) {
+	dir := t.TempDir()
+	repoDir := filepath.Join(dir, "repo")
+	writeStack(t, repoDir, "gitea", validCompose+"---\nservices:\n  app: {!foo restart: always}\n")
+
+	path := writeConfig(t, dir, `
+repo_url: ssh://git@example.com/user/deploy.git
+repo_dir: `+repoDir+`
+stacks_base_dir: modules
+webhook_secret: test-secret
+`)
+
+	var out strings.Builder
+	if code := validateConfigFile(path, &out); code != validateInvalid {
+		t.Fatalf("expected exit code %d, got %d — output:\n%s", validateInvalid, code, out.String())
+	}
+	for _, want := range []string{`stack invalid: stack "gitea"`, "docker-compose.yml: ", "line "} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output should mention %q, got:\n%s", want, out.String())
+		}
+	}
+}

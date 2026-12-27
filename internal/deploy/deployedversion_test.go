@@ -1,0 +1,189 @@
+package deploy
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/polandy/skipper-cd/internal/compose"
+	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/events"
+)
+
+// Later documents an older skipper deployed, ignoring them, and that are refused today; each follows a first document with a service app.
+var refusedLaterDocuments = map[string]string{
+	"a tagged value":     "---\nservices:\n  app:\n    restart: !foo always\n",
+	"a change of kind":   "---\nservices:\n  app:\n    sysctls: {a: 1}\n---\nservices:\n  app:\n    sysctls: [b=1]\n",
+	"reset in overrides": "---\nservices:\n  app: !override {image: a, build: !reset .}\n",
+}
+
+// refusedFor is a refused later document for service.
+func refusedFor(service string) string {
+	return "---\nservices:\n  " + service + ":\n    restart: !foo always\n"
+}
+
+func TestDeployStack_RollbackToARefusedFileNamesTheProfiledServices(t *testing.T) {
+	for shape, inPlace := range map[string]bool{"rolling": false, "in place": true} {
+		t.Run(shape, func(t *testing.T) {
+			env := newImageEnv(t, webAndProfiledJob+refusedFor("web"), toVersion2(webAndProfiledJob), inPlace, map[string][]containerLine{"web:2": {cl("", "", "healthy")}, "web:1": {cl("", "", "healthy")}})
+			env.docker.containers["job"] = []imageContainer{{cl("job-new", "job", "healthy"), "job:2"}}
+			env.run.stack.Hooks.PostDeploy = []string{"false"}
+			env.runner.(*recordingRunner).failFn = func(_ string, args []string) error {
+				if args[0] == "-c" {
+					return errors.New("hook failed")
+				}
+				return env.docker.apply(args)
+			}
+
+			env.assertHeldAs(t, env.deploy(), events.StatusRolledBack)
+
+			if got := env.docker.ids("job"); got != "job:1#1" {
+				t.Errorf("job runs %q, want the restored version", got)
+			}
+		})
+	}
+}
+
+func TestDeployStack_RollbackToARefusedFileReplacesAProfiledRolledService(t *testing.T) {
+	for shape, inPlace := range map[string]bool{"rolling": false, "in place": true} {
+		t.Run(shape, func(t *testing.T) {
+			env := newImageEnv(t, profiledWeb+refusedFor("web"), toVersion2(profiledWeb), inPlace, map[string][]containerLine{"web:2": {cl("", "", "healthy")}, "web:1": {cl("", "", "healthy")}})
+			env.run.stack.Hooks.PostDeploy = []string{"false"}
+			env.runner.(*recordingRunner).failFn = func(_ string, args []string) error {
+				if args[0] == "-c" {
+					return errors.New("hook failed")
+				}
+				return env.docker.apply(args)
+			}
+
+			env.assertHeldAs(t, env.deploy(), events.StatusRolledBack)
+
+			if got := env.docker.ids("web"); got != "web:1#1" {
+				t.Errorf("web runs %q, want the restored version", got)
+			}
+		})
+	}
+}
+
+func TestDeployStack_SubnetChangeFromARefusedFileRecreatesContainers(t *testing.T) {
+	for name, later := range refusedLaterDocuments {
+		for flow, fails := range map[string]bool{"deploy": false, "rollback": true} {
+			t.Run(name+" on "+flow, func(t *testing.T) {
+				env := newNetworkEnv(t,
+					composeOnly(composeWithNetworks("nginx:1", subnet("10.1.0.0/24"))+later),
+					composeOnly(composeWithNetworks("nginx:1", subnet("10.2.0.0/24"))))
+				env.runner.failFn = func(_ string, args []string) error {
+					if fails && isDeployUp(args) {
+						return errors.New("new version failed to start")
+					}
+					return nil
+				}
+
+				if err := env.deploy(t); errors.Is(err, ErrRolledBack) != fails {
+					t.Fatalf("err = %v, want rolled back: %v", err, fails)
+				}
+
+				ups := env.ups()
+				if len(ups) == 0 {
+					t.Fatal("nothing was upped")
+				}
+				for _, up := range ups {
+					if !slices.Contains(up, "--force-recreate") {
+						t.Errorf("up = %v, want --force-recreate", up)
+					}
+				}
+			})
+		}
+	}
+}
+
+// recordAsOlder records the compose file alone, as the skipper that ignored its later documents did.
+func (env *networkEnv) recordAsOlder(t *testing.T) {
+	t.Helper()
+	hashes, err := computePerFileHashes(context.Background(), env.dir, nil, nil, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.state.recordStack("web", hashes)
+}
+
+func TestHealStack_UpsAnUnchangedStackWithARefusedFile(t *testing.T) {
+	for name, later := range refusedLaterDocuments {
+		t.Run(name, func(t *testing.T) {
+			recorded := composeOnly(composeWithImage("nginx:1") + later)
+			env := newNetworkEnv(t, recorded, recorded)
+			env.recordAsOlder(t)
+			stateDir := t.TempDir()
+			if err := saveDeployState(stateDir, env.state); err != nil {
+				t.Fatal(err)
+			}
+			d := New(Config{Runner: env.runner, Outputter: env.runner, CommitReader: env.reader, RepoDir: env.baseDir, StateDir: stateDir})
+			cfg := &config.Config{StacksBaseDir: env.baseDir, Stacks: []config.Stack{env.stack}}
+
+			ran, err := d.HealStack(context.Background(), cfg, "web", nil)
+
+			if err != nil || !ran || len(env.ups()) != 1 {
+				t.Errorf("ran=%v err=%v ups=%v, want one corrective up", ran, err, env.ups())
+			}
+		})
+	}
+}
+
+func TestDeployStack_SkipsAnUnchangedStackWithARefusedFile(t *testing.T) {
+	for name, later := range refusedLaterDocuments {
+		t.Run(name, func(t *testing.T) {
+			recorded := composeOnly(composeWithImage("nginx:1") + later)
+			env := newNetworkEnv(t, recorded, recorded)
+			env.recordAsOlder(t)
+
+			if err := env.deploy(t); err != nil {
+				t.Fatal(err)
+			}
+
+			if len(env.events) != 1 || env.events[0].Status != events.StatusSkipped || len(env.ups()) != 0 {
+				t.Errorf("events = %+v ups = %v, want one skipped event and no up", env.events, env.ups())
+			}
+		})
+	}
+}
+
+// The older skipper tracked what the first documents name, also where an included file is the refused one.
+func TestDeployStack_SkipsAnUnchangedStackWithARefusedIncludedFile(t *testing.T) {
+	recorded := map[string]string{
+		"docker-compose.yml": "include: [db.yml, ok.yml]\n" + composeWithImage("nginx:1"),
+		"db.yml":             "services:\n  db: {image: db:1}\n" + refusedFor("db"),
+		"ok.yml":             "services: {}\n---\ninclude: [later.yml]\n",
+		"later.yml":          "services: {}\n",
+	}
+	env := newNetworkEnv(t, recorded, recorded)
+	hashes, err := computePerFileHashes(context.Background(), env.dir, nil, nil, "", []string{filepath.Join(env.dir, "db.yml"), filepath.Join(env.dir, "ok.yml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.state.recordStack("web", hashes)
+
+	if err := env.deploy(t); err != nil || len(env.ups()) != 0 {
+		t.Errorf("err = %v ups = %v, want the stack skipped", err, env.ups())
+	}
+}
+
+func TestDeployStack_RefusesARefusedFileAsANewVersion(t *testing.T) {
+	for name, later := range refusedLaterDocuments {
+		t.Run(name, func(t *testing.T) {
+			env := newNetworkEnv(t,
+				composeOnly(composeWithImage("nginx:1")+later),
+				composeOnly(composeWithImage("nginx:2")+later))
+
+			err := env.deploy(t)
+
+			if !errors.Is(err, compose.ErrLaterDocument) || len(env.ups()) != 0 {
+				t.Errorf("err = %v ups = %v, want ErrLaterDocument and no up", err, env.ups())
+			}
+			if len(env.events) != 1 || env.events[0].Status != events.StatusFailed {
+				t.Errorf("events = %+v, want one failed event", env.events)
+			}
+		})
+	}
+}

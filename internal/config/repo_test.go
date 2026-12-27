@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/polandy/skipper-cd/internal/compose"
 )
 
 // writeRepo lays out a fake clone from repo-relative paths to contents and returns its root.
@@ -691,22 +689,18 @@ func TestLoadRepoStacks_InvalidHookReported(t *testing.T) {
 	}
 }
 
-func TestLoadRepoStacks_UnmergeableComposeNamesFileAndLine(t *testing.T) {
+// Discovery reads what already runs; the deploy refuses the file as a new version.
+func TestLoadRepoStacks_KeepsAStackWithAnUnmergeableCompose(t *testing.T) {
 	repoDir := writeRepo(t, map[string]string{
 		"stacks/web/docker-compose.yml": minimalCompose + "---\nservices:\n  web: {!foo restart: always}\n",
 	})
 
-	_, stackErrs, err := LoadRepoStacks(filepath.Join(repoDir, "stacks"), nil, "")
+	repo, stackErrs, err := LoadRepoStacks(filepath.Join(repoDir, "stacks"), nil, "")
 	if err != nil {
 		t.Fatalf("file-level error unexpected: %v", err)
 	}
 
-	if len(stackErrs) != 1 || !errors.Is(stackErrs[0].Err, compose.ErrLaterDocument) {
-		t.Fatalf("expected one unmergeable compose error, got %v", stackErrs)
-	}
-	for _, want := range []string{filepath.Join("web", compose.FileName) + ": ", "line "} {
-		if !strings.Contains(stackErrs[0].Err.Error(), want) {
-			t.Errorf("error %q does not name %q", stackErrs[0].Err, want)
-		}
+	if len(stackErrs) != 0 || len(repo.Stacks) != 1 {
+		t.Errorf("stacks = %v errors = %v, want web kept", stackNames(repo.Stacks), stackErrs)
 	}
 }
