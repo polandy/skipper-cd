@@ -36,6 +36,5 @@ release, so a Dockerfile PR was effectively untested.
   does not trigger push workflows (CI, release-please). The release PR picks
   the commits up on the next regular push. A PAT could lift this if it ever
   matters.
-- The release PR from release-please (ADR-0011) runs no CI, so its required
-  checks never report; merging it relies on the admin bypass that
-  non-enforced branch protection grants.
+- The release PR from release-please runs CI and needs its required checks
+  like any other pull request (ADR-0011).

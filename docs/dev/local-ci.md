@@ -126,6 +126,7 @@ Always full, whatever the value: a push to `main` (apart from the [reuse](#what-
 
 - **Merge turn.** The merge queue pushes the pull request's head to `fanin/full`, so the green `full set` lands on that very commit. `fanin/train` takes a commit that holds several pull requests. `docker.yml` builds no image for the two refs.
 - **The head must contain `main`.** A push to `fanin/full` tests the head itself, not its merge into `main` as a pull request run does. The merge queue has to bring `main` into the head first; nothing here checks that. A head behind `main` is not reused, so `main` then runs in full after the merge.
+- **A label or a reopen after the merge turn** starts a new light run on the same commit, whose red `full set` replaces the green one. It only blocks the merge; re-run the `fanin/full` run of that commit (`gh run rerun <run id>`), because pushing the same commit again starts nothing.
 - **Release pull request**: the branch `release-please--branches--main` of this repository, opened by `polandy-release[bot]`. Every merge to `main` rewrites it, so its first attempt is light. The log of `full set` names the command for the rest, `gh run rerun <run id>`. Re-running only the failed job stays red, because the costly jobs are still skipped. A new event, such as a label, starts a new light run.
 - **A call** is recognised by `github.workflow_ref`, which names the calling workflow; its event and ref are the caller's.
 - **If the decision job (`reuse`) fails**, everything runs.
@@ -149,13 +150,13 @@ The pull request head, if all of this holds:
 - exactly one merged pull request into `main` has the pushed commit as its merge commit;
 - that commit and the pull request head have the same git tree;
 - the pull request head contains the pushed commit's first parent, the previous `main`. A `pull_request` run tests the merge of the head into its base, not the head itself, and only then are the two the same;
-- the head has a green `full set`, and no job failed:
+- the head has a green `full set`, from one of these runs:
   - without a push of the head to `fanin/full`, the newest `pull_request` run of `ci.yml` on it is successful with every job; only `baselines` may be skipped;
-  - with one, the newest such run is successful with every job, none skipped, and every quick job of the newest `pull_request` run is successful.
+  - with one, the newest such run is successful with every job, none skipped, and every quick job of the newest `pull_request` run is successful. The red `full set` of that light `pull_request` run does not count.
 
 Otherwise the commit pushed to `fanin/train`: the newest push run there whose commit has the same tree is successful with every job, `full set` included, none skipped.
 
-Anything unproven (a direct push, a pending or red run, an API error) is a full run. Only a push to `main` reuses a result; a release tag always runs everything. The ref check for this is shell in the `reuse` job of `ci.yml`; `scripts/ci-reuse-guard.test.mjs` (also `make check-ci-reuse`) runs that step and fails if a tag ref yields `reuse=true`.
+Anything unproven (a direct push whose tree has no such `fanin/train` run, a pending or red run, an API error) is a full run. Only a push to `main` reuses a result; a release tag always runs everything. The ref check for this is shell in the `reuse` job of `ci.yml`; `scripts/ci-reuse-guard.test.mjs` (also `make check-ci-reuse`) runs that step and fails if a tag ref yields `reuse=true`.
 
 One limit: a pull request retargeted to `main` after its run is not detected. That run tested the merge into the old base; if the old base held content that the head lacks, the reused result covers a tree that was never run. Push to the branch after a retarget to get a new run.
 
