@@ -187,3 +187,67 @@ func TestDeployStack_RefusesARefusedFileAsANewVersion(t *testing.T) {
 		})
 	}
 }
+
+// A network only a later document writes, beside later documents that are refused.
+const (
+	laterNetwork  = "---\nnetworks:\n  default:\n    driver_opts: {mtu: \"1400\"}\n"
+	refusedSysctl = "---\nservices:\n  web:\n    sysctls: {a: 1}\n---\nservices:\n  web:\n    sysctls: [b=1]\n"
+	acceptedLater = "---\nservices:\n  web:\n    sysctls: {a: 1}\n"
+)
+
+func TestDeployStack_RefusedDeployedFileKeepsTheRolloutDespiteALaterNetwork(t *testing.T) {
+	const included = "include: [net.yml]\n"
+	tests := map[string]struct{ before, after map[string]string }{
+		"compose file": {
+			composeOnly(rolloutCompose + refusedSysctl + laterNetwork),
+			composeOnly(rolloutCompose + acceptedLater + laterNetwork),
+		},
+		"included file": {
+			map[string]string{"docker-compose.yml": included + rolloutCompose, "net.yml": "services: {}\n" + refusedSysctl + laterNetwork},
+			map[string]string{"docker-compose.yml": included + rolloutCompose, "net.yml": "services: {}\n" + acceptedLater + laterNetwork},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := newNetworkEnv(t, tt.before, tt.after)
+			env.stack.Rollout = &config.Rollout{Services: []string{"web"}}
+			env.runner.outputFn = func(_ int, args []string) ([]byte, error) {
+				if slices.Contains(args, "ps") {
+					return psArray(cl("w1", "web", "healthy")), nil
+				}
+				return nil, nil
+			}
+
+			_ = env.deploy(t) // the fake never starts a canary; the ups are what counts
+
+			ups := env.ups()
+			if !slices.ContainsFunc(ups, func(args []string) bool { return slices.Contains(args, "--scale") }) {
+				t.Errorf("up calls = %v, want a rollout", ups)
+			}
+			if slices.ContainsFunc(ups, func(args []string) bool { return slices.Contains(args, "--force-recreate") }) {
+				t.Errorf("up calls = %v, want no --force-recreate", ups)
+			}
+		})
+	}
+}
+
+func TestDeployStack_RollbackToARefusedFileIgnoresALaterNetwork(t *testing.T) {
+	env := newNetworkEnv(t,
+		composeOnly(composeWithImage("nginx:1")+refusedFor("app")+laterNetwork),
+		composeOnly(composeWithImage("nginx:2")+laterNetwork))
+	env.runner.failFn = func(_ string, args []string) error {
+		if isDeployUp(args) {
+			return errors.New("new version failed to start")
+		}
+		return nil
+	}
+
+	if err := env.deploy(t); !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("err = %v, want ErrRolledBack", err)
+	}
+
+	ups := env.ups()
+	if len(ups) != 2 || slices.Contains(ups[0], "--force-recreate") || slices.Contains(ups[1], "--force-recreate") {
+		t.Errorf("up calls = %v, want a plain deploy and rollback", ups)
+	}
+}
