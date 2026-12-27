@@ -707,3 +707,25 @@ func writeStack(t *testing.T, base, name string) {
 	}
 	writeFile(t, filepath.Join(dir, "docker-compose.yml"), composeWithImage("nginx:1"))
 }
+
+func TestReadBaseline_LeavesOutOneOffContainers(t *testing.T) {
+	ps := strings.TrimSuffix(baselinePS, "]") + "," + oneOff("running", 0) + `,{"ID":"id-migrate","Name":"s-migrate-run-1","Service":"migrate","State":"running","Image":"migrate:1","Labels":{"com.docker.compose.oneoff":"True"}}]`
+	r := &recordingRunner{outputFn: func(_ int, args []string) ([]byte, error) {
+		if args[0] == "inspect" {
+			return []byte(baselineInspect), nil
+		}
+		return []byte(ps), nil
+	}}
+	d := New(Config{Runner: r, Outputter: r, StateDir: t.TempDir()})
+
+	got := d.readBaseline(context.Background(), newStackRun(config.Stack{Name: "web"}, t.TempDir(), nil))
+
+	if !reflect.DeepEqual(got, wantBaseline) {
+		t.Errorf("readBaseline() = %+v, want %+v", got, wantBaseline)
+	}
+	var argv [][]string
+	for _, c := range r.outputCalls {
+		argv = append(argv, c.args)
+	}
+	assertBaselineReads(t, argv)
+}

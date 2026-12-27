@@ -64,7 +64,7 @@ func (d *Deployer) runningImages(ctx context.Context, run stackRun) serviceImage
 
 	images := make(serviceImageByName, len(psLines))
 	for _, l := range psLines {
-		if l.Service == "" {
+		if l.Service == "" || l.isOneOff() {
 			continue
 		}
 		// Several containers per service (a canary) run the same image, so last-one-wins is stable.
