@@ -1,5 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkPR } from './check-pr.mjs';
 
 const plain = 'Fixes the thing so it stops failing in the deploy path, with a test.';
@@ -228,4 +233,204 @@ test('whats-new: other types and bots need no line', () => {
   assert.deepEqual(run({ files }), []);
   assert.deepEqual(run({ title: 'docs: x', files }), []);
   assert.deepEqual(run({ title: 'feat: x', files, author: 'app/dependabot' }), []);
+});
+
+const SPEC = 'docs/dev/demo-spec.md';
+const before = '# Demo\n\n## Holds\n\nHeld for good.\n\n## Retries\n\nOnce.\n';
+const after = before.replace('Once.', 'Twice.');
+const docs = (file = SPEC, old = before, now = after) => (path) =>
+  path === file ? { before: old, after: now } : assert.fail(`read of ${path}`);
+const decisions = (items, over = {}) =>
+  run({
+    title: 'docs: x',
+    body: `${plain}\n\n## Decisions (self)\n\n${items}\n`,
+    files: [SPEC],
+    headRef: 'feat/1-demo',
+    readDoc: docs(),
+    ...over,
+  });
+
+test('decisions: an item linking a section the PR changes passes, in every way of linking', () => {
+  for (const item of [
+    `- Retry twice: [Retries](${SPEC}#retries)`,
+    `- Retry twice: [Retries](https://github.com/o/r/blob/feat/1-demo/${SPEC}#retries)`,
+    `- Retry twice: [Retries](https://github.com/o/r/blob/4415dcbc/${SPEC}#retries)`,
+    `* Retry twice: ${SPEC}#retries`,
+    `1. Retry twice: \`${SPEC}\` (Retries)`,
+    `- Retry twice:\n  [Retries](${SPEC}#retries)`,
+    `- Both: [Holds](${SPEC}#holds), [Retries](${SPEC}#retries)`,
+    `- Retry twice\n  - why: [Retries](${SPEC}#retries)`,
+  ]) {
+    assert.deepEqual(decisions(item), [], item);
+  }
+});
+
+test('decisions: no spec impact with a reason passes, without one it fails', () => {
+  assert.deepEqual(decisions('- A helper name. No spec impact: internal only'), []);
+  assert.deepEqual(decisions('- A helper name; **no spec impact:** internal only'), []);
+  for (const item of ['- A name. No spec impact', '- A name. no spec impact:  ', '- A name. `no spec impact: <reason>`']) {
+    assert.match(decisions(item).join(), /^decisions: "A name/, item);
+  }
+});
+
+test('decisions: an item naming no document, or one the PR does not change, fails', () => {
+  assert.match(decisions('- Retry twice').join(), /^decisions: "Retry twice" names no document/);
+  const other = decisions('- Retry twice: [state](docs/user/state.md#holds)');
+  assert.equal(other.length, 1);
+  assert.match(other[0], /docs\/user\/state\.md is not changed by this PR/);
+  assert.match(other[0], /no spec impact: <reason>/);
+  assert.equal(decisions('- Retry twice: [Retries](docs/dev/demo-spec.md#retries)', { files: [] }).length, 1);
+});
+
+test('decisions: a link to an unchanged section of a changed document fails', () => {
+  const p = decisions(`- Hold for good: [Holds](${SPEC}#holds)`);
+  assert.equal(p.length, 1);
+  assert.match(p[0], /section #holds of docs\/dev\/demo-spec\.md is unchanged/);
+});
+
+test('decisions: an anchor without a heading fails', () => {
+  assert.match(decisions(`- Retry: [x](${SPEC}#nowhere)`).join(), /has no heading #nowhere/);
+});
+
+test('decisions: every breaching item is reported', () => {
+  assert.equal(decisions(`- One\n- Two: [Retries](${SPEC}#retries)\n- Three`).length, 2);
+});
+
+test('decisions: a new document, a new section and a parent of a changed subsection count as changed', () => {
+  assert.deepEqual(decisions(`- A: [x](${SPEC}#retries)`, { readDoc: docs(SPEC, null) }), []);
+  assert.deepEqual(decisions(`- A: [x](${SPEC}#new)`, { readDoc: docs(SPEC, before, `${before}\n## New\n\nText.\n`) }), []);
+  assert.deepEqual(decisions(`- A: [x](${SPEC}#demo)`), []);
+});
+
+test('decisions: a heading inside a code block is no section; repeated headings are numbered', () => {
+  const old = '## A\n\n```\n## B\n```\nold\n\n## A\n\nsame\n';
+  const now = old.replace('old', 'new');
+  const readDoc = docs(SPEC, old, now);
+  assert.match(decisions(`- x: ${SPEC}#b`, { readDoc }).join(), /no heading #b/);
+  assert.deepEqual(decisions(`- x: ${SPEC}#a`, { readDoc }), []);
+  assert.match(decisions(`- x: ${SPEC}#a-1`, { readDoc }).join(), /unchanged/);
+});
+
+test('decisions: docs/user anchors are MkDocs slugs', () => {
+  const file = 'docs/user/demo.md';
+  const readDoc = docs(file, '## A — b\n\nold\n', '## A — b\n\nnew\n');
+  assert.deepEqual(decisions(`- x: ${file}#a-b`, { files: [file], readDoc }), []);
+});
+
+test('decisions: a deleted document fails for its sections', () => {
+  assert.match(decisions(`- x: ${SPEC}#holds`, { readDoc: docs(SPEC, before, null) }).join(), /no heading #holds/);
+});
+
+test('decisions: CRLF bodies and any heading level are read; the section ends at the next heading', () => {
+  const body = `${plain}\r\n\r\n### Decisions (self)\r\n\r\n- Bad\r\n\r\n### Size\r\n\r\n- 12 lines\r\n`;
+  const p = run({ title: 'docs: x', body });
+  assert.equal(p.length, 1);
+  assert.match(p[0], /"Bad"/);
+});
+
+test('decisions: no section, "None." and a quoted or commented section pass', () => {
+  for (const b of [
+    plain,
+    `${plain}\n\n## Decisions (self)\n\nNone.`,
+    `${plain}\n\n## Decisions (self)\n\n- none\n\n## Size\n\n- x`,
+    `${plain}\n\n\`\`\`\n## Decisions (self)\n- x\n\`\`\``,
+    `${plain}\n\n<!--\n## Decisions (self)\n- x\n-->`,
+  ]) {
+    assert.deepEqual(run({ title: 'docs: x', body: b }), [], b);
+  }
+});
+
+test('decisions: an empty section or prose instead of list items fails', () => {
+  for (const text of ['', 'We retry twice now.', '| decision | spec |\n|---|---|\n| retry | x |']) {
+    assert.match(decisions(text).join(), /^decisions: .*one list item per decision/, text);
+  }
+});
+
+test('decisions: an id anchor is compared by its line', () => {
+  const old = '## A\n\n- <a id="x"></a>Old text.\n- <a id="y"></a>Same.\n';
+  const readDoc = docs(SPEC, old, old.replace('Old', 'New'));
+  assert.deepEqual(decisions(`- x: ${SPEC}#x`, { readDoc }), []);
+  assert.match(decisions(`- y: ${SPEC}#y`, { readDoc }).join(), /unchanged/);
+});
+
+test('decisions: a path as link label does not stand in for the link target', () => {
+  assert.match(decisions(`- x: [${SPEC}](${SPEC}#holds)`).join(), /unchanged/);
+});
+
+test('decisions: prose after the list lends its link to no item', () => {
+  assert.equal(decisions(`- Retry twice\n\nSee [Retries](${SPEC}#retries).`).length, 1);
+});
+
+test('decisions: a line anchor shows no decision, so it fails like any unknown anchor', () => {
+  for (const anchor of ['L5', 'L3-L5']) {
+    assert.match(decisions(`- x: [x](${SPEC}#${anchor})`).join(), new RegExp(`has no heading #${anchor}`), anchor);
+  }
+});
+
+test('decisions: Markdown around a link is not part of its anchor', () => {
+  for (const ref of [`**${SPEC}#retries**`, `_${SPEC}#retries_`, `"${SPEC}#retries"`, `'${SPEC}#retries'.`]) {
+    assert.deepEqual(decisions(`- x: ${ref}`), [], ref);
+  }
+});
+
+test('decisions: a query before the anchor keeps the section comparison', () => {
+  assert.deepEqual(decisions(`- x: [x](${SPEC}?plain=1#retries)`), []);
+  assert.match(decisions(`- x: [x](${SPEC}?plain=1#holds)`).join(), /section #holds .* is unchanged/);
+});
+
+test('decisions: the unedited placeholder is no reason', () => {
+  for (const item of ['- A. No spec impact: <reason>', '- A. **No spec impact:** <reason>']) {
+    assert.equal(decisions(item).length, 1, item);
+  }
+  assert.deepEqual(decisions('- A. No spec impact: <details> stays closed'), []);
+});
+
+// The script itself, against a fake `gh` answering from a table of API paths.
+function runScript(body, contents, listed = SPEC) {
+  const dir = mkdtempSync(join(tmpdir(), 'check-pr-'));
+  const pr = { number: 7, title: 'docs: x', body, author: { login: 'andy' }, headRefName: 'feat/1-demo', headRefOid: 'head', baseRefOid: 'base' };
+  const fake = `#!${process.execPath}
+const args = process.argv.slice(2);
+const path = args.find((a) => a.startsWith('repos/'));
+const contents = ${JSON.stringify(contents)};
+if (args[0] === 'pr') process.stdout.write(${JSON.stringify(JSON.stringify(pr))});
+else if (path.includes('/pulls/7/files')) console.log(${JSON.stringify(listed)});
+else if (path.endsWith('/compare/base...head')) console.log('fork');
+else {
+  const answer = contents[path.split('/contents/')[1]];
+  if (answer === undefined) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
+  if (answer === null) { console.error('gh: Server Error (HTTP 500)'); process.exit(1); }
+  process.stdout.write(answer);
+}
+`;
+  writeFileSync(join(dir, 'gh'), fake, { mode: 0o755 });
+  const script = fileURLToPath(new URL('./check-pr.mjs', import.meta.url));
+  return spawnSync(process.execPath, [script], { encoding: 'utf8', env: { PATH: dir } });
+}
+const item = `${plain}\n\n## Decisions (self)\n\n- Retry twice: [Retries](${SPEC}#retries)`;
+
+test('script: a section changed since the merge base passes, an unchanged one exits 1', () => {
+  const changed = runScript(item, { [`${SPEC}?ref=fork`]: before, [`${SPEC}?ref=head`]: after });
+  assert.equal(changed.status, 0, changed.stderr);
+  const same = runScript(item, { [`${SPEC}?ref=fork`]: before, [`${SPEC}?ref=head`]: before });
+  assert.equal(same.status, 1);
+  assert.match(same.stderr, /section #retries of docs\/dev\/demo-spec\.md is unchanged/);
+});
+
+test('script: a document missing at the merge base is new; another API error fails the check', () => {
+  const added = runScript(item, { [`${SPEC}?ref=head`]: after });
+  assert.equal(added.status, 0, added.stderr);
+  const broken = runScript(item, { [`${SPEC}?ref=fork`]: null, [`${SPEC}?ref=head`]: after });
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /HTTP 500/);
+});
+
+test('script: a renamed document is compared with its old path at the merge base', () => {
+  const listed = `${SPEC}\tdocs/dev/old-spec.md`;
+  const contents = { 'docs/dev/old-spec.md?ref=fork': before, [`${SPEC}?ref=head`]: before };
+  const moved = runScript(item, contents, listed);
+  assert.equal(moved.status, 1, moved.stdout);
+  assert.match(moved.stderr, /section #retries .* is unchanged/);
+  const edited = runScript(item, { ...contents, [`${SPEC}?ref=head`]: after }, listed);
+  assert.equal(edited.status, 0, edited.stderr);
 });
