@@ -51,8 +51,9 @@ secret. A non-secret pair does not hide a secret pair inside its value
 (`failed: DB_PASSWORD=…`). Pairs are masked line by line first and then over the
 whole text, so a pair that spans lines cannot use up the key of the next line's
 secret. A private key is masked from its BEGIN line to its END line, and to the
-end of the text when no line is exactly the END line. It covers text skipper never parsed as env, such as
-a compose error echoing a variable, or a hook's command line.
+end of the text when no line starts with the END line. The redaction covers text
+skipper never parsed as env, such as a compose error echoing a variable, or a
+hook's command line.
 
 **Untrusted framing.** Text the deploy repo or a container controls — deploy
 errors, commit subjects and authors, diffs — is returned as
@@ -76,8 +77,8 @@ lines, and is dropped only at one line) and the answer says
 `"truncated": true`.
 Diff lines share one budget per event (`--max-diff-lines`, 300), counted before
 masking; a diff's `shown` counts the lines of the masked text, which is shorter
-once a private key is masked. Lines over
-1000 runes and untrusted texts over 4000 runes are cut with a marker.
+once a private key is masked. Lines over 1000 runes and untrusted texts over
+4000 runes are cut with a marker.
 
 **Audit line on stderr.** Each call writes one JSON line: time, client
 (`--client` plus the key fingerprint sshd exposes with `ExposeAuthInfo`), tool,
