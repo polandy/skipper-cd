@@ -70,7 +70,7 @@ make docker-build
 
 ## Which pull requests compare pixels
 
-A `pull_request` run compares pixels when the pull request changes a UI file or carries the `snapshots` label. Every other run (push to `main`, tag, `workflow_call`, `workflow_dispatch`) always compares.
+A `pull_request` run compares pixels when the pull request changes a UI file or carries the `snapshots` label. Every other run (push to `main` or a `fanin/` ref, tag, `workflow_call`, `workflow_dispatch`) always compares.
 
 `scripts/ui-changed.mjs` is the one list of UI files, shared with `make check`:
 
@@ -78,13 +78,58 @@ A `pull_request` run compares pixels when the pull request changes a UI file or 
 - `e2e/ui/`
 - `scripts/ci-ui.sh` (the pinned browser image)
 
-The `pixels` step of the `reuse` job diffs from the merge base of the tested merge commit, so files that only `main` changed do not count; a rename counts with both paths. If the changed files cannot be determined (no merge base, a git error, an empty list, a failed job), the compare runs. The step log says in one line why it runs or does not.
+The `pixels` step of the `reuse` job, repeated in `full set`, diffs from the merge base of the tested merge commit, so files that only `main` changed do not count; a rename counts with both paths. If the changed files cannot be determined (no merge base, a git error, an empty list, a failed job), the compare runs. The step log says in one line why it runs or does not.
 
 The label still forces the compare on a pull request that changes no UI file. When the compare is due and the `baselines` job does not succeed (a failed or timed-out download), `e2e-ui` fails in its first step: it is never skipped or run without the compare. `make check-gate` tests the script; `scripts/ci-pixels-guard.test.mjs` (`make check-ci-reuse`) fails when `ci.yml` no longer follows it. A change outside these paths that moves a pixel is found by the compare on `main`; add the label to compare on the pull request.
 
+## The full set
+
+`ci.yml` ends in the job `full set`. It is green only when every costly job succeeded on this commit or was not needed. The costly jobs, with their usual duration on a pull request in December 2026:
+
+| Job | Duration |
+|---|---|
+| `e2e-ui` | 9 to 12 min |
+| `nix-flake-check` | 2.5 to 3.5 min |
+| `docker-build` | about 1 min |
+| `baselines` | under 1 min; only feeds `e2e-ui` |
+
+Every other job is quick. `test` and `e2e` take about 2 min each and stay quick, because they are the first answer to a push.
+
+`full set` runs with `if: always()`: GitHub counts a skipped required check as success, so the job itself must turn red when a costly job did not run. It accepts a skipped job for two reasons only:
+
+- `baselines` on a pull request that changes no UI file and has no `snapshots` label; `full set` compares the files itself;
+- `docker-build` and `nix-flake-check` on a push to `main` whose tree is already proven ([below](#what-a-push-to-main-runs)).
+
+A failed, cancelled, missing or otherwise skipped costly job makes it red.
+
+The repository variable `FULL_AT_TURN` moves the costly jobs to the merge turn. Only the exact value `true` switches it on:
+
+| Run | Switch off | Switch on |
+|---|---|---|
+| pull request | everything | quick jobs; `full set` is red until the merge turn |
+| pull request from a fork (sees no variables) | everything | everything |
+| push to `fanin/full` | everything | costly jobs and `full set` |
+| push to `fanin/train` | everything | everything |
+| push to `main` | [below](#what-a-push-to-main-runs) | the same |
+| `workflow_dispatch` | everything | everything |
+| call from another workflow (release tag) | everything | everything |
+| release pull request, first attempt | quick jobs; `full set` is red | the same |
+| release pull request, later attempt | everything | everything |
+
+"Everything" on a pull request still leaves out `baselines` without a UI change.
+
+- **Merge turn.** The merge queue pushes the pull request's head to `fanin/full`, so the green `full set` lands on that very commit. `fanin/train` takes a commit that holds several pull requests. `docker.yml` builds no image for the two refs.
+- **Release pull request**: a branch of this repository starting with `release-please--`. Every merge to `main` rewrites it, so its first attempt runs the quick jobs only. The log of `full set` names the command for the rest, `gh run rerun <run id>`. Re-running only the failed job stays red, because the costly jobs are still skipped.
+- **A call** is recognised by `github.workflow_ref`, which names the calling workflow; its event and ref are the caller's.
+- **If the decision job (`reuse`) fails**, everything runs.
+
+One limit: on `fanin/full` the quick jobs are skipped, and GitHub reads the newest check of a name on a commit. A push to that ref can therefore hide a red quick job of the same commit from a required check. Push a head there only when its quick jobs are green. The reuse on `main` reads the pull request run itself and is not affected.
+
+`scripts/ci-full.mjs` holds the rules. `scripts/ci-full.test.mjs` (`make check-ci-reuse`) plays the job conditions of `ci.yml` for every row above and fails when `full set` could be green or skipped without the costly jobs, or when a new job is named neither quick nor costly.
+
 ## What a push to main runs
 
-The `CI` workflow on main runs `reuse`, `test`, `ui-unit`, `baselines` and `e2e-ui`, and skips the other eight jobs, when the pull request run already passed on the very same tree.
+The `CI` workflow on main runs `reuse`, `test`, `ui-unit`, `baselines`, `e2e-ui` and `full set`, and skips the other eight jobs, when they already passed on the very same tree.
 
 These always run:
 
@@ -92,15 +137,20 @@ These always run:
 - `test` and `ui-unit` are one real check on every main commit and refresh the Go and npm caches that pull requests read.
 - `baselines` and `e2e-ui`: a pull request without UI changes and without the `snapshots` label compares no pixels, so main does.
 
-The others are skipped only if all of this holds (`scripts/ci-tree-reuse.mjs`, tests: `make check-ci-reuse`):
+The others are skipped only if one of two sources proves the tree (`scripts/ci-tree-reuse.mjs`, tests: `make check-ci-reuse`).
+
+The pull request head, if all of this holds:
 
 - exactly one merged pull request into `main` has the pushed commit as its merge commit;
 - that commit and the pull request head have the same git tree;
 - the pull request head contains the pushed commit's first parent, the previous `main`. A `pull_request` run tests the merge of the head into its base, not the head itself, and only then are the two the same;
-- the newest `pull_request` run of `ci.yml` on that head is completed and successful;
-- every job of that run is received and successful; only `baselines` may be skipped.
+- the head has a green `full set`, and no job failed:
+  - without a push of the head to `fanin/full`, the newest `pull_request` run of `ci.yml` on it is successful with every job; only `baselines` may be skipped;
+  - with one, the newest such run is successful with every costly job, and every quick job of the newest `pull_request` run is successful.
 
-Anything unproven (a direct push, a pending run, an API error) is a full run. A release tag always runs everything, as do `workflow_dispatch` and pull request runs. The ref check for this is shell in the `reuse` job of `ci.yml`; `scripts/ci-reuse-guard.test.mjs` (also `make check-ci-reuse`) runs that step and fails if a tag ref yields `reuse=true`.
+Otherwise the commit pushed to `fanin/train`: the newest push run there whose commit has the same tree is successful with every job, `full set` included, none skipped.
+
+Anything unproven (a direct push, a pending or red run, an API error) is a full run. Only a push to `main` reuses a result; a release tag always runs everything. The ref check for this is shell in the `reuse` job of `ci.yml`; `scripts/ci-reuse-guard.test.mjs` (also `make check-ci-reuse`) runs that step and fails if a tag ref yields `reuse=true`.
 
 One limit: a pull request retargeted to `main` after its run is not detected. That run tested the merge into the old base; if the old base held content that the head lacks, the reused result covers a tree that was never run. Push to the branch after a retarget to get a new run.
 
@@ -109,7 +159,7 @@ The accepted risk: the second run on an identical tree is gone, so a test that f
 Which runs share a concurrency group (`scripts/ci-concurrency.test.mjs`, `make check-ci-reuse`):
 
 - A `pull_request` run is grouped by the PR number, so it cancels only an older run of the same pull request.
-- Every other run is grouped by its ref and does not cancel the running one. A release tag's run, called from `docker.yml`, has its own group.
+- Every other run is grouped by its ref. On `fanin/full` and `fanin/train` a newer run cancels the older one; elsewhere it does not. A release tag's run, called from `docker.yml`, has its own group.
 - A label on a merged pull request (release-please sets `autorelease: tagged`) still starts a `pull_request` run, whose ref is `refs/heads/main`. It is not in the group of the push to main, so it cannot cancel that run.
 
 No job is conditioned on the state of the pull request. A required check skipped by a condition reports success, and GitHub reads the newest one on the commit, so a label on a closed pull request could turn a red head green for another open one with the same head.
