@@ -230,6 +230,7 @@ test('UBP6: Resume adds the line only for the target the waiting change moves to
   });
   const ask = async () => {
     await openAutosync(page);
+    // Without the queued row the switch resumes at once instead of asking.
     // Until the page knows of the waiting change, the switch resumes at once.
     await expect(page.locator('[data-testid="queue-item"][data-stack="gitea"]')).toBeVisible();
     await page.locator('[data-testid="stack-switch"][data-stack="gitea"]').click();

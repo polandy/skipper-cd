@@ -22,8 +22,11 @@ import (
 // rebuildUnit is fixed for easy journalctl; deploys serialize, so only one runs at a time.
 const rebuildUnit = "skipper-nixos-rebuild"
 
-// signalExitScript runs its arguments and turns a stop signal, which systemd counts as a clean end, into exit 143 (ADR-0014).
+// signalExitScript runs its arguments and turns a stop signal into exit 143, even if they catch it (ADR-0014).
 const signalExitScript = `trap "exit 143" TERM INT HUP; "$@"; exit $?`
+
+// stopSignalStatus is signalExitScript's exit status.
+const stopSignalStatus = "143"
 
 // ErrNotStarted marks a rebuild whose unit skipper could not start; nothing was applied.
 var ErrNotStarted = errors.New("nixos-rebuild unit was not started")
@@ -73,7 +76,7 @@ func HashFiles(repoDir string) (map[string]string, error) {
 }
 
 // Rebuild runs the switch in a detached transient unit and polls it; a child would deadlock the switch restarting skipper (ADR-0014).
-func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout time.Duration) error {
+func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout time.Duration, resultPath string) error {
 	unit := rebuildUnit + ".service"
 	// Free the fixed name from a prior run's lingering failed unit.
 	_ = r.runner.Run(ctx, "", nil, "systemctl", "reset-failed", unit)
@@ -86,6 +89,9 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 		"--setenv=PATH=" + os.Getenv("PATH"),
 		// Enforced by systemd, so the bound holds while skipper restarts mid-switch.
 		fmt.Sprintf("--property=RuntimeMaxSec=%d", wholeSeconds(timeout)),
+		// The unit records its own end: a stopped one reads like a finished one.
+		"--setenv=" + resultEnv + "=" + resultPath,
+		"--property=" + recordResult,
 		// Absolute, since the NixOS service PATH has no sh; the first nixos-rebuild is only the script's $0.
 		"/bin/sh", "-c", signalExitScript, "nixos-rebuild",
 		"nixos-rebuild", "switch", "--flake", flake,
@@ -93,11 +99,11 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 	if err := r.runner.Run(ctx, repoDir, nil, "systemd-run", args...); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotStarted, err)
 	}
-	return r.waitForUnit(ctx, unit, timeout)
+	return r.waitForUnit(ctx, unit, resultPath, timeout)
 }
 
 // waitForUnit polls the unit's state with a background context so the outcome resolves even as shutdown cancels ctx.
-func (r *Rebuilder) waitForUnit(ctx context.Context, unit string, timeout time.Duration) error {
+func (r *Rebuilder) waitForUnit(ctx context.Context, unit, resultPath string, timeout time.Duration) error {
 	unreadable := 0
 	for {
 		if ctx.Err() != nil {
@@ -109,17 +115,14 @@ func (r *Rebuilder) waitForUnit(ctx context.Context, unit string, timeout time.D
 		case err != nil:
 			unreadable++
 			if unreadable >= maxUnreadablePolls {
-				return fmt.Errorf("read the state of %s: %w", unit, err)
+				return fmt.Errorf("%w %s: %w", ErrUnitUnreadable, unit, err)
 			}
 		case state.running():
 			unreadable = 0
 		case state.failed():
-			if failed, ok := r.activatedWithFailedUnits(unit); ok {
-				return failed
-			}
-			return fmt.Errorf("nixos-rebuild switch failed (see: journalctl -u %s); a rebuild running longer than nixos_rebuild.timeout_seconds (%d) is stopped", unit, wholeSeconds(timeout))
+			return r.failedOutcome(unit, state.result, timeout)
 		default:
-			return nil
+			return r.recordedOutcome(unit, resultPath, timeout)
 		}
 		select {
 		case <-ctx.Done():
@@ -127,6 +130,10 @@ func (r *Rebuilder) waitForUnit(ctx context.Context, unit string, timeout time.D
 		case <-time.After(r.pollInterval):
 		}
 	}
+}
+
+func switchFailed(unit string, timeout time.Duration) error {
+	return fmt.Errorf("nixos-rebuild switch failed (see: journalctl -u %s); a rebuild running longer than nixos_rebuild.timeout_seconds (%d) is stopped", unit, wholeSeconds(timeout))
 }
 
 // maxUnreadablePolls consecutive failed state reads end the wait; one blip must not fail a running switch.

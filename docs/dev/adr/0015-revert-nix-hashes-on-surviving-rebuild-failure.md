@@ -35,13 +35,16 @@ Distinguish the two failure modes using the shutdown context (already held per
 ADR-0014):
 
 - **Rebuild fails during shutdown** (the switch is restarting skipper): keep
-  the pre-saved hashes — the startup sync must not rebuild again (ADR-0005).
-  This holds only for a rebuild that started; one that never started is
-  reverted too ([ADR-0025](0025-reconcile-self-restart-interrupted-nixos-rebuild.md)).
+  the pre-saved hashes — the outcome is still open (ADR-0005). This holds only
+  for a rebuild that started; one that never started is reverted too
+  ([ADR-0025](0025-reconcile-self-restart-interrupted-nixos-rebuild.md)).
 - **Rebuild fails while skipper is alive** (any genuine failure): revert
   `_nixos` to the snapshot captured before the pre-save, so the next sync
   retries the rebuild instead of skipping it. skipper is still running, so it
   persists the revert atomically (ADR-0006).
+
+A rebuild that ends while skipper is down is judged on the next start
+([ADR-0025](0025-reconcile-self-restart-interrupted-nixos-rebuild.md)).
 
 ## Consequences
 
