@@ -1627,6 +1627,9 @@ func (f *imageDocker) apply(args []string) error {
 		return nil
 	}
 	if args[0] == "tag" {
+		if f.tags == nil {
+			return nil // this fake's images only move when a test lets builds move tags
+		}
 		f.tags[args[len(args)-1]] = args[len(args)-2]
 		return nil
 	}
@@ -1646,7 +1649,8 @@ func (f *imageDocker) apply(args []string) error {
 		}
 	}
 	images, names := map[string]string{}, afterDashes(args)
-	for _, path := range paths {
+	for i := 0; i < len(paths); i++ {
+		path := paths[i]
 		content, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -1655,6 +1659,7 @@ func (f *imageDocker) apply(args []string) error {
 			return err
 		}
 		var file struct {
+			Include  []string
 			Services map[string]struct {
 				Image    string
 				Profiles []string
@@ -1662,6 +1667,9 @@ func (f *imageDocker) apply(args []string) error {
 		}
 		if err := yaml.Unmarshal(content, &file); err != nil {
 			return err
+		}
+		for _, include := range file.Include {
+			paths = append(paths, filepath.Join(filepath.Dir(path), include))
 		}
 		for name, svc := range file.Services {
 			images[name] = f.imageID(svc.Image)

@@ -62,7 +62,7 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 
 When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once. A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
 
-While a deploy of a [`rollout`](configuration.md#zero-downtime-rollout) stack has not succeeded, `named_builds` lists the rolled services it built by name, so a revert rebuilds them even if `rollout` changed since. An older skipper refuses a state file that has this key.
+While a deploy of a [`rollout`](configuration.md#zero-downtime-rollout) stack has not succeeded, `named_builds` lists the rolled services it built by name that had a container, and `replaced_images` the image ID each of their references had before. A revert uses both to [bring the deployed version back](configuration.md#held-changes). An older skipper refuses a state file that has these keys.
 
 After a **downgrade**, what happens to a held change depends on the older release:
 

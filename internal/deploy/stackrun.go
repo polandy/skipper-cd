@@ -223,7 +223,7 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		}
 		if named := run.namedBuildServices(); len(named) > 0 {
 			// Recorded first: a failed build may have replaced some of the images.
-			state.recordNamedBuild(stack.Name, named)
+			d.rememberNamedBuild(ctx, run, state, named)
 			if err := d.runDockerCompose(ctx, run, slices.Concat(buildArgs, []string{"--"}, named)...); err != nil {
 				return fmt.Errorf("docker compose build: %w", err)
 			}
@@ -306,7 +306,7 @@ func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, dep
 	state.recordStack(name, prep.currentHashes)
 	state.runsRecordedVersion(name)
 	state.release(name) // a retried or backed-off change that now deployed
-	delete(state.NamedBuilds, name)
+	state.forgetNamedBuilds(name)
 	d.clearPending(name)
 	if prep.currentImages != nil {
 		state.recordImages(name, prep.currentImages)

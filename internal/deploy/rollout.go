@@ -152,24 +152,6 @@ func (r stackRun) namedBuildServices() []string {
 	return named
 }
 
-// withBuiltServices returns the run of a converge, which also names the services built by name, whatever rollout says now.
-func (r stackRun) withBuiltServices(cf *composeFile, built []string) (stackRun, error) {
-	if len(built) == 0 {
-		return r, nil
-	}
-	r.builtByName = built
-	if cf == nil {
-		return r, fmt.Errorf("%w: %s, the compose file cannot be parsed", errBuiltServiceUnknown, strings.Join(built, ", "))
-	}
-	declared := r.declaredOnly(built)
-	missing := slices.DeleteFunc(slices.Clone(built), func(service string) bool { return slices.Contains(declared, service) })
-	// A service the version does not declare at all is an orphan, which the up removes.
-	if reason := r.undeclaredServices(cf); len(missing) > 0 && reason != "" {
-		return r, fmt.Errorf("%w: %s, since %s; push a change of the stack to deploy it", errBuiltServiceUnknown, strings.Join(missing, ", "), reason)
-	}
-	return r, nil
-}
-
 // declaredOnly filters services to those the compose files of this version declare and a restore does not leave alone.
 func (r stackRun) declaredOnly(services []string) []string {
 	if len(services) == 0 {
