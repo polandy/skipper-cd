@@ -62,14 +62,21 @@ fetches, resolves the upstream, verifies the ancestry and then runs
 `merge --ff-only` onto the exact commit it verified. Three conditions stop it
 before a single command writes to the working copy:
 
-- **A dirty tree** — modified *tracked* files. Untracked files are ignored: a
-  fast-forward never touches them, and an operator's scratch file must not
-  freeze the checkout forever. This check runs before the fetch, so a
+- **A dirty tree** — modified *tracked* files. Untracked files do not count: a
+  fast-forward never overwrites them (below), and an operator's scratch file
+  must not freeze the checkout forever. This check runs before the fetch, so a
   permanently-dirty checkout costs no network round trip per reconcile tick.
 - **No upstream** on the checked-out branch.
 - **A diverged history** — local commits the upstream does not have. Advancing
   it would be a merge or a reset, and the checkout is a working copy someone
   edits.
+
+**An untracked file at a path the upstream starts to track stops the merge
+itself.** Git refuses on its own for a plain untracked file, but by default
+replaces one that `.gitignore` covers, which is where host config and secrets
+live. The merge therefore runs with `--no-overwrite-ignore`: git fails before
+it changes anything. The reported failure carries git's own message, which names
+the path, because the refusal stands until the operator moves that file away.
 
 **A refusal never aborts the run.** A stale mount is degraded, not wrong, and an
 operator mid-edit must not have their host's deploys blocked — unlike a failed
@@ -81,7 +88,9 @@ reserved pseudo-stack `_project_dir` as a `failed` event when it appears and
 again only when its message changes (ADR-0055), while the gauge
 `skipper_project_dir_sync_error` carries it for as long as it lasts. The
 messages are deliberately free of the modified paths and the drifting SHAs that
-would otherwise re-announce the same condition on every save. A *successful*
+would otherwise re-announce the same condition on every save; only git's own
+refusal to overwrite an untracked file names paths, and those do not change
+with an edit. A *successful*
 fast-forward emits nothing: it is plumbing, exactly like the clone sync at the
 top of every run, and the log line records the commits it moved between.
 

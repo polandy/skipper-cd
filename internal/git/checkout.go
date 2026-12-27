@@ -14,7 +14,7 @@ import (
 
 // Reasons a fast-forward did not happen.
 var (
-	// ErrDirtyWorktree means tracked files are modified; untracked files never block a fast-forward.
+	// ErrDirtyWorktree means tracked files are modified; untracked files do not count.
 	ErrDirtyWorktree = errors.New("the checkout has uncommitted changes to tracked files")
 	// ErrNotFastForward means the branch has commits its upstream lacks.
 	ErrNotFastForward = errors.New("the checkout has diverged from its upstream branch")
@@ -67,8 +67,13 @@ func (c *Checkout) FastForward(ctx context.Context) (from, to string, err error)
 	if base != from {
 		return "", "", fmt.Errorf("%w (%s) — it has local commits the upstream does not; reconcile it by hand, skipper only fast-forwards", ErrNotFastForward, c.dir)
 	}
-	if _, err := c.git(ctx, "merge", "--ff-only", "--quiet", to); err != nil {
-		return "", "", fmt.Errorf("fast-forward %s: %w", c.dir, err)
+	if _, err := c.git(ctx, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", to); err != nil {
+		err = fmt.Errorf("fast-forward %s: %w", c.dir, err)
+		// Git's own words name the local file in the way.
+		if tail := command.StderrTail(err); len(tail) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.Join(strings.Fields(strings.Join(tail, " ")), " "))
+		}
+		return "", "", err
 	}
 	return from, to, nil
 }

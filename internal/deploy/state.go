@@ -270,7 +270,7 @@ func (s *persistedState) trackedFiles() map[string][]string {
 	return out
 }
 
-// loadPersistedDeployState reads state.yaml; repoDir anchors its repo-relative hash keys. Only an unparseable file reads as empty (every stack redeploys); a newer or structurally unknown file is ErrStateIncompatible.
+// loadPersistedDeployState reads state.yaml; repoDir anchors its repo-relative hash keys. Only an absent or unparseable file reads as empty (every stack redeploys); a newer or structurally unknown file is ErrStateIncompatible, a failed read its own error.
 func loadPersistedDeployState(stateDir, repoDir string) (*persistedState, error) {
 	path := filepath.Join(stateDir, stateFileName)
 	data, err := os.ReadFile(path)
@@ -278,7 +278,7 @@ func loadPersistedDeployState(stateDir, repoDir string) (*persistedState, error)
 		return emptyStateFor(repoDir), nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read deploy state: %w; make the file readable for skipper, or move it aside to redeploy every stack", err)
 	}
 
 	var head struct {
