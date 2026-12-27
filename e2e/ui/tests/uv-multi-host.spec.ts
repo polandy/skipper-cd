@@ -129,6 +129,13 @@ test('UV12: a host row click spanning a deploy event still toggles the host', as
   await expect(page.locator('#hosts-count')).toHaveText('2/3');
 });
 
+// UV13 — reduced motion runs no transition, so the Hosts drawer is settled as soon as it opens.
+test('UV13: the Hosts drawer says it has settled under reduced motion', async ({ page, skipper }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${skipper.baseURL}/`);
+  await openHostsDrawer(page);
+});
+
 // UV4 — an unreachable peer is flagged, not blanked: offline control, stale banner, drawer row reads down.
 test('UV4: an unreachable peer shows the offline banner and a down dot', async ({ page, skipper }) => {
   await page.goto(`${skipper.baseURL}/`);

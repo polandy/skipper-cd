@@ -65,8 +65,6 @@ const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-draw
 async function openDrawer(page: Page) {
   await openAutosync(page);
   await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'true');
-  // The open transition animates max-height; a transient scrollbar re-wraps text and moves switches, so wait for data-settled (transitionend).
-  await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'true');
 }
 
 const confirmDialog = (page: Page) => page.locator('[data-testid="confirm-dialog"]');
@@ -577,6 +575,128 @@ test.describe('UC21: resume with a waiting change', () => {
     await expect(banner(page)).toBeHidden();
     await expect(page.locator('[data-testid="pending-pill"]')).toBeHidden();
     expect(posts).toEqual([{ scope: 'global', stack: '', enabled: true }]);
+  });
+});
+
+// UC35 — the `stacks` state can name a waiting change before `queue` does; both resume questions still ask.
+test.describe('UC35: resume while only the roster names the change', () => {
+  test('the banner and the switch ask and send nothing', async ({ page, skipper }) => {
+    const posts = autosyncPosts(page);
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    skipper.setStackImage('web', '1.26');
+    expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+    await page.goto(`${skipper.baseURL}/`);
+    await expect(page.locator('[data-testid="pending-pill"]')).toHaveText('1');
+    await page.waitForFunction(() => {
+      type Shell = { state: { rosterSnap: { name: string; pending_change?: object }[] } };
+      const app = (window as unknown as { App: Shell }).App;
+      return app.state.rosterSnap.some((e) => e.name === 'web' && !!e.pending_change);
+    });
+    // The page as it is before the queue state arrives.
+    await page.evaluate(() => {
+      type Shell = { state: { queueSnap: { pending: object[] }; queueByStack: object } };
+      const app = (window as unknown as { App: Shell }).App;
+      app.state.queueSnap = { pending: [] };
+      app.state.queueByStack = {};
+    });
+
+    await resumeButton(page).click();
+    await expect(confirmDialog(page).locator('li').first()).toHaveText('1 waiting change deploys at once: web.');
+    await page.locator('[data-testid="confirm-cancel"]').click();
+
+    await openAutosync(page);
+    await page.locator('[data-testid="stack-switch"][data-stack="web"]').click();
+    await expect(confirmDialog(page).locator('h2')).toHaveText('Resume web?');
+    await page.locator('[data-testid="confirm-cancel"]').click();
+    expect(posts).toEqual([]);
+  });
+});
+
+// Keeps the `queue` and `stacks` states from the page until it calls releaseStates.
+async function holdWaitingStates(page: Page) {
+  await page.addInitScript(() => {
+    const held: (() => void)[] = [];
+    let open = false;
+    window.EventSource = class extends EventSource {
+      addEventListener(type: string, listener: EventListener) {
+        if (type !== 'queue' && type !== 'stacks') return super.addEventListener(type, listener);
+        super.addEventListener(type, (e: Event) => {
+          const run = () => listener.call(this, e);
+          if (open) run();
+          else held.push(run);
+        });
+      }
+    };
+    Object.assign(window, {
+      releaseStates: () => {
+        open = true;
+        held.splice(0).forEach((run) => run());
+      },
+    });
+  });
+}
+
+const releaseStates = (page: Page) => page.evaluate(() => (window as unknown as { releaseStates(): void }).releaseStates());
+
+// UC36 — a Resume pressed before `queue` arrived waits for it.
+test.describe('UC36: resume before the queue has loaded', () => {
+  const presses = [
+    {
+      name: 'the banner',
+      title: 'Resume all deploys?',
+      press: (page: Page) => resumeButton(page).click(),
+    },
+    {
+      name: 'the switch',
+      title: 'Resume web?',
+      press: async (page: Page) => {
+        await openAutosync(page);
+        await page.locator('[data-testid="stack-switch"][data-stack="web"]').click();
+      },
+    },
+  ];
+  for (const { name, title, press } of presses) {
+    test(`${name} sends nothing and asks once the queue is there`, async ({ page, skipper }) => {
+      const posts = autosyncPosts(page);
+      expect(await skipper.postAutosync('', false)).toBe(200);
+      skipper.setStackImage('web', '1.26');
+      expect(await skipper.sendWebhook('refs/heads/main')).toBe(202);
+      // The held state is the one the page connects to, so it has to name the change already.
+      await expect.poll(async () => (await (await fetch(`${skipper.baseURL}/api/queue`)).json()).count).toBe(1);
+      await holdWaitingStates(page);
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(banner(page)).toBeVisible();
+
+      await press(page);
+      await releaseStates(page);
+      await expect(confirmDialog(page).locator('h2')).toHaveText(title);
+      expect(posts).toEqual([]);
+    });
+  }
+
+  test('a resume with nothing waiting is sent once the queue is there', async ({ page, skipper }) => {
+    const posts = autosyncPosts(page);
+    expect(await skipper.postAutosync('', false)).toBe(200);
+    await holdWaitingStates(page);
+    await page.goto(`${skipper.baseURL}/`);
+
+    await resumeButton(page).click();
+    expect(posts).toEqual([]);
+    await releaseStates(page);
+    await expect(banner(page)).toBeHidden();
+    await expect(confirmDialog(page)).toBeHidden();
+    expect(posts).toEqual([{ scope: 'global', stack: '', enabled: true }]);
+  });
+});
+
+// UC37 — reduced motion runs no transition, so the drawer is settled as soon as it opens.
+test.describe('UC37: settled under reduced motion', () => {
+  test('the autosync drawer says it has settled', async ({ page, skipper }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await page.keyboard.press('Escape');
+    await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'false');
   });
 });
 

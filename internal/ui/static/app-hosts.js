@@ -354,7 +354,7 @@ App.hosts = (function () {
     hostsDrawer.classList.toggle('open', open);
     hostsBtn.classList.toggle('open', open);
     hostsBtn.setAttribute('aria-expanded', String(open));
-    hostsDrawer.dataset.settled = 'false'; // geometry moves until the transition ends (trackDrawerSettle)
+    App.chrome.markDrawerToggled(hostsDrawer);
     App.chrome.manageSurfaceFocus(hostsDrawer, hostsBtn, open);
   }
 

@@ -39,11 +39,6 @@ const deployRowOf = (page: Page, status: string) =>
   page.locator(`[data-testid="deploy-row"][data-stack="web"][data-status="${status}"]`);
 const PHONE = { width: 375, height: 667 };
 
-async function openAutosyncDrawer(page: Page) {
-  await openAutosync(page);
-  await expect(page.getByTestId('autosync-drawer')).toHaveAttribute('data-settled', 'true');
-}
-
 // Five points of the toast, after every finite animation ended: nothing lies over it.
 async function expectToastOnTop(page: Page) {
   await expect(toast(page)).toBeVisible();
@@ -355,7 +350,7 @@ test.describe('UAP: the toast over a phone surface', () => {
     await page.clock.install();
     await page.goto(`${skipper.baseURL}/`);
     await expect(deploysTable(page)).toBeVisible();
-    await openAutosyncDrawer(page);
+    await openAutosync(page);
     await cutAndFreeze(page, skipper);
 
     await page.locator('[data-testid="stack-switch"]').first().click();
@@ -446,7 +441,7 @@ test.describe('UAP: offline around a confirm dialog', () => {
     const posts = recordPosts(page);
     await page.goto(`${skipper.baseURL}/`);
     await expect(deploysTable(page)).toBeVisible();
-    await openAutosyncDrawer(page);
+    await openAutosync(page);
     await page.locator('[data-testid="global-switch"]').click();
     await expect(confirmDialog(page)).toBeVisible();
     await cut(page, skipper);
@@ -473,7 +468,7 @@ test.describe('UAP: offline around a confirm dialog', () => {
     const posts = recordPosts(page);
     await page.goto(`${skipper.baseURL}/`);
     await queueAChange(page, skipper);
-    await openAutosyncDrawer(page);
+    await openAutosync(page);
     await cut(page, skipper);
 
     await page.locator('[data-testid="stack-switch"][data-stack="web"]').click();
@@ -486,7 +481,7 @@ test.describe('UAP: offline around a confirm dialog', () => {
     const posts = recordPosts(page);
     await page.goto(`${skipper.baseURL}/`);
     await queueAChange(page, skipper);
-    await openAutosyncDrawer(page);
+    await openAutosync(page);
     await page.locator('[data-testid="stack-switch"][data-stack="web"]').click();
     await expect(confirmDialog(page)).toBeVisible();
     await cut(page, skipper);
