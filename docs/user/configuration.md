@@ -599,7 +599,15 @@ A compose file may hold several YAML documents, separated by `---` or ended by `
 
 This is not Docker Compose's whole merge. Lists such as `ports` and `volumes` are appended: an entry that Docker Compose would fold into an earlier one, such as a second volume for the same target, is read beside it. The files named by `include:` and `extends:` count from every document, also when a later one replaces or resets the entry, since Docker Compose reads them per document. skipper follows the files the first documents name as it does for single-document files, and at most 64 further ones that later documents lead to.
 
-If the first document can be read but the file as a whole cannot, the stack fails on every run and nothing is deployed until the file is fixed. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a later document does not parse, when the documents with every alias written out exceed 8 MiB, or when later documents lead to more than 64 further files.
+skipper merges only what it can merge for certain. In a file with several documents, the following is refused with an error that names the file and line:
+
+- a key that is not a plain string, such as `!foo restart:`, or a `!!merge` tag on a key other than `<<`;
+- a tag on a value other than `!reset`, `!override` and the standard YAML tags;
+- `!reset` inside an `!override` (also through an anchor or a `<<:` merge key): write the value without `!reset`, or leave the key out;
+- `!reset` or `!override` on a list item, inside a list, on a whole document or on a `<<:` key;
+- a value that changes between a mapping, a list and a single value from one document to another: write both in the same form. The short forms of `build`, `extends`, `environment`, `labels`, `networks`, `depends_on`, `env_file`, `dns`, `dns_search` and `tmpfs` are fine.
+
+If the first document can be read but the file as a whole cannot, the stack fails on every run and nothing is deployed until the file is fixed. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a document does not parse or holds something from the list above, when the documents with every alias written out exceed 8 MiB, or when later documents lead to more than 64 further files.
 
 ## Service Icons
 

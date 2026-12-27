@@ -16,8 +16,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ErrLaterDocument marks a file whose first YAML document reads, but not the file as a whole.
-var ErrLaterDocument = errors.New("a later YAML document cannot be read")
+// ErrLaterDocument marks a file whose first YAML document reads, but not all its documents merged.
+var ErrLaterDocument = errors.New("the YAML documents cannot be merged")
 
 // maxExpandedBytes bounds the size of several documents with every alias written out.
 const maxExpandedBytes = 8 * MaxFileBytes
@@ -78,6 +78,11 @@ func mergeDocuments(data []byte) (*yaml.Node, *references, error) {
 	if err := checkExpandedSize(documents); err != nil {
 		return nil, nil, err
 	}
+	for i := range documents {
+		if err := checkShapes(&documents[i]); err != nil {
+			return nil, nil, fmt.Errorf("document %d: %w", i+1, err)
+		}
+	}
 	merged, found := map[string]any{}, &references{}
 	for i, document := range documents {
 		var next map[string]any // stays nil for an empty document
@@ -87,6 +92,10 @@ func mergeDocuments(data []byte) (*yaml.Node, *references, error) {
 		expandShortForms(next)
 		found.collect(next)
 		dropReplaced(merged, next)
+		if path := changedKind(merged, next); path != nil {
+			return nil, nil, fmt.Errorf("document %d: line %d: %s changes between a mapping, a list and a single value; write it in one form",
+				i+1, lineOf(&document, path), strings.Join(path, "."))
+		}
 		merged = mergeMaps(merged, next)
 	}
 	return nodeOf(merged), found, nil
@@ -141,37 +150,29 @@ func nodeOf(value any) *yaml.Node {
 			node.Content = append(node.Content, nodeOf(key), nodeOf(v[key]))
 		}
 		return node
-	case map[any]any: // yaml.v3's shape once any key is not a string
-		node := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-		byText := func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) }
-		for _, key := range slices.SortedFunc(maps.Keys(v), byText) {
-			node.Content = append(node.Content, nodeOf(key), nodeOf(v[key]))
-		}
-		return node
 	default: // yaml.v3 decodes into no other type
 		return scalar("!!str", fmt.Sprint(v))
 	}
 }
 
-// separateDocuments adds the "---" yaml.v3 misses after a "..." line.
+// separateDocuments turns a "..." line into the "---" yaml.v3 misses, keeping every line number.
 func separateDocuments(data []byte) []byte {
-	var out [][]byte
-	ended := false
-	for _, line := range bytes.Split(data, []byte("\n")) {
+	lines := bytes.Split(data, []byte("\n"))
+	end := -1 // the last "..." line without a document after it yet
+	for i, line := range lines {
 		content := bytes.TrimSpace(line)
 		switch {
 		case documentEnd.Match(line):
-			ended = true
-		case !ended || len(content) == 0 || content[0] == '#':
+			end = i
+		case end < 0 || len(content) == 0 || content[0] == '#':
 		default:
 			if !bytes.HasPrefix(line, []byte("---")) && content[0] != '%' {
-				out = append(out, []byte("---"))
+				lines[end] = []byte("---")
 			}
-			ended = false
+			end = -1
 		}
-		out = append(out, line)
 	}
-	return bytes.Join(out, []byte("\n"))
+	return bytes.Join(lines, []byte("\n"))
 }
 
 // expandedSize estimates a node written out: its bytes, and the lines that each level above indents.
@@ -224,6 +225,190 @@ func checkExpandedSize(documents []yaml.Node) error {
 	return nil
 }
 
+// The tags that drop or replace what earlier documents say.
+const (
+	resetTag    = "!reset"
+	overrideTag = "!override"
+)
+
+func isMergeTag(node *yaml.Node) bool { return node.Tag == resetTag || node.Tag == overrideTag }
+
+// standardTags are the explicit tags that mean what an untagged node means, by node kind.
+var standardTags = map[yaml.Kind][]string{
+	yaml.ScalarNode:   {"!!str", "!!int", "!!float", "!!bool", "!!null", "!!timestamp"},
+	yaml.MappingNode:  {"!!map"},
+	yaml.SequenceNode: {"!!seq"},
+}
+
+// place is what surrounds a node; it decides which tags skipper is certain of.
+type place int
+
+const (
+	plain      place = iota
+	overridden       // inside !override, where compose keeps what !reset holds
+	listed           // inside a list, whose items are appended whatever they are tagged
+)
+
+type placed struct {
+	node *yaml.Node
+	in   place
+}
+
+// checkShapes refuses whatever the merge does not handle for certain, so that nothing is dropped silently.
+func checkShapes(document *yaml.Node) error {
+	root := document.Content[0]
+	if isMergeTag(root) {
+		return refused(root, root.Tag+" on a whole document")
+	}
+	checked := map[placed]bool{} // aliases reach a node many times
+	var check func(node *yaml.Node, in place) error
+	check = func(node *yaml.Node, in place) error {
+		node = resolved(node)
+		if checked[placed{node, in}] {
+			return nil
+		}
+		checked[placed{node, in}] = true
+		if node.Style&yaml.TaggedStyle != 0 && !isMergeTag(node) && !slices.Contains(standardTags[node.Kind], node.ShortTag()) {
+			return refused(node, "the tag "+node.ShortTag())
+		}
+		switch node.Kind {
+		case yaml.SequenceNode:
+			for _, item := range node.Content {
+				if isMergeTag(resolved(item)) {
+					return refused(item, resolved(item).Tag+" on a list item")
+				}
+				if err := check(item, listed); err != nil {
+					return err
+				}
+			}
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(node.Content); i += 2 {
+				key, value := node.Content[i], node.Content[i+1]
+				if err := checkEntry(key, value, in); err != nil {
+					return err
+				}
+				below := in
+				switch {
+				case resolved(key).ShortTag() == "!!merge" && resolved(value).Kind == yaml.SequenceNode:
+					for _, merged := range resolved(value).Content { // a list of merges is not a list
+						if isMergeTag(resolved(merged)) {
+							return refused(merged, resolved(merged).Tag+" in a list of merges")
+						}
+						if err := check(merged, in); err != nil {
+							return err
+						}
+					}
+					continue
+				case resolved(value).Tag == overrideTag:
+					below = overridden
+				}
+				if err := check(value, below); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	return check(root, plain)
+}
+
+// checkEntry refuses a key that is no plain string, and a !reset or !override where the merge would get it wrong.
+func checkEntry(key, value *yaml.Node, in place) error {
+	name, tag := resolved(key), resolved(value).Tag
+	switch name.ShortTag() {
+	case "!!str":
+	case "!!merge":
+		if name.Value != "<<" {
+			return refused(key, "a !!merge key other than <<")
+		}
+		if isMergeTag(resolved(value)) {
+			return refused(value, tag+" on a merge key")
+		}
+	default:
+		return refused(key, "a key that is not a plain string")
+	}
+	switch {
+	case isMergeTag(resolved(value)) && in == listed:
+		return refused(value, tag+" inside a list")
+	case tag == resetTag && in == overridden:
+		return refused(value, "!reset inside !override")
+	}
+	return nil
+}
+
+func refused(node *yaml.Node, what string) error {
+	return fmt.Errorf("line %d: %s cannot be merged across documents", node.Line, what)
+}
+
+// kindOf names the shape mergeMaps tells apart.
+func kindOf(value any) yaml.Kind {
+	switch value.(type) {
+	case map[string]any:
+		return yaml.MappingNode
+	case []any:
+		return yaml.SequenceNode
+	}
+	return yaml.ScalarNode
+}
+
+// changedKind is the path of a value next writes in another shape than merged holds, which would replace it whole.
+func changedKind(merged, next map[string]any) []string {
+	for _, key := range slices.Sorted(maps.Keys(next)) {
+		old, value := merged[key], next[key]
+		if old == nil || value == nil {
+			continue
+		}
+		if kindOf(old) != kindOf(value) {
+			return []string{key}
+		}
+		if mapping, ok := value.(map[string]any); ok {
+			if path := changedKind(old.(map[string]any), mapping); path != nil {
+				return append([]string{key}, path...)
+			}
+		}
+	}
+	return nil
+}
+
+// lineOf is the line of the deepest key of path that document writes, also through aliases and merge keys.
+func lineOf(document *yaml.Node, path []string) int {
+	node, line := resolved(document.Content[0]), document.Content[0].Line
+	for _, key := range path {
+		name, value := entryOf(node, key)
+		if value == nil {
+			break
+		}
+		node, line = resolved(value), name.Line
+	}
+	return line
+}
+
+// entryOf finds key in a mapping or in what it merges.
+func entryOf(node *yaml.Node, key string) (name, value *yaml.Node) {
+	switch node.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].Value == key {
+				return node.Content[i], node.Content[i+1]
+			}
+		}
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if node.Content[i].ShortTag() == "!!merge" {
+				if name, value = entryOf(resolved(node.Content[i+1]), key); value != nil {
+					return name, value
+				}
+			}
+		}
+	case yaml.SequenceNode:
+		for _, item := range node.Content {
+			if name, value = entryOf(resolved(item), key); value != nil {
+				return name, value
+			}
+		}
+	}
+	return nil, nil
+}
+
 // servicesOf returns the services of a document that are mappings, by name.
 func servicesOf(document map[string]any) map[string]map[string]any {
 	services, _ := document["services"].(map[string]any)
@@ -274,7 +459,7 @@ func applyTags(node *yaml.Node, merged map[string]any, root bool) {
 			if !root { // compose ignores tags behind a root merge key and in a list of merges
 				applyTags(value, merged, false)
 			}
-		case value.Tag == "!reset" || value.Tag == "!override":
+		case isMergeTag(value):
 			delete(merged, key.Value)
 		default:
 			earlier, _ := merged[key.Value].(map[string]any)
@@ -288,7 +473,7 @@ func pruneReset(node *yaml.Node) {
 	if node.Kind == yaml.MappingNode {
 		kept := make([]*yaml.Node, 0)
 		for i := 0; i+1 < len(node.Content); i += 2 {
-			if resolved(node.Content[i+1]).Tag != "!reset" {
+			if resolved(node.Content[i+1]).Tag != resetTag {
 				kept = append(kept, node.Content[i], node.Content[i+1])
 			}
 		}
@@ -331,21 +516,16 @@ func expandShortForms(document map[string]any) {
 			}
 		}
 		for _, key := range []string{"environment", "labels"} {
-			switch written := service[key].(type) {
-			case []any:
-				service[key] = pairsMap(written)
-			case map[any]any: // yaml.v3's shape once any name is not a string
-				named := map[string]any{}
-				for name, value := range written {
-					named[fmt.Sprint(name)] = value
-				}
-				service[key] = named
+			if list, ok := service[key].([]any); ok && allStrings(list) {
+				service[key] = pairsMap(list)
 			}
 		}
 		expandNames(service, "networks", func() any { return nil })
 		expandNames(service, "depends_on", func() any { return map[string]any{"condition": "service_started", "required": true} })
-		if file, ok := service["env_file"].(string); ok {
-			service["env_file"] = []any{file}
+		for _, key := range []string{"env_file", "dns", "dns_search", "tmpfs"} { // compose appends these
+			if one, ok := service[key].(string); ok {
+				service[key] = []any{one}
+			}
 		}
 	}
 }
@@ -353,7 +533,7 @@ func expandShortForms(document map[string]any) {
 // expandNames turns a list of names under key into a mapping, each with the value of the long form.
 func expandNames(service map[string]any, key string, long func() any) {
 	list, ok := service[key].([]any)
-	if !ok {
+	if !ok || !allStrings(list) { // left as written, so a mapping elsewhere is refused
 		return
 	}
 	named := map[string]any{}
@@ -362,6 +542,8 @@ func expandNames(service map[string]any, key string, long func() any) {
 	}
 	service[key] = named
 }
+
+func allStrings(list []any) bool { return len(stringsOf(list)) == len(list) }
 
 // pairsMap reads the NAME=value list form; a bare NAME has a null value.
 func pairsMap(entries []any) map[string]any {

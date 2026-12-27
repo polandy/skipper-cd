@@ -129,7 +129,7 @@ func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase 
 	case hookErr != nil:
 		return Stack{}, fmt.Errorf("hooks: %w", hookErr)
 	case composeErr != nil:
-		return Stack{}, composeErr
+		return Stack{}, fmt.Errorf("%s: %w", filepath.Join(name, compose.FileName), composeErr)
 	case rolloutErr != nil:
 		return Stack{}, fmt.Errorf("rollout: %w", rolloutErr)
 	case updateErr != nil:
