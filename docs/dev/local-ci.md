@@ -189,8 +189,8 @@ Bot PRs (Dependabot, release-please) are exempt. With no PR yet the local target
 
 A decision the author took alone is written into a spec, ADR or other document in the same PR. Each item (with its nested lines) needs one of:
 
-- a link or path to a markdown file the PR changes. With a `#anchor`, the text under that heading (subsections included), or the line carrying that `id`, must differ between the merge base and the head; a link to an unchanged section of a changed file fails;
-- `no spec impact: <reason>`, outside a code span.
+- a link or path to a markdown file the PR changes. With a `#anchor`, the text under that heading (subsections included), or the line carrying that `id`, must differ between the merge base and the head; a link to an unchanged section of a changed file fails, and so does a line anchor (`#L5`). A renamed document is compared with its old path;
+- `no spec impact: <reason>` with a real reason in place of `<reason>`, outside a code span.
 
 A section without list items must say `None.`. A body without the section passes: the check cannot know about a decision the description leaves out. It reads the linked documents through `gh` (`scripts/decision-items.mjs`).
 

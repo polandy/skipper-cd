@@ -114,12 +114,14 @@ export function checkPR({ title, body, files = [], author, headRef, readDoc }) {
 
 // `gh pr view --json files` stops at 100 files; the API listing is paginated.
 function changedFiles(number) {
-  const out = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${number}/files`, '--jq', '.[].filename'], { encoding: 'utf8' });
-  return out.split('\n').filter(Boolean);
+  const jq = '.[] | [.filename, .previous_filename // empty] | @tsv';
+  const out = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${number}/files`, '--jq', jq], { encoding: 'utf8' });
+  const rows = out.split('\n').filter(Boolean).map((row) => row.split('\t'));
+  return { files: rows.map(([file]) => file), renames: new Map(rows.filter(([, old]) => old)) };
 }
 
 // A document as it was at the merge base and as the head has it; null where it does not exist.
-function documentReader({ baseRefOid, headRefOid }) {
+function documentReader({ baseRefOid, headRefOid }, renames) {
   const gh = (args) => execFileSync('gh', ['api', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
   const at = (path, ref) => {
     try {
@@ -132,7 +134,7 @@ function documentReader({ baseRefOid, headRefOid }) {
   let fork;
   return (path) => {
     fork ??= gh([`repos/{owner}/{repo}/compare/${baseRefOid}...${headRefOid}`, '--jq', '.merge_base_commit.sha']).trim();
-    return { before: at(path, fork), after: at(path, headRefOid) };
+    return { before: at(renames.get(path) ?? path, fork), after: at(path, headRefOid) };
   };
 }
 
@@ -149,13 +151,14 @@ function main() {
     console.error(`ERROR: could not read the PR: ${e.stderr || e.message}`);
     process.exit(1);
   }
+  const { files, renames } = changedFiles(pr.number);
   const problems = checkPR({
     title: pr.title,
     body: pr.body,
-    files: changedFiles(pr.number),
+    files,
     author: pr.author?.login,
     headRef: pr.headRefName,
-    readDoc: documentReader(pr),
+    readDoc: documentReader(pr, renames),
   });
   if (problems.length) {
     console.error('ERROR: PR title/body check failed:');

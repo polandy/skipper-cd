@@ -8,10 +8,9 @@ const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ *(`{3,}|~{3,})/;
 const LIST_ITEM = /^( *)(?:[-*+]|\d+[.)])[ \t]+(.*)$/;
 const NONE = /^none\.?$/i;
-const NO_IMPACT = /no spec impact[*_]*:[*_]*\s*[^\s*_]/i;
-const DOC_REF = /(?:https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/blob\/)?[\w./-]+\.md(?![\w-])(?:#[^\s)\]`,;>]+)?/g;
+const NO_IMPACT = /no spec impact[*_]*:(?![*_\s]*<reason>)[*_]*\s*[^\s*_]/i;
+const DOC_REF = /(?:https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/blob\/)?[\w./-]+\.md(?![a-zA-Z0-9-])(?:\?[^\s#)\]`]*)?(?:#[^\s)\]`,;>*"']+)?/g;
 const BLOB_URL = /^https?:\/\/github\.com\/[^/]+\/[^/]+\/blob\//;
-const LINE_ANCHOR = /^L\d+(-L\d+)?$/;
 const TITLE_LENGTH = 60;
 
 // The lines with every fenced code block emptied.
@@ -93,8 +92,10 @@ function sectionOf(doc, anchor, mkdocs) {
 
 function refsIn(text, headRef) {
   const targets = text.replace(/\[[^\]]*\]\(/g, '(');
-  return [...targets.matchAll(DOC_REF)].map(([ref]) => {
-    let [path, anchor = ''] = ref.replace(/[.:]+$/, '').split('#');
+  return [...targets.matchAll(DOC_REF)].map(([match]) => {
+    const ref = match.replace(/^_+/, '');
+    let [path, anchor = ''] = ref.replace(/[._:]+$/, '').split('#');
+    path = path.split('?')[0];
     if (BLOB_URL.test(path)) {
       const rest = path.replace(BLOB_URL, '');
       path = rest.startsWith(`${headRef}/`) ? rest.slice(headRef.length + 1) : rest.slice(rest.indexOf('/') + 1);
@@ -106,7 +107,7 @@ function refsIn(text, headRef) {
 // Why a reference does not show the decision in this PR; '' when it does.
 function breachOf({ path, anchor }, files, readDoc) {
   if (!files.includes(path)) return `${path} is not changed by this PR`;
-  if (!anchor || LINE_ANCHOR.test(anchor)) return '';
+  if (!anchor) return '';
   const { before, after } = readDoc(path);
   const mkdocs = path.startsWith(MKDOCS_DIR);
   const now = sectionOf(after, anchor, mkdocs);
