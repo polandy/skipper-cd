@@ -73,6 +73,7 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		d.clearQueued(stack.Name) // nothing pending anymore
 		d.clearPending(stack.Name)
 		d.takeRetryRequest(stack.Name)
+		d.clearRolloutRefusal(stack.Name)
 		// A revert settles once the containers run the recorded version (ADR-0068), also without a hold after a shutdown; a failed converge leaves the stack unsettled.
 		if _, held := state.heldFor(stack.Name); held || state.mayRunFailedVersion(stack.Name) {
 			emitted, err := d.settleReverted(ctx, prep, state)
@@ -121,6 +122,11 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 	}
 	// Deploying now: no longer an autosync deferral, whatever the outcome.
 	d.clearQueued(stack.Name)
+
+	// Before isHeld, which releases a hold of another change: a refused one releases nothing (ADR-0040).
+	if err := d.rolloutRefusal(ctx, prep.run, state); err != nil {
+		return err
+	}
 
 	if d.isHeld(stack.Name, holdFingerprint(fingerprint), state, d.now()) {
 		// Live-only: the causing failure is already in history, and this recurs every tick.
@@ -200,10 +206,6 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 	defer cleanup()
 
 	stack := run.stack
-
-	if err := d.refuseInactiveRolledBuilds(ctx, run); err != nil {
-		return err
-	}
 
 	// pre_deploy runs while the old version is up (ADR-0038); a failure aborts with nothing to roll back.
 	if err := d.runHooks(ctx, run, hookPhasePre, stack.Hooks.PreDeploy); err != nil {

@@ -114,14 +114,23 @@ Key decisions:
 - **A rolled service built from source behind an inactive profile is refused.**
   `compose build` without service names skips it, while the `up` that names it
   starts whatever image the tag holds, so the deploy would report success on an
-  old build. The deploy fails before hooks, pull and build, naming the service
-  and its profiles. Whether the profile is active is compose's answer
-  (`config --services`), so `COMPOSE_PROFILES` counts. It is a failure before
-  any container started (backoff, then held). A revert converge, rollback and
-  self-heal are not refused: they apply a version that already deployed.
+  old build. The refusal names the service and its profiles. The check runs when
+  a change is about to deploy, before the hold check, and its refusal is a
+  standing configuration error (ADR-0055): reported once per message,
+  `skipper_stack_config_error` raised, checked again on every run. It stores no
+  hold, backoff or pending record: a refused change changes no container, no
+  image and no line of `state.yaml`, so reverting it runs no command, and a hold
+  that stood before stays. Whether a rolled service is active and whether it
+  builds are compose's answers (`config --services`, then `config -- <service>`
+  for each one that is not active), so a `build:` from `include:` or `extends:`
+  counts and a failed read refuses. Converge, rollback and self-heal are not
+  checked; a hold from before still converges with `up --build` and can start a
+  build that never ran.
   Rejected: building such services by name. A build moves image tags, so undoing
   a failed one needs image IDs recorded in the state and tagged back, which
   cannot be done reliably for every case.
+  Rejected: booking the refusal as a failed deploy. Its hold would be released
+  by a revert through an ungated `up --build`.
 - **Every whole-stack `up` of a rollout stack names its services:** an in-place
   deploy, a rollback restore, a revert converge, a roll-forward and a self-heal.
   A rollout ups the non-rolled services by name, so one behind an inactive profile

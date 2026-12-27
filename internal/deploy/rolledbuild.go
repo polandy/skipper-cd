@@ -5,24 +5,52 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/polandy/skipper-cd/internal/metrics"
 )
 
 // errRolledBuildInactive marks a rollout stack whose built service compose build would skip, while an up by name starts it.
 var errRolledBuildInactive = errors.New("a rolled service built from source sits behind an inactive profile")
 
-// refuseInactiveRolledBuilds fails the deploy before anything is built or changed (ADR-0040).
-func (d *Deployer) refuseInactiveRolledBuilds(ctx context.Context, run stackRun) error {
-	if run.stack.Rollout == nil || run.effective == nil {
+// rolloutRefusal is a standing configuration error, not a failed deploy: no hold, no backoff, no pending record (ADR-0040, ADR-0055).
+func (d *Deployer) rolloutRefusal(ctx context.Context, run stackRun, state *persistedState) error {
+	name := run.stack.Name
+	err := d.refuseInactiveRolledBuilds(ctx, run)
+	if err == nil {
+		d.clearRolloutRefusal(name)
 		return nil
 	}
-	built := slices.DeleteFunc(slices.Clone(run.stack.Rollout.Services), func(name string) bool {
-		service, ok := run.effective.Services[name]
-		return !ok || service.Build == nil && service.Extends == nil
-	})
-	if len(built) == 0 {
+	if ctx.Err() != nil {
+		return err
+	}
+	metrics.StackConfigError.WithLabelValues(name).Set(1)
+	if d.rolloutErrors.record(name, err.Error()) {
+		d.emitDeployFailure(name, 0, err, changeSet{})
+	}
+	d.takeRetryRequest(name)
+	// An earlier hold keeps its pending record.
+	if _, held := state.heldFor(name); !held {
+		d.clearPending(name)
+	}
+	return err
+}
+
+// clearRolloutRefusal ends the stack's standing refusal, if any.
+func (d *Deployer) clearRolloutRefusal(stack string) {
+	if !d.rolloutErrors.clear(stack) {
+		return
+	}
+	metrics.StackConfigError.DeleteLabelValues(stack)
+	slog.Info("rollout refusal resolved", "stack", stack)
+}
+
+// refuseInactiveRolledBuilds refuses a rolled service that compose reports as not active and as built.
+func (d *Deployer) refuseInactiveRolledBuilds(ctx context.Context, run stackRun) error {
+	if run.stack.Rollout == nil {
 		return nil
 	}
 	// Compose decides what is active: COMPOSE_PROFILES may come from the environment or an env file.
@@ -32,7 +60,7 @@ func (d *Deployer) refuseInactiveRolledBuilds(ctx context.Context, run stackRun)
 	}
 	active := strings.Fields(string(out))
 	var refused []string
-	for _, name := range built {
+	for _, name := range run.stack.Rollout.Services {
 		if slices.Contains(active, name) {
 			continue
 		}

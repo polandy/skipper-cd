@@ -9,7 +9,7 @@ skipper-cd exposes the following metrics on the `/metrics` endpoint (port config
 | `skipper_deploys_triggered_total` | counter | Total number of stack deploys triggered, labelled by `stack`. |
 | `skipper_deploys_skipped_total` | counter | Total number of stack deploys skipped (no changes), labelled by `stack`. |
 | `skipper_deploy_errors_total` | counter | Total number of failed deploys, labelled by `stack`. |
-| `skipper_stack_config_error` | gauge | Stacks currently excluded by a configuration error (`1` = broken), labelled by `stack` (incl. `_config` when stack discovery itself failed). |
+| `skipper_stack_config_error` | gauge | Stacks currently excluded by a configuration error, or whose change is refused by one (`1` = broken), labelled by `stack` (incl. `_config` when stack discovery itself failed). |
 | `skipper_stack_held` | gauge | Stacks whose change is held — its new version failed after it started, or it failed before it started three times in a row (`1` = held), labelled by `stack`; deleted once a new push or a retry releases it. A change still waiting out its retry backoff is not counted (see [Held changes](configuration.md#held-changes)). |
 | `skipper_stack_deviation` | gauge | Stacks whose running containers differ from what skipper deployed (`1` = differs), labelled by `stack`; deleted once it runs as deployed again or is no longer checked (see [Deviation check](configuration.md#deviation-check)). |
 | `skipper_project_dir_sync_error` | gauge | The `project_directory` checkout could not be fast-forwarded (`1` = its content may be stale); `0` once it succeeds again. Only ever non-zero with `project_directory_sync` enabled. |

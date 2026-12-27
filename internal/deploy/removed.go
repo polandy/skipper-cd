@@ -40,6 +40,7 @@ func (d *Deployer) announceRemovedStacks(ctx context.Context, cfg *config.Config
 		// A stuck queue entry would hold the commit base back for every stack.
 		d.clearQueued(name)
 		state.forgetStack(name)
+		d.clearRolloutRefusal(name)
 	}
 }
 

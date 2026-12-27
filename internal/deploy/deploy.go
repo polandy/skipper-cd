@@ -174,11 +174,13 @@ type Deployer struct {
 	configErrors   *configErrorLog // entry-level config errors already reported, so an unchanged one stays quiet (ADR-0055)
 	// projectDirErrors is its own log: configErrors is cleared against a stack-error set this phase runs before.
 	projectDirErrors *configErrorLog
-	nixosFailing     nixosFailure
-	standing         atomic.Pointer[[]string] // what StandingFailures reads
-	pendingDirty     bool                     // the pending records changed since they were last saved
-	run              runRef
-	lastRunID        int64 // keeps run ids distinct within one clock millisecond
+	// rolloutErrors is its own log for the same reason; it is cleared per stack.
+	rolloutErrors *configErrorLog
+	nixosFailing  nixosFailure
+	standing      atomic.Pointer[[]string] // what StandingFailures reads
+	pendingDirty  bool                     // the pending records changed since they were last saved
+	run           runRef
+	lastRunID     int64 // keeps run ids distinct within one clock millisecond
 
 	// Read/written from any goroutine without holding mu.
 	nextEventID       atomic.Int64
@@ -250,6 +252,7 @@ func New(cfg Config) *Deployer {
 		unpinnedImages:         newConfigErrorLog(),
 		shortTimeouts:          newConfigErrorLog(),
 		projectDirErrors:       newConfigErrorLog(),
+		rolloutErrors:          newConfigErrorLog(),
 	}
 	d.nextEventID.Store(cfg.StartEventID)
 	d.loadPending()

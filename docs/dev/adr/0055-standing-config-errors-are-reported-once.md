@@ -11,7 +11,9 @@ Two kinds of failure come out of that validation:
 
 - **entry-level** — an override naming a stack that has no directory, an
   unparseable compose file, a rollout referencing an unknown service, a missing
-  `env_files` path. The affected stack is excluded, the rest deploy.
+  `env_files` path. The affected stack is excluded, the rest deploy. A rolled
+  build behind an inactive profile is one too, found when a change is about to
+  deploy (ADR-0040); it is cleared per stack, not against the discovery set.
 - **file-level** — a leftover in-repo `skipper.yaml`, an unreadable base
   directory. Nothing about the set can be trusted, so no stack deploys.
 
