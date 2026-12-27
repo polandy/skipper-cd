@@ -25,9 +25,12 @@ Deliberate exceptions run real commands, among them:
 - `internal/git/integration_test.go` runs real `git` against a local
   repository to catch argv mistakes the fakes cannot see. It skips when git
   is not installed.
-- `internal/nixos/rebuildcommand_test.go` runs the rebuild unit's command with
-  the real `/bin/sh` and a fake `nixos-rebuild`: only a shell shows what a
-  signal does to it. It skips when `/bin/sh` is missing.
+- `internal/nixos/recordcommand_test.go` runs the rebuild unit's completion
+  record script with the real `/bin/sh`: only a shell shows whether its quoting
+  writes a readable record. It skips when `/bin/sh` is missing.
+- `internal/nixos/rebuildcommand_test.go` runs the unit's wrapper command with
+  the real `/bin/sh` and real signals: only they show that a stopped rebuild
+  exits 143. It skips when `/bin/sh` is missing.
 
 ## Consequences
 
