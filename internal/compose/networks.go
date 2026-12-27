@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -8,18 +9,25 @@ import (
 
 // OwnedNetworks returns the non-external networks the compose file at path and its include: files declare, as written; read serves the files, so any revision can be asked for.
 // A network declared in several files carries every definition, in reading order.
-func OwnedNetworks(path string, read func(path string) ([]byte, error)) (map[string][]any, error) {
-	networks := map[string][]any{}
+// refused reports a file that reads only from its first document; firstOnly reads every file that way.
+func OwnedNetworks(path string, read func(path string) ([]byte, error), firstOnly bool) (networks map[string][]any, refused bool, err error) {
+	networks = map[string][]any{}
 	queue := []string{filepath.Clean(path)}
 	seen := map[string]bool{queue[0]: true}
 	for i := 0; i < len(queue) && i <= 2*maxReferencedFiles; i++ {
 		data, err := read(queue[i])
 		if err != nil {
-			return nil, fmt.Errorf("read compose file %s: %w", queue[i], err)
+			return nil, refused, fmt.Errorf("read compose file %s: %w", queue[i], err)
 		}
-		f, err := ParseRecordedBytes(data)
+		var f *File
+		if firstOnly {
+			f, err = parseFirstDocument(data)
+		} else if f, err = ParseBytes(data); errors.Is(err, ErrLaterDocument) {
+			refused = true
+			f, err = parseFirstDocument(data)
+		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", queue[i], err)
+			return nil, refused, fmt.Errorf("%s: %w", queue[i], err)
 		}
 		for name, definition := range f.Networks {
 			if !isExternal(definition) {
@@ -33,7 +41,7 @@ func OwnedNetworks(path string, read func(path string) ([]byte, error)) (map[str
 			}
 		}
 	}
-	return networks, nil
+	return networks, refused, nil
 }
 
 // localIncludes is includePaths without remote (URL) resources.

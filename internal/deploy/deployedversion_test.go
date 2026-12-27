@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
@@ -197,32 +198,49 @@ const (
 
 func TestDeployStack_RefusedDeployedFileKeepsTheRolloutDespiteALaterNetwork(t *testing.T) {
 	const included = "include: [net.yml]\n"
-	tests := map[string]struct{ before, after map[string]string }{
+	tests := map[string]struct {
+		before, after map[string]string
+		rolls         bool // a stack with include: is deployed in place (ADR-0040)
+	}{
 		"compose file": {
 			composeOnly(rolloutCompose + refusedSysctl + laterNetwork),
 			composeOnly(rolloutCompose + acceptedLater + laterNetwork),
+			true,
 		},
 		"included file": {
 			map[string]string{"docker-compose.yml": included + rolloutCompose, "net.yml": "services: {}\n" + refusedSysctl + laterNetwork},
 			map[string]string{"docker-compose.yml": included + rolloutCompose, "net.yml": "services: {}\n" + acceptedLater + laterNetwork},
+			false,
 		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			env := newNetworkEnv(t, tt.before, tt.after)
 			env.stack.Rollout = &config.Rollout{Services: []string{"web"}}
-			env.runner.outputFn = func(_ int, args []string) ([]byte, error) {
-				if slices.Contains(args, "ps") {
-					return psArray(cl("w1", "web", "healthy")), nil
+			env.config = func(c *Config) {
+				c.RolloutPollInterval, c.RolloutTimeoutOverride = time.Millisecond, time.Second
+			}
+			canaryReads := 0
+			env.runner.outputFn = withStackListing(func(_ int, args []string) ([]byte, error) {
+				if isHealthcheckInspect(args) {
+					return []byte("null\n"), nil
 				}
-				return nil, nil
+				if isReadinessRead(args) {
+					return psArray(cl("db1", "db", ""), cl("new1", "web", "healthy")), nil
+				}
+				if canaryReads++; canaryReads == 1 {
+					return psArray(cl("old1", "web", "healthy")), nil
+				}
+				return psArray(cl("old1", "web", "healthy"), cl("new1", "web", "healthy")), nil
+			}, cl("old1", "web", "healthy"))
+
+			if err := env.deploy(t); err != nil {
+				t.Fatal(err)
 			}
 
-			_ = env.deploy(t) // the fake never starts a canary; the ups are what counts
-
 			ups := env.ups()
-			if !slices.ContainsFunc(ups, func(args []string) bool { return slices.Contains(args, "--scale") }) {
-				t.Errorf("up calls = %v, want a rollout", ups)
+			if slices.ContainsFunc(ups, func(args []string) bool { return slices.Contains(args, "--scale") }) != tt.rolls {
+				t.Errorf("up calls = %v, want a rollout: %v", ups, tt.rolls)
 			}
 			if slices.ContainsFunc(ups, func(args []string) bool { return slices.Contains(args, "--force-recreate") }) {
 				t.Errorf("up calls = %v, want no --force-recreate", ups)

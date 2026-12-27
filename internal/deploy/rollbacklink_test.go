@@ -142,7 +142,7 @@ func TestNetworksAt_ReadsTheTargetOfALinkGitDoesNotHold(t *testing.T) {
 	f.linkOut(t, "docker-compose.yml", composeWithNetworks("nginx:1", subnet("10.1.0.0/24")))
 	run := stackRun{composePath: filepath.Join(f.stackDir, "docker-compose.yml")}
 
-	got, err := f.d.networksAt(context.Background(), run, "old-sha")
+	got, _, err := f.d.networksAt(context.Background(), run, "old-sha", false)
 
 	if err != nil || len(got["default"]) != 1 {
 		t.Fatalf("networks = %v, err = %v, want the target's default network", got, err)

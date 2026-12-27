@@ -139,7 +139,7 @@ func TestReferencedFiles_LaterDocumentsNeverPushOutTheFirstOnes(t *testing.T) {
 			if !tc.tooMany && len(got) != tc.later+2 {
 				t.Errorf("%d files, want %d", len(got), tc.later+2)
 			}
-			networks, err := OwnedNetworks(path, os.ReadFile)
+			networks, _, err := OwnedNetworks(path, os.ReadFile, false)
 			if !tc.tooMany && (err != nil || len(networks["back"]) != 1) {
 				t.Errorf("networks = %v, err = %v, want back", networks, err)
 			}

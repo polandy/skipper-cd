@@ -134,7 +134,7 @@ func TestReferencedFiles_ReportsAnIncludedFileWithAnUnreadableLaterDocument(t *t
 func TestOwnedNetworks_ReadsAFileWithATagBehindAnAlias(t *testing.T) {
 	path := write(t, "services: {}\nnetworks:\n  back: {driver: bridge}\n---\nx-p: &p !reset null\nservices:\n  db: {ports: *p}\n")
 
-	got, err := OwnedNetworks(path, os.ReadFile)
+	got, _, err := OwnedNetworks(path, os.ReadFile, false)
 
 	if err != nil || len(got["back"]) != 1 {
 		t.Errorf("networks = %v, err = %v, want back", got, err)

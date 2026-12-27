@@ -29,6 +29,12 @@ counts and a literal moved into a variable does not. An undeclared `default` net
 an empty one. A network present on one side only does not count: the services
 attached to it change with it, and compose recreates those itself.
 
+When a file on either side is refused for its later YAML documents, both sides
+are read from the first document of every file. Reading only one side that way
+would report a network written in a later document as changed, and cost a
+rollout stack its cutover. A change written only in a later document is then not
+seen.
+
 **Which commit is running** (`possibly_running` in `state.yaml`): normally the
 stack's base commit (ADR-0061). Around every `up`, skipper records what may run
 afterwards: before it, the applied commit joins the list; after it succeeded,

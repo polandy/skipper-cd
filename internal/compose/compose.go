@@ -223,6 +223,10 @@ func ParseFirstDocument(path string) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read compose file: %w", err)
 	}
+	return parseFirstDocument(data)
+}
+
+func parseFirstDocument(data []byte) (*File, error) {
 	var f File
 	if err := yaml.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("parse compose file: %w", err)
@@ -451,9 +455,5 @@ func ParseRecordedBytes(data []byte) (*File, error) {
 		return f, err
 	}
 	slog.Debug("reading a compose file from its first document alone", "err", err)
-	var first File
-	if err := yaml.Unmarshal(data, &first); err != nil {
-		return nil, fmt.Errorf("parse compose file: %w", err)
-	}
-	return &first, nil
+	return parseFirstDocument(data)
 }
