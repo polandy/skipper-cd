@@ -2507,8 +2507,15 @@ func TestDeployStack_RecordsNoDigestReference(t *testing.T) {
 func TestDeployStack_RevertRestoresTheTagOfAServiceThatNeverRan(t *testing.T) {
 	worker := "  worker:\n    image: web:1\n"
 	imageOnly := strings.Replace(profiledBuildWeb, "    build: .\n", "", 1)
-	env := newImageEnv(t, imageOnly+worker, profiledBuildWeb+worker, false, nil)
+	env := newImageEnv(t, imageOnly+worker, imageOnly+worker, false, nil)
 	delete(env.docker.containers, "web")
+	rollout := env.run.stack.Rollout
+	env.run.stack.Rollout = nil
+	if err := env.deploy(); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	writeFile(t, env.run.composePath, profiledBuildWeb+worker)
+	env.run.stack.Rollout = rollout
 	env.docker.tags = map[string]string{}
 	runner := env.runner.(*recordingRunner)
 	runner.failFn = func(_ string, args []string) error {
@@ -2527,6 +2534,7 @@ func TestDeployStack_RevertRestoresTheTagOfAServiceThatNeverRan(t *testing.T) {
 		t.Fatalf("named builds = %v, want none: web never ran", got)
 	}
 	writeFile(t, env.run.composePath, imageOnly+worker)
+	env.run.stack.Rollout = nil
 	env.state.hold("app", heldChange{Fingerprint: "failed"})
 	runner.failFn = func(_ string, args []string) error { return env.docker.apply(args) }
 
@@ -2576,7 +2584,7 @@ func TestDeployStack_BuildsOnlyWhenItKnowsWhatARevertNeeds(t *testing.T) {
 // Another inactive service compose cannot load must not stop a deploy.
 func TestDeployStack_ResolvesOnlyTheNamedServicesProfiles(t *testing.T) {
 	broken := "  broken:\n    image: b:1\n    profiles: [off]\n    env_file: [missing.env]\n"
-	env := newImageEnv(t, profiledBuildWeb+broken, toVersion2(profiledBuildWeb)+broken, false, nil)
+	env := newImageEnv(t, profiledBuildWeb+broken, toVersion2(profiledBuildWeb)+broken, false, map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
 	delete(env.docker.containers, "broken")
 
 	if err := env.deploy(); err != nil {
