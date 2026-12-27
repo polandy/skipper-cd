@@ -46,7 +46,7 @@ type uiLayer struct {
 	peerRegistry   *peers.Registry
 }
 
-// buildUILayer constructs the UI-only subsystems, resuming event IDs after the highest persisted one.
+// buildUILayer constructs the UI-only subsystems, starting event IDs above any ID an open tab can have seen (ADR-0039).
 func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 	if !*cfg.UIEnabled {
 		return uiLayer{}
@@ -56,7 +56,7 @@ func buildUILayer(cfg *config.Config, stateDir string) uiLayer {
 		broadcaster: events.NewBroadcaster(),
 		stateB:      events.NewStateBroadcaster(),
 	}
-	l.startEventID = l.history.MaxEventID()
+	l.startEventID = max(l.history.MaxEventID(), time.Now().UnixMilli())
 	// Installing the plan sink is what enables the upfront planning pass.
 	stateB := l.stateB
 	l.runPlanSink = func(p deploy.RunPlan) {
