@@ -108,7 +108,7 @@ func TestLogsSSEHandler_SetsSSEHeaders(t *testing.T) {
 }
 
 func TestIndexHandler_ContainsLogsViewToggle(t *testing.T) {
-	handler := IndexHandler(uitheme.ThemeCatppuccin, false)
+	handler := IndexHandler(uitheme.ThemeCatppuccin, false, WhatsNew{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 

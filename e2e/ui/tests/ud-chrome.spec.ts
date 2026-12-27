@@ -905,6 +905,7 @@ test.describe('header: Hosts, Find and More', () => {
         'Autosync',
         'Light appearance',
         'Exact times',
+        'What’s new',
         'Manual',
       ]);
       for (const row of await popover(page).locator('.vo-row:visible').all()) {
@@ -923,7 +924,7 @@ test.describe('header: Hosts, Find and More', () => {
     await expect(manual).toHaveAttribute('href', 'https://polandy.github.io/skipper-cd/');
     await expect(manual).toHaveAttribute('target', '_blank');
     await expect(manual).toHaveAttribute('rel', 'noopener');
-    await expect(manual.locator('.vo-state')).toHaveText(`v${buildVersion} · ${buildCommit}`);
+    await expect(page.getByTestId('whatsnew-btn').locator('.vo-state')).toHaveText(`v${buildVersion} · ${buildCommit}`);
   });
 
   test('UD27: Autosync in More opens the drawer and shows the waiting count', async ({ page, skipper }) => {

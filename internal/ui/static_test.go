@@ -103,7 +103,7 @@ func TestScripts_ReturnsLoadOrder(t *testing.T) {
 
 func TestIndexHandler_LoadsScriptsInTableOrder(t *testing.T) {
 	rec := httptest.NewRecorder()
-	IndexHandler(uitheme.ThemeCatppuccin, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	IndexHandler(uitheme.ThemeCatppuccin, false, WhatsNew{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := rec.Body.String()
 	if strings.Contains(body, "__APP_SCRIPTS__") {
 		t.Fatal("script placeholder not replaced")
