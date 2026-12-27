@@ -1909,3 +1909,98 @@ func TestDeployStack_NetworkChangeNeedsTheRolledServiceHealthy(t *testing.T) {
 		}
 	}
 }
+
+// buildAndUpLines returns the compose build and up commands in call order.
+func buildAndUpLines(calls []runCall) []string {
+	var out []string
+	for _, argv := range dockerArgv(calls) {
+		if slices.Contains(argv, "build") || slices.Contains(argv, "up") {
+			out = append(out, strings.Join(argv[slices.IndexFunc(argv, func(a string) bool { return a == "build" || a == "up" }):], " "))
+		}
+	}
+	return out
+}
+
+const (
+	profiledBuildWeb = "services:\n  web:\n    build: .\n    image: web:1\n    profiles: [edge]\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n"
+	plainDB          = "  db:\n    image: db:1\n"
+)
+
+func TestDeployStack_BuildsTheNamedRolloutServicesBehindAnInactiveProfileBeforeUppingThem(t *testing.T) {
+	for _, tc := range []struct {
+		name, compose string
+		inPlace       bool
+		override      string // build sections of an auto-loaded override
+		wantBuilds    []string
+	}{
+		{name: "rolling", compose: profiledBuildWeb + plainDB,
+			wantBuilds: []string{"build --pull", "build --pull -- web"}},
+		{name: "rolling, a service that is not rolled builds too", compose: profiledBuildWeb + "  db:\n    build: .\n    image: db:1\n    profiles: [edge]\n",
+			wantBuilds: []string{"build --pull", "build --pull -- db web"}},
+		{name: "in place", compose: profiledBuildWeb, inPlace: true,
+			wantBuilds: []string{"build --pull", "build --pull -- web"}},
+		{name: "the override adds the build", compose: profiledWeb, override: "services:\n  web:\n    build: .\n    image: web:2\n",
+			wantBuilds: []string{"build --pull", "build --pull -- web"}},
+		{name: "nothing builds", compose: profiledWeb + plainDB},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newImageEnv(t, tc.compose, toVersion2(tc.compose), tc.inPlace, map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
+			if tc.override != "" {
+				writeFile(t, filepath.Join(filepath.Dir(env.run.composePath), "compose.override.yml"), tc.override)
+			}
+
+			if err := env.deploy(); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			lines := buildAndUpLines(env.runner.(*recordingRunner).calls)
+			firstUp := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "up ") })
+			if firstUp < 0 {
+				t.Fatalf("no up in %q", lines)
+			}
+			if got := lines[:firstUp]; !slices.Equal(got, tc.wantBuilds) {
+				t.Errorf("builds before the first up = %q, want %q", got, tc.wantBuilds)
+			}
+		})
+	}
+}
+
+// A stack without rollout names no service in up, so compose builds all it will start.
+func TestDeployStack_BuildsOnceWithoutARollout(t *testing.T) {
+	env := newImageEnv(t, profiledBuildWeb, toVersion2(profiledBuildWeb), false, nil)
+	env.run.stack.Rollout = nil
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	want := []string{"build --pull", "up -d --remove-orphans"}
+	if got := buildAndUpLines(env.runner.(*recordingRunner).calls); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
+
+// The recorded version's build must replace the held one's also for a service only the named up starts (ADR-0068).
+func TestDeployStack_RevertRebuildsARolledServiceBehindAnInactiveProfile(t *testing.T) {
+	env := newImageEnv(t, profiledBuildWeb, profiledBuildWeb, true, map[string][]containerLine{"web:2": {cl("", "", "unhealthy")}, "web:1": {cl("", "", "healthy")}})
+	env.run.stack.Rollback = rollbackPolicy(config.RollbackNever)
+	if err := env.deploy(); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	writeFile(t, env.run.composePath, toVersion2(profiledBuildWeb))
+	if err := env.deploy(); !errors.Is(err, ErrNewVersionFailed) {
+		t.Fatalf("err = %v, want the failed version held", err)
+	}
+	runner := env.runner.(*recordingRunner)
+	seen := len(runner.calls)
+
+	writeFile(t, env.run.composePath, profiledBuildWeb)
+	if err := env.deploy(); err != nil {
+		t.Fatalf("revert: %v", err)
+	}
+
+	want := []string{"up -d --remove-orphans --build", "up -d --no-deps --build -- web"}
+	if got := buildAndUpLines(runner.calls[seen:]); !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
