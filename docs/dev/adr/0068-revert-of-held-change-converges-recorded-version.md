@@ -36,14 +36,17 @@ a deploy cut short by a shutdown stores no hold, but its version may run.
   and no base image moves unasked (the same reasoning as ADR-0051). A stack
   whose failed version may still run on a changed network adds
   `--force-recreate` (ADR-0078).
-- The rolled services a deploy builds by name (ADR-0040) are recorded in the
-  state until a success, but only those that have a container: a revert must not
-  start a service that never ran. `named_builds` lists them; `replaced_images`
-  keeps the ID each image reference had before the first such build. Both are
-  read before any build of the deploy, the reference as compose resolves it
-  (`config`); if compose cannot, nothing is built.
-- The converge tags those IDs back first, so a recorded version without
-  `build:` does not run the failed build. It adds `--build` for the recorded
+- Before any build of a deploy that builds rolled services by name (ADR-0040),
+  `replaced_images` records the ID each of their image references names, the
+  first one since the last success. A digest reference is left out. References
+  come from `config` for the named service, which enables only its own
+  profiles. If `ps`, `config` or `image inspect` fails for another reason than
+  a missing image, nothing is built.
+- `named_builds` lists the services among them that have a container: a revert
+  must not start a service that never ran.
+- The converge tags the recorded IDs back first, so a recorded version without
+  `build:` does not run the failed build. A pruned image is no error where the
+  recorded version builds it. The converge adds `--build` for the listed
   services and names them: a stack with `rollout` names every service anyway
   (ADR-0040), one without it only these.
 - The recorded version is upped whatever its files look like. A recorded service

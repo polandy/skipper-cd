@@ -20,7 +20,7 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep, built
 	}
 	defer cleanup()
 	run.builtByName = built
-	if err := d.restoreImages(ctx, replaced); err != nil {
+	if err := d.restoreImages(ctx, run, replaced, built); err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", errReleaseConverge, err)
 	}
 
