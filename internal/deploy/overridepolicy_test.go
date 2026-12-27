@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 )
@@ -27,6 +28,7 @@ func TestDeployAllStacks_RollbackPatchOnlyReadsTheOverride(t *testing.T) {
 		projectDir bool
 		listErr    error
 		wantReason string // "" expects a rollback
+		refused    bool   // the stack fails before any up
 	}{
 		{name: "sets an image", onDisk: map[string]string{overrideName: imageOverride},
 			wantReason: "a compose override sets app's image"},
@@ -49,7 +51,7 @@ func TestDeployAllStacks_RollbackPatchOnlyReadsTheOverride(t *testing.T) {
 		{name: "sets an image in its second document", onDisk: map[string]string{overrideName: harmlessOverride + "---\n" + imageOverride},
 			wantReason: "a compose override sets app's image"},
 		{name: "does not parse in its second document", onDisk: map[string]string{overrideName: harmlessOverride + "---\nservices: [\n"},
-			wantReason: "a compose override could not be read"},
+			refused: true},
 		{name: "names no image in any document", onDisk: map[string]string{overrideName: "---\n" + harmlessOverride + "---\n" + harmlessOverride + "---\n"}},
 		{name: "cannot be looked up at the base commit", listErr: errors.New("git is broken"),
 			wantReason: "a compose override could not be read"},
@@ -80,6 +82,9 @@ func TestDeployAllStacks_RollbackPatchOnlyReadsTheOverride(t *testing.T) {
 			if tt.wantReason == "" {
 				wantUps, wantStatus = 2, events.StatusRolledBack
 			}
+			if tt.refused {
+				wantUps, wantStatus = 0, events.StatusFailed
+			}
 			if ups := upArgs(env.runner.calls); len(ups) != wantUps {
 				t.Errorf("up calls = %v, want %d", ups, wantUps)
 			}
@@ -90,6 +95,9 @@ func TestDeployAllStacks_RollbackPatchOnlyReadsTheOverride(t *testing.T) {
 			want := "rollback skipped: " + tt.wantReason + ", so its update level is unknown"
 			if tt.wantReason != "" && !strings.Contains(last.Error, want) {
 				t.Errorf("event error = %q, want it to say %q", last.Error, want)
+			}
+			if tt.refused && !strings.Contains(last.Error, compose.ErrLaterDocument.Error()) {
+				t.Errorf("event error = %q, want it to name the unreadable later document", last.Error)
 			}
 		})
 	}

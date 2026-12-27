@@ -24,7 +24,11 @@ func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, base
 		effective = cf.withOverride(override)
 		extra = effective.dockerfilePaths(repoDir)
 	}
-	extra = append(extra, referencedComposeFiles(filepath.Join(repoDir, compose.FileName), override)...)
+	referenced, err := referencedComposeFiles(filepath.Join(repoDir, compose.FileName), override)
+	if err != nil {
+		return nil, nil, err
+	}
+	extra = append(extra, referenced...)
 	hashes, err = computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
 	if err != nil {
 		return nil, nil, err
@@ -34,12 +38,13 @@ func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, base
 }
 
 // referencedComposeFiles returns what shapes the effective compose config beside the compose file: the override, if any, and the include:/extends: files of both.
-func referencedComposeFiles(composePath, override string) []string {
-	files := compose.ReferencedFiles(composePath)
-	if override == "" {
-		return files
+func referencedComposeFiles(composePath, override string) ([]string, error) {
+	files, err := compose.ReferencedFiles(composePath)
+	if err != nil || override == "" {
+		return files, err
 	}
-	return append(append(files, override), compose.ReferencedFiles(override)...)
+	more, err := compose.ReferencedFiles(override)
+	return append(append(files, override), more...), err
 }
 
 // maxHashedFileBytes caps one hashed input so a giant file cannot stall the deploy mutex.

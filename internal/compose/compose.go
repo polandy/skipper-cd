@@ -2,6 +2,8 @@
 package compose
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -199,6 +201,9 @@ func ParseBytes(data []byte) (*File, error) {
 		err = yaml.Unmarshal(flat, &f)
 	}
 	if err != nil {
+		if firstDocumentReads(data) {
+			err = fmt.Errorf("%w: %w", ErrLaterDocument, err)
+		}
 		return nil, fmt.Errorf("parse compose file: %w", err)
 	}
 	if found != nil {
@@ -225,25 +230,34 @@ const maxReferencedFiles = 64
 
 // ReferencedFiles returns the files the compose file at path pulls in through include: and extends: file:,
 // transitively, as existing regular paths (a missing or interpolated one is left to compose to report).
-func ReferencedFiles(path string) []string {
+// The error names the first of these compose files that wraps ErrLaterDocument; the list is then incomplete.
+func ReferencedFiles(path string) ([]string, error) {
 	return referencedFiles(path, Parse)
 }
 
 // ReferencedFilesOfFirstDocuments is ReferencedFiles as an older skipper saw it, see ParseFirstDocument.
 func ReferencedFilesOfFirstDocuments(path string) []string {
-	return referencedFiles(path, ParseFirstDocument)
+	files, _ := referencedFiles(path, ParseFirstDocument) // reads no later document
+	return files
 }
 
-func referencedFiles(path string, parse func(string) (*File, error)) []string {
-	var out []string
+func referencedFiles(path string, parse func(string) (*File, error)) (out []string, unreadable error) {
 	seen := map[string]bool{filepath.Clean(path): true}
 	queue := []string{filepath.Clean(path)}
+	envFiles := map[string]bool{} // parsed for references, but no compose files to fail on
 	for len(queue) > 0 && len(out) < maxReferencedFiles {
 		cur := queue[0]
 		queue = queue[1:]
 		f, err := parse(cur)
+		if errors.Is(err, ErrLaterDocument) && !envFiles[cur] {
+			unreadable = cmp.Or(unreadable, fmt.Errorf("%s: %w", cur, err))
+			f, err = ParseFirstDocument(cur)
+		}
 		if err != nil {
 			continue // compose itself reports an unparseable file at up
+		}
+		for _, env := range resolvePaths(f.includeEnvFiles(), filepath.Dir(cur)) {
+			envFiles[env] = true
 		}
 		for _, ref := range f.references(filepath.Dir(cur)) {
 			if seen[ref] {
@@ -257,7 +271,7 @@ func referencedFiles(path string, parse func(string) (*File, error)) []string {
 			queue = append(queue, ref)
 		}
 	}
-	return out
+	return out, unreadable
 }
 
 // references lists the paths include: and extends: file: name, resolved against dir; env_file of an include entry counts too.
@@ -274,8 +288,12 @@ func (f *File) references(dir string) []string {
 // IncludedEnvFiles returns the env_file entries of the include: sections of the compose file at path and the files it pulls in.
 func IncludedEnvFiles(path string) []string {
 	var out []string
-	for _, file := range append([]string{path}, ReferencedFiles(path)...) {
+	files, _ := ReferencedFiles(path) // the deploy reports the error; what reads is still named
+	for _, file := range append([]string{path}, files...) {
 		f, err := Parse(file)
+		if errors.Is(err, ErrLaterDocument) {
+			f, err = ParseFirstDocument(file)
+		}
 		if err != nil {
 			continue // it names no input either
 		}

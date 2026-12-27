@@ -6,10 +6,20 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
+
+// ErrLaterDocument marks a file whose first YAML document reads, but not the file as a whole.
+var ErrLaterDocument = errors.New("a later YAML document cannot be read")
+
+// maxExpandedBytes bounds what several documents may marshal to once every alias is written out.
+const maxExpandedBytes = 8 * MaxFileBytes
+
+// documentEnd is YAML's "..." line; yaml.v3 wants a "---" before the next document.
+var documentEnd = regexp.MustCompile(`^\.\.\.([ \t]+(#.*)?)?\r?$`)
 
 // Flatten returns the one document compose merges the YAML documents of data into; a single document comes back as is.
 func Flatten(data []byte) ([]byte, error) {
@@ -31,9 +41,15 @@ func (r *references) collect(document map[string]any) {
 	}
 }
 
+// firstDocumentReads reports whether data's first document alone is a compose file.
+func firstDocumentReads(data []byte) bool {
+	var f File
+	return yaml.Unmarshal(data, &f) == nil
+}
+
 // flatten is Flatten with the references of several documents; nil for a single one.
 func flatten(data []byte) ([]byte, *references, error) {
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder := yaml.NewDecoder(bytes.NewReader(separateDocuments(data)))
 	var documents []yaml.Node
 	for {
 		var document yaml.Node
@@ -49,20 +65,95 @@ func flatten(data []byte) ([]byte, *references, error) {
 	if len(documents) < 2 {
 		return data, nil, nil
 	}
+	if err := checkExpandedSize(documents); err != nil {
+		return nil, nil, err
+	}
 	merged, found := map[string]any{}, &references{}
 	for i, document := range documents {
+		applyTags(document.Content[0], merged)
+		pruneReset(&document)
 		var next map[string]any // stays nil for an empty document
 		if err := document.Decode(&next); err != nil {
 			return nil, nil, fmt.Errorf("document %d: %w", i+1, err)
 		}
 		expandShortForms(next)
 		found.collect(next)
-		applyTags(document.Content[0], merged, next)
 		dropReplaced(merged, next)
 		merged = mergeMaps(merged, next)
 	}
 	flat, err := yaml.Marshal(merged)
 	return flat, found, err
+}
+
+// separateDocuments adds the "---" yaml.v3 misses after a "..." line.
+func separateDocuments(data []byte) []byte {
+	var out [][]byte
+	ended := false
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		content := bytes.TrimSpace(line)
+		switch {
+		case documentEnd.Match(line):
+			ended = true
+		case !ended || len(content) == 0 || content[0] == '#':
+		default:
+			if !bytes.HasPrefix(line, []byte("---")) && content[0] != '%' {
+				out = append(out, []byte("---"))
+			}
+			ended = false
+		}
+		out = append(out, line)
+	}
+	return bytes.Join(out, []byte("\n"))
+}
+
+// expandedSize estimates what a node marshals to: its bytes, and the lines that each level above indents.
+type expandedSize struct{ bytes, lines int }
+
+// indentWidth is what yaml.Marshal indents one level by.
+const indentWidth = 4
+
+// checkExpandedSize refuses documents whose aliases multiply beyond maxExpandedBytes, before anything decodes them.
+func checkExpandedSize(documents []yaml.Node) error {
+	sizes := map[*yaml.Node]expandedSize{}
+	tooLarge := fmt.Errorf("the documents expand to more than %d bytes; use fewer aliases", maxExpandedBytes)
+	var measure func(node *yaml.Node) (expandedSize, error)
+	measure = func(node *yaml.Node) (expandedSize, error) {
+		if node.Kind == yaml.AliasNode {
+			node = node.Alias
+		}
+		if size, seen := sizes[node]; seen {
+			return size, nil
+		}
+		sizes[node] = expandedSize{bytes: maxExpandedBytes + 1} // an anchor inside itself
+		size := expandedSize{bytes: 1 + len(node.Value), lines: 1 + strings.Count(node.Value, "\n")}
+		for _, child := range node.Content {
+			of, err := measure(child)
+			if err != nil {
+				return size, err
+			}
+			size.bytes += of.bytes + indentWidth*of.lines
+			size.lines += of.lines
+			if size.bytes > maxExpandedBytes {
+				return size, tooLarge
+			}
+		}
+		if size.bytes > maxExpandedBytes {
+			return size, tooLarge
+		}
+		sizes[node] = size
+		return size, nil
+	}
+	total := 0
+	for i := range documents {
+		size, err := measure(&documents[i])
+		if err != nil {
+			return err
+		}
+		if total += size.bytes; total > maxExpandedBytes {
+			return tooLarge
+		}
+	}
+	return nil
 }
 
 // servicesOf returns the services of a document that are mappings, by name.
@@ -79,38 +170,62 @@ func servicesOf(document map[string]any) map[string]map[string]any {
 
 // dropReplaced removes what compose replaces whole instead of merging: command, entrypoint and healthcheck.test.
 func dropReplaced(merged, next map[string]any) {
-	earlier := servicesOf(merged)
+	earlier, _ := merged["services"].(map[string]any)
 	for name, later := range servicesOf(next) {
+		old, _ := earlier[name].(map[string]any)
 		for _, key := range []string{"command", "entrypoint"} {
 			if later[key] != nil {
-				delete(earlier[name], key)
+				delete(old, key)
 			}
 		}
 		if check, _ := later["healthcheck"].(map[string]any); check["test"] != nil {
-			old, _ := earlier[name]["healthcheck"].(map[string]any)
-			delete(old, "test")
+			oldCheck, _ := old["healthcheck"].(map[string]any)
+			delete(oldCheck, "test")
 		}
 	}
 }
 
-// applyTags honours compose's !reset (the key goes) and !override (nothing earlier survives) in a later document.
-func applyTags(node *yaml.Node, merged, next map[string]any) {
-	if node.Kind != yaml.MappingNode {
+// resolved follows an alias to the node it names.
+func resolved(node *yaml.Node) *yaml.Node {
+	if node.Kind == yaml.AliasNode {
+		return node.Alias
+	}
+	return node
+}
+
+// applyTags removes from the earlier documents what a later one's !reset or !override discards, through aliases and a single merge key.
+func applyTags(node *yaml.Node, merged map[string]any) {
+	node = resolved(node)
+	if node.Kind != yaml.MappingNode || len(merged) == 0 {
 		return
 	}
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		key, value := node.Content[i].Value, node.Content[i+1]
-		switch value.Tag {
-		case "!reset":
-			delete(merged, key)
-			delete(next, key)
-		case "!override":
-			delete(merged, key)
+		key, value := node.Content[i], resolved(node.Content[i+1])
+		switch {
+		case key.ShortTag() == "!!merge":
+			applyTags(value, merged) // compose ignores tags in a list of merges
+		case value.Tag == "!reset" || value.Tag == "!override":
+			delete(merged, key.Value)
 		default:
-			earlier, _ := merged[key].(map[string]any)
-			later, _ := next[key].(map[string]any)
-			applyTags(value, earlier, later)
+			earlier, _ := merged[key.Value].(map[string]any)
+			applyTags(value, earlier)
 		}
+	}
+}
+
+// pruneReset drops every key with a !reset value, also where it is only an anchor's definition, as compose does.
+func pruneReset(node *yaml.Node) {
+	if node.Kind == yaml.MappingNode {
+		kept := make([]*yaml.Node, 0)
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			if resolved(node.Content[i+1]).Tag != "!reset" {
+				kept = append(kept, node.Content[i], node.Content[i+1])
+			}
+		}
+		node.Content = kept
+	}
+	for _, child := range node.Content {
+		pruneReset(child)
 	}
 }
 

@@ -50,9 +50,6 @@ func (d *Deployer) upgradeHold(ctx context.Context, stack config.Stack, baseDir,
 func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile string, hashes stackFileHashes, withOverride bool) (stackFileHashes, error) {
 	repoDir := filepath.Join(baseDir, stack.Name)
 	composePath := filepath.Join(repoDir, compose.FileName)
-	tracked := slices.Concat(stack.EnvFiles, compose.ReferencedFilesOfFirstDocuments(composePath))
-	tracked = append(tracked, composePath, varsFile, filepath.Join(baseDir, config.RepoConfigFileName))
-
 	override := ""
 	if withOverride {
 		var err error
@@ -60,33 +57,32 @@ func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile stri
 			return nil, err
 		}
 	}
+	referenced := compose.ReferencedFilesOfFirstDocuments(composePath)
 	if override != "" {
-		tracked = append(append(tracked, override), compose.ReferencedFilesOfFirstDocuments(override)...)
+		referenced = append(append(referenced, override), compose.ReferencedFilesOfFirstDocuments(override)...)
+	}
+	if file, err := compose.ParseFirstDocument(composePath); err == nil { // the deploy reports a parse error
+		cf := &composeFile{File: *file}
+		if withOverride {
+			referenced = append(referenced, cf.withFirstDocumentOf(override).dockerfilePaths(repoDir)...)
+		} else {
+			dockerfiles, misread := olderDockerfilePaths(cf, repoDir)
+			referenced = append(append(referenced, dockerfiles...), misread...)
+		}
 	}
 
 	older := stackFileHashes{}
-	if file, err := compose.ParseFirstDocument(composePath); err == nil { // the deploy reports a parse error
-		cf := &composeFile{File: *file}
-		var dockerfiles, unlisted []string
-		if withOverride {
-			dockerfiles = cf.withFirstDocumentOf(override).dockerfilePaths(repoDir)
-		} else {
-			dockerfiles, unlisted = olderDockerfilePaths(cf, repoDir)
+	for _, path := range referenced { // today's set can lack one: replaced by a later document, or past the walk's bound
+		if _, listed := hashes[path]; listed || !isRegularFile(path) {
+			continue
 		}
-		tracked = append(tracked, dockerfiles...)
-		for _, path := range dockerfiles { // one a later document replaces is no input today
-			if _, listed := hashes[path]; !listed && isRegularFile(path) {
-				unlisted = append(unlisted, path)
-			}
+		hash, err := hashFile(ctx, path)
+		if err != nil {
+			return nil, fmt.Errorf("hash file %s: %w", path, err)
 		}
-		for _, path := range unlisted {
-			hash, err := hashFile(ctx, path)
-			if err != nil {
-				return nil, fmt.Errorf("hash file %s: %w", path, err)
-			}
-			older[path] = hash
-		}
+		older[path] = hash
 	}
+	tracked := append(slices.Concat(stack.EnvFiles, referenced), composePath, varsFile, filepath.Join(baseDir, config.RepoConfigFileName))
 	for path, hash := range hashes {
 		watched := slices.ContainsFunc(stack.WatchDirs, func(dir string) bool {
 			_, inside := RelToDir(dir, path)
