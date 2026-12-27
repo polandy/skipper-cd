@@ -38,7 +38,7 @@ GET /api/container-logs/{stack}?tail=200&services=api          # one service (co
 GET /api/container-logs/{stack}?tail=200&services=api,db       # a subset (prefix kept)
 ```
 
-`text/event-stream`; each `data:` frame is one log line. The initial tail is
+`text/event-stream`; each `data:` frame is one log line, or a piece of one over 256 KiB. The initial tail is
 replayed as the first frames, then live lines follow. `tail` is clamped to
 [1, 1000], default 200.
 
@@ -68,8 +68,8 @@ type LogStreamer interface {
 }
 ```
 
-The real implementation wraps `os/exec` (stdout+stderr piped, scanned by line —
-the same splitting `command.lineWriter` already does for the deploy sink). Tests
+The real implementation wraps `os/exec` (stdout+stderr piped, read by line,
+an over-long line split into pieces as `command.lineWriter` does for the deploy sink). Tests
 inject a fake that emits canned lines and honours `ctx` cancellation. This keeps
 the streaming concern in the package that owns it and keeps the deploy path's
 `Runner` untouched.
