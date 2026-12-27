@@ -25,6 +25,10 @@ func TestFreeText_MasksSecretShapes(t *testing.T) {
 		{"pem block", "x\n-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nabc\n-----END RSA PRIVATE KEY-----\ny", "x\n-----BEGIN RSA PRIVATE KEY-----\n***\n-----END RSA PRIVATE KEY-----\ny"},
 		{"pair inside a prefix", "up failed: DB_PASSWORD=hunter2hunter2 x", "up failed: DB_PASSWORD=*** x"},
 		{"pair after a non-secret pair", "env=prod,secret=hunter2hunter2", "env=prod,secret=***"},
+		{"open quote on the line above", "password: \"\napi_token=\"abcdefgh\"", "password: \"***\"***\""},
+		{"secret key without a value above", "password:\napi_token: \"abcdefgh\"", "password:\n*** \"***\""},
+		{"quoted value over two lines", "password=\"abcdefgh\nijklmnop\" x", "password=\"***\" x"},
+		{"value on the next line", "password:\n  abcdefgh", "password:\n  ***"},
 		{"cut pem block", "-----BEGIN PRIVATE KEY-----\nMIIEow", "-----BEGIN PRIVATE KEY-----\n***"},
 	}
 	for _, tt := range tests {

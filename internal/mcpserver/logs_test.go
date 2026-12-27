@@ -269,3 +269,95 @@ func TestContainerLogs_StackNameIsEscapedOnce(t *testing.T) {
 		t.Errorf("requests %v, want the stack name to arrive unchanged", got)
 	}
 }
+
+// pemBody are the invented body lines of a private key; none may reach the client.
+var pemBody = []string{"MIIinventedAAAA1111", "inventedBBBB2222", "inventedCCCC3333"}
+
+const (
+	pemBegin = "-----BEGIN RSA PRIVATE KEY-----"
+	pemEnd   = "-----END RSA PRIVATE KEY-----"
+)
+
+func assertNoPEMBody(t *testing.T, got string) {
+	t.Helper()
+	for _, body := range pemBody {
+		if strings.Contains(got, body) {
+			t.Errorf("key body %q leaks: %q", body, got)
+		}
+	}
+}
+
+func TestContainerLogs_MasksAPrivateKeyPrintedOverSeveralLines(t *testing.T) {
+	const prefix = "gitea-1  | 2026-11-20T09:00:00.000000000Z "
+	for _, begin := range []string{pemBegin, "tls_key: " + pemBegin, "-----BEGIN RSA\u200b PRIVATE KEY-----"} {
+		t.Run(begin, func(t *testing.T) {
+			f := scenario()
+			lines := []string{prefix + "before the key", prefix + begin}
+			for _, body := range pemBody {
+				lines = append(lines, prefix+body)
+			}
+			f.containers["gitea"] = map[string][]string{"gitea": append(lines, prefix+pemEnd)}
+			h := connect(t, f, nil)
+
+			var out containerLogsOut
+			res := h.ok(t, "skipper_container_logs", map[string]any{"stack": "gitea"}, &out)
+
+			assertNoPEMBody(t, wire(t, res))
+			if !strings.HasPrefix(out.Log.Text, prefix+"before the key\n") || !strings.Contains(out.Log.Text, "***") {
+				t.Errorf("text = %q, want the line before the key and the mask", out.Log.Text)
+			}
+			if n := strings.Count(out.Log.Text, "\n") + 1; out.Lines != n || !strings.HasPrefix(text(res), fmt.Sprintf("%d lines ", n)) {
+				t.Errorf("lines = %d, summary %q; the text has %d", out.Lines, text(res), n)
+			}
+		})
+	}
+}
+
+// Cleaning the lines as one text must not let one line change how the next ones read.
+func TestContainerLogs_ALineDoesNotUnmaskOrHideTheNextOnes(t *testing.T) {
+	for name, first := range map[string]string{
+		"open quote after a secret key": `password: "`,
+		"secret key without a value":    `password:`,
+		"unterminated terminal escape":  "\x1b]0;title",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := scenario()
+			f.containers["gitea"] = map[string][]string{"gitea": {first, `api_token: "` + plantedSecret + `"`, "last line"}}
+			h := connect(t, f, nil)
+
+			var out containerLogsOut
+			res := h.ok(t, "skipper_container_logs", map[string]any{"stack": "gitea"}, &out)
+
+			if strings.Contains(wire(t, res), plantedSecret) {
+				t.Errorf("the next line's secret leaks: %q", out.Log.Text)
+			}
+			if !strings.HasSuffix(out.Log.Text, "\nlast line") {
+				t.Errorf("text = %q, want the last line kept", out.Log.Text)
+			}
+		})
+	}
+}
+
+func TestLogs_MasksAPrivateKeyInAMessageOrAttribute(t *testing.T) {
+	key := pemBegin + "\n" + strings.Join(pemBody, "\n") + "\n" + pemEnd
+	for name, add := range map[string]func(f *fakeSkipper){
+		"message": func(f *fakeSkipper) { f.logs.Append(t0, "ERROR", "hook failed: "+key+"\nafter", nil) },
+		"attribute": func(f *fakeSkipper) {
+			f.logs.Append(t0, "ERROR", "hook failed", map[string]string{"err": key + "\nafter"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeSkipper()
+			add(f)
+			h := connect(t, f, nil)
+
+			var out logsOut
+			res := h.ok(t, "skipper_logs", nil, &out)
+
+			assertNoPEMBody(t, wire(t, res))
+			if want := pemBegin + `\n***\n` + pemEnd + `\nafter`; !strings.Contains(out.Log.Text, want) || out.Lines != 1 {
+				t.Errorf("lines = %d, text = %q, want one line with %q", out.Lines, out.Log.Text, want)
+			}
+		})
+	}
+}
