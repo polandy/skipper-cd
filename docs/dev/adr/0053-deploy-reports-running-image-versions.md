@@ -53,6 +53,7 @@ deploy reports its version change against that.**
 
 - After a successful apply, `ps` and `images` are read and **joined on the
   container name** — the only key both share — giving one identity per service.
+  `docker compose run` one-off containers are left out.
 - That identity is **the reference the container runs, plus the short image id
   when and only when the reference carries no digest**:
   - `traefik:v3.7.9@sha256:6529…` stays verbatim. It already identifies the
