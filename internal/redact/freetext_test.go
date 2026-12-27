@@ -29,6 +29,12 @@ func TestFreeText_MasksSecretShapes(t *testing.T) {
 		{"secret key without a value above", "password:\napi_token: \"abcdefgh\"", "password:\n*** \"***\""},
 		{"quoted value over two lines", "password=\"abcdefgh\nijklmnop\" x", "password=\"***\" x"},
 		{"value on the next line", "password:\n  abcdefgh", "password:\n  ***"},
+		{"basic at the end of the line above", "x Basic\npassword: hunter2hunter2", "x Basic ***: ***"},
+		{"bearer at the end of the line above", "x Bearer\nAPI_TOKEN: hunter2hunter2", "x Bearer ***: ***"},
+		{"basic above a value on its own line", "x Basic\npassword:\n  hunter2hunter2", "x Basic ***:\n  ***"},
+		{"basic before a pair", "x Basic password: hunter2hunter2", "x Basic ***: ***"},
+		{"bearer value of a secret key", "auth: Bearer tok-12345678", "auth: Bearer ***"},
+		{"bearer credential on the next line", "auth: Bearer\n  tok-12345678", "auth: Bearer ***"},
 		{"cut pem block", "-----BEGIN PRIVATE KEY-----\nMIIEow", "-----BEGIN PRIVATE KEY-----\n***"},
 	}
 	for _, tt := range tests {

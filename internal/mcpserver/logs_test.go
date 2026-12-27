@@ -361,3 +361,43 @@ func TestLogs_MasksAPrivateKeyInAMessageOrAttribute(t *testing.T) {
 		})
 	}
 }
+
+func TestLogs_ASchemeWordAtALineEndDoesNotUnmaskTheNextLine(t *testing.T) {
+	for _, val := range []string{
+		"upstream wants Basic\npassword: " + plantedSecret,
+		"upstream wants Bearer\nAPI_TOKEN: " + plantedSecret,
+		"auth: Bearer " + plantedSecret,
+	} {
+		for name, add := range map[string]func(f *fakeSkipper){
+			"message":   func(f *fakeSkipper) { f.logs.Append(t0, "ERROR", val, nil) },
+			"attribute": func(f *fakeSkipper) { f.logs.Append(t0, "ERROR", "failed", map[string]string{"err": val}) },
+		} {
+			t.Run(name+" "+val, func(t *testing.T) {
+				f := newFakeSkipper()
+				add(f)
+				var out logsOut
+				res := connect(t, f, nil).ok(t, "skipper_logs", nil, &out)
+
+				if strings.Contains(wire(t, res), plantedSecret) {
+					t.Errorf("the secret leaks: %q", out.Log.Text)
+				}
+				if out.Lines != 1 || !strings.Contains(out.Log.Text, "***") {
+					t.Errorf("lines = %d, text = %q, want one masked line", out.Lines, out.Log.Text)
+				}
+			})
+		}
+	}
+}
+
+func TestContainerLogs_ASecretOnOneLineKeepsHiddenCharactersOfOthersShown(t *testing.T) {
+	f := scenario()
+	f.containers["gitea"] = map[string][]string{"gitea": {
+		"a\u200bb", "password=" + plantedSecret, "pass\u200bword=" + plantedSecret, "c\u202ed",
+	}}
+	var out containerLogsOut
+	connect(t, f, nil).ok(t, "skipper_container_logs", map[string]any{"stack": "gitea"}, &out)
+
+	if want := "a<U+200B>b\npassword=***\npassword=***\nc<U+202E>d"; out.Log.Text != want {
+		t.Errorf("text = %q, want %q", out.Log.Text, want)
+	}
+}
