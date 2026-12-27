@@ -608,7 +608,7 @@ skipper merges only what it can merge for certain. In a file with several docume
 - `!reset` or `!override` on a list item, inside a list, on a whole document or on a `<<:` key;
 - a value that changes between a mapping, a list and a single value from one document to another: write both in the same form. The short forms of `build`, `extends`, `environment`, `labels`, `networks`, `depends_on`, `env_file`, `dns`, `dns_search` and `tmpfs` are fine.
 
-If the first document can be read but the file as a whole cannot, the stack fails on every run and nothing is deployed until the file is fixed. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a document does not parse or holds something from the list above, when the documents with every alias written out exceed 8 MiB, or when later documents lead to more than 64 further files.
+If the first document can be read but the file as a whole cannot, the file is refused as a new version: the changed stack fails on every run and is not deployed until the file is fixed, and `-validate` reports it. The version already running is not affected. skipper reads it from its first document alone, as earlier releases did: an unchanged stack is skipped and stays listed, and self-heal and rollback go on for the running version. This applies to the compose file, the override file and every file named by `include:` or `extends:`. It happens when a document does not parse or holds something from the list above, when the documents with every alias written out exceed 8 MiB, or when later documents lead to more than 64 further files.
 
 ## Service Icons
 

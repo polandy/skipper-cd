@@ -17,7 +17,7 @@ func OwnedNetworks(path string, read func(path string) ([]byte, error)) (map[str
 		if err != nil {
 			return nil, fmt.Errorf("read compose file %s: %w", queue[i], err)
 		}
-		f, err := ParseBytes(data)
+		f, err := ParseRecordedBytes(data)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", queue[i], err)
 		}

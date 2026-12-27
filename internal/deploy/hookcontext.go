@@ -132,7 +132,7 @@ func (d *Deployer) deployedComposeHidImages(ctx context.Context, composePath, co
 		slog.Debug("could not read the previously deployed compose file, reporting an unclassifiable update level", "file", composePath, "err", err)
 		return true
 	}
-	file, err := compose.ParseBytes(content)
+	file, err := compose.ParseRecordedBytes(content)
 	if err != nil {
 		slog.Debug("could not parse the previously deployed compose file, reporting an unclassifiable update level", "file", composePath, "err", err)
 		return true

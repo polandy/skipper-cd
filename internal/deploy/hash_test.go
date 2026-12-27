@@ -186,7 +186,7 @@ func TestHashStackInputs_TracksIncludedAndExtendedComposeFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	before, _, err := d.hashStackInputs(context.Background(), config.Stack{Name: "app"}, dir, dir, "", cf)
+	before, _, _, err := d.hashStackInputs(context.Background(), config.Stack{Name: "app"}, dir, dir, "", cf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestHashStackInputs_TracksIncludedAndExtendedComposeFiles(t *testing.T) {
 	}
 
 	writeFile(t, filepath.Join(dir, "shared.yml"), "services:\n  extra:\n    image: redis\n")
-	after, _, err := d.hashStackInputs(context.Background(), config.Stack{Name: "app"}, dir, dir, "", cf)
+	after, _, _, err := d.hashStackInputs(context.Background(), config.Stack{Name: "app"}, dir, dir, "", cf)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -57,10 +57,7 @@ func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile stri
 			return nil, err
 		}
 	}
-	referenced := compose.ReferencedFilesOfFirstDocuments(composePath)
-	if override != "" {
-		referenced = append(append(referenced, override), compose.ReferencedFilesOfFirstDocuments(override)...)
-	}
+	referenced := firstDocumentReferences(composePath, override)
 	if file, err := compose.ParseFirstDocument(composePath); err == nil { // the deploy reports a parse error
 		cf := &composeFile{File: *file}
 		if withOverride {

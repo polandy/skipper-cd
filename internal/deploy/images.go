@@ -25,7 +25,7 @@ type composeFile struct {
 
 // parseComposeFile reads and parses a docker-compose.yml.
 func parseComposeFile(path string) (*composeFile, error) {
-	f, err := compose.Parse(path)
+	f, err := compose.ParseRecorded(path)
 	if err != nil {
 		return nil, err
 	}

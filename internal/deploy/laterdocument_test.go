@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,8 +20,10 @@ var acceptedLaterDocuments = map[string]string{
 	"document end":          "...\nservices:\n  signal: {restart: always}\n",
 }
 
+// prepare also returns what would refuse the inputs as a new version.
 func (e *upgradeEnv) prepare() (stackPrep, error) {
-	return e.d.prepareStackRun(context.Background(), e.cfg.Stacks[0], e.cfg.StacksBaseDir, "", nil)
+	prep, err := e.d.prepareStackRun(context.Background(), e.cfg.Stacks[0], e.cfg.StacksBaseDir, "", nil)
+	return prep, cmp.Or(err, prep.refusal)
 }
 
 func (e *upgradeEnv) mustTrack(files map[string]string, want ...string) stackPrep {

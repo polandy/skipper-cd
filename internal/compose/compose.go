@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -430,4 +431,29 @@ func stringsOf(v any) []string {
 		return out
 	}
 	return nil
+}
+
+// ParseRecorded reads a version that is deployed or being restored, see ParseRecordedBytes.
+func ParseRecorded(path string) (*File, error) {
+	data, err := regularfile.ReadFile(path, MaxFileBytes, regularfile.FollowLinks)
+	if err != nil {
+		return nil, fmt.Errorf("read compose file: %w", err)
+	}
+	return ParseRecordedBytes(data)
+}
+
+// ParseRecordedBytes is ParseBytes for every reader of a version that already runs: a file refused for its
+// later documents reads as the older skipper that deployed it did, from its first document alone.
+// Refusing a new version is the deploy's job, through ReferencedFiles.
+func ParseRecordedBytes(data []byte) (*File, error) {
+	f, err := ParseBytes(data)
+	if !errors.Is(err, ErrLaterDocument) {
+		return f, err
+	}
+	slog.Debug("reading a compose file from its first document alone", "err", err)
+	var first File
+	if err := yaml.Unmarshal(data, &first); err != nil {
+		return nil, fmt.Errorf("parse compose file: %w", err)
+	}
+	return &first, nil
 }

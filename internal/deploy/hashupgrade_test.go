@@ -49,7 +49,7 @@ func (e *upgradeEnv) holdCurrentInputs(h heldChange, untracked ...string) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	hashes, _, err := e.d.hashStackInputs(context.Background(), e.cfg.Stacks[0], e.cfg.StacksBaseDir, e.dir, "", cf)
+	hashes, _, _, err := e.d.hashStackInputs(context.Background(), e.cfg.Stacks[0], e.cfg.StacksBaseDir, e.dir, "", cf)
 	if err != nil {
 		e.t.Fatal(err)
 	}
