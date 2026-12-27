@@ -595,6 +595,16 @@ The `vars_file` and every `env_files` entry use the same format, and a file that
 
 Every file skipper reads from a stack — the compose file, env files, the vars file, Dockerfiles, `include:`/`extends:` files and the contents of `watch_dirs` — must be a regular file. A symlink is followed (an absolute env file may point at a host secret), but its target must be a regular file too; a FIFO, a device or a directory fails that stack's deploy. A compose file may be at most 1 MB and any other tracked file at most 64 MB.
 
+### One YAML document per compose file
+
+Put everything of a compose file into one YAML document. Docker Compose merges several documents (separated by `---`), but skipper reads only the first, so it refuses to deploy a new version that has more. This applies to the compose file, the override file Docker Compose loads by itself and the files `include:` and `extends:` name.
+
+- The stack fails with an error that names the file. Nothing is built, pulled or started, and no deployed version is recorded. It counts as a [failure before any container started](#held-changes): retried after a backoff, then held. The fixed file deploys on the next run. While [autosync](autosync.md) is paused for the stack, the change is queued and refused only when it deploys.
+- With `stack_discovery` on (the default) and the repo clone present, `-validate` reports the same error.
+- A `---` before the first document is fine, and so is a later document that is empty, holds only comments or is `null`. A later document that does not parse is refused too.
+- A version that already runs from several documents is not affected: it stays skipped while unchanged, and self-heal and rollback read it from its first document. Its next change of any tracked input, an env file included, is refused until the file is one document. After a lost `state.yaml` it is not redeployed.
+- Not checked: a file skipper does not read, such as an `include:` from a URL or with a variable in its path.
+
 ## Service Icons
 
 When the web UI is enabled, each stack shows an icon in the web UI for at-a-glance recognition. Icons are resolved per stack in priority order:

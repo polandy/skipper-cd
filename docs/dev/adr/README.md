@@ -86,3 +86,4 @@ One file per decision, numbered sequentially (see
 | [0080](0080-pending-change-record.md) | The run that holds a change back records it once, with its diff, in `pending.yaml`; readers get the record, never a git call |
 | [0081](0081-release-notes-read-by-rule-and-model.md) | What an update needs is reported per update from rules in code and, optionally, a local model that only extracts statements with a literal passage; code computes the verdict (proposed) |
 | [0082](0082-ui-answers-by-state-and-by-push.md) | The UI answers "does anything need me?" by one state word per stack on Now, the start page, and "is my push live?" by one answer per push in Activity; Stacks stays the full inventory and Updates only reports |
+| [0083](0083-one-yaml-document-per-compose-file.md) | A new version with several YAML documents in a compose file is refused before anything starts; the running version is read as before, from the first document |
