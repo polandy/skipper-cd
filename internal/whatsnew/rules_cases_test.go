@@ -173,6 +173,11 @@ func TestRuleR5_TheOldestMayGoOnceTwentyAreLeft(t *testing.T) {
 	base := &tree{text: build(10, 29), changelog: log, manifest: manifestOf("0.29.0")}
 	head := tree{text: build(11, 30), changelog: log, manifest: manifestOf("0.30.0")}
 	expect(t, "oldest rotated out", check(head, base))
+
+	gap := strings.Replace(build(10, 30), "## 0.20.0\nnothing visible: x\n", "", 1)
+	expect(t, "a middle one removed from a full file",
+		check(tree{text: gap, changelog: log, manifest: manifestOf("0.30.0")}, base),
+		"section 0.19.0 is kept but a newer one is gone")
 }
 
 func TestRuleR5_AllowsTheRepairOfARedMain(t *testing.T) {
