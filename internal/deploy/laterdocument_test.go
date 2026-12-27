@@ -100,27 +100,46 @@ func TestDeployAllStacks_HoldSurvivesTheUpgradeWithAnAcceptedLaterDocument(t *te
 	}
 }
 
-// The walk is bounded, so later documents can push an input of the first out of today's set.
-func TestDeployAllStacks_HoldSurvivesTheUpgradeWhenTodaysInputsLackAnOlderOne(t *testing.T) {
+// manyLaterIncludes is a stack whose first document includes a.yml, and so nested.yml, and a later one count more files.
+func manyLaterIncludes(count int) map[string]string {
 	files := map[string]string{"a.yml": "include: [nested.yml]\n", "nested.yml": "services: {}\n"}
 	var later []string
-	for i := range 63 {
+	for i := range count {
 		name := fmt.Sprintf("f%d.yml", i)
 		files[name] = "services: {}\n"
 		later = append(later, name)
 	}
 	files["docker-compose.yml"] = "include: [a.yml]\n" + composeWithImage("signal:2") + "---\ninclude: [" + strings.Join(later, ", ") + "]\n"
-	env := newUpgradeEnv(t, files, rolledBackHold())
+	return files
+}
+
+func TestDeployAllStacks_HoldSurvivesTheUpgradeBesideManyLaterIncludes(t *testing.T) {
+	env := newUpgradeEnv(t, manyLaterIncludes(63), rolledBackHold())
 	prep, err := env.prepare()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, listed := prep.currentHashes[filepath.Join(env.dir, "nested.yml")]; listed {
-		t.Fatal("nested.yml is an input today, so the case tests nothing")
+	for _, name := range []string{"a.yml", "nested.yml", "f0.yml", "f62.yml"} {
+		if _, listed := prep.currentHashes[filepath.Join(env.dir, name)]; !listed {
+			t.Errorf("%s is no input", name)
+		}
 	}
 	env.holdOver("", "docker-compose.yml", "a.yml", "nested.yml")
 
 	env.expect("first run after the upgrade", true)
+}
+
+func TestPrepareStackRun_FailsWhenLaterDocumentsIncludeTooMany(t *testing.T) {
+	env := newDocumentEnv(t)
+	for name, content := range manyLaterIncludes(70) {
+		env.write(name, content)
+	}
+
+	_, err := env.prepare()
+
+	if !errors.Is(err, compose.ErrTooManyReferences) {
+		t.Errorf("err = %v, want ErrTooManyReferences", err)
+	}
 }
 
 func TestDeployAllStacks_FailsAStackWithAnUnreadableLaterDocument(t *testing.T) {
