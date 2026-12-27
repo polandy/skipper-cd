@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"slices"
+	"strings"
 )
 
 // composeJSONLineCap bounds one line of a `--format json` read; compose emits one object per line.
@@ -19,6 +21,27 @@ type containerLine struct {
 	Image   string `json:"Image"`
 	// ExitCode tells a finished one-shot (0) from a crashed container.
 	ExitCode int `json:"ExitCode"`
+	// Labels is "k=v,k=v" or an object, depending on the compose version.
+	Labels json.RawMessage `json:"Labels,omitempty"`
+}
+
+// oneOffLabel is "True" on a container created by `docker compose run`, "False" on every other.
+const (
+	oneOffLabel = "com.docker.compose.oneoff"
+	oneOffTrue  = "True"
+	oneOffFalse = "False"
+)
+
+// isOneOff reports whether `docker compose run` created the container, so it is no replica of its service.
+func (c containerLine) isOneOff() bool {
+	var joined string
+	if json.Unmarshal(c.Labels, &joined) == nil {
+		pairs := strings.Split(joined, ",")
+		// Compose marks every replica "False", so a "True" inside another label's value does not count.
+		return slices.Contains(pairs, oneOffLabel+"="+oneOffTrue) && !slices.Contains(pairs, oneOffLabel+"="+oneOffFalse)
+	}
+	var labels map[string]string
+	return json.Unmarshal(c.Labels, &labels) == nil && labels[oneOffLabel] == oneOffTrue
 }
 
 // parseComposeJSON parses `--format json` output, a JSON array or newline-delimited objects depending on the compose version.
