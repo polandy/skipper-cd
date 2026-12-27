@@ -2,8 +2,10 @@ package deploy
 
 import (
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/polandy/skipper-cd/internal/compose"
@@ -16,6 +18,9 @@ type serviceImageByName map[string]string
 // composeFile wraps the shared compose parse with the deploy helpers; parsed once per stack deploy.
 type composeFile struct {
 	compose.File
+
+	// own is the file before withOverride merged builds into it, nil when unmerged; its Dockerfiles stay inputs, since a merged path may be unresolvable.
+	own *composeFile
 }
 
 // parseComposeFile reads and parses a docker-compose.yml.
@@ -42,6 +47,19 @@ func (cf *composeFile) images() serviceImageByName {
 func (cf *composeFile) hasHealthcheck() bool {
 	for _, svc := range cf.Services {
 		if svc.HasHealthcheck() {
+			return true
+		}
+	}
+	return false
+}
+
+// hasBuild reports whether any service has a build: section; false without a parse.
+func (cf *composeFile) hasBuild() bool {
+	if cf == nil {
+		return false
+	}
+	for _, svc := range cf.Services {
+		if svc.Build != nil {
 			return true
 		}
 	}
@@ -105,7 +123,7 @@ func (cf *composeFile) buildSpecs() map[string]buildSpec {
 			if c, ok := v["context"].(string); ok && c != "" {
 				spec.context = c
 			}
-			if df, ok := v["dockerfile"].(string); ok {
+			if df, ok := v["dockerfile"].(string); ok && df != "" {
 				spec.dockerfile = df
 			}
 		default:
@@ -117,12 +135,53 @@ func (cf *composeFile) buildSpecs() map[string]buildSpec {
 	return specs
 }
 
-// dockerfilePath resolves a Dockerfile against workDir, the stack dir in the clone; an absolute dockerfile: is taken as is.
+// withOverride returns the file with the override's build: sections merged in, as compose does; its images stay unmerged.
+func (cf *composeFile) withOverride(overridePath string) *composeFile {
+	if overridePath == "" {
+		return cf
+	}
+	override, err := parseComposeFile(overridePath)
+	if err != nil {
+		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
+		return cf
+	}
+	merged := &composeFile{File: cf.File, own: cf}
+	merged.Services = make(map[string]compose.Service, len(cf.Services))
+	maps.Copy(merged.Services, cf.Services)
+	for name, svc := range override.Services {
+		if svc.Build == nil {
+			continue
+		}
+		base := merged.Services[name]
+		base.Build = mergeBuild(base.Build, svc.Build)
+		merged.Services[name] = base
+	}
+	return merged
+}
+
+// mergeBuild lays the keys of over on base; the string form is a context.
+func mergeBuild(base, over any) map[string]any {
+	merged := make(map[string]any)
+	for _, build := range []any{base, over} {
+		switch b := build.(type) {
+		case string:
+			merged["context"] = b
+		case map[string]any:
+			maps.Copy(merged, b)
+		}
+	}
+	return merged
+}
+
+// dockerfilePath resolves a Dockerfile against workDir, the stack dir in the clone; an absolute context or dockerfile: is taken as is.
 func dockerfilePath(workDir string, spec buildSpec) string {
 	if filepath.IsAbs(spec.dockerfile) {
 		return filepath.Clean(spec.dockerfile)
 	}
-	return filepath.Clean(filepath.Join(workDir, spec.context, spec.dockerfile))
+	if filepath.IsAbs(spec.context) {
+		return filepath.Join(spec.context, spec.dockerfile)
+	}
+	return filepath.Join(workDir, spec.context, spec.dockerfile)
 }
 
 // dockerfileServices maps each Dockerfile to the services building from it; pure, it never stats, since only hashed paths are looked up.
@@ -132,13 +191,18 @@ func (cf *composeFile) dockerfileServices(workDir string) map[string][]string {
 		path := dockerfilePath(workDir, spec)
 		services[path] = append(services[path], name)
 	}
+	if cf.own != nil {
+		for path, names := range cf.own.dockerfileServices(workDir) {
+			services[path] = slices.Compact(slices.Sorted(slices.Values(append(services[path], names...))))
+		}
+	}
 	for _, names := range services {
 		sort.Strings(names)
 	}
 	return services
 }
 
-// dockerfilePaths returns the absolute Dockerfile paths of build: services; missing ones are skipped with a warning.
+// dockerfilePaths returns the absolute Dockerfile paths of build: services, those the override replaces included; a missing one is skipped, with a warning unless replaced.
 func (cf *composeFile) dockerfilePaths(workDir string) []string {
 	seen := make(map[string]struct{})
 	var paths []string
@@ -147,7 +211,7 @@ func (cf *composeFile) dockerfilePaths(workDir string) []string {
 		dfPath := dockerfilePath(workDir, spec)
 
 		if _, err := os.Stat(dfPath); err != nil {
-			slog.Warn("dockerfile not found, skipping", "service", name, "path", dfPath)
+			slog.Warn("dockerfile not found, its changes are not tracked", "service", name, "path", dfPath)
 			continue
 		}
 
@@ -157,6 +221,14 @@ func (cf *composeFile) dockerfilePaths(workDir string) []string {
 		}
 	}
 
+	if cf.own != nil {
+		for _, spec := range cf.own.buildSpecs() {
+			path := dockerfilePath(workDir, spec)
+			if _, err := os.Stat(path); err == nil && !slices.Contains(paths, path) {
+				paths = append(paths, path)
+			}
+		}
+	}
 	return paths
 }
 

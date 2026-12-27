@@ -324,8 +324,14 @@ func TestCommitStatusReader_UnrecordedComposeReferences(t *testing.T) {
 	write("docker-compose.yml", "include:\n  - extra.yml\nservices:\n  app:\n    build: ./app\n")
 	included := write("extra.yml", "services: {}\n")
 	dockerfile := write("app/Dockerfile", "FROM scratch\n")
+	override := write("docker-compose.override.yml", "include:\n  - more.yml\nservices:\n  job:\n    build: ./job\n")
+	overrideIncluded := write("more.yml", "services: {}\n")
+	overrideDockerfile := write("job/Dockerfile", "FROM scratch\n")
 
-	for name, changed := range map[string]string{"Dockerfile": dockerfile, "included file": included} {
+	for name, changed := range map[string]string{
+		"Dockerfile": dockerfile, "included file": included,
+		"override": override, "file the override includes": overrideIncluded, "Dockerfile the override names": overrideDockerfile,
+	} {
 		t.Run(name, func(t *testing.T) {
 			r := newCommitReader(fakeGraph{changed: []string{changed}}, fakeDeployed{lastRun: &deploy.RunResult{Head: "bbb2"}})
 			r.cfg.StacksBaseDir = base
@@ -338,6 +344,18 @@ func TestCommitStatusReader_UnrecordedComposeReferences(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("override with a project directory", func(t *testing.T) {
+		r := newCommitReader(fakeGraph{changed: []string{override}}, fakeDeployed{lastRun: &deploy.RunResult{Head: "bbb2"}, discovered: []string{"web"}})
+		r.cfg.StacksBaseDir = base
+		r.stacks = func() []config.Stack { return []config.Stack{{Name: "web", ProjectDirectory: "/srv/web"}} }
+
+		got, err := r.lookup(context.Background(), "aaa")
+
+		if err != nil || got.State != commitstatus.NoChange {
+			t.Errorf("lookup = %+v, %v, want no_change: compose loads no override", got, err)
+		}
+	})
 }
 
 func TestRegisterCommitRoute_ServesTheLookup(t *testing.T) {

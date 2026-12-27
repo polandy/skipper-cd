@@ -7,27 +7,39 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/polandy/skipper-cd/internal/compose"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
-// hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; cf is nil for an unparseable compose file.
-func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (stackFileHashes, []string, error) {
-	var dockerfilePaths []string
-	if cf != nil {
-		dockerfilePaths = cf.dockerfilePaths(repoDir)
+// hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; effective is cf with the override merged in, both nil for an unparseable compose file.
+func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (hashes stackFileHashes, effective *composeFile, err error) {
+	override, err := loadedOverride(stack, repoDir)
+	if err != nil {
+		return nil, nil, err
 	}
-	// include:/extends: files shape the effective compose config, so they are inputs too; they are not Dockerfiles.
-	extra := append(slices.Clone(dockerfilePaths), compose.ReferencedFiles(filepath.Join(repoDir, compose.FileName))...)
-	hashes, err := computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
+	var extra []string
+	if cf != nil {
+		effective = cf.withOverride(override)
+		extra = effective.dockerfilePaths(repoDir)
+	}
+	extra = append(extra, referencedComposeFiles(filepath.Join(repoDir, compose.FileName), override)...)
+	hashes, err = computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
 	if err != nil {
 		return nil, nil, err
 	}
 	d.addStackConfigHash(hashes, stack, baseDir)
-	return hashes, dockerfilePaths, nil
+	return hashes, effective, nil
+}
+
+// referencedComposeFiles returns what shapes the effective compose config beside the compose file: the override, if any, and the include:/extends: files of both.
+func referencedComposeFiles(composePath, override string) []string {
+	files := compose.ReferencedFiles(composePath)
+	if override == "" {
+		return files
+	}
+	return append(append(files, override), compose.ReferencedFiles(override)...)
 }
 
 // maxHashedFileBytes caps one hashed input so a giant file cannot stall the deploy mutex.
@@ -69,7 +81,7 @@ func computePerFileHashes(ctx context.Context, workDir string, envFiles []string
 	return hashes, nil
 }
 
-// changedFiles returns the paths of files whose hash differs between current and last.
+// changedFiles returns the paths whose hash differs between current and last, including one present on only one side.
 func changedFiles(current, last stackFileHashes) []string {
 	var changed []string
 	for path, hash := range current {
@@ -77,7 +89,18 @@ func changedFiles(current, last stackFileHashes) []string {
 			changed = append(changed, path)
 		}
 	}
-	return changed
+	return append(changed, droppedInputs(current, last)...)
+}
+
+// droppedInputs returns the recorded paths that are no input anymore: deleted files and files the stack stopped using.
+func droppedInputs(current, last stackFileHashes) []string {
+	var dropped []string
+	for path := range last {
+		if _, ok := current[path]; !ok {
+			dropped = append(dropped, path)
+		}
+	}
+	return dropped
 }
 
 // hashFile follows a symlink (an env file may be a host secret behind one) but requires a regular target: a FIFO or device would block.

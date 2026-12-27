@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/polandy/skipper-cd/internal/compose"
@@ -18,22 +19,38 @@ import (
 // attribution carries what resolving a stack's changed files to services needs.
 type attribution struct {
 	composePath   string
-	compose       *composeFile // nil when the compose file failed to parse
+	compose       *composeFile // the override merged in; nil when the compose file failed to parse
 	stack         config.Stack
 	varsFile      string
 	stacksBaseDir string
+	dropped       []string // changed files that are no input anymore
 }
 
-// envFiles is the set of the stack's KEY=VALUE inputs (env_files, vars_file), whose diffs are masked.
+// envFiles is the set of the stack's KEY=VALUE inputs (env_files, vars_file, env_file of an include: entry), whose diffs are masked; a dropped input may have been one.
 func (a attribution) envFiles() map[string]bool {
 	set := make(map[string]bool, len(a.stack.EnvFiles)+1)
-	for _, f := range a.stack.EnvFiles {
+	for _, f := range slices.Concat(a.stack.EnvFiles, a.includedEnvFiles()) {
 		set[f] = true
 	}
 	if a.varsFile != "" {
 		set[a.varsFile] = true
 	}
+	overrides := overridePaths(filepath.Dir(a.composePath))
+	for _, f := range a.dropped {
+		if !slices.Contains(overrides, f) {
+			set[f] = true
+		}
+	}
 	return set
+}
+
+// includedEnvFiles returns the env files the compose file and every override name in include: entries.
+func (a attribution) includedEnvFiles() []string {
+	files := compose.IncludedEnvFiles(a.composePath)
+	for _, override := range overridePaths(filepath.Dir(a.composePath)) {
+		files = append(files, compose.IncludedEnvFiles(override)...)
+	}
+	return files
 }
 
 // attributeChanges maps each changed file to its kind and the services it reaches; nil for an empty change set.

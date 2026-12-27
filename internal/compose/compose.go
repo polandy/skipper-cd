@@ -214,18 +214,37 @@ func ReferencedFiles(path string) []string {
 
 // references lists the paths include: and extends: file: name, resolved against dir; env_file of an include entry counts too.
 func (f *File) references(dir string) []string {
-	raw := f.includePaths()
-	for _, inc := range f.Include {
-		if entry, ok := inc.(map[string]any); ok {
-			raw = append(raw, stringsOf(entry["env_file"])...)
-		}
-	}
+	raw := append(f.includePaths(), f.includeEnvFiles()...)
 	for _, svc := range f.Services {
 		if ext, ok := svc.Extends.(map[string]any); ok {
 			raw = append(raw, stringsOf(ext["file"])...)
 		}
 	}
 	return resolvePaths(raw, dir)
+}
+
+// IncludedEnvFiles returns the env_file entries of the include: sections of the compose file at path and the files it pulls in.
+func IncludedEnvFiles(path string) []string {
+	var out []string
+	for _, file := range append([]string{path}, ReferencedFiles(path)...) {
+		f, err := Parse(file)
+		if err != nil {
+			continue // it names no input either
+		}
+		out = append(out, resolvePaths(f.includeEnvFiles(), filepath.Dir(file))...)
+	}
+	return out
+}
+
+// includeEnvFiles lists the env files include: names, as written.
+func (f *File) includeEnvFiles() []string {
+	var raw []string
+	for _, inc := range f.Include {
+		if entry, ok := inc.(map[string]any); ok {
+			raw = append(raw, stringsOf(entry["env_file"])...)
+		}
+	}
+	return raw
 }
 
 // includePaths lists the compose files include: names, as written.

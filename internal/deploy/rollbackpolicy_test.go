@@ -279,3 +279,69 @@ func TestUpdateBeyondPatch_UnparsedComposeIsUnknown(t *testing.T) {
 		t.Errorf("updateBeyondPatch(nil) = %q, want the unparsed reason", got)
 	}
 }
+
+// An unchanged override still builds and includes images, which patch_only cannot classify either.
+func TestDeployStack_RollbackPatchOnlyCountsWhatTheOverrideContributes(t *testing.T) {
+	const build = "services:\n  job:\n    build: job\n"
+	for _, tc := range []struct {
+		name       string
+		override   string
+		edit       string
+		wantReason string // "" is a rollback
+	}{
+		{"Dockerfile of its own build", build, "job/Dockerfile", "a compose override builds job, so its update level is unknown"},
+		{"any change beside its own build", build, "stack.env", "a compose override builds job, so its update level is unknown"},
+		{"included file", "include: [db.yml]\n", "db.yml", "a compose override uses include:, so its update level is unknown"},
+		{"any change beside its include", "include: [db.yml]\n", "stack.env", "a compose override uses include:, so its update level is unknown"},
+		{"extends", "services:\n  db:\n    extends:\n      file: db.yml\n      service: db\n", "stack.env", "a compose override uses extends: for db, so its update level is unknown"},
+		{"image with a variable", dbWithImage("postgres:${TAG}"), "stack.env", "a compose override sets db's image, so its update level is unknown"},
+		{"unparseable", "services: [\n", "stack.env", "a compose override could not be read, so its update level is unknown"},
+		{"no image", harmlessOverride, "stack.env", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newInputEnv(t, composeWithImage("nginx:1.25"))
+			patchOnly := config.RollbackPatchOnly
+			env.stack.Rollback = &patchOnly
+			env.stack.EnvFiles = []string{filepath.Join(env.dir, "stack.env")}
+			env.d.repoDir = env.baseDir
+			env.d.commitReader = &fakeCommitReader{files: map[string][]byte{
+				"base:" + filepath.Join(env.dir, "docker-compose.yml"):          []byte(composeWithImage("nginx:1.25")),
+				"base:" + filepath.Join(env.dir, "docker-compose.override.yml"): []byte(tc.override),
+				"base:" + filepath.Join(env.dir, "stack.env"):                   []byte("# old\n"),
+			}}
+			for _, name := range []string{"stack.env", "db.yml", "job/Dockerfile"} {
+				env.write(name, "# old\n")
+			}
+			env.write("docker-compose.override.yml", tc.override)
+			env.run()
+			env.state.LastDeployedCommit = "base"
+
+			env.write(tc.edit, "# new\n")
+			env.runner.calls = nil
+			env.runner.failFn = func(_ string, args []string) error {
+				if isDeployUp(args) {
+					return errors.New("new version failed to start")
+				}
+				return nil
+			}
+			err := env.d.deployStackIfChanged(context.Background(), env.stack, env.baseDir, "", nil, env.state)
+
+			wantUps, wantStatus := 1, events.StatusFailed
+			if tc.wantReason == "" {
+				wantUps, wantStatus = 2, events.StatusRolledBack
+			}
+			if got := len(upArgs(env.runner.calls)); got != wantUps {
+				t.Errorf("up calls = %d, want %d", got, wantUps)
+			}
+			if last := env.emitted[len(env.emitted)-1]; last.Status != wantStatus {
+				t.Errorf("event status = %s, want %s (%s)", last.Status, wantStatus, last.Error)
+			}
+			if tc.wantReason != "" && (err == nil || !strings.Contains(err.Error(), "rollback skipped: "+tc.wantReason)) {
+				t.Errorf("err = %v, want it to say %q", err, tc.wantReason)
+			}
+			if _, held := env.state.heldFor("app"); !errors.Is(err, ErrNewVersionFailed) || !held {
+				t.Errorf("err = %v, held = %v; want a held new-version failure", err, held)
+			}
+		})
+	}
+}
