@@ -245,11 +245,7 @@ func (c *Checker) RunOnce(ctx context.Context) bool {
 	changed := false
 
 	running := c.cfg.Running()
-	// Copied so the comparison never depends on Running() sharing its map.
-	c.lastRunning = make(map[string]map[string]string, len(running))
-	for stack, services := range running {
-		c.lastRunning[stack] = maps.Clone(services)
-	}
+	c.rememberRunning(running)
 	for _, stack := range sortedKeys(running) {
 		included, stackErr := c.include(stack)
 		if !included && stackErr == nil {
@@ -258,14 +254,7 @@ func (c *Checker) RunOnce(ctx context.Context) bool {
 		for _, service := range sortedKeys(running[stack]) {
 			ref := running[stack][service]
 			key := stack + "/" + service
-			var upd *ServiceUpdate
-			var hidden *HiddenUpdate
-			var digest string
-			var said answered
-			err := stackErr
-			if err == nil {
-				upd, hidden, digest, said, err = c.checkService(ctx, stack, service, ref)
-			}
+			upd, hidden, digest, said, err := c.checkReadable(ctx, stackErr, stack, service, ref)
 			if err != nil {
 				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
@@ -338,6 +327,14 @@ func (c *Checker) RunOnce(ctx context.Context) bool {
 	return true
 }
 
+// rememberRunning copies, so the comparison never depends on Running() sharing its map.
+func (c *Checker) rememberRunning(running map[string]map[string]string) {
+	c.lastRunning = make(map[string]map[string]string, len(running))
+	for stack, services := range running {
+		c.lastRunning[stack] = maps.Clone(services)
+	}
+}
+
 func (c *Checker) include(stack string) (bool, error) {
 	if c.cfg.Include == nil {
 		return true, nil
@@ -378,6 +375,14 @@ func (c *Checker) adoptMajor(service string, facts []fact) bool {
 		}
 	}
 	return false
+}
+
+// checkReadable is checkService, failed without a request by an error of the whole stack.
+func (c *Checker) checkReadable(ctx context.Context, stackErr error, stack, service, ref string) (*ServiceUpdate, *HiddenUpdate, string, answered, error) {
+	if stackErr != nil {
+		return nil, nil, "", answered{}, stackErr
+	}
+	return c.checkService(ctx, stack, service, ref)
 }
 
 // checkService looks for newer tags, else a moved digest; nil means nothing found, and a find stands beside an error.
