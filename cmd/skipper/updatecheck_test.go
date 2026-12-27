@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -124,7 +125,7 @@ func TestUpdateCheckInclude(t *testing.T) {
 
 			got, err := updateCheckInclude(env.cfg, env.views)("db")
 
-			if got != tc.want || err != tc.wantErr { //nolint:errorlint // the exact sentinel, nil included
+			if got != tc.want || !errors.Is(err, tc.wantErr) {
 				t.Errorf("include = %t, %v, want %t, %v", got, err, tc.want, tc.wantErr)
 			}
 		})
