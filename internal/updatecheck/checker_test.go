@@ -1,12 +1,14 @@
 package updatecheck
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,7 +74,7 @@ func testConfig(running map[string]map[string]string, reg *fakeRegistry, out *fa
 		Registry:  reg,
 		Outputter: out,
 		Running:   func() map[string]map[string]string { return running },
-		Include:   func(string) bool { return true },
+		Include:   func(string) (bool, error) { return true, nil },
 		Now:       func() time.Time { return time.Date(2026, 7, 31, 12, 0, 0, 0, time.UTC) },
 	}
 }
@@ -227,7 +229,7 @@ func TestRunOnce_OptedOutStackNeverTouchesTheRegistry(t *testing.T) {
 	cfg := testConfig(map[string]map[string]string{
 		"gitea": {"server": "gitea/gitea:1.22.3"},
 	}, reg, &fakeInspector{})
-	cfg.Include = func(stack string) bool { return stack != "gitea" }
+	cfg.Include = func(stack string) (bool, error) { return stack != "gitea", nil }
 	c := New(cfg)
 
 	c.RunOnce(context.Background())
@@ -350,6 +352,44 @@ func TestNotify_RegistryErrorKeepsDedup(t *testing.T) {
 }
 
 // A failed check must not read as "up to date": the last result stays until the image changes.
+func TestRunOnce_AStackThatCannotBeReadCountsAsAFailedCheck(t *testing.T) {
+	running, reg := newerTagFixture()
+	statePath := filepath.Join(t.TempDir(), "update-check.yaml")
+	var alerts []Alert
+	var broken error
+	cfg := testConfig(running, reg, &fakeInspector{})
+	cfg.StatePath = statePath
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	cfg.Include = func(string) (bool, error) { return broken == nil, broken }
+	c := New(cfg)
+	c.RunOnce(context.Background())
+	asked := len(reg.tagCalls)
+
+	broken = errors.New("stack has a configuration error")
+	c.RunOnce(context.Background())
+
+	snap := c.Snapshot()
+	if goodAt := snap.Failed["gitea"]["server"]; goodAt == nil || snap.Stacks["gitea"]["server"].Latest != "1.22.6" {
+		t.Errorf("snapshot = %+v, want the last result marked as failed", snap)
+	}
+	if len(reg.tagCalls) != asked {
+		t.Errorf("the registry was asked about a broken stack: %v", reg.tagCalls)
+	}
+
+	// A restart while the stack is broken knows no result, but still what was sent.
+	c = New(cfg)
+	c.RunOnce(context.Background())
+	if goodAt, failed := c.Snapshot().Failed["gitea"]["server"]; !failed || goodAt != nil || len(c.Snapshot().Stacks) != 0 {
+		t.Errorf("snapshot after a restart = %+v, want failed without a result", c.Snapshot())
+	}
+
+	broken = nil
+	c.RunOnce(context.Background())
+	if len(alerts) != 1 {
+		t.Errorf("alerts = %+v, want only the first one", alerts)
+	}
+}
+
 func TestRunOnce_FailedCheckKeepsTheLastResultAndSaysSo(t *testing.T) {
 	running, reg := newerTagFixture()
 	now := time.Date(2026, 12, 2, 6, 0, 0, 0, time.UTC)
@@ -856,6 +896,49 @@ func TestRunOnceIfChanged_SkipsWhileRunningImagesAreUnchanged(t *testing.T) {
 	}
 	if len(c.Snapshot().Stacks) != 0 {
 		t.Errorf("applied update still advertised: %+v", c.Snapshot().Stacks)
+	}
+}
+
+func TestRunOnce_BeforeTheStackSetIsKnownTouchesNothing(t *testing.T) {
+	running, reg := newerTagFixture()
+	statePath := filepath.Join(t.TempDir(), "update-check.yaml")
+	var alerts []Alert
+	changes := 0
+	cfg := testConfig(running, reg, &fakeInspector{})
+	cfg.StatePath = statePath
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	cfg.OnChange = func() { changes++ }
+	New(cfg).RunOnce(context.Background()) // the process before the restart
+	saved, err := os.ReadFile(statePath)
+	if err != nil || len(alerts) != 1 || changes != 1 {
+		t.Fatalf("setup: alerts = %+v, changes = %d, err = %v", alerts, changes, err)
+	}
+
+	pending := true
+	cfg.Pending = func() bool { return pending }
+	cfg.Include = func(string) (bool, error) { return !pending, nil }
+	c := New(cfg)
+	c.RunOnce(context.Background())
+	if c.RunOnceIfChanged(context.Background()) {
+		t.Error("RunOnceIfChanged reports a check while the stack set is unknown")
+	}
+
+	if after, err := os.ReadFile(statePath); err != nil || !bytes.Equal(after, saved) {
+		t.Errorf("state = %q, %v, want it untouched: %q", after, err, saved)
+	}
+	if c.Snapshot() != nil || changes != 1 {
+		t.Errorf("snapshot = %+v, changes = %d, want nothing published", c.Snapshot(), changes)
+	}
+
+	pending = false
+	if !c.RunOnceIfChanged(context.Background()) {
+		t.Fatal("the first check after the stack set is known did not run")
+	}
+	if got := c.Snapshot().Stacks["gitea"]["server"].Latest; got != "1.22.6" {
+		t.Errorf("latest = %q, want 1.22.6", got)
+	}
+	if len(alerts) != 1 {
+		t.Errorf("alerts = %+v, want nothing sent again", alerts)
 	}
 }
 
