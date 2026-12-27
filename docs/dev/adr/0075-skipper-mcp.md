@@ -51,10 +51,12 @@ secret. A non-secret pair does not hide a secret pair inside its value
 (`failed: DB_PASSWORD=…`). Pairs are masked line by line first and then over the
 whole text, so a pair that spans lines cannot use up the key of the next line's
 secret. `Bearer`/`Basic` credentials follow after the pairs, for the same
-reason. A private key is masked from its BEGIN line to its END line, and to the
-end of the text when no line starts with the END line. The redaction covers text
-skipper never parsed as env, such as a compose error echoing a variable, or a
-hook's command line.
+reason; a scheme word that ends a secret key's value (`X-Auth-Token:[Bearer …`)
+therefore stays recognizable until the credential after it is masked. A private
+key is masked from its BEGIN line to its END line, and to the end of the text
+when no line starts with the END line. The redaction covers text skipper never
+parsed as env, such as a compose error echoing a variable, or a hook's command
+line.
 
 **Untrusted framing.** Text the deploy repo or a container controls — deploy
 errors, commit subjects and authors, diffs — is returned as
