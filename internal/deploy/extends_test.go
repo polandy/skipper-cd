@@ -123,6 +123,41 @@ func TestComposeFile_DockerfilePaths_MergesALocalBuildOverAnInheritedOne(t *test
 	}
 }
 
+func TestDeployStack_AnOverrideFilesTagReplacesAnInheritedBuild(t *testing.T) {
+	env := newInputEnv(t, extendingCompose)
+	env.write("docker-compose.override.yml", "services:\n  app:\n    build: !override\n      dockerfile: Dockerfile.local\n")
+	env.write("shared/base.yml", buildingBase)
+	env.write("Dockerfile.local", "FROM nginx:1.25\n")
+	env.expectRun("first run", events.StatusSuccess, "build", "up")
+
+	env.write("Dockerfile.local", "FROM nginx:1.27\n")
+	env.expectRun("replacing Dockerfile changed", events.StatusSuccess, "build", "up")
+}
+
+func TestDeployStack_AnOverrideFilesResetDropsAnInheritedBuild(t *testing.T) {
+	env := newInputEnv(t, extendingCompose+"    image: nginx:1.25\n")
+	env.write("docker-compose.override.yml", "services:\n  app:\n    build: !reset null\n")
+	env.write("shared/base.yml", buildingBase)
+
+	got, status := env.run()
+	if slices.Contains(got, "build") || !slices.Contains(got, "up") || status != events.StatusSuccess {
+		t.Fatalf("compose calls %v with status %s, want an up without a build", got, status)
+	}
+}
+
+// The image a reset service would have built is nobody's local image any more.
+func TestComposeFile_PullableServices_AfterAnOverrideResetsAnInheritedBuild(t *testing.T) {
+	env := newInputEnv(t, extendingCompose+"  cron:\n    image: app:local\n")
+	env.write("shared/base.yml", "services:\n  base:\n    build: .\n    image: app:local\n")
+	env.write("docker-compose.override.yml", "services:\n  app:\n    build: !reset null\n")
+
+	cf := mustParseCompose(t, filepath.Join(env.dir, "docker-compose.yml"))
+	got := cf.withOverride(filepath.Join(env.dir, "docker-compose.override.yml")).pullableServices()
+	if want := []string{"cron"}; !slices.Equal(got, want) {
+		t.Errorf("pullableServices = %v, want %v", got, want)
+	}
+}
+
 // The held attempt never hashed that Dockerfile, so it gets one more; a hold from before the mark stays.
 func TestDeployAllStacks_HoldStoredWithoutTheInheritedDockerfile(t *testing.T) {
 	for name, tc := range map[string]struct {
