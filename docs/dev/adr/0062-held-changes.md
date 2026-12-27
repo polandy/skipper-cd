@@ -68,7 +68,10 @@ an input that is only readable again, or back to its held content, by then. The 
 `inputs2:`, so only an older hold is compared this way and an override added
 later as the fix still releases a current one. An override change that arrives
 with the first run after the upgrade cannot be told from an older one and stays
-held until a retry or the next push.
+held until a retry or the next push. Dockerfiles inherited through `extends:`
+were added without a new prefix: an `inputs2:` hold stored without one is released
+once. Its attempt did not track that file, and a new prefix would cost a state
+file version ([ADR-0076](0076-versioned-state-file.md)).
 
 A hold is released by:
 

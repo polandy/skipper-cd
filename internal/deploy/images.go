@@ -19,12 +19,27 @@ type serviceImageByName map[string]string
 type composeFile struct {
 	compose.File
 
+	// inheritedImages are the images built services take from extends:.
+	inheritedImages []string
+	// unresolvedExtends marks an extends: with a variable, which may inherit a build:.
+	unresolvedExtends bool
+
 	// own is the file before withOverride merged builds into it, nil when unmerged; its Dockerfiles stay inputs, since a merged path may be unresolvable.
 	own *composeFile
 }
 
-// parseComposeFile reads and parses a docker-compose.yml.
+// parseComposeFile reads and parses a docker-compose.yml, with the build: sections services inherit through extends:.
 func parseComposeFile(path string) (*composeFile, error) {
+	cf, err := parseDeclaredComposeFile(path)
+	if err != nil {
+		return nil, err
+	}
+	cf.inheritBuilds(path)
+	return cf, nil
+}
+
+// parseDeclaredComposeFile parses a docker-compose.yml as written, without following extends:.
+func parseDeclaredComposeFile(path string) (*composeFile, error) {
 	f, err := compose.Parse(path)
 	if err != nil {
 		return nil, err
@@ -53,10 +68,13 @@ func (cf *composeFile) hasHealthcheck() bool {
 	return false
 }
 
-// hasBuild reports whether any service has a build: section; false without a parse.
+// hasBuild reports whether any service has, or may inherit, a build: section; false without a parse.
 func (cf *composeFile) hasBuild() bool {
 	if cf == nil {
 		return false
+	}
+	if cf.unresolvedExtends {
+		return true
 	}
 	for _, svc := range cf.Services {
 		if svc.Build != nil {
@@ -82,6 +100,9 @@ func (cf *composeFile) servicesExcept(exclude map[string]bool) []string {
 func (cf *composeFile) pullableServices() []string {
 	// Collect image names produced by build: services.
 	localImages := make(map[string]struct{})
+	for _, image := range cf.inheritedImages {
+		localImages[image] = struct{}{}
+	}
 	for _, svc := range cf.Services {
 		if svc.Build != nil && svc.Image != "" {
 			localImages[svc.Image] = struct{}{}
@@ -145,15 +166,24 @@ func (cf *composeFile) withOverride(overridePath string) *composeFile {
 		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
 		return cf
 	}
-	merged := &composeFile{File: cf.File, own: cf}
+	merged := &composeFile{
+		File:              cf.File,
+		own:               cf,
+		inheritedImages:   cf.inheritedImages,
+		unresolvedExtends: cf.unresolvedExtends || override.unresolvedExtends,
+	}
 	merged.Services = make(map[string]compose.Service, len(cf.Services))
 	maps.Copy(merged.Services, cf.Services)
 	for name, svc := range override.Services {
-		if svc.Build == nil {
+		base, declared := merged.Services[name]
+		switch {
+		case svc.ReplacesBuild && (declared || svc.Build != nil):
+			base.Build = svc.Build // nil for !reset
+		case svc.Build != nil:
+			base.Build = mergeBuild(base.Build, svc.Build)
+		default:
 			continue
 		}
-		base := merged.Services[name]
-		base.Build = mergeBuild(base.Build, svc.Build)
 		merged.Services[name] = base
 	}
 	return merged

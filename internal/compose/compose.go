@@ -41,6 +41,28 @@ type Service struct {
 	Extends       any          `yaml:"extends"`
 	Environment   any          `yaml:"environment"`
 	Volumes       []any        `yaml:"volumes"`
+
+	// ReplacesBuild marks a build: tagged !reset or !override, which takes nothing from extends:.
+	ReplacesBuild bool `yaml:"-"`
+}
+
+// UnmarshalYAML also reads compose's !reset and !override tags on build:.
+func (s *Service) UnmarshalYAML(node *yaml.Node) error {
+	type plain Service
+	if err := node.Decode((*plain)(s)); err != nil {
+		return err
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if key.Value != "build" || (value.Tag != "!reset" && value.Tag != "!override") {
+			continue
+		}
+		s.ReplacesBuild = true
+		if value.Tag == "!reset" {
+			s.Build = nil // yaml reads `!reset null` as the string "null"
+		}
+	}
+	return nil
 }
 
 // Healthcheck keeps timings as written so an uninterpolated `${VAR}` falls back to Docker's default.

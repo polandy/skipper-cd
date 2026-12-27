@@ -26,7 +26,9 @@ is gone. Change detection always reads from the repo clone
 `include:`/`extends:` files and the Dockerfiles of its `build:` sections, merged
 into the compose file's as compose does, are inputs too. The compose file's own
 Dockerfiles stay inputs beside the merged ones: an override may name one with a
-variable, which skipper does not resolve. With
+variable, which skipper does not resolve. A `build:` a service inherits through
+`extends:` counts as its own, in either file; an `extends:` with a variable is
+not followed, but the stack still runs `compose build`. With
 `project_directory` compose gets `-f` and loads no override, so none is hashed.
 
 **An input that is gone is a change**: a deleted watched file or override, or a
