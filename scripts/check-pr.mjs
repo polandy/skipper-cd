@@ -1,6 +1,7 @@
 // Checks a PR's title and body against the repo's conventions (CLAUDE.md); run in CI and via `make check-pr`.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkDecisions } from './decision-items.mjs';
 import { checkDocsDuty } from './docs-duty.mjs';
 
 const TYPES = ['feat', 'fix', 'docs', 'chore', 'refactor', 'test', 'ci'];
@@ -81,7 +82,7 @@ function statesRootCause(prose) {
 }
 
 /** Returns one message per violated rule; empty when the PR is fine. */
-export function checkPR({ title, body, files = [], author }) {
+export function checkPR({ title, body, files = [], author, headRef, readDoc }) {
   if (isBot(author)) return [];
   const problems = [];
   const m = TITLE_RE.exec(title ?? '');
@@ -107,17 +108,38 @@ export function checkPR({ title, body, files = [], author }) {
     problems.push(`whats-new: a "feat" PR changes ${RELEASE_TEXT} (skill /whatsnew) or carries a "Whats-New: none (<reason>)" line in the body`);
   }
   problems.push(...checkDocsDuty({ files, body: text }));
+  problems.push(...checkDecisions({ files, body: text, headRef, readDoc }));
   return problems;
 }
 
 // `gh pr view --json files` stops at 100 files; the API listing is paginated.
 function changedFiles(number) {
-  const out = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${number}/files`, '--jq', '.[].filename'], { encoding: 'utf8' });
-  return out.split('\n').filter(Boolean);
+  const jq = '.[] | [.filename, .previous_filename // empty] | @tsv';
+  const out = execFileSync('gh', ['api', '--paginate', `repos/{owner}/{repo}/pulls/${number}/files`, '--jq', jq], { encoding: 'utf8' });
+  const rows = out.split('\n').filter(Boolean).map((row) => row.split('\t'));
+  return { files: rows.map(([file]) => file), renames: new Map(rows.filter(([, old]) => old)) };
+}
+
+// A document as it was at the merge base and as the head has it; null where it does not exist.
+function documentReader({ baseRefOid, headRefOid }, renames) {
+  const gh = (args) => execFileSync('gh', ['api', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
+  const at = (path, ref) => {
+    try {
+      return gh(['-H', 'Accept: application/vnd.github.raw+json', `repos/{owner}/{repo}/contents/${path}?ref=${ref}`]);
+    } catch (e) {
+      if (/HTTP 404/.test(String(e.stderr))) return null;
+      throw e;
+    }
+  };
+  let fork;
+  return (path) => {
+    fork ??= gh([`repos/{owner}/{repo}/compare/${baseRefOid}...${headRefOid}`, '--jq', '.merge_base_commit.sha']).trim();
+    return { before: at(renames.get(path) ?? path, fork), after: at(path, headRefOid) };
+  };
 }
 
 function main() {
-  const args = ['pr', 'view', ...process.argv.slice(2), '--json', 'number,title,body,author'];
+  const args = ['pr', 'view', ...process.argv.slice(2), '--json', 'number,title,body,author,headRefName,headRefOid,baseRefOid'];
   let pr;
   try {
     pr = JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
@@ -129,11 +151,14 @@ function main() {
     console.error(`ERROR: could not read the PR: ${e.stderr || e.message}`);
     process.exit(1);
   }
+  const { files, renames } = changedFiles(pr.number);
   const problems = checkPR({
     title: pr.title,
     body: pr.body,
-    files: changedFiles(pr.number),
+    files,
     author: pr.author?.login,
+    headRef: pr.headRefName,
+    readDoc: documentReader(pr, renames),
   });
   if (problems.length) {
     console.error('ERROR: PR title/body check failed:');
