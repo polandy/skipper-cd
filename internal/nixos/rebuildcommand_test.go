@@ -28,7 +28,7 @@ func unitCommand(t *testing.T, script string) *exec.Cmd {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	runner := &fakeUnitRunner{}
-	if err := New(runner, runner).Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour); err != nil {
+	if err := New(runner, runner).Rebuild(context.Background(), t.TempDir(), ".#host-a", time.Hour, resultPath(t)); err != nil {
 		t.Fatal(err)
 	}
 	args := findCall(t, runner, "systemd-run").args
@@ -87,6 +87,44 @@ func TestRebuildCommand_ASignalEndsInAFailingExitCode(t *testing.T) {
 				t.Errorf("exit code = %d, want 143", got)
 			}
 		})
+	}
+}
+
+// A rebuild that catches the stop and ends well was still stopped.
+func TestRebuildCommand_ASignalTheRebuildCatchesIsStillAFailingExitCode(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
+		for _, code := range []string{"0", "4"} {
+			t.Run(sig.String()+" exit "+code, func(t *testing.T) {
+				if signal.Ignored(sig) {
+					t.Skipf("%v is ignored by the parent, and a shell cannot trap it then", sig)
+				}
+				// The child says it runs itself, so the signal cannot reach it between fork and exec with the trap still set.
+				cmd := unitCommand(t, `trap "exit `+code+`" TERM INT; sh -c 'echo running; exec cat'; exit 1`)
+				stdin, err := cmd.StdinPipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = stdin.Close() }()
+				stdout, err := cmd.StdoutPipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := cmd.Start(); err != nil {
+					t.Fatal(err)
+				}
+				if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "running\n" {
+					t.Fatalf("first line = %q, %v, want the running rebuild", line, err)
+				}
+
+				if err := syscall.Kill(-cmd.Process.Pid, sig); err != nil {
+					t.Fatal(err)
+				}
+
+				if got := exitCodeOf(t, cmd.Wait()); got != 143 {
+					t.Errorf("exit code = %d, want 143", got)
+				}
+			})
+		}
 	}
 }
 

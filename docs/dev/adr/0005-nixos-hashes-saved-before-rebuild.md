@@ -24,6 +24,7 @@ stack deploys; if it fails, all stack deploys abort.
   triggers the retry. This trade-off is accepted to avoid rebuild loops.
   (Refined by [ADR-0015](0015-revert-nix-hashes-on-surviving-rebuild-failure.md):
   a rebuild that fails while skipper stays alive now reverts the pre-saved
-  hashes so the next sync retries; only the restart case keeps them.)
+  hashes so the next sync retries. After a restart they are kept only if the
+  rebuild applied, [ADR-0025](0025-reconcile-self-restart-interrupted-nixos-rebuild.md).)
 - Stack deploys interrupted by the restart are caught up on startup, because
   their hashes were not yet persisted.

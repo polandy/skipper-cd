@@ -661,6 +661,7 @@ test.describe('Maske BC: the page and its head', () => {
     await rosterRow(page, 'web').click();
     const button = panel(page, 'web').locator('[data-testid="detail-pause"]');
     await expect(button).toHaveAccessibleName('Resume');
+    // Without the queued row the button resumes at once instead of asking.
     // Until the page knows of the waiting change, the button resumes at once.
     await expect(page.locator('[data-testid="queue-item"][data-stack="web"]')).toHaveCount(1);
 

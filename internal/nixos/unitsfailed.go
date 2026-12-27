@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // ErrActivatedUnitsFailed marks a switch that activated but left units failed (exit 4, ADR-0071).
@@ -61,20 +62,29 @@ func ParseUnitsFailed(msg string) (units []string, ok bool) {
 // Is makes errors.Is(err, ErrActivatedUnitsFailed) hold.
 func (e *UnitsFailedError) Is(target error) bool { return target == ErrActivatedUnitsFailed }
 
-// activatedWithFailedUnits reads the unit's exit status and, for 4, the failed units from its journal.
-func (r *Rebuilder) activatedWithFailedUnits(unit string) (*UnitsFailedError, bool) {
-	if r.out == nil {
-		return nil, false
+// execMainExited is ExecMainCode (CLD_EXITED) for a process that exited; else ExecMainStatus is a signal number.
+const execMainExited = "1"
+
+// failedOutcome judges a unit that reads failed by its result and how its main process ended.
+func (r *Rebuilder) failedOutcome(unit, serviceResult string, timeout time.Duration) error {
+	// Never the zero value, which means a missing record.
+	res := unitResult{service: serviceResult, code: "unknown"}
+	if r.out != nil {
+		props := parseProperties(r.readOutput("systemctl", "show", "-p", "ExecMainCode", "-p", "ExecMainStatus", "-p", "InvocationID", unit))
+		if props["ExecMainCode"] == execMainExited {
+			res.code, res.status, res.invocationID = "exited", props["ExecMainStatus"], props["InvocationID"]
+		}
 	}
-	props := parseProperties(r.readOutput("systemctl", "show", "-p", "ExecMainStatus", "-p", "InvocationID", unit))
-	if props["ExecMainStatus"] != switchUnitsFailedStatus {
-		return nil, false
-	}
+	return r.judge(unit, res, timeout)
+}
+
+// unitsFailed names the failed units from the journal of that invocation.
+func (r *Rebuilder) unitsFailed(unit, invocationID string) *UnitsFailedError {
 	failed := &UnitsFailedError{Unit: unit}
-	if id := props["InvocationID"]; id != "" {
-		failed.Units = parseFailedUnits(r.readOutput("journalctl", "_SYSTEMD_INVOCATION_ID="+id, "-n", journalTailLines, "--no-pager", "-o", "cat"))
+	if invocationID != "" {
+		failed.Units = parseFailedUnits(r.readOutput("journalctl", "_SYSTEMD_INVOCATION_ID="+invocationID, "-n", journalTailLines, "--no-pager", "-o", "cat"))
 	}
-	return failed, true
+	return failed
 }
 
 // readOutput returns stdout or "" on failure, using a background context so shutdown cannot cut the post-mortem.
