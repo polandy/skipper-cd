@@ -38,6 +38,7 @@ func newBootstrapEnv(t *testing.T) *bootstrapEnv {
 	emitted := &[]events.DeployEvent{}
 	d := New(Config{
 		Runner:       runner,
+		Outputter:    runner,
 		CommitReader: &fakeCommitReader{},
 		RepoDir:      baseDir,
 		StateDir:     stateDir,
@@ -159,41 +160,56 @@ func TestDeployAllStacks_BootstrapBuildsWithoutPull(t *testing.T) {
 	}
 }
 
-// A rebuild that restarts skipper on the first run leaves only the host's hashes; the resumed run is still the first one (ADR-0051).
+// A rebuild that interrupts the first run leaves only the host's hashes; the resumed run is still the first one (ADR-0051).
 func TestDeployAllStacks_FirstRunInterruptedByTheRebuildResumesWithoutPulling(t *testing.T) {
-	env := newBootstrapEnv(t)
-	nixFile := filepath.Join(env.cfg.StacksBaseDir, "flake.nix")
-	writeFile(t, nixFile, "{ }")
-	enabled := true
-	env.cfg.NixOSRebuild = &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles}
-	hashes, err := nixos.HashFiles(env.cfg.StacksBaseDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	interrupted := emptyStateFor(env.cfg.StacksBaseDir)
-	interrupted.recordStack(NixosStateKey, hashes)
-	interrupted.markNixOSRebuildInFlight([]string{nixFile})
-	if err := saveDeployState(env.stateDir, interrupted); err != nil {
-		t.Fatal(err)
-	}
+	for _, tc := range []struct {
+		name   string
+		record string // what the rebuild unit wrote, empty when it was cut off
+		want   []events.Status
+	}{
+		{name: "rebuild ran to its end", record: "success exited 0 id\n", want: []events.Status{events.StatusSuccess}},
+		{name: "rebuild was cut off", want: []events.Status{events.StatusFailed, events.StatusSuccess}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newBootstrapEnv(t)
+			nixFile := filepath.Join(env.cfg.StacksBaseDir, "flake.nix")
+			writeFile(t, nixFile, "{ }")
+			enabled := true
+			env.cfg.NixOSRebuild = &config.NixOSRebuild{Enabled: &enabled, Flake: ".#host-a", ChangeDetection: config.NixOSChangeDetectionFiles}
+			hashes, err := nixos.HashFiles(env.cfg.StacksBaseDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			interrupted := emptyStateFor(env.cfg.StacksBaseDir)
+			interrupted.recordStack(NixosStateKey, hashes)
+			interrupted.markNixOSRebuildInFlight([]string{nixFile})
+			if err := saveDeployState(env.stateDir, interrupted); err != nil {
+				t.Fatal(err)
+			}
 
-	env.d.DeployAllStacks(context.Background(), env.cfg)
+			if tc.record != "" {
+				writeFile(t, filepath.Join(env.stateDir, rebuildResultName), tc.record)
+			}
 
-	if got, want := env.statusesFor(NixosStateKey), []events.Status{events.StatusSuccess}; !slices.Equal(got, want) {
-		t.Errorf("_nixos statuses = %v, want %v from the marker", got, want)
-	}
-	if got := env.countCalls("up"); got != 2 {
-		t.Errorf("up calls = %d, want 2", got)
-	}
-	if got := env.countCalls("pull"); got != 0 {
-		t.Errorf("pull calls = %d, want 0 on a resumed first run", got)
-	}
+			env.d.DeployAllStacks(context.Background(), env.cfg)
 
-	// The run is complete now, so an image change pulls again.
-	writeFile(t, filepath.Join(env.cfg.StacksBaseDir, "api", "docker-compose.yml"), composeWithImage("nginx:1.26"))
-	env.d.DeployAllStacks(context.Background(), env.cfg)
-	if got := env.countCalls("pull"); got != 1 {
-		t.Errorf("after an image change: pull calls = %d, want 1", got)
+			if got := env.statusesFor(NixosStateKey); !slices.Equal(got, tc.want) {
+				t.Errorf("_nixos statuses = %v, want %v", got, tc.want)
+			}
+			if got := env.countCalls("up"); got != 2 {
+				t.Errorf("up calls = %d, want 2", got)
+			}
+			if got := env.countCalls("pull"); got != 0 {
+				t.Errorf("pull calls = %d, want 0 on a resumed first run", got)
+			}
+
+			// The run is complete now, so an image change pulls again.
+			writeFile(t, filepath.Join(env.cfg.StacksBaseDir, "api", "docker-compose.yml"), composeWithImage("nginx:1.26"))
+			env.d.DeployAllStacks(context.Background(), env.cfg)
+			if got := env.countCalls("pull"); got != 1 {
+				t.Errorf("after an image change: pull calls = %d, want 1", got)
+			}
+		})
 	}
 }
 

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"gopkg.in/yaml.v3"
@@ -175,6 +177,22 @@ func (s *persistedState) forgetStack(stack string) {
 // markNixOSRebuildInFlight records a rebuild about to run, for reconcile after a self-restart.
 func (s *persistedState) markNixOSRebuildInFlight(changed []string) {
 	s.NixOSRebuildInFlight = changed
+}
+
+// invalidateNixOSRebuild blanks the pre-saved hashes a rebuild never applied, so they read as changed.
+func (s *persistedState) invalidateNixOSRebuild(marker []string) {
+	hashes := maps.Clone(s.hashesFor(NixosStateKey))
+	if hashes == nil {
+		hashes = stackFileHashes{}
+	}
+	keys := markedFiles(marker)
+	if len(keys) == 0 {
+		keys = slices.Collect(maps.Keys(hashes))
+	}
+	for _, key := range append(keys, nixos.SystemDrvKey) {
+		hashes[key] = ""
+	}
+	s.recordStack(NixosStateKey, hashes)
 }
 
 // clearNixOSRebuildInFlight clears the marker once the outcome is observed.
