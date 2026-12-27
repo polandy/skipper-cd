@@ -13,11 +13,13 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/fsatomic"
 	"github.com/polandy/skipper-cd/internal/metrics"
 	dto "github.com/prometheus/client_model/go"
+	"gopkg.in/yaml.v3"
 )
 
 func TestSaveDeployState_RoundTripsAndLeavesNoTempFiles(t *testing.T) {
@@ -378,7 +380,7 @@ func TestSaveState_StoresRepoRelativeKeysAndVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"version: 4", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
+	for _, want := range []string{"version: 5", "stacks/web/docker-compose.yml: h1", "/run/secrets/web.env: h2", "flake.nix: h3", "'" + nixos.SystemDrvKey + "': drv"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("state file lacks %q:\n%s", want, raw)
 		}
@@ -532,5 +534,70 @@ func TestForgetStack_DropsPossiblyRunning(t *testing.T) {
 
 	if want := map[string][]string{"db": {"b"}}; !reflect.DeepEqual(state.PossiblyRunning, want) {
 		t.Errorf("possibly_running = %v, want only the remaining stack %v", state.PossiblyRunning, want)
+	}
+}
+
+// A version 4 file can hold either form of fingerprint; both must survive, and the unchanged stack stays untouched.
+func TestDeployAllStacks_MigratesAVersion4FileWithoutADeployOrALostHold(t *testing.T) {
+	retryAt := time.Date(2026, 10, 7, 4, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name string
+		mark string
+		hold heldChange
+	}{
+		{"fingerprint of an older skipper", "", rolledBackHold()},
+		{"fingerprint over today's inputs", holdInputsMark, rolledBackHold()},
+		{"backoff of an older skipper", "", heldChange{Status: events.StatusFailed, Attempts: 2, RetryAt: retryAt}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			held := newHeldEnv(t, config.Stack{Name: "signal"}, config.Stack{Name: "db"})
+			env := &upgradeEnv{heldEnv: held, dir: filepath.Dir(held.composePath)}
+			signalHash, err := hashFile(context.Background(), env.composePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dbHash, err := hashFile(context.Background(), filepath.Join(env.cfg.StacksBaseDir, "db", "docker-compose.yml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := tc.hold
+			want.Fingerprint = holdInputsMark + stackFileHashes{env.composePath: signalHash}.fingerprint()
+			want.Since = env.clock
+
+			stored := want
+			stored.Fingerprint = tc.mark + strings.TrimPrefix(want.Fingerprint, holdInputsMark)
+			holdYAML, err := yaml.Marshal(map[string]map[string]heldChange{"held": {"signal": stored}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := writeRawState(t, env.stateDir, `version: 4
+last_deployed_commit: old-sha
+stacks:
+  signal: {signal/docker-compose.yml: hash-of-v1}
+  db: {db/docker-compose.yml: `+dbHash+`}
+`+string(holdYAML))
+			env.restart()
+
+			env.expect("first run on the version 4 file", true)
+
+			if !slices.ContainsFunc(env.emitted, func(e events.DeployEvent) bool {
+				return e.Stack == "db" && e.Status == events.StatusSkipped
+			}) {
+				t.Errorf("events = %+v, want the unchanged stack skipped", env.emitted)
+			}
+			if i := slices.IndexFunc(env.runner.calls, func(c runCall) bool { return isDeployUp(c.args) }); i >= 0 {
+				t.Errorf("the migration deployed: %v", env.runner.calls[i])
+			}
+			if got := env.state().Held; !reflect.DeepEqual(got, map[string]heldChange{"signal": want}) {
+				t.Errorf("held = %+v, want signal: %+v", got, want)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(raw), "version: 5\n") {
+				t.Errorf("state file does not start with version 5, which a version 4 skipper refuses:\n%s", raw)
+			}
+		})
 	}
 }

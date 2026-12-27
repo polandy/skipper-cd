@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 )
@@ -48,6 +49,7 @@ func (d *Deployer) awaitReady(ctx context.Context, run stackRun, services ...str
 		if err != nil {
 			pending = err.Error()
 		} else {
+			lines = slices.DeleteFunc(lines, containerLine.isOneOff)
 			waiting, failure := readinessOf(lines)
 			if failure != nil {
 				return failure
