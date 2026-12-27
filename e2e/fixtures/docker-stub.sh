@@ -56,6 +56,14 @@ if [ -n "$STUB_DOCKER_READINESS_FILE" ] && [ -f "$STUB_DOCKER_READINESS_FILE" ];
   esac
 fi
 
+# Active services, asked before a rollout (ADR-0040): every rolled stack of both harnesses uses these names.
+case " $* " in
+  *" config --services "*)
+    printf 'app\nworker\n'
+    exit 0
+    ;;
+esac
+
 # Zero-downtime rollout (ADR-0040): STUB_DOCKER_ROLLOUT_FILE is the container table (`compose ps` JSON per
 # line). First plain `up` starts "old", `--scale` adds a "canary" (STUB_DOCKER_CANARY_HEALTH), `rm -- <id>` drops one,
 # an `up` of `worker` alone replaces its container under a new ID.
