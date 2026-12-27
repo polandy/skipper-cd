@@ -29,16 +29,20 @@ without a personal access token.
 - Releasing is a one-click action: merge the release PR.
 - Version numbers and CHANGELOG.md are derived from commit messages;
   a malformed commit type now affects versioning, not just history hygiene.
-- The release PR itself is created by `GITHUB_TOKEN` and therefore does not
-  run CI; the commits it contains were already tested, on `main` or, for the
-  jobs a push to `main` skips, by the pull request run on the same tree
-  (`docs/dev/local-ci.md`, "What a push to main runs").
+- The release PR is created with a GitHub App token and runs CI. Every merge to
+  `main` rewrites it. With the repository variable `FULL_AT_TURN` set to
+  `release` or `true`, the first attempt of a run therefore does the quick jobs
+  only and the check `full set` stays red. Before merging the release PR, start
+  the rest with the command in the log of `full set`, `gh run rerun <run id>`,
+  and wait for green. With the variable unset every run is full. `full set` must
+  be a required check before the variable is set (`docs/dev/local-ci.md`,
+  "Switching the costly jobs to the merge turn").
 - Manual `v*` tags keep working (docker.yml still triggers on tag push),
   but should no longer be needed.
 
 ## A release image ships only after CI passed on its tag
 
-release-please now runs with a PAT, so its `v*` tag triggers `docker.yml`
+release-please runs with a GitHub App token, so its `v*` tag triggers `docker.yml`
 directly (the dispatch above is gone). Until now that build ran whatever the
 tag pointed at, green or red. `docker.yml` now first calls the whole CI
 workflow (`ci.yml`, `workflow_call`) on the tag, Trivy scan included, and

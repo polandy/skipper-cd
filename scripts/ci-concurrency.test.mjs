@@ -55,11 +55,17 @@ test('every other run is grouped by its ref', () => {
   assert.equal(group(releaseTag), 'ci-docker-refs/tags/v1.2.3');
 });
 
-test('only a pull_request run cancels the running one', () => {
+test('a pull_request run and a push to a fanin ref cancel the running one', () => {
+  for (const branch of ['fanin/full', 'fanin/train']) {
+    const push = run('push', `refs/heads/${branch}`);
+    assert.equal(group(push), `ci-CI-refs/heads/${branch}`);
+    assert.equal(cancels(push), true);
+  }
   assert.equal(cancels(openPR), true);
   assert.equal(cancels(mergedPR), true);
   assert.equal(cancels(mainPush), false);
   assert.equal(cancels(releaseTag), false);
+  assert.equal(cancels(run('push', 'refs/tags/fanin/full')), false);
   assert.equal(cancels(run('workflow_dispatch', 'refs/heads/main')), false);
 });
 

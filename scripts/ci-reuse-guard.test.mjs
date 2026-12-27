@@ -16,7 +16,7 @@ const env = [...(step.match(/^ {8}env:\n((?: {10}.*\n)+)/m)?.[1] ?? '').matchAll
 function stepEnv(event, ref) {
   const context = {
     'github.token': 'token',
-    'github.event_name': event,
+    'steps.plan.outputs.event': event,
     'github.ref': ref,
     'github.repository': 'owner/repo',
     'github.sha': 'a'.repeat(40),
@@ -68,6 +68,10 @@ test('another branch or event: full', () => {
   assert.equal(verdict('push', 'refs/heads/main-2'), 'reuse=false\n');
   assert.equal(verdict('pull_request', 'refs/pull/1/merge'), 'reuse=false\n');
   assert.equal(verdict('workflow_dispatch', 'refs/heads/main'), 'reuse=false\n');
+});
+
+test('a call on main: full, although the tree is proven', () => {
+  assert.equal(verdict('workflow_call', 'refs/heads/main'), 'reuse=false\n');
 });
 
 test('the job output is the verdict step output', () => {
