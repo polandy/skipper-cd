@@ -229,3 +229,114 @@ test('whats-new: other types and bots need no line', () => {
   assert.deepEqual(run({ title: 'docs: x', files }), []);
   assert.deepEqual(run({ title: 'feat: x', files, author: 'app/dependabot' }), []);
 });
+
+const SPEC = 'docs/dev/demo-spec.md';
+const before = '# Demo\n\n## Holds\n\nHeld for good.\n\n## Retries\n\nOnce.\n';
+const after = before.replace('Once.', 'Twice.');
+const docs = (file = SPEC, old = before, now = after) => (path) =>
+  path === file ? { before: old, after: now } : assert.fail(`read of ${path}`);
+const decisions = (items, over = {}) =>
+  run({
+    title: 'docs: x',
+    body: `${plain}\n\n## Decisions (self)\n\n${items}\n`,
+    files: [SPEC],
+    headRef: 'feat/1-demo',
+    readDoc: docs(),
+    ...over,
+  });
+
+test('decisions: an item linking a section the PR changes passes, in every way of linking', () => {
+  for (const item of [
+    `- Retry twice: [Retries](${SPEC}#retries)`,
+    `- Retry twice: [Retries](https://github.com/o/r/blob/feat/1-demo/${SPEC}#retries)`,
+    `- Retry twice: [Retries](https://github.com/o/r/blob/4415dcbc/${SPEC}#retries)`,
+    `* Retry twice: ${SPEC}#retries`,
+    `1. Retry twice: \`${SPEC}\` (Retries)`,
+    `- Retry twice:\n  [Retries](${SPEC}#retries)`,
+    `- Both: [Holds](${SPEC}#holds), [Retries](${SPEC}#retries)`,
+    `- Retry twice\n  - why: [Retries](${SPEC}#retries)`,
+  ]) {
+    assert.deepEqual(decisions(item), [], item);
+  }
+});
+
+test('decisions: no spec impact with a reason passes, without one it fails', () => {
+  assert.deepEqual(decisions('- A helper name. No spec impact: internal only'), []);
+  assert.deepEqual(decisions('- A helper name; **no spec impact:** internal only'), []);
+  for (const item of ['- A name. No spec impact', '- A name. no spec impact:  ', '- A name. `no spec impact: <reason>`']) {
+    assert.match(decisions(item).join(), /^decisions: "A name/, item);
+  }
+});
+
+test('decisions: an item naming no document, or one the PR does not change, fails', () => {
+  assert.match(decisions('- Retry twice').join(), /^decisions: "Retry twice" names no document/);
+  const other = decisions('- Retry twice: [state](docs/user/state.md#holds)');
+  assert.equal(other.length, 1);
+  assert.match(other[0], /docs\/user\/state\.md is not changed by this PR/);
+  assert.match(other[0], /no spec impact: <reason>/);
+  assert.equal(decisions('- Retry twice: [Retries](docs/dev/demo-spec.md#retries)', { files: [] }).length, 1);
+});
+
+test('decisions: a link to an unchanged section of a changed document fails', () => {
+  const p = decisions(`- Hold for good: [Holds](${SPEC}#holds)`);
+  assert.equal(p.length, 1);
+  assert.match(p[0], /section #holds of docs\/dev\/demo-spec\.md is unchanged/);
+});
+
+test('decisions: an anchor without a heading fails', () => {
+  assert.match(decisions(`- Retry: [x](${SPEC}#nowhere)`).join(), /has no heading #nowhere/);
+});
+
+test('decisions: every breaching item is reported', () => {
+  assert.equal(decisions(`- One\n- Two: [Retries](${SPEC}#retries)\n- Three`).length, 2);
+});
+
+test('decisions: a new document, a new section and a parent of a changed subsection count as changed', () => {
+  assert.deepEqual(decisions(`- A: [x](${SPEC}#retries)`, { readDoc: docs(SPEC, null) }), []);
+  assert.deepEqual(decisions(`- A: [x](${SPEC}#new)`, { readDoc: docs(SPEC, before, `${before}\n## New\n\nText.\n`) }), []);
+  assert.deepEqual(decisions(`- A: [x](${SPEC}#demo)`), []);
+});
+
+test('decisions: a heading inside a code block is no section; repeated headings are numbered', () => {
+  const old = '## A\n\n```\n## B\n```\nold\n\n## A\n\nsame\n';
+  const now = old.replace('old', 'new');
+  const readDoc = docs(SPEC, old, now);
+  assert.match(decisions(`- x: ${SPEC}#b`, { readDoc }).join(), /no heading #b/);
+  assert.deepEqual(decisions(`- x: ${SPEC}#a`, { readDoc }), []);
+  assert.match(decisions(`- x: ${SPEC}#a-1`, { readDoc }).join(), /unchanged/);
+});
+
+test('decisions: docs/user anchors are MkDocs slugs', () => {
+  const file = 'docs/user/demo.md';
+  const readDoc = docs(file, '## A — b\n\nold\n', '## A — b\n\nnew\n');
+  assert.deepEqual(decisions(`- x: ${file}#a-b`, { files: [file], readDoc }), []);
+});
+
+test('decisions: a deleted document fails for its sections', () => {
+  assert.match(decisions(`- x: ${SPEC}#holds`, { readDoc: docs(SPEC, before, null) }).join(), /no heading #holds/);
+});
+
+test('decisions: CRLF bodies and any heading level are read; the section ends at the next heading', () => {
+  const body = `${plain}\r\n\r\n### Decisions (self)\r\n\r\n- Bad\r\n\r\n### Size\r\n\r\n- 12 lines\r\n`;
+  const p = run({ title: 'docs: x', body });
+  assert.equal(p.length, 1);
+  assert.match(p[0], /"Bad"/);
+});
+
+test('decisions: no section, "None." and a quoted or commented section pass', () => {
+  for (const b of [
+    plain,
+    `${plain}\n\n## Decisions (self)\n\nNone.`,
+    `${plain}\n\n## Decisions (self)\n\n- none\n\n## Size\n\n- x`,
+    `${plain}\n\n\`\`\`\n## Decisions (self)\n- x\n\`\`\``,
+    `${plain}\n\n<!--\n## Decisions (self)\n- x\n-->`,
+  ]) {
+    assert.deepEqual(run({ title: 'docs: x', body: b }), [], b);
+  }
+});
+
+test('decisions: an empty section or prose instead of list items fails', () => {
+  for (const text of ['', 'We retry twice now.', '| decision | spec |\n|---|---|\n| retry | x |']) {
+    assert.match(decisions(text).join(), /^decisions: .*one list item per decision/, text);
+  }
+});
