@@ -23,6 +23,10 @@ App.panels = (function () {
     if (openLinkWrap) openLinkWrap.classList.remove('open');
     openLinkWrap = null;
   }
+  // A re-render drops an open popover without closing it.
+  function appLinkPopoverOpen() {
+    return !!openLinkWrap && openLinkWrap.isConnected;
+  }
 
   // The log view shows only the local repo's deploys.
   function renderDiffPanel(diffs, commits) {
@@ -654,6 +658,7 @@ App.panels = (function () {
     CHECK_ICON,
     toggleAppLinkPopover,
     closeAppLinkPopover,
+    appLinkPopoverOpen,
     renderDiffPanel,
     createLoadError,
     openDifference,

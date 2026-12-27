@@ -31,6 +31,7 @@ var appScripts = []string{
 	"app-now",
 	"app-updates",
 	"app-needs",
+	"app-whatsnew",
 	"app-stream",
 }
 
@@ -57,8 +58,8 @@ func scriptPaths(names []string) []string {
 	return out
 }
 
-// IndexHandler serves the UI page with the theme and theme switcher baked in once at construction.
-func IndexHandler(theme string, themeSwitcher bool) http.Handler {
+// IndexHandler serves the UI page with the theme, theme switcher and release news baked in once at construction.
+func IndexHandler(theme string, themeSwitcher bool, news WhatsNew) http.Handler {
 	data, err := staticFS.ReadFile("static/index.html")
 	if err != nil {
 		panic(err) // staticFS embeds static/index.html at compile time, so this cannot fail.
@@ -71,6 +72,8 @@ func IndexHandler(theme string, themeSwitcher bool) http.Handler {
 	body := string(data)
 	body = strings.ReplaceAll(body, "__UI_THEME__", theme)
 	body = strings.ReplaceAll(body, "__THEME_SWITCHER__", switcher)
+	body = strings.ReplaceAll(body, "__VERSION__", news.runningVersion())
+	body = strings.ReplaceAll(body, "__NEWEST_NEWS__", news.newestVersion())
 	body = strings.ReplaceAll(body, "__FAVICON_URI__", faviconDataURI(theme))
 	body = strings.ReplaceAll(body, "__THEME_COLOR_DARK__", id.darkBase)
 	body = strings.ReplaceAll(body, "__THEME_COLOR_LIGHT__", id.lightBase)
