@@ -1527,6 +1527,42 @@ test.describe('Maske BC: the difference view', () => {
       await expect(panel(page, 'web')).toBeVisible();
     });
 
+    test('UBC76: every way out closes the view and drops diff=1 in one step', async ({ page, skipper }) => {
+      await mockPending(page);
+      await page.goto(`${skipper.baseURL}/`);
+      await expect(page.locator('[data-testid="deploy-row"]').first()).toBeAttached();
+      await stacksBtn(page).click();
+      await rosterRow(page, 'web').click();
+      const open = panel(page, 'web').locator('[data-testid="git-running-diff"]');
+      const ways = [
+        { target: '[data-testid="diff-dialog"]', type: 'cancel', go: () => page.keyboard.press('Escape') },
+        ...['diff-done', 'diff-close'].map((id) => ({
+          target: `[data-testid="${id}"]`,
+          type: 'click',
+          go: () => page.locator(`[data-testid="${id}"]`).click(),
+        })),
+        { target: '[data-testid="diff-dialog"]', type: 'click', go: () => page.mouse.click(5, 5) },
+      ];
+      for (const { target, type, go } of ways) {
+        await open.click();
+        await expect(page).toHaveURL(`${skipper.baseURL}/#stacks/web?diff=1`);
+        await page.locator(target).evaluate((el, type) => {
+          delete document.body.dataset.seen;
+          el.addEventListener(
+            type,
+            () => {
+              const shown = document.querySelector<HTMLDialogElement>('[data-testid="diff-dialog"]')!.open;
+              document.body.dataset.seen = JSON.stringify({ open: shown, hash: location.hash });
+            },
+            { once: true },
+          );
+        }, type);
+        await go();
+        await expect(page.locator('body')).toHaveAttribute('data-seen', '{"open":false,"hash":"#stacks/web"}');
+        await expect(open).toBeFocused();
+      }
+    });
+
     test('UBC36: a late answer for a closed view is dropped', async ({ page, skipper }) => {
       // Marks a parsed pending answer one frame later, after the UI's own handlers ran.
       await page.addInitScript(() => {
