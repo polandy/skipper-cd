@@ -44,7 +44,8 @@ nothing visible: internals only
 
 ## The check
 
-`make check-whatsnew`, a step of `make check`. It reads the tree only: the file, `CHANGELOG.md` and
+`make check-whatsnew`, a step of `make check`. The check is the tests of `internal/whatsnew`
+(`rules_test.go`, `repo_test.go`): it uses the app's parser, and no binary is built. It reads the tree only: the file, `CHANGELOG.md` and
 `.release-please-manifest.json` (the released version). Every message names the skill, and the version
 when the breach belongs to one.
 
