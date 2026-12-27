@@ -20,6 +20,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
 )
@@ -1706,9 +1707,14 @@ func (f *imageDocker) output(args []string) ([]byte, error) {
 		return []byte(f.imageID(args[len(args)-1]) + "\n"), nil
 	}
 	if i := slices.Index(args, "config"); i >= 0 && slices.Contains(args[i:], "json") {
-		services, err := f.services(f.composePath, slices.Contains(args, "*"))
+		services, err := f.services(f.composePath, slices.Contains(args, "*"), afterDashes(args))
 		if err != nil {
 			return nil, err
+		}
+		for _, name := range afterDashes(args) {
+			if services[name] == nil {
+				return nil, dockerError("no such service: " + name)
+			}
 		}
 		return json.Marshal(map[string]any{"services": services})
 	}
@@ -1727,8 +1733,8 @@ func (f *imageDocker) output(args []string) ([]byte, error) {
 	return psArray(lines...), nil
 }
 
-// services is what compose config reads from the file and the files it includes; profiled ones only for every profile.
-func (f *imageDocker) services(path string, allProfiles bool) (map[string]map[string]string, error) {
+// services is what compose config reads from the file and the files it includes: profiled ones only when named or for every profile.
+func (f *imageDocker) services(path string, allProfiles bool, named []string) (map[string]map[string]any, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -1736,27 +1742,42 @@ func (f *imageDocker) services(path string, allProfiles bool) (map[string]map[st
 	var file struct {
 		Include  []string
 		Services map[string]struct {
-			Image    string
-			Profiles []string
+			Image, Build string
+			Profiles     []string
+			EnvFile      []string `yaml:"env_file"`
 		}
 	}
 	if err := yaml.Unmarshal(content, &file); err != nil {
 		return nil, err
 	}
-	out := map[string]map[string]string{}
+	out := map[string]map[string]any{}
 	for name, svc := range file.Services {
-		if allProfiles || len(svc.Profiles) == 0 {
-			out[name] = map[string]string{"image": os.ExpandEnv(svc.Image)}
+		if !allProfiles && len(svc.Profiles) > 0 && !slices.Contains(named, name) {
+			continue
+		}
+		for _, envFile := range svc.EnvFile {
+			if _, err := os.Stat(filepath.Join(filepath.Dir(path), envFile)); err != nil {
+				return nil, dockerError("env file " + envFile + " not found")
+			}
+		}
+		out[name] = map[string]any{"image": os.ExpandEnv(svc.Image)}
+		if svc.Build != "" {
+			out[name]["build"] = map[string]string{"context": svc.Build}
 		}
 	}
 	for _, include := range file.Include {
-		more, err := f.services(filepath.Join(filepath.Dir(path), include), allProfiles)
+		more, err := f.services(filepath.Join(filepath.Dir(path), include), allProfiles, named)
 		if err != nil {
 			return nil, err
 		}
 		maps.Copy(out, more)
 	}
 	return out, nil
+}
+
+// dockerError is a failed docker command with its stderr, as the real runner reports it.
+func dockerError(stderr string) error {
+	return &command.ExitError{Err: errors.New("exit status 1"), Tail: []string{stderr}}
 }
 
 func (f *imageDocker) ids(service string) string {
@@ -2431,6 +2452,135 @@ func TestDeployStack_BuildsNothingWhenComposeCannotNameTheImages(t *testing.T) {
 	}
 	if got := buildAndUpLines(runner.calls); len(got) != 0 {
 		t.Errorf("commands = %q, want none", got)
+	}
+}
+
+// A pruned earlier image keeps the hold only if the recorded version cannot build it again.
+func TestSettleReverted_APrunedEarlierImage(t *testing.T) {
+	imageOnly := strings.Replace(profiledBuildWeb, "    build: .\n", "", 1)
+	for _, tc := range []struct {
+		name, compose string
+		wantHeld      bool
+	}{
+		{name: "the recorded version builds it", compose: profiledBuildWeb},
+		{name: "the recorded version does not build it", compose: imageOnly, wantHeld: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newImageEnv(t, tc.compose, tc.compose, false, nil)
+			env.state.ReplacedImages = map[string]map[string]string{"app": {"web:1": "sha-pruned"}}
+			env.runner.(*recordingRunner).failFn = func(_ string, args []string) error {
+				if args[0] == "tag" {
+					return dockerError("Error response from daemon: No such image: sha-pruned")
+				}
+				return env.docker.apply(args)
+			}
+
+			err := settle(t, env)
+
+			if _, held := env.state.heldFor("app"); held != tc.wantHeld || (err != nil) != tc.wantHeld {
+				t.Errorf("held = %v, err = %v, want held %v", held, err, tc.wantHeld)
+			}
+		})
+	}
+}
+
+// docker tag cannot write a digest reference, so none is recorded to be tagged back.
+func TestDeployStack_RecordsNoDigestReference(t *testing.T) {
+	pinned := strings.Replace(profiledBuildWeb, "web:1", "web:1@sha256:abc", 1)
+	env := newImageEnv(t, pinned, pinned, false, nil)
+	env.run.stack.Rollback = rollbackPolicy(config.RollbackNever)
+	env.runner.(*recordingRunner).errOnCommand = "build"
+
+	if err := env.deploy(); err == nil {
+		t.Fatal("the build must fail")
+	}
+
+	if got := env.state.NamedBuilds["app"]; !slices.Equal(got, []string{"web"}) {
+		t.Fatalf("named builds = %v, want web", got)
+	}
+	if got := env.state.ReplacedImages["app"]; len(got) != 0 {
+		t.Errorf("replaced images = %v, want none", got)
+	}
+}
+
+// A neighbour may run the tag that the named build of a never started service moves.
+func TestDeployStack_RevertRestoresTheTagOfAServiceThatNeverRan(t *testing.T) {
+	worker := "  worker:\n    image: web:1\n"
+	imageOnly := strings.Replace(profiledBuildWeb, "    build: .\n", "", 1)
+	env := newImageEnv(t, imageOnly+worker, profiledBuildWeb+worker, false, nil)
+	delete(env.docker.containers, "web")
+	env.docker.tags = map[string]string{}
+	runner := env.runner.(*recordingRunner)
+	runner.failFn = func(_ string, args []string) error {
+		if err := env.docker.apply(args); err != nil {
+			return err
+		}
+		if slices.Contains(args, "build") && slices.Contains(args, "web") {
+			return errors.New("build failed")
+		}
+		return nil
+	}
+	if err := env.deploy(); err == nil {
+		t.Fatal("the named build must fail")
+	}
+	if got := env.state.NamedBuilds["app"]; len(got) != 0 {
+		t.Fatalf("named builds = %v, want none: web never ran", got)
+	}
+	writeFile(t, env.run.composePath, imageOnly+worker)
+	env.state.hold("app", heldChange{Fingerprint: "failed"})
+	runner.failFn = func(_ string, args []string) error { return env.docker.apply(args) }
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("revert: %v", err)
+	}
+
+	if got := env.docker.imageID("web:1"); got != "web:1" {
+		t.Errorf("web:1 names %q, want the image from before the failed build", got)
+	}
+}
+
+// What a revert needs must be known before anything is built; only a missing image is nothing to know.
+func TestDeployStack_BuildsOnlyWhenItKnowsWhatARevertNeeds(t *testing.T) {
+	for _, tc := range []struct {
+		name, failing, stderr string
+		wantBuild             bool
+	}{
+		{name: "compose ps fails", failing: "ps", stderr: "cannot connect to the Docker daemon"},
+		{name: "image inspect fails", failing: "image", stderr: "cannot connect to the Docker daemon"},
+		{name: "there is no image yet", failing: "image", stderr: "Error response from daemon: No such image: web:1", wantBuild: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newImageEnv(t, profiledBuildWeb, toVersion2(profiledBuildWeb), false, nil)
+			runner := env.runner.(*recordingRunner)
+			errDocker := dockerError(tc.stderr)
+			runner.outputFn = func(_ int, args []string) ([]byte, error) {
+				if slices.Contains(args, tc.failing) {
+					return nil, errDocker
+				}
+				return env.docker.output(args)
+			}
+
+			err := env.deploy()
+
+			built := slices.ContainsFunc(buildAndUpLines(runner.calls), func(line string) bool { return strings.HasPrefix(line, "build") })
+			if built != tc.wantBuild {
+				t.Errorf("built = %v (err %v), want %v", built, err, tc.wantBuild)
+			}
+			if !tc.wantBuild && !errors.Is(err, errDocker) {
+				t.Errorf("err = %v, want the failed docker call", err)
+			}
+		})
+	}
+}
+
+// Another inactive service compose cannot load must not stop a deploy.
+func TestDeployStack_ResolvesOnlyTheNamedServicesProfiles(t *testing.T) {
+	broken := "  broken:\n    image: b:1\n    profiles: [off]\n    env_file: [missing.env]\n"
+	env := newImageEnv(t, profiledBuildWeb+broken, toVersion2(profiledBuildWeb)+broken, false, nil)
+	delete(env.docker.containers, "broken")
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("deploy: %v", err)
 	}
 }
 
