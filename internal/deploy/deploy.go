@@ -286,8 +286,6 @@ type stackRun struct {
 	// recreateContainers makes every up of the run replace the containers, since one of the stack's networks changed (ADR-0078).
 	recreateContainers bool
 
-	// alsoNamed are services an up of the whole stack names besides the rolled ones.
-	alsoNamed []string
 	// effective is the compose file with the auto-loaded override merged in; nil when the compose file failed to parse.
 	effective *composeFile
 

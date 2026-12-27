@@ -125,28 +125,11 @@ func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string
 	if slices.Contains(upArgs, "--") {
 		return nil // the services are named already
 	}
-	rolled := slices.Concat(run.rolledServices(), run.alsoNamed)
-	slices.Sort(rolled)
-	rolled = slices.Compact(rolled)
+	rolled := run.rolledServices()
 	if len(rolled) == 0 {
 		return nil
 	}
-	namedArgs := []string{"up", "-d", "--no-deps"}
-	if slices.Contains(upArgs, "--build") {
-		namedArgs = append(namedArgs, "--build")
-	}
-	return d.runDockerCompose(ctx, run, slices.Concat(namedArgs, []string{"--"}, rolled)...)
-}
-
-// namedBuildServices returns the build services a rollout deploy ups by name; an unnamed build skips those behind an inactive profile.
-func (r stackRun) namedBuildServices(cf *composeFile) []string {
-	if r.stack.Rollout == nil || cf == nil {
-		return nil
-	}
-	inPlace := r.recreateContainers || r.undeclaredServices(cf) != ""
-	return slices.DeleteFunc(cf.servicesExcept(nil), func(service string) bool {
-		return r.effective.Services[service].Build == nil || inPlace && !slices.Contains(r.stack.Rollout.Services, service)
-	})
+	return d.runDockerCompose(ctx, run, append([]string{"up", "-d", "--no-deps", "--"}, rolled...)...)
 }
 
 // rolledServices returns the rollout services this version declares, without the untouched ones a restore leaves alone.

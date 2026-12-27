@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -1598,16 +1599,38 @@ func (f *imageDocker) apply(args []string) error {
 	if !slices.Contains(args, "up") {
 		return nil
 	}
-	paths := f.loadedPaths(args)
-	images, names := map[string]string{}, afterDashes(args)
-	services, err := declaredServices(paths)
-	if err != nil {
-		return err
+	paths := []string{f.composePath, filepath.Join(filepath.Dir(f.composePath), "compose.override.yml")}
+	if slices.Contains(args, "-f") {
+		paths = nil
+		for i, arg := range args {
+			if arg == "-f" {
+				paths = append(paths, args[i+1])
+			}
+		}
 	}
-	for name, svc := range services {
-		images[name] = svc.Image
-		if afterDashes(args) == nil && len(svc.Profiles) == 0 {
-			names = append(names, name)
+	images, names := map[string]string{}, afterDashes(args)
+	for _, path := range paths {
+		content, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var file struct {
+			Services map[string]struct {
+				Image    string
+				Profiles []string
+			}
+		}
+		if err := yaml.Unmarshal(content, &file); err != nil {
+			return err
+		}
+		for name, svc := range file.Services {
+			images[name] = svc.Image
+			if afterDashes(args) == nil && len(svc.Profiles) == 0 {
+				names = append(names, name)
+			}
 		}
 	}
 	if slices.Contains(args, "--remove-orphans") {
@@ -1633,16 +1656,6 @@ func (f *imageDocker) output(args []string) ([]byte, error) {
 	if args[0] == "inspect" {
 		return []byte(strings.Repeat("null\n", len(afterDashes(args)))), nil // no container here has a healthcheck without reporting it
 	}
-	if slices.Contains(args, "config") {
-		services, err := declaredServices(f.loadedPaths(args))
-		var out []byte
-		for _, name := range slices.Sorted(maps.Keys(services)) {
-			if slices.Contains(args, "--profile") || len(services[name].Profiles) == 0 {
-				out = append(out, name+"\n"...)
-			}
-		}
-		return out, err
-	}
 	if !slices.Contains(args, "ps") {
 		return nil, nil
 	}
@@ -1664,56 +1677,6 @@ func (f *imageDocker) ids(service string) string {
 		ids = append(ids, c.ID)
 	}
 	return strings.Join(ids, ",")
-}
-
-// loadedPaths are the files compose loads: the -f ones, else the compose file and its override.
-func (f *imageDocker) loadedPaths(args []string) []string {
-	if !slices.Contains(args, "-f") {
-		return []string{f.composePath, filepath.Join(filepath.Dir(f.composePath), "compose.override.yml")}
-	}
-	var paths []string
-	for i, arg := range args {
-		if arg == "-f" {
-			paths = append(paths, args[i+1])
-		}
-	}
-	return paths
-}
-
-type declaredService struct {
-	Image    string
-	Profiles []string
-}
-
-// declaredServices reads the services of the files and of what they include.
-func declaredServices(paths []string) (map[string]declaredService, error) {
-	services := map[string]declaredService{}
-	for _, path := range paths {
-		content, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		var file struct {
-			Include  []string
-			Services map[string]declaredService
-		}
-		if err := yaml.Unmarshal(content, &file); err != nil {
-			return nil, err
-		}
-		for i, included := range file.Include {
-			file.Include[i] = filepath.Join(filepath.Dir(path), included)
-		}
-		more, err := declaredServices(file.Include)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(services, more)
-		maps.Copy(services, file.Services)
-	}
-	return services, nil
 }
 
 // imageEnv is a stack at base whose clone holds next; an override that adds worker makes it deploy in place.
@@ -1973,8 +1936,8 @@ func TestDeployStack_BuildsTheNamedRolloutServicesBehindAnInactiveProfileBeforeU
 	}{
 		{name: "rolling", compose: profiledBuildWeb + plainDB,
 			wantBuilds: []string{"build --pull", "build --pull -- web"}},
-		{name: "rolling, a service that is not rolled builds too", compose: profiledBuildWeb + "  db:\n    build: .\n    image: db:1\n    profiles: [edge]\n",
-			wantBuilds: []string{"build --pull", "build --pull -- db web"}},
+		{name: "a service that is not rolled is not built by name", compose: profiledBuildWeb + "  db:\n    build: .\n    image: db:1\n    profiles: [edge]\n",
+			wantBuilds: []string{"build --pull", "build --pull -- web"}},
 		{name: "in place", compose: profiledBuildWeb, inPlace: true,
 			wantBuilds: []string{"build --pull", "build --pull -- web"}},
 		{name: "the override adds the build", compose: profiledWeb, override: "services:\n  web:\n    build: .\n    image: web:2\n",
@@ -2079,143 +2042,15 @@ func TestDeployStack_BootstrapNamedBuildDoesNotPull(t *testing.T) {
 	}
 }
 
-// db is not rolled and sits behind an inactive profile: only a deploy that names it starts it.
-const profiledBuildStack = profiledBuildWeb + "  db:\n    build: .\n    image: db:1\n    profiles: [edge]\n"
-
-// A rollout ups db by name, so a revert must rebuild and up it by name too (ADR-0068).
-func TestDeployStack_RevertConvergesANonRolledServiceBehindAnInactiveProfile(t *testing.T) {
-	for name, policy := range map[string]config.RollbackPolicy{"rollback on": config.RollbackAlways, "rollback off": config.RollbackNever} {
-		t.Run(name, func(t *testing.T) {
-			env := newImageEnv(t, profiledBuildStack, profiledBuildStack, false, map[string][]containerLine{"web:2": {cl("", "", "unhealthy")}, "web:1": {cl("", "", "healthy")}})
-			env.run.stack.Rollback = rollbackPolicy(policy)
-			if err := env.deploy(); err != nil {
-				t.Fatalf("first deploy: %v", err)
-			}
-			writeFile(t, env.run.composePath, toVersion2(profiledBuildStack))
-			if err := env.deploy(); !errors.Is(err, ErrNewVersionFailed) {
-				t.Fatalf("err = %v, want the failed version held", err)
-			}
-			// Without a rollback the failed db stays; the revert has to replace it.
-			if got := env.docker.ids("db"); policy == config.RollbackNever && !strings.HasPrefix(got, "db:2#") {
-				t.Fatalf("db runs %q after the failed deploy, want the failed version", got)
-			}
-			runner := env.runner.(*recordingRunner)
-			seen := len(runner.calls)
-
-			writeFile(t, env.run.composePath, profiledBuildStack)
-			if err := env.deploy(); err != nil {
-				t.Fatalf("revert: %v", err)
-			}
-
-			want := []string{"up -d --remove-orphans --build", "up -d --no-deps --build -- db web"}
-			if got := buildAndUpLines(runner.calls[seen:]); !slices.Equal(got, want) {
-				t.Errorf("commands = %q, want %q", got, want)
-			}
-			if got := env.docker.ids("db"); !strings.HasPrefix(got, "db:1#") {
-				t.Errorf("db runs %q, want the recorded version", got)
-			}
-		})
-	}
-}
-
-// A recorded version that deploys in place never ups db by name, so only a db with a container is converged.
-func TestDeployStack_InPlaceRevertNamesANonRolledServiceOnlyWithAContainer(t *testing.T) {
-	for _, tc := range []struct {
-		name              string
-		container, oneOff bool
-		want              string
-	}{
-		{name: "never started", want: "up -d --no-deps --build -- web"},
-		{name: "only a compose run one-off", container: true, oneOff: true, want: "up -d --no-deps --build -- web"},
-		{name: "left by an earlier rollout", container: true, want: "up -d --no-deps --build -- db web"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env := newImageEnv(t, profiledBuildStack, profiledBuildStack, true, nil)
-			if !tc.container {
-				delete(env.docker.containers, "db")
-			}
-			if tc.oneOff {
-				env.docker.containers["db"][0].Labels = json.RawMessage(`"com.docker.compose.oneoff=True"`)
-			}
-			env.state.recordStack("app", nil)
-			env.state.PossiblyRunning = map[string][]string{"app": {"other-sha"}}
-
-			prep := env.run
-			cf, err := parseComposeFile(prep.composePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			prep.effective = cf
-			if _, _, err := env.convergeToRecorded(context.Background(), stackPrep{run: prep, compose: cf}); err != nil {
-				t.Fatalf("converge: %v", err)
-			}
-
-			want := []string{"up -d --remove-orphans --build", tc.want}
-			if got := buildAndUpLines(env.runner.(*recordingRunner).calls); !slices.Equal(got, want) {
-				t.Errorf("commands = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-// A deploy that falls back to in place ups no db, so a broken db build must not fail it.
-func TestDeployStack_InPlaceFallbackDoesNotBuildAnUnstartedService(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		setUp func(t *testing.T, env *imageEnv)
-		base  string
-	}{
-		{name: "override adds a service", base: profiledBuildStack},
-		{name: "include", base: "include:\n  - extra.yml\n" + profiledBuildStack,
-			setUp: func(t *testing.T, env *imageEnv) {
-				writeFile(t, filepath.Join(filepath.Dir(env.run.composePath), "extra.yml"), "services: {}\n")
-			}},
-		{name: "changed network", base: profiledBuildStack + "networks:\n  default:\n    ipam:\n      config:\n        - subnet: 10.1.0.0/24\n",
-			setUp: func(t *testing.T, env *imageEnv) {
-				env.state.PossiblyRunning = map[string][]string{"app": {"base-sha"}}
-				env.repoDir = filepath.Dir(filepath.Dir(env.run.composePath))
-			}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			next := strings.Replace(toVersion2(tc.base), "10.1.0.0", "10.2.0.0", 1)
-			env := newImageEnv(t, tc.base, next, tc.name == "override adds a service", map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
-			if tc.setUp != nil {
-				tc.setUp(t, env)
-			}
-
-			if err := env.deploy(); err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			lines := buildAndUpLines(env.runner.(*recordingRunner).calls)
-			want := []string{"build --pull", "build --pull -- web"}
-			if len(lines) < 2 || !slices.Equal(lines[:2], want) {
-				t.Errorf("commands = %q, want them to start with %q", lines, want)
-			}
-		})
-	}
-}
-
-// revertEnv deploys base, then a next version whose rolled web stays unhealthy with rollback off.
-func revertEnv(t *testing.T, base string, files map[string]string) *imageEnv {
+// revertEnv deploys base, then a next version whose rolled web stays unhealthy with rollback off, then puts base back in the clone.
+func revertEnv(t *testing.T, base, next string) *imageEnv {
 	t.Helper()
 	env := newImageEnv(t, base, base, false, map[string][]containerLine{"web:2": {cl("", "", "unhealthy")}, "web:1": {cl("", "", "healthy")}})
-	dir := filepath.Dir(env.run.composePath)
-	for name, content := range files {
-		writeFile(t, filepath.Join(dir, name), content)
-	}
-	services, err := declaredServices(env.docker.loadedPaths(nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, svc := range services {
-		env.docker.containers[name] = []imageContainer{{cl("old-"+name, name, "healthy"), svc.Image}}
-	}
 	env.run.stack.Rollback = rollbackPolicy(config.RollbackNever)
 	if err := env.deploy(); err != nil {
 		t.Fatalf("first deploy: %v", err)
 	}
-	writeFile(t, env.run.composePath, strings.Replace(base, "web:1", "web:2", 1))
+	writeFile(t, env.run.composePath, next)
 	if err := env.deploy(); !errors.Is(err, ErrNewVersionFailed) {
 		t.Fatalf("err = %v, want the failed version held", err)
 	}
@@ -2223,63 +2058,48 @@ func revertEnv(t *testing.T, base string, files map[string]string) *imageEnv {
 	return env
 }
 
-const profiledDB = "  db:\n    image: db:1\n    profiles: [edge]\n"
-
-func TestDeployStack_RevertKeepsTheHoldWhenItCannotReadTheStack(t *testing.T) {
-	for _, command := range []string{"ps", "config"} {
-		t.Run(command, func(t *testing.T) {
-			env := revertEnv(t, profiledBuildWeb+profiledDB, nil)
-			runner := env.runner.(*recordingRunner)
-			boom, seen := errors.New("boom"), len(runner.calls)
-			read := runner.outputFn
-			runner.outputFn = func(n int, args []string) ([]byte, error) {
-				if slices.Contains(args, command) {
-					return nil, boom
-				}
-				return read(n, args)
-			}
-
-			err := env.deploy()
-
-			if !errors.Is(err, boom) || !errors.Is(err, errReleaseConverge) {
-				t.Fatalf("err = %v, want the failed read", err)
-			}
-			if _, held := env.state.heldFor("app"); !held {
-				t.Error("the hold must stay")
-			}
-			if ups := upLines(runner.calls[seen:]); len(ups) != 0 {
-				t.Errorf("ups = %q, want none", ups)
-			}
-		})
+// reload puts the state through state.yaml, as a restart between the failure and the revert does.
+func (env *imageEnv) reload(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := saveDeployState(dir, env.state); err != nil {
+		t.Fatal(err)
 	}
+	state, err := loadPersistedDeployState(dir, env.state.repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.state = state
 }
 
-// The converge names what has a container and the recorded version declares anywhere, whatever rollout says now.
-func TestDeployStack_RevertConvergesEveryProfiledServiceWithAContainer(t *testing.T) {
+// The revert rebuilds what the failed deploy built by name, whatever rollout says by then.
+func TestDeployStack_RevertRebuildsWhatTheFailedDeployBuiltByName(t *testing.T) {
+	plainDBBuild := "  db:\n    build: .\n    image: db:1\n    profiles: [edge]\n"
+	imageOnly := strings.Replace(profiledBuildWeb, "    build: .\n", "", 1)
 	for _, tc := range []struct {
-		name, base     string
-		files          map[string]string
-		beforeRevert   func(env *imageEnv)
-		want, wantNone string
+		name, base, next string
+		rollout          *config.Rollout
+		want             []string
 	}{
-		{name: "declared by an included file", base: "include:\n  - extra.yml\n" + profiledBuildWeb,
-			files: map[string]string{"extra.yml": "services:\n" + profiledDB}, want: "up -d --no-deps --build -- db web"},
-		{name: "declared by the override", base: profiledBuildWeb,
-			files: map[string]string{"compose.override.yml": "services:\n" + profiledDB}, want: "up -d --no-deps --build -- db web"},
-		{name: "rollout removed from the config", base: profiledBuildWeb + profiledDB,
-			beforeRevert: func(env *imageEnv) { env.run.stack.Rollout = nil }, want: "up -d --no-deps --build -- db web"},
-		{name: "a service that never ran", base: profiledBuildWeb + profiledDB,
-			beforeRevert: func(env *imageEnv) { delete(env.docker.containers, "db") }, want: "up -d --no-deps --build -- web"},
-		{name: "a container of a service the recorded version lacks", base: profiledBuildWeb,
-			beforeRevert: func(env *imageEnv) {
-				env.docker.containers["gone"] = []imageContainer{{cl("gone", "gone", ""), "gone:1"}}
-			}, want: "up -d --no-deps --build -- web"},
+		{name: "rollout unchanged, a profiled service that is not rolled", base: profiledBuildWeb + plainDBBuild,
+			rollout: &config.Rollout{Services: []string{"web"}},
+			want:    []string{"up -d --remove-orphans --build", "up -d --no-deps --build -- web"}},
+		{name: "rollout removed", base: profiledBuildWeb,
+			want: []string{"up -d --remove-orphans --build", "up -d --no-deps --build -- web"}},
+		{name: "another service rolled now", base: profiledBuildWeb + plainDB, rollout: &config.Rollout{Services: []string{"db"}},
+			want: []string{"up -d --remove-orphans --build", "up -d --no-deps --build -- db web"}},
+		{name: "only the failed version builds", base: imageOnly, next: toVersion2(profiledBuildWeb),
+			rollout: &config.Rollout{Services: []string{"web"}},
+			want:    []string{"up -d --remove-orphans --build", "up -d --no-deps --build -- web"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := revertEnv(t, tc.base, tc.files)
-			if tc.beforeRevert != nil {
-				tc.beforeRevert(env)
+			next := tc.next
+			if next == "" {
+				next = strings.Replace(tc.base, "web:1", "web:2", 1)
 			}
+			env := revertEnv(t, tc.base, next)
+			env.run.stack.Rollout = tc.rollout
+			env.reload(t)
 			runner := env.runner.(*recordingRunner)
 			seen := len(runner.calls)
 
@@ -2287,10 +2107,109 @@ func TestDeployStack_RevertConvergesEveryProfiledServiceWithAContainer(t *testin
 				t.Fatalf("revert: %v", err)
 			}
 
-			want := []string{"up -d --remove-orphans --build", tc.want}
-			if got := buildAndUpLines(runner.calls[seen:]); !slices.Equal(got, want) {
-				t.Errorf("commands = %q, want %q", got, want)
+			if got := buildAndUpLines(runner.calls[seen:]); !slices.Equal(got, tc.want) {
+				t.Errorf("commands = %q, want %q", got, tc.want)
+			}
+			if got := env.state.NamedBuilds["app"]; len(got) != 0 {
+				t.Errorf("named builds = %v, want none after the converge", got)
 			}
 		})
 	}
+}
+
+// The recorded version has web only through include:, so skipper cannot tell that it can name it.
+func TestSettleReverted_KeepsTheHoldWhenItCannotTellWhatToRebuild(t *testing.T) {
+	included := "include:\n  - web.yml\nservices:\n" + plainDB
+	env := newImageEnv(t, included, included, false, nil)
+	env.state.NamedBuilds = map[string][]string{"app": {"web"}}
+	env.state.hold("app", heldChange{Fingerprint: "failed"})
+	cf, err := parseComposeFile(env.run.composePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := env.run
+	run.effective = cf
+
+	_, err = env.settleReverted(context.Background(), stackPrep{run: run, compose: cf}, env.state)
+
+	if !errors.Is(err, errReleaseConverge) || !errors.Is(err, errBuiltServiceUnknown) || !strings.Contains(err.Error(), "web") {
+		t.Fatalf("err = %v, want the unknown service named", err)
+	}
+	if _, held := env.state.heldFor("app"); !held {
+		t.Error("the hold must stay")
+	}
+	if ups := upLines(env.runner.(*recordingRunner).calls); len(ups) != 0 {
+		t.Errorf("ups = %q, want none", ups)
+	}
+}
+
+func TestDeployStack_SuccessForgetsTheNamedBuilds(t *testing.T) {
+	env := newImageEnv(t, profiledBuildWeb, toVersion2(profiledBuildWeb), false, map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
+	env.state.NamedBuilds = map[string][]string{"app": {"web"}}
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if got := env.state.NamedBuilds["app"]; len(got) != 0 {
+		t.Errorf("named builds = %v, want none", got)
+	}
+}
+
+func TestForgetStack_DropsNamedBuilds(t *testing.T) {
+	state := newEmptyState()
+	state.NamedBuilds = map[string][]string{"app": {"web"}, "db": {"db"}}
+
+	state.forgetStack("app")
+
+	if want := map[string][]string{"db": {"db"}}; !reflect.DeepEqual(state.NamedBuilds, want) {
+		t.Errorf("named builds = %v, want %v", state.NamedBuilds, want)
+	}
+}
+
+// A stack without rollout names nothing, records nothing and reads nothing new: deploy, rollback and revert.
+func TestDeployStack_WithoutARolloutTheCommandsAreUnchanged(t *testing.T) {
+	base := profiledBuildWeb + "  db:\n    build: .\n    image: db:1\n"
+	env := newImageEnv(t, base, base, false, map[string][]containerLine{"db:2": {cl("", "", "unhealthy")}, "db:1": {cl("", "", "healthy")}})
+	env.run.stack.Rollout = nil
+	runner := env.runner.(*recordingRunner)
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	writeFile(t, env.run.composePath, toVersion2(base))
+	if err := env.deploy(); !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("err = %v, want a rollback", err)
+	}
+	writeFile(t, env.run.composePath, base)
+	if err := env.deploy(); err != nil {
+		t.Fatalf("revert: %v", err)
+	}
+
+	var got []string
+	for _, argv := range dockerArgv(runner.calls) {
+		got = append(got, argvWithoutFiles(argv))
+	}
+	want := []string{
+		"compose build --pull", "compose up -d --remove-orphans", // deploy
+		"compose build --pull", "compose up -d --remove-orphans", // failed deploy
+		"compose up -d --remove-orphans",         // rollback
+		"compose up -d --remove-orphans --build", // revert
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
+
+// argvWithoutFiles drops the -f and --project-directory values, which are temp paths.
+func argvWithoutFiles(argv []string) string {
+	var out []string
+	for i := 0; i < len(argv); i++ {
+		if argv[i] == "-f" || argv[i] == "--project-directory" {
+			i++
+			continue
+		}
+		out = append(out, argv[i])
+	}
+	return strings.Join(out, " ")
 }

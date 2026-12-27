@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -220,11 +219,6 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		}
 		if err := d.runDockerCompose(ctx, run, buildArgs...); err != nil {
 			return fmt.Errorf("docker compose build: %w", err)
-		}
-		if named := run.namedBuildServices(compose); len(named) > 0 {
-			if err := d.runDockerCompose(ctx, run, slices.Concat(buildArgs, []string{"--"}, named)...); err != nil {
-				return fmt.Errorf("docker compose build: %w", err)
-			}
 		}
 	}
 
