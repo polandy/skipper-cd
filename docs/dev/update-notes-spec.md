@@ -710,6 +710,10 @@ drop its ticks:
 
 - A service whose check failed and that still runs the record's running tag keeps
   its record as an update to the recorded target.
+- A stack that is in the repo and not disabled, but has a configuration error (a
+  broken compose file, a missing `env_files` path), counts as a failed check for
+  all its services. Its records and ticks stay until the error is fixed. A stack
+  that is removed, disabled or opted out loses its records.
 - Nothing is built after a check that was cut off by shutdown, or that ran while
   the stack set was not yet discovered.
 

@@ -157,8 +157,8 @@ type Config struct {
 	Outputter Outputter
 	// Running returns the stack→service→image map to check.
 	Running func() map[string]map[string]string
-	// Include reports whether a stack takes part; nil includes all.
-	Include func(stack string) bool
+	// Include reports whether a stack takes part; an error fails the check of all its services. Nil includes all.
+	Include func(stack string) (bool, error)
 	// Candidates drops tags that must not count as an update for a service; nil keeps all.
 	Candidates func(stack, service string, tags []string) []string
 	// HiddenBy names the rule that removed tag for a service and the rule's value, if it has one; nil or an empty rule reports nothing.
@@ -247,13 +247,21 @@ func (c *Checker) RunOnce(ctx context.Context) {
 		c.lastRunning[stack] = maps.Clone(services)
 	}
 	for _, stack := range sortedKeys(running) {
-		if c.cfg.Include != nil && !c.cfg.Include(stack) {
+		included, stackErr := c.include(stack)
+		if !included && stackErr == nil {
 			continue
 		}
 		for _, service := range sortedKeys(running[stack]) {
 			ref := running[stack][service]
 			key := stack + "/" + service
-			upd, hidden, digest, said, err := c.checkService(ctx, stack, service, ref)
+			var upd *ServiceUpdate
+			var hidden *HiddenUpdate
+			var digest string
+			var said answered
+			err := stackErr
+			if err == nil {
+				upd, hidden, digest, said, err = c.checkService(ctx, stack, service, ref)
+			}
 			if err != nil {
 				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
@@ -323,6 +331,13 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	if c.cfg.OnChange != nil {
 		c.cfg.OnChange()
 	}
+}
+
+func (c *Checker) include(stack string) (bool, error) {
+	if c.cfg.Include == nil {
+		return true, nil
+	}
+	return c.cfg.Include(stack)
 }
 
 // majorKeySuffix marks the dedup key of a service's major version beside its applicable update.

@@ -1039,6 +1039,7 @@ stacks:
 - Registry credentials come from the host's docker config (`docker login`) — the same ones your pulls use. Public images need none.
 - Each registry request times out after 15 seconds and reads at most 4 MiB. A registry may hand the check only to its own host or domain: a pagination link to another host, or a token server outside the registry's domain (e.g. `auth.docker.io` for Docker Hub is fine) or not on HTTPS, fails that image's check instead of being followed. A repository with more than 10 pages of tags fails its check, as its newest tag is unknown; a rebuild of the running tag is still checked and reported.
 - When a check fails, skipper keeps that service's last result until the next good check or the next image change, and logs the reason; the containers panel then says `check failed, last result from …` (or `check failed, no result yet`).
+- A stack with a configuration error is not checked and counts as failed: its last result, its update steps and their ticks stay until the error is fixed, and its updates are not announced again.
 - Locally-built images (`build:`) and stacks with nothing running are skipped. A per-stack `update_check: false` opts a stack out.
 - An ignored tag neither shows nor notifies; the next best tag is reported instead. Tags match exactly, as the registry spells them (`v1.0.0` is not `1.0.0`). A rebuild of the running tag is still reported.
 - `max` takes `<` and a version; tags at or above it neither show nor notify.
