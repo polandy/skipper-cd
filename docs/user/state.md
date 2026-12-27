@@ -16,6 +16,7 @@ The file carries a `version` field (currently `6`). Hash keys of files inside th
 
 - A file without `version`, or with version 1 to 5 (all written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. An older skipper from 0.37.0 on refuses a version 6 file; one before 0.37.0 does not check the version (see [Tracked inputs](#tracked-inputs)). Version 4 and 5 files have the same fields; only the fingerprints under `held` differ. A version 3 file has no `baselines`. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
 - A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
+- A file that exists but **cannot be read** (wrong owner after a restore, an I/O error) is refused the same way: nothing deploys, and the file is left untouched. Make it readable for skipper's user; the next run then deploys as usual.
 
 ```yaml
 version: 6
