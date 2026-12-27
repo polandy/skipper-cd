@@ -1069,9 +1069,9 @@ type Shell = {
 };
 
 /** redraw applies, in one task, a snapshot listing the stacks in `order` and a queue holding `queued`. */
-const redraw = (page: Page, order: string[], queued: string[] = []) =>
+const redraw = (page: Page, order: string[], queued: string[] = [], global = true) =>
   page.evaluate(
-    ([names, waiting]) => {
+    ({ names, waiting, global }) => {
       const app = (window as unknown as { App: Shell }).App;
       const snap = app.state.autosyncSnap;
       const since = new Date().toISOString();
@@ -1080,9 +1080,9 @@ const redraw = (page: Page, order: string[], queued: string[] = []) =>
       app.state.queueSnap = { count: pending.length, pending };
       app.state.queueByStack = Object.fromEntries(pending.map((it) => [it.stack, it]));
       const stacks = names.map((name) => snap.stacks.find((s) => s.name === name)!);
-      app.autosync.applyAutosyncSnapshot({ ...snap, stacks });
+      app.autosync.applyAutosyncSnapshot({ ...snap, global, stacks });
     },
-    [order, queued],
+    { names: order, waiting: queued, global },
   );
 
 const listedStacks = (page: Page) =>
@@ -1180,6 +1180,31 @@ test.describe('UC38: a redraw during a held press', () => {
       await expectWrites(page);
     });
 
+    test('the whole drawer stands still, the pause banner does not', async ({ page }) => {
+      const summary = page.locator('#autosync-sub');
+      const at = await centreOf(page, 'web');
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await redraw(page, order, ['db'], false);
+      await expect(banner(page)).toBeVisible();
+      await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'true');
+      await expect(summary).toHaveText('All stacks in sync.');
+      expect(await centreOf(page, 'web')).toEqual(at);
+      await page.mouse.move(at.x - 150, at.y);
+      await page.mouse.up();
+      await expect(globalSwitch(page)).toHaveAttribute('aria-checked', 'false');
+      await expect(summary).toHaveText('1 update waiting · 0 stacks paused.');
+    });
+
+    test('a window that loses the focus ends it', async ({ page }) => {
+      await stackSwitch(page, 'web').dispatchEvent('pointerdown', { isPrimary: true, button: 0 });
+      await redraw(page, moved);
+      expect(await listedStacks(page)).toEqual(order);
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await expectWrites(page);
+    });
+
     test('the context menu ends it', async ({ page }) => {
       await stackSwitch(page, 'web').dispatchEvent('pointerdown', { isPrimary: true, button: 0 });
       await redraw(page, moved);
@@ -1233,6 +1258,45 @@ test.describe('UC38: a redraw during a held press', () => {
       await finger.cancel();
       await expect.poll(() => listedStacks(page)).toEqual(moved);
       await expectWrites(page);
+    });
+
+    test('a tap that stops a scroll does nothing, the next one acts', async ({ page }) => {
+      await page.clock.install();
+      await page.reload();
+      await openDrawer(page);
+      await page.clock.pauseAt(Date.now() + 60_000);
+      const finger = await fingers(page);
+      const web = await centreOf(page, 'web');
+      const api = await centreOf(page, 'api');
+      const tap = async (at: Point) => {
+        await finger.down(at);
+        await finger.up();
+      };
+      await autosyncDrawer(page).dispatchEvent('scroll');
+      await tap(web);
+      await page.clock.runFor(150);
+      await tap(api);
+      await expect(toastText(page)).toHaveText('api is paused. Pushes for it wait.');
+      expect(posts).toEqual(pauses('api'));
+    });
+
+    test.describe('in a drawer that scrolls', () => {
+      test.use({ viewport: { width: 390, height: 420 } });
+
+      test('does nothing when it turns into a scroll', async ({ page }) => {
+        const finger = await fingers(page);
+        await stackSwitch(page, 'web').scrollIntoViewIfNeeded();
+        const at = await centreOf(page, 'web');
+        const before = await autosyncDrawer(page).evaluate((el) => el.scrollTop);
+        await finger.down(at);
+        await redraw(page, moved);
+        for (const dy of [20, 40, 60, 80]) await finger.move({ x: at.x, y: at.y + dy });
+        // The scroll cancels the press, so the redraw lands with the finger still down.
+        await expect.poll(() => listedStacks(page)).toEqual(moved);
+        await expect.poll(() => autosyncDrawer(page).evaluate((el) => el.scrollTop)).toBeLessThan(before);
+        await finger.up();
+        await expectWrites(page);
+      });
     });
 
     test('does nothing when a second finger comes down', async ({ page }) => {
