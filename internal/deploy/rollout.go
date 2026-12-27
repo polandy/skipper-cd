@@ -117,22 +117,31 @@ func (d *Deployer) awaitRolledInPlace(ctx context.Context, run stackRun, cf *com
 	return d.rollBackFailedDeploy(ctx, run, cf, state, "health check", err)
 }
 
-// runWholeUp runs an up of the whole stack. A rollout stack's services are named: compose leaves one behind an inactive profile out of an unnamed up.
+// runWholeUp runs an up of the whole stack, naming a rollout stack's services (ADR-0040).
 func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string) error {
-	if run.stack.Rollout == nil || slices.Contains(upArgs, "--") {
-		return d.runDockerCompose(ctx, run, upArgs...)
+	followUp := []string{"up", "-d", "--no-deps"}
+	if slices.Contains(upArgs, "--build") {
+		followUp = append(followUp, "--build")
+	}
+	return d.runNamingServices(ctx, run, upArgs, followUp)
+}
+
+// runNamingServices runs args over the whole stack: compose leaves a service behind an inactive profile out unless named, so a rollout stack's are, in followUp when args cannot name them all.
+func (d *Deployer) runNamingServices(ctx context.Context, run stackRun, args, followUp []string) error {
+	if run.stack.Rollout == nil || slices.Contains(args, "--") {
+		return d.runDockerCompose(ctx, run, args...)
 	}
 	names, complete := run.wholeUpServices()
 	if complete && len(names) > 0 {
-		return d.runDockerCompose(ctx, run, slices.Concat(upArgs, []string{"--"}, names)...)
+		return d.runDockerCompose(ctx, run, slices.Concat(args, []string{"--"}, names)...)
 	}
-	if err := d.runDockerCompose(ctx, run, upArgs...); err != nil || len(names) == 0 {
+	if err := d.runDockerCompose(ctx, run, args...); err != nil || len(names) == 0 {
 		return err
 	}
-	return d.runDockerCompose(ctx, run, append([]string{"up", "-d", "--no-deps", "--"}, names...)...)
+	return d.runDockerCompose(ctx, run, slices.Concat(followUp, []string{"--"}, names)...)
 }
 
-// wholeUpServices returns the services a whole up names, without the untouched ones, and whether the stack has no others.
+// wholeUpServices returns the services a whole up or a build names, without the untouched ones, and whether the stack has no others.
 func (r stackRun) wholeUpServices() (names []string, complete bool) {
 	services := map[string]bool{}
 	cf, err := parseComposeFile(r.composePath)
