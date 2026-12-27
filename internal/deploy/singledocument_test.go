@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/events"
@@ -157,4 +158,38 @@ func TestHealStack_RunningSeveralDocumentsHealsAlsoAfterARefusal(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeployStack_ARepeatedRefusalBacksOffAndIsHeld(t *testing.T) {
+	env := newNetworkEnv(t, composeOnly(composeWithImage("nginx:1")), composeOnly(composeWithImage("nginx:2")+laterDocument))
+	if err := env.deploy(t); !errors.Is(err, ErrSeveralDocuments) {
+		t.Fatalf("err = %v, want ErrSeveralDocuments", err)
+	}
+	if err := env.deploy(t); !errors.Is(err, ErrHeld) {
+		t.Fatalf("err = %v, want ErrHeld while backing off", err)
+	}
+
+	for range 5 {
+		if h, ok := env.state.heldFor("web"); ok && h.backingOff() {
+			h.RetryAt = time.Unix(1, 0) // due now
+			env.state.hold("web", h)
+		}
+		_ = env.deploy(t) // the events are what counts
+	}
+
+	failed := 0
+	for _, e := range env.events {
+		if e.Status == events.StatusFailed {
+			failed++
+		}
+	}
+	if failed != preStartHoldAfter || env.events[len(env.events)-1].Status != events.StatusHeld {
+		t.Errorf("%d failed events, last %q, want %d and then held", failed, env.events[len(env.events)-1].Status, preStartHoldAfter)
+	}
+
+	writeFile(t, filepath.Join(env.dir, "docker-compose.yml"), composeWithImage("nginx:2"))
+	if err := env.deploy(t); err != nil {
+		t.Fatalf("the fixed file must deploy at once: %v", err)
+	}
+	assertUps(t, env.ups(), plainUp)
 }
