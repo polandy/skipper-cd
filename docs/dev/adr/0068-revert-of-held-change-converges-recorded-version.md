@@ -36,25 +36,6 @@ a deploy cut short by a shutdown stores no hold, but its version may run.
   and no base image moves unasked (the same reasoning as ADR-0051). A stack
   whose failed version may still run on a changed network adds
   `--force-recreate` (ADR-0078).
-- Before any build of a deploy that builds rolled services by name (ADR-0040),
-  `replaced_images` records the ID each of their image references names, the
-  first one since the last success. A digest reference is left out. References
-  come from `config` for the named service, which enables only its own
-  profiles. If `ps`, `config` or `image inspect` fails for another reason than
-  a missing image, nothing is built.
-- `named_builds` lists the services among them that have a container: a revert
-  must not start a service that never ran.
-- The converge tags the recorded IDs back first, so a recorded version without
-  `build:` does not run the failed build. A pruned image is no error where the
-  recorded version builds it. The converge adds `--build` for the listed
-  services and names them: a stack with `rollout` names every service anyway
-  (ADR-0040), one without it only these.
-- The recorded version is upped whatever its files look like. A recorded service
-  that skipper does not find in the files it reads (`include:`, an override) is
-  looked up with `docker compose config` afterwards and upped by name
-  if declared; otherwise it is an orphan.
-- Rejected: keeping the hold where a service cannot be named or its image was
-  replaced. A revert that restores the recorded inputs must be able to finish.
 - No hooks, no pull, no health gate, no rollback: the recorded version already
   deployed, so this is a restore like self-heal's (ADR-0029), not a deploy.
 - `on_demand_containers` are stopped again right after the `up`, as after any

@@ -15,20 +15,12 @@ import (
 // containerSnapshot maps each service of a stack to its container IDs and whether each runs; nil when docker could not be read.
 type containerSnapshot map[string]map[string]bool
 
-// snapshotContainers is listContainers for a rollout, where nil means unknown.
+// snapshotContainers lists all containers of the stack, services the compose file no longer declares included, one-off containers left out.
 func (d *Deployer) snapshotContainers(ctx context.Context, run stackRun) containerSnapshot {
-	snapshot, err := d.listContainers(ctx, run)
-	if err != nil {
-		slog.Warn("rollout: could not list the stack's containers, a failure restores the whole stack", "stack", run.stack.Name, "err", err)
-	}
-	return snapshot
-}
-
-// listContainers lists all containers of the stack, services the compose file no longer declares included, one-off containers left out.
-func (d *Deployer) listContainers(ctx context.Context, run stackRun) (containerSnapshot, error) {
 	lines, err := composeJSONRead[containerLine](ctx, d, run, "ps", "--format", "json", "--all")
 	if err != nil {
-		return nil, err
+		slog.Warn("rollout: could not list the stack's containers, a failure restores the whole stack", "stack", run.stack.Name, "err", err)
+		return nil
 	}
 	snapshot := containerSnapshot{}
 	for _, l := range lines {
@@ -40,7 +32,7 @@ func (d *Deployer) listContainers(ctx context.Context, run stackRun) (containerS
 		}
 		snapshot[l.Service][l.ID] = strings.EqualFold(l.State, containerStateRunning)
 	}
-	return snapshot, nil
+	return snapshot
 }
 
 // snapshotAfterFailure is snapshotContainers on its own deadline, since a shutdown may have cancelled the run.

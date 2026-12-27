@@ -54,12 +54,6 @@ type persistedState struct {
 	// PossiblyRunning lists, per stack, the commits whose version the containers may run since an up that did not end in a success; an entry can name only the base commit, or none (ADR-0078).
 	PossiblyRunning map[string][]string `yaml:"possibly_running,omitempty"`
 
-	// NamedBuilds lists, per stack, the rolled services deploys built by name since the last success, for a revert to rebuild (ADR-0068).
-	NamedBuilds map[string][]string `yaml:"named_builds,omitempty"`
-
-	// ReplacedImages maps, per stack, an image reference to the ID it had before a build by name moved it (ADR-0068).
-	ReplacedImages map[string]map[string]string `yaml:"replaced_images,omitempty"`
-
 	// settled lists the stacks this run left at their desired state; run-local.
 	settled []string
 
@@ -177,37 +171,7 @@ func (s *persistedState) forgetStack(stack string) {
 	delete(s.Held, stack)
 	delete(s.Unrestored, stack)
 	delete(s.PossiblyRunning, stack)
-	s.forgetNamedBuilds(stack)
 	s.dropBaseline(stack)
-}
-
-// recordReplacedImage keeps the first ID a reference had since the last success: later ones are of failed builds.
-func (s *persistedState) recordReplacedImage(stack, ref, id string) {
-	if s.ReplacedImages == nil {
-		s.ReplacedImages = map[string]map[string]string{}
-	}
-	if s.ReplacedImages[stack] == nil {
-		s.ReplacedImages[stack] = map[string]string{}
-	}
-	if _, known := s.ReplacedImages[stack][ref]; !known {
-		s.ReplacedImages[stack][ref] = id
-	}
-}
-
-// forgetNamedBuilds drops what a revert would need to undo the builds by name.
-func (s *persistedState) forgetNamedBuilds(stack string) {
-	delete(s.NamedBuilds, stack)
-	delete(s.ReplacedImages, stack)
-}
-
-// recordNamedBuild adds services to the ones built by name for the stack.
-func (s *persistedState) recordNamedBuild(stack string, services []string) {
-	if s.NamedBuilds == nil {
-		s.NamedBuilds = map[string][]string{}
-	}
-	all := slices.Concat(s.NamedBuilds[stack], services)
-	slices.Sort(all)
-	s.NamedBuilds[stack] = slices.Compact(all)
 }
 
 // markNixOSRebuildInFlight records a rebuild about to run, for reconcile after a self-restart.

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -202,6 +201,10 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 
 	stack := run.stack
 
+	if err := d.refuseInactiveRolledBuilds(ctx, run); err != nil {
+		return err
+	}
+
 	// pre_deploy runs while the old version is up (ADR-0038); a failure aborts with nothing to roll back.
 	if err := d.runHooks(ctx, run, hookPhasePre, stack.Hooks.PreDeploy); err != nil {
 		return err
@@ -218,18 +221,8 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.
 			buildArgs = append(buildArgs, "--pull")
 		}
-		named := run.namedBuildServices()
-		// Before any build: the unnamed one moves tags too, also when it fails.
-		if err := d.rememberNamedBuild(ctx, run, state, named); err != nil {
-			return err
-		}
 		if err := d.runDockerCompose(ctx, run, buildArgs...); err != nil {
 			return fmt.Errorf("docker compose build: %w", err)
-		}
-		if len(named) > 0 {
-			if err := d.runDockerCompose(ctx, run, slices.Concat(buildArgs, []string{"--"}, named)...); err != nil {
-				return fmt.Errorf("docker compose build: %w", err)
-			}
 		}
 	}
 
@@ -309,7 +302,6 @@ func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, dep
 	state.recordStack(name, prep.currentHashes)
 	state.runsRecordedVersion(name)
 	state.release(name) // a retried or backed-off change that now deployed
-	state.forgetNamedBuilds(name)
 	d.clearPending(name)
 	if prep.currentImages != nil {
 		state.recordImages(name, prep.currentImages)

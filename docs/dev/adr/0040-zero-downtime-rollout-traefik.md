@@ -53,12 +53,8 @@ Rollout replaces exactly the `up` step of the per-stack sequence; pull, build,
 `pre_deploy`/`post_deploy` hooks, the stack-level HTTP probe, on-demand stop, and
 state save are all unchanged. `pre_deploy` still runs before anything is touched
 (old version up → valid backup point); `post_deploy` runs after a successful
-rollout against the new serving version. A rolled service is upped by name, which
-also starts one behind an inactive profile, so the build step is followed by a
-second `build` naming the rolled services that build. That build names no other
-service: one behind an inactive profile is not rebuilt by a deploy, a known limit
-that leaves a revert nothing to undo there. Non-listed services recreate in place
-as today (correct for databases); listed services cut over one at a time:
+rollout against the new serving version. Non-listed services recreate in place as
+today (correct for databases); listed services cut over one at a time:
 
 ```
 up -d --remove-orphans <non-rolled services>          (in place, as today)
@@ -115,6 +111,17 @@ Key decisions:
   be restored, so after a failed deploy of such a stack the new containers stay.
   Refusing the rollout instead was rejected: stack discovery would exclude stacks
   that deploy today, and the check at discovery does not read the override.
+- **A rolled service built from source behind an inactive profile is refused.**
+  `compose build` without service names skips it, while the `up` that names it
+  starts whatever image the tag holds, so the deploy would report success on an
+  old build. The deploy fails before hooks, pull and build, naming the service
+  and its profiles. Whether the profile is active is compose's answer
+  (`config --services`), so `COMPOSE_PROFILES` counts. It is a failure before
+  any container started (backoff, then held). A revert converge, rollback and
+  self-heal are not refused: they apply a version that already deployed.
+  Rejected: building such services by name. A build moves image tags, so undoing
+  a failed one needs image IDs recorded in the state and tagged back, which
+  cannot be done reliably for every case.
 - **Every whole-stack `up` of a rollout stack names its services:** an in-place
   deploy, a rollback restore, a revert converge, a roll-forward and a self-heal.
   A rollout ups the non-rolled services by name, so one behind an inactive profile
