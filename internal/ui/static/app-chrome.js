@@ -129,6 +129,11 @@ App.chrome = (function () {
         opener.focus({ preventScroll: true });
     }
   }
+  // Reduced motion zeroes the duration, and then no transitionend ever comes.
+  function markDrawerToggled(drawer) {
+    const still = parseFloat(getComputedStyle(drawer).transitionDuration) === 0;
+    drawer.dataset.settled = String(still && drawer.classList.contains('open'));
+  }
   function trackDrawerSettle(drawer) {
     drawer.addEventListener('transitionend', function (e) {
       if (e.target === drawer && e.propertyName === 'max-height') {
@@ -1107,6 +1112,7 @@ App.chrome = (function () {
     onCompactFilters,
     filterGroup,
     manageSurfaceFocus,
+    markDrawerToggled,
     trackDrawerSettle,
     trapFocus,
     confirm: confirmAction,

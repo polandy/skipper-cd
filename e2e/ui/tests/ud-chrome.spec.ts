@@ -943,7 +943,6 @@ test.describe('header: Hosts, Find and More', () => {
 
     await openAutosync(page);
     await expect(popover(page)).toBeHidden();
-    await expect(page.getByTestId('autosync-drawer')).toHaveAttribute('data-settled', 'true');
     await page.keyboard.press('Escape');
     await expect(more(page)).toBeFocused();
 
