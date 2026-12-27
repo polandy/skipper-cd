@@ -153,7 +153,7 @@ App.autosync = (function () {
     sw.title = autosyncSwitchTitle(s);
   }
 
-  // Patches in place when rows and order are unchanged: a snapshot landing between mousedown and mouseup on a replaced switch makes the click fire on the common ancestor, and the toggle is lost.
+  // Patches in place when rows and order are unchanged, so the switch nodes stay.
   function renderRowList(el, rows) {
     const key = rows
       .map(function (r) {
@@ -280,12 +280,97 @@ App.autosync = (function () {
     );
   }
 
-  function renderAutosync() {
-    renderAutosyncBtn();
-    renderGlobal();
+  // The press a finger or button holds on a stack's switch; the drawer stands still until it ends (UI_SPEC.md "Autosync").
+  let heldPress = null;
+  let redrawDue = false;
+
+  // Wobble a browser still takes for a tap, in px.
+  const TAP_SLOP = 15;
+
+  // A moving drawer scrolls every frame, so this long without a scroll event means it stopped (older Safari has no scrollend).
+  const SCROLL_QUIET_MS = 150;
+  let scrollTimer = null;
+
+  function noteScroll() {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function () {
+      scrollTimer = null;
+    }, SCROLL_QUIET_MS);
+  }
+
+  function startPress(e) {
+    if (heldPress) releaseAfterClick();
+    const sw = e.target.closest('#autosync-drawer .sw[data-stack]');
+    if (sw && e.isPrimary && e.button === 0)
+      heldPress = { sw: sw, touch: null, stopsScroll: scrollTimer !== null };
+  }
+
+  // A mouse click follows in the same task as its pointerup, so the redraw waits for the next one.
+  function releaseAfterClick() {
+    const press = heldPress;
+    if (!press) return;
+    const nextTask = new MessageChannel();
+    nextTask.port1.onmessage = function () {
+      nextTask.port1.close();
+      if (heldPress === press) endPress();
+    };
+    nextTask.port2.postMessage(null);
+  }
+
+  function endPress() {
+    heldPress = null;
+    if (redrawDue) renderDrawer();
+  }
+
+  function startTouch(e) {
+    if (heldPress) heldPress.touch = e.changedTouches[0];
+  }
+
+  // The browser sends a tap's click in a later task, when the rows may have moved, so the press acts here instead.
+  function endTouch(e) {
+    if (!heldPress || !heldPress.touch) return;
+    const sw = heldPress.sw;
+    const from = heldPress.touch;
+    const to = e.changedTouches[0];
+    e.preventDefault();
+    if (heldPress.stopsScroll) return;
+    const still = Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY) <= TAP_SLOP;
+    if (!still && document.elementFromPoint(to.clientX, to.clientY) !== sw) return;
+    sw.focus({ preventScroll: true });
+    sw.click();
+  }
+
+  function switchIn(list, stack) {
+    return Array.from(list.querySelectorAll('.sw')).find(function (sw) {
+      return sw.dataset.stack === stack;
+    });
+  }
+
+  // Draws the lists; a focused switch that was replaced hands the focus to its successor.
+  function renderLists() {
+    const focused = document.activeElement;
+    const list = [asQueueList, asStackList].find(function (el) {
+      return el.contains(focused);
+    });
     renderQueueList();
     renderStackList();
+    if (!list || focused.isConnected) return;
+    const stack = focused.dataset.stack;
+    const next = switchIn(list, stack) || switchIn(asStackList, stack) || asGlobalSw;
+    next.focus({ preventScroll: true });
+  }
+
+  function renderDrawer() {
+    redrawDue = !!heldPress;
+    if (redrawDue) return;
+    renderGlobal();
+    renderLists();
     renderSub();
+  }
+
+  function renderAutosync() {
+    renderAutosyncBtn();
+    renderDrawer();
     renderBanner();
     // The stack panel's Pause/Resume follows the same snapshots.
     App.detail.refresh();
@@ -362,7 +447,7 @@ App.autosync = (function () {
     asGlobalSw.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        asGlobalSw.click();
+        if (!e.repeat) asGlobalSw.click();
       }
     });
 
@@ -374,10 +459,21 @@ App.autosync = (function () {
       toggleFromEvent(e);
     });
     asDrawer.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') {
-        if (toggleFromEvent(e)) e.preventDefault();
-      }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      // A held key repeats; only its first press counts.
+      if (e.repeat && e.target.closest('.sw[data-stack]')) e.preventDefault();
+      else if (toggleFromEvent(e)) e.preventDefault();
     });
+    // On the document in the capture phase: a press can end anywhere.
+    ['pointerup', 'pointercancel', 'contextmenu'].forEach(function (type) {
+      document.addEventListener(type, releaseAfterClick, true);
+    });
+    // A press that ends in another window sends no pointerup here.
+    window.addEventListener('blur', releaseAfterClick);
+    document.addEventListener('pointerdown', startPress, true);
+    asDrawer.addEventListener('scroll', noteScroll, { passive: true });
+    asDrawer.addEventListener('touchstart', startTouch, { passive: true });
+    asDrawer.addEventListener('touchend', endTouch);
 
     App.chrome.registerSurface({
       surface: asDrawer,
