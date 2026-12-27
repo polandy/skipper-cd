@@ -2015,3 +2015,110 @@ func TestStackRun_WholeUpServices(t *testing.T) {
 		})
 	}
 }
+
+// --- profiles and build ---------------------------------------------------------
+
+const (
+	webAndProfiledBuildJob = webAndProfiledJob + "    build: .\n"
+	profiledBuildWeb       = profiledWeb + "    build: .\n"
+)
+
+// fromSubcommand returns each recorded compose call of the subcommand, from the subcommand on.
+func (env *imageEnv) fromSubcommand(subcommand string) []string {
+	var calls []string
+	for _, c := range env.runner.(*recordingRunner).calls {
+		if i := slices.Index(c.args, subcommand); i >= 0 && c.args[0] == "compose" {
+			calls = append(calls, strings.Join(c.args[i:], " "))
+		}
+	}
+	return calls
+}
+
+// compose builds no service behind an inactive profile unless it is named, and a rollout stack starts it by name.
+func TestDeployStack_RolloutBuildsAServiceBehindAnInactiveProfile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		compose string
+		inPlace bool
+		want    []string
+	}{
+		"non-rolled, rolling":  {compose: webAndProfiledBuildJob, want: []string{"build --pull -- job web"}},
+		"rolled":               {compose: profiledBuildWeb, want: []string{"build --pull -- web"}},
+		"override adds worker": {compose: webAndProfiledBuildJob, inPlace: true, want: []string{"build --pull", "build --pull -- job web"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newImageEnv(t, tc.compose, toVersion2(tc.compose), tc.inPlace, map[string][]containerLine{"web:2": {cl("", "", "healthy")}})
+
+			if err := env.deploy(); err != nil {
+				t.Fatalf("deploy: %v", err)
+			}
+
+			if got := env.fromSubcommand("build"); !slices.Equal(got, tc.want) {
+				t.Errorf("builds = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeployStack_BuildNamesNoServiceWithoutRollout(t *testing.T) {
+	env := newImageEnv(t, webAndProfiledBuildJob, toVersion2(webAndProfiledBuildJob), false, nil)
+	env.run.stack.Rollout = nil
+
+	if err := env.deploy(); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+
+	if got, want := env.fromSubcommand("build"), []string{"build --pull"}; !slices.Equal(got, want) {
+		t.Errorf("builds = %q, want %q", got, want)
+	}
+}
+
+func TestDeployStack_RolloutFailsWhenTheNamedBuildFails(t *testing.T) {
+	env := newImageEnv(t, webAndProfiledBuildJob, toVersion2(webAndProfiledBuildJob), true, nil)
+	buildErr := errors.New("build failed")
+	env.runner.(*recordingRunner).failFn = func(_ string, args []string) error {
+		if slices.Contains(args, "build") && slices.Contains(args, "job") {
+			return buildErr
+		}
+		return env.docker.apply(args)
+	}
+
+	err := env.deploy()
+
+	if !errors.Is(err, buildErr) {
+		t.Fatalf("err = %v, want the build error", err)
+	}
+	if got := env.fromSubcommand("up"); len(got) != 0 {
+		t.Errorf("ups = %q, want none", got)
+	}
+}
+
+// The revert rebuilds the recorded version: the image tag still holds the failed build.
+func TestDeployStack_RevertBuildsAServiceBehindAnInactiveProfile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		inPlace bool
+		want    []string
+	}{
+		"rolling": {want: []string{"up -d --remove-orphans --build -- job web"}},
+		"override adds worker": {inPlace: true, want: []string{
+			"up -d --remove-orphans --build",
+			"up -d --no-deps --build -- job web",
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newImageEnv(t, webAndProfiledBuildJob, webAndProfiledBuildJob, tc.inPlace, map[string][]containerLine{"web:1": {cl("", "", "healthy")}})
+			if err := env.deploy(); err != nil {
+				t.Fatalf("first deploy: %v", err)
+			}
+			env.state.PossiblyRunning = map[string][]string{"app": {"new-sha"}}
+			env.runner.(*recordingRunner).calls = nil
+
+			if err := env.deploy(); err != nil {
+				t.Fatalf("revert: %v", err)
+			}
+
+			if got := env.fromSubcommand("up"); !slices.Equal(got, tc.want) {
+				t.Errorf("ups = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
