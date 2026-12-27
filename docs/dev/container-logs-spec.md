@@ -54,7 +54,9 @@ GET /api/container-logs/{stack}?tail=200&services=api[,db][&since=<ts>]      # S
 ```
 
 - `text/event-stream`; each `data:` frame is one log line (timestamps included,
-  rendered dimmed by the UI). The backlog replays as the first frames, then live
+  rendered dimmed by the UI). A line over 256 KiB comes as several frames of at
+  most 256 KiB each, of which only the first carries the prefix and the
+  timestamp; nothing is dropped and the stream goes on. The backlog replays as the first frames, then live
   lines follow.
 - Invocation via the `LogStreamer` seam (ADR-0037):
   `docker compose -f <composePath> --project-directory <dir> logs

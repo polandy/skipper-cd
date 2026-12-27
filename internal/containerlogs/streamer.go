@@ -3,6 +3,7 @@ package containerlogs
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"os/exec"
 	"strings"
@@ -12,7 +13,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/redact"
 )
 
-// maxLogLine guards against output that never emits a newline.
+// maxLogLine guards against output that never emits a newline; a longer line is delivered in pieces of this size.
 const maxLogLine = 256 * 1024
 
 // LogStreamer delivers each output line of name+args to onLine until exit or ctx cancel.
@@ -42,7 +43,7 @@ func (ExecStreamer) Stream(ctx context.Context, dir string, env []string, name s
 		return err
 	}
 
-	// Serializes onLine across the concurrent stdout and stderr scanners.
+	// Serializes onLine across the concurrent stdout and stderr readers.
 	var mu sync.Mutex
 	emit := func(s string) {
 		mu.Lock()
@@ -52,13 +53,11 @@ func (ExecStreamer) Stream(ctx context.Context, dir string, env []string, name s
 	var wg sync.WaitGroup
 	scan := func(r io.Reader, publish func(string) (string, bool)) {
 		defer wg.Done()
-		sc := bufio.NewScanner(r)
-		sc.Buffer(make([]byte, 0, 64*1024), maxLogLine)
-		for sc.Scan() {
-			if line, ok := publish(strings.TrimRight(sc.Text(), "\r")); ok {
+		readLines(r, func(s string) {
+			if line, ok := publish(s); ok {
 				emit(line)
 			}
-		}
+		})
 	}
 	wg.Add(2)
 	go scan(stdout, func(s string) (string, bool) { return s, true })
@@ -66,6 +65,25 @@ func (ExecStreamer) Stream(ctx context.Context, dir string, env []string, name s
 	wg.Wait()
 
 	return cmd.Wait()
+}
+
+// readLines passes each line of r without its line end to onLine until r ends.
+func readLines(r io.Reader, onLine func(string)) {
+	br := bufio.NewReaderSize(r, maxLogLine)
+	inLine := false // the previous read was a piece of a line still going on
+	for {
+		part, err := br.ReadSlice('\n')
+		full := errors.Is(err, bufio.ErrBufferFull)
+		ended := len(part) > 0 && part[len(part)-1] == '\n'
+		line := strings.TrimRight(string(part), "\r\n")
+		if line != "" || ended && !inLine {
+			onLine(line)
+		}
+		if err != nil && !full {
+			return
+		}
+		inLine = full
+	}
 }
 
 // composeStderr filters compose's own env-file error; a container's line never starts with it, being timestamped.
