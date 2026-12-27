@@ -217,7 +217,7 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.
 			buildArgs = append(buildArgs, "--pull")
 		}
-		if err := d.runDockerCompose(ctx, run, buildArgs...); err != nil {
+		if err := d.runNamingServices(ctx, run, buildArgs, buildArgs); err != nil {
 			return fmt.Errorf("docker compose build: %w", err)
 		}
 	}
