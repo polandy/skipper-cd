@@ -21,18 +21,6 @@ type stackPrep struct {
 	compose       *composeFile // nil when the compose file failed to parse
 	currentImages serviceImageByName
 	currentHashes stackFileHashes
-	refusal       error // why these inputs must not be deployed as a new version
-}
-
-// noteRefusal warns once per finding that a stack's files are read as an older skipper read them.
-func (d *Deployer) noteRefusal(stack string, refusal error) {
-	if refusal == nil {
-		d.refusedFiles.clear(stack)
-		return
-	}
-	if d.refusedFiles.record(stack, refusal.Error()) {
-		slog.Warn("compose files are refused as a new version; the running version is read from the first documents", "stack", stack, "err", refusal)
-	}
 }
 
 // prepareStackRun resolves the run values (Invariant 1), compose parse, deploy gate and input hashes (Invariant 2).
@@ -56,19 +44,17 @@ func (d *Deployer) prepareStackRun(ctx context.Context, stack config.Stack, base
 		currentImages = compose.images()
 	}
 
-	currentHashes, effective, refusal, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
+	currentHashes, effective, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, compose)
 	if err != nil {
 		return stackPrep{}, fmt.Errorf("compute per-file hashes: %w", err)
 	}
 	run.effective = effective
-	d.noteRefusal(stack.Name, refusal)
 
 	return stackPrep{
 		run:           run,
 		compose:       compose,
 		currentImages: currentImages,
 		currentHashes: currentHashes,
-		refusal:       refusal,
 	}, nil
 }
 
@@ -103,12 +89,6 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		metrics.DeploysSkipped.WithLabelValues(stack.Name).Inc()
 		d.emit(events.StatusSkipped, stack.Name, 0, "", changeSet{})
 		return nil
-	}
-
-	// Only a new version is refused; the one that runs is skipped, healed and restored as before.
-	if prep.refusal != nil {
-		d.emitDeployFailure(stack.Name, 0, prep.refusal, changeSet{})
-		return prep.refusal
 	}
 
 	// Paused: defer without recording hashes, so the stack stays dirty and deploys once sync resumes.

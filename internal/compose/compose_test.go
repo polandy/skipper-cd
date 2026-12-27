@@ -223,7 +223,7 @@ services:
 	put("base.yml", "services: {}\n")
 	put("deep.yml", "include:\n  - docker-compose.yml\nservices: {}\n") // a cycle back to the root
 
-	got, _ := ReferencedFiles(main)
+	got := ReferencedFiles(main)
 
 	want := []string{"shared.yml", "sub/db.yml", "db.env", "base.yml", "deep.yml"}
 	if len(got) != len(want) {
@@ -262,13 +262,13 @@ func TestIncludedEnvFiles_ResolvesEachAgainstTheFileNamingIt(t *testing.T) {
 }
 
 func TestReferencedFiles_PlainComposeFileReferencesNothing(t *testing.T) {
-	if got, _ := ReferencedFiles(write(t, "services:\n  web:\n    image: nginx\n")); len(got) != 0 {
+	if got := ReferencedFiles(write(t, "services:\n  web:\n    image: nginx\n")); len(got) != 0 {
 		t.Errorf("ReferencedFiles = %v, want none", got)
 	}
 }
 
 func TestReferencedFiles_UnreadableRootReferencesNothing(t *testing.T) {
-	if got, _ := ReferencedFiles(filepath.Join(t.TempDir(), "nope.yml")); len(got) != 0 {
+	if got := ReferencedFiles(filepath.Join(t.TempDir(), "nope.yml")); len(got) != 0 {
 		t.Errorf("ReferencedFiles = %v, want none", got)
 	}
 }

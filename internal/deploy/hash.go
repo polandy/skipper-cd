@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -15,64 +14,32 @@ import (
 )
 
 // hashStackInputs is the single definition of a stack's tracked inputs (Invariant 2), shared by deploy and look-ahead; effective is cf with the override merged in, both nil for an unparseable compose file.
-// refusal says why these inputs must not be deployed as a new version; they are then the ones an older skipper tracked.
-func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (hashes stackFileHashes, effective *composeFile, refusal, err error) {
+func (d *Deployer) hashStackInputs(ctx context.Context, stack config.Stack, baseDir, repoDir, varsFile string, cf *composeFile) (hashes stackFileHashes, effective *composeFile, err error) {
 	override, err := loadedOverride(stack, repoDir)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	var extra []string
 	if cf != nil {
 		effective = cf.withOverride(override)
 		extra = effective.dockerfilePaths(repoDir)
 	}
-	composePath := filepath.Join(repoDir, compose.FileName)
-	referenced, refusal := referencedComposeFiles(composePath, override)
-	if refusal != nil {
-		// An unchanged stack must compare equal to what was recorded for it.
-		referenced = firstDocumentReferences(composePath, override)
-		if first, err := compose.ParseFirstDocument(composePath); err == nil {
-			effective = (&composeFile{File: *first}).withFirstDocumentOf(override)
-			extra = effective.dockerfilePaths(repoDir)
-		}
-	}
-	extra = append(extra, referenced...)
+	extra = append(extra, referencedComposeFiles(filepath.Join(repoDir, compose.FileName), override)...)
 	hashes, err = computePerFileHashes(ctx, repoDir, stack.EnvFiles, stack.WatchDirs, varsFile, extra)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	d.addStackConfigHash(hashes, stack, baseDir)
-	return hashes, effective, refusal, nil
+	return hashes, effective, nil
 }
 
 // referencedComposeFiles returns what shapes the effective compose config beside the compose file: the override, if any, and the include:/extends: files of both.
-// The error says why the files cannot be deployed as a new version; the list is then incomplete.
-func referencedComposeFiles(composePath, override string) ([]string, error) {
-	files, err := compose.ReferencedFiles(composePath)
-	if override == "" {
-		return files, err
-	}
-	more, overrideErr := compose.ReferencedFiles(override)
-	return append(append(files, override), more...), cmp.Or(err, overrideErr)
-}
-
-// firstDocumentReferences is referencedComposeFiles as a skipper that ignored later documents saw it.
-func firstDocumentReferences(composePath, override string) []string {
-	files := compose.ReferencedFilesOfFirstDocuments(composePath)
+func referencedComposeFiles(composePath, override string) []string {
+	files := compose.ReferencedFiles(composePath)
 	if override == "" {
 		return files
 	}
-	return append(append(files, override), compose.ReferencedFilesOfFirstDocuments(override)...)
-}
-
-// ComposeRefusal says why the stack in dir must not be deployed as a new version, nil when it may.
-func ComposeRefusal(stack config.Stack, dir string) error {
-	override, err := loadedOverride(stack, dir)
-	if err != nil {
-		return err
-	}
-	_, refusal := referencedComposeFiles(filepath.Join(dir, compose.FileName), override)
-	return refusal
+	return append(append(files, override), compose.ReferencedFiles(override)...)
 }
 
 // maxHashedFileBytes caps one hashed input so a giant file cannot stall the deploy mutex.

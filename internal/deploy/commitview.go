@@ -78,7 +78,7 @@ func ComposeInputs(stack config.Stack, dir string) []string {
 	if err != nil {
 		override = "" // the deploy reports it
 	}
-	out, _ := referencedComposeFiles(path, override) // the deploy reports the error
+	out := referencedComposeFiles(path, override)
 	cf, err := parseComposeFile(path)
 	if err != nil {
 		return out // the deploy reports an unreadable compose file

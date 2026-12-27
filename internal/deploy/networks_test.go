@@ -38,7 +38,6 @@ type networkEnv struct {
 	state   *persistedState
 	stack   config.Stack
 	events  []events.DeployEvent
-	config  func(*Config) // further deployer settings
 }
 
 func newNetworkEnv(t *testing.T, before, after map[string]string) *networkEnv {
@@ -73,18 +72,14 @@ func (env *networkEnv) commit(sha string, files map[string]string) {
 
 func (env *networkEnv) deploy(t *testing.T) error {
 	t.Helper()
-	cfg := Config{
+	d := New(Config{
 		Runner:       env.runner,
 		Outputter:    env.runner,
 		CommitReader: env.reader,
 		RepoDir:      env.baseDir,
 		StateDir:     t.TempDir(),
 		EventSink:    func(e events.DeployEvent) { env.events = append(env.events, e) },
-	}
-	if env.config != nil {
-		env.config(&cfg)
-	}
-	d := New(cfg)
+	})
 	return d.deployStackIfChanged(context.Background(), env.stack, env.baseDir, "", nil, env.state)
 }
 

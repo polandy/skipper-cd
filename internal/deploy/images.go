@@ -25,7 +25,7 @@ type composeFile struct {
 
 // parseComposeFile reads and parses a docker-compose.yml.
 func parseComposeFile(path string) (*composeFile, error) {
-	f, err := compose.ParseRecorded(path)
+	f, err := compose.Parse(path)
 	if err != nil {
 		return nil, err
 	}
@@ -145,11 +145,6 @@ func (cf *composeFile) withOverride(overridePath string) *composeFile {
 		slog.Debug("compose override does not parse, its builds are not tracked", "path", overridePath, "err", err)
 		return cf
 	}
-	return cf.withBuildsOf(override)
-}
-
-// withBuildsOf is withOverride for an already parsed override.
-func (cf *composeFile) withBuildsOf(override *composeFile) *composeFile {
 	merged := &composeFile{File: cf.File, own: cf}
 	merged.Services = make(map[string]compose.Service, len(cf.Services))
 	maps.Copy(merged.Services, cf.Services)
@@ -255,7 +250,7 @@ func (cf *composeFile) warnUnmatchedOnDemandContainers(stackName string, contain
 
 // imageChanges returns per-service image changes sorted by service; empty Old means new, empty New means removed.
 func imageChanges(current, previous serviceImageByName) []events.ServiceImageChange {
-	names := map[string]struct{}{}
+	names := make(map[string]struct{}, len(current)+len(previous))
 	for name := range current {
 		names[name] = struct{}{}
 	}

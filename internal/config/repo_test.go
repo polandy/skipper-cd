@@ -688,19 +688,3 @@ func TestLoadRepoStacks_InvalidHookReported(t *testing.T) {
 		t.Fatalf("expected an entry-level error for web, got %v", stackErrs)
 	}
 }
-
-// Discovery reads what already runs; the deploy refuses the file as a new version.
-func TestLoadRepoStacks_KeepsAStackWithAnUnmergeableCompose(t *testing.T) {
-	repoDir := writeRepo(t, map[string]string{
-		"stacks/web/docker-compose.yml": minimalCompose + "---\nservices:\n  web: {!foo restart: always}\n",
-	})
-
-	repo, stackErrs, err := LoadRepoStacks(filepath.Join(repoDir, "stacks"), nil, "")
-	if err != nil {
-		t.Fatalf("file-level error unexpected: %v", err)
-	}
-
-	if len(stackErrs) != 0 || len(repo.Stacks) != 1 {
-		t.Errorf("stacks = %v errors = %v, want web kept", stackNames(repo.Stacks), stackErrs)
-	}
-}

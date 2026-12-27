@@ -108,8 +108,7 @@ func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase 
 	hookErr := stack.Hooks.validate()
 	rolloutErr := stack.Rollout.validate()
 	// Parsed every sync: rollout is not hash-tracked, so a broken compose or rollout would otherwise stay latent.
-	// Read leniently so a running stack stays in the set; the deploy refuses a new version.
-	cf, composeErr := compose.ParseRecorded(filepath.Join(stacksBaseDir, name, compose.FileName))
+	cf, composeErr := compose.Parse(filepath.Join(stacksBaseDir, name, compose.FileName))
 	if rolloutErr == nil && composeErr == nil && stack.Rollout != nil {
 		rolloutErr = ValidateRolloutServices(stack.Rollout.Services, cf)
 	}
@@ -130,7 +129,7 @@ func discoveredStack(stacksBaseDir, name string, ov Stack, projectDirectoryBase 
 	case hookErr != nil:
 		return Stack{}, fmt.Errorf("hooks: %w", hookErr)
 	case composeErr != nil:
-		return Stack{}, fmt.Errorf("%s: %w", filepath.Join(name, compose.FileName), composeErr)
+		return Stack{}, composeErr
 	case rolloutErr != nil:
 		return Stack{}, fmt.Errorf("rollout: %w", rolloutErr)
 	case updateErr != nil:

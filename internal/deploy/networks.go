@@ -90,26 +90,18 @@ func (d *Deployer) networksDifferBetween(ctx context.Context, run stackRun, targ
 	if d.commitReader == nil || len(commits) == 0 {
 		return false
 	}
-	want, refused, wantErr := d.networksAt(ctx, run, target, false)
+	want, err := d.networksAt(ctx, run, target)
+	if err != nil {
+		logNetworksUnknown(run.stack.Name, target, err)
+		return false
+	}
 	for _, commit := range commits {
-		compared := want
-		have, haveRefused, err := d.networksAt(ctx, run, commit, false)
-		at := commit
-		if wantErr != nil {
-			at, err = target, wantErr
-		}
-		if refused || haveRefused || err != nil { // both sides must read alike (ADR-0078)
-			at = target
-			if compared, _, err = d.networksAt(ctx, run, target, true); err == nil {
-				at = commit
-				have, _, err = d.networksAt(ctx, run, commit, true)
-			}
-		}
+		have, err := d.networksAt(ctx, run, commit)
 		if err != nil {
-			logNetworksUnknown(run.stack.Name, at, err)
+			logNetworksUnknown(run.stack.Name, commit, err)
 			continue
 		}
-		if name := compared.changedFrom(have); name != "" {
+		if name := want.changedFrom(have); name != "" {
 			slog.Info("a network of the stack changed, recreating its containers", "stack", run.stack.Name, "network", name)
 			return true
 		}
@@ -122,8 +114,8 @@ func logNetworksUnknown(stack, commit string, err error) {
 }
 
 // networksAt reads the stack's own networks as of commit ("" is the clone); files outside the clone have no history and are read as they are.
-func (d *Deployer) networksAt(ctx context.Context, run stackRun, commit string, firstOnly bool) (networkDefinitions, bool, error) {
-	raw, refused, err := compose.OwnedNetworks(run.composePath, func(path string) ([]byte, error) {
+func (d *Deployer) networksAt(ctx context.Context, run stackRun, commit string) (networkDefinitions, error) {
+	raw, err := compose.OwnedNetworks(run.composePath, func(path string) ([]byte, error) {
 		if commit == "" || !d.inClone(path) {
 			return regularfile.ReadFile(path, compose.MaxFileBytes, regularfile.FollowLinks)
 		}
@@ -132,14 +124,14 @@ func (d *Deployer) networksAt(ctx context.Context, run stackRun, commit string, 
 			return regularfile.ReadFile(asIs, compose.MaxFileBytes, regularfile.FollowLinks)
 		}
 		return content, err
-	}, firstOnly)
+	})
 	if err != nil {
-		return nil, refused, err
+		return nil, err
 	}
 	env := map[string]string{}
 	if usesVariables(raw) {
 		if env, err = d.envMapAt(ctx, run, commit); err != nil {
-			return nil, refused, err
+			return nil, err
 		}
 	}
 	out := make(networkDefinitions, len(raw))
@@ -154,7 +146,7 @@ func (d *Deployer) networksAt(ctx context.Context, run stackRun, commit string, 
 			out[name] = nil
 		}
 	}
-	return out, refused, nil
+	return out, nil
 }
 
 // changedFrom names a network defined differently in old, or "". One present on one side only needs no help: compose recreates the services attached to it.

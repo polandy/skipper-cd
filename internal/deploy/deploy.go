@@ -171,7 +171,6 @@ type Deployer struct {
 	systemDrv      systemDrvCache  // last evaluated system derivation and its commit (ADR-0065)
 	unpinnedImages *configErrorLog // unpinned image references already warned about, per stack
 	shortTimeouts  *configErrorLog // timeouts below the healthcheck budget already warned about, per stack
-	refusedFiles   *configErrorLog // refused compose files already warned about, per stack
 	configErrors   *configErrorLog // entry-level config errors already reported, so an unchanged one stays quiet (ADR-0055)
 	// projectDirErrors is its own log: configErrors is cleared against a stack-error set this phase runs before.
 	projectDirErrors *configErrorLog
@@ -250,7 +249,6 @@ func New(cfg Config) *Deployer {
 		configErrors:           newConfigErrorLog(),
 		unpinnedImages:         newConfigErrorLog(),
 		shortTimeouts:          newConfigErrorLog(),
-		refusedFiles:           newConfigErrorLog(),
 		projectDirErrors:       newConfigErrorLog(),
 	}
 	d.nextEventID.Store(cfg.StartEventID)

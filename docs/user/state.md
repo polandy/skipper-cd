@@ -12,14 +12,14 @@ An `unrestored` map names each stack that still runs a failed new version becaus
 
 A `possibly_running` map lists, after a failed deploy of a stack, the commits its containers may run: the failed version when it was left running, both versions when an `up` failed or was cut short by a shutdown, or the restored one after a rollback. A failed rollout that only had to remove its own new container leaves the entry as it was. When only a file outside the clone changed (a host `env_files` entry), there is no new commit and the list names the current one. The next deploy, revert or self-heal compares the stack's [networks](configuration.md#changed-networks) with these commits. The entry ends when a deploy or a revert brings the stack to its recorded version. A run that finds the stack's inputs unchanged but the entry still there [brings the containers back](configuration.md#held-changes) to that version first.
 
-The file carries a `version` field (currently `6`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
+The file carries a `version` field (currently `5`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
 
-- A file without `version`, or with version 1 to 5 (all written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. An older skipper from 0.37.0 on refuses a version 6 file; one before 0.37.0 does not check the version (see [Tracked inputs](#tracked-inputs)). Version 4 and 5 files have the same fields; only the fingerprints under `held` differ. A version 3 file has no `baselines`. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
+- A file without `version`, or with version 1 to 4 (all written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. An older skipper from 0.37.0 on refuses a version 5 file; one before 0.37.0 does not check the version (see [Tracked inputs](#tracked-inputs)). A version 4 file has the same fields; only the fingerprints under `held` differ. A version 3 file has no `baselines`. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
 - A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
 - A file that exists but **cannot be read** (wrong owner after a restore, an I/O error) is refused the same way: nothing deploys, and the file is left untouched. Make it readable for skipper's user; the next run then deploys as usual.
 
 ```yaml
-version: 6
+version: 5
 last_deployed_commit: abc123def456...
 stack_commits:
   traefik: abc123def456...
@@ -60,8 +60,6 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 - the `env_files`, the global `vars_file` and everything under `watch_dirs`,
 - the Dockerfile of each `build:` service, in the repo or in an absolute context, and the one `docker-compose.yml` names when the override names another. A path with a variable is not resolved, so a Dockerfile named only that way is not tracked. A remote context or a `dockerfile_inline:` has no file to hash: its change shows in the compose file,
 - with [stack discovery](configuration.md#stack-discovery), the stack's deploy settings from `skipper.yml`.
-
-A compose file with [several YAML documents](configuration.md#several-documents-in-one-compose-file) counts with all of them.
 
 When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once. A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
 

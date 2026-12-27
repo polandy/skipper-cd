@@ -634,7 +634,7 @@ func TestCurrentBaselines_IsACopy(t *testing.T) {
 	}
 }
 
-func TestState_Version3LoadsAndSavesAsVersion6(t *testing.T) {
+func TestState_Version3LoadsAndSavesAsVersion5(t *testing.T) {
 	dir := t.TempDir()
 	body := `version: 3
 last_deployed_commit: abc
@@ -669,8 +669,8 @@ nixos_rebuild_in_flight:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Version != 6 || len(loaded.Baselines) != 0 {
-		t.Fatalf("version = %d baselines = %v, want 6 and none", loaded.Version, loaded.Baselines)
+	if loaded.Version != 5 || len(loaded.Baselines) != 0 {
+		t.Fatalf("version = %d baselines = %v, want 5 and none", loaded.Version, loaded.Baselines)
 	}
 	if err := saveDeployState(dir, loaded); err != nil {
 		t.Fatal(err)
@@ -687,9 +687,9 @@ nixos_rebuild_in_flight:
 	}
 }
 
-func TestState_Version7IsRefused(t *testing.T) {
+func TestState_Version6IsRefused(t *testing.T) {
 	dir := t.TempDir()
-	writeRawState(t, dir, "version: 7\n")
+	writeRawState(t, dir, "version: 6\n")
 
 	_, err := loadPersistedDeployState(dir, "")
 

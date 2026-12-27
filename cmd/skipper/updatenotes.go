@@ -193,7 +193,7 @@ func (n *updateNotes) withFailed(snap *updatecheck.Snapshot, running map[string]
 }
 
 func (n *updateNotes) composeOf(stack string) (*compose.File, error) {
-	return compose.ParseRecorded(filepath.Join(n.cfg.StacksBaseDir, stack, compose.FileName))
+	return compose.Parse(filepath.Join(n.cfg.StacksBaseDir, stack, compose.FileName))
 }
 
 // labelOf returns the running image's repository and its source label, both "" without a running image.

@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -54,17 +53,6 @@ func TestDiffComposeServices_ReportsAddedAndRemovedServices(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"new", "old"}) {
 		t.Errorf("expected the added and the removed service, got %v", names)
-	}
-}
-
-func TestDiffComposeServices_NamesAServiceChangedInALaterDocument(t *testing.T) {
-	before := "services:\n  app:\n    image: nginx:1.25\n---\nservices:\n  db:\n    image: redis:7\n"
-	after := strings.Replace(before, "redis:7", "redis:8", 1)
-
-	names, ok := diffComposeServices([]byte(before), []byte(after))
-
-	if !ok || !slices.Equal(names, []string{"db"}) {
-		t.Errorf("got %v, %v; want only db", names, ok)
 	}
 }
 

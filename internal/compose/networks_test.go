@@ -20,7 +20,7 @@ func files(m map[string]string) func(string) ([]byte, error) {
 }
 
 func TestOwnedNetworks_CollectsOwnNetworksAcrossIncludes(t *testing.T) {
-	got, _, err := OwnedNetworks("/s/docker-compose.yml", files(map[string]string{
+	got, err := OwnedNetworks("/s/docker-compose.yml", files(map[string]string{
 		"/s/docker-compose.yml": `
 include: [sub/a.yml, {path: [b.yml, "${X}.yml"]}, "https://example.com/c.git"]
 networks:
@@ -33,7 +33,7 @@ networks:
 		"/s/sub/a.yml":      "include: [../docker-compose.yml, nested.yml]\nnetworks: {back: {mtu: 1}}\n",
 		"/s/b.yml":          "services: {}\n",
 		"/s/sub/nested.yml": "networks: {deep: {}}\n",
-	}), false)
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,11 +49,11 @@ networks:
 }
 
 func TestOwnedNetworks_NamesTheFileItCannotUse(t *testing.T) {
-	_, _, err := OwnedNetworks("/s/docker-compose.yml", files(map[string]string{"/s/docker-compose.yml": "include: [gone.yml]\n"}), false)
+	_, err := OwnedNetworks("/s/docker-compose.yml", files(map[string]string{"/s/docker-compose.yml": "include: [gone.yml]\n"}))
 	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "/s/gone.yml") {
 		t.Errorf("err = %v, want fs.ErrNotExist naming /s/gone.yml", err)
 	}
-	_, _, err = OwnedNetworks("/s/docker-compose.yml", files(map[string]string{"/s/docker-compose.yml": "networks: [a]\n"}), false)
+	_, err = OwnedNetworks("/s/docker-compose.yml", files(map[string]string{"/s/docker-compose.yml": "networks: [a]\n"}))
 	if err == nil || !strings.Contains(err.Error(), "/s/docker-compose.yml: parse compose file") {
 		t.Errorf("err = %v, want a parse error naming the file", err)
 	}

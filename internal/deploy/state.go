@@ -22,8 +22,8 @@ import (
 
 const stateFileName = "state.yaml"
 
-// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys; version 1 has no unrestored map; version 2 has no possibly_running map; version 3 has no baselines; version 4 may hold unmarked fingerprints; version 5 may also hold firstDocumentsMark ones.
-const stateVersion = 6
+// stateVersion is the format this build reads and writes. Version 0 (no field) is the pre-versioning format with absolute hash keys; version 1 has no unrestored map; version 2 has no possibly_running map; version 3 has no baselines; version 4 may hold fingerprints without holdInputsMark.
+const stateVersion = 5
 
 // ErrStateIncompatible marks a state file skipper must not overwrite: written by a newer version, or readable YAML with fields or types this build does not know.
 var ErrStateIncompatible = errors.New("deploy state is incompatible with this skipper version")
@@ -358,7 +358,7 @@ func migrateState(s *persistedState) {
 		}
 	}
 	// Version 3 has no baselines; there is nothing to convert.
-	// Before version 6 a hold may cover fewer inputs; upgradeHold converts it at the stack's turn, where the inputs are read.
+	// Before version 5 a hold may cover fewer inputs; upgradeHold converts it at the stack's turn, where the inputs are read.
 	s.Version = stateVersion
 }
 

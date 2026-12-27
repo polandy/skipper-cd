@@ -121,22 +121,14 @@ type composeRevision struct {
 	Rest     map[string]yaml.Node `yaml:",inline"`
 }
 
-// parseRevision reads a compose revision, all its YAML documents merged.
-func parseRevision(content []byte) (composeRevision, error) {
-	var revision composeRevision
-	err := compose.Decode(content, &revision)
-	return revision, err
-}
-
 // diffComposeServices returns the services whose definition differs; ok is false on a parse error or a change outside the service blocks.
 func diffComposeServices(oldContent, newContent []byte) (names []string, ok bool) {
-	oldRev, err := parseRevision(oldContent)
-	if err != nil {
+	var oldRev, newRev composeRevision
+	if err := yaml.Unmarshal(oldContent, &oldRev); err != nil {
 		slog.Debug("could not parse the previously deployed compose file, reporting the change stack-wide", "err", err)
 		return nil, false
 	}
-	newRev, err := parseRevision(newContent)
-	if err != nil {
+	if err := yaml.Unmarshal(newContent, &newRev); err != nil {
 		slog.Debug("could not parse the compose file for change attribution, reporting the change stack-wide", "err", err)
 		return nil, false
 	}

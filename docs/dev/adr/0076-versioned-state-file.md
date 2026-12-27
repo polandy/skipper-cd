@@ -11,7 +11,7 @@ Date: 2026-12-02
 
 - The file carries `version`. A newer version, or an unknown key or type (strict decoding, like the config), is **refused**: the run deploys nothing, leaves the file untouched and reports the reason once as a `_config` failure (ADR-0055). A file that exists but cannot be read (wrong owner, an I/O error) is refused the same way, because its content may be intact. Only content that is not YAML at all still reads as empty and redeploys everything, with ADR-0051's no-refresh bootstrap.
 - A file without `version` is migrated on load; the next save writes the current format.
-- The current format is version 6: 1 introduced the field, 2 the `unrestored` map, 3 `possibly_running`, 4 the per-service `baselines`, 5 the `inputs2:` prefix of a hold's fingerprint, 6 the `inputs3:` prefix. Versions 5 and 6 add no field: an older skipper would read a fingerprint with an unknown prefix as a new push and deploy the held change. The load keeps an older hold as it is; it is converted at its stack's turn (ADR-0062).
+- The current format is version 5: 1 introduced the field, 2 the `unrestored` map, 3 `possibly_running`, 4 the per-service `baselines`, 5 the `inputs2:` prefix of a hold's fingerprint. Version 5 adds no field: a version 4 skipper would read the prefixed fingerprint as a new push and deploy the held change. The load keeps an older hold as it is; it is converted at its stack's turn (ADR-0062).
 - Hash keys inside the clone are stored relative to `repo_dir`, so a moved clone changes nothing. Files outside it keep absolute paths.
 - `state_dir` names the directory explicitly; it defaults to the parent of `repo_dir`, today's location.
 

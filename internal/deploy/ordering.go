@@ -191,7 +191,7 @@ func (d *Deployer) inspectChanges(ctx context.Context, stack config.Stack, baseD
 		stacksBaseDir: baseDir,
 	}
 
-	currentHashes, effective, _, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
+	currentHashes, effective, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
 	if err != nil {
 		return nil, att, nil
 	}

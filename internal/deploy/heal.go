@@ -106,14 +106,11 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	if err != nil {
 		slog.Debug("self-heal: compose file does not parse, Dockerfiles are not compared", "stack", run.stack.Name, "err", err)
 	}
-	current, _, refusal, err := d.hashStackInputs(ctx, run.stack, cfg.StacksBaseDir, filepath.Dir(run.composePath), cfg.VarsFile, compose)
+	current, _, err := d.hashStackInputs(ctx, run.stack, cfg.StacksBaseDir, filepath.Dir(run.composePath), cfg.VarsFile, compose)
 	if err != nil {
 		return stackRun{}, "", nil, fmt.Errorf("compute per-file hashes: %w", err)
 	}
 
-	if refusal != nil {
-		addUnchangedRecorded(ctx, current, recorded)
-	}
 	differing := differingInputs(current, recorded)
 	switch {
 	case len(differing) == 0:
@@ -147,15 +144,6 @@ func (d *Deployer) deployedVersionRun(ctx context.Context, run stackRun, cfg *co
 	}
 	restored.recreateContainers = d.networksDifferBetween(ctx, run, base, state.possiblyRunningCommits(run.stack.Name))
 	return restored, base, cleanup, nil
-}
-
-// addUnchangedRecorded adds the recorded files a refused version's list misses and that still hash as recorded.
-func addUnchangedRecorded(ctx context.Context, current, recorded stackFileHashes) {
-	for _, path := range droppedInputs(current, recorded) {
-		if hash, err := hashFile(ctx, path); err == nil && hash == recorded[path] {
-			current[path] = hash
-		}
-	}
 }
 
 // restorable reports whether every differing input is one runAtCommit restores: the compose file or the override a deploy auto-loads.
