@@ -172,6 +172,12 @@ func TestParse_RefusesWhatItCannotMergeNamingTheLine(t *testing.T) {
 		"reset behind an alias":         {two + "---\nx-a: &a {build: !reset .}\nservices:\n  signal: !override {labels: *a}\n", "line 6: "},
 		"reset merged into an override": {two + "---\nx-a: &a {build: !reset .}\nservices:\n  signal: !override {<<: *a}\n", "line 6: "},
 		"override in the first":         {"services:\n  signal: " + override + "\n---\nservices: {}\n", "line 2: "},
+		"custom tag on a value":         {two + "---\nservices:\n  signal: {restart: !foo always}\n", "line 7: the tag !foo "},
+		"reset on a whole document":     {two + "--- !reset\nservices: {}\n", "line 5: !reset on a whole document "},
+		"reset on a list item":          {two + "---\nservices:\n  signal:\n    ports: [!reset \"2:2\"]\n", "line 8: !reset on a list item "},
+		"reset inside a list":           {two + "---\nservices:\n  signal:\n    volumes: [{source: !reset null, target: /x}]\n", "line 8: !reset inside a list "},
+		"override on a merge key":       {two + "---\nservices:\n  signal: {<<: !override {restart: always}}\n", "line 7: !override on a merge key "},
+		"reset in a list of merges":     {two + "---\nservices:\n  signal: {<<: [!reset {restart: always}]}\n", "line 7: !reset in a list of merges "},
 		"a list becomes a scalar":       {two + "---\nservices:\n  signal:\n    ports: 5\n", "line 8: "},
 		"a mapping becomes a list":      {"services:\n  signal:\n    build: {context: .}\n    deploy: {replicas: 1}\n---\nservices:\n  signal:\n    deploy: [a]\n", "line 8: "},
 	} {
