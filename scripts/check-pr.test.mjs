@@ -1,5 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkPR } from './check-pr.mjs';
 
 const plain = 'Fixes the thing so it stops failing in the deploy path, with a test.';
@@ -339,4 +344,59 @@ test('decisions: an empty section or prose instead of list items fails', () => {
   for (const text of ['', 'We retry twice now.', '| decision | spec |\n|---|---|\n| retry | x |']) {
     assert.match(decisions(text).join(), /^decisions: .*one list item per decision/, text);
   }
+});
+
+test('decisions: an id anchor is compared by its line', () => {
+  const old = '## A\n\n- <a id="x"></a>Old text.\n- <a id="y"></a>Same.\n';
+  const readDoc = docs(SPEC, old, old.replace('Old', 'New'));
+  assert.deepEqual(decisions(`- x: ${SPEC}#x`, { readDoc }), []);
+  assert.match(decisions(`- y: ${SPEC}#y`, { readDoc }).join(), /unchanged/);
+});
+
+test('decisions: a path as link label does not stand in for the link target', () => {
+  assert.match(decisions(`- x: [${SPEC}](${SPEC}#holds)`).join(), /unchanged/);
+});
+
+test('decisions: prose after the list lends its link to no item', () => {
+  assert.equal(decisions(`- Retry twice\n\nSee [Retries](${SPEC}#retries).`).length, 1);
+});
+
+// The script itself, against a fake `gh` answering from a table of API paths.
+function runScript(body, contents) {
+  const dir = mkdtempSync(join(tmpdir(), 'check-pr-'));
+  const pr = { number: 7, title: 'docs: x', body, author: { login: 'andy' }, headRefName: 'feat/1-demo', headRefOid: 'head', baseRefOid: 'base' };
+  const fake = `#!${process.execPath}
+const args = process.argv.slice(2);
+const path = args.find((a) => a.startsWith('repos/'));
+const contents = ${JSON.stringify(contents)};
+if (args[0] === 'pr') process.stdout.write(${JSON.stringify(JSON.stringify(pr))});
+else if (path.includes('/pulls/7/files')) console.log('${SPEC}');
+else if (path.endsWith('/compare/base...head')) console.log('fork');
+else {
+  const answer = contents[path.split('/contents/')[1]];
+  if (answer === undefined) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
+  if (answer === null) { console.error('gh: Server Error (HTTP 500)'); process.exit(1); }
+  process.stdout.write(answer);
+}
+`;
+  writeFileSync(join(dir, 'gh'), fake, { mode: 0o755 });
+  const script = fileURLToPath(new URL('./check-pr.mjs', import.meta.url));
+  return spawnSync(process.execPath, [script], { encoding: 'utf8', env: { PATH: dir } });
+}
+const item = `${plain}\n\n## Decisions (self)\n\n- Retry twice: [Retries](${SPEC}#retries)`;
+
+test('script: a section changed since the merge base passes, an unchanged one exits 1', () => {
+  const changed = runScript(item, { [`${SPEC}?ref=fork`]: before, [`${SPEC}?ref=head`]: after });
+  assert.equal(changed.status, 0, changed.stderr);
+  const same = runScript(item, { [`${SPEC}?ref=fork`]: before, [`${SPEC}?ref=head`]: before });
+  assert.equal(same.status, 1);
+  assert.match(same.stderr, /section #retries of docs\/dev\/demo-spec\.md is unchanged/);
+});
+
+test('script: a document missing at the merge base is new; another API error fails the check', () => {
+  const added = runScript(item, { [`${SPEC}?ref=head`]: after });
+  assert.equal(added.status, 0, added.stderr);
+  const broken = runScript(item, { [`${SPEC}?ref=fork`]: null, [`${SPEC}?ref=head`]: after });
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /HTTP 500/);
 });
