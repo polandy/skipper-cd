@@ -43,7 +43,7 @@ func (t *transport[T]) push(item T, attrs ...any) {
 	}
 }
 
-// run consumes until ctx ends, then drains within one timeout; never block shutdown on it (ADR-0014).
+// run consumes until ctx ends, finishes the item in progress, then drains within one timeout; never block shutdown on it (ADR-0014).
 func (t *transport[T]) run(ctx context.Context, handle func(context.Context, T)) {
 	t.runThen(ctx, handle, nil)
 }
@@ -56,7 +56,8 @@ func (t *transport[T]) runThen(ctx context.Context, handle func(context.Context,
 			t.drainThen(handle, drained)
 			return
 		case item := <-t.items:
-			handle(ctx, item)
+			// Stopping must not abort the send in progress; it has its own timeout.
+			handle(context.WithoutCancel(ctx), item)
 		}
 	}
 }

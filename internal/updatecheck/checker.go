@@ -157,8 +157,10 @@ type Config struct {
 	Outputter Outputter
 	// Running returns the stack→service→image map to check.
 	Running func() map[string]map[string]string
-	// Include reports whether a stack takes part; nil includes all.
-	Include func(stack string) bool
+	// Pending reports that the stack set is not known yet, when a check would drop every record; nil means it always is.
+	Pending func() bool
+	// Include reports whether a stack takes part; an error fails the check of all its services. Nil includes all.
+	Include func(stack string) (bool, error)
 	// Candidates drops tags that must not count as an update for a service; nil keeps all.
 	Candidates func(stack, service string, tags []string) []string
 	// HiddenBy names the rule that removed tag for a service and the rule's value, if it has one; nil or an empty rule reports nothing.
@@ -200,7 +202,7 @@ func New(cfg Config) *Checker {
 // Snapshot returns the latest check (nil before the first); treat it as read-only.
 func (c *Checker) Snapshot() *Snapshot { return c.snapshot.Load() }
 
-// Run checks now, then every Interval until ctx ends; headless so notifications fire with no UI open.
+// Run checks now unless Pending, then every Interval until ctx ends; headless so notifications fire with no UI open.
 func (c *Checker) Run(ctx context.Context) {
 	c.RunOnce(ctx)
 	if c.cfg.Interval <= 0 {
@@ -226,14 +228,16 @@ func (c *Checker) RunOnceIfChanged(ctx context.Context) bool {
 	if unchanged {
 		return false
 	}
-	c.RunOnce(ctx)
-	return true
+	return c.RunOnce(ctx)
 }
 
-// RunOnce checks every included stack, then maintains dedup, publishes and calls OnChange.
-func (c *Checker) RunOnce(ctx context.Context) {
+// RunOnce checks every included stack, then maintains dedup, publishes and calls OnChange; false while the stack set is pending.
+func (c *Checker) RunOnce(ctx context.Context) bool {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
+	if c.cfg.Pending != nil && c.cfg.Pending() {
+		return false
+	}
 	snap := &Snapshot{Stacks: map[string]map[string]ServiceUpdate{}, CheckedAt: c.cfg.Now()}
 	failed := map[string]bool{} // "stack/service" whose check errored — its dedup records stay
 	last := map[string]lastCheck{}
@@ -241,19 +245,16 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	changed := false
 
 	running := c.cfg.Running()
-	// Copied so the comparison never depends on Running() sharing its map.
-	c.lastRunning = make(map[string]map[string]string, len(running))
-	for stack, services := range running {
-		c.lastRunning[stack] = maps.Clone(services)
-	}
+	c.rememberRunning(running)
 	for _, stack := range sortedKeys(running) {
-		if c.cfg.Include != nil && !c.cfg.Include(stack) {
+		included, stackErr := c.include(stack)
+		if !included && stackErr == nil {
 			continue
 		}
 		for _, service := range sortedKeys(running[stack]) {
 			ref := running[stack][service]
 			key := stack + "/" + service
-			upd, hidden, digest, said, err := c.checkService(ctx, stack, service, ref)
+			upd, hidden, digest, said, err := c.checkReadable(ctx, stackErr, stack, service, ref)
 			if err != nil {
 				// The dedup record survives, so an outage does not re-page on recovery.
 				slog.Warn("update check failed", "stack", stack, "service", service, "image", ref, "err", err)
@@ -323,6 +324,22 @@ func (c *Checker) RunOnce(ctx context.Context) {
 	if c.cfg.OnChange != nil {
 		c.cfg.OnChange()
 	}
+	return true
+}
+
+// rememberRunning copies, so the comparison never depends on Running() sharing its map.
+func (c *Checker) rememberRunning(running map[string]map[string]string) {
+	c.lastRunning = make(map[string]map[string]string, len(running))
+	for stack, services := range running {
+		c.lastRunning[stack] = maps.Clone(services)
+	}
+}
+
+func (c *Checker) include(stack string) (bool, error) {
+	if c.cfg.Include == nil {
+		return true, nil
+	}
+	return c.cfg.Include(stack)
 }
 
 // majorKeySuffix marks the dedup key of a service's major version beside its applicable update.
@@ -358,6 +375,14 @@ func (c *Checker) adoptMajor(service string, facts []fact) bool {
 		}
 	}
 	return false
+}
+
+// checkReadable is checkService, failed without a request by an error of the whole stack.
+func (c *Checker) checkReadable(ctx context.Context, stackErr error, stack, service, ref string) (*ServiceUpdate, *HiddenUpdate, string, answered, error) {
+	if stackErr != nil {
+		return nil, nil, "", answered{}, stackErr
+	}
+	return c.checkService(ctx, stack, service, ref)
 }
 
 // checkService looks for newer tags, else a moved digest; nil means nothing found, and a find stands beside an error.

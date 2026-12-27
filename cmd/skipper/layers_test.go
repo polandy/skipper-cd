@@ -1,8 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	dto "github.com/prometheus/client_model/go"
 
@@ -14,6 +21,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/metrics"
 	"github.com/polandy/skipper-cd/internal/roster"
 	"github.com/polandy/skipper-cd/internal/selfheal"
+	"github.com/polandy/skipper-cd/internal/ui"
 )
 
 // uiConfig returns a minimal config with the pointer defaults config.Load would apply.
@@ -43,6 +51,7 @@ func TestBuildUILayer_EnabledWiresHistoryBroadcastersAndStartID(t *testing.T) {
 	stateDir := t.TempDir()
 	events.NewHistory(stateDir).Add(events.DeployEvent{ID: 41, Stack: "gitea"})
 
+	before := time.Now().UnixMilli()
 	l := buildUILayer(uiConfig(true), stateDir)
 
 	if !l.enabled() {
@@ -51,11 +60,60 @@ func TestBuildUILayer_EnabledWiresHistoryBroadcastersAndStartID(t *testing.T) {
 	if l.history == nil || l.broadcaster == nil || l.stateB == nil {
 		t.Fatal("expected history and both broadcasters wired")
 	}
-	if l.startEventID != 41 {
-		t.Errorf("startEventID = %d, want the persisted maximum 41", l.startEventID)
+	if l.startEventID < before {
+		t.Errorf("startEventID = %d, want at least the clock's %d", l.startEventID, before)
 	}
 	if l.peerRegistry != nil {
 		t.Error("expected no peer registry without peers configured")
+	}
+}
+
+func TestBuildUILayer_StartIDStaysAboveASavedIDAheadOfTheClock(t *testing.T) {
+	stateDir := t.TempDir()
+	saved := time.Now().Add(24 * time.Hour).UnixMilli()
+	events.NewHistory(stateDir).Add(events.DeployEvent{ID: saved, Stack: "gitea"})
+
+	if got := buildUILayer(uiConfig(true), stateDir).startEventID; got != saved {
+		t.Errorf("startEventID = %d, want the saved maximum %d", got, saved)
+	}
+}
+
+// Skipped events use up IDs without being saved, so a tab can have seen more than the history holds.
+func TestUILayer_ATabFromBeforeTheRestartGetsTheNextFailure(t *testing.T) {
+	stateDir := t.TempDir()
+	events.NewHistory(stateDir).Add(events.DeployEvent{ID: 41, Stack: "gitea"})
+	l := buildUILayer(uiConfig(true), stateDir)
+	srv := httptest.NewServer(ui.SSEHandler(l.broadcaster, nil, l.history, nil))
+	defer srv.Close()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Last-Event-ID", "60")
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	lines := bufio.NewScanner(resp.Body)
+	next := func(prefix string) string {
+		for lines.Scan() {
+			if rest, ok := strings.CutPrefix(lines.Text(), prefix); ok {
+				return rest
+			}
+		}
+		t.Fatalf("stream ended without %q: %v", prefix, lines.Err())
+		return ""
+	}
+	next("event: synced")
+
+	failure := l.startEventID + 1
+	l.deploySink()(events.DeployEvent{ID: failure, Stack: "gitea", Status: events.StatusFailed})
+	// Always delivered, so a dropped failure shows as the wrong first ID.
+	l.deploySink()(events.DeployEvent{ID: math.MaxInt64, Stack: "end", Status: events.StatusFailed})
+
+	if got, want := next("id: "), strconv.FormatInt(failure, 10); got != want {
+		t.Errorf("first event after the reconnect = %s, want the failure %s", got, want)
 	}
 }
 

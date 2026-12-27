@@ -3,7 +3,6 @@ package containerlogs
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -109,7 +108,7 @@ func handler(streamer LogStreamer, resolver Resolver, ticks tickFunc) http.Handl
 		write := func(frame string) {
 			mu.Lock()
 			defer mu.Unlock()
-			if _, err := fmt.Fprint(w, frame); err != nil || sse.Flush(w) != nil {
+			if sse.Write(w, []byte(frame)) != nil {
 				cancel()
 			}
 		}

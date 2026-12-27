@@ -835,6 +835,18 @@ UI suite reuses.
   the switch send nothing; once released they ask, or resume when nothing waits.
 - **UC37 — Reduced motion.** With no transition to run, the drawer carries
   `data-settled="true"` once open and `"false"` once closed.
+- **UC38 — A redraw during a held press.** The page applies a snapshot that
+  reorders the stacks (and queues one) between the start and the end of a press on
+  `web`'s switch. By mouse, touch (a finger held through CDP) and keyboard exactly
+  one write goes out, for `web`; a finger that wobbles off the small switch still
+  acts. A press that ends outside or on another switch, is cancelled, meets the
+  context menu or a second finger, turns into a scroll, loses the window or never
+  ends writes nothing, and the held redraw then lands. Meanwhile the global row and
+  the summary stand still and the pause banner does not. With the clock held, a tap
+  that stops a scroll writes nothing and the next one acts. A later press on `api` is the signal that no other write was
+  sent. A rebuilt row keeps the focus on its stack; a stack that left the queue
+  passes it to its row in the whole list, a stack that is gone to `global-switch`,
+  which a key still held does not press.
 
 ### 4.5 UI — Maske D: Global chrome
 
@@ -3668,6 +3680,7 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UC35** | resume asks while only the roster names the waiting change | `uc-autosync.spec.ts` |
 | **UC36** | a resume pressed before the queue loaded waits for it | `uc-autosync.spec.ts` |
 | **UC37** | the autosync drawer says it has settled under reduced motion | `uc-autosync.spec.ts` |
+| **UC38** | a redraw during a held press neither loses, doubles nor redirects it | `uc-autosync.spec.ts` |
 | **UD1** | theme toggle switches dark<->light, persists, and applies before paint | `ud-chrome.spec.ts` |
 | **UD2** | connection indicator tracks connected→reconnecting→connected | `ud-chrome.spec.ts` |
 | **UD3** | the deploy line names the active stack while held, idle otherwise | `ud-chrome.spec.ts` |

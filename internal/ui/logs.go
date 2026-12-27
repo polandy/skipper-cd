@@ -38,15 +38,16 @@ func LogsSSEHandler(log *logbuf.Log) http.Handler {
 			backlog = log.Entries()
 		}
 
+		// An empty backlog writes no frame, but the client waits for the headers.
+		if sse.Flush(w) != nil {
+			return
+		}
 		var lastSent int64
 		for _, e := range backlog {
 			if err := writeLogSSE(w, e); err != nil {
 				return
 			}
 			lastSent = e.ID
-		}
-		if sse.Flush(w) != nil {
-			return
 		}
 
 		keepalive := time.NewTicker(sseKeepaliveInterval)
@@ -68,15 +69,9 @@ func LogsSSEHandler(log *logbuf.Log) http.Handler {
 					return
 				}
 				lastSent = e.ID
-				if sse.Flush(w) != nil {
-					return
-				}
 			case <-keepalive.C:
 				// A failed keepalive means the client is gone.
-				if _, err := fmt.Fprintf(w, ": keepalive\n\n"); err != nil {
-					return
-				}
-				if sse.Flush(w) != nil {
+				if sse.Write(w, []byte(sseKeepaliveFrame)) != nil {
 					return
 				}
 			}
@@ -89,6 +84,5 @@ func writeLogSSE(w http.ResponseWriter, e logbuf.Entry) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(w, "id: %d\nevent: log\ndata: %s\n\n", e.ID, data)
-	return err
+	return sse.Write(w, fmt.Appendf(nil, "id: %d\nevent: log\ndata: %s\n\n", e.ID, data))
 }

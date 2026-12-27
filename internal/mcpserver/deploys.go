@@ -145,7 +145,7 @@ type commitOut struct {
 	Author  *Untrusted `json:"author,omitempty"`
 }
 
-// diffOut is one file's diff; Lines counts all its lines, Shown those included.
+// diffOut is one file's diff; Lines counts all its lines, Shown those of the masked text.
 type diffOut struct {
 	File  string     `json:"file"`
 	Lines int        `json:"lines"`
@@ -177,6 +177,7 @@ func (o *deployOut) halveLargestDiff() bool {
 	d := &o.Diffs[at]
 	d.Shown /= 2
 	lines := strings.SplitN(d.Diff.Text, "\n", d.Shown+1)
+	d.Shown = min(d.Shown, len(lines))
 	d.Diff.Text = strings.Join(lines[:d.Shown], "\n")
 	return true
 }
@@ -262,9 +263,10 @@ func diffsOf(diffs map[string]string, budget int) []diffOut {
 		lines := strings.Split(strings.TrimSuffix(diffs[f], "\n"), "\n")
 		shown := min(len(lines), budget)
 		budget -= shown
-		d := diffOut{File: ident(f), Lines: len(lines), Shown: shown}
+		d := diffOut{File: ident(f), Lines: len(lines)}
 		if shown > 0 {
 			d.Diff = &Untrusted{Source: srcDiff, Text: clean(strings.Join(lines[:shown], "\n"))}
+			d.Shown = strings.Count(d.Diff.Text, "\n") + 1 // masking a private key drops lines
 		}
 		out = append(out, d)
 	}

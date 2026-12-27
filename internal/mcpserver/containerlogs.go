@@ -87,16 +87,14 @@ func (t *tools) containerLogs(ctx context.Context, in containerLogsIn) (*contain
 	if err != nil {
 		return nil, "", err
 	}
-	out := &containerLogsOut{Host: v.host, Stack: ident(in.Stack), Service: ident(in.Service), Lines: len(raw), Cut: cut}
+	out := &containerLogsOut{Host: v.host, Stack: ident(in.Stack), Service: ident(in.Service), Cut: cut}
 	if len(raw) == 0 {
 		return out, fmt.Sprintf("No container log lines of %s%s.", out.Stack, v.hostNote()), nil
 	}
-	lines := make([]string, len(raw))
-	for i, l := range raw {
-		lines[i] = clean(l)
-	}
-	out.Log = &Untrusted{Source: srcContainerLog, Text: strings.Join(lines, "\n")}
-	summary := fmt.Sprintf("%d lines of %s%s, oldest first.", len(lines), out.Stack, v.hostNote())
+	// Cleaned as one text: a private key spans lines, and its mask makes the text shorter.
+	out.Log = &Untrusted{Source: srcContainerLog, Text: clean(strings.Join(raw, "\n"))}
+	out.Lines = strings.Count(out.Log.Text, "\n") + 1
+	summary := fmt.Sprintf("%d lines of %s%s, oldest first.", out.Lines, out.Stack, v.hostNote())
 	if cut {
 		summary += " The stream broke off: these are the last lines before the break, maybe not the newest; narrow since or tail and retry."
 	}
