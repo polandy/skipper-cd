@@ -20,7 +20,7 @@ type Alert struct {
 	To      health.Status
 	// Since is when the status was first observed, not when the debounce confirmed it.
 	Since time.Time
-	// PrevDuration is how long the previous status held.
+	// PrevDuration is how long From held; for a recovery, the time since the outage began.
 	PrevDuration time.Duration
 	// Commit is the stack's newest commit when the status began; context, not a cause.
 	Commit string
@@ -207,7 +207,8 @@ func (w *Watcher) observe(stack, svc string, status health.Status, now time.Time
 		"deploy_correlated", correlated)
 
 	// Only failures and recoveries page; an intentional stop must not.
-	alertWorthy := status == health.Unhealthy || (cur == health.Unhealthy && status == health.Healthy)
+	alertWorthy := status == health.Unhealthy ||
+		(status == health.Healthy && (cur == health.Unhealthy || w.lastAlertedUnhealthy(ss, svc, hist[1:])))
 	if w.alerter == nil || !alertWorthy {
 		return
 	}
@@ -218,16 +219,42 @@ func (w *Watcher) observe(stack, svc string, status health.Status, now time.Time
 			"stack", stack, "service", svc, "to", status)
 		return
 	}
+	from := alertedFrom(hist)
 	w.deliver(svc, ss, Alert{
 		Stack:            stack,
 		Service:          svc,
-		From:             cur,
+		From:             from.Status,
 		To:               status,
 		Since:            pd.since,
-		PrevDuration:     pd.since.Sub(hist[1].Since),
+		PrevDuration:     pd.since.Sub(from.Since),
 		Commit:           phase.Commit,
 		DeployCorrelated: correlated,
 	}, now)
+}
+
+// lastAlertedUnhealthy reports whether the last alert said unhealthy: by its record, else by the newest earlier phase that alerts; callers hold w.mu.
+func (w *Watcher) lastAlertedUnhealthy(ss *stackState, svc string, earlier []Phase) bool {
+	if rec := ss.Alerts[svc]; w.cooldown > 0 && rec != nil {
+		return rec.UnhealthyAt.After(rec.RecoveredAt)
+	}
+	for _, p := range earlier {
+		if p.Status != health.Starting && p.Status != health.Stopped {
+			return p.Status == health.Unhealthy
+		}
+	}
+	return false
+}
+
+// alertedFrom is the phase the newest one is reported against: the outage a recovery ends, else the phase before.
+func alertedFrom(hist []Phase) Phase {
+	if hist[0].Status == health.Healthy {
+		for _, p := range hist[1:] {
+			if p.Status == health.Unhealthy {
+				return p
+			}
+		}
+	}
+	return hist[1]
 }
 
 // inCooldown reports whether alerting toward status would break the per-direction cooldown; callers hold w.mu.
@@ -280,9 +307,9 @@ func (w *Watcher) catchUpStack(stack string, now time.Time) {
 		}
 		cur := hist[0].Status
 		// Only a service diverged from its last delivered alert owes a catch-up.
-		lastAlertedUnhealthy := rec.UnhealthyAt.After(rec.RecoveredAt)
-		owesUnhealthy := cur == health.Unhealthy && !lastAlertedUnhealthy
-		owesRecovered := cur == health.Healthy && lastAlertedUnhealthy
+		alertedUnhealthy := w.lastAlertedUnhealthy(ss, svc, hist[1:])
+		owesUnhealthy := cur == health.Unhealthy && !alertedUnhealthy
+		owesRecovered := cur == health.Healthy && alertedUnhealthy
 		if !owesUnhealthy && !owesRecovered {
 			rec.Suppressed = false
 			w.dirty = true
@@ -291,13 +318,14 @@ func (w *Watcher) catchUpStack(stack string, now time.Time) {
 		if w.inCooldown(ss, svc, cur, now) {
 			continue // still cooling; retried on the next snapshot
 		}
+		from := alertedFrom(hist)
 		a := Alert{
 			Stack:            stack,
 			Service:          svc,
-			From:             hist[1].Status,
+			From:             from.Status,
 			To:               cur,
 			Since:            hist[0].Since,
-			PrevDuration:     hist[0].Since.Sub(hist[1].Since),
+			PrevDuration:     hist[0].Since.Sub(from.Since),
 			Commit:           hist[0].Commit,
 			DeployCorrelated: w.deployCorrelated(ss, hist[0].Since),
 		}

@@ -175,7 +175,11 @@ not phone registries outside a deploy sets `interval_seconds: 0`.
   out-of-run checker must not contend with), so a restart — skipper
   self-updates routinely — does not re-send every standing update. An errored
   check keeps its dedup record: a registry outage must not re-page on
-  recovery.
+  recovery. A stack with a configuration error counts as errored for all its
+  services without a registry request, so breaking and fixing its compose file
+  sends nothing again. With stack discovery, no check runs before the
+  stack set is known: it would find no stack and clear the dedup map. The check
+  after the first deploy run then does the work.
 
 ### What it never does
 

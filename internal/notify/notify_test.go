@@ -294,3 +294,35 @@ func TestNotifier_RunThreadsRunCtxIntoLiveDelivery(t *testing.T) {
 		t.Errorf("live delivery request context = %v, want it to derive from Run's ctx (\"run-ctx\")", got)
 	}
 }
+
+// blockingDoer holds a request until release closes, then reports the state of its context.
+type blockingDoer struct {
+	started, release chan struct{}
+	ctxErr           error
+}
+
+func (d *blockingDoer) Do(r *http.Request) (*http.Response, error) {
+	close(d.started)
+	<-d.release
+	d.ctxErr = r.Context().Err()
+	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+}
+
+// The last message of a run is often still being sent when shutdown stops the notifier.
+func TestNotifier_StoppingDoesNotAbortTheMessageBeingSent(t *testing.T) {
+	doer := &blockingDoer{started: make(chan struct{}), release: make(chan struct{})}
+	n := mustNew(t, []config.NotificationTarget{genericTarget(config.NotifyOnRolledBack)}, doer)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { n.Run(ctx); close(done) }()
+	n.Notify(events.DeployEvent{Stack: "web", Status: events.StatusRolledBack})
+	<-doer.started
+
+	cancel()
+	close(doer.release)
+	<-done
+
+	if doer.ctxErr != nil {
+		t.Errorf("request context = %v, want it still open", doer.ctxErr)
+	}
+}

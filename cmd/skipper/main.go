@@ -142,7 +142,7 @@ func main() {
 	// Ends on a signal or a server failure; stop() would also unregister the handler for the drain.
 	signalCtx, endServing := context.WithCancel(notifyCtx)
 	defer endServing()
-	var loops bgLoops      // the signalCtx-bound loops, joined at shutdown
+	var loops bgLoops      // the signalCtx-bound loops and the notifier, joined at shutdown
 	var healthLoop bgLoops // joined by the drain: its tick may be running a self-heal
 
 	repoSync := git.NewRepoSync(cfg.RepoURL, cfg.RepoDir, cfg.Branch, timeout, sink)
@@ -169,10 +169,10 @@ func main() {
 	var notifierSink func(events.DeployEvent)
 	if notifier.Enabled() {
 		notifier.UseImageSource(notify.DockerImageSource(command.NewShellRunner(timeout)))
-		loops.Go("notifier", func() { notifier.Run(signalCtx) })
 		notifierSink = notifier.Notify
 		slog.Info("notifications enabled", "targets", len(cfg.Notifications))
 	}
+	stopNotifier := startNotifier(&loops, notifier)
 
 	// Webhook, autosync, startup, reconcile and self-heal runs end on this context, cancelled when shutdown outwaits runDrainTimeout.
 	runCtx, cancelRuns := context.WithCancel(context.Background())
@@ -403,7 +403,7 @@ func main() {
 	}
 
 	slog.Info("waiting for in-flight deploy to finish")
-	drainRuns(idleAfter(&healthLoop, deployer.WaitIdle), cancelRuns, time.After(runDrainTimeout))
+	drainRuns(idleAfter(&healthLoop, deployer.WaitIdle), cancelRuns, time.After(runDrainTimeout), stopNotifier)
 
 	// Metrics shut down last, on their own deadline, so scrapes during the drain still answer.
 	metricsCtx, cancelMetrics := context.WithTimeout(context.Background(), shutdownTimeout)

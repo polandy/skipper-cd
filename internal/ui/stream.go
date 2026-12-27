@@ -16,6 +16,9 @@ import (
 // sseKeepaliveInterval keeps idle SSE streams alive through proxies.
 const sseKeepaliveInterval = 30 * time.Second
 
+// sseKeepaliveFrame is a comment line, which EventSource ignores.
+const sseKeepaliveFrame = ": keepalive\n\n"
+
 // SSEHandler streams deploy history and events plus the state baseline and its changes; a lagging subscription ends the stream.
 // Both subscriptions exist before history and baseline are read, so nothing falls into a gap; a duplicate live event is dropped by ID. A nil collect or state broadcaster sends no baseline.
 func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.Broadcaster[events.StateEvent], history *events.History, collect func() []events.StateEvent) http.Handler {
@@ -62,10 +65,7 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 			}
 		}
 		// End-of-replay marker: tells "still replaying" from "caught up with zero deploys" (T4.17).
-		if _, err := fmt.Fprint(w, "event: synced\ndata: {}\n\n"); err != nil {
-			return
-		}
-		if sse.Flush(w) != nil {
+		if sse.Write(w, []byte("event: synced\ndata: {}\n\n")) != nil {
 			return
 		}
 
@@ -74,9 +74,6 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 				if err := writeSSEState(w, se); err != nil {
 					return
 				}
-			}
-			if sse.Flush(w) != nil {
-				return
 			}
 		}
 
@@ -100,9 +97,6 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 				if err := writeSSE(w, evt); err != nil {
 					return
 				}
-				if sse.Flush(w) != nil {
-					return
-				}
 			case se, ok := <-sch: // sch is nil (blocks forever) when no state broadcaster
 				if !ok {
 					return // lagged: the reconnect resends the state baseline
@@ -110,15 +104,9 @@ func SSEHandler(deployB *events.Broadcaster[events.DeployEvent], stateB *events.
 				if err := writeSSEState(w, se); err != nil {
 					return
 				}
-				if sse.Flush(w) != nil {
-					return
-				}
 			case <-keepalive.C:
 				// A failed keepalive means the client is gone.
-				if _, err := fmt.Fprintf(w, ": keepalive\n\n"); err != nil {
-					return
-				}
-				if sse.Flush(w) != nil {
+				if sse.Write(w, []byte(sseKeepaliveFrame)) != nil {
 					return
 				}
 			}
@@ -132,8 +120,7 @@ func writeSSE(w http.ResponseWriter, evt events.DeployEvent) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(w, "id: %d\nevent: deploy\ndata: %s\n\n", evt.ID, data)
-	return err
+	return sse.Write(w, fmt.Appendf(nil, "id: %d\nevent: deploy\ndata: %s\n\n", evt.ID, data))
 }
 
 func writeSSEState(w http.ResponseWriter, se events.StateEvent) error {
@@ -141,8 +128,7 @@ func writeSSEState(w http.ResponseWriter, se events.StateEvent) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", se.Name, data)
-	return err
+	return sse.Write(w, fmt.Appendf(nil, "event: %s\ndata: %s\n\n", se.Name, data))
 }
 
 // SnapshotHandler serves GET /api/v1/snapshot: the state payloads keyed by name, from the same collector as the stream (ADR-0039).

@@ -86,12 +86,12 @@ func (t *tools) logs(ctx context.Context, in logsIn) (*logsOut, string, error) {
 	return out, fmt.Sprintf("%d log lines, oldest first.", len(lines)), nil
 }
 
-// logLine renders an entry like slog's text handler: time, level, message, then the attrs sorted by key.
+// logLine renders an entry like slog's text handler: time, level, message, then the attrs sorted by key; texts are redacted before their newlines are escaped.
 func logLine(e logbuf.Entry) string {
 	var b strings.Builder
-	b.WriteString(e.Time.UTC().Format(time.RFC3339) + " " + e.Level + " " + strings.ReplaceAll(e.Msg, "\n", `\n`))
+	b.WriteString(e.Time.UTC().Format(time.RFC3339) + " " + e.Level + " " + strings.ReplaceAll(redacted(e.Msg), "\n", `\n`))
 	for _, k := range slices.Sorted(maps.Keys(e.Attrs)) {
-		v := e.Attrs[k]
+		v := redacted(e.Attrs[k])
 		if v == "" || strings.ContainsAny(v, " \t\n\"=") {
 			v = strconv.Quote(v)
 		}

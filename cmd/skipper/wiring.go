@@ -47,6 +47,12 @@ func (v stackViews) discoveryPending() bool {
 	return v.cfg.StackDiscovery && len(v.deployer.get().CurrentDiscoveredStacks()) == 0
 }
 
+// misconfigured reports whether a stack outside the effective set is in the repo and not disabled, so its entry failed its checks.
+func (v stackViews) misconfigured(name string) bool {
+	d := v.deployer.get()
+	return slices.Contains(d.CurrentDiscoveredStacks(), name) && !slices.Contains(d.CurrentDisabledStacks(), name)
+}
+
 // managed builds the expected set for orphan detection (ADR-0036).
 func (v stackViews) managed() orphans.Managed {
 	m := orphans.Managed{

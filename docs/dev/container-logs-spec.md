@@ -54,7 +54,9 @@ GET /api/container-logs/{stack}?tail=200&services=api[,db][&since=<ts>]      # S
 ```
 
 - `text/event-stream`; each `data:` frame is one log line (timestamps included,
-  rendered dimmed by the UI). The backlog replays as the first frames, then live
+  rendered dimmed by the UI). A line over 256 KiB comes as several frames of at
+  most 256 KiB each, of which only the first carries the prefix and the
+  timestamp; nothing is dropped and the stream goes on. The backlog replays as the first frames, then live
   lines follow.
 - Invocation via the `LogStreamer` seam (ADR-0037):
   `docker compose -f <composePath> --project-directory <dir> logs
@@ -87,6 +89,10 @@ GET /api/container-logs/{stack}?tail=200&services=api[,db][&since=<ts>]      # S
 - **Disconnect** cancels the request context, which kills the child's whole
   process group: `docker compose` runs as a plugin process below `docker`, and
   killing only `docker` would leave it following and holding the stream open.
+- **A client that stops reading** ends the stream: each frame, the keepalive
+  every 30 s included, has 15 s to be written, counted from the frame itself, so
+  a quiet spell before a large frame costs a healthy client nothing
+  (`internal/sse`).
 - **Shutdown** also cancels open log requests, so their process groups are
   killed: the group no longer receives a terminal's Ctrl-C.
 
