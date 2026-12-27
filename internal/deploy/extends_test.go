@@ -103,3 +103,54 @@ func TestDeployStack_PinsAnInheritedBuildContextToTheClone(t *testing.T) {
 
 	assertOverrideContexts(t, override, map[string]string{"app": filepath.Join(env.dir, "shared")})
 }
+
+func TestComposeFile_DockerfilePaths_MergesALocalBuildOverAnInheritedOne(t *testing.T) {
+	for name, tc := range map[string]struct{ build, want string }{
+		"keys merge, the context stays the base's": {"    build:\n      dockerfile: Dockerfile.local\n", "shared/Dockerfile.local"},
+		"!override takes nothing over":             {"    build: !override\n      dockerfile: Dockerfile.local\n", "Dockerfile.local"},
+		"a local context wins":                     {"    build:\n      context: own\n", "own/Dockerfile"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newInputEnv(t, extendingCompose+tc.build)
+			env.write("shared/base.yml", buildingBase)
+			env.write(tc.want, "FROM nginx:1.27\n")
+
+			got := mustParseCompose(t, filepath.Join(env.dir, "docker-compose.yml")).dockerfilePaths(env.dir)
+			if want := []string{filepath.Join(env.dir, tc.want)}; !slices.Equal(got, want) {
+				t.Errorf("dockerfilePaths = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// The held attempt never hashed that Dockerfile, so it gets one more; a hold from before the mark stays.
+func TestDeployAllStacks_HoldStoredWithoutTheInheritedDockerfile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mark     string
+		wantHeld bool
+	}{
+		"current mark": {holdInputsMark, false},
+		"no mark":      {"", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newUpgradeEnv(t, map[string]string{
+				"docker-compose.yml": "services:\n  signal:\n    extends:\n      file: shared/base.yml\n      service: base\n",
+				"shared/base.yml":    buildingBase,
+				"shared/Dockerfile":  "FROM nginx:1.27\n",
+			}, rolledBackHold(), "shared/Dockerfile")
+			state, err := loadPersistedDeployState(env.stateDir, env.cfg.StacksBaseDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, _ := state.heldFor("signal")
+			h.Fingerprint = tc.mark + h.Fingerprint
+			state.hold("signal", h)
+			if err := saveDeployState(env.stateDir, state); err != nil {
+				t.Fatal(err)
+			}
+			env.restart()
+
+			env.expect("first run after the upgrade", tc.wantHeld)
+		})
+	}
+}

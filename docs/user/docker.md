@@ -87,6 +87,8 @@ Going back is the reverse: remove the container, start the service again. Nix ch
 
 Services with a `build:` section, in the compose file or in the override file Docker Compose loads by itself, are automatically detected, whether the context is in the repo, remote (`https://…git#v1`) or an absolute path, and also with `dockerfile_inline:`. When such a stack deploys, skipper-cd runs `docker compose build --pull` for them. It excludes the ones in the compose file from `docker compose pull`. If a build service also has an `image:` field (tagging the built image), any other service referencing that same image name is also excluded from pull — since the image is produced locally, not available on a registry.
 
+A `build:` a service only inherits through `extends:` counts the same way, from the same file or another one (`extends: {file: …}`), also over several steps. The service is excluded from pull, the image it inherits with it, and the inherited Dockerfile is a tracked input. A relative build context resolves against the directory of the file that declares it. `build: !reset` or `!override` on the service drops the inherited section. When an `extends:` has a variable in its file or service name, skipper-cd does not follow it: it runs `docker compose build` for the stack anyway, but does not track that Dockerfile.
+
 **Example:**
 
 ```yaml

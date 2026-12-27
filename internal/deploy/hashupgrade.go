@@ -50,7 +50,7 @@ func olderHashes(ctx context.Context, stack config.Stack, baseDir, varsFile stri
 	tracked = append(tracked, composePath, varsFile, filepath.Join(baseDir, config.RepoConfigFileName))
 
 	older := stackFileHashes{}
-	if cf, err := parseComposeFile(composePath); err == nil { // the deploy reports a parse error
+	if cf, err := parseDeclaredComposeFile(composePath); err == nil { // the deploy reports a parse error
 		dockerfiles, misread := olderDockerfilePaths(cf, repoDir)
 		tracked = append(tracked, dockerfiles...)
 		for _, path := range misread {
