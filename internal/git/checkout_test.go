@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/polandy/skipper-cd/internal/command"
 )
 
 // outputScript answers git by sub-command and records every argv, the positive signal refusals assert on.
@@ -91,7 +93,7 @@ func TestFastForward_MergesFastForwardOnlyOntoTheVerifiedUpstreamCommit(t *testi
 	}
 	last := s.calls[len(s.calls)-1]
 	// Never a bare merge, nor a ref that could have moved since the ancestry check.
-	if strings.Join(last, " ") != fmt.Sprintf("git -C /srv/modules merge --ff-only --quiet %s", newSHA) {
+	if strings.Join(last, " ") != fmt.Sprintf("git -C /srv/modules merge --ff-only --no-overwrite-ignore --quiet %s", newSHA) {
 		t.Fatalf("unexpected fast-forward argv: %v", last)
 	}
 }
@@ -195,6 +197,33 @@ func TestFastForward_EveryFailedStepNamesTheCheckout(t *testing.T) {
 			_, _, err := c.FastForward(context.Background())
 			if err == nil || !strings.Contains(err.Error(), "/srv/modules") {
 				t.Fatalf("expected the %s failure to name the checkout, got %v", step, err)
+			}
+		})
+	}
+}
+
+func TestFastForward_AFailedMergeCarriesGitsMessage(t *testing.T) {
+	exit := errors.New("exit status 1")
+	for name, tc := range map[string]struct {
+		tail []string
+		want string
+	}{
+		"git names the file": {
+			[]string{"error: untracked files would be overwritten by merge:", "\thost.env", "Aborting"},
+			"fast-forward /srv/modules: exit status 1: error: untracked files would be overwritten by merge: host.env Aborting",
+		},
+		"git says nothing": {nil, "fast-forward /srv/modules: exit status 1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newOutputScript()
+			seen := 0
+			s.replies["merge-base"] = oldSHA
+			s.fails["merge"] = &command.ExitError{Err: exit, Tail: tc.tail}
+			c := newCheckoutWithRunner(&sequencedScript{script: s, revParse: []string{oldSHA, newSHA}, seen: &seen}, "/srv/modules")
+
+			_, _, err := c.FastForward(context.Background())
+			if !errors.Is(err, exit) || err.Error() != tc.want {
+				t.Fatalf("error = %q, want %q", err, tc.want)
 			}
 		})
 	}
