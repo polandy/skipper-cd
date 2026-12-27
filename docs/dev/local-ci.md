@@ -181,8 +181,18 @@ No job is conditioned on the state of the pull request. A required check skipped
 - a `fix` PR, and any PR whose title or body calls something flaky or intermittent (`flaky`, `flaked`, `flaking`, `flakiness`, `intermittent`, `intermittently`, not the Nix `flake`; code spans, fenced and indented code blocks excluded), states why it failed: a `Root cause: …` line (also bold) or a `## Root cause` heading with the cause after a colon or below it;
 - a change to a shipped UI source (`internal/ui/static/*.css|html|js`, not tests) shows an image in the PR body;
 - docs duty: a changed code path listed in `docs/dev/docs-duty.json` (tests excluded) comes with a change to one of its mapped documents, or the PR body has a `Docs-Unchanged: <reason>` line. Add a rule there when a new document starts describing a code area.
+- decisions: every top-level list item under a `## Decisions (self)` heading shows where the decision is written down (next section).
 
 Bot PRs (Dependabot, release-please) are exempt. With no PR yet the local target passes; the rules have unit tests in `scripts/check-pr.test.mjs`.
+
+### Decision items
+
+A decision the author took alone is written into a spec, ADR or other document in the same PR. Each item (with its nested lines) needs one of:
+
+- a link or path to a markdown file the PR changes. With a `#anchor`, the text under that heading (subsections included), or the line carrying that `id`, must differ between the merge base and the head; a link to an unchanged section of a changed file fails, and so does a line anchor (`#L5`). A renamed document is compared with its old path;
+- `no spec impact: <reason>` with a real reason in place of `<reason>`, outside a code span.
+
+A section without list items must say `None.`. A body without the section passes: the check cannot know about a decision the description leaves out. It reads the linked documents through `gh` (`scripts/decision-items.mjs`).
 
 ## Dead-code check
 
@@ -255,7 +265,7 @@ How a change gets from an idea to `main`. These rules exist because several sess
 - **The shell's working directory is the real hazard**, not intent: one `cd` into the main checkout persists for every later command, so a later `git commit && git push` silently lands there. Compare against main with `git -C` / `git show main:<path>` instead of `cd`, and check `git branch --show-current` immediately before any commit or push.
 - **Merging is a separate, explicitly-granted step.** "Open a PR", "commit", "push" authorise the branch — never the merge. Green CI is the default stopping point: stop there and wait. Permission to merge one PR never carries to the next.
 - **Merge style** (once granted): squash with a hand-written Conventional Commit `--subject`/`--body`, not the auto-generated message. Then delete the worktree and the local branch right away (`git worktree remove …` → `git branch -D …`; `-d` refuses a squash-merged branch), as part of the merge — not a later cleanup round.
-- **PR title and body are checked** by the `pr-meta` workflow (`make check-pr`, rules in "PR title and body check" above): Conventional title, a real body, `BREAKING CHANGE:` for `!`, a `Root cause:` for a fix or a flaky test, the release text or `Whats-New: none (<reason>)` for a `feat`, an image when a UI source changes, and the mapped document (`docs/dev/docs-duty.json`) changes with its code path or the body carries `Docs-Unchanged: <reason>`.
+- **PR title and body are checked** by the `pr-meta` workflow (`make check-pr`, rules in "PR title and body check" above): Conventional title, a real body, `BREAKING CHANGE:` for `!`, a `Root cause:` for a fix or a flaky test, the release text or `Whats-New: none (<reason>)` for a `feat`, an image when a UI source changes, the mapped document (`docs/dev/docs-duty.json`) changes with its code path or the body carries `Docs-Unchanged: <reason>`, and each `## Decisions (self)` item points at a changed doc section or says `no spec impact: <reason>`.
 - **Every PR is reviewed by a fresh agent, never the author's session**: the `pr-review` skill (`.claude/skills/pr-review/`) runs in a forked context (`context: fork`) that sees `CLAUDE.md` and the PR, not the author's conversation, and hunts for real findings rather than rubber-stamping. Invoke it with the PR number; it reports findings and posts the verdict but never edits the branch — the author fixes and pushes.
 - **One PR carries the whole feature**: implementation + tests + its spec/ADR + its UI surface. Don't merge a spec- or ADR-only PR ahead of the code (a decision documented on `main` with nothing running behind it drifts), and don't defer the UI to a follow-up.
 - **New ADR only for a real tradeoff** — an alternative that was considered and rejected, or a non-obvious consequence a future reader needs. A purely additive, mechanical config field is a `docs/user/configuration.md` entry plus a code comment, not an ADR.
