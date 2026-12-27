@@ -313,3 +313,24 @@ func TestHealStack_WithARefusedPushPendingComparesTheFilesLaterDocumentsNamed(t 
 		})
 	}
 }
+
+func TestDeployStack_SubnetChangeBesideAnUnreadableLaterIncludeRecreatesContainers(t *testing.T) {
+	const gone = "---\ninclude: [gone.yml]\n"
+	before := composeWithNetworks("nginx:1", subnet("10.1.0.0/24"))
+	after := composeWithNetworks("nginx:1", subnet("10.2.0.0/24"))
+	for name, tc := range map[string]struct{ before, after string }{
+		"unreadable on the new side":      {before, after + gone},
+		"unreadable on the deployed side": {before + gone, after},
+		"unreadable on both sides":        {before + gone, after + gone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newNetworkEnv(t, composeOnly(tc.before), composeOnly(tc.after))
+
+			if err := env.deploy(t); err != nil {
+				t.Fatal(err)
+			}
+
+			assertUps(t, env.ups(), recreateUp)
+		})
+	}
+}
