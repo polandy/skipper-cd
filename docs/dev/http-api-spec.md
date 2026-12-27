@@ -62,6 +62,7 @@ Own consumers, own stability. All except the first three are served only with
 | GET | `/api/audit` | Same handler as `/api/v1/audit` |
 | GET | `/api/logs` | SSE stream of skipper's own log |
 | GET | `/api/version` | Build info |
+| GET | `/api/whatsnew` | The release text for the UI: with `?seen=<version>` the news since that version, the version to store as seen, and the full list ([UI_SPEC](../../internal/ui/UI_SPEC.md#whats-new)) |
 | GET | `/api/autosync` | Autosync state, global and per stack |
 | POST | `/api/autosync` | Set the non-persistent autosync override; switching it on starts a run |
 | GET | `/api/queue` | Changes waiting while autosync is paused: `{"count", "pending"}` in deploy order |

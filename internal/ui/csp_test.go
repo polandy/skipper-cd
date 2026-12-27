@@ -54,6 +54,6 @@ func TestScriptHandler_PrepaintAppliesThemeOverride(t *testing.T) {
 func renderedIndex(t *testing.T) string {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	IndexHandler(uitheme.ThemeCatppuccin, false).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	IndexHandler(uitheme.ThemeCatppuccin, false, WhatsNew{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	return rec.Body.String()
 }

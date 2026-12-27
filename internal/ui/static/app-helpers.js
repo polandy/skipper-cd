@@ -2885,6 +2885,11 @@ function makeSurfaceRegistry() {
         if (s.surface !== surface && s.isOpen()) s.close();
       });
     },
+    anyOpen: function () {
+      return surfaces.some(function (s) {
+        return s.isOpen();
+      });
+    },
   };
 }
 
@@ -3352,7 +3357,7 @@ const store = createStore(function () {
 });
 
 // Global notice bar (P7): one notice at a time, the first due one in this order; 'none' is the settled empty state.
-const NOTICE_PRIORITY = Object.freeze(['update', 'theme']);
+const NOTICE_PRIORITY = Object.freeze(['update', 'whatsnew', 'theme']);
 function activeNotice(due) {
   return (
     NOTICE_PRIORITY.find(function (name) {

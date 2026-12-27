@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="__UI_THEME__" data-server-theme="__UI_THEME__" data-theme-switcher="__THEME_SWITCHER__">
+<html lang="en" data-theme="__UI_THEME__" data-server-theme="__UI_THEME__" data-theme-switcher="__THEME_SWITCHER__" data-version="__VERSION__" data-whatsnew="__NEWEST_NEWS__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -132,20 +132,31 @@
     <span class="vo-state" id="time-example"></span>
     <div class="toggle-track"><div class="toggle-thumb"></div></div>
   </button>
+  <button class="filter-toggle vo-row" id="whatsnew-btn" data-testid="whatsnew-btn" type="button" aria-haspopup="dialog">
+    <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5l2.1 5.4 5.4 2.1-5.4 2.1L12 18.5l-2.1-5.4L4.5 11l5.4-2.1z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M19 16.5v4M17 18.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <span class="vo-name">What’s new</span>
+    <span class="vo-state" id="whatsnew-version"></span>
+  </button>
   <a class="filter-toggle vo-row" data-testid="manual-link" href="https://polandy.github.io/skipper-cd/" target="_blank" rel="noopener">
     <svg class="tg-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2zM12 6v14" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
     <span class="vo-name">Manual</span>
-    <span class="vo-state" id="manual-version"></span>
   </a>
 </div>
 
-<!-- The one global notice bar (P7): app-chrome.js shows at most one, priority Update > Theme. -->
+<!-- The one global notice bar (P7): app-chrome.js shows at most one, priority Update > What's new > Theme. -->
 <section class="notice-bar" id="notice-bar" data-testid="notice-bar" role="status" aria-live="polite" aria-label="Notices">
 <div class="notice" data-tone="info" id="update-banner" data-testid="update-banner" data-notice="update" hidden>
   <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
   <span class="notice-text">A new version of skipper-cd is available.</span>
   <button class="btn" data-variant="primary" id="update-banner-reload" data-testid="update-banner-reload" type="button">Reload</button>
   <button class="btn dismiss" id="update-banner-close" data-testid="update-banner-close" type="button" aria-label="Dismiss">&times;</button>
+</div>
+<!-- aria-live off: the bar would voice it again each time it returns; app-whatsnew.js announces it once. -->
+<div class="notice" data-tone="info" id="whatsnew-notice" data-testid="whatsnew-notice" data-notice="whatsnew" aria-live="off" hidden>
+  <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
+  <span class="notice-text">skipper-cd v__VERSION__ is installed.</span>
+  <button class="btn" data-variant="secondary" id="whatsnew-open" data-testid="whatsnew-open" type="button" aria-haspopup="dialog"><span class="btn-lbl">What’s new</span></button>
+  <button class="btn dismiss" id="whatsnew-close" data-testid="whatsnew-close" type="button" aria-label="Dismiss">&times;</button>
 </div>
 <div class="notice" data-tone="info" id="theme-notice" data-testid="theme-notice" data-notice="theme" hidden>
   <svg class="notice-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg>
@@ -432,6 +443,23 @@
     <div class="confirm-actions">
       <button type="button" class="btn needs-copy" data-variant="primary" id="needs-copy"><span class="btn-lbl">Copy as text</span></button>
       <button type="button" class="btn" data-variant="secondary" id="needs-stack"><span class="btn-lbl">Open stack</span></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="confirm" data-kind="difference" id="whatsnew-dialog" data-testid="whatsnew-dialog" aria-labelledby="whatsnew-title">
+  <div class="confirm-box">
+    <div class="df-head">
+      <div>
+        <h2 id="whatsnew-title" tabindex="-1"></h2>
+        <p class="wn-sub" id="whatsnew-sub"></p>
+      </div>
+      <button type="button" class="btn dismiss" id="whatsnew-x" data-testid="whatsnew-x" aria-label="Close">&times;</button>
+    </div>
+    <div class="df-body" id="whatsnew-body" role="group" aria-labelledby="whatsnew-title" tabindex="0"></div>
+    <div class="confirm-actions">
+      <a class="btn" data-variant="secondary" href="https://github.com/polandy/skipper-cd/releases" target="_blank" rel="noopener"><span class="btn-lbl">Release notes</span></a>
+      <button type="button" class="btn" data-variant="primary" id="whatsnew-done" data-testid="whatsnew-done"><span class="btn-lbl">Close</span></button>
     </div>
   </div>
 </dialog>
