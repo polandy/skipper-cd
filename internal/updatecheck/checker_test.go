@@ -1,12 +1,14 @@
 package updatecheck
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -894,6 +896,49 @@ func TestRunOnceIfChanged_SkipsWhileRunningImagesAreUnchanged(t *testing.T) {
 	}
 	if len(c.Snapshot().Stacks) != 0 {
 		t.Errorf("applied update still advertised: %+v", c.Snapshot().Stacks)
+	}
+}
+
+func TestRunOnce_BeforeTheStackSetIsKnownTouchesNothing(t *testing.T) {
+	running, reg := newerTagFixture()
+	statePath := filepath.Join(t.TempDir(), "update-check.yaml")
+	var alerts []Alert
+	changes := 0
+	cfg := testConfig(running, reg, &fakeInspector{})
+	cfg.StatePath = statePath
+	cfg.Notify = func(a Alert) { alerts = append(alerts, a) }
+	cfg.OnChange = func() { changes++ }
+	New(cfg).RunOnce(context.Background()) // the process before the restart
+	saved, err := os.ReadFile(statePath)
+	if err != nil || len(alerts) != 1 || changes != 1 {
+		t.Fatalf("setup: alerts = %+v, changes = %d, err = %v", alerts, changes, err)
+	}
+
+	pending := true
+	cfg.Pending = func() bool { return pending }
+	cfg.Include = func(string) (bool, error) { return !pending, nil }
+	c := New(cfg)
+	c.RunOnce(context.Background())
+	if c.RunOnceIfChanged(context.Background()) {
+		t.Error("RunOnceIfChanged reports a check while the stack set is unknown")
+	}
+
+	if after, err := os.ReadFile(statePath); err != nil || !bytes.Equal(after, saved) {
+		t.Errorf("state = %q, %v, want it untouched: %q", after, err, saved)
+	}
+	if c.Snapshot() != nil || changes != 1 {
+		t.Errorf("snapshot = %+v, changes = %d, want nothing published", c.Snapshot(), changes)
+	}
+
+	pending = false
+	if !c.RunOnceIfChanged(context.Background()) {
+		t.Fatal("the first check after the stack set is known did not run")
+	}
+	if got := c.Snapshot().Stacks["gitea"]["server"].Latest; got != "1.22.6" {
+		t.Errorf("latest = %q, want 1.22.6", got)
+	}
+	if len(alerts) != 1 {
+		t.Errorf("alerts = %+v, want nothing sent again", alerts)
 	}
 }
 

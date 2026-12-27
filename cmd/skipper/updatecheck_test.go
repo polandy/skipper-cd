@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
@@ -127,5 +128,35 @@ func TestUpdateCheckInclude(t *testing.T) {
 				t.Errorf("include = %t, %v, want %t, %v", got, err, tc.want, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestBuildUpdateCheck_WaitsForTheFirstDiscovery(t *testing.T) {
+	env := newUpdateCheckEnv(t)
+	statePath := filepath.Join(env.cfg.StateDir, "update-check.yaml")
+	const saved = "notified:\n    db/pg#major: tag:17\n"
+	writeFile(t, statePath, saved)
+	published := 0
+	checker, err := buildUpdateCheck(context.Background(), env.cfg, env.cfg.StateDir, time.Second,
+		env.views, env.ref, func() { published++ }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checker.RunOnce(context.Background())
+
+	if data, err := os.ReadFile(statePath); err != nil || string(data) != saved {
+		t.Errorf("state = %q, %v, want it untouched", data, err)
+	}
+	if checker.Snapshot() != nil || published != 0 {
+		t.Errorf("snapshot = %+v, published = %d, want nothing before the discovery", checker.Snapshot(), published)
+	}
+
+	env.push(t, brokenCompose) // known now, and a broken stack asks no registry
+	if !checker.RunOnceIfChanged(context.Background()) || published == 0 {
+		t.Errorf("published = %d, want a check after the discovery", published)
+	}
+	if data, err := os.ReadFile(statePath); err != nil || string(data) != saved {
+		t.Errorf("state after the check = %q, %v, want it untouched", data, err)
 	}
 }
