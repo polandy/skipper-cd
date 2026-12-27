@@ -74,7 +74,9 @@ the SDK adds for the output schema): the longest list, down to the changed
 files of one event, is halved until it fits (a diff first loses half its
 lines, and is dropped only at one line) and the answer says
 `"truncated": true`.
-Diff lines share one budget per event (`--max-diff-lines`, 300); lines over
+Diff lines share one budget per event (`--max-diff-lines`, 300), counted before
+masking; a diff's `shown` counts the lines of the masked text, which is shorter
+once a private key is masked. Lines over
 1000 runes and untrusted texts over 4000 runes are cut with a marker.
 
 **Audit line on stderr.** Each call writes one JSON line: time, client
