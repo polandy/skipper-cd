@@ -514,6 +514,30 @@ func TestDeploy_OneLargeDiffIsCutNotDropped(t *testing.T) {
 	}
 }
 
+// The mask of a private key swallows the lines after its BEGIN line, so a diff shows fewer lines than it took from the budget.
+func TestDeploy_AMaskedKeyInAnOversizedAnswerIsCountedAsShown(t *testing.T) {
+	f := newFakeSkipper()
+	f.add(events.DeployEvent{ID: 1, Timestamp: t0, Stack: "a", Status: events.StatusSuccess, Diffs: map[string]string{
+		"a.pem":  "+" + pemBegin + "\n" + strings.Repeat("+"+pemBody[0]+"\n", 200),
+		"b.conf": strings.Repeat("+"+strings.Repeat("y", 900)+"\n", 90),
+	}})
+	var out deployOut
+	res := connect(t, f, nil).ok(t, "skipper_deploy", map[string]any{"id": 1}, &out)
+
+	assertNoPEMBody(t, wire(t, res))
+	if !out.Truncated || len(out.Diffs) != 2 {
+		t.Fatalf("truncated=%v diffs=%+v, want both diffs, cut", out.Truncated, out.Diffs)
+	}
+	if out.Diffs[0].Lines != 201 || out.Diffs[1].Shown >= 90 {
+		t.Errorf("diffs = %+v, want all 201 lines of the key file counted and the long diff cut", out.Diffs)
+	}
+	for _, d := range out.Diffs {
+		if d.Diff == nil || d.Shown != strings.Count(d.Diff.Text, "\n")+1 {
+			t.Errorf("%s: shown = %d, want the line count of its text %+v", d.File, d.Shown, d.Diff)
+		}
+	}
+}
+
 func TestStack_ManyHooksTruncateInsteadOfFailing(t *testing.T) {
 	f := scenario()
 	st := f.states[events.StateStacks].(roster.State)
