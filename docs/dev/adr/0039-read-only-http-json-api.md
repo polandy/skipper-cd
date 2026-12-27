@@ -23,7 +23,7 @@ The REST body and the SSE state event for a topic are the same serialized value:
 
 ### Snapshot + stream, subscribe first
 
-`GET /api/v1/…` answers "what is true now"; the SSE stream carries "what changed". The stream subscribes **first** and then writes the baseline from the collector, so reading the state and listening are one ordered operation and a change racing a connect is delivered right after the baseline. The deploy history follows the same rule: the handler subscribes to the deploy broadcaster before reading the history snapshot and drops live events whose monotonic ID the replay (or a `Last-Event-ID` resume) already covered. The UI connects through the stream; `/api/v1/snapshot` is the read surface for external consumers.
+`GET /api/v1/…` answers "what is true now"; the SSE stream carries "what changed". The stream subscribes **first** and then writes the baseline from the collector, so reading the state and listening are one ordered operation and a change racing a connect is delivered right after the baseline. The deploy history follows the same rule: the handler subscribes to the deploy broadcaster before reading the history snapshot and drops live events whose monotonic ID the replay (or a `Last-Event-ID` resume) already covered. IDs stay monotonic across a restart: the counter starts at the highest saved ID or the clock in milliseconds, whichever is higher, because `skipped` and `held` events use up IDs without being saved and an open tab may resume after one of them. The UI connects through the stream; `/api/v1/snapshot` is the read surface for external consumers.
 
 ### The audit log is part of /v1
 
