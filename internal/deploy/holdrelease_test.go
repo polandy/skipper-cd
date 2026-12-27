@@ -297,6 +297,32 @@ func TestDeployAllStacks_ConvergeRebuildsBuiltImages(t *testing.T) {
 	}
 }
 
+// A held remote build carries the same tag too, and no Dockerfile in the clone shows it.
+func TestDeployAllStacks_ConvergeRebuildsARemoteBuild(t *testing.T) {
+	env := newHeldEnv(t)
+	remote := func(ref string) string {
+		return "services:\n  app:\n    build: https://git.example.com/app.git#" + ref + "\n"
+	}
+	writeFile(t, env.composePath, remote("v1"))
+	env.run("signal")
+	writeFile(t, env.composePath, remote("v2"))
+	env.failStart = true
+	env.run("signal")
+	if _, ok := env.state().Held["signal"]; !ok {
+		t.Fatal("setup: the failed build change must be held")
+	}
+	env.failStart = false
+	writeFile(t, env.composePath, remote("v1"))
+	from := len(env.runner.calls)
+
+	env.run("signal")
+
+	want := append(slices.Clone(convergeUp), "--build")
+	if ups := upsSince(env, from); !slices.EqualFunc(ups, [][]string{want}, slices.Equal) {
+		t.Errorf("up calls = %v, want %v", ups, want)
+	}
+}
+
 // shutdownThenRevert deploys signal:2, cuts the up of signal:3 short by a shutdown and writes signal:2 back.
 func shutdownThenRevert(t *testing.T, env *heldEnv) {
 	t.Helper()

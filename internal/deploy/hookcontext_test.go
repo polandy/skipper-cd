@@ -189,13 +189,13 @@ func TestDeployStack_HookUpdateLevelNeverEmptyWhenAnImageCanMove(t *testing.T) {
 		{name: "label only", compose: [2]string{app, labelled}, kinds: "compose"},
 		{name: "previous compose file unreadable", compose: [2]string{app, labelled}, unread: true, kinds: "compose", level: "unclassifiable"},
 		{name: "extended service switched", compose: [2]string{extended, strings.Replace(extended, "pg16", "pg17", 1)}, kinds: "compose", level: "unclassifiable"},
-		{name: "extends dropped", compose: [2]string{extended, app}, kinds: "compose", level: "unclassifiable"},
-		{name: "include dropped", compose: [2]string{"include: [db.yml]\n" + app, app}, kinds: "compose", level: "unclassifiable"},
-		{name: "built service dropped", compose: [2]string{app + "  job:\n    build: .\n", app}, kinds: "compose", level: "unclassifiable"},
+		{name: "extends dropped", compose: [2]string{extended, app}, kinds: "compose,watch", level: "unclassifiable"},
+		{name: "include dropped", compose: [2]string{"include: [db.yml]\n" + app, app}, kinds: "compose,watch", level: "unclassifiable"},
+		{name: "built service dropped", compose: [2]string{app + "  job:\n    build: .\n", app}, kinds: "compose,watch", level: "unclassifiable"},
 		{name: "watched .env with an interpolated image", compose: [2]string{tagged, tagged}, watched: [2]string{"TAG=16\n", "TAG=17\n"}, kinds: "watch", level: "unclassifiable"},
 		{name: "vars file with an interpolated image", compose: [2]string{tagged, tagged}, vars: [2]string{"TAG=16\n", "TAG=17\n"}, kinds: "vars", level: "unclassifiable"},
 		{name: "vars file with a literal image", compose: [2]string{app, app}, vars: [2]string{"A=1\n", "A=2\n"}, kinds: "vars"},
-		{name: "env file removed with an interpolated image", compose: [2]string{tagged, tagged + "    labels: [a=b]\n"}, dropEnv: true, kinds: "compose", level: "unclassifiable"},
+		{name: "env file removed with an interpolated image", compose: [2]string{tagged, tagged + "    labels: [a=b]\n"}, dropEnv: true, kinds: "compose,watch", level: "unclassifiable"},
 		{name: "floating sidecar is pulled along", compose: [2]string{sidecar("nginx:1.25.1", "mariadb:latest"), sidecar("nginx:1.25.2", "mariadb:latest")}, kinds: "compose", level: "unclassifiable"},
 		{name: "digest-pinned sidecar cannot move", compose: [2]string{sidecar("nginx:1.25.1", "mariadb:latest@sha256:abc"), sidecar("nginx:1.25.2", "mariadb:latest@sha256:abc")}, kinds: "compose", level: "patch"},
 		{name: "floating tag without a pull", compose: [2]string{sidecar("nginx:1.25", "mariadb:latest"), sidecar("nginx:1.25", "mariadb:latest") + "    labels: [a=b]\n"}, kinds: "compose"},
@@ -331,6 +331,52 @@ func TestDeployStack_HookUpdateLevelAfterADeployThatMayStillRun(t *testing.T) {
 			got := lastHookEnv(env.runner.calls[i].env)
 			if got[hookEnvImageChanges] != "" || got[hookEnvUpdateLevel] != tc.level {
 				t.Errorf("images, level = %q, %q; want \"\", %q", got[hookEnvImageChanges], got[hookEnvUpdateLevel], tc.level)
+			}
+		})
+	}
+}
+
+// The unchanged override contributes images too, so what moves them must not read as "no image change".
+func TestDeployStack_HookUpdateLevelCountsWhatTheOverrideContributes(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		override string
+		edit     [2]string // file and its new content
+		kinds    string
+		level    string
+	}{
+		{"included file", "include: [db.yml]\n", [2]string{"db.yml", dbWithImage("postgres:17")}, "watch", "unclassifiable"},
+		{"extended file", "services:\n  db:\n    extends:\n      file: db.yml\n      service: db\n", [2]string{"db.yml", dbWithImage("postgres:17")}, "watch", "unclassifiable"},
+		{"Dockerfile of its own build", "services:\n  job:\n    build: job\n", [2]string{"job/Dockerfile", "FROM alpine:3.21\n"}, "build", "unclassifiable"},
+		{"interpolated image", dbWithImage("postgres:${TAG}"), [2]string{"stack.env", "TAG=17\n"}, "env", "unclassifiable"},
+		{"unparseable", "services: [\n", [2]string{"stack.env", "TAG=17\n"}, "env", "unclassifiable"},
+		{"floating tag pulled along", composeWithImage("nginx:latest"), [2]string{"docker-compose.yml", composeWithImage("nginx:1.25.2")}, "compose", "unclassifiable"},
+		{"no image, env file changes", harmlessOverride, [2]string{"stack.env", "TAG=17\n"}, "env", ""},
+		{"no image, patch bump beside it", harmlessOverride, [2]string{"docker-compose.yml", composeWithImage("nginx:1.25.2")}, "compose", "patch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := composeWithImage("nginx:1.25.1")
+			env := newInputEnv(t, base)
+			env.d.commitReader = &fakeCommitReader{files: map[string][]byte{"base:" + filepath.Join(env.dir, "docker-compose.yml"): []byte(base)}}
+			env.stack.Hooks = config.Hooks{PreDeploy: []string{"before"}}
+			env.stack.EnvFiles = []string{filepath.Join(env.dir, "stack.env")}
+			env.write("stack.env", "TAG=16\n")
+			env.write("db.yml", dbWithImage("postgres:16"))
+			env.write("job/Dockerfile", "FROM alpine:3.20\n")
+			env.write("docker-compose.override.yml", tc.override)
+			env.run()
+			env.state.LastDeployedCommit = "base"
+
+			env.write(tc.edit[0], tc.edit[1])
+			env.runner.calls = nil
+			env.run()
+			i := indexOfShellCommand(env.runner.calls, "before")
+			if i < 0 {
+				t.Fatal("hook did not run")
+			}
+			got := lastHookEnv(env.runner.calls[i].env)
+			if got[hookEnvChangeKinds] != tc.kinds || got[hookEnvUpdateLevel] != tc.level {
+				t.Errorf("kinds, level = %q, %q; want %q, %q", got[hookEnvChangeKinds], got[hookEnvUpdateLevel], tc.kinds, tc.level)
 			}
 		})
 	}

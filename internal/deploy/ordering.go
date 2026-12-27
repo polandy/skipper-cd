@@ -108,13 +108,16 @@ func (g *depGate) decide(deps []string) gateDecision {
 func (d *Deployer) deployStackGated(ctx context.Context, stack config.Stack, baseDir, varsFile string, baseEnv []string, state *persistedState, gate gateDecision) depOutcome {
 	if gate.outcome != depReady {
 		// An unchanged stack is at its desired state, so it does not block its dependents.
-		if changed, att, fingerprint := d.inspectChanges(ctx, stack, baseDir, varsFile, state); len(changed) > 0 {
+		if changed, att, hashes := d.inspectChanges(ctx, stack, baseDir, varsFile, state); len(changed) > 0 {
 			var current serviceImageByName
 			if att.compose != nil {
 				current = att.compose.images()
 			}
+			if err := d.upgradeHold(ctx, stack, baseDir, varsFile, hashes, state); err != nil {
+				slog.Warn("could not compare a held change with its inputs", "stack", stack.Name, "err", err)
+			}
 			images := pendingImageChanges(current, state.imagesFor(stack.Name))
-			return d.deferForDependency(ctx, stack, changed, att, state, gate, fingerprint, images)
+			return d.deferForDependency(ctx, stack, changed, att, state, gate, hashes.fingerprint(), images)
 		}
 	}
 	err := d.deployStackIfChanged(ctx, stack, baseDir, varsFile, baseEnv, state)
@@ -171,8 +174,8 @@ func (d *Deployer) pendingChanges(ctx context.Context, stack config.Stack, baseD
 	return changed, att, len(changed) > 0
 }
 
-// inspectChanges is pendingChanges with the input fingerprint.
-func (d *Deployer) inspectChanges(ctx context.Context, stack config.Stack, baseDir, varsFile string, state *persistedState) ([]string, attribution, string) {
+// inspectChanges is pendingChanges with the input hashes.
+func (d *Deployer) inspectChanges(ctx context.Context, stack config.Stack, baseDir, varsFile string, state *persistedState) ([]string, attribution, stackFileHashes) {
 	repoDir := filepath.Join(baseDir, stack.Name)
 	composePath := filepath.Join(repoDir, compose.FileName)
 
@@ -188,12 +191,14 @@ func (d *Deployer) inspectChanges(ctx context.Context, stack config.Stack, baseD
 		stacksBaseDir: baseDir,
 	}
 
-	currentHashes, _, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
+	currentHashes, effective, err := d.hashStackInputs(ctx, stack, baseDir, repoDir, varsFile, cf)
 	if err != nil {
-		return nil, att, ""
+		return nil, att, nil
 	}
+	att.compose = effective
 	changed := changedFiles(currentHashes, state.hashesFor(stack.Name))
-	return changed, att, currentHashes.fingerprint()
+	att.dropped = droppedInputs(currentHashes, state.hashesFor(stack.Name))
+	return changed, att, currentHashes
 }
 
 // The blocked event's error is blockedPrefix, the dependency, blockedSuffix.

@@ -50,6 +50,20 @@ NixOS rebuild state (when [configured](nixos.md#nixos-rebuild)) is tracked under
 
 A transient top-level key `nixos_rebuild_in_flight` may appear while a rebuild is running: it lists the changed nix files (or only `@system-drv` when the system changed without a nix-file change) and is written just before a rebuild whose `switch-to-configuration` may restart skipper-cd. If the switch restarts skipper mid-rebuild, the marker survives and the next startup reconciles it into a `_nixos` success (the rebuild finished in its transient unit). It is cleared as soon as the rebuild's outcome is recorded, so it is normally absent.
 
+## Tracked inputs
+
+These files are hashed per stack. A changed, added or deleted one redeploys the stack:
+
+- the stack's `docker-compose.yml`, and the files it names with `include:` or `extends: {file: …}`,
+- without a [`project_directory`](configuration.md#stack-fields), the override file Docker Compose loads by itself (the first that exists of `compose.override.yml`, `compose.override.yaml`, `docker-compose.override.yml`, `docker-compose.override.yaml`), and the files it names the same way,
+- the `env_files`, the global `vars_file` and everything under `watch_dirs`,
+- the Dockerfile of each `build:` service, in the repo or in an absolute context, and the one `docker-compose.yml` names when the override names another. A path with a variable is not resolved, so a Dockerfile named only that way is not tracked. A remote context or a `dockerfile_inline:` has no file to hash: its change shows in the compose file,
+- with [stack discovery](configuration.md#stack-discovery), the stack's deploy settings from `skipper.yml`.
+
+When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once. A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
+
+A **downgrade** does not keep holds: a skipper from before this larger input set does not recognize their fingerprints and deploys each held change once. Revert the held changes in Git before you downgrade.
+
 ## Pending changes
 
 `pending.yaml` in the same directory (written atomically, readable by skipper's user only) holds one record per stack whose change is in Git and not applied: why it waits (`paused`, `blocked`, `waiting`, `held` or `retrying`), its newest commit, the deployed commit it compares with, since when, the image changes, the changed files, the commits and the diff, with secrets masked. It is rewritten at the end of a run that changed it. A missing or corrupt file is harmless: skipper logs a warning and the next runs record the waiting changes again.
