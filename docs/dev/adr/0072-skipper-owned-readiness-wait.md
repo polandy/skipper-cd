@@ -23,7 +23,8 @@ in `rolled_back_unhealthy` with neither version running.
 
 **skipper polls the containers itself.** After a plain `up -d`, `awaitReady`
 reads `docker compose ps --all` every `RolloutPollInterval` against the
-injectable clock, until one of:
+injectable clock, leaving out `docker compose run` one-off containers (they are
+no replica of a service), until one of:
 
 - **ready**: every container is `running` and, if it has a healthcheck,
   `healthy`. A container that exited 0 is a finished one-shot and counts as

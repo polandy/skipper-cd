@@ -316,7 +316,7 @@ services:
       retries: 5
 ```
 
-As soon as any service in the stack's compose file declares a `healthcheck:`, skipper-cd applies this gate **automatically** — no `deploy_health_check` section needed in this config at all. After `docker compose up`, skipper-cd polls the containers until every service is `running` (services without a healthcheck) or `healthy` (services with one). A container that exits with code 0 counts as a finished one-shot, not a failure. A service with a healthcheck that keeps restarting is never counted as ready, even while Docker briefly lists it as `running`.
+As soon as any service in the stack's compose file declares a `healthcheck:`, skipper-cd applies this gate **automatically** — no `deploy_health_check` section needed in this config at all. After `docker compose up`, skipper-cd polls the containers until every service is `running` (services without a healthcheck) or `healthy` (services with one). A container that exits with code 0 counts as a finished one-shot, not a failure. A `docker compose run` container does not count, whatever its state. A service with a healthcheck that keeps restarting is never counted as ready, even while Docker briefly lists it as `running`.
 
 The wait ends in one of three ways:
 
