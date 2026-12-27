@@ -26,6 +26,7 @@ The web UI has toggles for the global switch and each stack, under **More** → 
 
 - **Pausing one stack** takes effect at once; a message with **Undo** shows for a few seconds. **Undo** switches the stack on again without asking, so a change that arrived meanwhile deploys.
 - **Resuming one stack** asks first when a change waits for it, because **Resume and deploy** deploys it at once. Otherwise it takes effect at once.
+- **A press on a stack's switch** always acts on the stack it began on: while it is held, the list stands still, and updates that arrive meanwhile show once it ends. A press that ends outside the switch does nothing.
 - **Pausing all** asks first: the dialog says what still happens, and nothing changes until **Pause all**. Stacks switched on by themselves keep deploying, and [self-heal](configuration.md#self-heal) still restores the recorded version of an opted-in stack.
 - **Banner** — while global autosync is off, from the UI or from the config, every view shows a banner with **Resume…**.
 - **Resuming all** (switch or banner) asks first when waiting changes would deploy: the dialog names the stacks, and **Resume and deploy** starts them. Otherwise it takes effect at once.
