@@ -38,7 +38,8 @@ a deploy cut short by a shutdown stores no hold, but its version may run.
   `--force-recreate` (ADR-0078).
 - The rolled services a deploy builds by name (ADR-0040) are recorded in the
   state (`named_builds`) until a success. The converge adds `--build` for them
-  and names them beside the rolled ones, whatever `rollout` says by then. If the
+  and names them, whatever `rollout` says by then: a stack with `rollout` names
+  every service anyway (ADR-0040), one without it only these. If the
   recorded version may have one that skipper cannot name (`include:`, an
   override), the converge fails and the hold stays.
 - No hooks, no pull, no health gate, no rollback: the recorded version already
