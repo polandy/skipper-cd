@@ -1909,3 +1909,72 @@ func TestDeployStack_NetworkChangeNeedsTheRolledServiceHealthy(t *testing.T) {
 		}
 	}
 }
+
+const (
+	webAndProfiledJob = "services:\n  web:\n    image: web:1\n    healthcheck:\n      test: [\"CMD\", \"true\"]\n  job:\n    image: job:1\n    profiles: [batch]\n"
+)
+
+// A rollout ups job by name, so every later up of the stack must name it too: compose leaves it out of an unnamed one.
+func TestDeployStack_RollbackRestoresANonRolledServiceBehindAnInactiveProfile(t *testing.T) {
+	for shape, inPlace := range map[string]bool{"rolling": false, "in place": true} {
+		t.Run(shape, func(t *testing.T) {
+			env := newImageEnv(t, webAndProfiledJob, toVersion2(webAndProfiledJob), inPlace, map[string][]containerLine{"web:2": {cl("", "", "healthy")}, "web:1": {cl("", "", "healthy")}})
+			env.docker.containers["job"] = []imageContainer{{cl("job-new", "job", "healthy"), "job:2"}}
+			env.run.stack.Hooks.PostDeploy = []string{"false"}
+			env.runner.(*recordingRunner).failFn = func(_ string, args []string) error {
+				if args[0] == "-c" {
+					return errors.New("hook failed")
+				}
+				return env.docker.apply(args)
+			}
+
+			env.assertHeldAs(t, env.deploy(), events.StatusRolledBack)
+
+			if got := env.docker.ids("job"); got != "job:1#1" {
+				t.Errorf("job runs %q, want the restored version", got)
+			}
+		})
+	}
+}
+
+func TestDeployStack_RevertReplacesANonRolledServiceBehindAnInactiveProfile(t *testing.T) {
+	for shape, inPlace := range map[string]bool{"rolling": false, "in place": true} {
+		t.Run(shape, func(t *testing.T) {
+			env := newImageEnv(t, webAndProfiledJob, webAndProfiledJob, inPlace, map[string][]containerLine{"web:1": {cl("", "", "healthy")}})
+			env.run.stack.Rollback = rollbackPolicy(config.RollbackNever)
+			if err := env.deploy(); err != nil {
+				t.Fatalf("first deploy: %v", err)
+			}
+			env.docker.containers["job"] = []imageContainer{{cl("job-new", "job", "healthy"), "job:2"}}
+			env.state.PossiblyRunning = map[string][]string{"app": {"new-sha"}}
+
+			if err := env.deploy(); err != nil {
+				t.Fatalf("revert: %v", err)
+			}
+
+			if got := env.docker.ids("job"); got != "job:1#1" {
+				t.Errorf("job runs %q, want the recorded version", got)
+			}
+		})
+	}
+}
+
+func TestHealStack_UpsAServiceBehindAnInactiveProfile(t *testing.T) {
+	env := newImageEnv(t, webAndProfiledJob, webAndProfiledJob, false, map[string][]containerLine{"web:1": {cl("", "", "healthy")}})
+	if err := env.deploy(); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if err := saveDeployState(env.stateDir, env.state); err != nil {
+		t.Fatal(err)
+	}
+	delete(env.docker.containers, "job")
+	cfg := &config.Config{StacksBaseDir: filepath.Dir(filepath.Dir(env.run.composePath)), Stacks: []config.Stack{env.run.stack}}
+
+	if ran, err := env.HealStack(context.Background(), cfg, "app", nil); !ran || err != nil {
+		t.Fatalf("HealStack = ran=%v err=%v, want ran with no error", ran, err)
+	}
+
+	if got := env.docker.ids("job"); got != "job:1#1" {
+		t.Errorf("job runs %q, want the recorded version", got)
+	}
+}
