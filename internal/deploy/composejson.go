@@ -11,7 +11,7 @@ import (
 // composeJSONLineCap bounds one line of a `--format json` read; compose emits one object per line.
 const composeJSONLineCap = 1024 * 1024
 
-// containerLine is the subset of `docker compose ps --format json` that rollout and the running-image read use.
+// containerLine is the subset of `docker compose ps --format json` that skipper's container reads use.
 type containerLine struct {
 	ID      string `json:"ID"`
 	Name    string `json:"Name"`
