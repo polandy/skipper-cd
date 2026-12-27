@@ -462,3 +462,44 @@ func TestAwaitReady_RunningWithoutHealthIsReadyOnlyWithoutAHealthcheck(t *testin
 		})
 	}
 }
+
+func TestAwaitReady_IgnoresOneOffContainers(t *testing.T) {
+	tests := map[string]struct {
+		state, health string
+		exitCode      int
+	}{
+		"unhealthy":               {state: "running", health: "unhealthy"},
+		"exited non-zero":         {state: "exited", exitCode: 1},
+		"still starting":          {state: "running", health: "starting"},
+		"running without healthy": {state: "running"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := newReadinessEnv(t)
+			job := appContainer(tt.state, tt.health, tt.exitCode)
+			job.ID, job.Name = "job", "mystack-app-run-1"
+			job.Labels = []byte(`"com.docker.compose.oneoff=True"`)
+			env.runner.outputFn = func(_ int, args []string) ([]byte, error) {
+				if isHealthcheckInspect(args) {
+					return []byte(`{"Test":["CMD","true"]}` + "\n"), nil
+				}
+				if !isReadinessRead(args) {
+					return nil, nil
+				}
+				env.clock = env.clock.Add(tickPerRead)
+				return psArray(appContainer("running", "healthy", 0), job), nil
+			}
+
+			if err := env.deploy(t, config.Stack{Name: "mystack"}); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if got := len(readinessReads(env.runner.outputCalls)); got != 1 {
+				t.Errorf("readiness reads = %d, want 1", got)
+			}
+			if got := len(upCalls(env.runner.calls)); got != 1 {
+				t.Errorf("up calls = %d, want only the deploy up", got)
+			}
+		})
+	}
+}
