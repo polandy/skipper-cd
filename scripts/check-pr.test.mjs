@@ -4,7 +4,7 @@ import { checkPR } from './check-pr.mjs';
 
 const plain = 'Fixes the thing so it stops failing in the deploy path, with a test.';
 const body = `${plain}\n\nRoot cause: the hold was saved before the lock.`;
-const ok = { title: 'fix(deploy): stop dropping the hold', body, files: ['internal/safego/safego.go'], author: 'andy' };
+const ok = { title: 'fix(deploy): stop dropping the hold', body, files: ['internal/safego/safego.go', 'internal/whatsnew/whatsnew.md'], author: 'andy' };
 const run = (over) => checkPR({ ...ok, ...over });
 
 test('a conventional title with a body and no UI change passes', () => {
@@ -202,4 +202,30 @@ test('docs duty: every mapped code prefix and document exists', async () => {
 test('docs duty: an unrelated doc does not satisfy the deploy rule', () => {
   assert.equal(run({ files: ['internal/deploy/held.go', 'docs/dev/ui-preview.md'] }).length, 1);
   assert.deepEqual(run({ files: ['internal/deploy/held.go', 'docs/user/state.md'] }), []);
+});
+
+test("whats-new: a feat PR changes the release text or says why not", () => {
+  const files = ['internal/safego/safego.go'];
+  for (const title of ['feat: x', 'feat(ui): x', 'feat!: x']) {
+    const p = run({ title, files, body: `${plain}\nBREAKING CHANGE: gone` });
+    assert.equal(p.length, 1, title);
+    assert.match(p[0], /^whats-new: /);
+    assert.match(p[0], /\/whatsnew/);
+  }
+  assert.deepEqual(run({ title: 'feat: x', files: ['internal/whatsnew/whatsnew.md'], body: plain }), []);
+  assert.deepEqual(run({ title: 'feat: x', files, body: `${plain}\nWhats-New: none (internals only)` }), []);
+});
+
+test('whats-new: an empty reason, a commented or a quoted line do not count', () => {
+  const files = ['internal/safego/safego.go'];
+  for (const line of ['Whats-New: none', 'Whats-New: none ()', 'Whats-New: none ( )', '<!-- Whats-New: none (x) -->', '```\nWhats-New: none (x)\n```', 'Say Whats-New: none (x)']) {
+    assert.match(run({ title: 'feat: x', files, body: `${plain}\n${line}` }).join(), /^whats-new: /, line);
+  }
+});
+
+test('whats-new: other types and bots need no line', () => {
+  const files = ['internal/safego/safego.go'];
+  assert.deepEqual(run({ files }), []);
+  assert.deepEqual(run({ title: 'docs: x', files }), []);
+  assert.deepEqual(run({ title: 'feat: x', files, author: 'app/dependabot' }), []);
 });

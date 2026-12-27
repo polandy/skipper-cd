@@ -47,6 +47,8 @@ These files deliberately live outside `docs/user/` so they are **not** published
   one digest per run for successes, alarms still individual.
 - [`nixos-drv-change-detection-spec.md`](nixos-drv-change-detection-spec.md) —
   implemented: rebuild a NixOS host only when its system derivation changed.
+- [`whatsnew-spec.md`](whatsnew-spec.md) — the release text people see once
+  after an update: format, check rules, what the app does.
 
 `../../tools/design-cards/` generates the preview cards for the companion
 "skipper-cd Design System" project on claude.ai — see its own README.

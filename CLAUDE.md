@@ -58,6 +58,7 @@ One line per package; mechanisms, file maps and seams are in `docs/dev/architect
 - `internal/orphans`: running compose projects outside the stack set (ADR-0036)
 - `internal/applink`: Traefik hostnames per stack
 - `internal/icons`: stack icon resolution and cache
+- `internal/whatsnew`: the release text shown after an update; a change a person sees adds a point, see the `whatsnew` skill (`.claude/skills/whatsnew/SKILL.md`)
 - `internal/logbuf`: in-memory log ring; must never call slog itself
 - `internal/logmsgtest`: test-only: lists the messages the Go code logs, for tests of tables keyed on message text
 - `internal/redact`: masks secrets out of published text (ADR-0070)
