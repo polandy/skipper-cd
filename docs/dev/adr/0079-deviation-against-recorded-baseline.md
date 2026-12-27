@@ -15,6 +15,7 @@ A stack differs when its containers are not the ones skipper last applied. The
 comparison is against a baseline recorded after each successful apply
 (`baselines` in `state.yaml`), read in the existing health poll. The result is
 used for display and notification only; it never triggers or blocks a deploy.
+Neither side counts `docker compose run` one-off containers.
 
 - `internal/deviation` compares (`Compare`), debounces (`Tracker`) and persists
   (`Load`, `Save`). It imports neither `deploy` nor `health` and runs no command;

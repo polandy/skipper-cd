@@ -63,7 +63,7 @@ func (d *Deployer) inspectServices(ctx context.Context, run stackRun) (map[strin
 	if err != nil {
 		return nil, err
 	}
-	lines = slices.DeleteFunc(lines, func(l containerLine) bool { return l.Service == "" })
+	lines = slices.DeleteFunc(lines, func(l containerLine) bool { return l.Service == "" || l.isOneOff() })
 	ids := make([]string, len(lines))
 	for i, l := range lines {
 		ids[i] = l.ID
