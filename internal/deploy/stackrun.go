@@ -218,12 +218,15 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.
 			buildArgs = append(buildArgs, "--pull")
 		}
+		named := run.namedBuildServices()
+		// Before any build: the unnamed one moves tags too, also when it fails.
+		if err := d.rememberNamedBuild(ctx, run, state, named); err != nil {
+			return err
+		}
 		if err := d.runDockerCompose(ctx, run, buildArgs...); err != nil {
 			return fmt.Errorf("docker compose build: %w", err)
 		}
-		if named := run.namedBuildServices(); len(named) > 0 {
-			// Recorded first: a failed build may have replaced some of the images.
-			d.rememberNamedBuild(ctx, run, state, named)
+		if len(named) > 0 {
 			if err := d.runDockerCompose(ctx, run, slices.Concat(buildArgs, []string{"--"}, named)...); err != nil {
 				return fmt.Errorf("docker compose build: %w", err)
 			}

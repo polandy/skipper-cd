@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -10,15 +11,22 @@ import (
 )
 
 // rememberNamedBuild records what a revert has to undo, for the services that have a container: others must not be started (ADR-0068).
-func (d *Deployer) rememberNamedBuild(ctx context.Context, run stackRun, state *persistedState, named []string) {
+func (d *Deployer) rememberNamedBuild(ctx context.Context, run stackRun, state *persistedState, named []string) error {
+	if len(named) == 0 {
+		return nil
+	}
 	containers := d.snapshotContainers(ctx, run)
 	ran := slices.DeleteFunc(slices.Clone(named), func(service string) bool { return containers[service] == nil })
 	if len(ran) == 0 {
-		return
+		return nil
+	}
+	images, err := d.composeImages(ctx, run)
+	if err != nil {
+		return err
 	}
 	state.recordNamedBuild(run.stack.Name, ran)
 	for _, service := range ran {
-		ref := run.effective.Services[service].Image
+		ref := images[service]
 		if ref == "" {
 			continue // a recorded version without build: names an image, so this tag is not one of its own
 		}
@@ -29,6 +37,7 @@ func (d *Deployer) rememberNamedBuild(ctx context.Context, run stackRun, state *
 		}
 		state.recordReplacedImage(run.stack.Name, ref, id)
 	}
+	return nil
 }
 
 // imageID returns the ID of the local image a reference names.
@@ -64,24 +73,27 @@ func (d *Deployer) upBuiltElsewhere(ctx context.Context, run stackRun, built []s
 	if len(unread) == 0 {
 		return nil
 	}
-	declared, err := d.composeServices(ctx, run)
+	declared, err := d.composeImages(ctx, run)
 	if err != nil {
 		return err
 	}
 	// What compose does not declare either is an orphan, which the up removed.
-	names := slices.DeleteFunc(unread, func(service string) bool { return !slices.Contains(declared, service) })
+	names := slices.DeleteFunc(unread, func(service string) bool {
+		_, known := declared[service]
+		return !known
+	})
 	if len(names) == 0 {
 		return nil
 	}
 	return d.runDockerCompose(ctx, run, slices.Concat([]string{"up", "-d", "--no-deps", "--build", "--"}, names)...)
 }
 
-// composeServices returns every service compose reads from the stack's files, whatever its profiles.
-func (d *Deployer) composeServices(ctx context.Context, run stackRun) ([]string, error) {
+// composeImages returns every service compose reads from the stack's files, whatever its profiles, with its resolved image reference.
+func (d *Deployer) composeImages(ctx context.Context, run stackRun) (map[string]string, error) {
 	if d.outputter == nil {
 		return nil, fmt.Errorf("list the services: no command outputter configured")
 	}
-	dir, env, argv, err := d.composeCommand(run, "--profile", "*", "config", "--services")
+	dir, env, argv, err := d.composeCommand(run, "--profile", "*", "config", "--format", "json")
 	if err != nil {
 		return nil, err
 	}
@@ -89,5 +101,17 @@ func (d *Deployer) composeServices(ctx context.Context, run stackRun) ([]string,
 	if err != nil {
 		return nil, fmt.Errorf("list the services: %w", err)
 	}
-	return strings.Fields(string(out)), nil
+	var config struct {
+		Services map[string]struct {
+			Image string `json:"image"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(out, &config); err != nil {
+		return nil, fmt.Errorf("list the services: %w", err)
+	}
+	images := map[string]string{}
+	for name, service := range config.Services {
+		images[name] = service.Image
+	}
+	return images, nil
 }
