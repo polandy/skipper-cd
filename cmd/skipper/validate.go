@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/polandy/skipper-cd/internal/config"
+	"github.com/polandy/skipper-cd/internal/deploy"
 	"github.com/polandy/skipper-cd/internal/git"
 )
 
@@ -88,6 +90,12 @@ func checkConfigFile(path string, r *report) int {
 	r.linef("%s", discovered)
 	for _, s := range repoStacks.Stacks {
 		r.linef("    - %s", s.Name)
+	}
+
+	for _, s := range repoStacks.Stacks {
+		if err := deploy.ComposeRefusal(s, filepath.Join(cfg.StacksBaseDir, s.Name)); err != nil {
+			stackErrs = append(stackErrs, config.StackError{Stack: s.Name, Err: err})
+		}
 	}
 
 	if len(stackErrs) > 0 {

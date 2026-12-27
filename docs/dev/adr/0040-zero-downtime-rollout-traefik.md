@@ -141,6 +141,13 @@ Key decisions:
   every service, the two `up`s above do. Naming only the profiled services that
   have a container was rejected: a service the rollout would start must also come
   back when its container is gone.
+- **The build names them too.** `compose build` without names also leaves a
+  service behind an inactive profile out, so it would start on the old image. A
+  deploy of a rollout stack runs one named `build`; where skipper cannot name
+  every service, a plain `build` and then a named one, and both `up`s of a revert
+  carry `--build`. Refusing such a stack was rejected: it deploys today. So was
+  `--profile '*'`, which would also build services of included files that no `up`
+  starts.
 - **Services deleted from Git are removed by every `up` of the rollout**
   (`--remove-orphans`), since a stack may have no service left outside it.
 - **A stopped container never becomes the canary.** Compose starts a stopped

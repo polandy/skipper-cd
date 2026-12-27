@@ -237,3 +237,23 @@ webhook_secret: test-secret
 		t.Errorf("output should surface the config warning, got:\n%s", out.String())
 	}
 }
+
+func TestValidateConfigFile_SeveralComposeDocumentsAreInvalid(t *testing.T) {
+	dir := t.TempDir()
+	repoDir := filepath.Join(dir, "repo")
+	writeStack(t, repoDir, "gitea", validCompose+"---\nservices: {}\n")
+
+	path := writeConfig(t, dir, `
+repo_url: ssh://git@example.com/user/deploy.git
+repo_dir: `+repoDir+`
+stacks_base_dir: modules
+webhook_secret: test-secret
+`)
+
+	var out strings.Builder
+	code := validateConfigFile(path, &out)
+
+	if code != validateInvalid || !strings.Contains(out.String(), "more than one YAML document") {
+		t.Errorf("code = %d, output:\n%s", code, out.String())
+	}
+}

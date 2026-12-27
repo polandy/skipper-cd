@@ -198,6 +198,11 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persistedState) error {
 	run, compose := prep.run, prep.compose
 
+	// Only a new version is refused; the one that runs is skipped, healed and restored as usual.
+	if err := ComposeRefusal(run.stack, filepath.Dir(run.composePath)); err != nil {
+		return err
+	}
+
 	// Pinned for the whole apply: a `pull_policy: build` service builds again inside up (ADR-0057).
 	run, cleanup, err := run.withClonedBuildContexts(compose)
 	if err != nil {
@@ -223,7 +228,7 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 			// --pull refreshes the base image; on a bootstrap run that is an unasked-for jump.
 			buildArgs = append(buildArgs, "--pull")
 		}
-		if err := d.runDockerCompose(ctx, run, buildArgs...); err != nil {
+		if err := d.runNamingServices(ctx, run, buildArgs, buildArgs); err != nil {
 			return fmt.Errorf("docker compose build: %w", err)
 		}
 	}
