@@ -98,9 +98,11 @@ nixos-phase and discovery aborts included — rather than `PostRunHook`. (A
 self-restart reconcile emits a `_nixos` success before a later rebuild may
 abort the run, so the case is real, not hypothetical.)
 
-On shutdown, the existing best-effort drain flushes a partial digest for the
-in-flight run within the same deadline — a run's successes are never silently
-dropped because a stop arrived mid-run.
+On shutdown, the notifier runs on until the in-flight run has ended or was
+cancelled, so that run flushes its digest like any other and its failures go out
+at once. Only then does the notifier stop; its best-effort drain sends what is
+still buffered, so a run's successes are never silently dropped because a stop
+arrived mid-run.
 
 ## Degenerate runs
 
