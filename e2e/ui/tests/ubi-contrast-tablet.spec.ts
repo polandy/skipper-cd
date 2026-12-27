@@ -328,7 +328,7 @@ function noticeReport(page: Page) {
         );
       })
       .map((n) => n.dataset.testid);
-    const live = [...document.querySelectorAll<HTMLElement>('[role="status"], [aria-live]:not([aria-live="off"])')].map((n) => n.dataset.testid);
+    const live = [...document.querySelectorAll<HTMLElement>('[role="status"], [aria-live]:not(#whatsnew-notice[aria-live="off"])')].map((n) => n.dataset.testid);
     return { checked: visible.map((n) => n.dataset.testid ?? ''), bad, live: [...new Set(live)].sort() };
   });
 }

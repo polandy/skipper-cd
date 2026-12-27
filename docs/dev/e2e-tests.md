@@ -3333,6 +3333,13 @@ snapshot).
   focus itself across the re-render a health change triggers; it does not move
   to the selected tab.
 - **UBG6 — Page focus, Deploys.** The same for the deploy detail's page.
+- **UBG7 — Late diff.** The diff request is held while a log opens in the deploy
+  detail. Its answer redraws the detail: the log is still inside, with the focus on
+  its wrap button, and Escape closes only the log.
+- **UBG8 — Focus in the log.** The wrap button of the log in the Logs tab keeps the
+  focus across the re-render a health change triggers.
+- **UBG9 — Focus in the log, list rebuild.** The same when a `stacks` snapshot
+  rebuilds the rows and the detail.
 
 ### 4.61 UI — Maske BH: a reopened stream does not repeat deploy rows
 
@@ -3399,7 +3406,7 @@ back, so the deploy detail offers Retry), with reduced motion so no entry animat
   / `aria-live` elements are the announcer, Find's
   own announcer (in the closed dialog), the notice bar, the (here hidden)
   offline line and pause banner, the (hidden) toast, and the steps view’s status
-  row and (empty) failed-tick row; the bar is empty (`data-notice-active="none"`).
+  row and (empty) failed-tick row; only the what's new line may be `aria-live="off"`; the bar is empty (`data-notice-active="none"`).
 - **UBI8 — A due theme notice.** With the theme switcher on and a saved palette
   override, the bar shows the theme notice, which has the same anatomy, and
   `body[data-notice-active]` reads `theme`. After its dismiss it reads `none`
@@ -4125,6 +4132,9 @@ The title is the case's test or `describe` title; the spec files sit in
 | **UBG4** | a live re-render keeps the open container log | `ubg-detail-live.spec.ts` |
 | **UBG5** | a live re-render keeps the focused page panel focused | `ubg-detail-live.spec.ts` |
 | **UBG6** | a live re-render keeps the focused deploy page focused | `ubg-detail-live.spec.ts` |
+| **UBG7** | a late diff answer keeps the open log and the focus in it | `ubg-detail-live.spec.ts` |
+| **UBG8** | a live re-render keeps the focus in the log | `ubg-detail-live.spec.ts` |
+| **UBG9** | a list rebuild keeps the focus in the log | `ubg-detail-live.spec.ts` |
 | **UBH1** | a stream reopened with a full replay keeps one row per deploy | `ubh-reconnect-rows.spec.ts` |
 | **UBH2** | a stream the page reopens itself resumes after the newest id it saw | `ubh-reconnect-rows.spec.ts` |
 | **UBI1** | no colour-contrast violation per theme | `ubi-contrast-tablet.spec.ts` |
