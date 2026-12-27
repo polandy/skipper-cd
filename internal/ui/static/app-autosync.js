@@ -287,10 +287,22 @@ App.autosync = (function () {
   // Wobble a browser still takes for a tap, in px.
   const TAP_SLOP = 15;
 
+  // A moving drawer scrolls every frame, so this long without a scroll event means it stopped (older Safari has no scrollend).
+  const SCROLL_QUIET_MS = 150;
+  let scrollTimer = null;
+
+  function noteScroll() {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function () {
+      scrollTimer = null;
+    }, SCROLL_QUIET_MS);
+  }
+
   function startPress(e) {
     if (heldPress) releaseAfterClick();
     const sw = e.target.closest('#autosync-drawer .sw[data-stack]');
-    if (sw && e.isPrimary && e.button === 0) heldPress = { sw: sw, touch: null };
+    if (sw && e.isPrimary && e.button === 0)
+      heldPress = { sw: sw, touch: null, stopsScroll: scrollTimer !== null };
   }
 
   // A mouse click follows in the same task as its pointerup, so the redraw waits for the next one.
@@ -321,6 +333,7 @@ App.autosync = (function () {
     const from = heldPress.touch;
     const to = e.changedTouches[0];
     e.preventDefault();
+    if (heldPress.stopsScroll) return;
     const still = Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY) <= TAP_SLOP;
     if (!still && document.elementFromPoint(to.clientX, to.clientY) !== sw) return;
     sw.focus({ preventScroll: true });
@@ -455,7 +468,10 @@ App.autosync = (function () {
     ['pointerup', 'pointercancel', 'contextmenu'].forEach(function (type) {
       document.addEventListener(type, releaseAfterClick, true);
     });
+    // A press that ends in another window sends no pointerup here.
+    window.addEventListener('blur', releaseAfterClick);
     document.addEventListener('pointerdown', startPress, true);
+    asDrawer.addEventListener('scroll', noteScroll, { passive: true });
     asDrawer.addEventListener('touchstart', startTouch, { passive: true });
     asDrawer.addEventListener('touchend', endTouch);
 
