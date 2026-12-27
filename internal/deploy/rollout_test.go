@@ -2083,17 +2083,21 @@ func TestDeployStack_RevertConvergesANonRolledServiceBehindAnInactiveProfile(t *
 // A recorded version that deploys in place never ups db by name, so only a db with a container is converged.
 func TestDeployStack_InPlaceRevertNamesANonRolledServiceOnlyWithAContainer(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		container bool
-		want      string
+		name              string
+		container, oneOff bool
+		want              string
 	}{
-		{"never started", false, "up -d --no-deps --build -- web"},
-		{"left by an earlier rollout", true, "up -d --no-deps --build -- db web"},
+		{name: "never started", want: "up -d --no-deps --build -- web"},
+		{name: "only a compose run one-off", container: true, oneOff: true, want: "up -d --no-deps --build -- web"},
+		{name: "left by an earlier rollout", container: true, want: "up -d --no-deps --build -- db web"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newImageEnv(t, profiledBuildStack, profiledBuildStack, true, nil)
 			if !tc.container {
 				delete(env.docker.containers, "db")
+			}
+			if tc.oneOff {
+				env.docker.containers["db"][0].Labels = json.RawMessage(`"com.docker.compose.oneoff=True"`)
 			}
 			env.state.recordStack("app", nil)
 			env.state.PossiblyRunning = map[string][]string{"app": {"other-sha"}}

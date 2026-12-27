@@ -21,6 +21,7 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 	defer cleanup()
 
 	before := d.runningImages(ctx, prep.run)
+	run.alsoNamed = d.convergedBesideRolled(ctx, run, prep.compose)
 	upArgs := run.upArgs("--remove-orphans")
 	if prep.run.effective.hasBuild() {
 		upArgs = append(upArgs, "--build")

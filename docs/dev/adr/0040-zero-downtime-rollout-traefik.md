@@ -55,7 +55,8 @@ state save are all unchanged. `pre_deploy` still runs before anything is touched
 (old version up → valid backup point); `post_deploy` runs after a successful
 rollout against the new serving version. Because a rollout ups services by name,
 which also starts those behind an inactive profile, the build step is followed by
-a second `build` naming every build service of the compose file; an unnamed
+a second `build` naming the build services about to be upped by name (every one of
+the compose file, only the rolled ones when the deploy runs in place); an unnamed
 `build` skips them. Non-listed services recreate in place as today (correct for
 databases); listed services cut over one at a time:
 

@@ -35,8 +35,11 @@ a deploy cut short by a shutdown stores no hold, but its version may run.
   without `--pull`, so the recorded version's build replaces the held one's
   and no base image moves unasked (the same reasoning as ADR-0051). A stack
   whose failed version may still run on a changed network adds
-  `--force-recreate` (ADR-0078). The `up` that names the rolled services of a
-  rollout stack (ADR-0040) carries the same `--build`.
+  `--force-recreate` (ADR-0078). A rollout stack (ADR-0040) adds a second
+  `up --no-deps` with the same `--build`, naming the rolled services and the
+  others, which an unnamed `up` skips behind an inactive profile. A stack that
+  deploys in place names another service only if it has a container, a
+  `compose run` one-off not counted.
 - No hooks, no pull, no health gate, no rollback: the recorded version already
   deployed, so this is a restore like self-heal's (ADR-0029), not a deploy.
 - `on_demand_containers` are stopped again right after the `up`, as after any

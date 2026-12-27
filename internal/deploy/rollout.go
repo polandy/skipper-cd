@@ -125,7 +125,8 @@ func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string
 	if slices.Contains(upArgs, "--") {
 		return nil // the services are named already
 	}
-	rolled := run.rolledServices()
+	rolled := slices.Concat(run.rolledServices(), run.alsoNamed)
+	slices.Sort(rolled)
 	if len(rolled) == 0 {
 		return nil
 	}
@@ -136,14 +137,30 @@ func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string
 	return d.runDockerCompose(ctx, run, slices.Concat(namedArgs, []string{"--"}, rolled)...)
 }
 
-// namedBuildServices returns the build services a rollout may up by name; an unnamed build skips those behind an inactive profile.
+// namedBuildServices returns the build services a rollout deploy ups by name; an unnamed build skips those behind an inactive profile.
 func (r stackRun) namedBuildServices(cf *composeFile) []string {
 	if r.stack.Rollout == nil || cf == nil {
 		return nil
 	}
+	inPlace := r.recreateContainers || r.undeclaredServices(cf) != ""
 	return slices.DeleteFunc(cf.servicesExcept(nil), func(service string) bool {
-		return r.effective.Services[service].Build == nil
+		return r.effective.Services[service].Build == nil || inPlace && !slices.Contains(r.stack.Rollout.Services, service)
 	})
+}
+
+// convergedBesideRolled returns the other services a converge names: all of a rolling stack, of one in place those with a container.
+func (d *Deployer) convergedBesideRolled(ctx context.Context, run stackRun, cf *composeFile) []string {
+	if run.stack.Rollout == nil || cf == nil {
+		return nil
+	}
+	others := slices.DeleteFunc(cf.servicesExcept(nil), func(service string) bool {
+		return slices.Contains(run.stack.Rollout.Services, service)
+	})
+	if run.undeclaredServices(cf) == "" {
+		return others
+	}
+	ran := d.snapshotContainers(ctx, run)
+	return slices.DeleteFunc(others, func(service string) bool { return ran[service] == nil })
 }
 
 // rolledServices returns the rollout services this version declares, without the untouched ones a restore leaves alone.
