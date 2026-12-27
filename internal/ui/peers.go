@@ -96,10 +96,7 @@ func PeerContainerLogsHandler(resolve func(name, stack string) (string, bool), h
 		for {
 			n, rerr := resp.Body.Read(buf)
 			if n > 0 {
-				if _, werr := w.Write(buf[:n]); werr != nil {
-					return
-				}
-				if sse.Flush(w) != nil {
+				if sse.Write(w, buf[:n]) != nil {
 					return
 				}
 			}

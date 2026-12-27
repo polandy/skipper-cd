@@ -89,6 +89,10 @@ GET /api/container-logs/{stack}?tail=200&services=api[,db][&since=<ts>]      # S
 - **Disconnect** cancels the request context, which kills the child's whole
   process group: `docker compose` runs as a plugin process below `docker`, and
   killing only `docker` would leave it following and holding the stream open.
+- **A client that stops reading** ends the stream: each frame, the keepalive
+  every 30 s included, has 15 s to be written, counted from the frame itself, so
+  a quiet spell before a large frame costs a healthy client nothing
+  (`internal/sse`).
 - **Shutdown** also cancels open log requests, so their process groups are
   killed: the group no longer receives a terminal's Ctrl-C.
 
