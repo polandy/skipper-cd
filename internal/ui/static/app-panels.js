@@ -187,6 +187,23 @@ App.panels = (function () {
     if (diffDialog.open) diffDialog.close();
   }
 
+  // Only for a view that is no longer open.
+  function differenceClosed() {
+    if (!shown) return;
+    const view = shown;
+    shown = null;
+    diffBody.innerHTML = '';
+    const opener = view.opener();
+    if (opener) opener.focus({ preventScroll: true });
+    view.onClose();
+  }
+
+  // The reader's own way out: the dialog, the focus and the address change in one step.
+  function dismissDifference() {
+    closeDifference();
+    differenceClosed();
+  }
+
   function initDifference() {
     // As the confirm dialog: the document's key handlers must not see keys typed here.
     diffDialog.addEventListener('keydown', function (e) {
@@ -198,24 +215,20 @@ App.panels = (function () {
     });
     diffDialog.addEventListener('click', function (e) {
       // The content fills the dialog, so a click on the element itself is the backdrop.
-      if (e.target === diffDialog) diffDialog.close();
+      if (e.target === diffDialog) dismissDifference();
       else if (App.logs.handleDiffToggle(e.target)) {
         const header = e.target.closest('.diff-file-header');
         if (header) header.setAttribute('aria-expanded', header.matches('.expanded'));
       }
     });
-    document.getElementById('diff-close').addEventListener('click', closeDifference);
-    document.getElementById('diff-done').addEventListener('click', closeDifference);
-    diffDialog.addEventListener('close', function () {
-      // The close event is queued: a view reopened meanwhile stays.
-      if (diffDialog.open || !shown) return;
-      const view = shown;
-      shown = null;
-      diffBody.innerHTML = '';
-      const opener = view.opener();
-      if (opener) opener.focus({ preventScroll: true });
-      view.onClose();
+    document.getElementById('diff-close').addEventListener('click', dismissDifference);
+    document.getElementById('diff-done').addEventListener('click', dismissDifference);
+    diffDialog.addEventListener('cancel', function (e) {
+      e.preventDefault();
+      dismissDifference();
     });
+    // The net for closeDifference; queued, so a view reopened meanwhile stays.
+    diffDialog.addEventListener('close', () => diffDialog.open || differenceClosed());
   }
 
   function hookPhaseNode(hr) {

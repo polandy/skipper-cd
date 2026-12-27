@@ -323,7 +323,6 @@ App.needs = (function () {
     load();
   }
 
-  // Also the way out for Escape and the backdrop, through the dialog's close event.
   function closed() {
     if (!shown) return;
     const { opener, key } = shown;
@@ -475,7 +474,12 @@ App.needs = (function () {
       'change',
       (e) => e.target.matches('input[data-step]') && tick(e.target),
     );
-    // The close event is queued: a view reopened meanwhile stays.
+    // Left to the browser, Escape hides the view before the queued close event clears the address.
+    dialog.addEventListener('cancel', function (e) {
+      e.preventDefault();
+      close();
+    });
+    // The net for other ways out; queued, so a view reopened meanwhile stays.
     dialog.addEventListener('close', () => dialog.open || closed());
     document.getElementById('needs-close').addEventListener('click', close);
     document.getElementById('needs-copy').addEventListener('click', copyText);
