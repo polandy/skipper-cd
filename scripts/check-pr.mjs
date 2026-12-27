@@ -20,6 +20,9 @@ const INDENT_RE = /^( {4}| {0,3}\t)/;
 const LIST_INDENT_RE = /^( {8}|\t{2})/;
 const LIST_ITEM_RE = /^\s*([-*+]|\d+[.)])\s/;
 
+const RELEASE_TEXT = 'internal/whatsnew/whatsnew.md';
+const NO_NEWS_RE = /^Whats-New:[ \t]*none[ \t]*\([ \t]*[^ \t)\n][^\n]*\)[ \t]*$/m;
+
 const isBot = (author) => /\[bot\]$|^app\//.test(author ?? '');
 // An unterminated comment swallows the rest; repeats until stable so a comment split by another one cannot survive.
 function stripComments(s) {
@@ -99,6 +102,9 @@ export function checkPR({ title, body, files = [], author }) {
   }
   if (touchesUI(files) && !IMAGE_RE.test(text)) {
     problems.push('screenshots: a UI source changed; show the rendered change as an image in the PR body (CLAUDE.md "UI changes")');
+  }
+  if (m?.[1] === 'feat' && !files.includes(RELEASE_TEXT) && !NO_NEWS_RE.test(prose)) {
+    problems.push(`whats-new: a "feat" PR changes ${RELEASE_TEXT} (skill /whatsnew) or carries a "Whats-New: none (<reason>)" line in the body`);
   }
   problems.push(...checkDocsDuty({ files, body: text }));
   return problems;
