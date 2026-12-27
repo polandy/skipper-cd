@@ -12,17 +12,23 @@ import (
 // errReleaseConverge wraps a failed converge after a revert (ADR-0068).
 var errReleaseConverge = errors.New("converge to the recorded version")
 
+// errBuiltServiceUnknown marks a converge that cannot rebuild what the failed deploy built by name.
+var errBuiltServiceUnknown = errors.New("cannot rebuild the services the failed deploy built")
+
 // convergeToRecorded runs one plain up of the recorded version (ADR-0068) and returns what changed and what now runs; built images rebuild without --pull since the held build carries the same tag.
-func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]events.ServiceImageChange, serviceImageByName, error) {
+func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep, built []string) ([]events.ServiceImageChange, serviceImageByName, error) {
 	run, cleanup, err := prep.run.withClonedBuildContexts(prep.compose)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", errReleaseConverge, err)
 	}
 	defer cleanup()
+	if run, err = run.withBuiltServices(prep.compose, built); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", errReleaseConverge, err)
+	}
 
 	before := d.runningImages(ctx, prep.run)
 	upArgs := run.upArgs("--remove-orphans")
-	if prep.run.effective.hasBuild() {
+	if prep.run.effective.hasBuild() || len(built) > 0 {
 		upArgs = append(upArgs, "--build")
 	}
 	if err := d.runWholeUp(ctx, run, upArgs); err != nil {
@@ -38,13 +44,14 @@ func (d *Deployer) convergeToRecorded(ctx context.Context, prep stackPrep) ([]ev
 func (d *Deployer) settleReverted(ctx context.Context, prep stackPrep, state *persistedState) (emitted bool, err error) {
 	name := prep.run.stack.Name
 	prep.run.recreateContainers = d.networksChanged(ctx, prep.run, state.possiblyRunningCommits(name))
-	changes, running, err := d.convergeToRecorded(ctx, prep)
+	changes, running, err := d.convergeToRecorded(ctx, prep, state.NamedBuilds[name])
 	if err != nil {
 		state.upStarting(name, state.baseCommitFor(name)) // the failed up may have applied it
 		d.emitDeployFailure(name, 0, err, changeSet{})
 		return true, err
 	}
 	state.release(name)
+	delete(state.NamedBuilds, name)
 	state.runsRecordedVersion(name)
 	state.recordRunningImages(name, running)
 	state.recordBaseline(name, d.readBaseline(ctx, prep.run), d.now())

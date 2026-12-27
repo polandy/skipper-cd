@@ -36,19 +36,11 @@ a deploy cut short by a shutdown stores no hold, but its version may run.
   and no base image moves unasked (the same reasoning as ADR-0051). A stack
   whose failed version may still run on a changed network adds
   `--force-recreate` (ADR-0078).
-- An unnamed `up` leaves out a service behind an inactive profile, so a second
-  `up --no-deps` (with the same `--build`) names every such service that has a
-  container and that the recorded version declares, in the compose file, the
-  override or an included file. This does not depend on `rollout`; a rollout
-  stack's rolled services are named too (ADR-0040). Compose answers what is
-  declared (`config --services`, with and without `--profile '*'`), so skipper
-  parses no file for it. `compose run` one-offs are no container here. If either
-  read fails, the converge fails and the hold stays: an unknown state is not
-  "nothing to do".
-- A profiled job whose container exited is started again: its state does not
-  tell it apart from a service that stopped with exit 0. A profiled service
-  whose container the failed version removed has no container and is not
-  brought back.
+- The rolled services a deploy builds by name (ADR-0040) are recorded in the
+  state (`named_builds`) until a success. The converge adds `--build` for them
+  and names them beside the rolled ones, whatever `rollout` says by then. If the
+  recorded version may have one that skipper cannot name (`include:`, an
+  override), the converge fails and the hold stays.
 - No hooks, no pull, no health gate, no rollback: the recorded version already
   deployed, so this is a restore like self-heal's (ADR-0029), not a deploy.
 - `on_demand_containers` are stopped again right after the `up`, as after any

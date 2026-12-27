@@ -129,7 +129,47 @@ func (d *Deployer) runWholeUp(ctx context.Context, run stackRun, upArgs []string
 	if len(rolled) == 0 {
 		return nil
 	}
-	return d.runDockerCompose(ctx, run, append([]string{"up", "-d", "--no-deps", "--"}, rolled...)...)
+	namedArgs := []string{"up", "-d", "--no-deps"}
+	if slices.Contains(upArgs, "--build") {
+		namedArgs = append(namedArgs, "--build")
+	}
+	return d.runDockerCompose(ctx, run, slices.Concat(namedArgs, []string{"--"}, rolled)...)
+}
+
+// namedBuildServices returns the rolled services that build; an unnamed build skips those behind an inactive profile.
+func (r stackRun) namedBuildServices() []string {
+	if r.stack.Rollout == nil {
+		return nil
+	}
+	named := slices.DeleteFunc(slices.Clone(r.stack.Rollout.Services), func(service string) bool {
+		return r.effective.Services[service].Build == nil
+	})
+	slices.Sort(named)
+	return named
+}
+
+// withBuiltServices returns the run of a converge, which also names the services built by name, whatever rollout says now.
+func (r stackRun) withBuiltServices(cf *composeFile, built []string) (stackRun, error) {
+	if len(built) == 0 {
+		return r, nil
+	}
+	rolled := slices.Clone(built)
+	if r.stack.Rollout != nil {
+		rolled = append(rolled, r.stack.Rollout.Services...)
+	}
+	slices.Sort(rolled)
+	r.stack.Rollout = &config.Rollout{Services: slices.Compact(rolled)}
+
+	if cf == nil {
+		return r, fmt.Errorf("%w: %s, the compose file cannot be parsed", errBuiltServiceUnknown, strings.Join(built, ", "))
+	}
+	named := r.rolledServices()
+	missing := slices.DeleteFunc(slices.Clone(built), func(service string) bool { return slices.Contains(named, service) })
+	// A service the version does not declare at all is an orphan, which the up removes.
+	if reason := r.undeclaredServices(cf); len(missing) > 0 && reason != "" {
+		return r, fmt.Errorf("%w: %s, since %s; push a change of the stack to deploy it", errBuiltServiceUnknown, strings.Join(missing, ", "), reason)
+	}
+	return r, nil
 }
 
 // rolledServices returns the rollout services this version declares, without the untouched ones a restore leaves alone.

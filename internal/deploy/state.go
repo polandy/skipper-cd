@@ -54,6 +54,9 @@ type persistedState struct {
 	// PossiblyRunning lists, per stack, the commits whose version the containers may run since an up that did not end in a success; an entry can name only the base commit, or none (ADR-0078).
 	PossiblyRunning map[string][]string `yaml:"possibly_running,omitempty"`
 
+	// NamedBuilds lists, per stack, the rolled services deploys built by name since the last success, for a revert to rebuild (ADR-0068).
+	NamedBuilds map[string][]string `yaml:"named_builds,omitempty"`
+
 	// settled lists the stacks this run left at their desired state; run-local.
 	settled []string
 
@@ -171,7 +174,18 @@ func (s *persistedState) forgetStack(stack string) {
 	delete(s.Held, stack)
 	delete(s.Unrestored, stack)
 	delete(s.PossiblyRunning, stack)
+	delete(s.NamedBuilds, stack)
 	s.dropBaseline(stack)
+}
+
+// recordNamedBuild adds services to the ones built by name for the stack.
+func (s *persistedState) recordNamedBuild(stack string, services []string) {
+	if s.NamedBuilds == nil {
+		s.NamedBuilds = map[string][]string{}
+	}
+	all := slices.Concat(s.NamedBuilds[stack], services)
+	slices.Sort(all)
+	s.NamedBuilds[stack] = slices.Compact(all)
 }
 
 // markNixOSRebuildInFlight records a rebuild about to run, for reconcile after a self-restart.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/polandy/skipper-cd/internal/config"
@@ -220,6 +221,13 @@ func (d *Deployer) applyStack(ctx context.Context, prep stackPrep, state *persis
 		if err := d.runDockerCompose(ctx, run, buildArgs...); err != nil {
 			return fmt.Errorf("docker compose build: %w", err)
 		}
+		if named := run.namedBuildServices(); len(named) > 0 {
+			// Recorded first: a failed build may have replaced some of the images.
+			state.recordNamedBuild(stack.Name, named)
+			if err := d.runDockerCompose(ctx, run, slices.Concat(buildArgs, []string{"--"}, named)...); err != nil {
+				return fmt.Errorf("docker compose build: %w", err)
+			}
+		}
 	}
 
 	// A roll-forward (errRolledForward) already verified the new version.
@@ -298,6 +306,7 @@ func (d *Deployer) recordStackSuccess(prep stackPrep, state *persistedState, dep
 	state.recordStack(name, prep.currentHashes)
 	state.runsRecordedVersion(name)
 	state.release(name) // a retried or backed-off change that now deployed
+	delete(state.NamedBuilds, name)
 	d.clearPending(name)
 	if prep.currentImages != nil {
 		state.recordImages(name, prep.currentImages)
