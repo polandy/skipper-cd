@@ -341,3 +341,21 @@ func TestComposeJSONRead_FailureNamesTheCause(t *testing.T) {
 		t.Errorf("err = %v, want the failure with its stderr cause", err)
 	}
 }
+
+// The one-offs come last, so without the filter they replace web's image and add a service.
+func TestRunningImages_LeavesOutOneOffContainers(t *testing.T) {
+	runner := &recordingRunner{outputFn: outputComposeReads(
+		`[{"Name":"app-web-1","Service":"web","Image":"nginx:2","Labels":"com.docker.compose.oneoff=False"},
+{"Name":"app-web-run-1","Service":"web","Image":"nginx:1","Labels":"com.docker.compose.oneoff=True"},
+{"Name":"app-migrate-run-1","Service":"migrate","Image":"migrate:1","Labels":{"com.docker.compose.oneoff":"True"}}]`,
+		`[{"ContainerName":"app-web-1","ID":"sha256:aaaabbbbcccc"},{"ContainerName":"app-web-run-1","ID":"sha256:ddddeeeeffff"}]`,
+	)}
+	d := New(Config{Runner: runner, Outputter: runner})
+
+	got := d.runningImages(context.Background(), newStackRun(config.Stack{Name: "web"}, t.TempDir(), nil))
+
+	want := serviceImageByName{"web": "nginx:2@aaaabbbbcccc"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("runningImages() = %v, want %v", got, want)
+	}
+}
