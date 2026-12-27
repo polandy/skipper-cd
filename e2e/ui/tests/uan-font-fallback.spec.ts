@@ -9,8 +9,6 @@ const autosyncDrawer = (page: Page) => page.locator('[data-testid="autosync-draw
 async function openDrawer(page: Page) {
   await openAutosync(page);
   await expect(autosyncDrawer(page)).toHaveAttribute('data-ready', 'true');
-  // See uc-autosync.spec.ts: wait out the open transition's moving geometry.
-  await expect(autosyncDrawer(page)).toHaveAttribute('data-settled', 'true');
 }
 
 /** drawerGeometry measures what the font swap used to move: the queue empty-note's box and the first stack switch's vertical position. */

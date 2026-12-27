@@ -161,6 +161,7 @@ App.stream = (function () {
         roster.refreshRosterStates();
         roster.layoutRows();
         roster.refreshFilter();
+        autosync.queueArrived();
         break;
       case 'upcoming':
         S.upcomingSnap = (d && d.upcoming) || [];
