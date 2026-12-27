@@ -91,6 +91,12 @@ func (d *Deployer) deployStackIfChanged(ctx context.Context, stack config.Stack,
 		return nil
 	}
 
+	// Only a new version is refused; the one that runs is skipped, healed and restored as usual.
+	if err := ComposeRefusal(stack, filepath.Dir(prep.run.composePath)); err != nil {
+		d.emitDeployFailure(stack.Name, 0, err, changeSet{})
+		return err
+	}
+
 	// Paused: defer without recording hashes, so the stack stays dirty and deploys once sync resumes.
 	att := attribution{
 		composePath:   prep.run.composePath,
