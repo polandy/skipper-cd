@@ -1058,3 +1058,234 @@ test.describe('UC34: the whole list', () => {
     await expect(autosyncDrawer(page).locator('input, select, textarea')).toHaveCount(0);
   });
 });
+
+type Shell = {
+  state: {
+    autosyncSnap: { stacks: { name: string }[] };
+    queueSnap: { count: number; pending: object[] };
+    queueByStack: Record<string, object>;
+  };
+  autosync: { applyAutosyncSnapshot(snap: object): void };
+};
+
+/** redraw applies, in one task, a snapshot listing the stacks in `order` and a queue holding `queued`. */
+const redraw = (page: Page, order: string[], queued: string[] = []) =>
+  page.evaluate(
+    ([names, waiting]) => {
+      const app = (window as unknown as { App: Shell }).App;
+      const snap = app.state.autosyncSnap;
+      const since = new Date().toISOString();
+      const change = { changed_files: ['docker-compose.yml'], reason: 'stack', since };
+      const pending = waiting.map((stack, i) => ({ stack, position: i + 1, ...change }));
+      app.state.queueSnap = { count: pending.length, pending };
+      app.state.queueByStack = Object.fromEntries(pending.map((it) => [it.stack, it]));
+      const stacks = names.map((name) => snap.stacks.find((s) => s.name === name)!);
+      app.autosync.applyAutosyncSnapshot({ ...snap, stacks });
+    },
+    [order, queued],
+  );
+
+const listedStacks = (page: Page) =>
+  autosyncDrawer(page)
+    .getByTestId('stack-item')
+    .evaluateAll((rows) => rows.map((r) => r.getAttribute('data-stack')));
+
+const pauses = (...stacks: string[]) => stacks.map((stack) => ({ scope: 'stack', stack, enabled: false }));
+
+async function centreOf(page: Page, name: string) {
+  const box = (await stackSwitch(page, name).boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+type Point = { x: number; y: number };
+
+// Playwright's touchscreen only taps; these hold the finger down.
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', points: Point[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
+  return {
+    down: (...points: Point[]) => send('touchStart', points),
+    move: (point: Point) => send('touchMove', [point]),
+    up: () => send('touchEnd', []),
+    cancel: () => send('touchCancel', []),
+  };
+}
+
+// UC38 — a redraw between the start and the end of a press neither loses, doubles nor redirects it.
+test.describe('UC38: a redraw during a held press', () => {
+  const order = ['web', 'api', 'db'];
+  const moved = ['db', 'api', 'web'];
+  test.use({ startOptions: { stacks: order } });
+
+  let posts: unknown[];
+  test.beforeEach(async ({ page, skipper }) => {
+    posts = autosyncPosts(page);
+    await page.goto(`${skipper.baseURL}/`);
+    await openDrawer(page);
+    await expect.poll(() => listedStacks(page)).toEqual(order);
+  });
+
+  /** A later press on api is the signal that every earlier write would have been recorded. */
+  async function expectWrites(page: Page, ...stacks: string[]) {
+    await stackSwitch(page, 'api').click();
+    await expect(toastText(page)).toHaveText('api is paused. Pushes for it wait.');
+    expect(posts).toEqual(pauses(...stacks, 'api'));
+  }
+
+  test.describe('by mouse', () => {
+    async function pressAndRedraw(page: Page) {
+      const at = await centreOf(page, 'web');
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await redraw(page, moved, ['db']);
+      return at;
+    }
+
+    test('acts once, on the pressed stack', async ({ page }) => {
+      await pressAndRedraw(page);
+      expect(await listedStacks(page)).toEqual(order);
+      await page.mouse.up();
+      await expect(toastText(page)).toHaveText('web is paused. Pushes for it wait.');
+      await expectWrites(page, 'web');
+    });
+
+    test('does nothing when it ends outside, and the held redraw lands', async ({ page }) => {
+      const at = await pressAndRedraw(page);
+      await page.mouse.move(at.x - 150, at.y);
+      await page.mouse.up();
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await expect(queueItem(page, 'db')).toBeVisible();
+      await expectWrites(page);
+    });
+
+    test('does nothing when it ends on another switch', async ({ page }) => {
+      await pressAndRedraw(page);
+      const other = await centreOf(page, 'db');
+      await page.mouse.move(other.x, other.y);
+      await page.mouse.up();
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await expectWrites(page);
+    });
+
+    test('a press whose end never came gives way to the next one', async ({ page }) => {
+      const at = await centreOf(page, 'web');
+      await stackSwitch(page, 'web').dispatchEvent('pointerdown', { isPrimary: true, button: 0 });
+      await redraw(page, moved);
+      expect(await listedStacks(page)).toEqual(order);
+      await page.mouse.move(at.x - 150, at.y);
+      await page.mouse.down();
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await page.mouse.up();
+      await expectWrites(page);
+    });
+
+    test('the context menu ends it', async ({ page }) => {
+      await stackSwitch(page, 'web').dispatchEvent('pointerdown', { isPrimary: true, button: 0 });
+      await redraw(page, moved);
+      expect(await listedStacks(page)).toEqual(order);
+      await stackSwitch(page, 'web').dispatchEvent('contextmenu');
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await expectWrites(page);
+    });
+  });
+
+  test.describe('by touch', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+    async function touchAndRedraw(page: Page) {
+      const finger = await fingers(page);
+      const at = await centreOf(page, 'web');
+      await finger.down(at);
+      await redraw(page, moved, ['db']);
+      expect(await listedStacks(page)).toEqual(order);
+      return { finger, at };
+    }
+
+    test('acts once, on the pressed stack', async ({ page }) => {
+      const { finger } = await touchAndRedraw(page);
+      await finger.up();
+      await expect(toastText(page)).toHaveText('web is paused. Pushes for it wait.');
+      await expectWrites(page, 'web');
+    });
+
+    test('a finger that only wobbles off the switch still acts', async ({ page }) => {
+      const finger = await fingers(page);
+      const at = await centreOf(page, 'web');
+      await finger.down(at);
+      await redraw(page, moved);
+      await finger.move({ x: at.x, y: at.y + 12 });
+      await finger.up();
+      await expect(toastText(page)).toHaveText('web is paused. Pushes for it wait.');
+      await expectWrites(page, 'web');
+    });
+
+    test('does nothing when it ends outside', async ({ page }) => {
+      const { finger, at } = await touchAndRedraw(page);
+      await finger.move({ x: at.x - 150, y: at.y });
+      await finger.up();
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await expectWrites(page);
+    });
+
+    test('does nothing when it is cancelled', async ({ page }) => {
+      const { finger } = await touchAndRedraw(page);
+      await finger.cancel();
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await expectWrites(page);
+    });
+
+    test('does nothing when a second finger comes down', async ({ page }) => {
+      const { finger, at } = await touchAndRedraw(page);
+      await finger.down(at, { x: at.x - 150, y: at.y });
+      await expect.poll(() => listedStacks(page)).toEqual(moved);
+      await finger.up();
+      await expectWrites(page);
+    });
+  });
+
+  test.describe('by keyboard', () => {
+    for (const key of ['Enter', ' ']) {
+      test(`${key === ' ' ? 'Space' : key} held through a redraw acts once`, async ({ page }) => {
+        await stackSwitch(page, 'web').focus();
+        await page.keyboard.down(key);
+        await expect(toastText(page)).toHaveText('web is paused. Pushes for it wait.');
+        await redraw(page, moved);
+        await expect(stackSwitch(page, 'web')).toBeFocused();
+        await page.keyboard.down(key); // the held key repeats
+        await page.keyboard.up(key);
+        await expectWrites(page, 'web');
+      });
+    }
+
+    test('a held key never reaches the global switch the focus falls back to', async ({ page }) => {
+      await stackSwitch(page, 'web').focus();
+      await page.keyboard.down('Enter');
+      await expect(toastText(page)).toHaveText('web is paused. Pushes for it wait.');
+      await redraw(page, ['api', 'db']);
+      await expect(globalSwitch(page)).toBeFocused();
+      await page.keyboard.down('Enter'); // the held key repeats
+      await page.keyboard.up('Enter');
+      await expect(confirmDialog(page)).toBeHidden();
+      await expectWrites(page, 'web');
+    });
+
+    test('the focus stays on the stack whose row was rebuilt', async ({ page }) => {
+      await stackSwitch(page, 'web').focus();
+      await redraw(page, moved, ['web']);
+      expect(await listedStacks(page)).toEqual(moved);
+      await expect(stackSwitch(page, 'web')).toBeFocused();
+
+      const queued = queueItem(page, 'web').getByRole('switch');
+      await queued.focus();
+      await redraw(page, order, ['db', 'web']);
+      await expect(queued).toBeFocused();
+
+      // Drained: the focus goes to the stack's row in the whole list, then, without the stack, to the global switch.
+      await redraw(page, order);
+      await expect(stackSwitch(page, 'web')).toBeFocused();
+      await redraw(page, ['api', 'db']);
+      await expect(globalSwitch(page)).toBeFocused();
+    });
+  });
+});
