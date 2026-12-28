@@ -76,7 +76,13 @@ func (res unitResult) cutOff() bool {
 
 // Resume settles a rebuild an earlier skipper process started, waiting while its unit still runs.
 func (r *Rebuilder) Resume(ctx context.Context, resultPath string, timeout time.Duration) error {
-	return r.waitForUnit(ctx, rebuildUnit+".service", resultPath, timeout)
+	unit := rebuildUnit + ".service"
+	return r.waitForUnit(ctx, unit, timeout, func() error { return r.recordedOutcome(unit, resultPath, timeout) })
+}
+
+// ResumeUnrecorded is Resume for a rebuild whose unit writes no record: only a unit that reads failed is a failure (ADR-0025).
+func (r *Rebuilder) ResumeUnrecorded(ctx context.Context, timeout time.Duration) error {
+	return r.waitForUnit(ctx, rebuildUnit+".service", timeout, func() error { return nil })
 }
 
 // recordedOutcome judges a unit that no longer reads failed; only its record proves it ran to its end.

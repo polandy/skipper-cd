@@ -14,7 +14,7 @@ A `possibly_running` map lists, after a failed deploy of a stack, the commits it
 
 The file carries a `version` field (currently `5`). Hash keys of files inside the repo clone are stored **relative to it**, so moving `repo_dir` does not mark every stack changed; files outside the clone (env files, `vars_file`) keep their absolute path.
 
-- A file without `version`, or with version 1 to 4 (all written by an older skipper), is migrated on load: nothing redeploys, and the next save rewrites it in the current format. An older skipper from 0.37.0 on refuses a version 5 file; one before 0.37.0 does not check the version (see [Tracked inputs](#tracked-inputs)). A version 4 file has the same fields; only the fingerprints under `held` differ. A version 3 file has no `baselines`. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
+- A file without `version`, or with version 1 to 4 (all written by an older skipper), is migrated on load, and the next save rewrites it in the current format. The migration itself redeploys nothing, but the newer skipper may track more files: some stacks [redeploy once](#after-an-upgrade). An older skipper from 0.37.0 on refuses a version 5 file; one before 0.37.0 does not check the version (see [Tracked inputs](#tracked-inputs)). A version 4 file differs in the fingerprints under `held` and has no `nixos_rebuild_unrecorded`. A version 3 file has no `baselines`. `possibly_running` is filled from the `held` entries of changes that failed after they started. The versions before 2 did not record whether a rollback was skipped, so each `held` entry with `status: failed` and no `attempts` is also listed under `unrestored`.
 - A file with a **newer** `version`, or with a key or type this build does not know, is refused: skipper reports the reason once as a failed `_config` deploy event (and the `skipper_stack_config_error` gauge stays up), deploys nothing and leaves the file untouched, so a downgrade never silently drops `held` or `stack_commits`. Upgrade skipper, or move the file aside to redeploy every stack.
 - A file that exists but **cannot be read** (wrong owner after a restore, an I/O error) is refused the same way: nothing deploys, and the file is left untouched. Make it readable for skipper's user; the next run then deploys as usual.
 
@@ -51,6 +51,8 @@ NixOS rebuild state (when [configured](nixos.md#nixos-rebuild)) is tracked under
 
 A transient top-level key `nixos_rebuild_in_flight` may appear while a rebuild is running: it lists the changed nix files (or only `@system-drv` when the system changed without a nix-file change) and is written just before a rebuild whose `switch-to-configuration` may restart skipper-cd. It is cleared as soon as the rebuild's outcome is recorded, so it is normally absent. After a restart, skipper-cd waits for a rebuild unit that still runs and then reads `nixos-rebuild.result`, the file in the same directory in which the unit records how it ended: a rebuild that ran to its end is a `_nixos` success (or a failure naming the units that failed); any other is a `_nixos` failure and its hashes are blanked so it stays due. It counts in `held` like a failed attempt: a cut-off rebuild runs again at once, a failed one after its `retry_at`, and the third attempt is held. If the unit's state cannot be read, the marker stays and the stack deploys abort until a later run can.
 
+The key `nixos_rebuild_unrecorded: true` next to it means that a skipper which wrote a version 4 file or older started the rebuild, as when skipper is upgraded by its own rebuild. That rebuild leaves no `nixos-rebuild.result`, so only its unit counts: skipper waits while the unit runs, a unit that failed is a `_nixos` failure, and anything else is a `_nixos` success. A rebuild that was cut off or never started under the old skipper therefore also reads as a success, as it did there, unless its unit reads failed. The key is cleared with the marker.
+
 ## Tracked inputs
 
 These files are hashed per stack. A changed, added or deleted one redeploys the stack:
@@ -61,9 +63,21 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 - the Dockerfile of each `build:` service, also one inherited through `extends:`, in the repo or in an absolute context, and the one `docker-compose.yml` names when the override names another. A path with a variable is not resolved, so a Dockerfile named only that way is not tracked. A remote context or a `dockerfile_inline:` has no file to hash: its change shows in the compose file,
 - with [stack discovery](configuration.md#stack-discovery), the stack's deploy settings from `skipper.yml`.
 
-When a skipper upgrade starts to track a file that the state does not list yet, such as an override file, or finds one in the state that was deleted earlier, the stack redeploys once. A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again. One exception to staying held: when the newly tracked file is a Dockerfile inherited through `extends: {file: …}`, a hold stored by a release with state file version 5 is released and the change is tried once more, this time with that Dockerfile tracked.
+### After an upgrade
 
-After a **downgrade**, what happens to a held change depends on the older release:
+When a skipper upgrade starts to track a file that the state does not list yet, or finds one in the state that the stack stopped using earlier, the stack redeploys once, on the first run and without a push (queued while [autosync](autosync.md) is paused). With the upgrade to state file version 5 these are stacks with an override file Docker Compose loads by itself (only without a `project_directory`), with a Dockerfile in an absolute build context or inherited through `extends:`, or with an input that was deleted or removed from the configuration earlier, if the stack has not deployed since. Such a stack whose compose file has [several YAML documents](configuration.md#one-yaml-document-per-compose-file) is refused instead; [check that before you upgrade](configuration.md#one-yaml-document-per-compose-file).
+
+A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
+
+### Downgrade
+
+**Copy `state.yaml` before you upgrade**; the upgrade replaces the file in place. To go back, stop skipper, put the copy in place, install the release that wrote it and start it. Changes the copy lists as held stay held. A change held only since then is not in the copy and is deployed again: revert it in Git first. A stack deployed since then is compared with the old record and may redeploy.
+
+If skipper's own [NixOS rebuild](nixos.md#nixos-rebuild) installs skipper, also set the older release in Git once skipper is stopped, and install it with `nixos-rebuild` by hand; otherwise its first run installs the newer one again.
+
+Do not edit the `version` number instead: the older release does not recognize the holds in the file and deploys the held changes.
+
+Without a copy, what happens to a held change depends on the older release:
 
 - **0.37.0 or later** refuses the state file and deploys nothing, so a held change stays undeployed until you upgrade again. Moving the file aside instead redeploys every stack and forgets the holds: revert the held changes in Git first.
 - **Before 0.37.0** skipper does not check the version. It reads the file, recognizes neither the hashes nor the holds, and redeploys every stack, held changes included. Revert the held changes in Git before you downgrade that far.

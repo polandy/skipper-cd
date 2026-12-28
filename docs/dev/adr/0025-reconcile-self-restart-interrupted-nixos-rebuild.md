@@ -45,6 +45,16 @@ The rebuild unit records its own end, and only that record counts as success.
 
   A rebuild that did not apply has its pre-saved hashes blanked in state, so it
   stays due while autosync is paused and after a repeat that fails.
+- **A marker without a record to expect.** A release that wrote a state file
+  below version 5 started its unit without the record. Loading such a file with
+  a marker sets `state.NixOSRebuildUnrecorded`, which is saved and cleared with
+  the marker, so a save before the marker is settled does not lose it. The next
+  run then ignores the record file and asks only the unit: it waits while the
+  unit runs, a unit that reads failed is judged as above, and anything else is a
+  `_nixos` success, as the old version judged it. Otherwise skipper's upgrade
+  through its own rebuild would report a finished rebuild as cut off. The file
+  version tells the two apart without guessing: a marker set by this version is
+  never read this way.
 - **Every attempt that did not apply counts** towards the hold of
   [ADR-0064](0064-failures-before-start-back-off-then-hold.md), whether it ended
   while skipper ran or was down. A failure waits 5, then 10 minutes. A cut-off
@@ -60,7 +70,11 @@ The rebuild unit records its own end, and only that record counts as success.
 
 ## Consequences
 
-- `_nixos` success means the switch ran to its end.
+- `_nixos` success means the switch ran to its end. The one exception is a
+  rebuild started before state file version 5: one cut off or never started
+  still reads as a success unless its unit reads failed. Builds of `main`
+  between the record and version 5 are judged the same way; no release is one
+  of them.
 - A rebuild that itself takes the host down or ends its own unit runs three
   times, then is held.
 - Three unrelated cut-offs of the same nix files (host reboots, say) hold it too,

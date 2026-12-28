@@ -72,8 +72,11 @@ type persistedState struct {
 	// ProjectDirs maps each stack to its last project directory, for orphan detection of removed stacks (ADR-0036).
 	ProjectDirs map[string]string `yaml:"project_dirs,omitempty"`
 
-	// NixOSRebuildInFlight marks a rebuild whose outcome is unrecorded; a restart reconciles it into a _nixos success (ADR-0025).
+	// NixOSRebuildInFlight marks a rebuild whose outcome is unrecorded; a restart settles it (ADR-0025).
 	NixOSRebuildInFlight []string `yaml:"nixos_rebuild_in_flight,omitempty"`
+
+	// NixOSRebuildUnrecorded marks an in-flight rebuild a skipper before version 5 started, whose unit writes no end record (ADR-0025).
+	NixOSRebuildUnrecorded bool `yaml:"nixos_rebuild_unrecorded,omitempty"`
 }
 
 func newEmptyState() *persistedState {
@@ -198,6 +201,7 @@ func (s *persistedState) invalidateNixOSRebuild(marker []string) {
 // clearNixOSRebuildInFlight clears the marker once the outcome is observed.
 func (s *persistedState) clearNixOSRebuildInFlight() {
 	s.NixOSRebuildInFlight = nil
+	s.NixOSRebuildUnrecorded = false
 }
 
 // imagesFor returns the service→image map recorded for a stack (nil when unknown).
@@ -359,6 +363,11 @@ func migrateState(s *persistedState) {
 	}
 	// Version 3 has no baselines; there is nothing to convert.
 	// Before version 5 a hold may cover fewer inputs; upgradeHold converts it at the stack's turn, where the inputs are read.
+
+	// Before version 5 a rebuild unit wrote no end record (ADR-0025).
+	if s.Version < 5 {
+		s.NixOSRebuildUnrecorded = len(s.NixOSRebuildInFlight) > 0
+	}
 	s.Version = stateVersion
 }
 
