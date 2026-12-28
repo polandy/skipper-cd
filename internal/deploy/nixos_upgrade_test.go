@@ -125,11 +125,12 @@ func TestRebuildNixOS_UpgradeFromAReleaseThatLostTheRecordRepeatsOnce(t *testing
 }
 
 func TestRebuildNixOS_CutOffUnderTheCurrentVersionIsRepeated(t *testing.T) {
-	env := newInterruptedEnv(t, "")
+	env := newInterruptedEnv(t, startedRecord)
 	if err := saveDeployState(env.stateDir, env.state); err != nil {
 		t.Fatal(err)
 	}
 	env.reload(t)
+	attempts := countedAttempts(t, env.runner, env.stateDir)
 
 	if !env.run(t) {
 		t.Fatal("the repeated rebuild succeeded, the run must not abort")
@@ -140,6 +141,9 @@ func TestRebuildNixOS_CutOffUnderTheCurrentVersionIsRepeated(t *testing.T) {
 	}
 	if !nixosRebuildCalled(env.runner.calls) {
 		t.Error("a cut-off rebuild must run again")
+	}
+	if *attempts != 1 {
+		t.Errorf("counted attempts = %d, want the cut-off counted", *attempts)
 	}
 }
 
@@ -167,10 +171,15 @@ func TestRebuildNixOS_CutOffAfterTheUpgradeIsRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.reload(t)
+	writeFile(t, filepath.Join(env.stateDir, rebuildResultName), startedRecord+"\n")
+	attempts := countedAttempts(t, env.runner, env.stateDir)
 	env.run(t)
 
 	if want := []events.Status{events.StatusFailed, events.StatusSuccess}; !slices.Equal(*env.statuses, want) {
 		t.Errorf("statuses = %v, want %v", *env.statuses, want)
+	}
+	if *attempts != 1 {
+		t.Errorf("counted attempts = %d, want the cut-off counted", *attempts)
 	}
 }
 

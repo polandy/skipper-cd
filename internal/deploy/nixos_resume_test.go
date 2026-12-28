@@ -25,7 +25,10 @@ type interruptedEnv struct {
 	statuses *[]events.Status
 }
 
-// newInterruptedEnv builds it; an empty result leaves no completion record.
+// startedRecord is what a rebuild cut off under this version leaves (ADR-0025).
+const startedRecord = "started"
+
+// newInterruptedEnv builds it; an empty result leaves no record at all.
 func newInterruptedEnv(t *testing.T, result string) interruptedEnv {
 	t.Helper()
 	repoDir := t.TempDir()
@@ -59,17 +62,40 @@ func (e interruptedEnv) run(t *testing.T) bool {
 	return e.d.rebuildNixOSIfChanged(context.Background(), e.cfg, e.state)
 }
 
+// countedAttempts is what the resumed run saved against _nixos, read before a repeat's success releases it.
+func countedAttempts(t *testing.T, runner *recordingRunner, stateDir string) *int {
+	t.Helper()
+	attempts := new(int)
+	runner.onRunStart = func(args []string) {
+		if !slices.Contains(args, "switch") {
+			return
+		}
+		state, err := loadPersistedDeployState(stateDir, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, _ := state.heldFor(NixosStateKey)
+		*attempts = h.Attempts
+	}
+	return attempts
+}
+
 func TestRebuildNixOS_RunsACutOffRebuildAgain(t *testing.T) {
 	for name, result := range map[string]string{
-		"no record (power cut)": "",
+		"power cut":             startedRecord,
 		"stopped by a shutdown": "success killed TERM id",
 		"unreadable record":     "garbage",
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := newInterruptedEnv(t, result)
+			attempts := countedAttempts(t, env.runner, env.stateDir)
 
 			if !env.run(t) {
 				t.Fatal("the repeated rebuild succeeded, the run must not abort")
+			}
+
+			if *attempts != 1 {
+				t.Errorf("counted attempts = %d, want the cut-off counted", *attempts)
 			}
 
 			if want := []events.Status{events.StatusFailed, events.StatusSuccess}; !slices.Equal(*env.statuses, want) {
@@ -86,7 +112,7 @@ func TestRebuildNixOS_RunsACutOffRebuildAgain(t *testing.T) {
 }
 
 func TestRebuildNixOS_CutOffRebuildStaysDueWhilePaused(t *testing.T) {
-	env := newInterruptedEnv(t, "")
+	env := newInterruptedEnv(t, startedRecord)
 	off := false
 	env.d.autosync = autosync.NewController(&off, nil)
 
@@ -98,6 +124,9 @@ func TestRebuildNixOS_CutOffRebuildStaysDueWhilePaused(t *testing.T) {
 	persisted, err := loadPersistedDeployState(env.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if h, _ := persisted.heldFor(NixosStateKey); h.Attempts != 1 {
+		t.Errorf("attempts = %d, want the cut-off counted", h.Attempts)
 	}
 	env.d.autosync = nil
 	env.state = persisted
@@ -233,6 +262,8 @@ func TestNixOSPhase_Derivation_RunsACutOffDrvOnlyRebuildAgain(t *testing.T) {
 	p.evalOut = testDrvB
 	state := stateWith(p.currentHashes(), testDrvB)
 	state.markNixOSRebuildInFlight([]string{nixos.SystemDrvKey})
+	writeFile(t, filepath.Join(p.stateDir, rebuildResultName), startedRecord+"\n")
+	attempts := countedAttempts(t, p.runner, p.stateDir)
 
 	if ok := p.d.rebuildNixOSIfChanged(context.Background(), derivationCfg(), state); !ok {
 		t.Fatal("the repeated rebuild succeeded, the run must not abort")
@@ -243,6 +274,9 @@ func TestNixOSPhase_Derivation_RunsACutOffDrvOnlyRebuildAgain(t *testing.T) {
 	}
 	if !nixosRebuildCalled(p.runner.calls) {
 		t.Error("an unchanged derivation must not excuse a cut-off rebuild")
+	}
+	if *attempts != 1 {
+		t.Errorf("counted attempts = %d, want the cut-off counted", *attempts)
 	}
 }
 
