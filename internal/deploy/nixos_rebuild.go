@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -164,14 +166,24 @@ func (d *Deployer) gateRebuild(sys nixSystem, cs changeSet) bool {
 
 // runRebuildRecorded pre-saves hashes with an in-flight marker (ADR-0005, ADR-0025), rebuilds and records the outcome; false aborts the stack deploys.
 func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, state *persistedState, sys nixSystem, fingerprint string, cs changeSet, startTime time.Time) bool {
+	// Saved before the reset: an old marker still on disk would be judged by the new record.
+	if err := d.saveState(d.stateDir, state); err != nil {
+		return d.abortUnmarkedRebuild(startTime, err)
+	}
 	if err := nixos.ResetResult(d.rebuildResultPath()); err != nil {
 		return d.abortNixOSPhase(startTime, "could not reset the last rebuild's record, aborting all stack deploys", err)
 	}
 	state.recordStack(NixosStateKey, sys.current)
 	state.markNixOSRebuildInFlight(inFlightMarker(sys.changedFiles))
 	// Unmarked, a cut-off rebuild could not be told from a finished one (ADR-0025).
-	if err := saveDeployState(d.stateDir, state); err != nil {
-		return d.abortNixOSPhase(startTime, "could not save the rebuild marker, aborting all stack deploys", markerSaveError(d.stateDir, err))
+	if err := d.saveState(d.stateDir, state); err != nil {
+		// The marker may be in place despite the error (a failed directory fsync): take it back.
+		state.revertStack(NixosStateKey, sys.recorded)
+		state.clearNixOSRebuildInFlight()
+		if revertErr := d.saveState(d.stateDir, state); revertErr != nil {
+			slog.Error("could not save deploy state", "err", revertErr)
+		}
+		return d.abortUnmarkedRebuild(startTime, err)
 	}
 
 	if err := d.runNixOSRebuild(ctx, cfg.NixOSRebuild); err != nil {
@@ -193,10 +205,19 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 	return true
 }
 
+func (d *Deployer) abortUnmarkedRebuild(startTime time.Time, err error) bool {
+	return d.abortNixOSPhase(startTime, "could not save the rebuild marker, aborting all stack deploys", markerSaveError(d.stateDir, err))
+}
+
 // markerSaveError drops the random temp-file name, so repeats collapse in the history (ADR-0056).
 func markerSaveError(stateDir string, err error) error {
-	if cause := errors.Unwrap(err); cause != nil {
-		err = cause
+	var pathErr *fs.PathError
+	var linkErr *os.LinkError
+	switch {
+	case errors.As(err, &pathErr):
+		err = pathErr.Err
+	case errors.As(err, &linkErr):
+		err = linkErr.Err
 	}
 	return fmt.Errorf("nixos-rebuild not started: could not save its rebuild marker in state_dir %s: %w; make it writable with free space, the next sync retries", stateDir, err)
 }
