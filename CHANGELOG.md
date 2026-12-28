@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.47.0](https://github.com/polandy/skipper-cd/compare/v0.46.0...v0.47.0) (2026-12-28)
+
+
+### Features
+
+* **whatsnew:** release text, its reader, the check and the skill ([#735](https://github.com/polandy/skipper-cd/issues/735)) ([fc22a79](https://github.com/polandy/skipper-cd/commit/fc22a790ede06826b4a063a8a4e3bef49e21d13e))
+* **whatsnew:** show once after an update what is new ([#741](https://github.com/polandy/skipper-cd/issues/741)) ([8df2677](https://github.com/polandy/skipper-cd/commit/8df267798701e1e6cb4734a26d5daa1c07d5ffd0))
+
+
+### Bug Fixes
+
+* **deploy:** a compose run one-off does not decide the health gate ([#737](https://github.com/polandy/skipper-cd/issues/737)) ([5dce23c](https://github.com/polandy/skipper-cd/commit/5dce23cb4c0cf7daa669214492922d71508863b8))
+* **deploy:** a run that never reaches a stack drops its accepted retry ([#733](https://github.com/polandy/skipper-cd/issues/733)) ([12c05cb](https://github.com/polandy/skipper-cd/commit/12c05cb69f43839b6bcd5009c9645f5c0f01868c))
+* **deploy:** an auto-loaded override that can move an image makes the update unclassifiable ([#732](https://github.com/polandy/skipper-cd/issues/732)) ([da8ae70](https://github.com/polandy/skipper-cd/commit/da8ae70931168ae5389a3186719e67d0934ce73b))
+* **deploy:** build a rollout stack's services behind inactive profiles ([#750](https://github.com/polandy/skipper-cd/issues/750)) ([23f8ce3](https://github.com/polandy/skipper-cd/commit/23f8ce33a0e28e1d6fe5343aa7610f295ab2b74c))
+* **deploy:** build a service that inherits build: through extends: ([#751](https://github.com/polandy/skipper-cd/issues/751)) ([52df0db](https://github.com/polandy/skipper-cd/commit/52df0db6ac5c695186b99b4f88e3756919b7160c))
+* **deploy:** every changed or deleted input and every kind of build is deployed ([#728](https://github.com/polandy/skipper-cd/issues/728)) ([e996284](https://github.com/polandy/skipper-cd/commit/e99628489db746a7d5deba458d7c7dd292cf75b8))
+* **deploy:** leave compose run one-offs out of the baseline and running-image reads ([#742](https://github.com/polandy/skipper-cd/issues/742)) ([30f3c40](https://github.com/polandy/skipper-cd/commit/30f3c40196cda702d129b4c2ea9a0309735d23b0))
+* **deploy:** name a rollout stack's services in every whole-stack up ([#743](https://github.com/polandy/skipper-cd/issues/743)) ([dc0030f](https://github.com/polandy/skipper-cd/commit/dc0030f2068d552d88632618d49f64a12142e07e))
+* **deploy:** raise the state file to version 5 so an older skipper refuses new holds ([#736](https://github.com/polandy/skipper-cd/issues/736)) ([c5d6576](https://github.com/polandy/skipper-cd/commit/c5d6576928559ebecc1371b60cbf7c8960da91c7))
+* **deploy:** refuse a new version with several YAML documents in a compose file ([#738](https://github.com/polandy/skipper-cd/issues/738)) ([a9487b4](https://github.com/polandy/skipper-cd/commit/a9487b4bb79dd8d8ce770f3a56ae098cd66c2db7))
+* **deploy:** repeat a NixOS rebuild that was cut off instead of reporting success ([#731](https://github.com/polandy/skipper-cd/issues/731)) ([4e50e6e](https://github.com/polandy/skipper-cd/commit/4e50e6ed6aa92c7cb6f5435eb32b037a3d53c9d5))
+* **deploy:** rollback rule, dependency order and retry hold in every case ([#727](https://github.com/polandy/skipper-cd/issues/727)) ([2db1112](https://github.com/polandy/skipper-cd/commit/2db111203f649eb2095e3fb8d76e37843e2d776b))
+* lose no event, message, update step or all-clear around a restart ([#746](https://github.com/polandy/skipper-cd/issues/746)) ([6c46f7a](https://github.com/polandy/skipper-cd/commit/6c46f7a1e0c75f87f31d991e244660326687a217))
+* **mcp:** secrets are masked across lines, and long lines or large frames cut nothing off ([#747](https://github.com/polandy/skipper-cd/issues/747)) ([00cd97a](https://github.com/polandy/skipper-cd/commit/00cd97a4ef318c1334c7eb34f1edbd6cc350c6d8))
+* never overwrite an unreadable state file or an ignored local file ([#744](https://github.com/polandy/skipper-cd/issues/744)) ([992e91b](https://github.com/polandy/skipper-cd/commit/992e91bc4b316e0b2d61da4e41cc3f06eec9f28f))
+* **nixos:** a rebuild that never started or was stopped under a running skipper is not done ([#726](https://github.com/polandy/skipper-cd/issues/726)) ([6f9d6b2](https://github.com/polandy/skipper-cd/commit/6f9d6b2ae3e3dd8062d63be8eb89c92d2ad446db))
+* **nixos:** report no false failure after an upgrade, and document upgrade and downgrade ([#752](https://github.com/polandy/skipper-cd/issues/752)) ([20f6b9d](https://github.com/polandy/skipper-cd/commit/20f6b9d4b0cde539a65bd4fc82f16570b53f6855))
+* **rollout:** apply every change and never leave an old version running ([#729](https://github.com/polandy/skipper-cd/issues/729)) ([6433dff](https://github.com/polandy/skipper-cd/commit/6433dffed36dd72f99b86c5f9071f9394a47a848))
+* **ui:** a press on an autosync switch is not lost when the list is redrawn ([#748](https://github.com/polandy/skipper-cd/issues/748)) ([3fa8fb1](https://github.com/polandy/skipper-cd/commit/3fa8fb12ba9dd6053106a3a0c3005392c2d955b2))
+* **ui:** ask before a resume deploys, and mark drawers settled under reduced motion ([#734](https://github.com/polandy/skipper-cd/issues/734)) ([880e5d9](https://github.com/polandy/skipper-cd/commit/880e5d9bb5bd578b29746038287898badfeecef8))
+* **ui:** close a dialog and clear its address in one step ([#739](https://github.com/polandy/skipper-cd/issues/739)) ([cbef1cf](https://github.com/polandy/skipper-cd/commit/cbef1cfeac6334a69ea3e92adb2d8061e3c59143))
+
 ## [0.46.0](https://github.com/polandy/skipper-cd/compare/v0.45.0...v0.46.0) (2026-12-26)
 
 
