@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.1](https://github.com/polandy/skipper-cd/compare/v0.47.0...v0.47.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **nixos:** record a rebuild's end across a systemd reload ([#754](https://github.com/polandy/skipper-cd/issues/754)) ([8c225a2](https://github.com/polandy/skipper-cd/commit/8c225a2d32974464dc2f7de4cce24dbc7bff307f))
+
 ## [0.47.0](https://github.com/polandy/skipper-cd/compare/v0.46.0...v0.47.0) (2026-12-28)
 
 
