@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/polandy/skipper-cd/internal/events"
+	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
 // blockStateSave makes every save of state.yaml fail while the record file stays writable; restore brings the old file back.
@@ -163,6 +164,38 @@ func TestRebuildNixOS_AMarkerThatLandedWithAnErrorIsTakenBack(t *testing.T) {
 	}
 	if got := persisted.hashesFor(NixosStateKey)["flake.nix"]; got != "old" {
 		t.Errorf("recorded hash = %q, want the one before the rebuild", got)
+	}
+}
+
+func TestRebuildNixOS_AnUnsavedMarkerKeepsTheOperatorsRetry(t *testing.T) {
+	env, _ := dueRebuildEnv(t)
+	hashes, err := nixos.HashFiles(env.d.repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.state.hold(NixosStateKey, heldChange{Fingerprint: stackFileHashes(hashes).fingerprint(), Status: events.StatusFailed, Attempts: preStartHoldAfter})
+	if err := saveDeployState(env.stateDir, env.state); err != nil {
+		t.Fatal(err)
+	}
+	env.d.publishHeld(env.state)
+	if err := env.d.RequestRetry(NixosStateKey); err != nil {
+		t.Fatal(err)
+	}
+	thisRun := env.d.newestRetry()
+	restore := blockStateSave(t, env.stateDir)
+
+	if env.run(t) {
+		t.Fatal("a rebuild that cannot be marked must abort the stack deploys")
+	}
+	env.d.dropUnusedRetries(thisRun) // what the run's end does
+	restore()
+	if env.state, err = loadPersistedDeployState(env.stateDir, ""); err != nil {
+		t.Fatal(err)
+	}
+	env.run(t)
+
+	if got := nixosRebuilds(env.runner.calls); got != 1 {
+		t.Errorf("rebuilds = %d, want the retried one once state saves again (statuses %v)", got, *env.statuses)
 	}
 }
 
