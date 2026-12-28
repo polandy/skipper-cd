@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"time"
@@ -168,8 +169,9 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 	}
 	state.recordStack(NixosStateKey, sys.current)
 	state.markNixOSRebuildInFlight(inFlightMarker(sys.changedFiles))
+	// Unmarked, a cut-off rebuild could not be told from a finished one (ADR-0025).
 	if err := saveDeployState(d.stateDir, state); err != nil {
-		slog.Error("could not save deploy state", "err", err)
+		return d.abortNixOSPhase(startTime, "could not save the rebuild marker, aborting all stack deploys", markerSaveError(d.stateDir, err))
 	}
 
 	if err := d.runNixOSRebuild(ctx, cfg.NixOSRebuild); err != nil {
@@ -189,6 +191,14 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 		slog.Info("nixos-rebuild complete", "changed_files", sys.changedFiles)
 	}
 	return true
+}
+
+// markerSaveError drops the random temp-file name, so repeats collapse in the history (ADR-0056).
+func markerSaveError(stateDir string, err error) error {
+	if cause := errors.Unwrap(err); cause != nil {
+		err = cause
+	}
+	return fmt.Errorf("nixos-rebuild not started: could not save its rebuild marker in state_dir %s: %w; make it writable with free space, the next sync retries", stateDir, err)
 }
 
 // recordFailedRebuild settles a failed rebuild and reports whether the stack deploys may still run.
@@ -241,7 +251,7 @@ func (d *Deployer) countFailedRebuild(state *persistedState, fingerprint string,
 	d.publishHeld(state)
 }
 
-// abortNixOSPhase reports a failure before anything was persisted; the stack deploys abort.
+// abortNixOSPhase reports a failure before a rebuild started; the stack deploys abort.
 func (d *Deployer) abortNixOSPhase(startTime time.Time, msg string, err error) bool {
 	slog.Error(msg, "err", err)
 	metrics.DeployErrors.WithLabelValues(NixosStateKey).Inc()

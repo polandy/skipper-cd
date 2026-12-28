@@ -32,6 +32,10 @@ The rebuild unit records its own end, and only that record counts as success.
 - **The marker.** Before the rebuild skipper persists the pre-saved hashes
   ([ADR-0005](0005-nixos-hashes-saved-before-rebuild.md)) and the changed files
   in `state.NixOSRebuildInFlight`. On shutdown it emits nothing and keeps both.
+- **No saved marker, no rebuild.** If that save fails, `_nixos` fails with the
+  reason, the stack deploys abort and the next sync tries again; it is not
+  counted towards the hold. A cut-off rebuild would otherwise be judged by
+  whatever the file still holds, at worst as a success.
 - **A rebuild that never started leaves no marker.** A run that finds the
   shutdown already requested returns before the pre-save and records nothing. If
   the shutdown arrives between the pre-save and the start, `systemd-run` fails
