@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,7 +25,10 @@ type interruptedEnv struct {
 	statuses *[]events.Status
 }
 
-// newInterruptedEnv builds it; an empty result leaves no completion record.
+// startedRecord is what a rebuild cut off under this version leaves (ADR-0025).
+const startedRecord = "started"
+
+// newInterruptedEnv builds it; an empty result leaves no record at all.
 func newInterruptedEnv(t *testing.T, result string) interruptedEnv {
 	t.Helper()
 	repoDir := t.TempDir()
@@ -58,17 +62,40 @@ func (e interruptedEnv) run(t *testing.T) bool {
 	return e.d.rebuildNixOSIfChanged(context.Background(), e.cfg, e.state)
 }
 
+// countedAttempts is what the resumed run saved against _nixos, read before a repeat's success releases it.
+func countedAttempts(t *testing.T, runner *recordingRunner, stateDir string) *int {
+	t.Helper()
+	attempts := new(int)
+	runner.onRunStart = func(args []string) {
+		if !slices.Contains(args, "switch") {
+			return
+		}
+		state, err := loadPersistedDeployState(stateDir, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, _ := state.heldFor(NixosStateKey)
+		*attempts = h.Attempts
+	}
+	return attempts
+}
+
 func TestRebuildNixOS_RunsACutOffRebuildAgain(t *testing.T) {
 	for name, result := range map[string]string{
-		"no record (power cut)": "",
+		"power cut":             startedRecord,
 		"stopped by a shutdown": "success killed TERM id",
 		"unreadable record":     "garbage",
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := newInterruptedEnv(t, result)
+			attempts := countedAttempts(t, env.runner, env.stateDir)
 
 			if !env.run(t) {
 				t.Fatal("the repeated rebuild succeeded, the run must not abort")
+			}
+
+			if *attempts != 1 {
+				t.Errorf("counted attempts = %d, want the cut-off counted", *attempts)
 			}
 
 			if want := []events.Status{events.StatusFailed, events.StatusSuccess}; !slices.Equal(*env.statuses, want) {
@@ -85,7 +112,7 @@ func TestRebuildNixOS_RunsACutOffRebuildAgain(t *testing.T) {
 }
 
 func TestRebuildNixOS_CutOffRebuildStaysDueWhilePaused(t *testing.T) {
-	env := newInterruptedEnv(t, "")
+	env := newInterruptedEnv(t, startedRecord)
 	off := false
 	env.d.autosync = autosync.NewController(&off, nil)
 
@@ -97,6 +124,9 @@ func TestRebuildNixOS_CutOffRebuildStaysDueWhilePaused(t *testing.T) {
 	persisted, err := loadPersistedDeployState(env.stateDir, "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if h, _ := persisted.heldFor(NixosStateKey); h.Attempts != 1 {
+		t.Errorf("attempts = %d, want the cut-off counted", h.Attempts)
 	}
 	env.d.autosync = nil
 	env.state = persisted
@@ -146,7 +176,7 @@ func (r stoppedUnitRunner) Run(ctx context.Context, dir string, env []string, na
 }
 
 // A record left by an earlier rebuild must not vouch for the next one.
-func TestRebuildNixOS_RemovesTheOldRecordBeforeTheMarker(t *testing.T) {
+func TestRebuildNixOS_ResetsTheOldRecordBeforeTheMarker(t *testing.T) {
 	env := newInterruptedEnv(t, "success exited 0 old")
 	env.state = newEmptyState()
 	env.runner.errOnCommand = "switch"
@@ -154,8 +184,8 @@ func TestRebuildNixOS_RemovesTheOldRecordBeforeTheMarker(t *testing.T) {
 
 	env.run(t)
 
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("old record still there (err = %v)", err)
+	if data, err := os.ReadFile(path); err != nil || strings.Contains(string(data), "exited") {
+		t.Errorf("record = %q, %v, want no word of the old rebuild's end", data, err)
 	}
 }
 
@@ -232,6 +262,8 @@ func TestNixOSPhase_Derivation_RunsACutOffDrvOnlyRebuildAgain(t *testing.T) {
 	p.evalOut = testDrvB
 	state := stateWith(p.currentHashes(), testDrvB)
 	state.markNixOSRebuildInFlight([]string{nixos.SystemDrvKey})
+	writeFile(t, filepath.Join(p.stateDir, rebuildResultName), startedRecord+"\n")
+	attempts := countedAttempts(t, p.runner, p.stateDir)
 
 	if ok := p.d.rebuildNixOSIfChanged(context.Background(), derivationCfg(), state); !ok {
 		t.Fatal("the repeated rebuild succeeded, the run must not abort")
@@ -242,6 +274,9 @@ func TestNixOSPhase_Derivation_RunsACutOffDrvOnlyRebuildAgain(t *testing.T) {
 	}
 	if !nixosRebuildCalled(p.runner.calls) {
 		t.Error("an unchanged derivation must not excuse a cut-off rebuild")
+	}
+	if *attempts != 1 {
+		t.Errorf("counted attempts = %d, want the cut-off counted", *attempts)
 	}
 }
 
@@ -257,7 +292,9 @@ func (r downRunner) Run(ctx context.Context, dir string, env []string, name stri
 		return err
 	}
 	r.stop()
-	// An empty record replaces the fake's success, and reads as none.
+	if r.loseRecord {
+		return nil
+	}
 	return writeRebuildResult(args, r.record)
 }
 
@@ -272,6 +309,7 @@ func TestRebuildNixOS_FailingWhileSkipperIsDownIsHeld(t *testing.T) {
 			if err := saveDeployState(env.stateDir, newEmptyState()); err != nil {
 				t.Fatal(err)
 			}
+			env.runner.loseRecord = record == ""
 			clock := newTestClock()
 			env.d.now = clock.Now
 
@@ -334,6 +372,41 @@ func TestRebuildNixOS_CutOffOnEveryAttemptIsHeld(t *testing.T) {
 
 	if got := nixosRebuilds(env.runner.calls); got != preStartHoldAfter {
 		t.Errorf("rebuilds = %d, want %d and then the hold", got, preStartHoldAfter)
+	}
+}
+
+// The hold a release that lost every record left behind.
+func TestRebuildNixOS_AHoldAfterCutOffsIsLiftedByANewCommit(t *testing.T) {
+	env := newInterruptedEnv(t, "")
+	env.state = newEmptyState()
+	stop := true
+	env.d.runner = stoppedUnitRunner{recordingRunner: env.runner, stop: &stop}
+	for range preStartHoldAfter + 1 {
+		env.run(t)
+	}
+	if h, held := env.state.heldFor(NixosStateKey); !held || h.backingOff() {
+		t.Fatalf("setup: hold = %+v (%v), want a hold without a next try", h, held)
+	}
+	if err := saveDeployState(env.stateDir, env.state); err != nil {
+		t.Fatal(err)
+	}
+	state, err := loadPersistedDeployState(env.stateDir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.state = state
+	stop = false
+	writeFile(t, filepath.Join(env.d.repoDir, "flake.nix"), "{ fixed = true; }")
+
+	if !env.run(t) {
+		t.Fatal("a new commit must rebuild and let the stacks deploy")
+	}
+
+	if got := nixosRebuilds(env.runner.calls); got != preStartHoldAfter+1 {
+		t.Errorf("rebuilds = %d, want %d", got, preStartHoldAfter+1)
+	}
+	if h, held := env.state.heldFor(NixosStateKey); held {
+		t.Errorf("hold = %+v, want none", h)
 	}
 }
 

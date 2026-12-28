@@ -5,6 +5,7 @@ package git
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/polandy/skipper-cd/internal/command"
 	"github.com/polandy/skipper-cd/internal/config"
 	"github.com/polandy/skipper-cd/internal/deploy"
+	"github.com/polandy/skipper-cd/internal/nixos"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -78,6 +80,46 @@ func TestIntegration_SyncClonesAndPulls(t *testing.T) {
 	}
 	if got := runGit(t, repoDir, "show", "HEAD:docker-compose.yml"); !strings.Contains(got, "nginx:1.26") {
 		t.Errorf("expected updated compose file, got %q", got)
+	}
+}
+
+// Release 0.47.0 left such files in the clone, its rebuild unit's working directory.
+func TestIntegration_AStrayRebuildRecordNeitherTriggersNorBlocks(t *testing.T) {
+	requireGit(t)
+	origin := makeOriginRepo(t)
+	writeFile(t, filepath.Join(origin, "flake.nix"), "{ }")
+	runGit(t, origin, "add", ".")
+	runGit(t, origin, "commit", "-m", "flake")
+	repoDir := filepath.Join(t.TempDir(), "repo")
+	s := NewRepoSync(origin, repoDir, "main", time.Minute, nil)
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	before, err := nixos.HashFiles(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stray := filepath.Join(repoDir, "4711SKIPPER_REBUILD_RESULT")
+	writeFile(t, stray, "4711SERVICE_RESULT 4711EXIT_CODE\n")
+
+	after, err := nixos.HashFiles(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) != 1 || !maps.Equal(before, after) {
+		t.Errorf("nix hashes = %v, want the flake alone as before: %v", after, before)
+	}
+
+	writeFile(t, filepath.Join(origin, "docker-compose.yml"), "services:\n  app:\n    image: nginx:1.26\n")
+	runGit(t, origin, "commit", "-am", "bump image")
+	if err := s.Sync(context.Background()); err != nil {
+		t.Fatalf("sync next to the stray file: %v", err)
+	}
+	if got, want := runGit(t, repoDir, "rev-parse", "HEAD"), runGit(t, origin, "rev-parse", "HEAD"); got != want {
+		t.Errorf("HEAD = %s, want %s", got, want)
+	}
+	if _, err := os.Stat(stray); err != nil {
+		t.Errorf("setup: the stray file must still be there: %v", err)
 	}
 }
 

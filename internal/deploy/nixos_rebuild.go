@@ -101,9 +101,15 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, cfg *config.
 	cs := d.collectChange(ctx, files, state.LastDeployedCommit, nil)
 	succeeded := err == nil
 	applied := succeeded || errors.Is(err, nixos.ErrActivatedUnitsFailed)
-	if applied {
+	switch {
+	case applied:
 		state.release(NixosStateKey)
-	} else {
+	case errors.Is(err, nixos.ErrNoRecord):
+		// The attempts were counted by a skipper that lost its records, so they start over (ADR-0025).
+		state.release(NixosStateKey)
+		d.publishHeld(state)
+		state.invalidateNixOSRebuild(marker)
+	default:
 		// Never applied: count the attempt and unrecord the pre-saved hashes (ADR-0015, ADR-0025).
 		d.countFailedRebuild(state, state.hashesFor(NixosStateKey).fingerprint(), startTime, cs, err)
 		state.invalidateNixOSRebuild(marker)
@@ -157,8 +163,8 @@ func (d *Deployer) gateRebuild(sys nixSystem, cs changeSet) bool {
 
 // runRebuildRecorded pre-saves hashes with an in-flight marker (ADR-0005, ADR-0025), rebuilds and records the outcome; false aborts the stack deploys.
 func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, state *persistedState, sys nixSystem, fingerprint string, cs changeSet, startTime time.Time) bool {
-	if err := nixos.ClearResult(d.rebuildResultPath()); err != nil {
-		return d.abortNixOSPhase(startTime, "could not remove the last rebuild's record, aborting all stack deploys", err)
+	if err := nixos.ResetResult(d.rebuildResultPath()); err != nil {
+		return d.abortNixOSPhase(startTime, "could not reset the last rebuild's record, aborting all stack deploys", err)
 	}
 	state.recordStack(NixosStateKey, sys.current)
 	state.markNixOSRebuildInFlight(inFlightMarker(sys.changedFiles))
