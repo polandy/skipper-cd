@@ -363,6 +363,8 @@ func migrateState(s *persistedState) {
 	}
 	// Version 3 has no baselines; there is nothing to convert.
 	// Before version 5 a hold may cover fewer inputs; upgradeHold converts it at the stack's turn, where the inputs are read.
+
+	// Before version 5 a rebuild unit wrote no end record (ADR-0025).
 	if s.Version < 5 {
 		s.NixOSRebuildUnrecorded = len(s.NixOSRebuildInFlight) > 0
 	}

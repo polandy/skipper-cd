@@ -65,13 +65,15 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 
 ### After an upgrade
 
-When a skipper upgrade starts to track a file that the state does not list yet, or finds one in the state that was deleted earlier, the stack redeploys once, on the first run and without a push (queued while [autosync](autosync.md) is paused). With the upgrade to state file version 5 these are stacks with an override file Docker Compose loads by itself (only without a `project_directory`), with a Dockerfile in an absolute build context or inherited through `extends:`, or with a file deleted from `watch_dirs` earlier. Such a stack whose compose file has [several YAML documents](configuration.md#one-yaml-document-per-compose-file) is refused instead; [check that before you upgrade](configuration.md#one-yaml-document-per-compose-file).
+When a skipper upgrade starts to track a file that the state does not list yet, or finds one in the state that the stack stopped using earlier, the stack redeploys once, on the first run and without a push (queued while [autosync](autosync.md) is paused). With the upgrade to state file version 5 these are stacks with an override file Docker Compose loads by itself (only without a `project_directory`), with a Dockerfile in an absolute build context or inherited through `extends:`, or with an input that was deleted or removed from the configuration earlier and has not caused a deploy since. Such a stack whose compose file has [several YAML documents](configuration.md#one-yaml-document-per-compose-file) is refused instead; [check that before you upgrade](configuration.md#one-yaml-document-per-compose-file).
 
 A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
 
 ### Downgrade
 
-**Copy `state.yaml` before you upgrade**; the upgrade replaces the file in place. To go back, stop skipper, install the release that wrote the copy, put the copy in place and start it. Changes the copy lists as held stay held. A change held only since then is not in the copy and is deployed again: revert it in Git first. A stack deployed since then is compared with the old record and may redeploy.
+**Copy `state.yaml` before you upgrade**; the upgrade replaces the file in place. To go back, stop skipper, put the copy in place, install the release that wrote it and start it. Changes the copy lists as held stay held. A change held only since then is not in the copy and is deployed again: revert it in Git first. A stack deployed since then is compared with the old record and may redeploy.
+
+If skipper's own [NixOS rebuild](nixos.md#nixos-rebuild) installs skipper, also set the older release in Git once skipper is stopped, and install it with `nixos-rebuild` by hand; otherwise its first run installs the newer one again.
 
 Do not edit the `version` number instead: the older release does not recognize the holds in the file and deploys the held changes.
 
