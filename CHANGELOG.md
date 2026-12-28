@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.2](https://github.com/polandy/skipper-cd/compare/v0.47.1...v0.47.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **nixos:** start no rebuild without a saved marker ([#756](https://github.com/polandy/skipper-cd/issues/756)) ([eb12420](https://github.com/polandy/skipper-cd/commit/eb124204c908c76a6c13050819bd3139308c5e12))
+
 ## [0.47.1](https://github.com/polandy/skipper-cd/compare/v0.47.0...v0.47.1) (2026-12-28)
 
 
