@@ -37,7 +37,8 @@ The rebuild unit records its own end, and only that record counts as success.
   counted towards the hold. A cut-off rebuild would otherwise be judged by
   whatever the file still holds, at worst as a success. State is saved once
   before the record is reset, so a marker still on disk keeps its record, and a
-  marker save that reports an error is reverted, as it may have landed.
+  marker save that reports an error is reverted, as it may have landed. An
+  operator retry that got this far stays pending for the next run.
 - **A rebuild that never started leaves no marker.** A run that finds the
   shutdown already requested returns before the pre-save and records nothing. If
   the shutdown arrives between the pre-save and the start, `systemd-run` fails

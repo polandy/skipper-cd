@@ -168,7 +168,7 @@ func (d *Deployer) gateRebuild(sys nixSystem, cs changeSet) bool {
 func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, state *persistedState, sys nixSystem, fingerprint string, cs changeSet, startTime time.Time) bool {
 	// Saved before the reset: an old marker still on disk would be judged by the new record.
 	if err := d.saveState(d.stateDir, state); err != nil {
-		return d.abortUnmarkedRebuild(startTime, err)
+		return d.abortUnmarkedRebuild(state, startTime, err)
 	}
 	if err := nixos.ResetResult(d.rebuildResultPath()); err != nil {
 		return d.abortNixOSPhase(startTime, "could not reset the last rebuild's record, aborting all stack deploys", err)
@@ -183,7 +183,7 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 		if revertErr := d.saveState(d.stateDir, state); revertErr != nil {
 			slog.Error("could not save deploy state", "err", revertErr)
 		}
-		return d.abortUnmarkedRebuild(startTime, err)
+		return d.abortUnmarkedRebuild(state, startTime, err)
 	}
 
 	if err := d.runNixOSRebuild(ctx, cfg.NixOSRebuild); err != nil {
@@ -205,7 +205,11 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 	return true
 }
 
-func (d *Deployer) abortUnmarkedRebuild(startTime time.Time, err error) bool {
+func (d *Deployer) abortUnmarkedRebuild(state *persistedState, startTime time.Time, err error) bool {
+	// Only a retry gets a hold that is not due this far, and it was consumed without a rebuild.
+	if h, held := state.heldFor(NixosStateKey); held && !h.due(d.now()) {
+		d.requeueRetry(NixosStateKey)
+	}
 	return d.abortNixOSPhase(startTime, "could not save the rebuild marker, aborting all stack deploys", markerSaveError(d.stateDir, err))
 }
 
