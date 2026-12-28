@@ -164,11 +164,13 @@ func TestDeployAllStacks_BootstrapBuildsWithoutPull(t *testing.T) {
 func TestDeployAllStacks_FirstRunInterruptedByTheRebuildResumesWithoutPulling(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		record string // what the rebuild unit wrote, empty when it was cut off
+		record string // the record the next start finds
 		want   []events.Status
+		// counted is the attempts saved when the cut-off rebuild is repeated.
+		counted int
 	}{
 		{name: "rebuild ran to its end", record: "success exited 0 id\n", want: []events.Status{events.StatusSuccess}},
-		{name: "rebuild was cut off", want: []events.Status{events.StatusFailed, events.StatusSuccess}},
+		{name: "rebuild was cut off", record: startedRecord + "\n", want: []events.Status{events.StatusFailed, events.StatusSuccess}, counted: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newBootstrapEnv(t)
@@ -187,14 +189,16 @@ func TestDeployAllStacks_FirstRunInterruptedByTheRebuildResumesWithoutPulling(t 
 				t.Fatal(err)
 			}
 
-			if tc.record != "" {
-				writeFile(t, filepath.Join(env.stateDir, rebuildResultName), tc.record)
-			}
+			writeFile(t, filepath.Join(env.stateDir, rebuildResultName), tc.record)
+			attempts := countedAttempts(t, env.runner, env.stateDir)
 
 			env.d.DeployAllStacks(context.Background(), env.cfg)
 
 			if got := env.statusesFor(NixosStateKey); !slices.Equal(got, tc.want) {
 				t.Errorf("_nixos statuses = %v, want %v", got, tc.want)
+			}
+			if *attempts != tc.counted {
+				t.Errorf("counted attempts = %d, want %d", *attempts, tc.counted)
 			}
 			if got := env.countCalls("up"); got != 2 {
 				t.Errorf("up calls = %d, want 2", got)

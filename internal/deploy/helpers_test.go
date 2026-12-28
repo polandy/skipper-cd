@@ -20,6 +20,7 @@ import (
 type recordingRunner struct {
 	calls        []runCall
 	errOnCommand string
+	loseRecord   bool                                  // the rebuild unit ends without writing its record
 	failFn       func(dir string, args []string) error // optional per-call failure hook, e.g. to fail one stack's up
 
 	// onRunStart is called on entry of every Run: a seam to know the deploy goroutine holds the lock; it may block to hold the command in flight.
@@ -50,7 +51,7 @@ func (r *recordingRunner) Run(_ context.Context, dir string, env []string, name 
 			return err
 		}
 	}
-	if name == "systemd-run" {
+	if name == "systemd-run" && !r.loseRecord {
 		return writeRebuildResult(args, "success exited 0 fake")
 	}
 	return nil

@@ -3,7 +3,10 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -87,7 +90,7 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, cfg *config.
 	if len(state.NixOSRebuildInFlight) == 0 {
 		return false, true
 	}
-	err := d.resumeNixOSRebuild(ctx, cfg.NixOSRebuild)
+	err := d.resumeNixOSRebuild(ctx, cfg.NixOSRebuild, state.NixOSRebuildUnrecorded)
 	switch {
 	case err != nil && (d.shutdownRequested() || ctx.Err() != nil):
 		return false, false
@@ -101,9 +104,15 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, cfg *config.
 	cs := d.collectChange(ctx, files, state.LastDeployedCommit, nil)
 	succeeded := err == nil
 	applied := succeeded || errors.Is(err, nixos.ErrActivatedUnitsFailed)
-	if applied {
+	switch {
+	case applied:
 		state.release(NixosStateKey)
-	} else {
+	case errors.Is(err, nixos.ErrNoRecord):
+		// The attempts were counted by a skipper that lost its records, so they start over (ADR-0025).
+		state.release(NixosStateKey)
+		d.publishHeld(state)
+		state.invalidateNixOSRebuild(marker)
+	default:
 		// Never applied: count the attempt and unrecord the pre-saved hashes (ADR-0015, ADR-0025).
 		d.countFailedRebuild(state, state.hashesFor(NixosStateKey).fingerprint(), startTime, cs, err)
 		state.invalidateNixOSRebuild(marker)
@@ -157,13 +166,24 @@ func (d *Deployer) gateRebuild(sys nixSystem, cs changeSet) bool {
 
 // runRebuildRecorded pre-saves hashes with an in-flight marker (ADR-0005, ADR-0025), rebuilds and records the outcome; false aborts the stack deploys.
 func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, state *persistedState, sys nixSystem, fingerprint string, cs changeSet, startTime time.Time) bool {
-	if err := nixos.ClearResult(d.rebuildResultPath()); err != nil {
-		return d.abortNixOSPhase(startTime, "could not remove the last rebuild's record, aborting all stack deploys", err)
+	// Saved before the reset: an old marker still on disk would be judged by the new record.
+	if err := d.saveState(d.stateDir, state); err != nil {
+		return d.abortUnmarkedRebuild(state, startTime, err)
+	}
+	if err := nixos.ResetResult(d.rebuildResultPath()); err != nil {
+		return d.abortNixOSPhase(startTime, "could not reset the last rebuild's record, aborting all stack deploys", err)
 	}
 	state.recordStack(NixosStateKey, sys.current)
 	state.markNixOSRebuildInFlight(inFlightMarker(sys.changedFiles))
-	if err := saveDeployState(d.stateDir, state); err != nil {
-		slog.Error("could not save deploy state", "err", err)
+	// Unmarked, a cut-off rebuild could not be told from a finished one (ADR-0025).
+	if err := d.saveState(d.stateDir, state); err != nil {
+		// The marker may be in place despite the error (a failed directory fsync): take it back.
+		state.revertStack(NixosStateKey, sys.recorded)
+		state.clearNixOSRebuildInFlight()
+		if revertErr := d.saveState(d.stateDir, state); revertErr != nil {
+			slog.Error("could not save deploy state", "err", revertErr)
+		}
+		return d.abortUnmarkedRebuild(state, startTime, err)
 	}
 
 	if err := d.runNixOSRebuild(ctx, cfg.NixOSRebuild); err != nil {
@@ -183,6 +203,27 @@ func (d *Deployer) runRebuildRecorded(ctx context.Context, cfg *config.Config, s
 		slog.Info("nixos-rebuild complete", "changed_files", sys.changedFiles)
 	}
 	return true
+}
+
+func (d *Deployer) abortUnmarkedRebuild(state *persistedState, startTime time.Time, err error) bool {
+	// Only a retry gets a hold that is not due this far, and it was consumed without a rebuild.
+	if h, held := state.heldFor(NixosStateKey); held && !h.due(d.now()) {
+		d.requeueRetry(NixosStateKey)
+	}
+	return d.abortNixOSPhase(startTime, "could not save the rebuild marker, aborting all stack deploys", markerSaveError(d.stateDir, err))
+}
+
+// markerSaveError drops the random temp-file name, so repeats collapse in the history (ADR-0056).
+func markerSaveError(stateDir string, err error) error {
+	var pathErr *fs.PathError
+	var linkErr *os.LinkError
+	switch {
+	case errors.As(err, &pathErr):
+		err = pathErr.Err
+	case errors.As(err, &linkErr):
+		err = linkErr.Err
+	}
+	return fmt.Errorf("nixos-rebuild not started: could not save its rebuild marker in state_dir %s: %w; make it writable with free space, the next sync retries", stateDir, err)
 }
 
 // recordFailedRebuild settles a failed rebuild and reports whether the stack deploys may still run.
@@ -235,7 +276,7 @@ func (d *Deployer) countFailedRebuild(state *persistedState, fingerprint string,
 	d.publishHeld(state)
 }
 
-// abortNixOSPhase reports a failure before anything was persisted; the stack deploys abort.
+// abortNixOSPhase reports a failure before a rebuild started; the stack deploys abort.
 func (d *Deployer) abortNixOSPhase(startTime time.Time, msg string, err error) bool {
 	slog.Error(msg, "err", err)
 	metrics.DeployErrors.WithLabelValues(NixosStateKey).Inc()
@@ -275,9 +316,12 @@ func (d *Deployer) runNixOSRebuild(ctx context.Context, rebuild *config.NixOSReb
 	})
 }
 
-// resumeNixOSRebuild waits for the outcome of an already dispatched rebuild.
-func (d *Deployer) resumeNixOSRebuild(ctx context.Context, rebuild *config.NixOSRebuild) error {
+// resumeNixOSRebuild waits for the outcome of an already dispatched rebuild; unrecorded is one whose unit writes no end record.
+func (d *Deployer) resumeNixOSRebuild(ctx context.Context, rebuild *config.NixOSRebuild, unrecorded bool) error {
 	return d.withRebuilder(ctx, func(ctx context.Context, r *nixos.Rebuilder) error {
+		if unrecorded {
+			return r.ResumeUnrecorded(ctx, rebuild.Timeout())
+		}
 		return r.Resume(ctx, d.rebuildResultPath(), rebuild.Timeout())
 	})
 }

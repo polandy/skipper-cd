@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -36,7 +37,8 @@ func TestResume_JudgesAGoneUnitByItsRecord(t *testing.T) {
 		text   string
 	}{
 		"ran to its end":       {record: "success exited 0 id"},
-		"no record":            {want: ErrInterrupted},
+		"no record":            {want: ErrNoRecord},
+		"started, never ended": {record: "started", want: ErrInterrupted},
 		"incomplete record":    {record: "success exited", want: ErrInterrupted},
 		"stopped by systemd":   {record: "success killed TERM id", want: ErrInterrupted},
 		"runtime limit":        {record: "timeout killed TERM id", text: failed},
@@ -97,6 +99,31 @@ func TestResume_WaitsWhileTheUnitRuns(t *testing.T) {
 	}
 }
 
+func TestResumeUnrecorded_FollowsTheUnitAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		runner fakeUnitRunner
+		reads  int
+		want   error
+	}{
+		"gone":         {reads: 1},
+		"still runs":   {runner: fakeUnitRunner{activePolls: 2}, reads: 3},
+		"units failed": {runner: fakeUnitRunner{endState: "ActiveState=failed\nResult=exit-code\n", unitShow: "ExecMainCode=1\nExecMainStatus=4\nInvocationID=0f3e\n"}, reads: 1, want: ErrActivatedUnitsFailed},
+		"unreadable":   {runner: fakeUnitRunner{stateErr: errors.New("dbus gone")}, want: ErrUnitUnreadable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := New(&tc.runner, &tc.runner)
+			r.pollInterval = 0
+
+			if err := r.ResumeUnrecorded(context.Background(), time.Hour); !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+			if tc.runner.activeSeen != tc.reads {
+				t.Errorf("state reads = %d, want %d", tc.runner.activeSeen, tc.reads)
+			}
+		})
+	}
+}
+
 func TestResume_UnreadableUnitLeavesTheOutcomeOpen(t *testing.T) {
 	runner := &fakeUnitRunner{stateErr: errors.New("dbus gone")}
 	r := New(runner, runner)
@@ -107,18 +134,32 @@ func TestResume_UnreadableUnitLeavesTheOutcomeOpen(t *testing.T) {
 	}
 }
 
-func TestClearResult(t *testing.T) {
-	path := resultPath(t)
-	if err := ClearResult(path); err != nil {
-		t.Fatalf("no record: err = %v", err)
+func TestResetResult_LeavesOnlyAStartedRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", "nixos-rebuild.result")
+	for _, before := range []string{"", "success exited 0 id\n"} {
+		if before != "" {
+			if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if err := ResetResult(path); err != nil {
+			t.Fatalf("record %q: err = %v", before, err)
+		}
+
+		if data, err := os.ReadFile(path); err != nil || string(data) != startedRecord {
+			t.Errorf("record %q became %q, %v, want %q", before, data, err, startedRecord)
+		}
 	}
-	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+}
+
+func TestResetResult_ReportsAnUnwritableRecord(t *testing.T) {
+	path := resultPath(t)
+	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := ClearResult(path); err != nil {
-		t.Fatalf("err = %v", err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("record still there (err = %v)", err)
+
+	if err := ResetResult(path); err == nil || !strings.Contains(err.Error(), "reset the rebuild record") {
+		t.Errorf("err = %v, want the reset to fail", err)
 	}
 }

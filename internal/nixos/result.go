@@ -7,15 +7,19 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/polandy/skipper-cd/internal/fsatomic"
 	"github.com/polandy/skipper-cd/internal/regularfile"
 )
 
 var (
 	// ErrInterrupted marks a rebuild that was cut off before it ran to its end.
 	ErrInterrupted = errors.New("nixos-rebuild was cut off before it ended (host reboot, shutdown or stopped unit)")
+	// ErrNoRecord marks a rebuild without even the started record: a skipper that lost its records began it (ADR-0025).
+	ErrNoRecord = errors.New("nixos-rebuild left no record of how it ended")
 	// ErrUnitUnreadable marks a unit whose state cannot be read, so its outcome is still open.
 	ErrUnitUnreadable = errors.New("read the state of the rebuild unit")
 )
@@ -23,9 +27,12 @@ var (
 // resultEnv names the record's path inside the unit.
 const resultEnv = "SKIPPER_REBUILD_RESULT"
 
-// recordResult is the unit's ExecStopPost; `$$` is systemd's escape for `$`.
-const recordResult = `ExecStopPost=/bin/sh -c 'echo "$$SERVICE_RESULT $$EXIT_CODE $$EXIT_STATUS $$INVOCATION_ID" >"$$` + resultEnv +
-	`.tmp" && mv "$$` + resultEnv + `.tmp" "$$` + resultEnv + `"'`
+// recordResult is the unit's ExecStopPost; `:` leaves `$` to the shell, since a systemd reload escapes a `$$` once more.
+const recordResult = `ExecStopPost=:/bin/sh -c 'echo "$SERVICE_RESULT $EXIT_CODE $EXIT_STATUS $INVOCATION_ID" >"$` + resultEnv +
+	`.tmp" && mv "$` + resultEnv + `.tmp" "$` + resultEnv + `"'`
+
+// startedRecord stands in the record's place until the unit ends, and reads as cut off.
+const startedRecord = "started\n"
 
 // maxResultBytes is far above one record line.
 const maxResultBytes = 1024
@@ -35,19 +42,22 @@ type unitResult struct {
 	service, code, status, invocationID string
 }
 
-// ClearResult removes the record, so an earlier run's cannot vouch for the next one.
-func ClearResult(path string) error {
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("remove the old rebuild record: %w", err)
+// ResetResult replaces the record by a started one, so an earlier run's cannot vouch for the next one.
+func ResetResult(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), fsatomic.PrivateDirMode); err != nil {
+		return fmt.Errorf("create the rebuild record's directory: %w", err)
+	}
+	if err := fsatomic.WriteFile(path, []byte(startedRecord), fsatomic.PrivateFileMode); err != nil {
+		return fmt.Errorf("reset the rebuild record: %w", err)
 	}
 	return nil
 }
 
-// readResult returns the zero record when there is none or it is incomplete.
+// readResult returns the zero record for an incomplete one and ErrNoRecord when there is none.
 func readResult(path string) (unitResult, error) {
 	f, err := regularfile.Open(path, regularfile.FollowLinks)
 	if errors.Is(err, fs.ErrNotExist) {
-		return unitResult{}, nil
+		return unitResult{}, ErrNoRecord
 	}
 	if err != nil {
 		return unitResult{}, fmt.Errorf("open the rebuild record: %w", err)
@@ -68,7 +78,7 @@ func readResult(path string) (unitResult, error) {
 	return res, nil
 }
 
-// cutOff reports a missing record, or a process stopped from outside; a runtime limit or a crash is a failure.
+// cutOff reports an incomplete record, or a process stopped from outside; a runtime limit or a crash is a failure.
 func (res unitResult) cutOff() bool {
 	stopped := res.service == "exit-code" && res.code == "exited" && res.status == stopSignalStatus
 	return res == unitResult{} || (res.service == "success" && res.code != "exited") || stopped
@@ -76,7 +86,13 @@ func (res unitResult) cutOff() bool {
 
 // Resume settles a rebuild an earlier skipper process started, waiting while its unit still runs.
 func (r *Rebuilder) Resume(ctx context.Context, resultPath string, timeout time.Duration) error {
-	return r.waitForUnit(ctx, rebuildUnit+".service", resultPath, timeout)
+	unit := rebuildUnit + ".service"
+	return r.waitForUnit(ctx, unit, timeout, func() error { return r.recordedOutcome(unit, resultPath, timeout) })
+}
+
+// ResumeUnrecorded is Resume for a rebuild whose unit writes no record: only a unit that reads failed is a failure (ADR-0025).
+func (r *Rebuilder) ResumeUnrecorded(ctx context.Context, timeout time.Duration) error {
+	return r.waitForUnit(ctx, rebuildUnit+".service", timeout, func() error { return nil })
 }
 
 // recordedOutcome judges a unit that no longer reads failed; only its record proves it ran to its end.
