@@ -180,6 +180,7 @@ func (s *persistedState) forgetStack(stack string) {
 // markNixOSRebuildInFlight records a rebuild about to run, for reconcile after a self-restart.
 func (s *persistedState) markNixOSRebuildInFlight(changed []string) {
 	s.NixOSRebuildInFlight = changed
+	s.NixOSRebuildUnrecorded = false
 }
 
 // invalidateNixOSRebuild blanks the pre-saved hashes a rebuild never applied, so they read as changed.

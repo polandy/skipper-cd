@@ -156,6 +156,8 @@ type Deployer struct {
 	lastOutcome      func(stack string) (events.Status, int64, bool)
 	prober           *httpHealthProber
 
+	saveState func(stateDir string, state *persistedState) error // saveDeployState; tests inject a failing one
+
 	// Timing overrides from Config; 0 = derive from stack config / defaults.
 	rolloutPollInterval    time.Duration
 	rolloutTimeoutOverride time.Duration
@@ -221,6 +223,7 @@ func New(cfg Config) *Deployer {
 	}
 	d := &Deployer{
 		now:                    now,
+		saveState:              saveDeployState,
 		runner:                 cfg.Runner,
 		outputter:              cfg.Outputter,
 		commitReader:           cfg.CommitReader,

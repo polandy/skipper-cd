@@ -158,6 +158,12 @@ func (d *Deployer) RequestRetry(stack string) error {
 	if d.isPaused(stack) {
 		return fmt.Errorf("stack %s: %w", stack, ErrRetryPaused)
 	}
+	d.requeueRetry(stack)
+	return nil
+}
+
+// requeueRetry records a request newer than the running run's, so that run's end does not drop it.
+func (d *Deployer) requeueRetry(stack string) {
 	d.retryMu.Lock()
 	defer d.retryMu.Unlock()
 	if d.retryRequests == nil {
@@ -165,7 +171,6 @@ func (d *Deployer) RequestRetry(stack string) error {
 	}
 	d.retrySeq++
 	d.retryRequests[stack] = d.retrySeq
-	return nil
 }
 
 // takeRetryRequest reports and consumes a retry request: one request, one attempt.
