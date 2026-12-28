@@ -87,7 +87,7 @@ func (d *Deployer) reconcileInterruptedRebuild(ctx context.Context, cfg *config.
 	if len(state.NixOSRebuildInFlight) == 0 {
 		return false, true
 	}
-	err := d.resumeNixOSRebuild(ctx, cfg.NixOSRebuild)
+	err := d.resumeNixOSRebuild(ctx, cfg.NixOSRebuild, state.NixOSRebuildUnrecorded)
 	switch {
 	case err != nil && (d.shutdownRequested() || ctx.Err() != nil):
 		return false, false
@@ -275,9 +275,12 @@ func (d *Deployer) runNixOSRebuild(ctx context.Context, rebuild *config.NixOSReb
 	})
 }
 
-// resumeNixOSRebuild waits for the outcome of an already dispatched rebuild.
-func (d *Deployer) resumeNixOSRebuild(ctx context.Context, rebuild *config.NixOSRebuild) error {
+// resumeNixOSRebuild waits for the outcome of an already dispatched rebuild; unrecorded is one whose unit writes no end record.
+func (d *Deployer) resumeNixOSRebuild(ctx context.Context, rebuild *config.NixOSRebuild, unrecorded bool) error {
 	return d.withRebuilder(ctx, func(ctx context.Context, r *nixos.Rebuilder) error {
+		if unrecorded {
+			return r.ResumeUnrecorded(ctx, rebuild.Timeout())
+		}
 		return r.Resume(ctx, d.rebuildResultPath(), rebuild.Timeout())
 	})
 }

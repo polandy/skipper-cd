@@ -97,6 +97,31 @@ func TestResume_WaitsWhileTheUnitRuns(t *testing.T) {
 	}
 }
 
+func TestResumeUnrecorded_FollowsTheUnitAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		runner fakeUnitRunner
+		reads  int
+		want   error
+	}{
+		"gone":         {reads: 1},
+		"still runs":   {runner: fakeUnitRunner{activePolls: 2}, reads: 3},
+		"units failed": {runner: fakeUnitRunner{endState: "ActiveState=failed\nResult=exit-code\n", unitShow: "ExecMainCode=1\nExecMainStatus=4\nInvocationID=0f3e\n"}, reads: 1, want: ErrActivatedUnitsFailed},
+		"unreadable":   {runner: fakeUnitRunner{stateErr: errors.New("dbus gone")}, want: ErrUnitUnreadable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := New(&tc.runner, &tc.runner)
+			r.pollInterval = 0
+
+			if err := r.ResumeUnrecorded(context.Background(), time.Hour); !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+			if tc.runner.activeSeen != tc.reads {
+				t.Errorf("state reads = %d, want %d", tc.runner.activeSeen, tc.reads)
+			}
+		})
+	}
+}
+
 func TestResume_UnreadableUnitLeavesTheOutcomeOpen(t *testing.T) {
 	runner := &fakeUnitRunner{stateErr: errors.New("dbus gone")}
 	r := New(runner, runner)

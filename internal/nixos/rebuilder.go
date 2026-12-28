@@ -99,11 +99,11 @@ func (r *Rebuilder) Rebuild(ctx context.Context, repoDir, flake string, timeout 
 	if err := r.runner.Run(ctx, repoDir, nil, "systemd-run", args...); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotStarted, err)
 	}
-	return r.waitForUnit(ctx, unit, resultPath, timeout)
+	return r.waitForUnit(ctx, unit, timeout, func() error { return r.recordedOutcome(unit, resultPath, timeout) })
 }
 
-// waitForUnit polls the unit's state with a background context so the outcome resolves even as shutdown cancels ctx.
-func (r *Rebuilder) waitForUnit(ctx context.Context, unit, resultPath string, timeout time.Duration) error {
+// waitForUnit polls the unit's state with a background context so the outcome resolves even as shutdown cancels ctx; ended judges a unit that stopped without reading failed.
+func (r *Rebuilder) waitForUnit(ctx context.Context, unit string, timeout time.Duration, ended func() error) error {
 	unreadable := 0
 	for {
 		if ctx.Err() != nil {
@@ -122,7 +122,7 @@ func (r *Rebuilder) waitForUnit(ctx context.Context, unit, resultPath string, ti
 		case state.failed():
 			return r.failedOutcome(unit, state.result, timeout)
 		default:
-			return r.recordedOutcome(unit, resultPath, timeout)
+			return ended()
 		}
 		select {
 		case <-ctx.Done():
