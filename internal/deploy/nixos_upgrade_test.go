@@ -83,6 +83,47 @@ func TestRebuildNixOS_UpgradeAfterTwoFailedAttemptsIsNotHeld(t *testing.T) {
 	env.assertSettledAsSuccess(t)
 }
 
+// Release 0.47.0 lost the record of every rebuild, so its failures say nothing about a hold (ADR-0025).
+func TestRebuildNixOS_UpgradeFromAReleaseThatLostTheRecordRepeatsOnce(t *testing.T) {
+	for name, attempts := range map[string]int{
+		"first attempt":                 0,
+		"after two failures":            preStartHoldAfter - 1,
+		"operator retry of a held host": preStartHoldAfter,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newInterruptedEnv(t, "")
+			clock := newTestClock()
+			env.d.now = clock.Now
+			fingerprint := env.state.hashesFor(NixosStateKey).fingerprint()
+			for range attempts {
+				env.state.recordPreStartFailure(NixosStateKey, fingerprint, clock.Now(), clock.Now(), "")
+			}
+			clock.Advance(24 * preStartBackoffBase)
+			if err := saveDeployState(env.stateDir, env.state); err != nil {
+				t.Fatal(err)
+			}
+			env.reload(t)
+
+			if !env.run(t) {
+				t.Error("the stack deploys must run")
+			}
+			if want := []events.Status{events.StatusFailed, events.StatusSuccess}; !slices.Equal(*env.statuses, want) {
+				t.Errorf("statuses = %v, want %v", *env.statuses, want)
+			}
+			if h, held := env.state.heldFor(NixosStateKey); held {
+				t.Errorf("hold = %+v, want none", h)
+			}
+
+			if !env.run(t) {
+				t.Error("the next run must let the stacks deploy")
+			}
+			if got := nixosRebuilds(env.runner.calls); got != 1 {
+				t.Errorf("rebuilds = %d, want one repeat", got)
+			}
+		})
+	}
+}
+
 func TestRebuildNixOS_CutOffUnderTheCurrentVersionIsRepeated(t *testing.T) {
 	env := newInterruptedEnv(t, "")
 	if err := saveDeployState(env.stateDir, env.state); err != nil {

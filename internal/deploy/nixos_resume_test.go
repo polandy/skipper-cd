@@ -257,7 +257,9 @@ func (r downRunner) Run(ctx context.Context, dir string, env []string, name stri
 		return err
 	}
 	r.stop()
-	// An empty record replaces the fake's success, and reads as none.
+	if r.loseRecord {
+		return nil
+	}
 	return writeRebuildResult(args, r.record)
 }
 
@@ -272,6 +274,7 @@ func TestRebuildNixOS_FailingWhileSkipperIsDownIsHeld(t *testing.T) {
 			if err := saveDeployState(env.stateDir, newEmptyState()); err != nil {
 				t.Fatal(err)
 			}
+			env.runner.loseRecord = record == ""
 			clock := newTestClock()
 			env.d.now = clock.Now
 
@@ -334,6 +337,41 @@ func TestRebuildNixOS_CutOffOnEveryAttemptIsHeld(t *testing.T) {
 
 	if got := nixosRebuilds(env.runner.calls); got != preStartHoldAfter {
 		t.Errorf("rebuilds = %d, want %d and then the hold", got, preStartHoldAfter)
+	}
+}
+
+// The hold a release that lost every record left behind.
+func TestRebuildNixOS_AHoldAfterCutOffsIsLiftedByANewCommit(t *testing.T) {
+	env := newInterruptedEnv(t, "")
+	env.state = newEmptyState()
+	stop := true
+	env.d.runner = stoppedUnitRunner{recordingRunner: env.runner, stop: &stop}
+	for range preStartHoldAfter + 1 {
+		env.run(t)
+	}
+	if h, held := env.state.heldFor(NixosStateKey); !held || h.backingOff() {
+		t.Fatalf("setup: hold = %+v (%v), want a hold without a next try", h, held)
+	}
+	if err := saveDeployState(env.stateDir, env.state); err != nil {
+		t.Fatal(err)
+	}
+	state, err := loadPersistedDeployState(env.stateDir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.state = state
+	stop = false
+	writeFile(t, filepath.Join(env.d.repoDir, "flake.nix"), "{ fixed = true; }")
+
+	if !env.run(t) {
+		t.Fatal("a new commit must rebuild and let the stacks deploy")
+	}
+
+	if got := nixosRebuilds(env.runner.calls); got != preStartHoldAfter+1 {
+		t.Errorf("rebuilds = %d, want %d", got, preStartHoldAfter+1)
+	}
+	if h, held := env.state.heldFor(NixosStateKey); held {
+		t.Errorf("hold = %+v, want none", h)
 	}
 }
 
