@@ -603,7 +603,7 @@ Put everything of a compose file into one YAML document. Docker Compose merges s
 - With `stack_discovery` on (the default) and the repo clone present, `-validate` reports the same error.
 - A `---` before the first document is fine, and so is a later document that is empty, holds only comments or is `null`. A later document that does not parse is refused too.
 - A version that already runs from several documents stays skipped while unchanged, and self-heal and rollback read it from its first document. Its next change of any tracked input, an env file included, is refused until the file is one document. After a lost `state.yaml` it is not redeployed.
-- A skipper upgrade after which such a stack [redeploys once](state.md#after-an-upgrade) counts as a change: the stack is refused on the first run, without a push, and its containers keep running. Before you upgrade, run `skipper -validate` of the new version; it names these stacks.
+- A skipper upgrade after which such a stack [redeploys once](state.md#after-an-upgrade) counts as a change: the stack is refused on the first run, without a push, and its containers keep running. Before you upgrade, run `skipper -validate` of the new version: with `stack_discovery` on and the repo clone present it names every stack with several documents. Otherwise it does not look at the compose files; check them for a second document yourself.
 - Not checked: a file skipper does not read, such as an `include:` from a URL or with a variable in its path.
 
 ## Service Icons

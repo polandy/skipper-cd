@@ -72,7 +72,7 @@ type persistedState struct {
 	// ProjectDirs maps each stack to its last project directory, for orphan detection of removed stacks (ADR-0036).
 	ProjectDirs map[string]string `yaml:"project_dirs,omitempty"`
 
-	// NixOSRebuildInFlight marks a rebuild whose outcome is unrecorded; a restart reconciles it into a _nixos success (ADR-0025).
+	// NixOSRebuildInFlight marks a rebuild whose outcome is unrecorded; a restart settles it (ADR-0025).
 	NixOSRebuildInFlight []string `yaml:"nixos_rebuild_in_flight,omitempty"`
 
 	// NixOSRebuildUnrecorded marks an in-flight rebuild a skipper before version 5 started, whose unit writes no end record (ADR-0025).

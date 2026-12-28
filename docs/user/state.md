@@ -51,7 +51,7 @@ NixOS rebuild state (when [configured](nixos.md#nixos-rebuild)) is tracked under
 
 A transient top-level key `nixos_rebuild_in_flight` may appear while a rebuild is running: it lists the changed nix files (or only `@system-drv` when the system changed without a nix-file change) and is written just before a rebuild whose `switch-to-configuration` may restart skipper-cd. It is cleared as soon as the rebuild's outcome is recorded, so it is normally absent. After a restart, skipper-cd waits for a rebuild unit that still runs and then reads `nixos-rebuild.result`, the file in the same directory in which the unit records how it ended: a rebuild that ran to its end is a `_nixos` success (or a failure naming the units that failed); any other is a `_nixos` failure and its hashes are blanked so it stays due. It counts in `held` like a failed attempt: a cut-off rebuild runs again at once, a failed one after its `retry_at`, and the third attempt is held. If the unit's state cannot be read, the marker stays and the stack deploys abort until a later run can.
 
-The key `nixos_rebuild_unrecorded: true` next to it means that a skipper which wrote a version 4 file or older started the rebuild, as when skipper is upgraded by its own rebuild. That rebuild leaves no `nixos-rebuild.result`, so only its unit counts: skipper waits while the unit runs, a unit that failed is a `_nixos` failure, and anything else is a `_nixos` success. A rebuild that a host reboot cut off under the old skipper therefore also reads as a success, as it did there. The key is cleared with the marker.
+The key `nixos_rebuild_unrecorded: true` next to it means that a skipper which wrote a version 4 file or older started the rebuild, as when skipper is upgraded by its own rebuild. That rebuild leaves no `nixos-rebuild.result`, so only its unit counts: skipper waits while the unit runs, a unit that failed is a `_nixos` failure, and anything else is a `_nixos` success. A rebuild that was cut off or never started under the old skipper therefore also reads as a success, as it did there, unless its unit reads failed. The key is cleared with the marker.
 
 ## Tracked inputs
 
@@ -65,13 +65,13 @@ These files are hashed per stack. A changed, added or deleted one redeploys the 
 
 ### After an upgrade
 
-When a skipper upgrade starts to track a file that the state does not list yet, or finds one in the state that was deleted earlier, the stack redeploys once, on the first run and without a push. With the upgrade to state file version 5 these are stacks with an override file Docker Compose loads by itself (only without a `project_directory`), with a Dockerfile in an absolute build context or inherited through `extends:`, or with a file deleted from `watch_dirs` earlier. Such a stack whose compose file has [several YAML documents](configuration.md#one-yaml-document-per-compose-file) is refused instead.
+When a skipper upgrade starts to track a file that the state does not list yet, or finds one in the state that was deleted earlier, the stack redeploys once, on the first run and without a push (queued while [autosync](autosync.md) is paused). With the upgrade to state file version 5 these are stacks with an override file Docker Compose loads by itself (only without a `project_directory`), with a Dockerfile in an absolute build context or inherited through `extends:`, or with a file deleted from `watch_dirs` earlier. Such a stack whose compose file has [several YAML documents](configuration.md#one-yaml-document-per-compose-file) is refused instead; [check that before you upgrade](configuration.md#one-yaml-document-per-compose-file).
 
 A [held](configuration.md#held-changes) change stays held across the upgrade, until a new push, a retry or a revert releases it. Only if the first run after the upgrade also brings a push that changes nothing but such a newly tracked file, that push stays held too: use **Retry once…** or push again.
 
 ### Downgrade
 
-**Copy `state.yaml` before you upgrade**; the upgrade replaces the file in place. To go back, stop skipper, install the older release, put the copy in place and start it. Held changes stay held. A stack deployed since the copy was made is compared with the old record and may redeploy.
+**Copy `state.yaml` before you upgrade**; the upgrade replaces the file in place. To go back, stop skipper, install the release that wrote the copy, put the copy in place and start it. Changes the copy lists as held stay held. A change held only since then is not in the copy and is deployed again: revert it in Git first. A stack deployed since then is compared with the old record and may redeploy.
 
 Do not edit the `version` number instead: the older release does not recognize the holds in the file and deploys the held changes.
 

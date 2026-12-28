@@ -45,7 +45,7 @@ The rebuild unit records its own end, and only that record counts as success.
 
   A rebuild that did not apply has its pre-saved hashes blanked in state, so it
   stays due while autosync is paused and after a repeat that fails.
-- **A marker without a record to expect.** A skipper that wrote a state file
+- **A marker without a record to expect.** A release that wrote a state file
   below version 5 started its unit without the record. Loading such a file with
   a marker sets `state.NixOSRebuildUnrecorded`, which is saved and cleared with
   the marker, so a save before the marker is settled does not lose it. The next
@@ -71,8 +71,10 @@ The rebuild unit records its own end, and only that record counts as success.
 ## Consequences
 
 - `_nixos` success means the switch ran to its end. The one exception is a
-  rebuild started before state file version 5: one cut off by a host reboot
-  still reads as a success.
+  rebuild started before state file version 5: one cut off or never started
+  still reads as a success unless its unit reads failed. Builds of `main`
+  between the record and version 5 are judged the same way; no release is one
+  of them.
 - A rebuild that itself takes the host down or ends its own unit runs three
   times, then is held.
 - Three unrelated cut-offs of the same nix files (host reboots, say) hold it too,
