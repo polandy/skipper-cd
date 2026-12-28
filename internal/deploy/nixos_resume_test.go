@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,7 +147,7 @@ func (r stoppedUnitRunner) Run(ctx context.Context, dir string, env []string, na
 }
 
 // A record left by an earlier rebuild must not vouch for the next one.
-func TestRebuildNixOS_RemovesTheOldRecordBeforeTheMarker(t *testing.T) {
+func TestRebuildNixOS_ResetsTheOldRecordBeforeTheMarker(t *testing.T) {
 	env := newInterruptedEnv(t, "success exited 0 old")
 	env.state = newEmptyState()
 	env.runner.errOnCommand = "switch"
@@ -154,8 +155,8 @@ func TestRebuildNixOS_RemovesTheOldRecordBeforeTheMarker(t *testing.T) {
 
 	env.run(t)
 
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("old record still there (err = %v)", err)
+	if data, err := os.ReadFile(path); err != nil || strings.Contains(string(data), "exited") {
+		t.Errorf("record = %q, %v, want no word of the old rebuild's end", data, err)
 	}
 }
 

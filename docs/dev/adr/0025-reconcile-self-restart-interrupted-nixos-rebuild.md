@@ -22,8 +22,13 @@ The rebuild unit records its own end, and only that record counts as success.
 
 - **The record.** `ExecStopPost=` writes `$SERVICE_RESULT $EXIT_CODE
   $EXIT_STATUS $INVOCATION_ID` to `<state_dir>/nixos-rebuild.result`, by
-  temp file and rename. skipper removes the record before each rebuild, so an
-  earlier one cannot vouch for it.
+  temp file and rename. Its command line has the `:` prefix, so systemd leaves
+  `$` to the shell. The systemd escape `$$` is no substitute: a transient unit
+  is read back with it escaped once more after a `daemon-reload`, which every
+  switch runs, and the shell then expands `$$` to its process ID.
+- **The started record.** Before each rebuild skipper replaces the record by the
+  word `started`, so an earlier one cannot vouch for it. A unit that ends
+  without writing its record leaves that word, which reads as cut off.
 - **The marker.** Before the rebuild skipper persists the pre-saved hashes
   ([ADR-0005](0005-nixos-hashes-saved-before-rebuild.md)) and the changed files
   in `state.NixOSRebuildInFlight`. On shutdown it emits nothing and keeps both.
@@ -40,8 +45,9 @@ The rebuild unit records its own end, and only that record counts as success.
 |---|---|---|
 | exited 0, service result `success` | applied | `_nixos` success |
 | exited 4, service result `exit-code` | applied, units failed | `_nixos` failed naming the units, no repeat ([ADR-0071](0071-rebuild-with-failed-units-is-applied.md)) |
-| none, or stopped from outside (a signal, or the wrapper's 143 of [ADR-0014](0014-nixos-rebuild-in-transient-systemd-unit.md)) | cut off | `_nixos` failed, counted; rebuild again in the same run until the hold |
+| `started`, incomplete, or stopped from outside (a signal, or the wrapper's 143 of [ADR-0014](0014-nixos-rebuild-in-transient-systemd-unit.md)) | cut off | `_nixos` failed, counted; rebuild again in the same run until the hold |
 | anything else (exit status, runtime limit, crash) | failed | `_nixos` failed, counted; rebuild after the backoff |
+| no file | started by release 0.47.0, which lost the record at the reload | `_nixos` failed, not counted and the count reset; rebuild again in the same run |
 
   A rebuild that did not apply has its pre-saved hashes blanked in state, so it
   stays due while autosync is paused and after a repeat that fails.
@@ -55,7 +61,11 @@ The rebuild unit records its own end, and only that record counts as success.
   through its own rebuild would report a finished rebuild as cut off. The file
   version tells the two apart without guessing: a marker set by this version is
   never read this way.
-- **Every attempt that did not apply counts** towards the hold of
+- **A lost record is no attempt.** Release 0.47.0 wrote no `started` record and
+  counted every finished rebuild as cut off. The rebuild that upgrades it leaves
+  no file, whatever its count was, so counting it could hold an applied
+  configuration. The repeat writes `started` first, so it counts and cannot loop.
+- **Every other attempt that did not apply counts** towards the hold of
   [ADR-0064](0064-failures-before-start-back-off-then-hold.md), whether it ended
   while skipper ran or was down. A failure waits 5, then 10 minutes. A cut-off
   repeats without waiting: at once after a restart, else on the next sync. The
@@ -79,8 +89,13 @@ The rebuild unit records its own end, and only that record counts as success.
   times, then is held.
 - Three unrelated cut-offs of the same nix files (host reboots, say) hold it too,
   and need a retry.
-- A record that cannot be written (full disk) reads as cut off, and the rebuild
-  repeats; repeating an applied configuration changes nothing.
+- A record that the unit cannot write (full disk) reads as cut off, and the
+  rebuild repeats; repeating an applied configuration changes nothing. If skipper
+  cannot write `started`, it does not start the rebuild and the stack deploys
+  abort.
+- Release 0.47.0 left files named `<pid>SKIPPER_REBUILD_RESULT` in the clone.
+  They are untracked and no hashed input, so they neither trigger nor block
+  anything, and skipper does not remove them.
 - The files a settled rebuild lists are the marker's, so they survive the
   restart.
 - A shutdown that kills `systemd-run` just after systemd accepted the unit also

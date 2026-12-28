@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -36,7 +37,8 @@ func TestResume_JudgesAGoneUnitByItsRecord(t *testing.T) {
 		text   string
 	}{
 		"ran to its end":       {record: "success exited 0 id"},
-		"no record":            {want: ErrInterrupted},
+		"no record":            {want: ErrNoRecord},
+		"started, never ended": {record: "started", want: ErrInterrupted},
 		"incomplete record":    {record: "success exited", want: ErrInterrupted},
 		"stopped by systemd":   {record: "success killed TERM id", want: ErrInterrupted},
 		"runtime limit":        {record: "timeout killed TERM id", text: failed},
@@ -132,18 +134,32 @@ func TestResume_UnreadableUnitLeavesTheOutcomeOpen(t *testing.T) {
 	}
 }
 
-func TestClearResult(t *testing.T) {
-	path := resultPath(t)
-	if err := ClearResult(path); err != nil {
-		t.Fatalf("no record: err = %v", err)
+func TestResetResult_LeavesOnlyAStartedRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", "nixos-rebuild.result")
+	for _, before := range []string{"", "success exited 0 id\n"} {
+		if before != "" {
+			if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if err := ResetResult(path); err != nil {
+			t.Fatalf("record %q: err = %v", before, err)
+		}
+
+		if data, err := os.ReadFile(path); err != nil || string(data) != startedRecord {
+			t.Errorf("record %q became %q, %v, want %q", before, data, err, startedRecord)
+		}
 	}
-	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+}
+
+func TestResetResult_ReportsAnUnwritableRecord(t *testing.T) {
+	path := resultPath(t)
+	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := ClearResult(path); err != nil {
-		t.Fatalf("err = %v", err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("record still there (err = %v)", err)
+
+	if err := ResetResult(path); err == nil || !strings.Contains(err.Error(), "reset the rebuild record") {
+		t.Errorf("err = %v, want the reset to fail", err)
 	}
 }

@@ -31,6 +31,8 @@ The rebuild runs in a transient systemd unit (`skipper-nixos-rebuild`) outside s
 
 A rebuild counts as done only when its unit recorded that it ran to its end (`nixos-rebuild.result` in `state_dir`). A rebuild cut off by a host reboot, a shutdown or a stopped unit is reported as failed and run again: at once after skipper-cd restarts, or on the next sync if skipper-cd kept running (queued while autosync is paused). It does not wait, but it counts: the third attempt that did not apply holds the rebuild. The one exception is a rebuild started by an older skipper that wrote no such record, as when the rebuild upgrades skipper itself: it counts as done unless its unit reads failed (see [State File](state.md)).
 
+Version 0.47.0 loses this record on every switch: it reports each finished rebuild as cut off, deploys no stacks and holds `_nixos` after the third attempt. To get out, push a commit that updates skipper-cd: a new commit that changes a nix file lifts the hold. The first start of the new version reports that rebuild as failed once more and runs it again; this attempt does not count towards a hold. Files named `<pid>SKIPPER_REBUILD_RESULT` in the repository clone are leftovers of 0.47.0: they have no effect and can be deleted.
+
 ### Change detection
 
 With `change_detection: derivation` (the default), skipper-cd evaluates the derivation of the configured system for every new commit and rebuilds only when it differs from the one recorded at the last rebuild. It builds nothing for that:
